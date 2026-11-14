@@ -1,5 +1,5 @@
 import http from "k6/http";
-import { check } from "k6";
+import { check, sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
 const BASE = __ENV.LUMEN_URL || "http://127.0.0.1:7700";
@@ -55,6 +55,7 @@ export default function () {
   if (res.status === 429) {
     limited.add(1);
     check(res, { "429 carries Retry-After": (r) => !!r.headers["Retry-After"] });
+    sleep(Number(res.headers["Retry-After"]) || 1);
     return;
   }
   served.add(res.timings.duration);

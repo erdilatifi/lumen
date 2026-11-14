@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       rate_per_minute:
-        description: Per-key rate limit while under load (low values exercise 429s)
-        default: "600"
+        description: Per-key rate limit while under load (the default measures capacity; low values such as 600 exercise 429s)
+        default: "1000000"
 
 jobs:
   k6:
