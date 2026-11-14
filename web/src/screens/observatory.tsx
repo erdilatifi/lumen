@@ -417,114 +417,116 @@ export default function ObservatoryScreen() {
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
-        <section className="relative min-h-[280px] min-w-0 flex-1 bg-bg">
-          <div aria-hidden className="grid-field vignette pointer-events-none absolute inset-0" />
-          <div className="absolute right-3 top-3 z-10 flex rounded-sm border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
-            {([
-              ["3d", <Box key="3d" />, "3D"],
-              ["2d", <Grid2x2 key="2d" />, "2D"],
-              ["table", <Table2 key="t" />, "Table"],
-            ] as const).map(([v, icon, label]) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setSearch({ view: v })}
-                disabled={v === "3d" && !gl}
-                aria-pressed={view === v}
-                className={cn("flex items-center gap-1.5 rounded px-2 py-1 text-xs [&_svg]:size-3.5", view === v ? "bg-raised text-fg" : "text-muted hover:text-fg", "disabled:opacity-40")}
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {view !== "table" ? (
-            <div className="absolute inset-0">{viewport}</div>
-          ) : (
-            <div className="absolute inset-0 overflow-auto p-6 pt-14">
-              {mode === "replay" && trace.data && palette ? (
-                <ol className="divide-y divide-line rounded-md border border-line">
-                  {trace.data.hits.map((h) => <HitRow key={h.chunk.id} hit={h} palette={palette} onPick={() => (setSelected(pkIndex.get(h.pk ?? -1) ?? null), setSearch({ view: gl ? "3d" : "2d" }))} />)}
-                </ol>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead className="text-left text-[11px] uppercase tracking-wider text-faint">
-                    <tr className="border-b border-line">
-                      <th className="py-2 pr-4 font-medium">Cluster</th>
-                      <th className="py-2 pr-4 font-medium">Terms</th>
-                      <th className="py-2 pr-4 text-right font-medium">Chunks</th>
-                      {evaluation && <th className="py-2 text-right font-medium">Found / partial / missed</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...(meta?.clusters ?? [])].sort((a, b) => b.size - a.size).map((c) => {
-                      const counts = evaluation?.byCluster.get(c.id);
-                      return (
-                        <tr key={c.id} className="border-b border-line/60">
-                          <td className="py-2 pr-4">
-                            <span className="flex items-center gap-2">
-                              {palette && <span className="size-2.5 rounded-full" style={{ background: rgbCss(palette.clusters[c.id % palette.clusters.length] ?? palette.faint) }} />}
-                              {c.label}
-                            </span>
-                          </td>
-                          <td className="py-2 pr-4 text-xs text-muted">{c.terms.slice(0, 6).join(", ")}</td>
-                          <td className="tabular py-2 pr-4 text-right font-mono text-xs">{c.size.toLocaleString()} <span className="text-faint">({percent(c.size / Math.max(1, meta?.count ?? 1))})</span></td>
-                          {evaluation && <td className="tabular py-2 text-right font-mono text-xs">{counts ? `${counts.found} / ${counts.partial} / ${counts.missed}` : "–"}</td>}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-
-          {pillarHover && view === "3d" && (
-            <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: pillarHover.x + 14, top: pillarHover.y + 14 }}>
-              <div className="truncate font-medium">{pillarHover.pillar.label}</div>
-              <div className="label-mono mt-0.5">
-                missed {pillarHover.pillar.missed} of {pillarHover.pillar.total} gold chunks · {percent(pillarHover.pillar.missRate)}
-              </div>
-            </div>
-          )}
-          {hover && hover.index !== selected && view !== "table" && (
-            <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: hover.x + 14, top: hover.y + 14 }}>
-              <div className="truncate font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
-              {hoverCluster && <div className="label-mono mt-0.5 truncate">{hoverCluster.label}</div>}
-            </div>
-          )}
-
-          {view !== "table" && meta && !(mode === "replay" && trace.data) && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
-              <span className="label-mono">
-                {meta.index_id.slice(0, 8)} · {meta.method} · {meta.count.toLocaleString()} pts{selected !== null ? ` · #${selected}` : ""}{view === "3d" && quality ? ` · render ${quality}` : ""}
-              </span>
-              <span className="label-mono hidden md:inline">drag · scroll · ← → ↑ ↓ · + −</span>
-            </div>
-          )}
-          {view !== "table" && (
-            <div className="absolute left-3 right-28 top-3 z-10 flex flex-wrap items-start gap-2">
-              {view === "3d" && (
+        <section className="relative flex min-h-[280px] min-w-0 flex-1 flex-col bg-bg">
+          <div className="relative min-h-0 flex-1">
+            <div aria-hidden className="grid-field vignette pointer-events-none absolute inset-0" />
+            <div className="absolute right-3 top-3 z-10 flex rounded-sm border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
+              {([
+                ["3d", <Box key="3d" />, "3D"],
+                ["2d", <Grid2x2 key="2d" />, "2D"],
+                ["table", <Table2 key="t" />, "Table"],
+              ] as const).map(([v, icon, label]) => (
                 <button
+                  key={v}
                   type="button"
-                  onClick={() => setResetKey((k) => k + 1)}
-                  className="label-mono flex items-center gap-1.5 rounded-sm border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
+                  onClick={() => setSearch({ view: v })}
+                  disabled={v === "3d" && !gl}
+                  aria-pressed={view === v}
+                  className={cn("flex items-center gap-1.5 rounded px-2 py-1 text-xs [&_svg]:size-3.5", view === v ? "bg-raised text-fg" : "text-muted hover:text-fg", "disabled:opacity-40")}
                 >
-                  <Crosshair className="size-3" /> recentre
+                  {icon}
+                  {label}
                 </button>
-              )}
-              {mode !== "eval" && <FieldControls allow={mode === "replay" ? undefined : ["topic", "document"]} />}
-              {ingest.active && (
-                <span className="label-mono flex items-center gap-1.5 rounded-sm border border-dense/40 bg-bg/70 px-2 py-1.5 text-dense backdrop-blur">
-                  <span className="size-1 animate-pulse-soft rounded-full bg-current" /> ingesting · {Math.round(ingest.progress * 100)}%
-                </span>
-              )}
+              ))}
             </div>
-          )}
 
+            {view !== "table" ? (
+              <div className="absolute inset-0">{viewport}</div>
+            ) : (
+              <div className="absolute inset-0 overflow-auto p-6 pt-14">
+                {mode === "replay" && trace.data && palette ? (
+                  <ol className="divide-y divide-line rounded-md border border-line">
+                    {trace.data.hits.map((h) => <HitRow key={h.chunk.id} hit={h} palette={palette} onPick={() => (setSelected(pkIndex.get(h.pk ?? -1) ?? null), setSearch({ view: gl ? "3d" : "2d" }))} />)}
+                  </ol>
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead className="text-left text-[11px] uppercase tracking-wider text-faint">
+                      <tr className="border-b border-line">
+                        <th className="py-2 pr-4 font-medium">Cluster</th>
+                        <th className="py-2 pr-4 font-medium">Terms</th>
+                        <th className="py-2 pr-4 text-right font-medium">Chunks</th>
+                        {evaluation && <th className="py-2 text-right font-medium">Found / partial / missed</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...(meta?.clusters ?? [])].sort((a, b) => b.size - a.size).map((c) => {
+                        const counts = evaluation?.byCluster.get(c.id);
+                        return (
+                          <tr key={c.id} className="border-b border-line/60">
+                            <td className="py-2 pr-4">
+                              <span className="flex items-center gap-2">
+                                {palette && <span className="size-2.5 rounded-full" style={{ background: rgbCss(palette.clusters[c.id % palette.clusters.length] ?? palette.faint) }} />}
+                                {c.label}
+                              </span>
+                            </td>
+                            <td className="py-2 pr-4 text-xs text-muted">{c.terms.slice(0, 6).join(", ")}</td>
+                            <td className="tabular py-2 pr-4 text-right font-mono text-xs">{c.size.toLocaleString()} <span className="text-faint">({percent(c.size / Math.max(1, meta?.count ?? 1))})</span></td>
+                            {evaluation && <td className="tabular py-2 text-right font-mono text-xs">{counts ? `${counts.found} / ${counts.partial} / ${counts.missed}` : "–"}</td>}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+
+            {pillarHover && view === "3d" && (
+              <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: pillarHover.x + 14, top: pillarHover.y + 14 }}>
+                <div className="truncate font-medium">{pillarHover.pillar.label}</div>
+                <div className="label-mono mt-0.5">
+                  missed {pillarHover.pillar.missed} of {pillarHover.pillar.total} gold chunks · {percent(pillarHover.pillar.missRate)}
+                </div>
+              </div>
+            )}
+            {hover && hover.index !== selected && view !== "table" && (
+              <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: hover.x + 14, top: hover.y + 14 }}>
+                <div className="truncate font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
+                {hoverCluster && <div className="label-mono mt-0.5 truncate">{hoverCluster.label}</div>}
+              </div>
+            )}
+
+            {view !== "table" && meta && !(mode === "replay" && trace.data) && (
+              <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
+                <span className="label-mono">
+                  {meta.index_id.slice(0, 8)} · {meta.method} · {meta.count.toLocaleString()} pts{selected !== null ? ` · #${selected}` : ""}{view === "3d" && quality ? ` · render ${quality}` : ""}
+                </span>
+                <span className="label-mono hidden md:inline">drag · scroll · ← → ↑ ↓ · + −</span>
+              </div>
+            )}
+            {view !== "table" && (
+              <div className="absolute left-3 right-28 top-3 z-10 flex flex-wrap items-start gap-2">
+                {view === "3d" && (
+                  <button
+                    type="button"
+                    onClick={() => setResetKey((k) => k + 1)}
+                    className="label-mono flex items-center gap-1.5 rounded-sm border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
+                  >
+                    <Crosshair className="size-3" /> recentre
+                  </button>
+                )}
+                {mode !== "eval" && <FieldControls allow={mode === "replay" ? undefined : ["topic", "document"]} />}
+                {ingest.active && (
+                  <span className="label-mono flex items-center gap-1.5 rounded-sm border border-dense/40 bg-bg/70 px-2 py-1.5 text-dense backdrop-blur">
+                    <span className="size-1 animate-pulse-soft rounded-full bg-current" /> ingesting · {Math.round(ingest.progress * 100)}%
+                  </span>
+                )}
+              </div>
+            )}
+
+          </div>
           {mode === "replay" && view !== "table" && trace.data && (
-            <div className="brackets absolute inset-x-2 bottom-2 z-10 rounded-lg border border-line bg-bg/80 p-2 backdrop-blur-md sm:inset-x-4 sm:bottom-4 sm:p-3">
+            <div className="relative z-10 shrink-0 border-t border-line bg-bg px-3 py-2 md:brackets md:absolute md:inset-x-4 md:bottom-4 md:rounded-lg md:border md:bg-bg/80 md:p-3 md:backdrop-blur-md">
               <div className="mb-1 truncate text-sm">“{trace.data.query}”</div>
               {engine.timeline ? (
                 <TimelineBar timeline={engine.timeline} clockRef={engine.clock} playhead={playhead} />
