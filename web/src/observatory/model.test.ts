@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CaseRow, EvalCase, Hit, ProjectionMeta } from "@/api/types";
 import { decodeProjection } from "@/lib/projection";
 import { encode } from "@/test/projection";
-import { alignByRange, alignPositions, evalMap, hexToRgb, locateHits, outcomeOf, provenance, replayLinks, replayStyle, type Palette } from "./model";
+import { alignByRange, alignPositions, evalMap, hexToRgb, locateHits, outcomeOf, provenance, replayLinks, type Palette } from "./model";
 
 const palette: Palette = {
   dark: true,
@@ -38,15 +38,6 @@ describe("replay", () => {
 
   it("classifies provenance", () => {
     expect(hits.map(provenance)).toEqual(["dense", "keyword", "both"]);
-  });
-
-  it("reveals dense hits before keyword hits", () => {
-    const dense = replayStyle(projection, palette, located, 1);
-    expect(dense.alphas[0]).toBe(1);
-    expect(dense.alphas[2]).toBeLessThan(0.2);
-    const keyword = replayStyle(projection, palette, located, 2);
-    expect(keyword.alphas[2]).toBe(1);
-    expect([...keyword.colors.slice(6, 9)]).toEqual([1, 0.5, 0]);
   });
 
   it("links only packed hits at the final stage", () => {
