@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck, CircleDashed, CircleHelp } from "lucide-react
 import type { Verdict } from "@/api/types";
 import { Badge, type Tone } from "@/components/ui/badge";
 
-export const verdictTone: Record<Verdict, Tone> = { supported: "supported", partial: "partial", unsupported: "unsupported" };
+const verdictTone: Record<Verdict, Tone> = { supported: "supported", partial: "partial", unsupported: "unsupported" };
 
 const verdictLabel: Record<Verdict, string> = {
   supported: "Supported",

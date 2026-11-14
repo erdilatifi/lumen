@@ -5,7 +5,12 @@ import { useMemo, useState } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useCalibration, useCollection, useDocument, useEvalCases, useEvalSets, useExperiment, useExperiments, useFrontier, usePrompts } from "@/api/queries";
 import type { EvalCase, RunResult } from "@/api/types";
-import { IntervalBar, ParetoChart, RiskCoverage } from "@/components/charts";
+import { ForestPlot } from "@/components/charts/forest";
+import { IntervalBar } from "@/components/charts/interval-bar";
+import { ParetoChart } from "@/components/charts/pareto";
+import { RingMeter } from "@/components/charts/ring-meter";
+import { RiskCoverage } from "@/components/charts/risk-coverage";
+import { nearestCurvePoint } from "@/components/charts/scales";
 import { SpanPicker } from "@/components/span-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,52 +52,56 @@ function DataSource({ source }: { source: string }) {
 function Leaderboard({ results, metric, setMetric }: { results: RunResult[]; metric: string; setMetric: (m: string) => void }) {
   const sorted = [...results].sort((a, b) => (b.metrics[metric] ?? 0) - (a.metrics[metric] ?? 0));
   const best = sorted[0];
+  const label = METRICS.find((m) => m.key === metric)?.label ?? metric;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="text-left text-[11px] uppercase tracking-wider text-faint">
-          <tr className="border-b border-line">
-            <th className="py-2 pr-4 font-medium">Config</th>
-            {METRICS.map((m) => (
-              <th key={m.key} className="py-2 pr-4 font-medium">
-                <button type="button" onClick={() => setMetric(m.key)} className={metric === m.key ? "text-fg" : "hover:text-fg"}>
-                  {m.label} {metric === m.key && "↓"}
-                </button>
-              </th>
-            ))}
-            <th className="py-2 pr-4 text-right font-medium">p50</th>
-            <th className="py-2 text-right font-medium">p95</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((r) => {
-            const overlapsBest = best && r !== best && (r.intervals[metric]?.high ?? 0) >= (best.intervals[metric]?.low ?? 1);
-            return (
-              <tr key={r.id} className="border-b border-line/60">
-                <td className="py-2 pr-4">
-                  <div className="font-mono text-xs">{r.config_name}</div>
-                  {r === best && <Badge tone="dense" className="mt-1">best</Badge>}
-                  {overlapsBest && <span className="mt-1 block text-[10px] text-faint">interval overlaps best</span>}
-                </td>
-                {METRICS.map((m) => {
-                  const iv = r.intervals[m.key];
-                  const v = r.metrics[m.key] ?? 0;
-                  return (
-                    <td key={m.key} className="py-2 pr-4">
-                      <div className="tabular font-mono text-xs">{formatScore(v)}</div>
-                      {iv && <IntervalBar value={v} low={iv.low} high={iv.high} />}
-                      {iv && <div className="tabular font-mono text-[10px] text-faint">[{formatScore(iv.low, 2)}, {formatScore(iv.high, 2)}]</div>}
-                    </td>
-                  );
-                })}
-                <td className="tabular py-2 pr-4 text-right font-mono text-xs">{formatMs(r.latency_p50_ms)}</td>
-                <td className="tabular py-2 text-right font-mono text-xs">{formatMs(r.latency_p95_ms)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="mt-2 text-xs text-faint">n = {best?.intervals[metric]?.n ?? "–"} answerable questions. Intervals are bootstrap 95%; configurations whose intervals overlap the best are not shown to be worse.</p>
+    <div className="space-y-5">
+      <ForestPlot results={results} metric={metric} label={label} />
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-[11px] uppercase tracking-wider text-faint">
+            <tr className="border-b border-line">
+              <th className="py-2 pr-4 font-medium">Config</th>
+              {METRICS.map((m) => (
+                <th key={m.key} className="py-2 pr-4 font-medium">
+                  <button type="button" onClick={() => setMetric(m.key)} className={metric === m.key ? "text-fg" : "hover:text-fg"}>
+                    {m.label} {metric === m.key && "↓"}
+                  </button>
+                </th>
+              ))}
+              <th className="py-2 pr-4 text-right font-medium">p50</th>
+              <th className="py-2 text-right font-medium">p95</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => {
+              const overlapsBest = best && r !== best && (r.intervals[metric]?.high ?? 0) >= (best.intervals[metric]?.low ?? 1);
+              return (
+                <tr key={r.id} className="border-b border-line/60">
+                  <td className="py-2 pr-4">
+                    <div className="font-mono text-xs">{r.config_name}</div>
+                    {r === best && <Badge tone="dense" className="mt-1">best</Badge>}
+                    {overlapsBest && <span className="mt-1 block text-[10px] text-faint">interval overlaps best</span>}
+                  </td>
+                  {METRICS.map((m) => {
+                    const iv = r.intervals[m.key];
+                    const v = r.metrics[m.key] ?? 0;
+                    return (
+                      <td key={m.key} className="py-2 pr-4">
+                        <div className="tabular font-mono text-xs">{formatScore(v)}</div>
+                        {iv && <IntervalBar value={v} low={iv.low} high={iv.high} />}
+                        {iv && <div className="tabular font-mono text-[10px] text-faint">[{formatScore(iv.low, 2)}, {formatScore(iv.high, 2)}]</div>}
+                      </td>
+                    );
+                  })}
+                  <td className="tabular py-2 pr-4 text-right font-mono text-xs">{formatMs(r.latency_p50_ms)}</td>
+                  <td className="tabular py-2 text-right font-mono text-xs">{formatMs(r.latency_p95_ms)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-faint">n = {best?.intervals[metric]?.n ?? "–"} answerable questions. Intervals are bootstrap 95%; configurations whose intervals overlap the best are not shown to be worse.</p>
+      </div>
     </div>
   );
 }
@@ -176,7 +185,7 @@ function Review({ setId }: { setId: string }) {
   if (cases.isLoading) return <Skeleton className="h-64" />;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <Stat label="Reviewed" value={`${reviewed.length} / ${cases.data?.length ?? 0}`} hint={`${percent(reviewed.length / Math.max(1, cases.data?.length ?? 1))} (target ≥ 10%)`} />
         <Stat label="Rejected" value={rejected} hint={reviewed.length ? `${percent(rejected / reviewed.length)} rejection rate` : "–"} />
         <Stat label="Pending" value={pending.length} />
@@ -219,10 +228,13 @@ function Review({ setId }: { setId: string }) {
 
 function Calibration() {
   const { collection } = useCollection();
-  const c = useCalibration(collection?.id).data;
+  const calibration = useCalibration(collection?.id);
+  const c = calibration.data;
+  if (calibration.error) return <ErrorNote error={calibration.error} />;
   if (!c) return <Skeleton className="h-48" />;
+  const operating = c.curve && c.curve.length ? nearestCurvePoint(c.curve, c.threshold) : undefined;
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <Card>
         <CardHeader>
           <CardTitle>Risk–coverage</CardTitle>
@@ -241,6 +253,12 @@ function Calibration() {
       <Card>
         <CardHeader><CardTitle>Current decision rule</CardTitle></CardHeader>
         <CardBody className="space-y-2 font-mono text-xs">
+          {operating && (
+            <div className="mb-3 grid grid-cols-2 gap-2 border-b border-line pb-3 font-sans">
+              <RingMeter label="answered at threshold" value={operating.coverage} tone="var(--dense)" />
+              <RingMeter label="risk at threshold" value={operating.risk} tone={operating.risk > c.target_risk ? "var(--unsupported)" : "var(--supported)"} mark={c.target_risk} markLabel="target" max={Math.min(1, c.target_risk * 2)} lowerIsBetter />
+            </div>
+          )}
           <div className="flex justify-between"><span className="text-faint">target risk</span><span>{percent(c.target_risk)}</span></div>
           <div className="flex justify-between"><span className="text-faint">threshold</span><span>{formatScore(c.threshold, 3)}</span></div>
           <div className="flex justify-between"><span className="text-faint">retrieval floor</span><span>{formatScore(c.retrieval_floor, 3)}</span></div>
@@ -269,7 +287,7 @@ function Prompts() {
               <CardTitle className="font-mono">{p.name} v{p.version}</CardTitle>
               <span className="font-mono text-[11px] text-faint">{p.content_hash.slice(0, 12)} · {timeAgo(p.created_at)}</span>
             </CardHeader>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap p-4 font-mono text-[11px] text-muted">{p.body}</pre>
+            <pre className="max-h-64 overflow-auto overscroll-contain whitespace-pre-wrap p-4 font-mono text-[11px] text-muted">{p.body}</pre>
           </Card>
         </li>
       ))}
@@ -299,16 +317,16 @@ export default function LabScreen() {
   const failResult = results.find((r) => r.config_name === failConfig) ?? [...results].sort((a, b) => (b.metrics.recall_at_budget ?? 0) - (a.metrics.recall_at_budget ?? 0))[0];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="label-mono">03 · measurement</p>
           <h1 className="mt-1 text-xl font-medium tracking-tight">Lab</h1>
           <p className="mt-1 text-sm text-muted">Test sets, experiments, the Pareto frontier, failures and calibration.</p>
         </div>
-        <label className="grid gap-1 text-xs text-muted">
+        <label className="grid w-full gap-1 text-xs text-muted sm:w-80">
           Experiment
-          <Select className="w-80" value={experimentId ?? ""} onChange={(e) => navigate({ search: (s) => ({ ...s, experiment: e.target.value }) })}>
+          <Select className="w-full" value={experimentId ?? ""} onChange={(e) => navigate({ search: (s) => ({ ...s, experiment: e.target.value }) })}>
             {list.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.name} · {e.data_source} · {timeAgo(e.created_at)}
@@ -353,11 +371,19 @@ export default function LabScreen() {
               {METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
             </Select>
           </div>
-          {frontier.data ? <ParetoChart points={frontier.data} metric={metric} /> : <Skeleton className="h-72" />}
+          {!experimentId ? (
+            <Empty icon={<FlaskConical />} title="No experiments yet" />
+          ) : frontier.error ? (
+            <ErrorNote error={frontier.error} />
+          ) : frontier.data ? (
+            frontier.data.length ? <ParetoChart points={frontier.data} metric={metric} /> : <Empty title="No configurations to compare" />
+          ) : (
+            <Skeleton className="h-72" />
+          )}
         </TabsContent>
 
         <TabsContent value="failures" className="space-y-3">
-          <Select className="w-72 text-xs" aria-label="Configuration" value={failResult?.config_name ?? ""} onChange={(e) => setFailConfig(e.target.value)}>
+          <Select className="w-full text-xs sm:w-72" aria-label="Configuration" value={failResult?.config_name ?? ""} onChange={(e) => setFailConfig(e.target.value)}>
             {results.map((r) => <option key={r.id} value={r.config_name}>{r.config_name}</option>)}
           </Select>
           <Failures result={failResult} cases={cases.data ?? []} />
@@ -365,12 +391,12 @@ export default function LabScreen() {
 
         <TabsContent value="review" className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            <Select className="w-80 text-xs" aria-label="Eval set" value={activeSet ?? ""} onChange={(e) => setSetId(e.target.value)}>
+            <Select className="w-full text-xs sm:w-80" aria-label="Eval set" value={activeSet ?? ""} onChange={(e) => setSetId(e.target.value)}>
               {(sets.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.case_count} cases</option>)}
             </Select>
             <span className="text-xs text-faint">Select text in the passage to move the gold span, then accept or reject.</span>
           </div>
-          {activeSet ? <Review setId={activeSet} /> : <Empty title="No eval sets for this collection" />}
+          {activeSet ? <Review setId={activeSet} /> : sets.isLoading ? <Skeleton className="h-64" /> : <Empty title="No eval sets for this collection" />}
         </TabsContent>
 
         <TabsContent value="calibration"><Calibration /></TabsContent>
