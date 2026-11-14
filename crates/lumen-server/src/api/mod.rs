@@ -18,6 +18,8 @@ use crate::engine::Engine;
 use guard::{GuardState, RateLimiter};
 use routes::*;
 
+const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -32,6 +34,7 @@ use routes::*;
         list_documents,
         get_document,
         ingest,
+        upload,
         get_job,
         retrieve,
         query,
@@ -133,6 +136,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/collections/{id}/indexes", get(list_indexes))
         .route("/v1/collections/{id}/documents", get(list_documents))
         .route("/v1/collections/{id}/ingest", post(ingest))
+        .route(
+            "/v1/collections/{id}/upload",
+            post(upload).layer(DefaultBodyLimit::max(UPLOAD_LIMIT_BYTES)),
+        )
         .route("/v1/collections/{id}/gaps", get(gaps))
         .route("/v1/documents/{id}", get(get_document))
         .route("/v1/documents/{id}/source", get(get_source))

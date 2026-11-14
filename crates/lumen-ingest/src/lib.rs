@@ -4,6 +4,7 @@ mod headings;
 mod html;
 pub mod load;
 pub mod net;
+mod pdf;
 
 pub use chunk::build_chunker;
-pub use load::{IngestSource, load};
+pub use load::{IngestSource, load, supported, uploaded};

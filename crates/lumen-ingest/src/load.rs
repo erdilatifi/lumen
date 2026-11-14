@@ -6,6 +6,7 @@ use lumen_core::{Error, Result};
 use walkdir::WalkDir;
 
 use crate::html;
+use crate::pdf::{MAX_PDF_BYTES, is_pdf, pdf_text};
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const SKIP_DIRS: &[&str] = &[
@@ -50,7 +51,7 @@ pub fn classify(path: &Path) -> Option<(DocKind, Option<&'static str>)> {
     let kind = match ext.as_str() {
         "md" | "markdown" | "mdx" => (DocKind::Markdown, None),
         "html" | "htm" => (DocKind::Html, None),
-        "txt" | "rst" | "adoc" => (DocKind::Text, None),
+        "txt" | "rst" | "adoc" | "pdf" => (DocKind::Text, None),
         "rs" => (DocKind::Code, Some("rust")),
         "py" => (DocKind::Code, Some("python")),
         "ts" | "tsx" => (DocKind::Code, Some("typescript")),
@@ -88,6 +89,50 @@ pub fn normalise(uri: String, kind: DocKind, language: Option<&str>, raw: &str) 
     }
 }
 
+pub fn supported(name: &str) -> bool {
+    classify(Path::new(name)).is_some()
+}
+
+pub fn uploaded(name: &str, bytes: &[u8]) -> Result<Option<SourceDoc>> {
+    let name = name
+        .split(['/', '\\'])
+        .filter(|part| !part.is_empty() && *part != "." && *part != "..")
+        .collect::<Vec<_>>()
+        .join("/");
+    let path = Path::new(&name);
+    let Some((kind, language)) = classify(path) else {
+        return Ok(None);
+    };
+    let text = if is_pdf(path) {
+        pdf_text(bytes)?
+    } else {
+        String::from_utf8(bytes.to_vec())
+            .map_err(|_| Error::Invalid(format!("{name} is not UTF-8 text")))?
+    };
+    Ok(Some(normalise(
+        format!("upload/{name}"),
+        kind,
+        language,
+        &text,
+    )))
+}
+
+fn read_text(path: &Path) -> Result<String> {
+    if is_pdf(path) {
+        pdf_text(&std::fs::read(path)?)
+    } else {
+        Ok(std::fs::read_to_string(path)?)
+    }
+}
+
+fn size_limit(path: &Path) -> u64 {
+    if is_pdf(path) {
+        MAX_PDF_BYTES
+    } else {
+        MAX_FILE_BYTES
+    }
+}
+
 fn first_heading(text: &str) -> Option<String> {
     text.lines()
         .find_map(|l| l.strip_prefix("# "))
@@ -105,7 +150,7 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Vec<SourceDoc>> {
     if root.is_file() {
         let (kind, language) = classify(root)
             .ok_or_else(|| Error::Invalid(format!("unsupported file {}", root.display())))?;
-        let raw = std::fs::read_to_string(root)?;
+        let raw = read_text(root)?;
         let name = root
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -125,14 +170,14 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Vec<SourceDoc>> {
     {
         let entry = entry.map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
         if !entry.file_type().is_file()
-            || entry.metadata().map(|m| m.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES
+            || entry.metadata().map(|m| m.len()).unwrap_or(u64::MAX) > size_limit(entry.path())
         {
             continue;
         }
         let Some((kind, language)) = classify(entry.path()) else {
             continue;
         };
-        let Ok(raw) = std::fs::read_to_string(entry.path()) else {
+        let Ok(raw) = read_text(entry.path()) else {
             continue;
         };
         let rel = entry.path().strip_prefix(root).unwrap_or(entry.path());
@@ -253,6 +298,35 @@ mod tests {
         assert_eq!(docs[0].title, "Intro");
         assert_eq!(docs[0].text, "# Intro\n\nHello");
         assert_eq!(docs[1].language.as_deref(), Some("rust"));
+    }
+
+    #[test]
+    fn uploaded_files_keep_safe_relative_names_and_skip_unknown_types() {
+        let doc = uploaded("..\\notes/./guide.md", b"# Guide\r\nText")
+            .unwrap()
+            .unwrap();
+        assert_eq!(doc.uri, "upload/notes/guide.md");
+        assert_eq!(doc.title, "Guide");
+        assert_eq!(doc.text, "# Guide\nText");
+        assert!(uploaded("photo.png", b"x").unwrap().is_none());
+        assert!(uploaded("notes.txt", &[0xff, 0xfe]).is_err());
+    }
+
+    #[test]
+    fn pdfs_are_read_for_text_in_uploads_and_folders() {
+        let pdf = crate::pdf::sample(&["Borrowing rules"]);
+        let doc = uploaded("book.PDF", &pdf).unwrap().unwrap();
+        assert_eq!(doc.uri, "upload/book.PDF");
+        assert!(doc.text.contains("Borrowing rules"));
+        assert!(uploaded("broken.pdf", b"%PDF-1.4 nope").is_err());
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("guide.pdf"), &pdf).unwrap();
+        std::fs::write(dir.path().join("scan.pdf"), b"not a pdf").unwrap();
+        let docs = load_dir(dir.path(), "").unwrap();
+        assert_eq!(docs.len(), 1);
+        assert_eq!(docs[0].uri, "guide.pdf");
+        assert!(docs[0].text.contains("Borrowing rules"));
     }
 
     #[test]

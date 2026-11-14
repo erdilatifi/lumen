@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_llm::ProviderConfig;
@@ -389,4 +391,66 @@ async fn unreachable_provider_falls_back_to_a_checked_extractive_answer() {
     );
     assert!(events.iter().any(|e| e["type"] == "token"));
     assert!(events.iter().any(|e| e["type"] == "claim_check"));
+}
+
+#[tokio::test]
+async fn uploaded_files_become_searchable_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, _) = call_json(
+        &engine,
+        "POST",
+        "/v1/collections/docs/upload",
+        Some(json!({ "files": [{ "name": "photo.png", "text": "x" }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call_json(
+        &engine,
+        "POST",
+        "/v1/collections/docs/upload",
+        Some(json!({ "files": [{ "name": "a.pdf", "base64": "not base64!" }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let note = "# Kettles\n\nThe brass kettle whistles at exactly ninety degrees.";
+    let teapot = BASE64.encode("# Teapots\n\nThe copper teapot hums before it boils.");
+    let (status, job) = call_json(
+        &engine,
+        "POST",
+        "/v1/collections/docs/upload",
+        Some(json!({ "files": [
+            { "name": "notes/kettle.md", "text": note },
+            { "name": "notes/teapot.md", "base64": teapot },
+            { "name": "photo.png", "text": "x" }
+        ] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let path = format!("/v1/jobs/{}", job["id"].as_str().unwrap());
+    let mut state = Value::Null;
+    for _ in 0..200 {
+        state = call_json(&engine, "GET", &path, None).await.1["status"].clone();
+        if state != "queued" && state != "running" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(state, "succeeded");
+    let (_, body) = call_json(
+        &engine,
+        "POST",
+        "/v1/retrieve",
+        Some(json!({ "collection": "docs", "query": "brass kettle whistles" })),
+    )
+    .await;
+    assert_eq!(body["hits"][0]["document_uri"], "upload/notes/kettle.md");
+    let (_, body) = call_json(
+        &engine,
+        "POST",
+        "/v1/retrieve",
+        Some(json!({ "collection": "docs", "query": "copper teapot hums" })),
+    )
+    .await;
+    assert_eq!(body["hits"][0]["document_uri"], "upload/notes/teapot.md");
 }

@@ -7,11 +7,13 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::Stream;
 use lumen_core::abstain::Calibration;
 use lumen_core::events::QueryEvent;
 use lumen_core::span::{Anchor, Reanchor, Span, reanchor};
-use lumen_core::types::{Chunk, Collection, Document, IndexInfo, LlmPolicy};
+use lumen_core::types::{Chunk, Collection, Document, IndexInfo, LlmPolicy, SourceDoc};
 use lumen_core::{Error, now_ms};
 use lumen_ingest::IngestSource;
 use lumen_store::{
@@ -223,13 +225,93 @@ pub async fn ingest(
     headers: HeaderMap,
     Json(body): Json<IngestBody>,
 ) -> ApiResult<(StatusCode, Json<Job>)> {
-    let c = e.collection(&id)?;
     let source = match (&body.source, body.urls.is_empty()) {
         (Some(s), _) => IngestSource::parse(s),
         (None, false) => IngestSource::Urls(body.urls.clone()),
         (None, true) => return Err(ApiError::bad_request("provide `source` or `urls`")),
     };
-    let pipeline = e.pipeline(body.pipeline.as_deref())?;
+    let scratch = e.config.data_dir.join("scratch");
+    start_ingest(&e, &id, body.pipeline.as_deref(), &headers, async move {
+        lumen_ingest::load(&source, &scratch).await
+    })
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UploadedFile {
+    pub name: String,
+    pub text: Option<String>,
+    pub base64: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UploadBody {
+    pub files: Vec<UploadedFile>,
+    pub pipeline: Option<String>,
+}
+
+#[utoipa::path(post, path = "/v1/collections/{id}/upload", params(("id" = String, Path)), request_body = UploadBody, responses((status = 202, body = Job)))]
+pub async fn upload(
+    State(e): S,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<UploadBody>,
+) -> ApiResult<(StatusCode, Json<Job>)> {
+    let mut files = Vec::new();
+    for f in body.files {
+        if !lumen_ingest::supported(&f.name) {
+            continue;
+        }
+        let bytes = match (f.text, f.base64) {
+            (Some(text), _) => text.into_bytes(),
+            (None, Some(data)) => BASE64
+                .decode(data)
+                .map_err(|_| ApiError::bad_request(format!("`{}` is not valid base64", f.name)))?,
+            (None, None) => {
+                return Err(ApiError::bad_request(format!(
+                    "`{}` needs `text` or `base64`",
+                    f.name
+                )));
+            }
+        };
+        files.push((f.name, bytes));
+    }
+    if files.is_empty() {
+        return Err(ApiError::bad_request(
+            "no supported files: upload PDF, Markdown, HTML, plain text or source code",
+        ));
+    }
+    start_ingest(&e, &id, body.pipeline.as_deref(), &headers, async move {
+        tokio::task::spawn_blocking(move || read_uploads(files))
+            .await
+            .map_err(|e| Error::Io(std::io::Error::other(e)))?
+    })
+}
+
+fn read_uploads(files: Vec<(String, Vec<u8>)>) -> lumen_core::Result<Vec<SourceDoc>> {
+    let mut docs = Vec::new();
+    let mut failure = None;
+    for (name, bytes) in files {
+        match lumen_ingest::uploaded(&name, &bytes) {
+            Ok(Some(doc)) => docs.push(doc),
+            Ok(None) => {}
+            Err(err) => failure = Some(format!("{name}: {err}")),
+        }
+    }
+    match (docs.is_empty(), failure) {
+        (true, Some(reason)) => Err(Error::Invalid(reason)),
+        _ => Ok(docs),
+    }
+}
+
+fn start_ingest(
+    e: &Arc<Engine>,
+    id: &str,
+    pipeline: Option<&str>,
+    headers: &HeaderMap,
+    docs: impl Future<Output = lumen_core::Result<Vec<SourceDoc>>> + Send + 'static,
+) -> ApiResult<(StatusCode, Json<Job>)> {
+    let c = e.collection(id)?;
+    let pipeline = e.pipeline(pipeline)?;
     let key = headers
         .get("idempotency-key")
         .and_then(|v| v.to_str().ok())
@@ -241,9 +323,8 @@ pub async fn ingest(
         tokio::spawn(async move {
             let store = engine.store.clone();
             let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
-            let scratch = engine.config.data_dir.join("scratch");
             let result = async {
-                let docs = lumen_ingest::load(&source, &scratch).await?;
+                let docs = docs.await?;
                 let last = std::sync::Mutex::new(std::time::Instant::now());
                 engine
                     .ingest(&c, docs, &pipeline, |p, uri| {
