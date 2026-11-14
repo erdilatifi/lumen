@@ -81,4 +81,6 @@ cd web && pnpm install && pnpm test && pnpm lint
 
 ## Licence
 
-Apache-2.0, as declared in `Cargo.toml`. The `LICENSE` file is added with the first public push (`docs/RUNBOOK.md`).
+Apache-2.0 (`LICENSE`).
+
+The recorded demo in `web/public/replay` and the benchmark claims in `benchmarks/labels` contain text from [The Rust Programming Language](https://github.com/rust-lang/book) and [The Rust Reference](https://github.com/rust-lang/reference), both © the Rust Project Developers and licensed under MIT or Apache-2.0. Corpus B, [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk), is fetched at a pinned commit and not redistributed.
