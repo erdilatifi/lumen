@@ -17,6 +17,13 @@ export default defineConfig(({ mode }) => ({
       "/mcp": "http://127.0.0.1:7700",
     },
   },
-  build: { chunkSizeWarningLimit: 1200 },
+  build: {
+    chunkSizeWarningLimit: 800,
+    rolldownOptions: {
+      output: {
+        codeSplitting: { groups: [{ name: "three", test: /node_modules[\\/]three[\\/]/ }] },
+      },
+    },
+  },
   test: { environment: "jsdom", globals: false, setupFiles: ["./src/test/setup.ts"] },
 }));
