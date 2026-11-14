@@ -23,7 +23,9 @@ impl Span {
         if self.document_id != other.document_id {
             return 0;
         }
-        self.end.min(other.end).saturating_sub(self.start.max(other.start))
+        self.end
+            .min(other.end)
+            .saturating_sub(self.start.max(other.start))
     }
 }
 
@@ -101,8 +103,12 @@ pub enum Reanchor {
 
 pub fn reanchor(doc: &str, anchor: &Anchor) -> Reanchor {
     let map = CharMap::new(doc);
-    let to_span = |byte_start: usize, byte_end: usize| (map.to_char(byte_start), map.to_char(byte_end));
-    let exact: Vec<usize> = doc.match_indices(anchor.text.as_str()).map(|(i, _)| i).collect();
+    let to_span =
+        |byte_start: usize, byte_end: usize| (map.to_char(byte_start), map.to_char(byte_end));
+    let exact: Vec<usize> = doc
+        .match_indices(anchor.text.as_str())
+        .map(|(i, _)| i)
+        .collect();
     if !anchor.text.is_empty() && !exact.is_empty() {
         let best = exact
             .iter()
@@ -141,7 +147,11 @@ fn common_prefix(a: &str, b: &str) -> usize {
 }
 
 fn common_suffix(a: &str, b: &str) -> usize {
-    a.chars().rev().zip(b.chars().rev()).take_while(|(x, y)| x == y).count()
+    a.chars()
+        .rev()
+        .zip(b.chars().rev())
+        .take_while(|(x, y)| x == y)
+        .count()
 }
 
 fn tail(s: &str, n: usize) -> &str {
@@ -160,7 +170,11 @@ mod tests {
     use proptest::prelude::*;
 
     fn span(start: usize, end: usize) -> Span {
-        Span { document_id: "d".into(), start, end }
+        Span {
+            document_id: "d".into(),
+            start,
+            end,
+        }
     }
 
     #[test]
@@ -173,7 +187,11 @@ mod tests {
     #[test]
     fn coverage_ignores_other_documents() {
         let gold = [span(0, 10)];
-        let other = Span { document_id: "x".into(), start: 0, end: 10 };
+        let other = Span {
+            document_id: "x".into(),
+            start: 0,
+            end: 10,
+        };
         assert_eq!(gold_coverage(&gold, &[other]), 0.0);
     }
 
@@ -189,7 +207,10 @@ mod tests {
         let old = "alpha beta gamma delta epsilon";
         let anchor = Anchor::capture(old, 11, 16);
         let new = "zeta eta alpha beta gamma delta epsilon";
-        assert_eq!(reanchor(new, &anchor), Reanchor::Exact { start: 20, end: 25 });
+        assert_eq!(
+            reanchor(new, &anchor),
+            Reanchor::Exact { start: 20, end: 25 }
+        );
     }
 
     #[test]
@@ -206,7 +227,10 @@ mod tests {
     #[test]
     fn reanchor_stale_when_context_gone() {
         let anchor = Anchor::capture("one two three four five six seven", 8, 13);
-        assert_eq!(reanchor("completely different text", &anchor), Reanchor::Stale);
+        assert_eq!(
+            reanchor("completely different text", &anchor),
+            Reanchor::Stale
+        );
     }
 
     proptest! {

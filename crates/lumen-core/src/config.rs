@@ -104,43 +104,71 @@ impl Default for PipelineConfig {
 
 impl Default for ChunkerConfig {
     fn default() -> Self {
-        Self { kind: ChunkerKind::Recursive, max_tokens: 256, overlap_tokens: 32, semantic_threshold: 0.55 }
+        Self {
+            kind: ChunkerKind::Recursive,
+            max_tokens: 256,
+            overlap_tokens: 32,
+            semantic_threshold: 0.55,
+        }
     }
 }
 
 impl Default for RetrievalConfig {
     fn default() -> Self {
-        Self { dense_k: 40, keyword_k: 40, fused_k: 20, rrf_k: 60.0, dense: true, keyword: true }
+        Self {
+            dense_k: 40,
+            keyword_k: 40,
+            fused_k: 20,
+            rrf_k: 60.0,
+            dense: true,
+            keyword: true,
+        }
     }
 }
 
 impl Default for RerankConfig {
     fn default() -> Self {
-        Self { enabled: false, model: "ms-marco-minilm-l6".into(), top_n: 20 }
+        Self {
+            enabled: false,
+            model: "ms-marco-minilm-l6".into(),
+            top_n: 20,
+        }
     }
 }
 
 impl Default for PackConfig {
     fn default() -> Self {
-        Self { budget_tokens: 2000 }
+        Self {
+            budget_tokens: 2000,
+        }
     }
 }
 
 impl Default for GenerationConfig {
     fn default() -> Self {
-        Self { provider: "default".into(), model: None, max_tokens: 512, temperature: 0.1, prompt: "answer".into() }
+        Self {
+            provider: "default".into(),
+            model: None,
+            max_tokens: 512,
+            temperature: 0.1,
+            prompt: "answer".into(),
+        }
     }
 }
 
 impl Default for VerifyConfig {
     fn default() -> Self {
-        Self { enabled: true, model: "lexical".into() }
+        Self {
+            enabled: true,
+            model: "lexical".into(),
+        }
     }
 }
 
 impl PipelineConfig {
     pub fn from_yaml(text: &str) -> Result<Self> {
-        let config: Self = serde_yaml_ng::from_str(text).map_err(|e| Error::Config(e.to_string()))?;
+        let config: Self =
+            serde_yaml_ng::from_str(text).map_err(|e| Error::Config(e.to_string()))?;
         config.validate()?;
         Ok(config)
     }
@@ -152,13 +180,19 @@ impl PipelineConfig {
     pub fn validate(&self) -> Result<()> {
         let c = &self.chunker;
         if c.max_tokens < 16 {
-            return Err(Error::Config("chunker.max_tokens must be at least 16".into()));
+            return Err(Error::Config(
+                "chunker.max_tokens must be at least 16".into(),
+            ));
         }
         if c.overlap_tokens >= c.max_tokens {
-            return Err(Error::Config("chunker.overlap_tokens must be below max_tokens".into()));
+            return Err(Error::Config(
+                "chunker.overlap_tokens must be below max_tokens".into(),
+            ));
         }
         if !self.retrieval.dense && !self.retrieval.keyword {
-            return Err(Error::Config("retrieval needs dense, keyword or both".into()));
+            return Err(Error::Config(
+                "retrieval needs dense, keyword or both".into(),
+            ));
         }
         if self.pack.budget_tokens == 0 {
             return Err(Error::Config("pack.budget_tokens must be positive".into()));
@@ -170,7 +204,10 @@ impl PipelineConfig {
         let c = &self.chunker;
         match c.kind {
             crate::config::ChunkerKind::Semantic => {
-                format!("semantic-{}-{}-{}", c.max_tokens, c.semantic_threshold, self.embedder)
+                format!(
+                    "semantic-{}-{}-{}",
+                    c.max_tokens, c.semantic_threshold, self.embedder
+                )
             }
             kind => format!("{}-{}-{}", kind.as_str(), c.max_tokens, c.overlap_tokens),
         }
@@ -183,7 +220,9 @@ mod tests {
 
     #[test]
     fn partial_yaml_fills_defaults() {
-        let c = PipelineConfig::from_yaml("name: small\nchunker:\n  kind: fixed\n  max_tokens: 128\n").unwrap();
+        let c =
+            PipelineConfig::from_yaml("name: small\nchunker:\n  kind: fixed\n  max_tokens: 128\n")
+                .unwrap();
         assert_eq!(c.chunker.kind, ChunkerKind::Fixed);
         assert_eq!(c.chunker.overlap_tokens, 32);
         assert_eq!(c.pack.budget_tokens, 2000);

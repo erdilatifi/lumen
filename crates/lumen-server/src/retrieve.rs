@@ -79,7 +79,9 @@ impl Engine {
         let total = Instant::now();
         let query = req.query.trim();
         if query.is_empty() || query.chars().count() > MAX_QUERY_CHARS {
-            return Err(Error::Invalid(format!("query must be 1 to {MAX_QUERY_CHARS} characters")));
+            return Err(Error::Invalid(format!(
+                "query must be 1 to {MAX_QUERY_CHARS} characters"
+            )));
         }
         let pipeline = self.effective_pipeline(req)?;
         let collection = self.collection(&req.collection)?;
@@ -117,16 +119,29 @@ impl Engine {
             .filter(|l| !l.is_empty())
             .map(|l| l.iter().map(|(pk, _)| pk.to_string()).collect())
             .collect();
-        let fused: Vec<(String, f32)> = reciprocal_rank_fusion(&lists, r.rrf_k).into_iter().take(r.fused_k).collect();
+        let fused: Vec<(String, f32)> = reciprocal_rank_fusion(&lists, r.rrf_k)
+            .into_iter()
+            .take(r.fused_k)
+            .collect();
         let pks: Vec<u64> = fused.iter().filter_map(|(id, _)| id.parse().ok()).collect();
         let chunk_map = self.store.chunks_by_pks(&pks)?;
-        let dense_rank: HashMap<u64, (usize, f32)> = dense.iter().enumerate().map(|(i, (pk, s))| (*pk, (i, *s))).collect();
-        let keyword_rank: HashMap<u64, (usize, f32)> = keyword.iter().enumerate().map(|(i, (pk, s))| (*pk, (i, *s))).collect();
+        let dense_rank: HashMap<u64, (usize, f32)> = dense
+            .iter()
+            .enumerate()
+            .map(|(i, (pk, s))| (*pk, (i, *s)))
+            .collect();
+        let keyword_rank: HashMap<u64, (usize, f32)> = keyword
+            .iter()
+            .enumerate()
+            .map(|(i, (pk, s))| (*pk, (i, *s)))
+            .collect();
         let mut titles: HashMap<String, (String, String)> = HashMap::new();
         let mut hits: Vec<Hit> = Vec::with_capacity(fused.len());
         for (fused_rank, (id, fused_score)) in fused.iter().enumerate() {
             let Ok(pk) = id.parse::<u64>() else { continue };
-            let Some(chunk) = chunk_map.get(&pk).cloned() else { continue };
+            let Some(chunk) = chunk_map.get(&pk).cloned() else {
+                continue;
+            };
             if !titles.contains_key(&chunk.document_id)
                 && let Some(d) = self.store.document(&chunk.document_id)?
             {
@@ -162,7 +177,11 @@ impl Engine {
             for (h, s) in hits.iter_mut().zip(scores) {
                 h.rerank_score = Some(s);
             }
-            hits[..n].sort_by(|a, b| b.rerank_score.unwrap_or(0.0).total_cmp(&a.rerank_score.unwrap_or(0.0)));
+            hits[..n].sort_by(|a, b| {
+                b.rerank_score
+                    .unwrap_or(0.0)
+                    .total_cmp(&a.rerank_score.unwrap_or(0.0))
+            });
             for (i, h) in hits.iter_mut().enumerate() {
                 h.rank = i;
             }
@@ -184,8 +203,10 @@ impl Engine {
             })
             .collect();
         let sources = pack(&items, pipeline.pack.budget_tokens);
-        let in_context: std::collections::HashSet<&str> =
-            sources.iter().flat_map(|s| s.chunk_ids.iter().map(String::as_str)).collect();
+        let in_context: std::collections::HashSet<&str> = sources
+            .iter()
+            .flat_map(|s| s.chunk_ids.iter().map(String::as_str))
+            .collect();
         for h in hits.iter_mut() {
             h.in_context = in_context.contains(h.chunk.id.as_str());
         }
@@ -205,8 +226,20 @@ impl Engine {
                 self.metrics.observe(stage, value);
             }
         }
-        let chunks = hits.iter().map(|h| (h.chunk.id.clone(), h.chunk.clone())).collect();
-        Ok(Retrieval { collection, index: index.info.clone(), query: query.to_string(), hits, sources, signals, timings, chunks })
+        let chunks = hits
+            .iter()
+            .map(|h| (h.chunk.id.clone(), h.chunk.clone()))
+            .collect();
+        Ok(Retrieval {
+            collection,
+            index: index.info.clone(),
+            query: query.to_string(),
+            hits,
+            sources,
+            signals,
+            timings,
+            chunks,
+        })
     }
 }
 
@@ -217,7 +250,14 @@ pub fn signals(hits: &[Hit]) -> Signals {
         hits.iter().filter_map(|h| h.dense_score).collect()
     };
     scores.sort_by(|a, b| b.total_cmp(a));
-    let top = scores.first().copied().unwrap_or(if hits.is_empty() { 0.0 } else { 0.5 });
+    let top = scores
+        .first()
+        .copied()
+        .unwrap_or(if hits.is_empty() { 0.0 } else { 0.5 });
     let gap = top - scores.get(1).copied().unwrap_or(top);
-    Signals { top_score: top, gap, coverage: None }
+    Signals {
+        top_score: top,
+        gap,
+        coverage: None,
+    }
 }

@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS projections (
     method TEXT NOT NULL,
     chunk_pks BLOB NOT NULL,
     positions BLOB NOT NULL,
+    assignment BLOB NOT NULL,
     bounds TEXT NOT NULL,
     clusters TEXT NOT NULL,
     created_at INTEGER NOT NULL,

@@ -18,7 +18,11 @@ impl LlmPolicy {
     }
 
     pub fn parse(s: &str) -> Self {
-        if s == "remote_allowed" { Self::RemoteAllowed } else { Self::LocalOnly }
+        if s == "remote_allowed" {
+            Self::RemoteAllowed
+        } else {
+            Self::LocalOnly
+        }
     }
 }
 

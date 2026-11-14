@@ -17,7 +17,11 @@ pub fn markdown_headings(text: &str) -> Vec<Heading> {
             let level = line.chars().take_while(|&c| c == '#').count();
             let rest = &line[level..];
             if level <= 6 && rest.starts_with(' ') {
-                out.push(Heading { pos, level, title: rest.trim().trim_end_matches('#').trim().to_string() });
+                out.push(Heading {
+                    pos,
+                    level,
+                    title: rest.trim().trim_end_matches('#').trim().to_string(),
+                });
             }
         }
         pos += line.len();

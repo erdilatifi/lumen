@@ -15,6 +15,8 @@ use crate::records::*;
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
 const READERS: usize = 4;
 
+pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
+
 pub struct Store {
     conns: Vec<Mutex<Connection>>,
     next: AtomicUsize,
@@ -48,14 +50,14 @@ fn open(path: &Path) -> Result<Connection> {
 
 const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id) FROM collections c";
-const DOCUMENT_SQL: &str =
-    "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at FROM documents";
+const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
     i.created_at, (SELECT COUNT(*) FROM chunks c WHERE c.index_id = i.id) FROM indexes i";
 const CHUNK_SQL: &str = "SELECT pk, index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens FROM chunks";
 const TRACE_SQL: &str = "SELECT id, collection_id, index_id, kind, origin, query, answer, abstained, confidence, coverage,
     top_score, generator, timings, hits, sources, claims, abstain, created_at FROM traces";
-const JOB_SQL: &str = "SELECT id, kind, collection_id, status, progress, message, created_at, updated_at FROM jobs";
+const JOB_SQL: &str =
+    "SELECT id, kind, collection_id, status, progress, message, created_at, updated_at FROM jobs";
 const CASE_SQL: &str = "SELECT id, eval_set_id, question, answer, gold_spans, anchors, kind, source, split, stale, review,
     trace_id, created_at FROM eval_cases";
 
@@ -135,7 +137,9 @@ fn trace_row(r: &Row) -> rusqlite::Result<TraceRecord> {
         hits: parse(&r.get::<_, String>(13)?),
         sources: parse(&r.get::<_, String>(14)?),
         claims: parse(&r.get::<_, String>(15)?),
-        abstain: r.get::<_, Option<String>>(16)?.and_then(|s| serde_json::from_str(&s).ok()),
+        abstain: r
+            .get::<_, Option<String>>(16)?
+            .and_then(|s| serde_json::from_str(&s).ok()),
         created_at: r.get(17)?,
     })
 }
@@ -173,7 +177,9 @@ fn case_row(r: &Row) -> rusqlite::Result<EvalCase> {
 
 fn run_row(r: &Row) -> rusqlite::Result<RunResult> {
     let value = |i: usize| -> rusqlite::Result<serde_json::Value> {
-        Ok(r.get::<_, Option<String>>(i)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
+        Ok(r.get::<_, Option<String>>(i)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default())
     };
     Ok(RunResult {
         id: r.get(0)?,
@@ -185,7 +191,9 @@ fn run_row(r: &Row) -> rusqlite::Result<RunResult> {
         latency_p50_ms: r.get(6)?,
         latency_p95_ms: r.get(7)?,
         cost: r.get(8)?,
-        per_case: r.get::<_, Option<String>>(9)?.and_then(|s| serde_json::from_str(&s).ok()),
+        per_case: r
+            .get::<_, Option<String>>(9)?
+            .and_then(|s| serde_json::from_str(&s).ok()),
         created_at: r.get(10)?,
     })
 }
@@ -205,7 +213,10 @@ impl Store {
         for _ in 0..READERS {
             conns.push(Mutex::new(open(path)?));
         }
-        Ok(Self { conns, next: AtomicUsize::new(0) })
+        Ok(Self {
+            conns,
+            next: AtomicUsize::new(0),
+        })
     }
 
     fn write(&self) -> MutexGuard<'_, Connection> {
@@ -234,37 +245,54 @@ impl Store {
                 params![id, name, policy.as_str(), now_ms()],
             )
             .map_err(db)?;
-        self.collection(&id)?.ok_or_else(|| Error::Storage("collection vanished".into()))
+        self.collection(&id)?
+            .ok_or_else(|| Error::Storage("collection vanished".into()))
     }
 
     pub fn collection(&self, id_or_name: &str) -> Result<Option<Collection>> {
         self.read()
-            .query_row(&format!("{COLLECTION_SQL} WHERE c.id = ?1 OR c.name = ?1"), [id_or_name], collection_row)
+            .query_row(
+                &format!("{COLLECTION_SQL} WHERE c.id = ?1 OR c.name = ?1"),
+                [id_or_name],
+                collection_row,
+            )
             .optional()
             .map_err(db)
     }
 
     pub fn collections(&self) -> Result<Vec<Collection>> {
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{COLLECTION_SQL} ORDER BY c.created_at")).map_err(db)?;
+        let mut stmt = conn
+            .prepare(&format!("{COLLECTION_SQL} ORDER BY c.created_at"))
+            .map_err(db)?;
         collect(stmt.query_map([], collection_row).map_err(db)?)
     }
 
     pub fn set_default_index(&self, collection_id: &str, index_id: &str) -> Result<()> {
         self.write()
-            .execute("UPDATE collections SET default_index_id = ?2 WHERE id = ?1", params![collection_id, index_id])
+            .execute(
+                "UPDATE collections SET default_index_id = ?2 WHERE id = ?1",
+                params![collection_id, index_id],
+            )
             .map_err(db)?;
         Ok(())
     }
 
     pub fn set_policy(&self, collection_id: &str, policy: LlmPolicy) -> Result<()> {
         self.write()
-            .execute("UPDATE collections SET llm_policy = ?2 WHERE id = ?1", params![collection_id, policy.as_str()])
+            .execute(
+                "UPDATE collections SET llm_policy = ?2 WHERE id = ?1",
+                params![collection_id, policy.as_str()],
+            )
             .map_err(db)?;
         Ok(())
     }
 
-    pub fn upsert_document(&self, collection_id: &str, doc: &SourceDoc) -> Result<(Document, DocumentChange)> {
+    pub fn upsert_document(
+        &self,
+        collection_id: &str,
+        doc: &SourceDoc,
+    ) -> Result<(Document, DocumentChange)> {
         let hash = content_hash(&doc.text);
         let existing: Option<(String, String)> = self
             .read()
@@ -319,21 +347,35 @@ impl Store {
                 (id, DocumentChange::Inserted)
             }
         };
-        let document = self.document(&id)?.ok_or_else(|| Error::Storage("document vanished".into()))?;
+        let document = self
+            .document(&id)?
+            .ok_or_else(|| Error::Storage("document vanished".into()))?;
         Ok((document, change))
     }
 
     pub fn document(&self, id: &str) -> Result<Option<Document>> {
-        self.read().query_row(&format!("{DOCUMENT_SQL} WHERE id = ?1"), [id], document_row).optional().map_err(db)
+        self.read()
+            .query_row(&format!("{DOCUMENT_SQL} WHERE id = ?1"), [id], document_row)
+            .optional()
+            .map_err(db)
     }
 
     pub fn document_text(&self, id: &str) -> Result<Option<String>> {
-        self.read().query_row("SELECT text FROM documents WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(db)
+        self.read()
+            .query_row("SELECT text FROM documents WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db)
     }
 
     pub fn documents(&self, collection_id: &str) -> Result<Vec<Document>> {
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{DOCUMENT_SQL} WHERE collection_id = ?1 ORDER BY uri")).map_err(db)?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "{DOCUMENT_SQL} WHERE collection_id = ?1 ORDER BY uri"
+            ))
+            .map_err(db)?;
         collect(stmt.query_map([collection_id], document_row).map_err(db)?)
     }
 
@@ -367,39 +409,75 @@ impl Store {
                 params![id, collection_id, chunker, chunker_hash, embedder, backend, dim as i64, json(config), now_ms()],
             )
             .map_err(db)?;
-        Ok((self.index(&id)?.ok_or_else(|| Error::Storage("index vanished".into()))?, true))
+        Ok((
+            self.index(&id)?
+                .ok_or_else(|| Error::Storage("index vanished".into()))?,
+            true,
+        ))
     }
 
     pub fn index(&self, id: &str) -> Result<Option<IndexInfo>> {
-        self.read().query_row(&format!("{INDEX_SQL} WHERE i.id = ?1"), [id], index_row).optional().map_err(db)
+        self.read()
+            .query_row(&format!("{INDEX_SQL} WHERE i.id = ?1"), [id], index_row)
+            .optional()
+            .map_err(db)
     }
 
     pub fn index_config(&self, id: &str) -> Result<Option<serde_json::Value>> {
-        let raw: Option<String> =
-            self.read().query_row("SELECT config FROM indexes WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(db)?;
+        let raw: Option<String> = self
+            .read()
+            .query_row("SELECT config FROM indexes WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db)?;
         Ok(raw.and_then(|s| serde_json::from_str(&s).ok()))
     }
 
     pub fn indexes(&self, collection_id: &str) -> Result<Vec<IndexInfo>> {
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{INDEX_SQL} WHERE i.collection_id = ?1 ORDER BY i.created_at")).map_err(db)?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "{INDEX_SQL} WHERE i.collection_id = ?1 ORDER BY i.created_at"
+            ))
+            .map_err(db)?;
         collect(stmt.query_map([collection_id], index_row).map_err(db)?)
     }
 
     pub fn set_index_status(&self, id: &str, status: IndexStatus) -> Result<()> {
-        self.write().execute("UPDATE indexes SET status = ?2 WHERE id = ?1", params![id, status.as_str()]).map_err(db)?;
+        self.write()
+            .execute(
+                "UPDATE indexes SET status = ?2 WHERE id = ?1",
+                params![id, status.as_str()],
+            )
+            .map_err(db)?;
         Ok(())
     }
 
-    pub fn replace_chunks(&self, index_id: &str, document_id: &str, drafts: &[ChunkDraft]) -> Result<(Vec<u64>, Vec<(u64, Chunk)>)> {
+    pub fn replace_chunks(
+        &self,
+        index_id: &str,
+        document_id: &str,
+        drafts: &[ChunkDraft],
+    ) -> Result<ReplacedChunks> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let removed: Vec<u64> = {
-            let mut stmt = tx.prepare("SELECT pk FROM chunks WHERE index_id = ?1 AND document_id = ?2").map_err(db)?;
-            collect(stmt.query_map(params![index_id, document_id], |r| r.get::<_, i64>(0).map(|v| v as u64)).map_err(db)?)?
+            let mut stmt = tx
+                .prepare("SELECT pk FROM chunks WHERE index_id = ?1 AND document_id = ?2")
+                .map_err(db)?;
+            collect(
+                stmt.query_map(params![index_id, document_id], |r| {
+                    r.get::<_, i64>(0).map(|v| v as u64)
+                })
+                .map_err(db)?,
+            )?
         };
-        tx.execute("DELETE FROM chunks WHERE index_id = ?1 AND document_id = ?2", params![index_id, document_id])
-            .map_err(db)?;
+        tx.execute(
+            "DELETE FROM chunks WHERE index_id = ?1 AND document_id = ?2",
+            params![index_id, document_id],
+        )
+        .map_err(db)?;
         let mut inserted = Vec::with_capacity(drafts.len());
         {
             let mut stmt = tx
@@ -456,33 +534,68 @@ impl Store {
         if pks.is_empty() {
             return Ok(HashMap::new());
         }
-        let list = pks.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",");
+        let list = pks
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{CHUNK_SQL} WHERE pk IN ({list})")).map_err(db)?;
-        Ok(collect(stmt.query_map([], chunk_row).map_err(db)?)?.into_iter().collect())
+        let mut stmt = conn
+            .prepare(&format!("{CHUNK_SQL} WHERE pk IN ({list})"))
+            .map_err(db)?;
+        Ok(collect(stmt.query_map([], chunk_row).map_err(db)?)?
+            .into_iter()
+            .collect())
     }
 
     pub fn chunks_for_index(&self, index_id: &str) -> Result<Vec<(u64, Chunk)>> {
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{CHUNK_SQL} WHERE index_id = ?1 ORDER BY pk")).map_err(db)?;
+        let mut stmt = conn
+            .prepare(&format!("{CHUNK_SQL} WHERE index_id = ?1 ORDER BY pk"))
+            .map_err(db)?;
         collect(stmt.query_map([index_id], chunk_row).map_err(db)?)
     }
 
     pub fn chunks_for_document(&self, index_id: &str, document_id: &str) -> Result<Vec<Chunk>> {
         let conn = self.read();
-        let mut stmt =
-            conn.prepare(&format!("{CHUNK_SQL} WHERE index_id = ?1 AND document_id = ?2 ORDER BY ordinal")).map_err(db)?;
-        Ok(collect(stmt.query_map(params![index_id, document_id], chunk_row).map_err(db)?)?.into_iter().map(|(_, c)| c).collect())
+        let mut stmt = conn
+            .prepare(&format!(
+                "{CHUNK_SQL} WHERE index_id = ?1 AND document_id = ?2 ORDER BY ordinal"
+            ))
+            .map_err(db)?;
+        Ok(collect(
+            stmt.query_map(params![index_id, document_id], chunk_row)
+                .map_err(db)?,
+        )?
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect())
     }
 
-    pub fn cached_vectors(&self, embedder: &str, hashes: &[String]) -> Result<HashMap<String, Vec<f32>>> {
+    pub fn cached_vectors(
+        &self,
+        embedder: &str,
+        hashes: &[String],
+    ) -> Result<HashMap<String, Vec<f32>>> {
         let conn = self.read();
-        let mut stmt =
-            conn.prepare("SELECT vector FROM embedding_cache WHERE embedder = ?1 AND content_hash = ?2").map_err(db)?;
+        let mut stmt = conn
+            .prepare("SELECT vector FROM embedding_cache WHERE embedder = ?1 AND content_hash = ?2")
+            .map_err(db)?;
         let mut out = HashMap::new();
         for h in hashes {
-            if let Some(blob) = stmt.query_row(params![embedder, h], |r| r.get::<_, Vec<u8>>(0)).optional().map_err(db)? {
-                out.insert(h.clone(), blob.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect());
+            if let Some(blob) = stmt
+                .query_row(params![embedder, h], |r| r.get::<_, Vec<u8>>(0))
+                .optional()
+                .map_err(db)?
+            {
+                out.insert(
+                    h.clone(),
+                    blob.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| f32::from_le_bytes(*b))
+                        .collect(),
+                );
             }
         }
         Ok(out)
@@ -535,7 +648,10 @@ impl Store {
     }
 
     pub fn trace(&self, id: &str) -> Result<Option<TraceRecord>> {
-        self.read().query_row(&format!("{TRACE_SQL} WHERE id = ?1"), [id], trace_row).optional().map_err(db)
+        self.read()
+            .query_row(&format!("{TRACE_SQL} WHERE id = ?1"), [id], trace_row)
+            .optional()
+            .map_err(db)
     }
 
     pub fn traces(&self, collection_id: Option<&str>, limit: usize) -> Result<Vec<TraceSummary>> {
@@ -569,7 +685,11 @@ impl Store {
         collect(rows)
     }
 
-    pub fn weak_traces(&self, collection_id: &str, confidence_below: f32) -> Result<Vec<(String, String, bool)>> {
+    pub fn weak_traces(
+        &self,
+        collection_id: &str,
+        confidence_below: f32,
+    ) -> Result<Vec<(String, String, bool)>> {
         let conn = self.read();
         let mut stmt = conn
             .prepare(
@@ -578,10 +698,20 @@ impl Store {
                  ORDER BY created_at DESC LIMIT 2000",
             )
             .map_err(db)?;
-        collect(stmt.query_map(params![collection_id, confidence_below], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db)?)
+        collect(
+            stmt.query_map(params![collection_id, confidence_below], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .map_err(db)?,
+        )
     }
 
-    pub fn insert_feedback(&self, trace_id: &str, verdict: &str, note: Option<&str>) -> Result<Feedback> {
+    pub fn insert_feedback(
+        &self,
+        trace_id: &str,
+        verdict: &str,
+        note: Option<&str>,
+    ) -> Result<Feedback> {
         let fb = Feedback {
             id: new_id(),
             trace_id: trace_id.into(),
@@ -605,7 +735,13 @@ impl Store {
             .map_err(db)?;
         collect(
             stmt.query_map([trace_id], |r| {
-                Ok(Feedback { id: r.get(0)?, trace_id: r.get(1)?, verdict: r.get(2)?, note: r.get(3)?, created_at: r.get(4)? })
+                Ok(Feedback {
+                    id: r.get(0)?,
+                    trace_id: r.get(1)?,
+                    verdict: r.get(2)?,
+                    note: r.get(3)?,
+                    created_at: r.get(4)?,
+                })
             })
             .map_err(db)?,
         )
@@ -614,11 +750,12 @@ impl Store {
     pub fn put_projection(&self, p: &Projection) -> Result<()> {
         let pks: Vec<u8> = p.chunk_pks.iter().flat_map(|x| x.to_le_bytes()).collect();
         let pos: Vec<u8> = p.positions.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let assignment: Vec<u8> = p.assignment.iter().flat_map(|x| x.to_le_bytes()).collect();
         self.write()
             .execute(
-                "INSERT OR REPLACE INTO projections (index_id, method, chunk_pks, positions, bounds, clusters, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![p.index_id, p.method, pks, pos, json(&p.bounds), json(&p.clusters), p.created_at],
+                "INSERT OR REPLACE INTO projections (index_id, method, chunk_pks, positions, assignment, bounds, clusters, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![p.index_id, p.method, pks, pos, assignment, json(&p.bounds), json(&p.clusters), p.created_at],
             )
             .map_err(db)?;
         Ok(())
@@ -627,21 +764,23 @@ impl Store {
     pub fn projection(&self, index_id: &str, method: Option<&str>) -> Result<Option<Projection>> {
         self.read()
             .query_row(
-                "SELECT index_id, method, chunk_pks, positions, bounds, clusters, created_at FROM projections
+                "SELECT index_id, method, chunk_pks, positions, assignment, bounds, clusters, created_at FROM projections
                  WHERE index_id = ?1 AND (?2 IS NULL OR method = ?2)
                  ORDER BY CASE method WHEN 'umap' THEN 0 WHEN 'umap-tuned' THEN 1 ELSE 2 END, created_at DESC LIMIT 1",
                 params![index_id, method],
                 |r| {
                     let pks: Vec<u8> = r.get(2)?;
                     let pos: Vec<u8> = r.get(3)?;
+                    let assignment: Vec<u8> = r.get(4)?;
                     Ok(Projection {
                         index_id: r.get(0)?,
                         method: r.get(1)?,
-                        chunk_pks: pks.chunks_exact(8).map(|b| u64::from_le_bytes(b.try_into().unwrap_or_default())).collect(),
-                        positions: pos.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect(),
-                        bounds: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or([0.0; 6]),
-                        clusters: parse(&r.get::<_, String>(5)?),
-                        created_at: r.get(6)?,
+                        chunk_pks: pks.as_chunks::<8>().0.iter().map(|b| u64::from_le_bytes(*b)).collect(),
+                        positions: pos.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).collect(),
+                        assignment: assignment.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).collect(),
+                        bounds: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or([0.0; 6]),
+                        clusters: parse(&r.get::<_, String>(6)?),
+                        created_at: r.get(7)?,
                     })
                 },
             )
@@ -651,15 +790,26 @@ impl Store {
 
     pub fn projection_methods(&self, index_id: &str) -> Result<Vec<String>> {
         let conn = self.read();
-        let mut stmt = conn.prepare("SELECT method FROM projections WHERE index_id = ?1 ORDER BY method").map_err(db)?;
+        let mut stmt = conn
+            .prepare("SELECT method FROM projections WHERE index_id = ?1 ORDER BY method")
+            .map_err(db)?;
         collect(stmt.query_map([index_id], |r| r.get(0)).map_err(db)?)
     }
 
-    pub fn create_job(&self, kind: &str, collection_id: Option<&str>, key: Option<&str>) -> Result<(Job, bool)> {
+    pub fn create_job(
+        &self,
+        kind: &str,
+        collection_id: Option<&str>,
+        key: Option<&str>,
+    ) -> Result<(Job, bool)> {
         if let Some(key) = key {
             let existing = self
                 .read()
-                .query_row(&format!("{JOB_SQL} WHERE idempotency_key = ?1"), [key], job_row)
+                .query_row(
+                    &format!("{JOB_SQL} WHERE idempotency_key = ?1"),
+                    [key],
+                    job_row,
+                )
                 .optional()
                 .map_err(db)?;
             if let Some(job) = existing {
@@ -675,10 +825,20 @@ impl Store {
                 params![id, kind, collection_id, key, now],
             )
             .map_err(db)?;
-        Ok((self.job(&id)?.ok_or_else(|| Error::Storage("job vanished".into()))?, true))
+        Ok((
+            self.job(&id)?
+                .ok_or_else(|| Error::Storage("job vanished".into()))?,
+            true,
+        ))
     }
 
-    pub fn update_job(&self, id: &str, status: &str, progress: f64, message: Option<&str>) -> Result<()> {
+    pub fn update_job(
+        &self,
+        id: &str,
+        status: &str,
+        progress: f64,
+        message: Option<&str>,
+    ) -> Result<()> {
         self.write()
             .execute(
                 "UPDATE jobs SET status = ?2, progress = ?3, message = ?4, updated_at = ?5 WHERE id = ?1",
@@ -689,16 +849,26 @@ impl Store {
     }
 
     pub fn job(&self, id: &str) -> Result<Option<Job>> {
-        self.read().query_row(&format!("{JOB_SQL} WHERE id = ?1"), [id], job_row).optional().map_err(db)
+        self.read()
+            .query_row(&format!("{JOB_SQL} WHERE id = ?1"), [id], job_row)
+            .optional()
+            .map_err(db)
     }
 
     pub fn jobs(&self, limit: usize) -> Result<Vec<Job>> {
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{JOB_SQL} ORDER BY created_at DESC LIMIT ?1")).map_err(db)?;
+        let mut stmt = conn
+            .prepare(&format!("{JOB_SQL} ORDER BY created_at DESC LIMIT ?1"))
+            .map_err(db)?;
         collect(stmt.query_map([limit as i64], job_row).map_err(db)?)
     }
 
-    pub fn eval_set(&self, collection_id: &str, name: &str, description: Option<&str>) -> Result<EvalSet> {
+    pub fn eval_set(
+        &self,
+        collection_id: &str,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<EvalSet> {
         self.write()
             .execute(
                 "INSERT OR IGNORE INTO eval_sets (id, collection_id, name, description, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -769,12 +939,19 @@ impl Store {
 
     pub fn eval_cases(&self, eval_set_id: &str) -> Result<Vec<EvalCase>> {
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{CASE_SQL} WHERE eval_set_id = ?1 ORDER BY created_at, id")).map_err(db)?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "{CASE_SQL} WHERE eval_set_id = ?1 ORDER BY created_at, id"
+            ))
+            .map_err(db)?;
         collect(stmt.query_map([eval_set_id], case_row).map_err(db)?)
     }
 
     pub fn eval_case(&self, id: &str) -> Result<Option<EvalCase>> {
-        self.read().query_row(&format!("{CASE_SQL} WHERE id = ?1"), [id], case_row).optional().map_err(db)
+        self.read()
+            .query_row(&format!("{CASE_SQL} WHERE id = ?1"), [id], case_row)
+            .optional()
+            .map_err(db)
     }
 
     pub fn create_experiment(&self, e: &Experiment) -> Result<()> {
@@ -853,7 +1030,14 @@ impl Store {
                 params![id, name, prefix, hash, created_at],
             )
             .map_err(db)?;
-        Ok(ApiKey { id, name: name.into(), prefix: prefix.into(), revoked: false, last_used_at: None, created_at })
+        Ok(ApiKey {
+            id,
+            name: name.into(),
+            prefix: prefix.into(),
+            revoked: false,
+            last_used_at: None,
+            created_at,
+        })
     }
 
     pub fn api_key_by_hash(&self, hash: &str) -> Result<Option<ApiKey>> {
@@ -897,15 +1081,28 @@ impl Store {
     }
 
     pub fn active_key_count(&self) -> Result<i64> {
-        self.read().query_row("SELECT COUNT(*) FROM api_keys WHERE revoked = 0", [], |r| r.get(0)).map_err(db)
+        self.read()
+            .query_row("SELECT COUNT(*) FROM api_keys WHERE revoked = 0", [], |r| {
+                r.get(0)
+            })
+            .map_err(db)
     }
 
     pub fn revoke_api_key(&self, id: &str) -> Result<bool> {
-        Ok(self.write().execute("UPDATE api_keys SET revoked = 1 WHERE id = ?1", [id]).map_err(db)? > 0)
+        Ok(self
+            .write()
+            .execute("UPDATE api_keys SET revoked = 1 WHERE id = ?1", [id])
+            .map_err(db)?
+            > 0)
     }
 
     pub fn touch_api_key(&self, id: &str) -> Result<()> {
-        self.write().execute("UPDATE api_keys SET last_used_at = ?2 WHERE id = ?1", params![id, now_ms()]).map_err(db)?;
+        self.write()
+            .execute(
+                "UPDATE api_keys SET last_used_at = ?2 WHERE id = ?1",
+                params![id, now_ms()],
+            )
+            .map_err(db)?;
         Ok(())
     }
 
@@ -918,7 +1115,11 @@ impl Store {
         }
         let version: i64 = self
             .read()
-            .query_row("SELECT COALESCE(MAX(version), 0) + 1 FROM prompts WHERE name = ?1", [name], |r| r.get(0))
+            .query_row(
+                "SELECT COALESCE(MAX(version), 0) + 1 FROM prompts WHERE name = ?1",
+                [name],
+                |r| r.get(0),
+            )
             .map_err(db)?;
         self.write()
             .execute(
@@ -926,7 +1127,8 @@ impl Store {
                 params![name, version, body, hash, now_ms()],
             )
             .map_err(db)?;
-        self.prompt(name)?.ok_or_else(|| Error::Storage("prompt vanished".into()))
+        self.prompt(name)?
+            .ok_or_else(|| Error::Storage("prompt vanished".into()))
     }
 
     pub fn prompt(&self, name: &str) -> Result<Option<Prompt>> {
@@ -947,7 +1149,13 @@ impl Store {
             .map_err(db)?;
         collect(
             stmt.query_map([], |r| {
-                Ok(Prompt { name: r.get(0)?, version: r.get(1)?, body: r.get(2)?, content_hash: r.get(3)?, created_at: r.get(4)? })
+                Ok(Prompt {
+                    name: r.get(0)?,
+                    version: r.get(1)?,
+                    body: r.get(2)?,
+                    content_hash: r.get(3)?,
+                    created_at: r.get(4)?,
+                })
             })
             .map_err(db)?,
         )
@@ -965,18 +1173,34 @@ mod tests {
     }
 
     fn src(uri: &str, text: &str) -> SourceDoc {
-        SourceDoc { uri: uri.into(), title: uri.into(), kind: DocKind::Markdown, language: None, text: text.into() }
+        SourceDoc {
+            uri: uri.into(),
+            title: uri.into(),
+            kind: DocKind::Markdown,
+            language: None,
+            text: text.into(),
+        }
     }
 
     #[test]
     fn documents_are_skipped_by_hash() {
         let (_d, s) = store();
         let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
-        assert_eq!(s.create_collection("docs", LlmPolicy::RemoteAllowed).unwrap().id, c.id);
+        assert_eq!(
+            s.create_collection("docs", LlmPolicy::RemoteAllowed)
+                .unwrap()
+                .id,
+            c.id
+        );
         let (doc, change) = s.upsert_document(&c.id, &src("a.md", "hello")).unwrap();
         assert_eq!(change, DocumentChange::Inserted);
-        assert_eq!(s.upsert_document(&c.id, &src("a.md", "hello")).unwrap().1, DocumentChange::Unchanged);
-        let (again, change) = s.upsert_document(&c.id, &src("a.md", "hello again")).unwrap();
+        assert_eq!(
+            s.upsert_document(&c.id, &src("a.md", "hello")).unwrap().1,
+            DocumentChange::Unchanged
+        );
+        let (again, change) = s
+            .upsert_document(&c.id, &src("a.md", "hello again"))
+            .unwrap();
         assert_eq!(change, DocumentChange::Updated);
         assert_eq!(again.id, doc.id);
         assert_eq!(s.collection("docs").unwrap().unwrap().document_count, 1);
@@ -986,10 +1210,26 @@ mod tests {
     fn chunks_replace_per_document() {
         let (_d, s) = store();
         let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
-        let (doc, _) = s.upsert_document(&c.id, &src("a.md", "one two three")).unwrap();
-        let (index, created) = s.find_or_create_index(&c.id, "fixed-64-0", "hash-384", "flat", 384, &serde_json::json!({})).unwrap();
+        let (doc, _) = s
+            .upsert_document(&c.id, &src("a.md", "one two three"))
+            .unwrap();
+        let (index, created) = s
+            .find_or_create_index(
+                &c.id,
+                "fixed-64-0",
+                "hash-384",
+                "flat",
+                384,
+                &serde_json::json!({}),
+            )
+            .unwrap();
         assert!(created);
-        let drafts = vec![ChunkDraft { start: 0, end: 3, heading_path: vec!["H".into()], text: "one".into() }];
+        let drafts = vec![ChunkDraft {
+            start: 0,
+            end: 3,
+            heading_path: vec!["H".into()],
+            text: "one".into(),
+        }];
         let (removed, first) = s.replace_chunks(&index.id, &doc.id, &drafts).unwrap();
         assert!(removed.is_empty());
         let (removed, _) = s.replace_chunks(&index.id, &doc.id, &drafts).unwrap();
@@ -1015,8 +1255,11 @@ mod tests {
     #[test]
     fn embedding_cache_round_trips() {
         let (_d, s) = store();
-        s.cache_vectors("e", &[("h".into(), vec![0.5, -1.0])]).unwrap();
-        let got = s.cached_vectors("e", &["h".into(), "missing".into()]).unwrap();
+        s.cache_vectors("e", &[("h".into(), vec![0.5, -1.0])])
+            .unwrap();
+        let got = s
+            .cached_vectors("e", &["h".into(), "missing".into()])
+            .unwrap();
         assert_eq!(got["h"], vec![0.5, -1.0]);
         assert_eq!(got.len(), 1);
     }

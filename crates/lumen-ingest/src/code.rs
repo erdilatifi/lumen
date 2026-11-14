@@ -8,7 +8,13 @@ pub struct Unit {
     item: bool,
 }
 
-const CONTAINERS: &[&str] = &["impl_item", "trait_item", "mod_item", "class_definition", "decorated_definition"];
+const CONTAINERS: &[&str] = &[
+    "impl_item",
+    "trait_item",
+    "mod_item",
+    "class_definition",
+    "decorated_definition",
+];
 
 fn language(name: &str) -> Option<Language> {
     match name {
@@ -28,10 +34,16 @@ pub fn units(text: &str, lang: &str) -> Option<Vec<Unit>> {
 }
 
 fn collect(node: Node, text: &str, path: &[String], bounds: Range, out: &mut Vec<Unit>) {
-    let children: Vec<Node> = (0..node.child_count()).filter_map(|i| node.child(i)).collect();
+    let children: Vec<Node> = (0..node.child_count())
+        .filter_map(|i| node.child(i))
+        .collect();
     let mut cursor = bounds.0;
     for (i, child) in children.iter().enumerate() {
-        let end = if i + 1 == children.len() { bounds.1 } else { child.end_byte() };
+        let end = if i + 1 == children.len() {
+            bounds.1
+        } else {
+            child.end_byte()
+        };
         if end <= cursor {
             continue;
         }
@@ -41,15 +53,27 @@ fn collect(node: Node, text: &str, path: &[String], bounds: Range, out: &mut Vec
         child_path.extend(name);
         match body(*child) {
             Some(b) if CONTAINERS.contains(&child.kind()) => {
-                out.push(Unit { range: (cursor, b.start_byte()), path: child_path.clone(), item });
+                out.push(Unit {
+                    range: (cursor, b.start_byte()),
+                    path: child_path.clone(),
+                    item,
+                });
                 collect(b, text, &child_path, (b.start_byte(), end), out);
             }
-            _ => out.push(Unit { range: (cursor, end), path: child_path, item }),
+            _ => out.push(Unit {
+                range: (cursor, end),
+                path: child_path,
+                item,
+            }),
         }
         cursor = end;
     }
     if cursor < bounds.1 {
-        out.push(Unit { range: (cursor, bounds.1), path: path.to_vec(), item: false });
+        out.push(Unit {
+            range: (cursor, bounds.1),
+            path: path.to_vec(),
+            item: false,
+        });
     }
 }
 
@@ -61,7 +85,11 @@ fn body(node: Node) -> Option<Node> {
 }
 
 fn label(node: Node, text: &str) -> Option<String> {
-    let node = if node.kind() == "decorated_definition" { node.child_by_field_name("definition")? } else { node };
+    let node = if node.kind() == "decorated_definition" {
+        node.child_by_field_name("definition")?
+    } else {
+        node
+    };
     let keyword = match node.kind() {
         "function_item" | "function_signature_item" => "fn",
         "impl_item" => "impl",
@@ -74,8 +102,13 @@ fn label(node: Node, text: &str) -> Option<String> {
         "class_definition" => "class",
         _ => return None,
     };
-    let name = node.child_by_field_name("name").or_else(|| node.child_by_field_name("type"))?;
-    Some(format!("{keyword} {}", &text[name.start_byte()..name.end_byte()]))
+    let name = node
+        .child_by_field_name("name")
+        .or_else(|| node.child_by_field_name("type"))?;
+    Some(format!(
+        "{keyword} {}",
+        &text[name.start_byte()..name.end_byte()]
+    ))
 }
 
 struct Open {
@@ -84,7 +117,12 @@ struct Open {
     item: bool,
 }
 
-pub fn group(text: &str, tokens: &Tokens, units: Vec<Unit>, max: usize) -> (Vec<Range>, Vec<Vec<String>>) {
+pub fn group(
+    text: &str,
+    tokens: &Tokens,
+    units: Vec<Unit>,
+    max: usize,
+) -> (Vec<Range>, Vec<Vec<String>>) {
     let mut ranges = Vec::new();
     let mut paths = Vec::new();
     let mut close = |open: Open| {
@@ -98,19 +136,41 @@ pub fn group(text: &str, tokens: &Tokens, units: Vec<Unit>, max: usize) -> (Vec<
     };
     let mut current: Option<Open> = None;
     for unit in units {
-        let pieces =
-            if tokens.count(unit.range) > max { line_windows(text, tokens, unit.range, max) } else { vec![unit.range] };
+        let pieces = if tokens.count(unit.range) > max {
+            line_windows(text, tokens, unit.range, max)
+        } else {
+            vec![unit.range]
+        };
         for piece in pieces {
             current = match current.take() {
-                Some(open) if tokens.count((open.range.0, piece.1)) <= max && !(unit.item && open.item) => {
-                    let (path, item) = if open.item { (open.path, true) } else { (unit.path.clone(), unit.item) };
-                    Some(Open { range: (open.range.0, piece.1), path, item })
+                Some(open)
+                    if tokens.count((open.range.0, piece.1)) <= max
+                        && !(unit.item && open.item) =>
+                {
+                    let (path, item) = if open.item {
+                        (open.path, true)
+                    } else {
+                        (unit.path.clone(), unit.item)
+                    };
+                    Some(Open {
+                        range: (open.range.0, piece.1),
+                        path,
+                        item,
+                    })
                 }
                 Some(open) => {
                     close(open);
-                    Some(Open { range: piece, path: unit.path.clone(), item: unit.item })
+                    Some(Open {
+                        range: piece,
+                        path: unit.path.clone(),
+                        item: unit.item,
+                    })
                 }
-                None => Some(Open { range: piece, path: unit.path.clone(), item: unit.item }),
+                None => Some(Open {
+                    range: piece,
+                    path: unit.path.clone(),
+                    item: unit.item,
+                }),
             };
         }
     }
@@ -133,5 +193,13 @@ fn line_windows(text: &str, tokens: &Tokens, (s, e): Range, max: usize) -> Vec<R
         last = line_end;
     }
     out.push((start, e));
-    out.into_iter().flat_map(|r| if tokens.count(r) > max { tokens.windows(r, max, 0) } else { vec![r] }).collect()
+    out.into_iter()
+        .flat_map(|r| {
+            if tokens.count(r) > max {
+                tokens.windows(r, max, 0)
+            } else {
+                vec![r]
+            }
+        })
+        .collect()
 }

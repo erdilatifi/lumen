@@ -50,7 +50,12 @@ impl Tokens {
     pub fn back(&self, pos: usize, n: usize, floor: usize) -> usize {
         let idx = self.starts.partition_point(|&x| x < pos);
         let target = idx.saturating_sub(n);
-        self.starts.get(target).copied().unwrap_or(pos).max(floor).min(pos)
+        self.starts
+            .get(target)
+            .copied()
+            .unwrap_or(pos)
+            .max(floor)
+            .min(pos)
     }
 }
 
@@ -75,15 +80,31 @@ pub struct CodeChunker {
 }
 
 pub fn build_chunker(config: &PipelineConfig, embedder: Arc<dyn Embedder>) -> Box<dyn Chunker> {
-    let ChunkerConfig { kind, max_tokens, overlap_tokens, semantic_threshold } = config.chunker;
+    let ChunkerConfig {
+        kind,
+        max_tokens,
+        overlap_tokens,
+        semantic_threshold,
+    } = config.chunker;
     match kind {
-        ChunkerKind::Fixed => Box::new(FixedChunker { max: max_tokens, overlap: overlap_tokens }),
-        ChunkerKind::Recursive => Box::new(RecursiveChunker { max: max_tokens, overlap: overlap_tokens }),
-        ChunkerKind::Semantic => {
-            Box::new(SemanticChunker { max: max_tokens, threshold: semantic_threshold, embedder })
-        }
+        ChunkerKind::Fixed => Box::new(FixedChunker {
+            max: max_tokens,
+            overlap: overlap_tokens,
+        }),
+        ChunkerKind::Recursive => Box::new(RecursiveChunker {
+            max: max_tokens,
+            overlap: overlap_tokens,
+        }),
+        ChunkerKind::Semantic => Box::new(SemanticChunker {
+            max: max_tokens,
+            threshold: semantic_threshold,
+            embedder,
+        }),
         ChunkerKind::Code => Box::new(CodeChunker {
-            fallback: RecursiveChunker { max: max_tokens, overlap: overlap_tokens },
+            fallback: RecursiveChunker {
+                max: max_tokens,
+                overlap: overlap_tokens,
+            },
         }),
     }
 }
@@ -106,7 +127,12 @@ impl Chunker for RecursiveChunker {
     }
 
     fn chunk(&self, doc: &SourceDoc) -> Vec<ChunkDraft> {
-        finish(doc, self.ranges(&doc.text, &doc.kind), &headings_for(doc), None)
+        finish(
+            doc,
+            self.ranges(&doc.text, &doc.kind),
+            &headings_for(doc),
+            None,
+        )
     }
 }
 
@@ -114,8 +140,17 @@ impl RecursiveChunker {
     pub fn ranges(&self, text: &str, kind: &DocKind) -> Vec<Range> {
         let tokens = Tokens::new(text);
         let budget = self.max.saturating_sub(self.overlap).max(8);
-        let headings = if matches!(kind, DocKind::Markdown | DocKind::Html) { markdown_headings(text) } else { vec![] };
-        let ctx = Split { text, tokens: &tokens, max: budget, headings: &headings };
+        let headings = if matches!(kind, DocKind::Markdown | DocKind::Html) {
+            markdown_headings(text)
+        } else {
+            vec![]
+        };
+        let ctx = Split {
+            text,
+            tokens: &tokens,
+            max: budget,
+            headings: &headings,
+        };
         let ranges = trim_all(text, ctx.split((0, text.len()), 0));
         with_overlap(&tokens, ranges, self.overlap)
     }
@@ -149,7 +184,11 @@ impl Split<'_> {
         let mut current: Option<Range> = None;
         for w in bounds.windows(2) {
             let piece = (w[0], w[1]);
-            let parts = if self.tokens.count(piece) > self.max { self.split(piece, level + 1) } else { vec![piece] };
+            let parts = if self.tokens.count(piece) > self.max {
+                self.split(piece, level + 1)
+            } else {
+                vec![piece]
+            };
             for part in parts {
                 current = match current {
                     Some((s, _)) if self.tokens.count((s, part.1)) <= self.max => Some((s, part.1)),
@@ -169,9 +208,21 @@ impl Split<'_> {
         let inside = |p: &usize| *p > s && *p < e;
         match level {
             0 => self.headings.iter().map(|h| h.pos).filter(inside).collect(),
-            1 => self.text[s..e].match_indices("\n\n").map(|(i, _)| s + i + 2).filter(inside).collect(),
-            2 => self.text[s..e].match_indices('\n').map(|(i, _)| s + i + 1).filter(inside).collect(),
-            _ => sentence_ranges(&self.text[s..e]).into_iter().map(|(a, _)| s + a).filter(inside).collect(),
+            1 => self.text[s..e]
+                .match_indices("\n\n")
+                .map(|(i, _)| s + i + 2)
+                .filter(inside)
+                .collect(),
+            2 => self.text[s..e]
+                .match_indices('\n')
+                .map(|(i, _)| s + i + 1)
+                .filter(inside)
+                .collect(),
+            _ => sentence_ranges(&self.text[s..e])
+                .into_iter()
+                .map(|(a, _)| s + a)
+                .filter(inside)
+                .collect(),
         }
     }
 }
@@ -194,7 +245,11 @@ fn with_overlap(tokens: &Tokens, ranges: Vec<Range>, overlap: usize) -> Vec<Rang
     }
     let mut out = Vec::with_capacity(ranges.len());
     for (i, &(s, e)) in ranges.iter().enumerate() {
-        let start = if i == 0 { s } else { tokens.back(s, overlap, ranges[i - 1].0) };
+        let start = if i == 0 {
+            s
+        } else {
+            tokens.back(s, overlap, ranges[i - 1].0)
+        };
         out.push((start, e));
     }
     out
@@ -202,7 +257,12 @@ fn with_overlap(tokens: &Tokens, ranges: Vec<Range>, overlap: usize) -> Vec<Rang
 
 impl Chunker for SemanticChunker {
     fn signature(&self) -> String {
-        format!("semantic-{}-{}-{}", self.max, self.threshold, self.embedder.id())
+        format!(
+            "semantic-{}-{}-{}",
+            self.max,
+            self.threshold,
+            self.embedder.id()
+        )
     }
 
     fn chunk(&self, doc: &SourceDoc) -> Vec<ChunkDraft> {
@@ -211,14 +271,23 @@ impl Chunker for SemanticChunker {
         if sentences.is_empty() {
             return vec![];
         }
-        let inputs: Vec<String> = sentences.iter().map(|&(s, e)| text[s..e].to_string()).collect();
-        let vectors = self.embedder.embed(&inputs, EmbedKind::Passage).unwrap_or_default();
+        let inputs: Vec<String> = sentences
+            .iter()
+            .map(|&(s, e)| text[s..e].to_string())
+            .collect();
+        let vectors = self
+            .embedder
+            .embed(&inputs, EmbedKind::Passage)
+            .unwrap_or_default();
         let tokens = Tokens::new(text);
         let mut ranges: Vec<Range> = Vec::new();
         let mut start = sentences[0].0;
         for i in 1..sentences.len() {
             let candidate = (start, sentences[i].1);
-            let similar = vectors.get(i).zip(vectors.get(i - 1)).is_none_or(|(a, b)| dot(a, b) >= self.threshold);
+            let similar = vectors
+                .get(i)
+                .zip(vectors.get(i - 1))
+                .is_none_or(|(a, b)| dot(a, b) >= self.threshold);
             if !similar || tokens.count(candidate) > self.max {
                 ranges.push((start, sentences[i - 1].1));
                 start = sentences[i].0;
@@ -227,7 +296,13 @@ impl Chunker for SemanticChunker {
         ranges.push((start, sentences[sentences.len() - 1].1));
         let ranges = ranges
             .into_iter()
-            .flat_map(|r| if tokens.count(r) > self.max { tokens.windows(r, self.max, 0) } else { vec![r] })
+            .flat_map(|r| {
+                if tokens.count(r) > self.max {
+                    tokens.windows(r, self.max, 0)
+                } else {
+                    vec![r]
+                }
+            })
             .collect();
         finish(doc, ranges, &headings_for(doc), None)
     }
@@ -261,7 +336,12 @@ fn headings_for(doc: &SourceDoc) -> Vec<Heading> {
     }
 }
 
-fn finish(doc: &SourceDoc, ranges: Vec<Range>, headings: &[Heading], paths: Option<Vec<Vec<String>>>) -> Vec<ChunkDraft> {
+fn finish(
+    doc: &SourceDoc,
+    ranges: Vec<Range>,
+    headings: &[Heading],
+    paths: Option<Vec<Vec<String>>>,
+) -> Vec<ChunkDraft> {
     let map = CharMap::new(&doc.text);
     ranges
         .into_iter()
@@ -286,18 +366,30 @@ mod tests {
     use proptest::prelude::*;
 
     fn doc(text: &str, kind: DocKind, language: Option<&str>) -> SourceDoc {
-        SourceDoc { uri: "t".into(), title: "t".into(), kind, language: language.map(String::from), text: text.into() }
+        SourceDoc {
+            uri: "t".into(),
+            title: "t".into(),
+            kind,
+            language: language.map(String::from),
+            text: text.into(),
+        }
     }
 
     fn check(chunks: &[ChunkDraft], d: &SourceDoc, max: usize) {
         let map = CharMap::new(&d.text);
         for c in chunks {
             assert_eq!(c.text, &d.text[map.to_byte(c.start)..map.to_byte(c.end)]);
-            assert!(token_count(&c.text) <= max, "chunk over limit: {}", token_count(&c.text));
+            assert!(
+                token_count(&c.text) <= max,
+                "chunk over limit: {}",
+                token_count(&c.text)
+            );
         }
         let mut covered = vec![false; d.text.len()];
         for c in chunks {
-            covered[map.to_byte(c.start)..map.to_byte(c.end)].iter_mut().for_each(|b| *b = true);
+            covered[map.to_byte(c.start)..map.to_byte(c.end)]
+                .iter_mut()
+                .for_each(|b| *b = true);
         }
         for (i, ch) in d.text.char_indices() {
             assert!(ch.is_whitespace() || covered[i], "lost char {ch:?} at {i}");
@@ -309,28 +401,60 @@ mod tests {
     #[test]
     fn recursive_tracks_headings() {
         let d = doc(MD, DocKind::Markdown, None);
-        let chunks = RecursiveChunker { max: 24, overlap: 0 }.chunk(&d);
+        let chunks = RecursiveChunker {
+            max: 24,
+            overlap: 0,
+        }
+        .chunk(&d);
         check(&chunks, &d, 24);
-        assert!(chunks.iter().any(|c| c.heading_path == ["Title", "Section Two"]));
+        assert!(
+            chunks
+                .iter()
+                .any(|c| c.heading_path == ["Title", "Section Two"])
+        );
     }
 
     #[test]
     fn code_chunker_splits_on_items() {
         let src = "use std::io;\n\nfn alpha() -> u32 {\n    1\n}\n\nstruct Beta {\n    x: u32,\n}\n\nimpl Beta {\n    fn gamma(&self) -> u32 {\n        self.x + 1\n    }\n\n    fn delta(&self) -> u32 {\n        self.x + 2\n    }\n}\n";
         let d = doc(src, DocKind::Code, Some("rust"));
-        let chunks = CodeChunker { fallback: RecursiveChunker { max: 20, overlap: 0 } }.chunk(&d);
+        let chunks = CodeChunker {
+            fallback: RecursiveChunker {
+                max: 20,
+                overlap: 0,
+            },
+        }
+        .chunk(&d);
         check(&chunks, &d, 20);
-        assert!(chunks.iter().any(|c| c.heading_path.iter().any(|p| p == "fn alpha")));
-        assert!(chunks.iter().any(|c| c.heading_path == ["impl Beta", "fn delta"]));
+        assert!(
+            chunks
+                .iter()
+                .any(|c| c.heading_path.iter().any(|p| p == "fn alpha"))
+        );
+        assert!(
+            chunks
+                .iter()
+                .any(|c| c.heading_path == ["impl Beta", "fn delta"])
+        );
     }
 
     #[test]
     fn python_code_is_parsed() {
         let src = "import os\n\nclass A:\n    def f(self):\n        return 1\n\n    def g(self):\n        return 2\n\ndef h():\n    return os.getcwd()\n";
         let d = doc(src, DocKind::Code, Some("python"));
-        let chunks = CodeChunker { fallback: RecursiveChunker { max: 12, overlap: 0 } }.chunk(&d);
+        let chunks = CodeChunker {
+            fallback: RecursiveChunker {
+                max: 12,
+                overlap: 0,
+            },
+        }
+        .chunk(&d);
         check(&chunks, &d, 12);
-        assert!(chunks.iter().any(|c| c.heading_path == ["class A", "def g"]));
+        assert!(
+            chunks
+                .iter()
+                .any(|c| c.heading_path == ["class A", "def g"])
+        );
     }
 
     fn prose() -> impl Strategy<Value = String> {

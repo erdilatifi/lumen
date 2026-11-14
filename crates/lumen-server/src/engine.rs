@@ -35,11 +35,13 @@ pub struct Engine {
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     calibration: RwLock<Calibration>,
-    query_vectors: Mutex<(HashMap<String, Vec<f32>>, VecDeque<String>)>,
+    query_vectors: Mutex<QueryCache>,
     pub started_at: std::time::Instant,
 }
 
 const QUERY_CACHE: usize = 2048;
+
+type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 
 impl Engine {
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
@@ -49,9 +51,7 @@ impl Engine {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        for name in ["answer"] {
-            store.save_prompt(name, &config.prompt(name))?;
-        }
+        store.save_prompt("answer", &config.prompt("answer"))?;
         Ok(Arc::new(Self {
             llm: LlmClient::new(config.providers.clone()),
             store,
@@ -75,11 +75,17 @@ impl Engine {
     }
 
     pub fn calibration(&self) -> Calibration {
-        self.calibration.read().map(|c| c.clone()).unwrap_or_default()
+        self.calibration
+            .read()
+            .map(|c| c.clone())
+            .unwrap_or_default()
     }
 
     pub fn set_calibration(&self, c: Calibration) -> Result<()> {
-        std::fs::write(self.config.calibration_path(), serde_json::to_string_pretty(&c).unwrap_or_default())?;
+        std::fs::write(
+            self.config.calibration_path(),
+            serde_json::to_string_pretty(&c).unwrap_or_default(),
+        )?;
         if let Ok(mut guard) = self.calibration.write() {
             *guard = c;
         }
@@ -87,7 +93,9 @@ impl Engine {
     }
 
     pub fn collection(&self, id_or_name: &str) -> Result<Collection> {
-        self.store.collection(id_or_name)?.ok_or_else(|| Error::NotFound(format!("collection '{id_or_name}'")))
+        self.store
+            .collection(id_or_name)?
+            .ok_or_else(|| Error::NotFound(format!("collection '{id_or_name}'")))
     }
 
     pub async fn embedder(&self, id: &str) -> Result<Arc<EmbedderHandle>> {
@@ -96,7 +104,11 @@ impl Engine {
             return Ok(h.clone());
         }
         let model = lumen_models::load_embedder(id, &self.config.models_dir).await?;
-        let batcher = Arc::new(EmbedBatcher::new(model.clone(), Duration::from_millis(2), 32));
+        let batcher = Arc::new(EmbedBatcher::new(
+            model.clone(),
+            Duration::from_millis(2),
+            32,
+        ));
         let handle = Arc::new(EmbedderHandle { model, batcher });
         map.insert(id.to_string(), handle.clone());
         Ok(handle)
@@ -130,20 +142,43 @@ impl Engine {
 
     pub async fn index(&self, id: &str) -> Result<Arc<IndexHandle>> {
         let mut map = self.indexes.lock().await;
-        let info = self.store.index(id)?.ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
+        let info = self
+            .store
+            .index(id)?
+            .ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
         if let Some(h) = map.get(id) {
-            return Ok(Arc::new(IndexHandle { info, vector: h.vector.clone(), keyword: h.keyword.clone() }));
+            return Ok(Arc::new(IndexHandle {
+                info,
+                vector: h.vector.clone(),
+                keyword: h.keyword.clone(),
+            }));
         }
         let dir = self.config.index_dir(id);
         let vector: Arc<dyn VectorIndex> = match info.backend.as_str() {
             "qdrant" => {
-                let url = self.config.qdrant_url.clone().ok_or_else(|| Error::Config("QDRANT_URL is not set".into()))?;
-                Arc::new(QdrantIndex::create(&url, &format!("lumen_{id}"), info.dim, QdrantParams::default()).await?)
+                let url = self
+                    .config
+                    .qdrant_url
+                    .clone()
+                    .ok_or_else(|| Error::Config("QDRANT_URL is not set".into()))?;
+                Arc::new(
+                    QdrantIndex::create(
+                        &url,
+                        &format!("lumen_{id}"),
+                        info.dim,
+                        QdrantParams::default(),
+                    )
+                    .await?,
+                )
             }
             _ => Arc::new(FlatIndex::open(&dir.join("vectors"), info.dim)?),
         };
         let keyword = Arc::new(KeywordIndex::open(&dir.join("keyword"))?);
-        let handle = Arc::new(IndexHandle { info, vector, keyword });
+        let handle = Arc::new(IndexHandle {
+            info,
+            vector,
+            keyword,
+        });
         map.insert(id.to_string(), handle.clone());
         Ok(handle)
     }
@@ -157,16 +192,28 @@ impl Engine {
             .into_iter()
             .next()
             .map(|i| i.id)
-            .ok_or_else(|| Error::NotFound(format!("collection '{}' has no index yet; ingest documents first", collection.name)))
+            .ok_or_else(|| {
+                Error::NotFound(format!(
+                    "collection '{}' has no index yet; ingest documents first",
+                    collection.name
+                ))
+            })
     }
 
     pub async fn query_vector(&self, embedder: &EmbedderHandle, query: &str) -> Result<Vec<f32>> {
         let key = format!("{}\u{0}{query}", embedder.model.id());
-        if let Some(v) = self.query_vectors.lock().ok().and_then(|c| c.0.get(&key).cloned()) {
-            self.metrics.inc("query_embedding_cache_total", "result=\"hit\"");
+        if let Some(v) = self
+            .query_vectors
+            .lock()
+            .ok()
+            .and_then(|c| c.0.get(&key).cloned())
+        {
+            self.metrics
+                .inc("query_embedding_cache_total", "result=\"hit\"");
             return Ok(v);
         }
-        self.metrics.inc("query_embedding_cache_total", "result=\"miss\"");
+        self.metrics
+            .inc("query_embedding_cache_total", "result=\"miss\"");
         let v = embedder.batcher.embed(query.to_string()).await?;
         if let Ok(mut cache) = self.query_vectors.lock() {
             if cache.0.insert(key.clone(), v.clone()).is_none() {
@@ -182,12 +229,19 @@ impl Engine {
     }
 
     pub fn batch_stats(&self) -> Vec<(String, u64, u64, u64)> {
-        let Ok(map) = self.embedders.try_lock() else { return Vec::new() };
+        let Ok(map) = self.embedders.try_lock() else {
+            return Vec::new();
+        };
         map.iter()
             .map(|(id, h)| {
                 let s = &h.batcher.stats;
                 use std::sync::atomic::Ordering::Relaxed;
-                (id.clone(), s.batches.load(Relaxed), s.items.load(Relaxed), s.pending.load(Relaxed))
+                (
+                    id.clone(),
+                    s.batches.load(Relaxed),
+                    s.items.load(Relaxed),
+                    s.pending.load(Relaxed),
+                )
             })
             .collect()
     }

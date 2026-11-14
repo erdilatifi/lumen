@@ -23,7 +23,15 @@ pub struct Breaker {
 
 impl Breaker {
     pub fn new(threshold: u32, cooldown: Duration) -> Self {
-        Self { threshold, cooldown, inner: Mutex::new(Inner { failures: 0, opened_at: None, trial: false }) }
+        Self {
+            threshold,
+            cooldown,
+            inner: Mutex::new(Inner {
+                failures: 0,
+                opened_at: None,
+                trial: false,
+            }),
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {

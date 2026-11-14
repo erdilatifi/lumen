@@ -143,6 +143,7 @@ pub struct Projection {
     pub method: String,
     pub chunk_pks: Vec<u64>,
     pub positions: Vec<u16>,
+    pub assignment: Vec<u16>,
     pub bounds: [f32; 6],
     pub clusters: Vec<Cluster>,
     pub created_at: i64,

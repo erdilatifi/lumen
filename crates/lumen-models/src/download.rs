@@ -8,12 +8,20 @@ pub fn models_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("LUMEN_MODELS_DIR") {
         return PathBuf::from(dir);
     }
-    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".cache").join("lumen").join("models")
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .unwrap_or_else(|_| ".".into());
+    PathBuf::from(home)
+        .join(".cache")
+        .join("lumen")
+        .join("models")
 }
 
-pub const FILES: [(&str, &str); 3] =
-    [("onnx/model_quantized.onnx", "model.onnx"), ("tokenizer.json", "tokenizer.json"), ("config.json", "config.json")];
+pub const FILES: [(&str, &str); 3] = [
+    ("onnx/model_quantized.onnx", "model.onnx"),
+    ("tokenizer.json", "tokenizer.json"),
+    ("config.json", "config.json"),
+];
 
 pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
     let dir = root.join(spec.id);
@@ -21,19 +29,32 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
         return Ok(dir);
     }
     tokio::fs::create_dir_all(&dir).await?;
-    let client = reqwest::Client::builder().user_agent("lumen").build().map_err(|e| Error::Model(e.to_string()))?;
+    let client = reqwest::Client::builder()
+        .user_agent("lumen")
+        .build()
+        .map_err(|e| Error::Model(e.to_string()))?;
     for (remote, local) in FILES {
         let target = dir.join(local);
         if target.exists() {
             continue;
         }
-        let url = format!("https://huggingface.co/{}/resolve/{}/{}", spec.repo, spec.revision, remote);
+        let url = format!(
+            "https://huggingface.co/{}/resolve/{}/{}",
+            spec.repo, spec.revision, remote
+        );
         tracing::info!(model = spec.id, file = remote, "downloading");
-        let response = client.get(&url).send().await.map_err(|e| Error::Model(format!("{url}: {e}")))?;
+        let response = client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| Error::Model(format!("{url}: {e}")))?;
         if !response.status().is_success() {
             return Err(Error::Model(format!("{url}: HTTP {}", response.status())));
         }
-        let bytes = response.bytes().await.map_err(|e| Error::Model(e.to_string()))?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| Error::Model(e.to_string()))?;
         let partial = target.with_extension("part");
         tokio::fs::write(&partial, &bytes).await?;
         tokio::fs::rename(&partial, &target).await?;

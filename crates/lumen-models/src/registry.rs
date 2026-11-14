@@ -90,11 +90,23 @@ pub async fn load_embedder(id: &str, root: &Path) -> Result<Arc<dyn Embedder>> {
     #[cfg(feature = "onnx")]
     {
         if let Some(dir) = id.strip_prefix("onnx:") {
-            return Ok(Arc::new(crate::onnx::OnnxEmbedder::load(id, Path::new(dir), 0, "")?));
+            return Ok(Arc::new(crate::onnx::OnnxEmbedder::load(
+                id,
+                Path::new(dir),
+                0,
+                "",
+            )?));
         }
-        let s = spec(id).filter(|s| s.kind == ModelKind::Embedder).ok_or_else(|| unknown("embedder", id))?;
+        let s = spec(id)
+            .filter(|s| s.kind == ModelKind::Embedder)
+            .ok_or_else(|| unknown("embedder", id))?;
         let dir = crate::download::ensure(s, root).await?;
-        Ok(Arc::new(crate::onnx::OnnxEmbedder::load(s.id, &dir, s.dim, s.query_prefix)?))
+        Ok(Arc::new(crate::onnx::OnnxEmbedder::load(
+            s.id,
+            &dir,
+            s.dim,
+            s.query_prefix,
+        )?))
     }
     #[cfg(not(feature = "onnx"))]
     {
@@ -109,7 +121,9 @@ pub async fn load_reranker(id: &str, root: &Path) -> Result<Arc<dyn Reranker>> {
     }
     #[cfg(feature = "onnx")]
     {
-        let s = spec(id).filter(|s| s.kind == ModelKind::Reranker).ok_or_else(|| unknown("reranker", id))?;
+        let s = spec(id)
+            .filter(|s| s.kind == ModelKind::Reranker)
+            .ok_or_else(|| unknown("reranker", id))?;
         let dir = crate::download::ensure(s, root).await?;
         Ok(Arc::new(crate::onnx::OnnxReranker::load(s.id, &dir)?))
     }
@@ -126,7 +140,9 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
     }
     #[cfg(feature = "onnx")]
     {
-        let s = spec(id).filter(|s| s.kind == ModelKind::Nli).ok_or_else(|| unknown("verifier", id))?;
+        let s = spec(id)
+            .filter(|s| s.kind == ModelKind::Nli)
+            .ok_or_else(|| unknown("verifier", id))?;
         let dir = crate::download::ensure(s, root).await?;
         Ok(Arc::new(crate::onnx::OnnxNli::load(s.id, &dir)?))
     }

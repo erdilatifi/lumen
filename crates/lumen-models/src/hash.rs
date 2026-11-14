@@ -9,7 +9,10 @@ pub struct HashEmbedder {
 
 impl HashEmbedder {
     pub fn new(dim: usize) -> Self {
-        Self { dim, id: format!("hash-{dim}") }
+        Self {
+            dim,
+            id: format!("hash-{dim}"),
+        }
     }
 
     fn add(&self, v: &mut [f32], feature: &str, weight: f32) {
@@ -37,7 +40,9 @@ impl HashEmbedder {
 }
 
 fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf29ce484222325, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3))
+    bytes.iter().fold(0xcbf29ce484222325, |h, b| {
+        (h ^ *b as u64).wrapping_mul(0x100000001b3)
+    })
 }
 
 impl Embedder for HashEmbedder {
@@ -64,7 +69,11 @@ mod tests {
         let e = HashEmbedder::new(384);
         let v = e
             .embed(
-                &["borrow checker rules".into(), "rules of the borrow checker".into(), "tokio runtime scheduler".into()],
+                &[
+                    "borrow checker rules".into(),
+                    "rules of the borrow checker".into(),
+                    "tokio runtime scheduler".into(),
+                ],
                 EmbedKind::Passage,
             )
             .unwrap();

@@ -1,0 +1,181 @@
+pub mod error;
+pub mod guard;
+pub mod openai;
+pub mod routes;
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::extract::{DefaultBodyLimit, State};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::Value;
+use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
+use utoipa::OpenApi;
+
+use crate::engine::Engine;
+use guard::{GuardState, RateLimiter};
+use routes::*;
+
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Lumen API",
+        description = "A RAG engine that links every answer sentence to its evidence."
+    ),
+    paths(
+        list_collections,
+        create_collection,
+        get_collection,
+        list_indexes,
+        list_documents,
+        get_document,
+        ingest,
+        get_job,
+        retrieve,
+        query,
+        list_traces,
+        get_trace,
+        feedback,
+        gaps,
+        projection,
+        projection_meta,
+        list_chunks,
+        frontier,
+        settings
+    ),
+    components(schemas(
+        lumen_core::events::QueryEvent,
+        lumen_core::events::ClaimCheck,
+        lumen_core::events::EvidenceSpan,
+        lumen_core::events::StageTimings,
+        lumen_core::types::Hit,
+        lumen_core::types::Chunk,
+        lumen_core::types::Verdict,
+        lumen_core::pack::Source,
+        lumen_core::abstain::Signals,
+        lumen_core::abstain::AbstainReason,
+        lumen_core::abstain::Calibration,
+        lumen_core::span::Span,
+        error::Problem
+    ))
+)]
+pub struct ApiDoc;
+
+pub fn openapi_json() -> String {
+    ApiDoc::openapi().to_pretty_json().unwrap_or_default()
+}
+
+async fn openapi() -> Json<Value> {
+    Json(serde_json::from_str(&openapi_json()).unwrap_or_default())
+}
+
+async fn mcp_http(
+    State(e): State<Arc<Engine>>,
+    Json(body): Json<Value>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let response = match body {
+        Value::Array(batch) => {
+            let mut out = Vec::new();
+            for r in batch {
+                out.extend(crate::mcp::handle(&e, r).await);
+            }
+            Value::Array(out)
+        }
+        single => match crate::mcp::handle(&e, single).await {
+            Some(r) => r,
+            None => return axum::http::StatusCode::ACCEPTED.into_response(),
+        },
+    };
+    Json(response).into_response()
+}
+
+pub fn router(engine: Arc<Engine>) -> Router {
+    let guard_state = Arc::new(GuardState {
+        engine: engine.clone(),
+        limiter: RateLimiter::new(engine.config.rate_per_minute),
+    });
+    let api = Router::new()
+        .route("/health", get(health))
+        .route("/ready", get(ready))
+        .route("/metrics", get(metrics))
+        .route("/openapi.json", get(openapi))
+        .route("/mcp", post(mcp_http))
+        .route(
+            "/v1/collections",
+            get(list_collections).post(create_collection),
+        )
+        .route(
+            "/v1/collections/{id}",
+            get(get_collection).patch(update_collection),
+        )
+        .route("/v1/collections/{id}/indexes", get(list_indexes))
+        .route("/v1/collections/{id}/documents", get(list_documents))
+        .route("/v1/collections/{id}/ingest", post(ingest))
+        .route("/v1/collections/{id}/gaps", get(gaps))
+        .route("/v1/documents/{id}", get(get_document))
+        .route("/v1/documents/{id}/source", get(get_source))
+        .route("/v1/jobs", get(list_jobs))
+        .route("/v1/jobs/{id}", get(get_job))
+        .route("/v1/retrieve", post(retrieve))
+        .route("/v1/query", post(query))
+        .route("/v1/traces", get(list_traces))
+        .route("/v1/traces/{id}", get(get_trace))
+        .route("/v1/traces/{id}/promote", post(promote))
+        .route("/v1/feedback", post(feedback))
+        .route(
+            "/v1/indexes/{id}/projection",
+            get(projection).put(put_projection),
+        )
+        .route("/v1/indexes/{id}/projection/meta", get(projection_meta))
+        .route("/v1/indexes/{id}/chunks", get(list_chunks))
+        .route("/v1/indexes/{id}/vectors", get(export_vectors))
+        .route("/v1/indexes/{id}/embed", post(embed))
+        .route("/v1/eval-sets", get(list_eval_sets).post(create_eval_set))
+        .route(
+            "/v1/eval-sets/{id}/cases",
+            get(list_eval_cases).put(put_eval_cases),
+        )
+        .route("/v1/eval-sets/{id}/reanchor", post(reanchor_set))
+        .route("/v1/eval-cases/{id}", axum::routing::patch(patch_eval_case))
+        .route("/v1/experiments", get(list_experiments).put(put_experiment))
+        .route("/v1/experiments/{id}", get(get_experiment))
+        .route("/v1/experiments/{id}/frontier", get(frontier))
+        .route("/v1/calibration", get(get_calibration).put(put_calibration))
+        .route("/v1/settings", get(settings))
+        .route("/v1/keys", get(list_keys).post(create_key))
+        .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
+        .route("/v1/prompts", get(list_prompts))
+        .route("/v1/models", get(openai::models))
+        .route("/v1/chat/completions", post(openai::chat))
+        .with_state(engine.clone())
+        .layer(axum::middleware::from_fn_with_state(
+            guard_state,
+            guard::guard,
+        ))
+        .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
+        .layer(CorsLayer::permissive());
+    match &engine.config.web_dir {
+        Some(dir) => {
+            let index = dir.join("index.html");
+            api.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)))
+        }
+        None => api,
+    }
+}
+
+pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(%addr, web = ?engine.config.web_dir, "lumen listening");
+    axum::serve(
+        listener,
+        router(engine).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+        tracing::info!("shutting down");
+    })
+    .await
+}

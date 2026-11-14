@@ -9,7 +9,10 @@ pub fn reciprocal_rank_fusion(lists: &[Vec<String>], k: f32) -> Vec<(String, f32
             first_seen.entry(id).or_insert((rank, li));
         }
     }
-    let mut out: Vec<(String, f32)> = scores.into_iter().map(|(id, s)| (id.to_string(), s)).collect();
+    let mut out: Vec<(String, f32)> = scores
+        .into_iter()
+        .map(|(id, s)| (id.to_string(), s))
+        .collect();
     out.sort_by(|a, b| {
         b.1.total_cmp(&a.1)
             .then_with(|| first_seen[a.0.as_str()].cmp(&first_seen[b.0.as_str()]))

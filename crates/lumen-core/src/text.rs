@@ -10,7 +10,10 @@ pub fn token_count(text: &str) -> usize {
 }
 
 pub fn token_ranges(text: &str) -> Vec<(usize, usize)> {
-    TOKEN.find_iter(text).map(|m| (m.start(), m.end())).collect()
+    TOKEN
+        .find_iter(text)
+        .map(|m| (m.start(), m.end()))
+        .collect()
 }
 
 pub fn words(text: &str) -> impl Iterator<Item = String> + '_ {
@@ -47,14 +50,15 @@ impl CharMap {
         let mut chars = 0u32;
         for (byte, ch) in text.char_indices() {
             char_to_byte.push(byte as u32);
-            for b in byte..byte + ch.len_utf8() {
-                byte_to_char[b] = chars;
-            }
+            byte_to_char[byte..byte + ch.len_utf8()].fill(chars);
             chars += 1;
         }
         byte_to_char[text.len()] = chars;
         char_to_byte.push(text.len() as u32);
-        Self { byte_to_char, char_to_byte }
+        Self {
+            byte_to_char,
+            char_to_byte,
+        }
     }
 
     pub fn to_char(&self, byte: usize) -> usize {
@@ -80,17 +84,22 @@ pub fn lexical_overlap(claim: &str, evidence: &str) -> f32 {
     if claim_words.is_empty() {
         return 0.0;
     }
-    let evidence_words: std::collections::HashSet<String> = content_words(evidence).into_iter().collect();
-    let hits = claim_words.iter().filter(|w| evidence_words.contains(*w)).count();
+    let evidence_words: std::collections::HashSet<String> =
+        content_words(evidence).into_iter().collect();
+    let hits = claim_words
+        .iter()
+        .filter(|w| evidence_words.contains(*w))
+        .count();
     hits as f32 / claim_words.len() as f32
 }
 
 const STOPWORDS: &[&str] = &[
-    "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was", "one", "our", "out",
-    "has", "have", "this", "that", "with", "they", "from", "what", "when", "which", "will", "would", "there",
-    "their", "been", "were", "than", "then", "them", "these", "those", "into", "also", "only", "such", "some",
-    "each", "other", "more", "most", "very", "just", "about", "over", "your", "does", "how", "why", "who", "use",
-    "used", "using", "its", "may", "must", "should", "could", "where", "here", "able", "being", "both", "same",
+    "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was",
+    "one", "our", "out", "has", "have", "this", "that", "with", "they", "from", "what", "when",
+    "which", "will", "would", "there", "their", "been", "were", "than", "then", "them", "these",
+    "those", "into", "also", "only", "such", "some", "each", "other", "more", "most", "very",
+    "just", "about", "over", "your", "does", "how", "why", "who", "use", "used", "using", "its",
+    "may", "must", "should", "could", "where", "here", "able", "being", "both", "same",
 ];
 
 #[cfg(test)]
@@ -111,13 +120,21 @@ mod tests {
     #[test]
     fn sentences_are_trimmed() {
         let text = "First one. Second one!  Third?";
-        let got: Vec<&str> = sentence_ranges(text).into_iter().map(|(s, e)| &text[s..e]).collect();
+        let got: Vec<&str> = sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| &text[s..e])
+            .collect();
         assert_eq!(got, ["First one.", "Second one!", "Third?"]);
     }
 
     #[test]
     fn overlap_ignores_stopwords() {
-        assert!(lexical_overlap("The borrow checker rejects aliasing", "borrow checker rejects mutable aliasing") > 0.99);
+        assert!(
+            lexical_overlap(
+                "The borrow checker rejects aliasing",
+                "borrow checker rejects mutable aliasing"
+            ) > 0.99
+        );
         assert!(lexical_overlap("Pythons eat mice", "borrow checker") < 0.01);
     }
 }

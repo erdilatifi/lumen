@@ -1553,12 +1553,14 @@ name = "lumen-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "axum",
  "clap",
  "lumen-core",
  "lumen-ingest",
  "lumen-server",
  "serde_json",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
 ]

@@ -4,7 +4,6 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
 use lumen_core::events::{ClaimCheck, QueryEvent};
-use lumen_core::text::sentence_ranges;
 use lumen_core::{Error, now_ms};
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use lumen_store::{TraceRecord, new_id};
@@ -13,8 +12,8 @@ use tokio::sync::mpsc;
 use utoipa::ToSchema;
 
 use crate::engine::Engine;
-use crate::retrieve::{RetrieveRequest, Retrieval};
-use crate::verify::{check, citations, extractive_answer};
+use crate::retrieve::{Retrieval, RetrieveRequest};
+use crate::verify::{answer_sentences, check, citations, extractive_answer};
 
 pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
@@ -37,7 +36,10 @@ fn ms(since: Instant) -> f64 {
 fn build_prompt(system: &str, retrieval: &Retrieval) -> Vec<Message> {
     let mut context = String::from("<sources>\n");
     for s in &retrieval.sources {
-        let hit = retrieval.hits.iter().find(|h| s.chunk_ids.contains(&h.chunk.id));
+        let hit = retrieval
+            .hits
+            .iter()
+            .find(|h| s.chunk_ids.contains(&h.chunk.id));
         let label = hit
             .map(|h| {
                 let mut l = h.document_uri.clone();
@@ -61,21 +63,40 @@ fn word_stream(text: String) -> TokenStream {
 }
 
 impl Engine {
-    pub fn answer(self: &Arc<Self>, req: AnswerRequest, origin: &str) -> mpsc::Receiver<QueryEvent> {
+    pub fn answer(
+        self: &Arc<Self>,
+        req: AnswerRequest,
+        origin: &str,
+    ) -> mpsc::Receiver<QueryEvent> {
         let (tx, rx) = mpsc::channel(256);
         let engine = self.clone();
         let origin = origin.to_string();
         tokio::spawn(async move {
-            engine.metrics.in_flight.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            engine
+                .metrics
+                .in_flight
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if let Err(e) = engine.run_answer(req, &origin, &tx).await {
-                let _ = tx.send(QueryEvent::Error { message: e.to_string() }).await;
+                let _ = tx
+                    .send(QueryEvent::Error {
+                        message: e.to_string(),
+                    })
+                    .await;
             }
-            engine.metrics.in_flight.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            engine
+                .metrics
+                .in_flight
+                .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         });
         rx
     }
 
-    async fn run_answer(self: &Arc<Self>, req: AnswerRequest, origin: &str, tx: &mpsc::Sender<QueryEvent>) -> lumen_core::Result<()> {
+    async fn run_answer(
+        self: &Arc<Self>,
+        req: AnswerRequest,
+        origin: &str,
+        tx: &mpsc::Sender<QueryEvent>,
+    ) -> lumen_core::Result<()> {
         let started = Instant::now();
         let trace_id = new_id();
         let pipeline = self.effective_pipeline(&req.retrieve)?;
@@ -117,17 +138,37 @@ impl Engine {
         };
         if let Some(reason) = pre.reason {
             let message = "The retrieved evidence is too weak to answer this question.".to_string();
-            let _ = tx.send(QueryEvent::Abstain { reason, confidence: pre.confidence, message: message.clone() }).await;
+            let _ = tx
+                .send(QueryEvent::Abstain {
+                    reason,
+                    confidence: pre.confidence,
+                    message: message.clone(),
+                })
+                .await;
             timings.total_ms = ms(started);
             trace.abstained = true;
             trace.timings = timings.clone();
-            trace.abstain = Some(serde_json::json!({ "reason": reason, "stage": "retrieval", "message": message }));
-            self.finish(tx, trace, String::new(), true, pre.confidence, None, "none".into()).await;
+            trace.abstain = Some(
+                serde_json::json!({ "reason": reason, "stage": "retrieval", "message": message }),
+            );
+            self.finish(
+                tx,
+                trace,
+                String::new(),
+                true,
+                pre.confidence,
+                None,
+                "none".into(),
+            )
+            .await;
             return Ok(());
         }
 
         let policy = retrieval.collection.llm_policy;
-        let provider = req.provider.clone().unwrap_or_else(|| pipeline.generation.provider.clone());
+        let provider = req
+            .provider
+            .clone()
+            .unwrap_or_else(|| pipeline.generation.provider.clone());
         let request = ChatRequest {
             messages: build_prompt(&self.config.prompt(&pipeline.generation.prompt), &retrieval),
             model: pipeline.generation.model.clone(),
@@ -135,20 +176,34 @@ impl Engine {
             temperature: pipeline.generation.temperature,
         };
         let generation_started = Instant::now();
-        let (mut tokens, generator) = match self.llm.stream(&provider, policy, request.clone()).await {
-            Ok(s) => (s, self.llm.model_for(&provider, policy).unwrap_or(provider.clone())),
-            Err(e) => {
-                let reason = match e {
-                    Error::Policy(_) => "llm_policy",
-                    _ => "provider unavailable",
-                };
-                self.metrics.inc("generation_fallback_total", &format!("reason=\"{reason}\""));
-                (word_stream(extractive_answer(&retrieval.query, &retrieval.sources)), format!("extractive ({reason})"))
-            }
-        };
+        let (mut tokens, generator) =
+            match self.llm.stream(&provider, policy, request.clone()).await {
+                Ok(s) => (
+                    s,
+                    self.llm
+                        .model_for(&provider, policy)
+                        .unwrap_or(provider.clone()),
+                ),
+                Err(e) => {
+                    let reason = match e {
+                        Error::Policy(_) => "llm_policy",
+                        _ => "provider unavailable",
+                    };
+                    self.metrics
+                        .inc("generation_fallback_total", &format!("reason=\"{reason}\""));
+                    (
+                        word_stream(extractive_answer(&retrieval.query, &retrieval.sources)),
+                        format!("extractive ({reason})"),
+                    )
+                }
+            };
 
         let verify = req.verify.unwrap_or(pipeline.verify.enabled);
-        let verifier = if verify { Some(self.verifier(&pipeline.verify.model).await?) } else { None };
+        let verifier = if verify {
+            Some(self.verifier(&pipeline.verify.model).await?)
+        } else {
+            None
+        };
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
         let verify_ms: Arc<Mutex<f64>> = Arc::default();
         let (vtx, mut vrx) = mpsc::unbounded_channel::<(usize, String, (usize, usize))>();
@@ -166,11 +221,18 @@ impl Engine {
                 while let Some((index, sentence, offsets)) = vrx.recv().await {
                     let t = Instant::now();
                     let (v, s, c) = (verifier.clone(), sources.clone(), chunks.clone());
-                    let Ok(result) = tokio::task::spawn_blocking(move || check(v.as_ref(), index, &sentence, offsets, &s, &c)).await else {
+                    let Ok(result) = tokio::task::spawn_blocking(move || {
+                        check(v.as_ref(), index, &sentence, offsets, &s, &c)
+                    })
+                    .await
+                    else {
                         continue;
                     };
                     *verify_ms.lock().unwrap_or_else(|e| e.into_inner()) += ms(t);
-                    claims.lock().unwrap_or_else(|e| e.into_inner()).push(result.clone());
+                    claims
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(result.clone());
                     let _ = tx.send(QueryEvent::ClaimCheck(result)).await;
                 }
             })
@@ -209,8 +271,12 @@ impl Engine {
 
         let claims = std::mem::take(&mut *claims.lock().unwrap_or_else(|e| e.into_inner()));
         let refused = answer.trim().starts_with(REFUSAL.trim_end_matches('.'));
-        let coverage = (!claims.is_empty()).then(|| claims.iter().map(|c| c.verdict.weight()).sum::<f32>() / claims.len() as f32);
-        let signals = Signals { coverage: coverage.or(verify.then_some(0.0)), ..retrieval.signals };
+        let coverage = (!claims.is_empty())
+            .then(|| claims.iter().map(|c| c.verdict.weight()).sum::<f32>() / claims.len() as f32);
+        let signals = Signals {
+            coverage: coverage.or(verify.then_some(0.0)),
+            ..retrieval.signals
+        };
         let post = calibration.after_generation(&signals);
         let (abstained, confidence) = if refused {
             let _ = tx
@@ -220,14 +286,23 @@ impl Engine {
                     message: "The generator found no answer in the sources.".into(),
                 })
                 .await;
-            trace.abstain = Some(serde_json::json!({ "reason": AbstainReason::NoEvidence, "stage": "generation" }));
+            trace.abstain = Some(
+                serde_json::json!({ "reason": AbstainReason::NoEvidence, "stage": "generation" }),
+            );
             (true, post.confidence)
         } else if verify && !post.answer {
-            let message = "Most of this answer is not supported by the retrieved evidence.".to_string();
+            let message =
+                "Most of this answer is not supported by the retrieved evidence.".to_string();
             let _ = tx
-                .send(QueryEvent::Abstain { reason: AbstainReason::UnsupportedAnswer, confidence: post.confidence, message: message.clone() })
+                .send(QueryEvent::Abstain {
+                    reason: AbstainReason::UnsupportedAnswer,
+                    confidence: post.confidence,
+                    message: message.clone(),
+                })
                 .await;
-            trace.abstain = Some(serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }));
+            trace.abstain = Some(
+                serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }),
+            );
             (true, post.confidence)
         } else {
             (false, post.confidence)
@@ -241,7 +316,10 @@ impl Engine {
         trace.claims = claims;
         trace.abstained = abstained;
         trace.coverage = coverage;
-        self.finish(tx, trace, answer, abstained, confidence, coverage, generator).await;
+        self.finish(
+            tx, trace, answer, abstained, confidence, coverage, generator,
+        )
+        .await;
         Ok(())
     }
 
@@ -253,12 +331,28 @@ impl Engine {
         tx: &mpsc::Sender<QueryEvent>,
         vtx: &mpsc::UnboundedSender<(usize, String, (usize, usize))>,
     ) -> usize {
-        let ranges = sentence_ranges(answer);
-        let complete = if last { ranges.len() } else { ranges.len().saturating_sub(1) };
+        let ranges = answer_sentences(answer);
+        let pending = answer.trim_end().ends_with('[')
+            || answer
+                .rsplit_once('[')
+                .is_some_and(|(_, tail)| !tail.contains(']'));
+        let held = if last {
+            0
+        } else if pending {
+            2
+        } else {
+            1
+        };
+        let complete = ranges.len().saturating_sub(held);
         for (i, &(s, e)) in ranges.iter().enumerate().take(complete).skip(sent) {
             let sentence = &answer[s..e];
             let tags = citations(sentence);
-            let _ = tx.send(QueryEvent::Citation { sentence_index: i, source_tags: tags }).await;
+            let _ = tx
+                .send(QueryEvent::Citation {
+                    sentence_index: i,
+                    source_tags: tags,
+                })
+                .await;
             let offsets = (answer[..s].chars().count(), answer[..e].chars().count());
             let _ = vtx.send((i, sentence.to_string(), offsets));
         }
@@ -279,7 +373,8 @@ impl Engine {
         trace.answer = Some(answer.clone());
         trace.confidence = Some(confidence);
         trace.generator = Some(generator.clone());
-        self.metrics.inc("answers_total", &format!("abstained=\"{abstained}\""));
+        self.metrics
+            .inc("answers_total", &format!("abstained=\"{abstained}\""));
         let _ = tx
             .send(QueryEvent::Done {
                 trace_id: trace.id.clone(),

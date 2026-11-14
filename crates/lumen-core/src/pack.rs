@@ -38,7 +38,8 @@ pub fn pack(ranked: &[PackItem], budget: usize) -> Vec<Source> {
     let mut groups: Vec<Vec<&PackItem>> = Vec::new();
     for item in chosen {
         let neighbour = groups.iter_mut().find(|g| {
-            g.iter().any(|o| o.document_id == item.document_id && (o.ordinal - item.ordinal).abs() == 1)
+            g.iter()
+                .any(|o| o.document_id == item.document_id && (o.ordinal - item.ordinal).abs() == 1)
         });
         match neighbour {
             Some(group) => group.push(item),

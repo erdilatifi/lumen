@@ -7,13 +7,19 @@ use std::sync::{Mutex, RwLock};
 use futures::future::BoxFuture;
 use lumen_core::{Error, Result};
 
+pub type Scored = Vec<(u64, f32)>;
+pub type Vectors = Vec<(u64, Vec<f32>)>;
+
 pub trait VectorIndex: Send + Sync {
     fn backend(&self) -> &'static str;
     fn upsert<'a>(&'a self, items: &'a [(u64, Vec<f32>)]) -> BoxFuture<'a, Result<()>>;
     fn delete<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<()>>;
-    fn search<'a>(&'a self, query: &'a [f32], k: usize) -> BoxFuture<'a, Result<Vec<(u64, f32)>>>;
+    fn search<'a>(&'a self, query: &'a [f32], k: usize) -> BoxFuture<'a, Result<Scored>>;
     fn len(&self) -> BoxFuture<'_, Result<usize>>;
-    fn vectors(&self) -> BoxFuture<'_, Result<Vec<(u64, Vec<f32>)>>>;
+    fn is_empty(&self) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move { Ok(self.len().await? == 0) })
+    }
+    fn vectors(&self) -> BoxFuture<'_, Result<Vectors>>;
 }
 
 struct Inner {
@@ -36,7 +42,12 @@ const RESCORE_FACTOR: usize = 4;
 fn quantize(v: &[f32]) -> (Vec<i8>, f32) {
     let max = v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     let scale = if max > 0.0 { max / 127.0 } else { 1.0 };
-    (v.iter().map(|x| (x / scale).round().clamp(-127.0, 127.0) as i8).collect(), scale)
+    (
+        v.iter()
+            .map(|x| (x / scale).round().clamp(-127.0, 127.0) as i8)
+            .collect(),
+        scale,
+    )
 }
 
 fn io(e: std::io::Error) -> Error {
@@ -47,21 +58,42 @@ impl FlatIndex {
     pub fn open(dir: &Path, dim: usize) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let path = dir.join("vectors.f32");
-        let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path).map_err(io)?;
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(io)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).map_err(io)?;
         let row = 8 + dim * 4;
-        let mut inner = Inner { ids: Vec::new(), codes: Vec::new(), scales: Vec::new(), rows: HashMap::new() };
+        let mut inner = Inner {
+            ids: Vec::new(),
+            codes: Vec::new(),
+            scales: Vec::new(),
+            rows: HashMap::new(),
+        };
         for chunk in bytes.chunks_exact(row) {
             let id = u64::from_le_bytes(chunk[..8].try_into().unwrap_or_default());
-            let v: Vec<f32> = chunk[8..].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let v: Vec<f32> = chunk[8..]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect();
             let (codes, scale) = quantize(&v);
             inner.rows.insert(id, inner.ids.len());
             inner.ids.push(id);
             inner.codes.extend(codes);
             inner.scales.push(scale);
         }
-        Ok(Self { dim, path, inner: RwLock::new(inner), file: Mutex::new(file) })
+        Ok(Self {
+            dim,
+            path,
+            inner: RwLock::new(inner),
+            file: Mutex::new(file),
+        })
     }
 
     fn row_bytes(&self) -> usize {
@@ -72,23 +104,40 @@ impl FlatIndex {
         let mut buf = Vec::with_capacity(self.row_bytes());
         buf.extend(id.to_le_bytes());
         v.iter().for_each(|x| buf.extend(x.to_le_bytes()));
-        file.seek(SeekFrom::Start((row * self.row_bytes()) as u64)).map_err(io)?;
+        file.seek(SeekFrom::Start((row * self.row_bytes()) as u64))
+            .map_err(io)?;
         file.write_all(&buf).map_err(io)
     }
 
     fn read_row(&self, file: &mut File, row: usize) -> Result<Vec<f32>> {
         let mut buf = vec![0u8; self.row_bytes()];
-        file.seek(SeekFrom::Start((row * self.row_bytes()) as u64)).map_err(io)?;
+        file.seek(SeekFrom::Start((row * self.row_bytes()) as u64))
+            .map_err(io)?;
         file.read_exact(&mut buf).map_err(io)?;
-        Ok(buf[8..].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+        Ok(buf[8..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect())
     }
 
     fn upsert_sync(&self, items: &[(u64, Vec<f32>)]) -> Result<()> {
-        let mut inner = self.inner.write().map_err(|e| Error::Storage(e.to_string()))?;
-        let mut file = self.file.lock().map_err(|e| Error::Storage(e.to_string()))?;
+        let mut inner = self
+            .inner
+            .write()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        let mut file = self
+            .file
+            .lock()
+            .map_err(|e| Error::Storage(e.to_string()))?;
         for (id, v) in items {
             if v.len() != self.dim {
-                return Err(Error::Invalid(format!("vector has {} dims, index expects {}", v.len(), self.dim)));
+                return Err(Error::Invalid(format!(
+                    "vector has {} dims, index expects {}",
+                    v.len(),
+                    self.dim
+                )));
             }
             let (codes, scale) = quantize(v);
             let row = match inner.rows.get(id) {
@@ -112,16 +161,26 @@ impl FlatIndex {
     }
 
     fn delete_sync(&self, ids: &[u64]) -> Result<()> {
-        let mut inner = self.inner.write().map_err(|e| Error::Storage(e.to_string()))?;
-        let mut file = self.file.lock().map_err(|e| Error::Storage(e.to_string()))?;
+        let mut inner = self
+            .inner
+            .write()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        let mut file = self
+            .file
+            .lock()
+            .map_err(|e| Error::Storage(e.to_string()))?;
         for id in ids {
-            let Some(row) = inner.rows.remove(id) else { continue };
+            let Some(row) = inner.rows.remove(id) else {
+                continue;
+            };
             let last = inner.ids.len() - 1;
             if row != last {
                 let moved = inner.ids[last];
                 let tail = self.read_row(&mut file, last)?;
                 inner.ids[row] = moved;
-                inner.codes.copy_within(last * self.dim..(last + 1) * self.dim, row * self.dim);
+                inner
+                    .codes
+                    .copy_within(last * self.dim..(last + 1) * self.dim, row * self.dim);
                 inner.scales[row] = inner.scales[last];
                 inner.rows.insert(moved, row);
                 self.write_row(&mut file, row, moved, &tail)?;
@@ -130,12 +189,16 @@ impl FlatIndex {
             inner.codes.truncate(last * self.dim);
             inner.scales.pop();
         }
-        file.set_len((inner.ids.len() * self.row_bytes()) as u64).map_err(io)?;
+        file.set_len((inner.ids.len() * self.row_bytes()) as u64)
+            .map_err(io)?;
         file.flush().map_err(io)
     }
 
     fn search_sync(&self, query: &[f32], k: usize) -> Result<Vec<(u64, f32)>> {
-        let inner = self.inner.read().map_err(|e| Error::Storage(e.to_string()))?;
+        let inner = self
+            .inner
+            .read()
+            .map_err(|e| Error::Storage(e.to_string()))?;
         let n = inner.ids.len();
         if n == 0 || k == 0 {
             return Ok(Vec::new());
@@ -156,15 +219,22 @@ impl FlatIndex {
             let parts = 4;
             let step = n.div_ceil(parts);
             std::thread::scope(|scope| {
-                let handles: Vec<_> =
-                    (0..parts).map(|p| scope.spawn(move || score_range(p * step, ((p + 1) * step).min(n)))).collect();
-                handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect::<Vec<_>>()
+                let handles: Vec<_> = (0..parts)
+                    .map(|p| scope.spawn(move || score_range(p * step, ((p + 1) * step).min(n))))
+                    .collect();
+                handles
+                    .into_iter()
+                    .flat_map(|h| h.join().unwrap_or_default())
+                    .collect::<Vec<_>>()
             })
         } else {
             score_range(0, n)
         };
         top(&mut candidates, shortlist);
-        let mut file = self.file.lock().map_err(|e| Error::Storage(e.to_string()))?;
+        let mut file = self
+            .file
+            .lock()
+            .map_err(|e| Error::Storage(e.to_string()))?;
         let mut exact = Vec::with_capacity(candidates.len());
         for (row, _) in candidates {
             let v = self.read_row(&mut file, row)?;
@@ -176,9 +246,17 @@ impl FlatIndex {
     }
 
     fn vectors_sync(&self) -> Result<Vec<(u64, Vec<f32>)>> {
-        let inner = self.inner.read().map_err(|e| Error::Storage(e.to_string()))?;
-        let mut file = self.file.lock().map_err(|e| Error::Storage(e.to_string()))?;
-        (0..inner.ids.len()).map(|row| Ok((inner.ids[row], self.read_row(&mut file, row)?))).collect()
+        let inner = self
+            .inner
+            .read()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        let mut file = self
+            .file
+            .lock()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        (0..inner.ids.len())
+            .map(|row| Ok((inner.ids[row], self.read_row(&mut file, row)?)))
+            .collect()
     }
 
     pub fn path(&self) -> &Path {
@@ -206,15 +284,22 @@ impl VectorIndex for FlatIndex {
         Box::pin(async move { self.delete_sync(ids) })
     }
 
-    fn search<'a>(&'a self, query: &'a [f32], k: usize) -> BoxFuture<'a, Result<Vec<(u64, f32)>>> {
+    fn search<'a>(&'a self, query: &'a [f32], k: usize) -> BoxFuture<'a, Result<Scored>> {
         Box::pin(async move { self.search_sync(query, k) })
     }
 
     fn len(&self) -> BoxFuture<'_, Result<usize>> {
-        Box::pin(async move { Ok(self.inner.read().map_err(|e| Error::Storage(e.to_string()))?.ids.len()) })
+        Box::pin(async move {
+            Ok(self
+                .inner
+                .read()
+                .map_err(|e| Error::Storage(e.to_string()))?
+                .ids
+                .len())
+        })
     }
 
-    fn vectors(&self) -> BoxFuture<'_, Result<Vec<(u64, Vec<f32>)>>> {
+    fn vectors(&self) -> BoxFuture<'_, Result<Vectors>> {
         Box::pin(async move { self.vectors_sync() })
     }
 }
@@ -225,10 +310,14 @@ pub mod conformance {
     use lumen_core::traits::normalize;
 
     fn vector(seed: u64, dim: usize) -> Vec<f32> {
-        let mut state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let mut state = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let mut v: Vec<f32> = (0..dim)
             .map(|_| {
-                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 ((state >> 33) as f32 / (1u64 << 31) as f32) - 0.5
             })
             .collect();
@@ -244,11 +333,23 @@ pub mod conformance {
         let hits = index.search(&items[41].1, 5).await.unwrap();
         assert_eq!(hits[0].0, 42, "exact vector must rank first");
         assert!((hits[0].1 - 1.0).abs() < 1e-3);
-        assert!(hits.windows(2).all(|w| w[0].1 >= w[1].1), "scores must be sorted");
+        assert!(
+            hits.windows(2).all(|w| w[0].1 >= w[1].1),
+            "scores must be sorted"
+        );
 
-        let mut truth: Vec<(u64, f32)> = items.iter().map(|(i, v)| (*i, lumen_core::traits::dot(v, &items[7].1))).collect();
+        let mut truth: Vec<(u64, f32)> = items
+            .iter()
+            .map(|(i, v)| (*i, lumen_core::traits::dot(v, &items[7].1)))
+            .collect();
         truth.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let got: Vec<u64> = index.search(&items[7].1, 10).await.unwrap().into_iter().map(|h| h.0).collect();
+        let got: Vec<u64> = index
+            .search(&items[7].1, 10)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|h| h.0)
+            .collect();
         let expected: Vec<u64> = truth[..10].iter().map(|t| t.0).collect();
         let recall = got.iter().filter(|g| expected.contains(g)).count();
         assert!(recall >= 9, "recall@10 {recall}/10");
@@ -279,7 +380,10 @@ pub mod conformance {
         let dir = tempfile::tempdir().unwrap();
         {
             let index = FlatIndex::open(dir.path(), 16).unwrap();
-            index.upsert(&[(1, vector(1, 16)), (2, vector(2, 16)), (3, vector(3, 16))]).await.unwrap();
+            index
+                .upsert(&[(1, vector(1, 16)), (2, vector(2, 16)), (3, vector(3, 16))])
+                .await
+                .unwrap();
             index.delete(&[1]).await.unwrap();
         }
         let index = FlatIndex::open(dir.path(), 16).unwrap();
@@ -289,9 +393,13 @@ pub mod conformance {
 
     #[tokio::test]
     async fn qdrant_passes_conformance_when_available() {
-        let Ok(url) = std::env::var("QDRANT_URL") else { return };
+        let Ok(url) = std::env::var("QDRANT_URL") else {
+            return;
+        };
         let name = format!("conformance_{}", crate::new_id());
-        let index = crate::QdrantIndex::create(&url, &name, 64, crate::QdrantParams::default()).await.unwrap();
+        let index = crate::QdrantIndex::create(&url, &name, 64, crate::QdrantParams::default())
+            .await
+            .unwrap();
         run(&index, 64).await;
         index.drop_collection().await.unwrap();
     }

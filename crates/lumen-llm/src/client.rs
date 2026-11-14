@@ -46,11 +46,17 @@ pub struct Message {
 
 impl Message {
     pub fn system(content: impl Into<String>) -> Self {
-        Self { role: "system".into(), content: content.into() }
+        Self {
+            role: "system".into(),
+            content: content.into(),
+        }
     }
 
     pub fn user(content: impl Into<String>) -> Self {
-        Self { role: "user".into(), content: content.into() }
+        Self {
+            role: "user".into(),
+            content: content.into(),
+        }
     }
 }
 
@@ -93,7 +99,14 @@ pub struct LlmClient {
 pub fn is_local_url(url: &str) -> bool {
     url::Url::parse(url)
         .ok()
-        .and_then(|u| u.host_str().map(|h| matches!(h, "localhost" | "127.0.0.1" | "[::1]" | "::1" | "host.docker.internal")))
+        .and_then(|u| {
+            u.host_str().map(|h| {
+                matches!(
+                    h,
+                    "localhost" | "127.0.0.1" | "[::1]" | "::1" | "host.docker.internal"
+                )
+            })
+        })
         .unwrap_or(false)
 }
 
@@ -106,8 +119,14 @@ impl LlmClient {
         let providers = configs
             .into_iter()
             .map(|config| {
-                let api_key = config.api_key_env.as_deref().and_then(|v| std::env::var(v).ok()).filter(|k| !k.is_empty());
-                let local = config.local.unwrap_or_else(|| is_local_url(&config.base_url));
+                let api_key = config
+                    .api_key_env
+                    .as_deref()
+                    .and_then(|v| std::env::var(v).ok())
+                    .filter(|k| !k.is_empty());
+                let local = config
+                    .local
+                    .unwrap_or_else(|| is_local_url(&config.base_url));
                 Provider {
                     permits: Arc::new(Semaphore::new(config.max_concurrency.max(1))),
                     http: reqwest::Client::builder()
@@ -122,7 +141,11 @@ impl LlmClient {
                 }
             })
             .collect();
-        Self { providers, cache: GenerationCache::new(512), retries: 3 }
+        Self {
+            providers,
+            cache: GenerationCache::new(512),
+            retries: 3,
+        }
     }
 
     pub fn statuses(&self) -> Vec<ProviderStatus> {
@@ -141,46 +164,72 @@ impl LlmClient {
     }
 
     pub fn cache_stats(&self) -> (u64, u64) {
-        (self.cache.hits.load(Ordering::Relaxed), self.cache.misses.load(Ordering::Relaxed))
+        (
+            self.cache.hits.load(Ordering::Relaxed),
+            self.cache.misses.load(Ordering::Relaxed),
+        )
     }
 
     fn pick(&self, name: &str, policy: LlmPolicy) -> Result<&Provider> {
         let candidates: Vec<&Provider> = if name == "default" {
             self.providers.iter().collect()
         } else {
-            self.providers.iter().filter(|p| p.config.name == name).collect()
+            self.providers
+                .iter()
+                .filter(|p| p.config.name == name)
+                .collect()
         };
         if candidates.is_empty() {
             return Err(Error::Config(format!("no LLM provider named '{name}'")));
         }
-        let usable = |p: &&Provider| (p.api_key.is_some() || p.config.api_key_env.is_none()) && p.breaker.state() != BreakerState::Open;
-        let allowed: Vec<&Provider> =
-            candidates.iter().copied().filter(|p| p.local || policy == LlmPolicy::RemoteAllowed).collect();
+        let usable = |p: &&Provider| {
+            (p.api_key.is_some() || p.config.api_key_env.is_none())
+                && p.breaker.state() != BreakerState::Open
+        };
+        let allowed: Vec<&Provider> = candidates
+            .iter()
+            .copied()
+            .filter(|p| p.local || policy == LlmPolicy::RemoteAllowed)
+            .collect();
         if allowed.is_empty() {
             return Err(Error::Policy(format!(
                 "collection policy is {} and provider '{name}' is remote",
                 policy.as_str()
             )));
         }
-        allowed
-            .into_iter()
-            .find(usable)
-            .ok_or_else(|| Error::Upstream(format!("no available provider for '{name}' (missing key or circuit open)")))
+        allowed.into_iter().find(usable).ok_or_else(|| {
+            Error::Upstream(format!(
+                "no available provider for '{name}' (missing key or circuit open)"
+            ))
+        })
     }
 
     pub fn model_for(&self, name: &str, policy: LlmPolicy) -> Option<String> {
-        self.pick(name, policy).ok().map(|p| format!("{}/{}", p.config.name, p.config.model))
+        self.pick(name, policy)
+            .ok()
+            .map(|p| format!("{}/{}", p.config.name, p.config.model))
     }
 
-    pub async fn stream(&self, provider: &str, policy: LlmPolicy, request: ChatRequest) -> Result<TokenStream> {
+    pub async fn stream(
+        &self,
+        provider: &str,
+        policy: LlmPolicy,
+        request: ChatRequest,
+    ) -> Result<TokenStream> {
         let p = self.pick(provider, policy)?;
-        let model = request.model.clone().unwrap_or_else(|| p.config.model.clone());
+        let model = request
+            .model
+            .clone()
+            .unwrap_or_else(|| p.config.model.clone());
         let key = cache_key(&p.config.name, &model, &request);
         if let Some(text) = self.cache.get(&key) {
             return Ok(futures::stream::iter(chunk_words(&text).into_iter().map(Ok)).boxed());
         }
         if !p.breaker.allow() {
-            return Err(Error::Upstream(format!("circuit open for provider '{}'", p.config.name)));
+            return Err(Error::Upstream(format!(
+                "circuit open for provider '{}'",
+                p.config.name
+            )));
         }
         let permit = p.permits.clone().acquire_owned().await.map_err(up)?;
         let body = json!({
@@ -223,12 +272,21 @@ impl LlmClient {
 
     pub fn remember(&self, provider: &str, policy: LlmPolicy, request: &ChatRequest, text: &str) {
         if let Ok(p) = self.pick(provider, policy) {
-            let model = request.model.clone().unwrap_or_else(|| p.config.model.clone());
-            self.cache.put(cache_key(&p.config.name, &model, request), text.to_string());
+            let model = request
+                .model
+                .clone()
+                .unwrap_or_else(|| p.config.model.clone());
+            self.cache
+                .put(cache_key(&p.config.name, &model, request), text.to_string());
         }
     }
 
-    pub async fn complete(&self, provider: &str, policy: LlmPolicy, request: ChatRequest) -> Result<String> {
+    pub async fn complete(
+        &self,
+        provider: &str,
+        policy: LlmPolicy,
+        request: ChatRequest,
+    ) -> Result<String> {
         let mut stream = self.stream(provider, policy, request.clone()).await?;
         let mut out = String::new();
         while let Some(piece) = stream.next().await {
@@ -238,8 +296,15 @@ impl LlmClient {
         Ok(out)
     }
 
-    async fn send_with_retry(&self, p: &Provider, body: &serde_json::Value) -> Result<reqwest::Response> {
-        let url = format!("{}/chat/completions", p.config.base_url.trim_end_matches('/'));
+    async fn send_with_retry(
+        &self,
+        p: &Provider,
+        body: &serde_json::Value,
+    ) -> Result<reqwest::Response> {
+        let url = format!(
+            "{}/chat/completions",
+            p.config.base_url.trim_end_matches('/')
+        );
         let mut attempt = 0;
         loop {
             let mut req = p.http.post(&url).json(body);
@@ -255,18 +320,29 @@ impl LlmClient {
                     .and_then(|v| v.to_str().ok())
                     .and_then(|v| v.parse::<u64>().ok())
                     .map(Duration::from_secs),
-                Ok(r) => return Err(Error::Upstream(format!("{}: HTTP {}", p.config.name, r.status()))),
+                Ok(r) => {
+                    return Err(Error::Upstream(format!(
+                        "{}: HTTP {}",
+                        p.config.name,
+                        r.status()
+                    )));
+                }
                 Err(e) if e.is_connect() || e.is_timeout() => None,
                 Err(e) => return Err(up(e)),
             };
             attempt += 1;
             if attempt > self.retries {
                 return match outcome {
-                    Ok(r) => Err(Error::Upstream(format!("{}: HTTP {} after retries", p.config.name, r.status()))),
+                    Ok(r) => Err(Error::Upstream(format!(
+                        "{}: HTTP {} after retries",
+                        p.config.name,
+                        r.status()
+                    ))),
                     Err(e) => Err(up(e)),
                 };
             }
-            let backoff = Duration::from_millis(200 * 2u64.pow(attempt)) + Duration::from_millis(fastrand::u64(0..250));
+            let backoff = Duration::from_millis(200 * 2u64.pow(attempt))
+                + Duration::from_millis(fastrand::u64(0..250));
             tokio::time::sleep(retry_after.unwrap_or(backoff).min(Duration::from_secs(20))).await;
         }
     }
@@ -310,7 +386,10 @@ mod tests {
     #[test]
     fn local_only_blocks_remote_providers() {
         let client = LlmClient::new(vec![provider("hosted", "https://api.example.com/v1", None)]);
-        assert!(matches!(client.pick("default", LlmPolicy::LocalOnly), Err(Error::Policy(_))));
+        assert!(matches!(
+            client.pick("default", LlmPolicy::LocalOnly),
+            Err(Error::Policy(_))
+        ));
         assert!(client.pick("default", LlmPolicy::RemoteAllowed).is_ok());
     }
 
@@ -320,13 +399,27 @@ mod tests {
             provider("hosted", "https://api.example.com/v1", None),
             provider("mock", "http://127.0.0.1:7701/v1", None),
         ]);
-        assert_eq!(client.pick("default", LlmPolicy::LocalOnly).unwrap().config.name, "mock");
+        assert_eq!(
+            client
+                .pick("default", LlmPolicy::LocalOnly)
+                .unwrap()
+                .config
+                .name,
+            "mock"
+        );
     }
 
     #[test]
     fn providers_without_keys_are_unavailable() {
-        let client = LlmClient::new(vec![provider("hosted", "https://api.example.com/v1", Some("LUMEN_TEST_MISSING_KEY"))]);
-        assert!(matches!(client.pick("hosted", LlmPolicy::RemoteAllowed), Err(Error::Upstream(_))));
+        let client = LlmClient::new(vec![provider(
+            "hosted",
+            "https://api.example.com/v1",
+            Some("LUMEN_TEST_MISSING_KEY"),
+        )]);
+        assert!(matches!(
+            client.pick("hosted", LlmPolicy::RemoteAllowed),
+            Err(Error::Upstream(_))
+        ));
         assert!(!client.statuses()[0].available);
     }
 

@@ -5,10 +5,26 @@ use std::sync::LazyLock;
 static BLANKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\n{3,}").expect("blank regex"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t\r\n]+").expect("space regex"));
 
-const SKIP: &[&str] = &["script", "style", "nav", "noscript", "svg", "head", "footer", "button", "form"];
+const SKIP: &[&str] = &[
+    "script", "style", "nav", "noscript", "svg", "head", "footer", "button", "form",
+];
 const BLOCKS: &[&str] = &[
-    "p", "div", "section", "article", "main", "ul", "ol", "table", "tr", "blockquote", "dl", "dt", "dd", "header",
-    "aside", "figure",
+    "p",
+    "div",
+    "section",
+    "article",
+    "main",
+    "ul",
+    "ol",
+    "table",
+    "tr",
+    "blockquote",
+    "dl",
+    "dt",
+    "dd",
+    "header",
+    "aside",
+    "figure",
 ];
 
 pub fn to_text(html: &str) -> (String, Option<String>) {
@@ -19,7 +35,10 @@ pub fn to_text(html: &str) -> (String, Option<String>) {
         .map(|t| collapse(&t.text().collect::<String>()))
         .filter(|t| !t.is_empty());
     let mut out = String::new();
-    let root = Selector::parse("body").ok().and_then(|s| doc.select(&s).next()).unwrap_or(doc.root_element());
+    let root = Selector::parse("body")
+        .ok()
+        .and_then(|s| doc.select(&s).next())
+        .unwrap_or(doc.root_element());
     walk(root, &mut out);
     let text = BLANKS.replace_all(out.trim(), "\n\n").to_string();
     (text, title)
@@ -41,7 +60,9 @@ fn walk(el: ElementRef, out: &mut String) {
                 }
             }
             Node::Element(e) => {
-                let Some(child_el) = ElementRef::wrap(child) else { continue };
+                let Some(child_el) = ElementRef::wrap(child) else {
+                    continue;
+                };
                 let name = e.name();
                 if SKIP.contains(&name) {
                     continue;

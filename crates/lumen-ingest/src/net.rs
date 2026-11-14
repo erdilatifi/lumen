@@ -41,14 +41,19 @@ async fn resolve_public(url: &Url) -> Result<(String, SocketAddr)> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(Error::Invalid(format!("unsupported scheme in {url}")));
     }
-    let host = url.host_str().ok_or_else(|| Error::Invalid(format!("no host in {url}")))?.to_string();
+    let host = url
+        .host_str()
+        .ok_or_else(|| Error::Invalid(format!("no host in {url}")))?
+        .to_string();
     let port = url.port_or_known_default().unwrap_or(443);
     let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.trim_matches(['[', ']']), port))
         .await
         .map_err(|e| Error::Upstream(format!("dns {host}: {e}")))?
         .collect();
     if addrs.is_empty() || addrs.iter().any(|a| !is_public(a.ip())) {
-        return Err(Error::Invalid(format!("{host} resolves to a private or reserved address")));
+        return Err(Error::Invalid(format!(
+            "{host} resolves to a private or reserved address"
+        )));
     }
     Ok((host, addrs[0]))
 }
@@ -64,18 +69,27 @@ pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
             .user_agent("lumen-ingest")
             .build()
             .map_err(|e| Error::Upstream(e.to_string()))?;
-        let response = client.get(url.clone()).send().await.map_err(|e| Error::Upstream(e.to_string()))?;
+        let response = client
+            .get(url.clone())
+            .send()
+            .await
+            .map_err(|e| Error::Upstream(e.to_string()))?;
         if response.status().is_redirection() {
             let location = response
                 .headers()
                 .get(reqwest::header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or_else(|| Error::Upstream("redirect without location".into()))?;
-            url = url.join(location).map_err(|e| Error::Invalid(e.to_string()))?;
+            url = url
+                .join(location)
+                .map_err(|e| Error::Invalid(e.to_string()))?;
             continue;
         }
         if !response.status().is_success() {
-            return Err(Error::Upstream(format!("{url}: HTTP {}", response.status())));
+            return Err(Error::Upstream(format!(
+                "{url}: HTTP {}",
+                response.status()
+            )));
         }
         let content_type = response
             .headers()
@@ -83,7 +97,10 @@ pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default()
             .to_string();
-        let bytes = response.bytes().await.map_err(|e| Error::Upstream(e.to_string()))?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| Error::Upstream(e.to_string()))?;
         if bytes.len() > MAX_BYTES {
             return Err(Error::Invalid(format!("{url} exceeds {MAX_BYTES} bytes")));
         }
@@ -98,7 +115,19 @@ mod tests {
 
     #[test]
     fn blocks_private_ranges() {
-        for ip in ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1", "0.0.0.0"] {
+        for ip in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:10.0.0.1",
+            "0.0.0.0",
+        ] {
             assert!(!is_public(ip.parse().unwrap()), "{ip} should be blocked");
         }
         for ip in ["93.184.216.34", "2606:4700::1111"] {

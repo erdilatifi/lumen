@@ -8,7 +8,7 @@ pub use keyword::KeywordIndex;
 pub use meta::{DocumentChange, Store};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
-pub use vector::{FlatIndex, VectorIndex};
+pub use vector::{FlatIndex, Scored, VectorIndex, Vectors};
 
 pub fn new_id() -> String {
     uuid::Uuid::now_v7().simple().to_string()

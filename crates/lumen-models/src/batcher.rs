@@ -39,12 +39,21 @@ impl EmbedBatcher {
     pub async fn embed(&self, text: String) -> Result<Vec<f32>> {
         let (reply, rx) = oneshot::channel();
         self.stats.pending.fetch_add(1, Ordering::Relaxed);
-        self.tx.send(Job { text, reply }).map_err(|_| Error::Model("embed batcher stopped".into()))?;
-        rx.await.map_err(|_| Error::Model("embed batcher dropped request".into()))?
+        self.tx
+            .send(Job { text, reply })
+            .map_err(|_| Error::Model("embed batcher stopped".into()))?;
+        rx.await
+            .map_err(|_| Error::Model("embed batcher dropped request".into()))?
     }
 }
 
-fn run(embedder: Arc<dyn Embedder>, rx: mpsc::Receiver<Job>, window: Duration, max_batch: usize, stats: Arc<BatchStats>) {
+fn run(
+    embedder: Arc<dyn Embedder>,
+    rx: mpsc::Receiver<Job>,
+    window: Duration,
+    max_batch: usize,
+    stats: Arc<BatchStats>,
+) {
     while let Ok(first) = rx.recv() {
         let mut jobs = vec![first];
         let deadline = Instant::now() + window;
@@ -57,7 +66,9 @@ fn run(embedder: Arc<dyn Embedder>, rx: mpsc::Receiver<Job>, window: Duration, m
         let texts: Vec<String> = jobs.iter().map(|j| j.text.clone()).collect();
         stats.batches.fetch_add(1, Ordering::Relaxed);
         stats.items.fetch_add(jobs.len() as u64, Ordering::Relaxed);
-        stats.pending.fetch_sub(jobs.len() as u64, Ordering::Relaxed);
+        stats
+            .pending
+            .fetch_sub(jobs.len() as u64, Ordering::Relaxed);
         match embedder.embed(&texts, EmbedKind::Query) {
             Ok(vectors) => {
                 for (job, v) in jobs.into_iter().zip(vectors) {
@@ -81,7 +92,11 @@ mod tests {
 
     #[tokio::test]
     async fn concurrent_requests_share_batches() {
-        let batcher = Arc::new(EmbedBatcher::new(Arc::new(HashEmbedder::new(64)), Duration::from_millis(20), 32));
+        let batcher = Arc::new(EmbedBatcher::new(
+            Arc::new(HashEmbedder::new(64)),
+            Duration::from_millis(20),
+            32,
+        ));
         let handles: Vec<_> = (0..16)
             .map(|i| {
                 let b = batcher.clone();

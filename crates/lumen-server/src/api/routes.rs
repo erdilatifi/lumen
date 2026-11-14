@@ -1,0 +1,1162 @@
+use std::convert::Infallible;
+use std::sync::Arc;
+
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use futures::Stream;
+use lumen_core::abstain::Calibration;
+use lumen_core::events::QueryEvent;
+use lumen_core::span::{Anchor, Reanchor, Span, reanchor};
+use lumen_core::types::{Chunk, Collection, Document, IndexInfo, LlmPolicy};
+use lumen_core::{Error, now_ms};
+use lumen_ingest::IngestSource;
+use lumen_store::{
+    ApiKey, EvalCase, EvalSet, Experiment, Feedback, Job, RunResult, TraceRecord, TraceSummary,
+    new_id,
+};
+use serde::{Deserialize, Serialize};
+use tokio_stream::StreamExt;
+use tokio_stream::wrappers::ReceiverStream;
+use utoipa::ToSchema;
+
+use super::error::{ApiError, ApiResult};
+use super::guard::{generate_key, hash_key};
+use crate::answer::AnswerRequest;
+use crate::engine::Engine;
+use crate::gaps::GapReport;
+use crate::retrieve::{Retrieval, RetrieveRequest};
+
+type S = State<Arc<Engine>>;
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateCollection {
+    pub name: String,
+    #[serde(default)]
+    pub llm_policy: LlmPolicy,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateCollection {
+    pub llm_policy: Option<LlmPolicy>,
+    pub default_index_id: Option<String>,
+}
+
+#[utoipa::path(get, path = "/v1/collections", responses((status = 200, body = Vec<Collection>)))]
+pub async fn list_collections(State(e): S) -> ApiResult<Json<Vec<Collection>>> {
+    Ok(Json(e.store.collections()?))
+}
+
+#[utoipa::path(post, path = "/v1/collections", request_body = CreateCollection, responses((status = 201, body = Collection)))]
+pub async fn create_collection(
+    State(e): S,
+    Json(body): Json<CreateCollection>,
+) -> ApiResult<(StatusCode, Json<Collection>)> {
+    let name = body.name.trim();
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(ApiError::bad_request(
+            "name must be 1-64 characters of letters, digits, '-' or '_'",
+        ));
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(e.store.create_collection(name, body.llm_policy)?),
+    ))
+}
+
+#[utoipa::path(get, path = "/v1/collections/{id}", params(("id" = String, Path)), responses((status = 200, body = Collection)))]
+pub async fn get_collection(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Collection>> {
+    Ok(Json(e.collection(&id)?))
+}
+
+pub async fn update_collection(
+    State(e): S,
+    Path(id): Path<String>,
+    Json(body): Json<UpdateCollection>,
+) -> ApiResult<Json<Collection>> {
+    let c = e.collection(&id)?;
+    if let Some(p) = body.llm_policy {
+        e.store.set_policy(&c.id, p)?;
+    }
+    if let Some(index) = body.default_index_id {
+        let info = e
+            .store
+            .index(&index)?
+            .ok_or_else(|| ApiError::not_found("index"))?;
+        if info.collection_id != c.id {
+            return Err(ApiError::bad_request("index belongs to another collection"));
+        }
+        e.store.set_default_index(&c.id, &index)?;
+    }
+    Ok(Json(e.collection(&c.id)?))
+}
+
+#[utoipa::path(get, path = "/v1/collections/{id}/indexes", params(("id" = String, Path)), responses((status = 200, body = Vec<IndexInfo>)))]
+pub async fn list_indexes(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Vec<IndexInfo>>> {
+    let c = e.collection(&id)?;
+    Ok(Json(e.store.indexes(&c.id)?))
+}
+
+#[utoipa::path(get, path = "/v1/collections/{id}/documents", params(("id" = String, Path)), responses((status = 200, body = Vec<Document>)))]
+pub async fn list_documents(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Vec<Document>>> {
+    let c = e.collection(&id)?;
+    Ok(Json(e.store.documents(&c.id)?))
+}
+
+#[derive(Deserialize)]
+pub struct DocumentQuery {
+    index_id: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DocumentDetail {
+    pub document: Document,
+    pub text: String,
+    pub chunks: Vec<Chunk>,
+}
+
+#[utoipa::path(get, path = "/v1/documents/{id}", params(("id" = String, Path)), responses((status = 200, body = DocumentDetail)))]
+pub async fn get_document(
+    State(e): S,
+    Path(id): Path<String>,
+    Query(q): Query<DocumentQuery>,
+) -> ApiResult<Json<DocumentDetail>> {
+    let document = e
+        .store
+        .document(&id)?
+        .ok_or_else(|| ApiError::not_found("document"))?;
+    let text = e.store.document_text(&id)?.unwrap_or_default();
+    let index_id = match q.index_id {
+        Some(i) => Some(i),
+        None => e.collection(&document.collection_id)?.default_index_id,
+    };
+    let chunks = match index_id {
+        Some(i) => e.store.chunks_for_document(&i, &id)?,
+        None => vec![],
+    };
+    Ok(Json(DocumentDetail {
+        document,
+        text,
+        chunks,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct SourceQuery {
+    start: usize,
+    end: usize,
+    #[serde(default = "default_context")]
+    context: usize,
+}
+
+fn default_context() -> usize {
+    400
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Passage {
+    pub document_id: String,
+    pub uri: String,
+    pub start: usize,
+    pub end: usize,
+    pub before: String,
+    pub text: String,
+    pub after: String,
+}
+
+pub fn passage(
+    e: &Engine,
+    document_id: &str,
+    start: usize,
+    end: usize,
+    context: usize,
+) -> lumen_core::Result<Passage> {
+    let document = e
+        .store
+        .document(document_id)?
+        .ok_or_else(|| Error::NotFound("document".into()))?;
+    let text = e.store.document_text(document_id)?.unwrap_or_default();
+    let chars: Vec<char> = text.chars().collect();
+    let end = end.min(chars.len());
+    let start = start.min(end);
+    let from = start.saturating_sub(context);
+    let to = (end + context).min(chars.len());
+    Ok(Passage {
+        document_id: document.id,
+        uri: document.uri,
+        start,
+        end,
+        before: chars[from..start].iter().collect(),
+        text: chars[start..end].iter().collect(),
+        after: chars[end..to].iter().collect(),
+    })
+}
+
+pub async fn get_source(
+    State(e): S,
+    Path(id): Path<String>,
+    Query(q): Query<SourceQuery>,
+) -> ApiResult<Json<Passage>> {
+    Ok(Json(passage(&e, &id, q.start, q.end, q.context.min(4000))?))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct IngestBody {
+    pub source: Option<String>,
+    #[serde(default)]
+    pub urls: Vec<String>,
+    pub pipeline: Option<String>,
+}
+
+#[utoipa::path(post, path = "/v1/collections/{id}/ingest", params(("id" = String, Path)), request_body = IngestBody, responses((status = 202, body = Job)))]
+pub async fn ingest(
+    State(e): S,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<IngestBody>,
+) -> ApiResult<(StatusCode, Json<Job>)> {
+    let c = e.collection(&id)?;
+    let source = match (&body.source, body.urls.is_empty()) {
+        (Some(s), _) => IngestSource::parse(s),
+        (None, false) => IngestSource::Urls(body.urls.clone()),
+        (None, true) => return Err(ApiError::bad_request("provide `source` or `urls`")),
+    };
+    let pipeline = e.pipeline(body.pipeline.as_deref())?;
+    let key = headers
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok())
+        .map(String::from);
+    let (job, created) = e.store.create_job("ingest", Some(&c.id), key.as_deref())?;
+    if created {
+        let engine = e.clone();
+        let job_id = job.id.clone();
+        tokio::spawn(async move {
+            let store = engine.store.clone();
+            let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
+            let scratch = engine.config.data_dir.join("scratch");
+            let result = async {
+                let docs = lumen_ingest::load(&source, &scratch).await?;
+                let last = std::sync::Mutex::new(std::time::Instant::now());
+                engine
+                    .ingest(&c, docs, &pipeline, |p, uri| {
+                        let mut l = last.lock().unwrap_or_else(|e| e.into_inner());
+                        if l.elapsed().as_millis() > 300 {
+                            *l = std::time::Instant::now();
+                            let _ = store.update_job(&job_id, "running", p, Some(uri));
+                        }
+                    })
+                    .await
+            }
+            .await;
+            match result {
+                Ok(report) => {
+                    let _ = store.update_job(
+                        &job_id,
+                        "succeeded",
+                        1.0,
+                        Some(&serde_json::to_string(&report).unwrap_or_default()),
+                    );
+                }
+                Err(err) => {
+                    let _ = store.update_job(&job_id, "failed", 0.0, Some(&err.to_string()));
+                }
+            }
+        });
+    }
+    Ok((
+        if created {
+            StatusCode::ACCEPTED
+        } else {
+            StatusCode::OK
+        },
+        Json(job),
+    ))
+}
+
+#[utoipa::path(get, path = "/v1/jobs/{id}", params(("id" = String, Path)), responses((status = 200, body = Job)))]
+pub async fn get_job(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Job>> {
+    Ok(Json(
+        e.store
+            .job(&id)?
+            .ok_or_else(|| ApiError::not_found("job"))?,
+    ))
+}
+
+pub async fn list_jobs(State(e): S) -> ApiResult<Json<Vec<Job>>> {
+    Ok(Json(e.store.jobs(50)?))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct RetrieveResponse {
+    pub trace_id: String,
+    #[serde(flatten)]
+    pub retrieval: Retrieval,
+}
+
+#[utoipa::path(post, path = "/v1/retrieve", request_body = RetrieveRequest, responses((status = 200, body = RetrieveResponse)))]
+pub async fn retrieve(
+    State(e): S,
+    Json(req): Json<RetrieveRequest>,
+) -> ApiResult<Json<RetrieveResponse>> {
+    let retrieval = e.retrieve(&req).await?;
+    let trace_id = e.record_retrieval(&retrieval, "api");
+    Ok(Json(RetrieveResponse {
+        trace_id,
+        retrieval,
+    }))
+}
+
+fn sse(
+    rx: tokio::sync::mpsc::Receiver<QueryEvent>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let stream = ReceiverStream::new(rx).map(|event| {
+        Ok(Event::default()
+            .event(event.name())
+            .data(serde_json::to_string(&event).unwrap_or_default()))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+#[utoipa::path(post, path = "/v1/query", request_body = AnswerRequest,
+    responses((status = 200, description = "text/event-stream of QueryEvent, or a JSON array of QueryEvent when stream is false", body = Vec<QueryEvent>)))]
+pub async fn query(State(e): S, Json(req): Json<AnswerRequest>) -> ApiResult<Response> {
+    if req.retrieve.query.trim().is_empty() {
+        return Err(ApiError::bad_request("query is empty"));
+    }
+    e.collection(&req.retrieve.collection)?;
+    let stream = req.stream.unwrap_or(true);
+    let mut rx = e.answer(req, "api");
+    if stream {
+        return Ok(sse(rx).into_response());
+    }
+    let mut events = Vec::new();
+    while let Some(ev) = rx.recv().await {
+        events.push(ev);
+    }
+    Ok(Json(events).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct TraceQuery {
+    collection: Option<String>,
+    limit: Option<usize>,
+}
+
+#[utoipa::path(get, path = "/v1/traces", responses((status = 200, body = Vec<TraceSummary>)))]
+pub async fn list_traces(
+    State(e): S,
+    Query(q): Query<TraceQuery>,
+) -> ApiResult<Json<Vec<TraceSummary>>> {
+    let collection = match q.collection {
+        Some(c) => Some(e.collection(&c)?.id),
+        None => None,
+    };
+    Ok(Json(e.store.traces(
+        collection.as_deref(),
+        q.limit.unwrap_or(50).min(500),
+    )?))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct TraceDetail {
+    #[serde(flatten)]
+    pub trace: TraceRecord,
+    pub feedback: Vec<Feedback>,
+}
+
+#[utoipa::path(get, path = "/v1/traces/{id}", params(("id" = String, Path)), responses((status = 200, body = TraceDetail)))]
+pub async fn get_trace(State(e): S, Path(id): Path<String>) -> ApiResult<Json<TraceDetail>> {
+    let trace = e
+        .store
+        .trace(&id)?
+        .ok_or_else(|| ApiError::not_found("trace"))?;
+    Ok(Json(TraceDetail {
+        feedback: e.store.feedback(&id)?,
+        trace,
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct FeedbackBody {
+    pub trace_id: String,
+    pub verdict: String,
+    pub note: Option<String>,
+}
+
+#[utoipa::path(post, path = "/v1/feedback", request_body = FeedbackBody, responses((status = 201, body = Feedback)))]
+pub async fn feedback(
+    State(e): S,
+    Json(body): Json<FeedbackBody>,
+) -> ApiResult<(StatusCode, Json<Feedback>)> {
+    if !["helpful", "wrong", "wrong_source"].contains(&body.verdict.as_str()) {
+        return Err(ApiError::bad_request(
+            "verdict must be helpful, wrong or wrong_source",
+        ));
+    }
+    e.store
+        .trace(&body.trace_id)?
+        .ok_or_else(|| ApiError::not_found("trace"))?;
+    let note = body
+        .note
+        .as_deref()
+        .map(|n| n.chars().take(2000).collect::<String>());
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            e.store
+                .insert_feedback(&body.trace_id, &body.verdict, note.as_deref())?,
+        ),
+    ))
+}
+
+#[utoipa::path(get, path = "/v1/collections/{id}/gaps", params(("id" = String, Path)), responses((status = 200, body = GapReport)))]
+pub async fn gaps(State(e): S, Path(id): Path<String>) -> ApiResult<Json<GapReport>> {
+    Ok(Json(e.gaps(&id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct ProjectionQuery {
+    method: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProjectionMeta {
+    pub index_id: String,
+    pub method: String,
+    pub methods: Vec<String>,
+    pub count: usize,
+    pub bounds: [f32; 6],
+    pub clusters: Vec<lumen_store::Cluster>,
+    pub documents: Vec<ProjectionDocument>,
+    pub format: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProjectionDocument {
+    pub id: String,
+    pub uri: String,
+    pub title: String,
+}
+
+async fn load_projection(
+    e: &Arc<Engine>,
+    index_id: &str,
+    method: Option<&str>,
+) -> ApiResult<(lumen_store::Projection, Vec<Document>, Vec<u16>)> {
+    let p = e.projection(index_id, method).await?;
+    let info = e
+        .store
+        .index(index_id)?
+        .ok_or_else(|| ApiError::not_found("index"))?;
+    let docs = e.store.documents(&info.collection_id)?;
+    let chunk_docs: std::collections::HashMap<u64, String> = e
+        .store
+        .chunks_for_index(index_id)?
+        .into_iter()
+        .map(|(pk, c)| (pk, c.document_id))
+        .collect();
+    let position: std::collections::HashMap<&str, u16> = docs
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.id.as_str(), i as u16))
+        .collect();
+    let doc_index = p
+        .chunk_pks
+        .iter()
+        .map(|pk| {
+            chunk_docs
+                .get(pk)
+                .and_then(|d| position.get(d.as_str()).copied())
+                .unwrap_or(u16::MAX)
+        })
+        .collect();
+    Ok((p, docs, doc_index))
+}
+
+#[utoipa::path(get, path = "/v1/indexes/{id}/projection", params(("id" = String, Path)),
+    responses((status = 200, description = "LMN1 buffer: magic, u32 count, u32 chunk pk[n], u16 xyz[3n], u16 document[n], u16 cluster[n]", content_type = "application/octet-stream")))]
+pub async fn projection(
+    State(e): S,
+    Path(id): Path<String>,
+    Query(q): Query<ProjectionQuery>,
+) -> ApiResult<Response> {
+    let (p, _, doc_index) = load_projection(&e, &id, q.method.as_deref()).await?;
+    let n = p.chunk_pks.len();
+    let mut buf = Vec::with_capacity(8 + n * 14);
+    buf.extend(b"LMN1");
+    buf.extend((n as u32).to_le_bytes());
+    p.chunk_pks
+        .iter()
+        .for_each(|pk| buf.extend((*pk as u32).to_le_bytes()));
+    p.positions.iter().for_each(|v| buf.extend(v.to_le_bytes()));
+    doc_index
+        .iter()
+        .for_each(|v: &u16| buf.extend(v.to_le_bytes()));
+    p.assignment
+        .iter()
+        .for_each(|v| buf.extend(v.to_le_bytes()));
+    Ok((
+        [(header::CONTENT_TYPE, "application/octet-stream")],
+        Bytes::from(buf),
+    )
+        .into_response())
+}
+
+#[utoipa::path(get, path = "/v1/indexes/{id}/projection/meta", params(("id" = String, Path)), responses((status = 200, body = ProjectionMeta)))]
+pub async fn projection_meta(
+    State(e): S,
+    Path(id): Path<String>,
+    Query(q): Query<ProjectionQuery>,
+) -> ApiResult<Json<ProjectionMeta>> {
+    let (p, docs, _) = load_projection(&e, &id, q.method.as_deref()).await?;
+    let mut methods = e.store.projection_methods(&id)?;
+    if !methods.contains(&p.method) {
+        methods.push(p.method.clone());
+    }
+    Ok(Json(ProjectionMeta {
+        index_id: id,
+        count: p.chunk_pks.len(),
+        method: p.method,
+        methods,
+        bounds: p.bounds,
+        clusters: p.clusters,
+        documents: docs
+            .into_iter()
+            .map(|d| ProjectionDocument {
+                id: d.id,
+                uri: d.uri,
+                title: d.title,
+            })
+            .collect(),
+        format: "LMN1".into(),
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ProjectionUpload {
+    pub method: String,
+    pub chunk_pks: Vec<u64>,
+    pub positions: Vec<[f32; 3]>,
+    pub assignment: Vec<u16>,
+    pub clusters: Vec<lumen_store::Cluster>,
+}
+
+pub async fn put_projection(
+    State(e): S,
+    Path(id): Path<String>,
+    Json(body): Json<ProjectionUpload>,
+) -> ApiResult<StatusCode> {
+    e.store
+        .index(&id)?
+        .ok_or_else(|| ApiError::not_found("index"))?;
+    let n = body.chunk_pks.len();
+    if body.positions.len() != n
+        || body.assignment.len() != n
+        || body.method.is_empty()
+        || body.method == "pca"
+    {
+        return Err(ApiError::bad_request(
+            "chunk_pks, positions and assignment must have equal length; method must not be 'pca'",
+        ));
+    }
+    let points = body
+        .chunk_pks
+        .into_iter()
+        .zip(body.positions)
+        .zip(body.assignment)
+        .map(|((pk, p), c)| (pk, p, c))
+        .collect();
+    e.store.put_projection(&crate::projection::quantize(
+        &id,
+        &body.method,
+        points,
+        body.clusters,
+    ))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct Page {
+    after: Option<u64>,
+    limit: Option<usize>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ChunkPage {
+    pub items: Vec<Chunk>,
+    pub next: Option<String>,
+}
+
+#[utoipa::path(get, path = "/v1/indexes/{id}/chunks", params(("id" = String, Path)), responses((status = 200, body = ChunkPage)))]
+pub async fn list_chunks(
+    State(e): S,
+    Path(id): Path<String>,
+    Query(page): Query<Page>,
+) -> ApiResult<Json<ChunkPage>> {
+    let limit = page.limit.unwrap_or(500).clamp(1, 2000);
+    let after = page.after.unwrap_or(0);
+    let all = e.store.chunks_for_index(&id)?;
+    let items: Vec<(u64, Chunk)> = all
+        .into_iter()
+        .filter(|(pk, _)| *pk > after)
+        .take(limit + 1)
+        .collect();
+    let next = (items.len() > limit).then(|| items[limit - 1].0.to_string());
+    Ok(Json(ChunkPage {
+        items: items.into_iter().take(limit).map(|(_, c)| c).collect(),
+        next,
+    }))
+}
+
+pub async fn export_vectors(State(e): S, Path(id): Path<String>) -> ApiResult<Response> {
+    let index = e.index(&id).await?;
+    let vectors = index.vector.vectors().await?;
+    let dim = index.info.dim;
+    let mut buf = Vec::with_capacity(8 + vectors.len() * (8 + dim * 4));
+    buf.extend((vectors.len() as u32).to_le_bytes());
+    buf.extend((dim as u32).to_le_bytes());
+    vectors
+        .iter()
+        .for_each(|(pk, _)| buf.extend(pk.to_le_bytes()));
+    vectors
+        .iter()
+        .for_each(|(_, v)| v.iter().for_each(|x| buf.extend(x.to_le_bytes())));
+    Ok((
+        [(header::CONTENT_TYPE, "application/octet-stream")],
+        Bytes::from(buf),
+    )
+        .into_response())
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct EmbedBody {
+    pub texts: Vec<String>,
+    #[serde(default)]
+    pub query: bool,
+}
+
+pub async fn embed(
+    State(e): S,
+    Path(id): Path<String>,
+    Json(body): Json<EmbedBody>,
+) -> ApiResult<Json<Vec<Vec<f32>>>> {
+    if body.texts.len() > 256 {
+        return Err(ApiError::bad_request("at most 256 texts per call"));
+    }
+    let info = e
+        .store
+        .index(&id)?
+        .ok_or_else(|| ApiError::not_found("index"))?;
+    let embedder = e.embedder(&info.embedder).await?;
+    let kind = if body.query {
+        lumen_core::traits::EmbedKind::Query
+    } else {
+        lumen_core::traits::EmbedKind::Passage
+    };
+    let model = embedder.model.clone();
+    let vectors = tokio::task::spawn_blocking(move || model.embed(&body.texts, kind))
+        .await
+        .map_err(|e| ApiError::from(Error::Model(e.to_string())))??;
+    Ok(Json(vectors))
+}
+
+#[derive(Deserialize)]
+pub struct EvalSetQuery {
+    collection: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateEvalSet {
+    pub collection: String,
+    pub name: String,
+    pub description: Option<String>,
+}
+
+pub async fn list_eval_sets(
+    State(e): S,
+    Query(q): Query<EvalSetQuery>,
+) -> ApiResult<Json<Vec<EvalSet>>> {
+    let collection = match q.collection {
+        Some(c) => Some(e.collection(&c)?.id),
+        None => None,
+    };
+    Ok(Json(e.store.eval_sets(collection.as_deref())?))
+}
+
+pub async fn create_eval_set(
+    State(e): S,
+    Json(body): Json<CreateEvalSet>,
+) -> ApiResult<(StatusCode, Json<EvalSet>)> {
+    let c = e.collection(&body.collection)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            e.store
+                .eval_set(&c.id, &body.name, body.description.as_deref())?,
+        ),
+    ))
+}
+
+pub async fn list_eval_cases(
+    State(e): S,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<EvalCase>>> {
+    Ok(Json(e.store.eval_cases(&id)?))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CaseInput {
+    pub id: Option<String>,
+    pub question: String,
+    pub answer: Option<String>,
+    pub gold_spans: Vec<Span>,
+    #[serde(default = "default_kind")]
+    pub kind: String,
+    #[serde(default = "default_source")]
+    pub source: String,
+    #[serde(default = "default_split")]
+    pub split: String,
+    #[serde(default = "default_review")]
+    pub review: String,
+}
+
+fn default_kind() -> String {
+    "factual".into()
+}
+fn default_source() -> String {
+    "synthetic".into()
+}
+fn default_split() -> String {
+    "test".into()
+}
+fn default_review() -> String {
+    "pending".into()
+}
+
+fn anchors(e: &Engine, spans: &[Span]) -> lumen_core::Result<Vec<Anchor>> {
+    spans
+        .iter()
+        .map(|s| {
+            let text = e
+                .store
+                .document_text(&s.document_id)?
+                .ok_or_else(|| Error::NotFound(format!("document {}", s.document_id)))?;
+            Ok(Anchor::capture(&text, s.start, s.end))
+        })
+        .collect()
+}
+
+pub async fn put_eval_cases(
+    State(e): S,
+    Path(id): Path<String>,
+    Json(cases): Json<Vec<CaseInput>>,
+) -> ApiResult<Json<Vec<EvalCase>>> {
+    let mut out = Vec::with_capacity(cases.len());
+    for c in cases {
+        out.push(EvalCase {
+            id: c.id.unwrap_or_else(new_id),
+            eval_set_id: id.clone(),
+            anchors: anchors(&e, &c.gold_spans)?,
+            question: c.question,
+            answer: c.answer,
+            gold_spans: c.gold_spans,
+            kind: c.kind,
+            source: c.source,
+            split: c.split,
+            stale: false,
+            review: c.review,
+            trace_id: None,
+            created_at: now_ms(),
+        });
+    }
+    e.store.put_eval_cases(&out)?;
+    Ok(Json(out))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CasePatch {
+    pub question: Option<String>,
+    pub gold_spans: Option<Vec<Span>>,
+    pub review: Option<String>,
+    pub split: Option<String>,
+}
+
+pub async fn patch_eval_case(
+    State(e): S,
+    Path(id): Path<String>,
+    Json(p): Json<CasePatch>,
+) -> ApiResult<Json<EvalCase>> {
+    let mut case = e
+        .store
+        .eval_case(&id)?
+        .ok_or_else(|| ApiError::not_found("eval case"))?;
+    if let Some(q) = p.question {
+        case.question = q;
+    }
+    if let Some(spans) = p.gold_spans {
+        case.anchors = anchors(&e, &spans)?;
+        case.gold_spans = spans;
+        case.stale = false;
+    }
+    if let Some(r) = p.review {
+        case.review = r;
+    }
+    if let Some(s) = p.split {
+        case.split = s;
+    }
+    e.store.put_eval_cases(std::slice::from_ref(&case))?;
+    Ok(Json(case))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ReanchorReport {
+    pub exact: usize,
+    pub fuzzy: usize,
+    pub stale: usize,
+}
+
+pub async fn reanchor_set(State(e): S, Path(id): Path<String>) -> ApiResult<Json<ReanchorReport>> {
+    let mut report = ReanchorReport {
+        exact: 0,
+        fuzzy: 0,
+        stale: 0,
+    };
+    let mut cases = e.store.eval_cases(&id)?;
+    for case in cases.iter_mut() {
+        let mut stale = false;
+        for (span, anchor) in case.gold_spans.iter_mut().zip(&case.anchors) {
+            let text = e
+                .store
+                .document_text(&span.document_id)?
+                .unwrap_or_default();
+            match reanchor(&text, anchor) {
+                Reanchor::Exact { start, end } => {
+                    report.exact += 1;
+                    (span.start, span.end) = (start, end);
+                }
+                Reanchor::Fuzzy { start, end } => {
+                    report.fuzzy += 1;
+                    (span.start, span.end) = (start, end);
+                }
+                Reanchor::Stale => {
+                    report.stale += 1;
+                    stale = true;
+                }
+            }
+        }
+        case.stale = stale;
+        if stale {
+            case.review = "pending".into();
+        }
+    }
+    e.store.put_eval_cases(&cases)?;
+    Ok(Json(report))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PromoteBody {
+    pub eval_set: String,
+}
+
+pub async fn promote(
+    State(e): S,
+    Path(id): Path<String>,
+    Json(body): Json<PromoteBody>,
+) -> ApiResult<(StatusCode, Json<EvalCase>)> {
+    let trace = e
+        .store
+        .trace(&id)?
+        .ok_or_else(|| ApiError::not_found("trace"))?;
+    let collection = trace
+        .collection_id
+        .clone()
+        .ok_or_else(|| ApiError::bad_request("trace has no collection"))?;
+    let set = e
+        .store
+        .eval_set(&collection, &body.eval_set, Some("promoted from traces"))?;
+    let mut spans: Vec<Span> = trace
+        .claims
+        .iter()
+        .flat_map(|c| {
+            c.evidence.iter().map(|ev| Span {
+                document_id: ev.document_id.clone(),
+                start: ev.start,
+                end: ev.end,
+            })
+        })
+        .collect();
+    if spans.is_empty()
+        && let Some(s) = trace.sources.first()
+    {
+        spans.push(Span {
+            document_id: s.document_id.clone(),
+            start: s.start,
+            end: s.end,
+        });
+    }
+    spans.dedup();
+    let case = EvalCase {
+        id: new_id(),
+        eval_set_id: set.id,
+        question: trace.query.clone(),
+        answer: trace.answer.clone(),
+        anchors: anchors(&e, &spans)?,
+        gold_spans: spans,
+        kind: if trace.abstained {
+            "unanswerable".into()
+        } else {
+            "factual".into()
+        },
+        source: "promoted".into(),
+        split: "test".into(),
+        stale: false,
+        review: "pending".into(),
+        trace_id: Some(trace.id),
+        created_at: now_ms(),
+    };
+    e.store.put_eval_cases(std::slice::from_ref(&case))?;
+    Ok((StatusCode::CREATED, Json(case)))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ExperimentUpload {
+    pub experiment: Experiment,
+    pub results: Vec<RunResult>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ExperimentDetail {
+    pub experiment: Experiment,
+    pub results: Vec<RunResult>,
+}
+
+pub async fn list_experiments(State(e): S) -> ApiResult<Json<Vec<Experiment>>> {
+    Ok(Json(e.store.experiments()?))
+}
+
+pub async fn put_experiment(
+    State(e): S,
+    Json(body): Json<ExperimentUpload>,
+) -> ApiResult<(StatusCode, Json<ExperimentDetail>)> {
+    e.store.create_experiment(&body.experiment)?;
+    for r in &body.results {
+        e.store.put_run_result(r)?;
+    }
+    let results = e.store.run_results(&body.experiment.id)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ExperimentDetail {
+            experiment: body.experiment,
+            results,
+        }),
+    ))
+}
+
+pub async fn get_experiment(
+    State(e): S,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ExperimentDetail>> {
+    let experiment = e
+        .store
+        .experiments()?
+        .into_iter()
+        .find(|x| x.id == id)
+        .ok_or_else(|| ApiError::not_found("experiment"))?;
+    Ok(Json(ExperimentDetail {
+        results: e.store.run_results(&id)?,
+        experiment,
+    }))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct FrontierPoint {
+    pub config_name: String,
+    pub quality: f64,
+    pub quality_low: Option<f64>,
+    pub quality_high: Option<f64>,
+    pub latency_ms: f64,
+    pub cost: f64,
+    pub on_frontier: bool,
+}
+
+#[derive(Deserialize)]
+pub struct FrontierQuery {
+    metric: Option<String>,
+}
+
+#[utoipa::path(get, path = "/v1/experiments/{id}/frontier", params(("id" = String, Path)), responses((status = 200, body = Vec<FrontierPoint>)))]
+pub async fn frontier(
+    State(e): S,
+    Path(id): Path<String>,
+    Query(q): Query<FrontierQuery>,
+) -> ApiResult<Json<Vec<FrontierPoint>>> {
+    let metric = q.metric.unwrap_or_else(|| "recall_at_budget".into());
+    let results = e.store.run_results(&id)?;
+    let mut points: Vec<FrontierPoint> = results
+        .iter()
+        .filter_map(|r| {
+            let quality = r.metrics.get(&metric)?.as_f64()?;
+            let interval = r
+                .intervals
+                .get(&metric)
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default();
+            Some(FrontierPoint {
+                config_name: r.config_name.clone(),
+                quality,
+                quality_low: interval.first().and_then(|v| v.as_f64()),
+                quality_high: interval.get(1).and_then(|v| v.as_f64()),
+                latency_ms: r.latency_p95_ms.unwrap_or(0.0),
+                cost: r.cost.unwrap_or(0.0),
+                on_frontier: false,
+            })
+        })
+        .collect();
+    let dominated: Vec<bool> = points
+        .iter()
+        .map(|p| {
+            points.iter().any(|o| {
+                o.quality >= p.quality
+                    && o.latency_ms <= p.latency_ms
+                    && o.cost <= p.cost
+                    && (o.quality > p.quality || o.latency_ms < p.latency_ms || o.cost < p.cost)
+            })
+        })
+        .collect();
+    for (p, d) in points.iter_mut().zip(dominated) {
+        p.on_frontier = !d;
+    }
+    Ok(Json(points))
+}
+
+pub async fn get_calibration(State(e): S) -> Json<Calibration> {
+    Json(e.calibration())
+}
+
+pub async fn put_calibration(
+    State(e): S,
+    Json(c): Json<Calibration>,
+) -> ApiResult<Json<Calibration>> {
+    if !(0.0..=1.0).contains(&c.threshold) || !(0.0..=1.0).contains(&c.target_risk) {
+        return Err(ApiError::bad_request(
+            "threshold and target_risk must be in [0, 1]",
+        ));
+    }
+    e.set_calibration(c.clone())?;
+    Ok(Json(c))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Settings {
+    pub version: String,
+    pub auth_required: bool,
+    pub vector_backend: String,
+    pub pipeline: lumen_core::config::PipelineConfig,
+    #[schema(value_type = Vec<Object>)]
+    pub providers: Vec<lumen_llm::ProviderStatus>,
+    pub calibration: Calibration,
+    pub uptime_s: u64,
+}
+
+#[utoipa::path(get, path = "/v1/settings", responses((status = 200, body = Settings)))]
+pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
+    Ok(Json(Settings {
+        version: env!("CARGO_PKG_VERSION").into(),
+        auth_required: e.config.require_auth || e.store.active_key_count()? > 0,
+        vector_backend: e.config.vector_backend.clone(),
+        pipeline: e.config.pipeline.clone(),
+        providers: e.llm.statuses(),
+        calibration: e.calibration(),
+        uptime_s: e.started_at.elapsed().as_secs(),
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateKey {
+    pub name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CreatedKey {
+    pub key: String,
+    #[serde(flatten)]
+    pub record: ApiKey,
+}
+
+pub async fn list_keys(State(e): S) -> ApiResult<Json<Vec<ApiKey>>> {
+    Ok(Json(e.store.api_keys()?))
+}
+
+pub async fn create_key(
+    State(e): S,
+    Json(body): Json<CreateKey>,
+) -> ApiResult<(StatusCode, Json<CreatedKey>)> {
+    let key = generate_key();
+    let record = e
+        .store
+        .insert_api_key(body.name.trim(), &key[..12], &hash_key(&key))?;
+    Ok((StatusCode::CREATED, Json(CreatedKey { key, record })))
+}
+
+pub async fn revoke_key(State(e): S, Path(id): Path<String>) -> ApiResult<StatusCode> {
+    if e.store.revoke_api_key(&id)? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::not_found("key"))
+    }
+}
+
+pub async fn list_prompts(State(e): S) -> ApiResult<Json<Vec<lumen_store::Prompt>>> {
+    Ok(Json(e.store.prompts()?))
+}
+
+pub async fn health() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "status": "ok" }))
+}
+
+pub async fn ready(State(e): S) -> ApiResult<Json<serde_json::Value>> {
+    let collections = e.store.collections()?.len();
+    Ok(Json(
+        serde_json::json!({ "status": "ready", "collections": collections }),
+    ))
+}
+
+pub async fn metrics(State(e): S) -> Response {
+    let (hits, misses) = e.llm.cache_stats();
+    let mut extra: Vec<(String, f64)> = vec![
+        ("generation_cache_hits_total".into(), hits as f64),
+        ("generation_cache_misses_total".into(), misses as f64),
+        (
+            "uptime_seconds".into(),
+            e.started_at.elapsed().as_secs_f64(),
+        ),
+    ];
+    for (id, batches, items, pending) in e.batch_stats() {
+        extra.push((
+            format!("embed_batches_total{{embedder=\"{id}\"}}"),
+            batches as f64,
+        ));
+        extra.push((
+            format!("embed_items_total{{embedder=\"{id}\"}}"),
+            items as f64,
+        ));
+        extra.push((
+            format!("embed_queue_depth{{embedder=\"{id}\"}}"),
+            pending as f64,
+        ));
+    }
+    let refs: Vec<(&str, f64)> = extra.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    (
+        [(header::CONTENT_TYPE, "text/plain; version=0.0.4")],
+        e.metrics.render(&refs),
+    )
+        .into_response()
+}

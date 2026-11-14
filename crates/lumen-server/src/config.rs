@@ -46,15 +46,29 @@ pub fn find_configs_dir() -> PathBuf {
 impl ServerConfig {
     pub fn load(data_dir: Option<&Path>) -> Result<Self> {
         let configs_dir = find_configs_dir();
-        let data_dir = data_dir.map(Path::to_path_buf).or_else(|| env("LUMEN_DATA_DIR").map(PathBuf::from)).unwrap_or_else(|| PathBuf::from(".lumen"));
-        let pipeline = Self::pipeline_named(&configs_dir, &env("LUMEN_PIPELINE").unwrap_or_else(|| "default".into()))?;
+        let data_dir = data_dir
+            .map(Path::to_path_buf)
+            .or_else(|| env("LUMEN_DATA_DIR").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from(".lumen"));
+        let pipeline = Self::pipeline_named(
+            &configs_dir,
+            &env("LUMEN_PIPELINE").unwrap_or_else(|| "default".into()),
+        )?;
         let providers = match std::fs::read_to_string(configs_dir.join("providers.yaml")) {
-            Ok(text) => serde_yaml_ng::from_str::<ProvidersFile>(&text).map_err(|e| Error::Config(e.to_string()))?.providers,
+            Ok(text) => {
+                serde_yaml_ng::from_str::<ProvidersFile>(&text)
+                    .map_err(|e| Error::Config(e.to_string()))?
+                    .providers
+            }
             Err(_) => Vec::new(),
         };
         let providers = match env("LUMEN_LLM_PROVIDER") {
             Some(only) => {
-                let mut chosen: Vec<ProviderConfig> = providers.iter().filter(|p| p.name == only).cloned().collect();
+                let mut chosen: Vec<ProviderConfig> = providers
+                    .iter()
+                    .filter(|p| p.name == only)
+                    .cloned()
+                    .collect();
                 chosen.extend(providers.into_iter().filter(|p| p.name != only));
                 chosen
             }
@@ -65,7 +79,9 @@ impl ServerConfig {
             candidate.is_dir().then_some(candidate)
         });
         Ok(Self {
-            models_dir: env("LUMEN_MODELS_DIR").map(PathBuf::from).unwrap_or_else(lumen_models::models_dir),
+            models_dir: env("LUMEN_MODELS_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(lumen_models::models_dir),
             data_dir,
             configs_dir,
             web_dir,
@@ -74,7 +90,9 @@ impl ServerConfig {
             vector_backend: env("LUMEN_VECTOR_BACKEND").unwrap_or_else(|| "flat".into()),
             qdrant_url: env("QDRANT_URL"),
             require_auth: env("LUMEN_REQUIRE_AUTH").is_some_and(|v| v == "1" || v == "true"),
-            rate_per_minute: env("LUMEN_RATE_PER_MINUTE").and_then(|v| v.parse().ok()).unwrap_or(600),
+            rate_per_minute: env("LUMEN_RATE_PER_MINUTE")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(600),
         })
     }
 
@@ -85,7 +103,10 @@ impl ServerConfig {
         } else if name == "default" {
             Ok(PipelineConfig::default())
         } else {
-            Err(Error::Config(format!("pipeline '{name}' not found in {}", path.display())))
+            Err(Error::Config(format!(
+                "pipeline '{name}' not found in {}",
+                path.display()
+            )))
         }
     }
 

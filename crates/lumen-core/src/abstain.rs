@@ -57,7 +57,8 @@ pub struct Decision {
 impl Calibration {
     pub fn confidence(&self, s: &Signals) -> f32 {
         let coverage = s.coverage.unwrap_or(0.5);
-        let z = self.bias + self.w_top * s.top_score + self.w_gap * s.gap + self.w_coverage * coverage;
+        let z =
+            self.bias + self.w_top * s.top_score + self.w_gap * s.gap + self.w_coverage * coverage;
         1.0 / (1.0 + (-z).exp())
     }
 
@@ -70,13 +71,21 @@ impl Calibration {
         } else {
             None
         };
-        Decision { answer: reason.is_none(), confidence, reason }
+        Decision {
+            answer: reason.is_none(),
+            confidence,
+            reason,
+        }
     }
 
     pub fn after_generation(&self, s: &Signals) -> Decision {
         let confidence = self.confidence(s);
         let answer = confidence >= self.threshold;
-        Decision { answer, confidence, reason: (!answer).then_some(AbstainReason::UnsupportedAnswer) }
+        Decision {
+            answer,
+            confidence,
+            reason: (!answer).then_some(AbstainReason::UnsupportedAnswer),
+        }
     }
 }
 
@@ -87,19 +96,55 @@ mod tests {
     #[test]
     fn confidence_rises_with_evidence() {
         let c = Calibration::default();
-        let weak = c.confidence(&Signals { top_score: 0.2, gap: 0.0, coverage: Some(0.0) });
-        let strong = c.confidence(&Signals { top_score: 0.9, gap: 0.2, coverage: Some(1.0) });
+        let weak = c.confidence(&Signals {
+            top_score: 0.2,
+            gap: 0.0,
+            coverage: Some(0.0),
+        });
+        let strong = c.confidence(&Signals {
+            top_score: 0.9,
+            gap: 0.2,
+            coverage: Some(1.0),
+        });
         assert!(strong > weak);
-        assert!(c.after_generation(&Signals { top_score: 0.9, gap: 0.2, coverage: Some(1.0) }).answer);
-        assert!(!c.after_generation(&Signals { top_score: 0.2, gap: 0.0, coverage: Some(0.0) }).answer);
+        assert!(
+            c.after_generation(&Signals {
+                top_score: 0.9,
+                gap: 0.2,
+                coverage: Some(1.0)
+            })
+            .answer
+        );
+        assert!(
+            !c.after_generation(&Signals {
+                top_score: 0.2,
+                gap: 0.0,
+                coverage: Some(0.0)
+            })
+            .answer
+        );
     }
 
     #[test]
     fn abstains_before_generation_on_weak_retrieval() {
         let c = Calibration::default();
-        let d = c.before_generation(&Signals { top_score: 0.1, gap: 0.0, coverage: None }, true);
+        let d = c.before_generation(
+            &Signals {
+                top_score: 0.1,
+                gap: 0.0,
+                coverage: None,
+            },
+            true,
+        );
         assert_eq!(d.reason, Some(AbstainReason::WeakRetrieval));
-        let d = c.before_generation(&Signals { top_score: 0.9, gap: 0.0, coverage: None }, false);
+        let d = c.before_generation(
+            &Signals {
+                top_score: 0.9,
+                gap: 0.0,
+                coverage: None,
+            },
+            false,
+        );
         assert_eq!(d.reason, Some(AbstainReason::NoEvidence));
     }
 }

@@ -8,7 +8,15 @@ use walkdir::WalkDir;
 use crate::html;
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
-const SKIP_DIRS: &[&str] = &["target", "node_modules", "dist", "build", "vendor", "__pycache__", ".venv"];
+const SKIP_DIRS: &[&str] = &[
+    "target",
+    "node_modules",
+    "dist",
+    "build",
+    "vendor",
+    "__pycache__",
+    ".venv",
+];
 
 #[derive(Debug, Clone)]
 pub enum IngestSource {
@@ -25,7 +33,10 @@ impl IngestSource {
             None => (trimmed, None),
         };
         if url.ends_with(".git") || url.starts_with("git@") || input.starts_with("git+") {
-            return Self::Git { url: url.to_string(), rev };
+            return Self::Git {
+                url: url.to_string(),
+                rev,
+            };
         }
         if input.starts_with("http://") || input.starts_with("https://") {
             return Self::Urls(vec![input.to_string()]);
@@ -78,29 +89,52 @@ pub fn normalise(uri: String, kind: DocKind, language: Option<&str>, raw: &str) 
 }
 
 fn first_heading(text: &str) -> Option<String> {
-    text.lines().find_map(|l| l.strip_prefix("# ")).map(|t| t.trim().to_string())
+    text.lines()
+        .find_map(|l| l.strip_prefix("# "))
+        .map(|t| t.trim().to_string())
 }
 
 fn hidden(entry: &walkdir::DirEntry) -> bool {
     let name = entry.file_name().to_string_lossy();
-    entry.depth() > 0 && (name.starts_with('.') || (entry.file_type().is_dir() && SKIP_DIRS.contains(&name.as_ref())))
+    entry.depth() > 0
+        && (name.starts_with('.')
+            || (entry.file_type().is_dir() && SKIP_DIRS.contains(&name.as_ref())))
 }
 
 pub fn load_dir(root: &Path, prefix: &str) -> Result<Vec<SourceDoc>> {
     if root.is_file() {
-        let (kind, language) = classify(root).ok_or_else(|| Error::Invalid(format!("unsupported file {}", root.display())))?;
+        let (kind, language) = classify(root)
+            .ok_or_else(|| Error::Invalid(format!("unsupported file {}", root.display())))?;
         let raw = std::fs::read_to_string(root)?;
-        let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        return Ok(vec![normalise(format!("{prefix}{name}"), kind, language, &raw)]);
+        let name = root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return Ok(vec![normalise(
+            format!("{prefix}{name}"),
+            kind,
+            language,
+            &raw,
+        )]);
     }
     let mut docs = Vec::new();
-    for entry in WalkDir::new(root).sort_by_file_name().into_iter().filter_entry(|e| !hidden(e)) {
+    for entry in WalkDir::new(root)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_entry(|e| !hidden(e))
+    {
         let entry = entry.map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
-        if !entry.file_type().is_file() || entry.metadata().map(|m| m.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
+        if !entry.file_type().is_file()
+            || entry.metadata().map(|m| m.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES
+        {
             continue;
         }
-        let Some((kind, language)) = classify(entry.path()) else { continue };
-        let Ok(raw) = std::fs::read_to_string(entry.path()) else { continue };
+        let Some((kind, language)) = classify(entry.path()) else {
+            continue;
+        };
+        let Ok(raw) = std::fs::read_to_string(entry.path()) else {
+            continue;
+        };
         let rel = entry.path().strip_prefix(root).unwrap_or(entry.path());
         let uri = format!("{prefix}{}", rel.to_string_lossy().replace('\\', "/"));
         docs.push(normalise(uri, kind, language, &raw));
@@ -110,11 +144,20 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Vec<SourceDoc>> {
 
 pub fn clone_repo(url: &str, rev: Option<&str>, dest: &Path) -> Result<()> {
     if !(url.starts_with("https://") || url.starts_with("git@")) {
-        return Err(Error::Invalid("git sources must use https:// or ssh".into()));
+        return Err(Error::Invalid(
+            "git sources must use https:// or ssh".into(),
+        ));
     }
     let mut cmd = Command::new("git");
     cmd.env("GIT_TERMINAL_PROMPT", "0")
-        .args(["-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=never", "clone", "--quiet"])
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "protocol.file.allow=never",
+            "clone",
+            "--quiet",
+        ])
         .args(["--no-recurse-submodules", "--depth", "1"]);
     if let Some(rev) = rev {
         cmd.args(["--branch", rev]);
@@ -135,7 +178,12 @@ pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc
                 .map_err(|e| Error::Io(std::io::Error::other(e)))?
         }
         IngestSource::Git { url, rev } => {
-            let name = url.trim_end_matches(".git").rsplit('/').next().unwrap_or("repo").to_string();
+            let name = url
+                .trim_end_matches(".git")
+                .rsplit('/')
+                .next()
+                .unwrap_or("repo")
+                .to_string();
             let dest = scratch.join(format!("git-{}-{}", name, lumen_core::now_ms()));
             let (url, rev, dest2) = (url.clone(), rev.clone(), dest.clone());
             let docs = tokio::task::spawn_blocking(move || {
@@ -151,7 +199,13 @@ pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc
             let mut docs = Vec::new();
             for url in urls {
                 let (content_type, body) = crate::net::fetch_public(url).await?;
-                let kind = if content_type.contains("html") { DocKind::Html } else if url.ends_with(".md") { DocKind::Markdown } else { DocKind::Text };
+                let kind = if content_type.contains("html") {
+                    DocKind::Html
+                } else if url.ends_with(".md") {
+                    DocKind::Markdown
+                } else {
+                    DocKind::Text
+                };
                 docs.push(normalise(url.clone(), kind, None, &body));
             }
             Ok(docs)
@@ -184,8 +238,16 @@ mod tests {
 
     #[test]
     fn parses_source_kinds() {
-        assert!(matches!(IngestSource::parse("https://github.com/a/b.git#v1"), IngestSource::Git { rev: Some(r), .. } if r == "v1"));
-        assert!(matches!(IngestSource::parse("https://example.com/page"), IngestSource::Urls(_)));
-        assert!(matches!(IngestSource::parse("./docs"), IngestSource::Path(_)));
+        assert!(
+            matches!(IngestSource::parse("https://github.com/a/b.git#v1"), IngestSource::Git { rev: Some(r), .. } if r == "v1")
+        );
+        assert!(matches!(
+            IngestSource::parse("https://example.com/page"),
+            IngestSource::Urls(_)
+        ));
+        assert!(matches!(
+            IngestSource::parse("./docs"),
+            IngestSource::Path(_)
+        ));
     }
 }
