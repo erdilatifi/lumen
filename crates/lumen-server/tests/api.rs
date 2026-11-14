@@ -36,6 +36,10 @@ async fn mock_llm() -> String {
 }
 
 async fn engine(dir: &std::path::Path) -> Arc<Engine> {
+    engine_with(dir, |_| {}).await
+}
+
+async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig)) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
@@ -52,7 +56,7 @@ async fn engine(dir: &std::path::Path) -> Arc<Engine> {
         timeout_secs: 10,
     };
     let configs_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../configs");
-    let config = ServerConfig {
+    let mut config = ServerConfig {
         data_dir: dir.to_path_buf(),
         configs_dir,
         models_dir: dir.join("models"),
@@ -64,6 +68,7 @@ async fn engine(dir: &std::path::Path) -> Arc<Engine> {
         require_auth: false,
         rate_per_minute: 6000,
     };
+    tweak(&mut config);
     let engine = Engine::new(config).unwrap();
     let collection = engine
         .store
@@ -333,4 +338,55 @@ async fn auth_is_enforced_once_a_key_exists() {
     assert_eq!(app.oneshot(request).await.unwrap().status(), StatusCode::OK);
     let (status, _) = call(&engine, "GET", "/health", None).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn rate_limit_answers_429_with_retry_after() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| c.rate_per_minute = 2).await;
+    let app = lumen_server::api::router(engine);
+    let mut statuses = Vec::new();
+    let mut retry_after = None;
+    for _ in 0..15 {
+        let request = Request::get("/v1/collections").body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        statuses.push(response.status());
+        if response.status() == StatusCode::TOO_MANY_REQUESTS {
+            retry_after = response.headers().get("retry-after").cloned();
+        }
+    }
+    assert_eq!(statuses[0], StatusCode::OK);
+    assert_eq!(
+        statuses.last(),
+        Some(&StatusCode::TOO_MANY_REQUESTS),
+        "{statuses:?}"
+    );
+    let seconds: u64 = retry_after.unwrap().to_str().unwrap().parse().unwrap();
+    assert!(seconds >= 1);
+}
+
+#[tokio::test]
+async fn unreachable_provider_falls_back_to_a_checked_extractive_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.providers[0].base_url = "http://127.0.0.1:9/v1".into();
+        c.providers[0].timeout_secs = 2;
+    })
+    .await;
+    let (status, bytes) = call(&engine, "POST", "/v1/query", Some(json!({ "collection": "docs", "query": "What happens when the owner goes out of scope?", "stream": true }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let events = sse_events(&bytes);
+    let done = events
+        .iter()
+        .find(|e| e["type"] == "done")
+        .expect("done event");
+    assert!(
+        done["generator"]
+            .as_str()
+            .unwrap()
+            .starts_with("extractive"),
+        "{done}"
+    );
+    assert!(events.iter().any(|e| e["type"] == "token"));
+    assert!(events.iter().any(|e| e["type"] == "claim_check"));
 }
