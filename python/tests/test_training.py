@@ -27,3 +27,37 @@ def test_pairs_pick_the_chunk_that_holds_most_of_the_gold_span() -> None:
     [pair] = training.pairs(cases, chunks)
     assert pair["positive_id"] == "b"
     assert pair["positive"] == "second"
+
+
+BODY = (
+    "Enums give you a way of saying a value is one of a possible set of values in your program. "
+    "Each variant can hold different kinds and amounts of data that belong to that variant alone. "
+    "Pattern matching on an enum makes the compiler check that every single variant is handled."
+)
+
+
+def chunk(id: str, document_id: str, heading: str) -> dict[str, object]:
+    return {
+        "id": id,
+        "document_id": document_id,
+        "start": int(id[1:]) * 100,
+        "text": f"## {heading}\n\n{BODY}",
+    }
+
+
+def test_self_supervised_pairs_come_from_train_documents_only() -> None:
+    uris = {"a": "doc0.md", "b": "doc1.md", "t": "doc5.md"}
+    chunks = [
+        chunk("a2", "a", "Defining an `Enum`"),
+        chunk("a1", "a", "Defining an `Enum`"),
+        chunk("b1", "b", "Summary of this"),
+        chunk("a3", "a", "Summary of this"),
+        chunk("t1", "t", "Held out section"),
+    ]
+    rows = training.self_supervised(chunks, uris)
+    assert {r["document_id"] for r in rows} == {"a", "b"}
+    headings = [(r["question"], r["positive_id"]) for r in rows if r["kind"] == "heading"]
+    assert headings == [("Defining an Enum", "a1")]
+    for r in (r for r in rows if r["kind"] == "cloze"):
+        assert r["question"] not in r["positive"]
+        assert r["question"] in BODY

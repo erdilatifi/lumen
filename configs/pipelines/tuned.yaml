@@ -4,7 +4,7 @@ chunker:
   max_tokens: 256
   overlap_tokens: 32
   context: true
-embedder: onnx:.models/bge-small-lumen-onnx
+embedder: onnx:.models/bge-small-lumen-v2-onnx
 retrieval:
   dense_k: 40
   keyword_k: 40

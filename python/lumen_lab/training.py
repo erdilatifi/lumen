@@ -1,6 +1,14 @@
-from collections import defaultdict
-from collections.abc import Sequence
+import random
+import re
+from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from typing import Any
+
+from lumen_lab.claims import sentences
+from lumen_lab.testset import split_of
+
+MARKUP = re.compile(r"[`*]")
+HEADING = re.compile(r"^#{1,6}\s+(.+)$", re.MULTILINE)
 
 
 def overlap(a: tuple[int, int], b: tuple[int, int]) -> int:
@@ -33,3 +41,51 @@ def pairs(cases: Sequence[dict[str, Any]], chunks: Sequence[dict[str, Any]]) -> 
             }
         )
     return out
+
+
+def headings(chunk: dict[str, Any]) -> list[str]:
+    return [m.group(1).strip() for m in HEADING.finditer(chunk["text"])]
+
+
+def without(text: str, sentence: str) -> str | None:
+    found = re.search(r"\s+".join(re.escape(w) for w in sentence.split()), text)
+    if not found:
+        return None
+    rest = (text[: found.start()] + text[found.end() :]).strip()
+    return rest if len(rest.split()) >= 20 else None
+
+
+def self_supervised(chunks: Sequence[dict[str, Any]], uris: Mapping[str, str], seed: int = 7) -> list[dict[str, Any]]:
+    rng = random.Random(seed)
+    train = sorted(
+        (c for c in chunks if split_of(uris[c["document_id"]]) == "train"), key=lambda c: (c["document_id"], c["start"])
+    )
+    documents_per_heading = Counter(h for h, _ in {(h, c["document_id"]) for c in train for h in headings(c)})
+    seen: set[tuple[str, str]] = set()
+    out = []
+    for c in train:
+        for heading in headings(c):
+            key = (c["document_id"], heading)
+            question = MARKUP.sub("", heading)
+            if len(question.split()) >= 2 and documents_per_heading[heading] == 1 and key not in seen:
+                seen.add(key)
+                out.append(row(question, c["text"], c, "heading"))
+        options = sentences(c["text"])
+        if options:
+            sentence = rng.choice(options)
+            rest = without(c["text"], sentence)
+            if rest:
+                out.append(row(sentence, rest, c, "cloze"))
+    return out
+
+
+def row(question: str, positive: str, chunk: dict[str, Any], kind: str) -> dict[str, Any]:
+    return {
+        "question": question,
+        "positive": positive,
+        "positive_id": chunk["id"],
+        "document_id": chunk["document_id"],
+        "split": "train",
+        "kind": kind,
+        "source": "self-supervised",
+    }

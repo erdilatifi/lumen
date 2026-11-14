@@ -87,7 +87,9 @@ def cmd_stage1(args: argparse.Namespace) -> None:
     sets = client.get("/v1/eval-sets", collection=args.collection)
     eval_set = next(s for s in sets if s["name"] == args.eval_set or s["id"] == args.eval_set)
     source = json.loads(eval_set.get("description") or "{}").get("source", "unknown")
-    indexes = [i for i in client.indexes(args.collection) if i["status"] == "ready"]
+    built = [i for i in client.indexes(args.collection) if i["status"] == "ready"]
+    ready = sorted(built, key=lambda i: i["created_at"])
+    indexes = list({i.get("pipeline"): i for i in ready}.values())
     if args.indexes:
         indexes = [i for i in indexes if i.get("pipeline") in args.indexes]
     arms = runner.arms_for(indexes, tuple(args.modes))
@@ -257,6 +259,9 @@ def cmd_training_data(args: argparse.Namespace) -> None:
     collection = client.get(f"/v1/collections/{args.collection}")
     chunks = index_chunks(client, collection["default_index_id"])
     rows = training.pairs(runner.scored(client.get(f"/v1/eval-sets/{eval_set['id']}/cases")), chunks)
+    if args.self_supervised:
+        uris = {d["id"]: d["uri"] for d in client.get(f"/v1/collections/{args.collection}/documents")}
+        rows += training.self_supervised(chunks, uris)
     out = Path(args.out)
     write_jsonl(out / "pairs.jsonl", rows)
     corpus = [{"id": c["id"], "document_id": c["document_id"], "text": c["text"]} for c in chunks]
@@ -448,6 +453,7 @@ def main() -> None:
     p.add_argument("--collection", default="rust")
     p.add_argument("--eval-set", required=True)
     p.add_argument("--out", default=str(ROOT / "data" / "training" / "rust"))
+    p.add_argument("--self-supervised", action="store_true", help="add heading and cloze pairs from train documents")
     p.set_defaults(func=cmd_training_data)
 
     p = sub.add_parser("stage2", help="answer test questions with a provider and judge them (resumable, cached)")
