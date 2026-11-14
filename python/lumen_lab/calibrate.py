@@ -1,0 +1,135 @@
+import hashlib
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+NEUTRAL_COVERAGE = 0.5
+DEFAULT_COVERAGE_WEIGHT = 4.0
+RECALL_OK = 0.5
+
+
+@dataclass(frozen=True)
+class Example:
+    top: float
+    gap: float
+    good: bool
+    case_id: str
+
+
+@dataclass(frozen=True)
+class Fit:
+    bias: float
+    w_top: float
+    w_gap: float
+
+
+@dataclass(frozen=True)
+class Point:
+    threshold: float
+    coverage: float
+    risk: float
+    risk_upper: float
+
+
+def examples(per_case: list[dict[str, Any]]) -> list[Example]:
+    out = []
+    for row in per_case:
+        signals = row.get("signals") or {}
+        recall = row.get("recall_at_budget")
+        good = recall is not None and recall >= RECALL_OK
+        out.append(Example(float(signals.get("top_score", 0.0)), float(signals.get("gap", 0.0)), good, row["case_id"]))
+    return out
+
+
+def half(case_id: str) -> int:
+    return hashlib.sha256(case_id.encode()).digest()[0] % 2
+
+
+def fit_logistic(x: np.ndarray, y: np.ndarray, offset: float, l2: float = 1e-2, steps: int = 50) -> np.ndarray:
+    design = np.column_stack([np.ones(len(x)), x])
+    w = np.zeros(design.shape[1])
+    penalty = l2 * np.diag([0.0] + [1.0] * x.shape[1])
+    for _ in range(steps):
+        p = 1 / (1 + np.exp(-(design @ w + offset)))
+        gradient = design.T @ (p - y) + penalty @ w
+        hessian = design.T @ (design * (p * (1 - p))[:, None]) + penalty + 1e-9 * np.eye(len(w))
+        step = np.linalg.solve(hessian, gradient)
+        w -= step
+        if np.abs(step).max() < 1e-8:
+            break
+    return w
+
+
+def fit(train: list[Example]) -> Fit:
+    x = np.array([[e.top, e.gap] for e in train], dtype=float)
+    y = np.array([e.good for e in train], dtype=float)
+    w = fit_logistic(x, y, DEFAULT_COVERAGE_WEIGHT * NEUTRAL_COVERAGE)
+    return Fit(float(w[0]), float(w[1]), float(w[2]))
+
+
+def confidence(model: Fit, e: Example) -> float:
+    z = model.bias + model.w_top * e.top + model.w_gap * e.gap + DEFAULT_COVERAGE_WEIGHT * NEUTRAL_COVERAGE
+    return float(1 / (1 + np.exp(-z)))
+
+
+def risk_curve(scores: np.ndarray, wrong: np.ndarray) -> list[Point]:
+    n = len(scores)
+    out = []
+    for t in np.unique(np.concatenate([scores, [1.0]])):
+        answered = scores >= t
+        loss = float((answered & wrong).sum()) / n
+        out.append(Point(float(t), float(answered.mean()), loss, (n * loss + 1) / (n + 1)))
+    return out
+
+
+def crc_threshold(curve: list[Point], target: float) -> Point:
+    ok = [p for p in curve if p.risk_upper <= target]
+    if not ok:
+        return max(curve, key=lambda p: p.threshold)
+    return min(ok, key=lambda p: p.threshold)
+
+
+@dataclass(frozen=True)
+class Result:
+    model: Fit
+    chosen: Point
+    curve: list[Point]
+    fit_cases: int
+    calibration_cases: int
+    held_out_risk: float
+    held_out_coverage: float
+
+
+def calibrate(rows: list[Example], target: float) -> Result:
+    train = [e for e in rows if half(e.case_id) == 0]
+    held = [e for e in rows if half(e.case_id) == 1]
+    model = fit(train)
+    scores = np.array([confidence(model, e) for e in held])
+    wrong = np.array([not e.good for e in held])
+    curve = risk_curve(scores, wrong)
+    chosen = crc_threshold(curve, target)
+    return Result(model, chosen, curve, len(train), len(held), chosen.risk, chosen.coverage)
+
+
+def thin(curve: list[Point], keep: int = 60) -> list[Point]:
+    if len(curve) <= keep:
+        return curve
+    idx = np.unique(np.linspace(0, len(curve) - 1, keep).round().astype(int))
+    return [curve[i] for i in idx]
+
+
+def payload(result: Result, target: float, floor: float, source: str) -> dict[str, Any]:
+    return {
+        "bias": result.model.bias,
+        "w_top": result.model.w_top,
+        "w_gap": result.model.w_gap,
+        "w_coverage": DEFAULT_COVERAGE_WEIGHT,
+        "threshold": result.chosen.threshold,
+        "retrieval_floor": floor,
+        "target_risk": target,
+        "calibrated": True,
+        "calibration_cases": result.calibration_cases,
+        "source": source,
+        "curve": [p.__dict__ for p in thin(result.curve)],
+    }
