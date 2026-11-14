@@ -38,6 +38,28 @@ pub fn sentence_ranges(text: &str) -> Vec<(usize, usize)> {
     out
 }
 
+fn starts_block(line: &str) -> bool {
+    let line = line.trim_start();
+    line.is_empty()
+        || line.starts_with(['#', '-', '*', '+', '>', '|', '`', '<'])
+        || line
+            .split_once(". ")
+            .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+pub fn prose_sentence_ranges(text: &str) -> Vec<(usize, usize)> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut joined = String::with_capacity(text.len());
+    for (i, line) in lines.iter().enumerate() {
+        joined.push_str(line);
+        if let Some(next) = lines.get(i + 1) {
+            let wrapped = !starts_block(line) && !starts_block(next);
+            joined.push(if wrapped { ' ' } else { '\n' });
+        }
+    }
+    sentence_ranges(&joined)
+}
+
 pub struct CharMap {
     byte_to_char: Vec<u32>,
     char_to_byte: Vec<u32>,
@@ -125,6 +147,25 @@ mod tests {
             .map(|(s, e)| &text[s..e])
             .collect();
         assert_eq!(got, ["First one.", "Second one!", "Third?"]);
+    }
+
+    #[test]
+    fn prose_sentences_join_hard_wrapped_lines() {
+        let text = "## Dangling References\nThe main aim of lifetimes is to prevent dangling\nreferences, which would be bad. Rust\nrejects them.\n\n- one item\n- two items";
+        let got: Vec<&str> = prose_sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| &text[s..e])
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "## Dangling References",
+                "The main aim of lifetimes is to prevent dangling\nreferences, which would be bad.",
+                "Rust\nrejects them.",
+                "- one item",
+                "- two items"
+            ]
+        );
     }
 
     #[test]

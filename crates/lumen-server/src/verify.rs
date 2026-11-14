@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use lumen_core::events::{ClaimCheck, EvidenceSpan};
 use lumen_core::pack::Source;
-use lumen_core::text::{CharMap, lexical_overlap, sentence_ranges};
+use lumen_core::text::{CharMap, lexical_overlap, prose_sentence_ranges, sentence_ranges};
 use lumen_core::traits::Verifier;
 use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
@@ -88,8 +88,8 @@ fn premises(sources: &[Source], chunks: &HashMap<String, Chunk>, tags: &[String]
     for source in chosen {
         for chunk in source.chunk_ids.iter().filter_map(|id| chunks.get(id)) {
             let map = CharMap::new(&chunk.text);
-            for (s, e) in sentence_ranges(&chunk.text) {
-                let text = chunk.text[s..e].trim().to_string();
+            for (s, e) in prose_sentence_ranges(&chunk.text) {
+                let text = collapse(&chunk.text[s..e]);
                 if text.chars().count() < 12 {
                     continue;
                 }
@@ -166,16 +166,20 @@ pub fn check(
     }
 }
 
+fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
     let mut scored: Vec<(f32, usize, usize, String)> = Vec::new();
     for (si, source) in sources.iter().enumerate() {
-        for (order, (s, e)) in sentence_ranges(&source.text).into_iter().enumerate() {
-            let sentence = source.text[s..e].trim();
+        for (order, (s, e)) in prose_sentence_ranges(&source.text).into_iter().enumerate() {
+            let sentence = collapse(&source.text[s..e]);
             let words = sentence.split_whitespace().count();
             if !(5..=60).contains(&words) || sentence.starts_with('#') || sentence.contains("```") {
                 continue;
             }
-            let score = lexical_overlap(query, sentence) - si as f32 * 0.02;
+            let score = lexical_overlap(query, &sentence) - si as f32 * 0.02;
             scored.push((
                 score,
                 si,
