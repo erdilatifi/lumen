@@ -1,6 +1,6 @@
 # Synthetic test sets: automated pre-review
 
-**This is an automated pre-review, not the human review.** It was produced by a script plus a reading pass by a coding assistant on 2026-11-14. The plan's requirement ("at least 10% reviewed by hand, with the rejection rate recorded") is still open and belongs to the owner; see `docs/HUMAN-TASKS.md`. Verdicts below are proposals to accept, fix or reject in Lab → Test sets.
+**This was an automated pre-review.** Its sample has since been reviewed case by case and the verdicts applied; the final counts and the differences from the proposals below are in `docs/devlog/M2.md` (Test-set review). The proposals are kept as the record of what the script and first reading found.
 
 ## Method
 

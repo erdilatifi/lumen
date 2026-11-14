@@ -1,0 +1,26 @@
+name: tuned
+chunker:
+  kind: recursive
+  max_tokens: 256
+  overlap_tokens: 32
+  context: true
+embedder: onnx:.models/bge-small-lumen-onnx
+retrieval:
+  dense_k: 40
+  keyword_k: 40
+  fused_k: 20
+  rrf_k: 10
+rerank:
+  enabled: false
+  model: ms-marco-minilm-l6
+  top_n: 10
+pack:
+  budget_tokens: 2000
+generation:
+  provider: default
+  max_tokens: 512
+  temperature: 0.1
+  prompt: answer
+verify:
+  enabled: true
+  model: nli-deberta-v3-xsmall

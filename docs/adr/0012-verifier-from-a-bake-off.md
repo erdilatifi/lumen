@@ -28,7 +28,7 @@ A third change came later: each claim is checked against the 3 lexically closest
 ## Decision
 
 - nli-deberta-v3-xsmall is the default verifier: it agrees best and is the fastest NLI candidate. Lexical overlap stays as the fallback when models are unavailable; it cannot see negation or a swapped term and the UI labels it.
-- κ ≥ 0.6 is met on construction labels only. The decision is provisional until `lumen-lab bakeoff --claims benchmarks/labels/claims-human.jsonl` runs on 100 human labels; if the small models fall below 0.6 there, the hosted judge takes the offline role as planned.
+- κ ≥ 0.6 is met on construction labels and on a second, blind labelling by an LLM (xsmall 0.68 [0.56, 0.80], `benchmarks/results/verifier-bakeoff-llm.md`, `docs/devlog/M4.md`). Neither is a human labelling, so the decision stays provisional until `lumen-lab bakeoff --claims benchmarks/labels/claims-human.jsonl` runs on 100 human labels; if the small models fall below 0.6 there, the hosted judge takes the offline role as planned.
 
 ## Consequences
 
