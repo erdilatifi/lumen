@@ -1,0 +1,191 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use lumen_core::types::{DocKind, SourceDoc};
+use lumen_core::{Error, Result};
+use walkdir::WalkDir;
+
+use crate::html;
+
+const MAX_FILE_BYTES: u64 = 1024 * 1024;
+const SKIP_DIRS: &[&str] = &["target", "node_modules", "dist", "build", "vendor", "__pycache__", ".venv"];
+
+#[derive(Debug, Clone)]
+pub enum IngestSource {
+    Path(PathBuf),
+    Git { url: String, rev: Option<String> },
+    Urls(Vec<String>),
+}
+
+impl IngestSource {
+    pub fn parse(input: &str) -> Self {
+        let trimmed = input.trim_start_matches("git+");
+        let (url, rev) = match trimmed.rsplit_once('#') {
+            Some((u, r)) => (u, Some(r.to_string())),
+            None => (trimmed, None),
+        };
+        if url.ends_with(".git") || url.starts_with("git@") || input.starts_with("git+") {
+            return Self::Git { url: url.to_string(), rev };
+        }
+        if input.starts_with("http://") || input.starts_with("https://") {
+            return Self::Urls(vec![input.to_string()]);
+        }
+        Self::Path(PathBuf::from(input))
+    }
+}
+
+pub fn classify(path: &Path) -> Option<(DocKind, Option<&'static str>)> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    let kind = match ext.as_str() {
+        "md" | "markdown" | "mdx" => (DocKind::Markdown, None),
+        "html" | "htm" => (DocKind::Html, None),
+        "txt" | "rst" | "adoc" => (DocKind::Text, None),
+        "rs" => (DocKind::Code, Some("rust")),
+        "py" => (DocKind::Code, Some("python")),
+        "ts" | "tsx" => (DocKind::Code, Some("typescript")),
+        "js" | "jsx" | "mjs" => (DocKind::Code, Some("javascript")),
+        "go" => (DocKind::Code, Some("go")),
+        "java" => (DocKind::Code, Some("java")),
+        "c" | "h" | "cc" | "cpp" | "hpp" => (DocKind::Code, Some("c")),
+        "toml" | "yaml" | "yml" => (DocKind::Code, Some("config")),
+        _ => return None,
+    };
+    Some(kind)
+}
+
+pub fn normalise(uri: String, kind: DocKind, language: Option<&str>, raw: &str) -> SourceDoc {
+    let raw = raw.replace("\r\n", "\n");
+    let fallback_title = uri.rsplit('/').next().unwrap_or(&uri).to_string();
+    let (text, title) = match kind {
+        DocKind::Html => {
+            let (text, title) = html::to_text(&raw);
+            let title = title.or_else(|| first_heading(&text));
+            (text, title)
+        }
+        DocKind::Markdown => {
+            let title = first_heading(&raw);
+            (raw, title)
+        }
+        _ => (raw, None),
+    };
+    SourceDoc {
+        uri,
+        title: title.unwrap_or(fallback_title),
+        kind,
+        language: language.map(String::from),
+        text,
+    }
+}
+
+fn first_heading(text: &str) -> Option<String> {
+    text.lines().find_map(|l| l.strip_prefix("# ")).map(|t| t.trim().to_string())
+}
+
+fn hidden(entry: &walkdir::DirEntry) -> bool {
+    let name = entry.file_name().to_string_lossy();
+    entry.depth() > 0 && (name.starts_with('.') || (entry.file_type().is_dir() && SKIP_DIRS.contains(&name.as_ref())))
+}
+
+pub fn load_dir(root: &Path, prefix: &str) -> Result<Vec<SourceDoc>> {
+    if root.is_file() {
+        let (kind, language) = classify(root).ok_or_else(|| Error::Invalid(format!("unsupported file {}", root.display())))?;
+        let raw = std::fs::read_to_string(root)?;
+        let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        return Ok(vec![normalise(format!("{prefix}{name}"), kind, language, &raw)]);
+    }
+    let mut docs = Vec::new();
+    for entry in WalkDir::new(root).sort_by_file_name().into_iter().filter_entry(|e| !hidden(e)) {
+        let entry = entry.map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
+        if !entry.file_type().is_file() || entry.metadata().map(|m| m.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
+            continue;
+        }
+        let Some((kind, language)) = classify(entry.path()) else { continue };
+        let Ok(raw) = std::fs::read_to_string(entry.path()) else { continue };
+        let rel = entry.path().strip_prefix(root).unwrap_or(entry.path());
+        let uri = format!("{prefix}{}", rel.to_string_lossy().replace('\\', "/"));
+        docs.push(normalise(uri, kind, language, &raw));
+    }
+    Ok(docs)
+}
+
+pub fn clone_repo(url: &str, rev: Option<&str>, dest: &Path) -> Result<()> {
+    if !(url.starts_with("https://") || url.starts_with("git@")) {
+        return Err(Error::Invalid("git sources must use https:// or ssh".into()));
+    }
+    let mut cmd = Command::new("git");
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .args(["-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=never", "clone", "--quiet"])
+        .args(["--no-recurse-submodules", "--depth", "1"]);
+    if let Some(rev) = rev {
+        cmd.args(["--branch", rev]);
+    }
+    let status = cmd.arg(url).arg(dest).status()?;
+    if !status.success() {
+        return Err(Error::Upstream(format!("git clone {url} failed")));
+    }
+    Ok(())
+}
+
+pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc>> {
+    match source {
+        IngestSource::Path(path) => {
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || load_dir(&path, ""))
+                .await
+                .map_err(|e| Error::Io(std::io::Error::other(e)))?
+        }
+        IngestSource::Git { url, rev } => {
+            let name = url.trim_end_matches(".git").rsplit('/').next().unwrap_or("repo").to_string();
+            let dest = scratch.join(format!("git-{}-{}", name, lumen_core::now_ms()));
+            let (url, rev, dest2) = (url.clone(), rev.clone(), dest.clone());
+            let docs = tokio::task::spawn_blocking(move || {
+                clone_repo(&url, rev.as_deref(), &dest2)?;
+                load_dir(&dest2, &format!("{name}/"))
+            })
+            .await
+            .map_err(|e| Error::Io(std::io::Error::other(e)))?;
+            let _ = std::fs::remove_dir_all(&dest);
+            docs
+        }
+        IngestSource::Urls(urls) => {
+            let mut docs = Vec::new();
+            for url in urls {
+                let (content_type, body) = crate::net::fetch_public(url).await?;
+                let kind = if content_type.contains("html") { DocKind::Html } else if url.ends_with(".md") { DocKind::Markdown } else { DocKind::Text };
+                docs.push(normalise(url.clone(), kind, None, &body));
+            }
+            Ok(docs)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_folder_with_relative_uris_and_skips_hidden() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("guide")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+        std::fs::create_dir_all(dir.path().join("target")).unwrap();
+        std::fs::write(dir.path().join("guide/intro.md"), "# Intro\r\n\r\nHello").unwrap();
+        std::fs::write(dir.path().join("lib.rs"), "fn a() {}").unwrap();
+        std::fs::write(dir.path().join(".git/config"), "x").unwrap();
+        std::fs::write(dir.path().join("target/out.md"), "# no").unwrap();
+        std::fs::write(dir.path().join("image.png"), "x").unwrap();
+        let docs = load_dir(dir.path(), "").unwrap();
+        let uris: Vec<&str> = docs.iter().map(|d| d.uri.as_str()).collect();
+        assert_eq!(uris, ["guide/intro.md", "lib.rs"]);
+        assert_eq!(docs[0].title, "Intro");
+        assert_eq!(docs[0].text, "# Intro\n\nHello");
+        assert_eq!(docs[1].language.as_deref(), Some("rust"));
+    }
+
+    #[test]
+    fn parses_source_kinds() {
+        assert!(matches!(IngestSource::parse("https://github.com/a/b.git#v1"), IngestSource::Git { rev: Some(r), .. } if r == "v1"));
+        assert!(matches!(IngestSource::parse("https://example.com/page"), IngestSource::Urls(_)));
+        assert!(matches!(IngestSource::parse("./docs"), IngestSource::Path(_)));
+    }
+}
