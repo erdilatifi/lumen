@@ -90,11 +90,13 @@ pub async fn load_embedder(id: &str, root: &Path) -> Result<Arc<dyn Embedder>> {
     #[cfg(feature = "onnx")]
     {
         if let Some(dir) = id.strip_prefix("onnx:") {
+            let dir = Path::new(dir);
+            let prefix = std::fs::read_to_string(dir.join("query_prefix.txt")).unwrap_or_default();
             return Ok(Arc::new(crate::onnx::OnnxEmbedder::load(
                 id,
-                Path::new(dir),
+                dir,
                 0,
-                "",
+                prefix.trim_end_matches(['\r', '\n']),
             )?));
         }
         let s = spec(id)

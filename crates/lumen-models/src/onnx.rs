@@ -190,25 +190,24 @@ impl Embedder for OnnxEmbedder {
     }
 }
 
-fn pair_scores(encoder: &Encoder, first: &str, seconds: &[String]) -> Result<(usize, Vec<f32>)> {
-    let lengths: Vec<usize> = seconds
-        .iter()
-        .map(|t| (t.len() + first.len()) / 3)
-        .collect();
-    let mut width = 1;
-    let mut out = vec![Vec::new(); seconds.len()];
+fn pair_logits(encoder: &Encoder, pairs: &[(&str, &str)]) -> Result<Vec<Vec<f32>>> {
+    let lengths: Vec<usize> = pairs.iter().map(|(a, b)| (a.len() + b.len()) / 3).collect();
+    let mut out = vec![Vec::new(); pairs.len()];
     for group in batches(&lengths) {
-        let inputs = group
-            .iter()
-            .map(|&i| EncodeInput::from((first, seconds[i].as_str())))
-            .collect();
+        let inputs = group.iter().map(|&i| EncodeInput::from(pairs[i])).collect();
         let (shape, data) = encoder.run(inputs)?;
-        width = shape.get(1).copied().unwrap_or(1);
+        let width = shape.get(1).copied().unwrap_or(1);
         for (row, &i) in group.iter().enumerate() {
             out[i] = data[row * width..(row + 1) * width].to_vec();
         }
     }
-    Ok((width, out.into_iter().flatten().collect()))
+    Ok(out)
+}
+
+fn softmax_at(logits: &[f32], index: usize) -> f32 {
+    let max = logits.iter().copied().fold(f32::MIN, f32::max);
+    let sum: f32 = logits.iter().map(|z| (z - max).exp()).sum();
+    logits.get(index).map_or(0.0, |z| (z - max).exp() / sum)
 }
 
 pub struct OnnxReranker {
@@ -231,10 +230,10 @@ impl Reranker for OnnxReranker {
     }
 
     fn score(&self, query: &str, passages: &[String]) -> Result<Vec<f32>> {
-        let (_, logits) = pair_scores(&self.encoder, query, passages)?;
-        Ok(logits
+        let pairs: Vec<(&str, &str)> = passages.iter().map(|p| (query, p.as_str())).collect();
+        Ok(pair_logits(&self.encoder, &pairs)?
             .into_iter()
-            .map(|z| 1.0 / (1.0 + (-z).exp()))
+            .map(|logits| 1.0 / (1.0 + (-logits[0]).exp()))
             .collect())
     }
 }
@@ -275,24 +274,11 @@ impl Verifier for OnnxNli {
     }
 
     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>> {
-        let mut out = Vec::with_capacity(premises.len());
-        for premise in premises {
-            let (width, logits) = pair_scores(
-                &self.encoder,
-                premise,
-                std::slice::from_ref(&claim.to_string()),
-            )?;
-            let max = logits.iter().copied().fold(f32::MIN, f32::max);
-            let exp: Vec<f32> = logits.iter().map(|z| (z - max).exp()).collect();
-            let sum: f32 = exp.iter().sum();
-            out.push(
-                exp.get(self.entailment.min(width - 1))
-                    .copied()
-                    .unwrap_or(0.0)
-                    / sum,
-            );
-        }
-        Ok(out)
+        let pairs: Vec<(&str, &str)> = premises.iter().map(|p| (p.as_str(), claim)).collect();
+        Ok(pair_logits(&self.encoder, &pairs)?
+            .iter()
+            .map(|logits| softmax_at(logits, self.entailment))
+            .collect())
     }
 }
 

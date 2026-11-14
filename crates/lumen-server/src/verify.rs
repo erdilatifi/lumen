@@ -138,6 +138,26 @@ pub fn check(
     } else {
         Verdict::Unsupported
     };
+    if verdict != Verdict::Supported && !texts.is_empty() {
+        let parts = clauses(&claim);
+        if parts.len() > 1 {
+            let held = parts
+                .iter()
+                .filter(|part| {
+                    verifier
+                        .entailment(part, &texts)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .any(|s| s >= t.supported)
+                })
+                .count();
+            if held == parts.len() {
+                verdict = Verdict::Supported;
+            } else if held > 0 {
+                verdict = Verdict::Partial;
+            }
+        }
+    }
     if cited.is_empty() && verdict == Verdict::Supported {
         verdict = Verdict::Partial;
     }
@@ -164,6 +184,19 @@ pub fn check(
         score: best,
         evidence,
     }
+}
+
+static CLAUSE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i);\s+|,\s+(?:and|but|while|whereas|although|so)\s+").expect("clause regex")
+});
+
+pub fn clauses(claim: &str) -> Vec<String> {
+    let parts: Vec<String> = CLAUSE
+        .split(claim.trim_end_matches(['.', '!', '?']))
+        .map(|p| p.trim().to_string())
+        .filter(|p| p.split_whitespace().count() >= 4)
+        .collect();
+    if parts.len() > 1 { parts } else { Vec::new() }
 }
 
 fn collapse(text: &str) -> String {
@@ -299,6 +332,37 @@ mod tests {
         );
         assert_eq!(check.verdict, Verdict::Unsupported);
         assert!(check.evidence.is_empty());
+    }
+
+    #[test]
+    fn splits_conjoined_clauses_but_keeps_short_ones_whole() {
+        assert_eq!(
+            clauses("Each value has one owner, and the value is dropped at scope end."),
+            [
+                "Each value has one owner",
+                "the value is dropped at scope end"
+            ]
+        );
+        assert!(clauses("Values, and owners.").is_empty());
+    }
+
+    #[test]
+    fn half_supported_conjunction_is_partial() {
+        let (s, c) = source(
+            "S1",
+            "c1",
+            "Each value in Rust has an owner variable. Other words follow here today.",
+        );
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let check = check(
+            &LexicalVerifier,
+            0,
+            "Each value in Rust has an owner variable, and bananas grow in tropical climates [S1].",
+            (0, 10),
+            &[s],
+            &chunks,
+        );
+        assert_eq!(check.verdict, Verdict::Partial);
     }
 
     #[test]

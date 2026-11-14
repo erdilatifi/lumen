@@ -1,3 +1,6 @@
+mod bench;
+
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -96,10 +99,62 @@ enum LabAction {
         #[arg(long, default_value = "promoted")]
         eval_set: String,
     },
+    VerifyBench {
+        claims: PathBuf,
+        #[arg(
+            long,
+            value_delimiter = ',',
+            default_value = "lexical,nli-deberta-v3-xsmall,nli-deberta-v3-small"
+        )]
+        verifiers: Vec<String>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    Embed {
+        input: PathBuf,
+        #[arg(long, default_value = "bge-small-en-v1.5")]
+        model: String,
+        #[arg(long)]
+        query: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn dotenv_pairs(text: &str) -> Vec<(&str, &str)> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim(), v.trim().trim_matches('"')))
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .collect()
+}
+
+fn load_dotenv() {
+    let root = lumen_server::config::find_configs_dir()
+        .parent()
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let Ok(text) = std::fs::read_to_string(root.join(".env")) else {
+        return;
+    };
+    for (key, value) in dotenv_pairs(&text) {
+        if std::env::var_os(key).is_none() {
+            unsafe { std::env::set_var(key, value) };
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    load_dotenv();
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run())
+}
+
+async fn run() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -257,6 +312,36 @@ async fn main() -> Result<()> {
             println!("{}", String::from_utf8_lossy(&body));
             Ok(())
         }
+        Command::Lab {
+            action:
+                LabAction::VerifyBench {
+                    claims,
+                    verifiers,
+                    out,
+                },
+        } => {
+            let mut sink: Box<dyn std::io::Write> = match out {
+                Some(path) => Box::new(std::io::BufWriter::new(std::fs::File::create(path)?)),
+                None => Box::new(std::io::stdout().lock()),
+            };
+            bench::verify_bench(&claims, &verifiers, &config.models_dir, &mut sink).await?;
+            sink.flush()?;
+            Ok(())
+        }
+        Command::Lab {
+            action:
+                LabAction::Embed {
+                    input,
+                    model,
+                    query,
+                    out,
+                },
+        } => {
+            let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
+            bench::embed_file(&model, &input, query, &config.models_dir, &mut sink).await?;
+            sink.flush()?;
+            Ok(())
+        }
         Command::Openapi => {
             println!("{}", lumen_server::api::openapi_json());
             Ok(())
@@ -343,4 +428,18 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
     }
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dotenv_pairs;
+
+    #[test]
+    fn dotenv_skips_comments_and_empty_values() {
+        let text = "# keys\nGROQ_API_KEY=\"abc\"\nGEMINI_API_KEY=\n  LUMEN_PIPELINE = default \nnot a pair";
+        assert_eq!(
+            dotenv_pairs(text),
+            [("GROQ_API_KEY", "abc"), ("LUMEN_PIPELINE", "default")]
+        );
+    }
 }
