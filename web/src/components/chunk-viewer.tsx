@@ -8,7 +8,7 @@ interface Segment {
   chunks: number[];
 }
 
-export function segments(length: number, chunks: Chunk[]): Segment[] {
+function segments(length: number, chunks: Chunk[]): Segment[] {
   const cuts = new Set<number>([0, length]);
   chunks.forEach((c) => (cuts.add(c.start), cuts.add(c.end)));
   const points = [...cuts].filter((p) => p >= 0 && p <= length).sort((a, b) => a - b);
@@ -31,7 +31,7 @@ export function ChunkViewer({ text, chunks, highlight }: { text: string; chunks:
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_220px]">
-      <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-bg p-4 font-mono text-[12px] leading-6">
+      <pre className="max-h-[60vh] overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-lg border border-line bg-bg p-4 font-mono text-[12px] leading-6">
         {parts.map((s) => {
           const ordinal = s.chunks[0];
           const overlap = s.chunks.length > 1;

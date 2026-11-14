@@ -36,13 +36,13 @@ function CreateCollection() {
         if (name.trim()) create.mutate();
       }}
     >
-      <label className="grid gap-1 text-xs text-muted">
+      <label className="grid w-full gap-1 text-xs text-muted sm:w-auto">
         New collection
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="docs" className="w-44 font-mono" />
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="docs" className="w-full font-mono sm:w-44" />
       </label>
-      <label className="grid gap-1 text-xs text-muted">
+      <label className="grid w-full gap-1 text-xs text-muted sm:w-auto">
         LLM policy
-        <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-40">
+        <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-full sm:w-40">
           <option value="local_only">local only</option>
           <option value="remote_allowed">remote allowed</option>
         </Select>
@@ -77,7 +77,7 @@ function Ingest({ collection }: { collection: string }) {
     start.mutate();
   };
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
       <div className="space-y-4">
         <UploadDrop collection={collection} pipeline={pipeline || undefined} />
       <form onSubmit={submit} className="space-y-3">
@@ -115,8 +115,8 @@ function Ingest({ collection }: { collection: string }) {
               <li key={j.id} className="rounded-md border border-line p-3 text-xs">
                 <div className="flex items-center gap-2">
                   <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" ? "unsupported" : "dense"}>{j.status}</Badge>
-                  <span className="truncate text-muted" title={j.message ?? undefined}>{jobSummary(j.message)}</span>
-                  <span className="ml-auto font-mono text-faint">{timeAgo(j.updated_at)}</span>
+                  <span className="min-w-0 truncate text-muted" title={j.message ?? undefined}>{jobSummary(j.message)}</span>
+                  <span className="ml-auto shrink-0 font-mono text-faint">{timeAgo(j.updated_at)}</span>
                 </div>
                 <div className="mt-2 h-1 overflow-hidden rounded-full bg-raised">
                   <div className="h-full bg-dense transition-[width]" style={{ width: `${j.progress * 100}%` }} />
@@ -189,13 +189,13 @@ function Documents({ collectionId, defaultIndex }: { collectionId: string; defau
     [docs.data, filter],
   );
   return (
-    <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
       <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" />
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter documents" className="pl-8" aria-label="Filter documents" />
         </div>
-        <ul className="max-h-[65vh] overflow-y-auto rounded-md border border-line">
+        <ul className="max-h-[40vh] overflow-y-auto overscroll-contain rounded-md border border-line lg:max-h-[65vh]">
           {list.map((d) => (
             <li key={d.id}>
               <button
@@ -205,7 +205,7 @@ function Documents({ collectionId, defaultIndex }: { collectionId: string; defau
               >
                 <FileText className="size-3.5 shrink-0 text-faint" />
                 <span className="truncate font-mono">{d.uri}</span>
-                <span className="ml-auto text-[10px] text-faint">{(d.char_len / 1000).toFixed(1)}k</span>
+                <span className="ml-auto shrink-0 text-[10px] text-faint">{(d.char_len / 1000).toFixed(1)}k</span>
               </button>
             </li>
           ))}
@@ -271,7 +271,7 @@ export default function CorpusScreen() {
   const indexes = useIndexes(collection?.id);
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="label-mono">04 · knowledge base</p>
@@ -288,7 +288,7 @@ export default function CorpusScreen() {
       ) : (
         <>
           <Card>
-            <CardBody className="grid grid-cols-2 gap-6 sm:grid-cols-5">
+            <CardBody className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-5">
               <Stat label="Collection" value={collection.name} />
               <Stat label="Documents" value={collection.document_count.toLocaleString()} />
               <Stat label="Chunks (default)" value={chunks.toLocaleString()} />

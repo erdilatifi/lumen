@@ -3,9 +3,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUp, CircleSlash, FileX, Orbit, Quote, ScanSearch, ScrollText, ShieldCheck, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
-import { useCollection, useIndexes, useTraces } from "@/api/queries";
+import { useCalibration, useCollection, useIndexes, useTraces } from "@/api/queries";
 import type { ClaimCheck, Hit, Source } from "@/api/types";
 import { AnswerText } from "@/components/answer";
+import { RingMeter } from "@/components/charts/ring-meter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
@@ -20,7 +21,7 @@ import { useApp } from "@/state/app";
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
 const fieldFallback = (
-  <div className="brackets grid h-72 place-items-center rounded-lg border border-line sm:h-80">
+  <div className="brackets grid h-80 place-items-center rounded-lg border border-line sm:h-[26rem]">
     <span className="label-mono animate-pulse-soft">Loading field</span>
   </div>
 );
@@ -107,19 +108,6 @@ function SourceCard({
   );
 }
 
-function Meter({ label, value, tone }: { label: string; value: number | null | undefined; tone: string }) {
-  return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="w-20 text-muted">{label}</span>
-      <div className="relative h-1.5 w-32 overflow-hidden bg-raised">
-        <div className="h-full transition-[width] duration-700" style={{ width: `${(value ?? 0) * 100}%`, background: tone, boxShadow: `0 0 10px ${tone}` }} />
-        <div aria-hidden className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_9.5%,var(--bg)_9.5%_10%)]" />
-      </div>
-      <span className="tabular w-10 font-mono text-muted">{percent(value)}</span>
-    </div>
-  );
-}
-
 function Feedback({ traceId }: { traceId: string }) {
   const [sent, setSent] = useState<string | null>(null);
   const send = useMutation({
@@ -146,6 +134,9 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
   const counts = { supported: 0, partial: 0, unsupported: 0 };
   claims.forEach((c) => counts[c.verdict]++);
   const traceId = state.done?.trace_id ?? state.retrieval?.trace_id;
+  const { collection } = useCollection();
+  const calibration = useCalibration(collection?.id).data;
+  const confidence = state.done?.confidence ?? state.abstain?.confidence;
 
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
@@ -174,8 +165,8 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
       <ErrorNote error={state.error} />
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-4">
-          <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
-          <Meter label="Evidence" value={state.done?.coverage} tone="var(--supported)" />
+          <RingMeter label="Confidence" value={confidence} tone="var(--fg)" mark={calibration?.threshold} markLabel="answers above" size={72} />
+          <RingMeter label="Evidence coverage" value={state.done?.coverage} tone="var(--supported)" size={72} />
           <div className="flex gap-1.5">
             <Badge tone="supported">{counts.supported} supported</Badge>
             {counts.partial > 0 && <Badge tone="partial">{counts.partial} partial</Badge>}
@@ -257,95 +248,96 @@ export function AskScreen() {
     Object.values(state.claims).flatMap((c) => c.evidence.filter((e) => e.source_tag === tag).map((e) => e.text));
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-w-0">
-        <div className="mb-4 flex items-end justify-between gap-4">
-          <div>
-            <p className="label-mono">01 · evidence-linked answers</p>
-            <p className="mt-1 text-2xl font-medium tracking-tight">
-              Ask <span className="font-mono">{collection?.name ?? "…"}</span>
+    <div className="lg:grid lg:h-full lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:overflow-y-auto lg:overscroll-contain">
+        <div className="mx-auto max-w-4xl">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div>
+              <p className="label-mono">01 · evidence-linked answers</p>
+              <p className="mt-1 text-2xl font-medium tracking-tight">
+                Ask <span className="font-mono">{collection?.name ?? "…"}</span>
+              </p>
+            </div>
+            <p className="label-mono hidden text-right md:block">
+              retrieve → pack → generate
+              <br />
+              → verify → abstain
             </p>
           </div>
-          <p className="label-mono hidden text-right md:block">
-            retrieve → pack → generate
-            <br />
-            → verify → abstain
-          </p>
-        </div>
-        <Suspense fallback={fieldFallback}>
-          <CorpusField
-            indexId={indexId || collection?.default_index_id || undefined}
-            retrieval={state.retrieval}
-            retrieving={state.status === "retrieving"}
-            activeTag={activeTag}
-            traceId={state.done?.trace_id ?? state.retrieval?.trace_id}
-            onPickTag={setActiveTag}
-          />
-        </Suspense>
-        <form onSubmit={submit} className="brackets mt-3 rounded-lg border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
-          <label htmlFor="question" className="sr-only">Question</label>
-          <Textarea
-            id="question"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) submit(e);
-            }}
-            placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Corpus first"}
-            className="border-0 bg-transparent text-[15px] focus-visible:ring-0"
-            rows={2}
-          />
-          <div className="flex flex-wrap items-center gap-3 px-2 pb-1">
-            <label className="flex items-center gap-2 text-xs text-muted">
-              <Switch checked={rerank} onCheckedChange={setRerank} aria-label="Rerank" /> Rerank
-            </label>
-            <Select aria-label="Index" className="h-7 w-auto max-w-56 font-mono text-xs" value={indexId} onChange={(e) => setIndexId(e.target.value)}>
-              <option value="">default index</option>
-              {(indexes.data ?? []).map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.pipeline || i.chunker} · {i.embedder}
-                </option>
-              ))}
-            </Select>
-            <span className="hidden text-[11px] text-faint sm:inline">
-              <Kbd>Enter</Kbd> to ask
-            </span>
-            <div className="ml-auto">
-              {streaming ? (
-                <Button type="button" size="sm" variant="subtle" onClick={stop}>
-                  <Square /> Stop
-                </Button>
-              ) : (
-                <Button type="submit" size="sm" disabled={!query.trim() || !collection}>
-                  <ArrowUp /> Ask
-                </Button>
-              )}
+          <Suspense fallback={fieldFallback}>
+            <CorpusField
+              indexId={indexId || collection?.default_index_id || undefined}
+              collectionId={collection?.id}
+              state={state}
+              activeTag={activeTag}
+              onPickTag={setActiveTag}
+            />
+          </Suspense>
+          <form onSubmit={submit} className="brackets mt-3 rounded-lg border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
+            <label htmlFor="question" className="sr-only">Question</label>
+            <Textarea
+              id="question"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) submit(e);
+              }}
+              placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Corpus first"}
+              className="max-h-48 border-0 bg-transparent text-[15px] [field-sizing:content] focus-visible:ring-0"
+              rows={2}
+            />
+            <div className="flex flex-wrap items-center gap-3 px-2 pb-1">
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <Switch checked={rerank} onCheckedChange={setRerank} aria-label="Rerank" /> Rerank
+              </label>
+              <Select aria-label="Index" className="h-7 w-auto max-w-56 font-mono text-xs" value={indexId} onChange={(e) => setIndexId(e.target.value)}>
+                <option value="">default index</option>
+                {(indexes.data ?? []).map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.pipeline || i.chunker} · {i.embedder}
+                  </option>
+                ))}
+              </Select>
+              <span className="hidden text-[11px] text-faint sm:inline">
+                <Kbd>Enter</Kbd> to ask
+              </span>
+              <div className="ml-auto">
+                {streaming ? (
+                  <Button type="button" size="sm" variant="subtle" onClick={stop}>
+                    <Square /> Stop
+                  </Button>
+                ) : (
+                  <Button type="submit" size="sm" disabled={!query.trim() || !collection}>
+                    <ArrowUp /> Ask
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
 
-        <div className="mt-8">
-          {state.status === "idle" ? (
-            <ul className="grid gap-3 sm:grid-cols-3">
-              {PRINCIPLES.map(({ icon: Icon, title, body }, i) => (
-                <li key={title} {...tilt} className="tilt brackets animate-rise rounded-lg border border-line bg-surface/70 p-4 backdrop-blur-sm" style={{ animationDelay: `${i * 80}ms` }}>
-                  <div className="flex items-center justify-between">
-                    <Icon className="size-4" />
-                    <span className="label-mono">0{i + 1}</span>
-                  </div>
-                  <p className="mt-4 text-sm font-medium">{title}</p>
-                  <p className="mt-1 text-xs leading-5 text-muted">{body}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} />
-          )}
+          <div className="mt-8">
+            {state.status === "idle" ? (
+              <ul className="grid gap-3 sm:grid-cols-3">
+                {PRINCIPLES.map(({ icon: Icon, title, body }, i) => (
+                  <li key={title} {...tilt} className="tilt brackets animate-rise rounded-lg border border-line bg-surface/70 p-4 backdrop-blur-sm" style={{ animationDelay: `${i * 80}ms` }}>
+                    <div className="flex items-center justify-between">
+                      <Icon className="size-4" />
+                      <span className="label-mono">0{i + 1}</span>
+                    </div>
+                    <p className="mt-4 text-sm font-medium">{title}</p>
+                    <p className="mt-1 text-xs leading-5 text-muted">{body}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} />
+            )}
+          </div>
+          {state.status === "idle" && <Recent onPick={(q) => (setQuery(q), submit(undefined, q))} />}
         </div>
-        <Recent onPick={(q) => (setQuery(q), submit(undefined, q))} />
       </div>
 
-      <aside aria-label="Sources" className="min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+      <aside aria-label="Sources" className="min-w-0 border-line px-4 pb-8 sm:px-6 lg:overflow-y-auto lg:overscroll-contain lg:border-l lg:py-8">
         <SectionTitle>
           Sources {state.retrieval && <span className="normal-case tracking-normal">· {state.retrieval.sources.length} packed of {state.retrieval.hits.length}</span>}
         </SectionTitle>

@@ -32,16 +32,16 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
       </CardHeader>
       <ul className="divide-y divide-line">
         {providers.map((p) => (
-          <li key={p.name} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-4 py-3">
+          <li key={p.name} className="grid gap-x-4 gap-y-1.5 px-4 py-3 sm:grid-cols-[1fr_auto]">
             <div className="flex items-center gap-2 text-sm font-medium">
               {p.name}
               {p.local ? <Badge tone="supported">local</Badge> : <Badge tone="partial">hosted</Badge>}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone={breakerTone[p.breaker]}>breaker {p.breaker.replace("_", " ")}</Badge>
               {p.available ? <Badge tone="supported">configured</Badge> : <Badge tone="unsupported">needs key</Badge>}
             </div>
-            <div className="col-span-2 font-mono text-[11px] text-faint">
+            <div className="break-all font-mono text-[11px] text-faint sm:col-span-2">
               {p.model} · {p.base_url} · {p.local ? "no key needed" : p.has_key ? "key present" : "no key in .env"}
             </div>
           </li>
@@ -98,9 +98,9 @@ function ApiKeys() {
         {list.data?.length ? (
           <ul className="divide-y divide-line rounded-md border border-line">
             {list.data.map((k) => (
-              <li key={k.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <span className="flex-1">{k.name}</span>
-                <span className="font-mono text-[11px] text-faint">{k.prefix}… · created {timeAgo(k.created_at)}{k.last_used_at ? ` · used ${timeAgo(k.last_used_at)}` : ""}</span>
+              <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{k.name}</span>
+                <span className="order-last basis-full font-mono text-[11px] text-faint sm:order-none sm:basis-auto">{k.prefix}… · created {timeAgo(k.created_at)}{k.last_used_at ? ` · used ${timeAgo(k.last_used_at)}` : ""}</span>
                 {k.revoked ? (
                   <Badge tone="unsupported">revoked</Badge>
                 ) : (
@@ -149,7 +149,7 @@ export default function SettingsScreen() {
   const { theme, toggleTheme } = useApp();
   const s = settings.data;
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-6 py-8">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div>
         <p className="label-mono">05 · configuration</p>
         <h1 className="mt-1 text-xl font-medium tracking-tight">Settings</h1>
@@ -161,13 +161,13 @@ export default function SettingsScreen() {
         <ErrorNote error={settings.error} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <Stat label="Version" value={s.version} />
             <Stat label="Mode" value={backend().mode} hint={backend().mode === "replay" ? "recorded data, read-only" : "connected to the server"} />
             <Stat label="Auth" value={s.auth_required ? "required" : "open"} hint={s.auth_required ? "API key needed" : "no keys yet"} />
             <Stat label="Uptime" value={`${Math.round(s.uptime_s / 60)} min`} />
           </div>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Server className="size-4" /> Default pipeline</CardTitle></CardHeader>

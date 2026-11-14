@@ -85,7 +85,7 @@ export function TraceBody({ trace }: { trace: TraceRecord }) {
           Raw trace
         </SectionTitle>
         {raw && (
-          <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[11px] text-muted">
+          <pre className="max-h-96 overflow-auto overscroll-contain rounded-md border border-line bg-bg p-3 font-mono text-[11px] text-muted">
             {JSON.stringify(trace, null, 2)}
           </pre>
         )}

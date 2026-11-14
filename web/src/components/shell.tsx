@@ -22,7 +22,7 @@ function useActiveScreen() {
 function Rail() {
   const active = useActiveScreen();
   return (
-    <nav aria-label="Screens" className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-line bg-bg py-3">
+    <nav aria-label="Screens" className="hidden w-14 shrink-0 flex-col items-center gap-1 border-r border-line bg-bg py-3 sm:flex">
       <Link to="/" className="mb-5 grid size-9 place-items-center" aria-label="Lumen home">
         <img src={`${import.meta.env.BASE_URL}lumen.svg`} alt="" className="size-7" />
       </Link>
@@ -57,6 +57,23 @@ function Rail() {
   );
 }
 
+function BottomNav() {
+  const active = useActiveScreen();
+  return (
+    <nav aria-label="Screens" className="grid shrink-0 grid-cols-5 border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] sm:hidden">
+      {screens.map(({ to, label, icon: Icon }) => {
+        const on = active.to === to;
+        return (
+          <Link key={to} to={to} aria-current={on ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[10px] transition-colors", on ? "text-fg" : "text-faint")}>
+            <Icon className={cn("size-[18px]", on && "drop-shadow-[0_0_6px_var(--fg)]")} />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 function ModeBadge() {
   const health = useHealth();
   const mode = backend().mode;
@@ -80,13 +97,14 @@ function ModeBadge() {
       <button
         type="button"
         onClick={() => !ok && (switchMode("replay"), window.location.reload())}
+        aria-label={ok ? "Live" : "Offline, switch to replay"}
         className={cn(
-          "flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em]",
+          "flex shrink-0 items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em]",
           ok ? "border-line-strong text-fg" : "border-unsupported/50 text-unsupported",
         )}
       >
         <span className={cn("size-1.5 rounded-full", ok ? "animate-pulse-soft bg-fg shadow-[0_0_8px_var(--fg)]" : "bg-unsupported")} />
-        {ok ? "live" : "offline · use replay"}
+        {ok ? "live" : <><span className="sm:hidden">offline</span><span className="hidden sm:inline">offline · use replay</span></>}
       </button>
     </Tooltip>
   );
@@ -98,15 +116,15 @@ function TopBar() {
   const { theme, toggleTheme, setPaletteOpen } = useApp();
   const active = useActiveScreen();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 px-4 backdrop-blur-xl">
-      <span className="font-mono text-xs font-medium tracking-[0.32em]">LUMEN</span>
-      <span className="text-line-strong">/</span>
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-bg/70 px-3 backdrop-blur-xl sm:gap-3 sm:px-4">
+      <span className="hidden font-mono text-xs font-medium tracking-[0.32em] sm:inline">LUMEN</span>
+      <span className="hidden text-line-strong sm:inline">/</span>
       <span className="label-mono hidden sm:inline">{active.label}</span>
       <span className="hidden text-line-strong sm:inline">/</span>
       <label className="sr-only" htmlFor="collection">Collection</label>
       <Select
         id="collection"
-        className="h-7 w-44 border-line bg-transparent font-mono text-xs"
+        className="h-7 w-full min-w-0 max-w-44 border-line bg-transparent font-mono text-xs"
         value={collection?.name ?? ""}
         onChange={(e) => setCollection(e.target.value)}
       >
@@ -116,7 +134,7 @@ function TopBar() {
           </option>
         ))}
       </Select>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
@@ -174,7 +192,7 @@ function StatusBar() {
   const now = useClock();
   const mode = backend().mode;
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-line bg-bg px-4 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
+    <footer className="hidden h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-line bg-bg px-4 font-mono text-[10px] uppercase tracking-[0.14em] text-faint sm:flex">
       <span className="flex items-center gap-1.5 text-muted">
         <span className="size-1 rounded-full bg-fg shadow-[0_0_6px_var(--fg)]" /> {mode}
       </span>
@@ -192,10 +210,6 @@ function StatusBar() {
 }
 
 export function Shell() {
-  const theme = useApp((s) => s.theme);
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, [theme]);
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">
@@ -208,6 +222,7 @@ export function Shell() {
         </div>
       </div>
       <StatusBar />
+      <BottomNav />
       <CommandPalette />
       <TraceDrawer />
     </div>

@@ -61,7 +61,7 @@ export function SpanPicker({
         ref={ref}
         onMouseUp={onMouseUp}
         className={cn(
-          "max-h-[45vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-bg p-4 font-mono text-[12px] leading-6",
+          "max-h-[45vh] overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-lg border border-line bg-bg p-4 font-mono text-[12px] leading-6",
           onPick && "cursor-text selection:bg-dense/30",
         )}
       >
