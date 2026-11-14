@@ -85,6 +85,7 @@ pub fn build_chunker(config: &PipelineConfig, embedder: Arc<dyn Embedder>) -> Bo
         max_tokens,
         overlap_tokens,
         semantic_threshold,
+        ..
     } = config.chunker;
     match kind {
         ChunkerKind::Fixed => Box::new(FixedChunker {

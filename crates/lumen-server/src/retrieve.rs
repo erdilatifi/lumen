@@ -7,6 +7,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::events::StageTimings;
 use lumen_core::fusion::reciprocal_rank_fusion;
 use lumen_core::pack::{PackItem, Source, pack};
+use lumen_core::text::question_parts;
 use lumen_core::types::{Chunk, Collection, Hit, IndexInfo};
 use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -96,58 +97,92 @@ impl Engine {
         let r = &pipeline.retrieval;
         let mut timings = StageTimings::default();
 
+        let mut queries = vec![query.to_string()];
+        if r.decompose {
+            queries.extend(question_parts(query));
+        }
         let dense_search = async {
             if !r.dense {
                 return Ok::<_, Error>((Vec::new(), 0.0, 0.0));
             }
             let t = Instant::now();
             let embedder = self.embedder(&index.info.embedder).await?;
-            let qv = self.query_vector(&embedder, query).await?;
+            let mut vectors = Vec::with_capacity(queries.len());
+            for q in &queries {
+                vectors.push(self.query_vector(&embedder, q).await?);
+            }
             let embed_ms = ms(t);
             let t = Instant::now();
-            let hits = index.vector.search(&qv, r.dense_k).await?;
-            Ok((hits, embed_ms, ms(t)))
+            let mut lists = Vec::with_capacity(vectors.len());
+            for v in &vectors {
+                lists.push(index.vector.search(v, r.dense_k).await?);
+            }
+            Ok((lists, embed_ms, ms(t)))
         };
         let keyword_search = async {
             if !r.keyword {
                 return Ok::<_, Error>((Vec::new(), 0.0));
             }
-            let (keyword, q, k) = (index.keyword.clone(), query.to_string(), r.keyword_k);
+            let (keyword, qs, k) = (index.keyword.clone(), queries.clone(), r.keyword_k);
             let t = Instant::now();
-            let hits = tokio::task::spawn_blocking(move || keyword.search(&q, k))
-                .await
-                .map_err(|e| Error::Storage(e.to_string()))??;
-            Ok((hits, ms(t)))
+            let lists = tokio::task::spawn_blocking(move || {
+                qs.iter()
+                    .map(|q| keyword.search(q, k))
+                    .collect::<Result<Vec<_>>>()
+            })
+            .await
+            .map_err(|e| Error::Storage(e.to_string()))??;
+            Ok((lists, ms(t)))
         };
         let (dense_result, keyword_result) = tokio::join!(dense_search, keyword_search);
-        let (dense, embed_ms, dense_ms) = dense_result?;
-        let (keyword, keyword_ms) = keyword_result?;
+        let (dense_lists, embed_ms, dense_ms) = dense_result?;
+        let (keyword_lists, keyword_ms) = keyword_result?;
         timings.embed_ms = embed_ms;
         timings.dense_ms = dense_ms;
         timings.keyword_ms = keyword_ms;
 
         let t = Instant::now();
-        let lists: Vec<Vec<String>> = [&dense, &keyword]
-            .iter()
-            .filter(|l| !l.is_empty())
-            .map(|l| l.iter().map(|(pk, _)| pk.to_string()).collect())
-            .collect();
-        let fused: Vec<(String, f32)> = reciprocal_rank_fusion(&lists, r.rrf_k)
-            .into_iter()
-            .take(r.fused_k)
-            .collect();
+        let lists_for = |i: usize| -> Vec<Vec<String>> {
+            [dense_lists.get(i), keyword_lists.get(i)]
+                .into_iter()
+                .flatten()
+                .filter(|l| !l.is_empty())
+                .map(|l| l.iter().map(|(pk, _)| pk.to_string()).collect())
+                .collect()
+        };
+        let fused = if queries.len() == 1 {
+            reciprocal_rank_fusion(&lists_for(0), r.rrf_k)
+        } else {
+            let per_query: Vec<Vec<String>> = (0..queries.len())
+                .map(|i| {
+                    reciprocal_rank_fusion(&lists_for(i), r.rrf_k)
+                        .into_iter()
+                        .map(|(id, _)| id)
+                        .collect()
+                })
+                .collect();
+            reciprocal_rank_fusion(&per_query, r.rrf_k)
+        };
+        let fused: Vec<(String, f32)> = fused.into_iter().take(r.fused_k).collect();
+        let best_rank = |lists: &[Vec<(u64, f32)>]| {
+            let mut out: HashMap<u64, (usize, f32)> = HashMap::new();
+            for list in lists {
+                for (i, (pk, s)) in list.iter().enumerate() {
+                    let e = out.entry(*pk).or_insert((i, *s));
+                    if i < e.0 {
+                        e.0 = i;
+                    }
+                    if *s > e.1 {
+                        e.1 = *s;
+                    }
+                }
+            }
+            out
+        };
         let pks: Vec<u64> = fused.iter().filter_map(|(id, _)| id.parse().ok()).collect();
         let chunk_map = self.store.chunks_by_pks(&pks)?;
-        let dense_rank: HashMap<u64, (usize, f32)> = dense
-            .iter()
-            .enumerate()
-            .map(|(i, (pk, s))| (*pk, (i, *s)))
-            .collect();
-        let keyword_rank: HashMap<u64, (usize, f32)> = keyword
-            .iter()
-            .enumerate()
-            .map(|(i, (pk, s))| (*pk, (i, *s)))
-            .collect();
+        let dense_rank = best_rank(&dense_lists);
+        let keyword_rank = best_rank(&keyword_lists);
         let mut titles: HashMap<String, (String, String)> = HashMap::new();
         let mut hits: Vec<Hit> = Vec::with_capacity(fused.len());
         for (fused_rank, (id, fused_score)) in fused.iter().enumerate() {

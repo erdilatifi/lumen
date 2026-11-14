@@ -4,6 +4,13 @@ use unicode_segmentation::UnicodeSegmentation;
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w+|[^\w\s]").expect("token regex"));
 static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_]+").expect("word regex"));
+static ASK_BREAK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\?\s+|;\s+|,?\s+and\s+").expect("ask break regex"));
+
+const ASK_WORDS: &[&str] = &[
+    "what", "how", "which", "where", "when", "why", "who", "whose", "whom", "does", "do", "did",
+    "is", "are", "was", "can", "could", "should", "would",
+];
 
 pub fn token_count(text: &str) -> usize {
     TOKEN.find_iter(text).count()
@@ -115,6 +122,40 @@ pub fn lexical_overlap(claim: &str, evidence: &str) -> f32 {
     hits as f32 / claim_words.len() as f32
 }
 
+fn opens_ask(rest: &str) -> bool {
+    let mut next = words(rest).take(2);
+    let is_ask = |w: Option<String>| w.is_some_and(|w| ASK_WORDS.contains(&w.as_str()));
+    is_ask(next.next()) || is_ask(next.next())
+}
+
+pub fn question_parts(question: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for m in ASK_BREAK.find_iter(question) {
+        let joined_by_and = m
+            .as_str()
+            .trim()
+            .trim_start_matches(',')
+            .trim()
+            .eq_ignore_ascii_case("and");
+        if joined_by_and && !opens_ask(&question[m.end()..]) {
+            continue;
+        }
+        parts.push(&question[start..m.start()]);
+        start = m.end();
+    }
+    parts.push(&question[start..]);
+    let parts: Vec<String> = parts
+        .into_iter()
+        .map(|p| {
+            p.trim_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '?'))
+                .to_string()
+        })
+        .filter(|p| content_words(p).len() >= 2)
+        .collect();
+    if parts.len() > 1 { parts } else { Vec::new() }
+}
+
 const STOPWORDS: &[&str] = &[
     "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was",
     "one", "our", "out", "has", "have", "this", "that", "with", "they", "from", "what", "when",
@@ -127,6 +168,31 @@ const STOPWORDS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_two_asks_joined_by_and() {
+        let parts = question_parts(
+            "What is the size of a bool value, and how does the newtype pattern bypass the orphan rule?",
+        );
+        assert_eq!(
+            parts,
+            [
+                "What is the size of a bool value",
+                "how does the newtype pattern bypass the orphan rule"
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_single_asks_whole() {
+        assert!(question_parts("How do Rc and RefCell work together?").is_empty());
+        assert!(question_parts("What is a trait object?").is_empty());
+        assert_eq!(
+            question_parts("Which chapter covers traits? Which covers channels between threads?")
+                .len(),
+            2
+        );
+    }
 
     #[test]
     fn char_map_round_trips_multibyte_text() {

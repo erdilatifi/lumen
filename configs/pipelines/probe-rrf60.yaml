@@ -1,0 +1,4 @@
+name: probe-rrf60
+retrieval:
+  rrf_k: 60
+  decompose: false

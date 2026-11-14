@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::traits::EmbedKind;
-use lumen_core::types::{Collection, IndexStatus, SourceDoc};
+use lumen_core::types::{Chunk, Collection, IndexStatus, SourceDoc};
 use lumen_core::{Result, content_hash};
 use lumen_ingest::build_chunker;
 use lumen_store::DocumentChange;
@@ -39,10 +39,15 @@ impl Engine {
         let started = Instant::now();
         let embedder = self.embedder(&pipeline.embedder).await?;
         let chunker = Arc::new(build_chunker(pipeline, embedder.model.clone()));
+        let context = pipeline.chunker.context;
+        let signature = match context {
+            true => format!("{}+context", chunker.signature()),
+            false => chunker.signature(),
+        };
         let config = serde_json::to_value(pipeline).unwrap_or_default();
         let (info, _) = self.store.find_or_create_index(
             &collection.id,
-            &chunker.signature(),
+            &signature,
             embedder.model.id(),
             &self.config.vector_backend,
             embedder.model.dim(),
@@ -79,14 +84,18 @@ impl Engine {
             };
             let (removed, chunks) = self.store.replace_chunks(&info.id, &document.id, &drafts)?;
             index.vector.delete(&removed).await?;
-            let hashes: Vec<String> = chunks.iter().map(|(_, c)| content_hash(&c.text)).collect();
+            let indexed: Vec<String> = chunks
+                .iter()
+                .map(|(_, c)| indexed_text(context, &document.uri, c))
+                .collect();
+            let hashes: Vec<String> = indexed.iter().map(|t| content_hash(t)).collect();
             let cached = self.store.cached_vectors(embedder.model.id(), &hashes)?;
             let missing: Vec<usize> = (0..chunks.len())
                 .filter(|&i| !cached.contains_key(&hashes[i]))
                 .collect();
             let mut fresh: Vec<(String, Vec<f32>)> = Vec::with_capacity(missing.len());
             for group in missing.chunks(EMBED_BATCH) {
-                let texts: Vec<String> = group.iter().map(|&i| chunks[i].1.text.clone()).collect();
+                let texts: Vec<String> = group.iter().map(|&i| indexed[i].clone()).collect();
                 let model = embedder.model.clone();
                 let vectors =
                     tokio::task::spawn_blocking(move || model.embed(&texts, EmbedKind::Passage))
@@ -108,8 +117,11 @@ impl Engine {
                 .filter_map(|((pk, _), h)| lookup.get(h.as_str()).map(|v| (*pk, (*v).clone())))
                 .collect();
             index.vector.upsert(&items).await?;
-            let texts: Vec<(u64, String)> =
-                chunks.iter().map(|(pk, c)| (*pk, c.text.clone())).collect();
+            let texts: Vec<(u64, String)> = chunks
+                .iter()
+                .zip(indexed)
+                .map(|((pk, _), text)| (*pk, text))
+                .collect();
             index.keyword.replace_document(&document.id, &texts)?;
             report.chunks += chunks.len();
         }
@@ -122,5 +134,16 @@ impl Engine {
         report.elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         progress(1.0, "done");
         Ok(report)
+    }
+}
+
+fn indexed_text(context: bool, uri: &str, chunk: &Chunk) -> String {
+    match context {
+        true => format!(
+            "{uri}\n{}\n\n{}",
+            chunk.heading_path.join(" > "),
+            chunk.text
+        ),
+        false => chunk.text.clone(),
     }
 }

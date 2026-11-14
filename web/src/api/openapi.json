@@ -206,6 +206,43 @@
         }
       }
     },
+    "/v1/collections/{id}/upload": {
+      "post": {
+        "tags": [],
+        "operationId": "upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/documents/{id}": {
       "get": {
         "tags": [],
@@ -750,6 +787,10 @@
       "ChunkerConfig": {
         "type": "object",
         "properties": {
+          "context": {
+            "type": "boolean",
+            "default": false
+          },
           "kind": {
             "$ref": "#/components/schemas/ChunkerKind",
             "default": "recursive"
@@ -1678,6 +1719,7 @@
           "chunker": {
             "$ref": "#/components/schemas/ChunkerConfig",
             "default": {
+              "context": false,
               "kind": "recursive",
               "max_tokens": 256,
               "overlap_tokens": 32,
@@ -1719,12 +1761,13 @@
           "retrieval": {
             "$ref": "#/components/schemas/RetrievalConfig",
             "default": {
+              "decompose": true,
               "dense": true,
               "dense_k": 40,
               "fused_k": 20,
               "keyword": true,
               "keyword_k": 40,
-              "rrf_k": 60.0
+              "rrf_k": 10.0
             }
           },
           "verify": {
@@ -2103,6 +2146,10 @@
       "RetrievalConfig": {
         "type": "object",
         "properties": {
+          "decompose": {
+            "type": "boolean",
+            "default": true
+          },
           "dense": {
             "type": "boolean",
             "default": true
@@ -2129,7 +2176,7 @@
           "rrf_k": {
             "type": "number",
             "format": "float",
-            "default": 60.0
+            "default": 10.0
           }
         }
       },
@@ -2641,6 +2688,49 @@
           "total_ms": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "UploadBody": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadedFile"
+            }
+          },
+          "pipeline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UploadedFile": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "base64": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

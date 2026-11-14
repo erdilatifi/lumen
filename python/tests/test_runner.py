@@ -1,6 +1,6 @@
 import pytest
 
-from lumen_lab.runner import arms_for, score_case, summarize
+from lumen_lab.runner import Arm, arms_for, request_options, score_case, summarize
 
 
 def result(sources: list[tuple[int, int]], hits: list[tuple[int, int]]) -> dict[str, object]:
@@ -46,3 +46,10 @@ def test_arms_cover_each_index_and_mode() -> None:
     arms = arms_for([{"id": "i1", "pipeline": "default"}, {"id": "i2", "pipeline": "fixed-256"}])
     assert [a.name for a in arms][:3] == ["default/hybrid", "default/dense", "default/bm25"]
     assert len(arms) == 6 and arms[2].dense is False
+
+
+def test_pipeline_override_arms_let_the_pipeline_decide_rerank() -> None:
+    plain = request_options(Arm("default/hybrid", "i", "default"))
+    probe = request_options(Arm("default/probe", "i", "default", rerank=None, override="probe"))
+    assert plain["rerank"] is False and "pipeline" not in plain
+    assert probe["pipeline"] == "probe" and "rerank" not in probe

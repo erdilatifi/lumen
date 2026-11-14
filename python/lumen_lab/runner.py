@@ -23,7 +23,8 @@ class Arm:
     pipeline: str
     dense: bool = True
     keyword: bool = True
-    rerank: bool = False
+    rerank: bool | None = False
+    override: str | None = None
 
     @property
     def mode(self) -> str:
@@ -67,6 +68,19 @@ def score_case(case: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def request_options(arm: Arm) -> dict[str, Any]:
+    options = {
+        "index_id": arm.index_id,
+        "pipeline": arm.override,
+        "dense": arm.dense,
+        "keyword": arm.keyword,
+        "rerank": arm.rerank,
+        "budget_tokens": BUDGET_TOKENS,
+        "k": 20,
+    }
+    return {k: v for k, v in options.items() if v is not None}
+
+
 def run_arm(
     client: Lumen,
     collection: str,
@@ -85,16 +99,7 @@ def run_arm(
         for i, case in enumerate(cases):
             if case["id"] in done:
                 continue
-            result = client.retrieve(
-                collection,
-                case["question"],
-                index_id=arm.index_id,
-                dense=arm.dense,
-                keyword=arm.keyword,
-                rerank=arm.rerank,
-                budget_tokens=BUDGET_TOKENS,
-                k=20,
-            )
+            result = client.retrieve(collection, case["question"], **request_options(arm))
             row = score_case(case, result)
             done[case["id"]] = row
             sink.write(json.dumps(row) + "\n")

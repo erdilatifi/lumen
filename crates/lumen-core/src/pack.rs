@@ -25,14 +25,26 @@ pub struct Source {
     pub score: f32,
 }
 
+fn new_tokens(item: &PackItem, chosen: &[&PackItem]) -> usize {
+    let span = item.end.saturating_sub(item.start).max(1);
+    let shared: usize = chosen
+        .iter()
+        .filter(|o| o.document_id == item.document_id)
+        .map(|o| item.end.min(o.end).saturating_sub(item.start.max(o.start)))
+        .sum::<usize>()
+        .min(span);
+    item.tokens - item.tokens * shared / span
+}
+
 pub fn pack(ranked: &[PackItem], budget: usize) -> Vec<Source> {
     let mut chosen: Vec<&PackItem> = Vec::new();
     let mut used = 0;
     for item in ranked {
-        if used + item.tokens > budget {
+        let cost = new_tokens(item, &chosen);
+        if used + cost > budget {
             continue;
         }
-        used += item.tokens;
+        used += cost;
         chosen.push(item);
     }
     let mut groups: Vec<Vec<&PackItem>> = Vec::new();
@@ -109,6 +121,18 @@ mod tests {
         let packed = pack(&ranked, 3);
         assert_eq!(packed.len(), 1);
         assert_eq!(packed[0].chunk_ids, ["b"]);
+    }
+
+    #[test]
+    fn overlapping_neighbours_cost_only_their_new_tokens() {
+        let ranked = [
+            item("a", "d", 0, 0, "one two three four", 0.9),
+            item("b", "d", 1, 8, "three four five six", 0.8),
+        ];
+        let packed = pack(&ranked, 6);
+        assert_eq!(packed.len(), 1);
+        assert_eq!(packed[0].chunk_ids, ["a", "b"]);
+        assert_eq!(packed[0].text, "one two three four five six");
     }
 
     #[test]

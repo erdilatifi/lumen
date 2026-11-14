@@ -68,10 +68,14 @@ def cmd_stage1(args: argparse.Namespace) -> None:
     eval_set = next(s for s in sets if s["name"] == args.eval_set or s["id"] == args.eval_set)
     source = json.loads(eval_set.get("description") or "{}").get("source", "unknown")
     indexes = [i for i in client.indexes(args.collection) if i["status"] == "ready"]
+    if args.indexes:
+        indexes = [i for i in indexes if i.get("pipeline") in args.indexes]
     arms = runner.arms_for(indexes, tuple(args.modes))
+    base = next(a for a in arms if a.mode == "hybrid")
     if args.rerank:
-        best = next(a for a in arms if a.mode == "hybrid")
-        arms.append(runner.Arm(f"{best.pipeline}/hybrid+rerank", best.index_id, best.pipeline, rerank=True))
+        arms.append(runner.Arm(f"{base.pipeline}/hybrid+rerank", base.index_id, base.pipeline, rerank=True))
+    for name in args.pipelines:
+        arms.append(runner.Arm(f"{base.pipeline}/{name}", base.index_id, base.pipeline, rerank=None, override=name))
 
     def progress(arm: str, done: int, total: int) -> None:
         print(f"\r{arm}: {done}/{total}", end="", file=sys.stderr)
@@ -279,6 +283,8 @@ def main() -> None:
     p.add_argument("--name", required=True)
     p.add_argument("--modes", nargs="+", default=["hybrid", "dense", "bm25"])
     p.add_argument("--rerank", action="store_true")
+    p.add_argument("--indexes", nargs="*", default=[], help="index pipelines to include; all ready indexes if empty")
+    p.add_argument("--pipelines", nargs="*", default=[], help="pipeline configs to run on the first index, hybrid")
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_stage1)
 

@@ -1,0 +1,5 @@
+name: probe-deep
+retrieval:
+  dense_k: 100
+  keyword_k: 100
+  fused_k: 100

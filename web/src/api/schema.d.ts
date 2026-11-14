@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/collections/{id}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documents/{id}": {
         parameters: {
             query?: never;
@@ -356,6 +372,8 @@ export interface components {
             next?: string | null;
         };
         ChunkerConfig: {
+            /** @default false */
+            context: boolean;
             /** @default recursive */
             kind: components["schemas"]["ChunkerKind"];
             /** @default 256 */
@@ -612,6 +630,7 @@ export interface components {
         PipelineConfig: {
             /**
              * @default {
+             *       "context": false,
              *       "kind": "recursive",
              *       "max_tokens": 256,
              *       "overlap_tokens": 32,
@@ -649,12 +668,13 @@ export interface components {
             rerank: components["schemas"]["RerankConfig"];
             /**
              * @default {
+             *       "decompose": true,
              *       "dense": true,
              *       "dense_k": 40,
              *       "fused_k": 20,
              *       "keyword": true,
              *       "keyword_k": 40,
-             *       "rrf_k": 60
+             *       "rrf_k": 10
              *     }
              */
             retrieval: components["schemas"]["RetrievalConfig"];
@@ -753,6 +773,8 @@ export interface components {
         };
         RetrievalConfig: {
             /** @default true */
+            decompose: boolean;
+            /** @default true */
             dense: boolean;
             /** @default 40 */
             dense_k: number;
@@ -764,7 +786,7 @@ export interface components {
             keyword_k: number;
             /**
              * Format: float
-             * @default 60
+             * @default 10
              */
             rrf_k: number;
         };
@@ -900,6 +922,15 @@ export interface components {
             top_score?: number | null;
             /** Format: double */
             total_ms: number;
+        };
+        UploadBody: {
+            files: components["schemas"]["UploadedFile"][];
+            pipeline?: string | null;
+        };
+        UploadedFile: {
+            base64?: string | null;
+            name: string;
+            text?: string | null;
         };
         /** @enum {string} */
         Verdict: "supported" | "partial" | "unsupported";
@@ -1056,6 +1087,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["IngestBody"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadBody"];
             };
         };
         responses: {

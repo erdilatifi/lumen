@@ -43,6 +43,7 @@ pub struct ChunkerConfig {
     pub max_tokens: usize,
     pub overlap_tokens: usize,
     pub semantic_threshold: f32,
+    pub context: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -54,6 +55,7 @@ pub struct RetrievalConfig {
     pub rrf_k: f32,
     pub dense: bool,
     pub keyword: bool,
+    pub decompose: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -109,6 +111,7 @@ impl Default for ChunkerConfig {
             max_tokens: 256,
             overlap_tokens: 32,
             semantic_threshold: 0.55,
+            context: false,
         }
     }
 }
@@ -119,9 +122,10 @@ impl Default for RetrievalConfig {
             dense_k: 40,
             keyword_k: 40,
             fused_k: 20,
-            rrf_k: 60.0,
+            rrf_k: 10.0,
             dense: true,
             keyword: true,
+            decompose: true,
         }
     }
 }
