@@ -1,0 +1,7 @@
+name: semantic
+chunker:
+  kind: semantic
+  max_tokens: 256
+  overlap_tokens: 0
+  semantic_threshold: 0.55
+embedder: bge-small-en-v1.5

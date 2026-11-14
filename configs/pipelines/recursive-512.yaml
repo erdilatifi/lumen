@@ -1,0 +1,6 @@
+name: recursive-512
+chunker:
+  kind: recursive
+  max_tokens: 512
+  overlap_tokens: 64
+embedder: bge-small-en-v1.5

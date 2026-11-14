@@ -1,0 +1,6 @@
+name: fixed-256
+chunker:
+  kind: fixed
+  max_tokens: 256
+  overlap_tokens: 32
+embedder: bge-small-en-v1.5

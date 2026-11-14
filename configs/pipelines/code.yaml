@@ -1,0 +1,6 @@
+name: code
+chunker:
+  kind: code
+  max_tokens: 256
+  overlap_tokens: 32
+embedder: bge-small-en-v1.5

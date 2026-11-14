@@ -33,6 +33,7 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["SIM905"]
 
 [tool.mypy]
 strict = true
