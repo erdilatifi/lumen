@@ -19,3 +19,4 @@ __pycache__
 python/runs
 .DS_Store
 /.models
+/data/training

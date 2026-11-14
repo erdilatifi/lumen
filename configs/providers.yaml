@@ -9,13 +9,13 @@ providers:
     local: true
   - name: groq
     base_url: https://api.groq.com/openai/v1
-    model: llama-3.1-8b-instant
+    model: qwen/qwen3.8-27b
     api_key_env: GROQ_API_KEY
   - name: gemini
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
-    model: gemini-2.0-flash
+    model: gemini-3.5-flash-lite
     api_key_env: GEMINI_API_KEY
   - name: openrouter
     base_url: https://openrouter.ai/api/v1
-    model: meta-llama/llama-3.3-70b-instruct:free
+    model: nvidia/nemotron-3-ultra-550b-a55b:free
     api_key_env: OPENROUTER_API_KEY

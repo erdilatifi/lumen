@@ -21,6 +21,16 @@ Start the server and the local mock LLM when a step needs them:
 3. Restart `lumen serve`. Settings → LLM providers should show them as `configured`.
 4. Allow hosted models for the public corpora only: Settings → Data policy → `rust` → remote allowed. Leave your own collections on `local_only`.
 
+Free-tier models retire often. The models in `configs/providers.yaml` were checked with a JSON prompt on 2026-11-14:
+
+| Provider | Model | Note |
+| --- | --- | --- |
+| groq | `qwen/qwen3.8-27b` | under 1 s; `openai/gpt-oss-20b` also works |
+| gemini | `gemini-3.5-flash-lite` | `gemini-3.8-flash` and `gemini-flash-latest` timed out |
+| openrouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | the Gemma `:free` models were rate-limited |
+
+To list what a key can reach, call the provider's OpenAI-compatible `GET /models`. `.env` accepts `KEY=value`, `KEY="value"` and a trailing `;`.
+
 ## 2. Synthetic test sets and the real leaderboard (a few days of background running)
 
 ```
