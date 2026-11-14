@@ -1,0 +1,67 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/lumen-rag/lumen"
+rust-version = "1.88"
+
+[workspace.dependencies]
+lumen-core = { path = "crates/lumen-core" }
+lumen-store = { path = "crates/lumen-store" }
+lumen-ingest = { path = "crates/lumen-ingest" }
+lumen-models = { path = "crates/lumen-models" }
+lumen-llm = { path = "crates/lumen-llm" }
+lumen-server = { path = "crates/lumen-server" }
+
+anyhow = "1"
+async-stream = "0.3"
+axum = "0.8"
+bytes = "1"
+clap = { version = "4", features = ["derive", "env"] }
+fastrand = "2"
+futures = "0.3"
+hex = "0.4"
+ort = { version = "=2.0.0-rc.15" }
+proptest = "1"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
+rusqlite = { version = "0.42", features = ["bundled"] }
+scraper = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+sha2 = "0.11"
+tantivy = { version = "0.27", default-features = false, features = ["mmap"] }
+tempfile = "3"
+thiserror = "2"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
+tower = "0.5"
+tower-http = { version = "0.7", features = ["cors", "fs", "limit", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tree-sitter = "0.27"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+unicode-segmentation = "1"
+url = "2"
+utoipa = "6"
+uuid = { version = "1", features = ["v7"] }
+walkdir = "2"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

@@ -1,0 +1,24 @@
+pub mod abstain;
+pub mod config;
+pub mod error;
+pub mod events;
+pub mod fusion;
+pub mod pack;
+pub mod span;
+pub mod text;
+pub mod traits;
+pub mod types;
+
+pub use error::{Error, Result};
+
+pub fn content_hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(text.as_bytes()))
+}
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default()
+}

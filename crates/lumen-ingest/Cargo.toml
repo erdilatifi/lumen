@@ -1,0 +1,22 @@
+[package]
+name = "lumen-ingest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lumen-core.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+scraper.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tree-sitter.workspace = true
+tree-sitter-python.workspace = true
+tree-sitter-rust.workspace = true
+url.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

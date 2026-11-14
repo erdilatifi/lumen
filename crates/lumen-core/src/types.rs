@@ -1,0 +1,179 @@
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmPolicy {
+    #[default]
+    LocalOnly,
+    RemoteAllowed,
+}
+
+impl LlmPolicy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LocalOnly => "local_only",
+            Self::RemoteAllowed => "remote_allowed",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        if s == "remote_allowed" { Self::RemoteAllowed } else { Self::LocalOnly }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Collection {
+    pub id: String,
+    pub name: String,
+    pub llm_policy: LlmPolicy,
+    pub default_index_id: Option<String>,
+    pub document_count: i64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DocKind {
+    Markdown,
+    Html,
+    Code,
+    Text,
+}
+
+impl DocKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Html => "html",
+            Self::Code => "code",
+            Self::Text => "text",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "markdown" => Self::Markdown,
+            "html" => Self::Html,
+            "code" => Self::Code,
+            _ => Self::Text,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Document {
+    pub id: String,
+    pub collection_id: String,
+    pub uri: String,
+    pub title: String,
+    pub kind: DocKind,
+    pub language: Option<String>,
+    pub content_hash: String,
+    pub char_len: usize,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct SourceDoc {
+    pub uri: String,
+    pub title: String,
+    pub kind: DocKind,
+    pub language: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IndexStatus {
+    Building,
+    Ready,
+    Failed,
+}
+
+impl IndexStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Building => "building",
+            Self::Ready => "ready",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "ready" => Self::Ready,
+            "failed" => Self::Failed,
+            _ => Self::Building,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct IndexInfo {
+    pub id: String,
+    pub collection_id: String,
+    pub chunker: String,
+    pub chunker_hash: String,
+    pub embedder: String,
+    pub backend: String,
+    pub dim: usize,
+    pub status: IndexStatus,
+    pub chunk_count: i64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChunkDraft {
+    pub start: usize,
+    pub end: usize,
+    pub heading_path: Vec<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Chunk {
+    pub id: String,
+    pub index_id: String,
+    pub document_id: String,
+    pub ordinal: i64,
+    pub start: usize,
+    pub end: usize,
+    pub heading_path: Vec<String>,
+    pub text: String,
+    pub tokens: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Hit {
+    pub chunk: Chunk,
+    pub document_uri: String,
+    pub document_title: String,
+    pub dense_rank: Option<usize>,
+    pub dense_score: Option<f32>,
+    pub keyword_rank: Option<usize>,
+    pub keyword_score: Option<f32>,
+    pub fused_rank: usize,
+    pub fused_score: f32,
+    pub rerank_score: Option<f32>,
+    pub rank: usize,
+    pub in_context: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Supported,
+    Partial,
+    Unsupported,
+}
+
+impl Verdict {
+    pub fn weight(self) -> f32 {
+        match self {
+            Self::Supported => 1.0,
+            Self::Partial => 0.5,
+            Self::Unsupported => 0.0,
+        }
+    }
+}

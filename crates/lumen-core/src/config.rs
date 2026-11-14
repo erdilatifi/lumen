@@ -1,0 +1,203 @@
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::{Error, Result};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct PipelineConfig {
+    pub name: String,
+    pub chunker: ChunkerConfig,
+    pub embedder: String,
+    pub retrieval: RetrievalConfig,
+    pub rerank: RerankConfig,
+    pub pack: PackConfig,
+    pub generation: GenerationConfig,
+    pub verify: VerifyConfig,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChunkerKind {
+    Fixed,
+    Recursive,
+    Semantic,
+    Code,
+}
+
+impl ChunkerKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fixed => "fixed",
+            Self::Recursive => "recursive",
+            Self::Semantic => "semantic",
+            Self::Code => "code",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct ChunkerConfig {
+    pub kind: ChunkerKind,
+    pub max_tokens: usize,
+    pub overlap_tokens: usize,
+    pub semantic_threshold: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct RetrievalConfig {
+    pub dense_k: usize,
+    pub keyword_k: usize,
+    pub fused_k: usize,
+    pub rrf_k: f32,
+    pub dense: bool,
+    pub keyword: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct RerankConfig {
+    pub enabled: bool,
+    pub model: String,
+    pub top_n: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct PackConfig {
+    pub budget_tokens: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct GenerationConfig {
+    pub provider: String,
+    pub model: Option<String>,
+    pub max_tokens: u32,
+    pub temperature: f32,
+    pub prompt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct VerifyConfig {
+    pub enabled: bool,
+    pub model: String,
+}
+
+impl Default for PipelineConfig {
+    fn default() -> Self {
+        Self {
+            name: "default".into(),
+            chunker: ChunkerConfig::default(),
+            embedder: "bge-small-en-v1.5".into(),
+            retrieval: RetrievalConfig::default(),
+            rerank: RerankConfig::default(),
+            pack: PackConfig::default(),
+            generation: GenerationConfig::default(),
+            verify: VerifyConfig::default(),
+        }
+    }
+}
+
+impl Default for ChunkerConfig {
+    fn default() -> Self {
+        Self { kind: ChunkerKind::Recursive, max_tokens: 256, overlap_tokens: 32, semantic_threshold: 0.55 }
+    }
+}
+
+impl Default for RetrievalConfig {
+    fn default() -> Self {
+        Self { dense_k: 40, keyword_k: 40, fused_k: 20, rrf_k: 60.0, dense: true, keyword: true }
+    }
+}
+
+impl Default for RerankConfig {
+    fn default() -> Self {
+        Self { enabled: false, model: "ms-marco-minilm-l6".into(), top_n: 20 }
+    }
+}
+
+impl Default for PackConfig {
+    fn default() -> Self {
+        Self { budget_tokens: 2000 }
+    }
+}
+
+impl Default for GenerationConfig {
+    fn default() -> Self {
+        Self { provider: "default".into(), model: None, max_tokens: 512, temperature: 0.1, prompt: "answer".into() }
+    }
+}
+
+impl Default for VerifyConfig {
+    fn default() -> Self {
+        Self { enabled: true, model: "lexical".into() }
+    }
+}
+
+impl PipelineConfig {
+    pub fn from_yaml(text: &str) -> Result<Self> {
+        let config: Self = serde_yaml_ng::from_str(text).map_err(|e| Error::Config(e.to_string()))?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    pub fn load(path: &std::path::Path) -> Result<Self> {
+        Self::from_yaml(&std::fs::read_to_string(path)?)
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        let c = &self.chunker;
+        if c.max_tokens < 16 {
+            return Err(Error::Config("chunker.max_tokens must be at least 16".into()));
+        }
+        if c.overlap_tokens >= c.max_tokens {
+            return Err(Error::Config("chunker.overlap_tokens must be below max_tokens".into()));
+        }
+        if !self.retrieval.dense && !self.retrieval.keyword {
+            return Err(Error::Config("retrieval needs dense, keyword or both".into()));
+        }
+        if self.pack.budget_tokens == 0 {
+            return Err(Error::Config("pack.budget_tokens must be positive".into()));
+        }
+        Ok(())
+    }
+
+    pub fn chunker_signature(&self) -> String {
+        let c = &self.chunker;
+        match c.kind {
+            crate::config::ChunkerKind::Semantic => {
+                format!("semantic-{}-{}-{}", c.max_tokens, c.semantic_threshold, self.embedder)
+            }
+            kind => format!("{}-{}-{}", kind.as_str(), c.max_tokens, c.overlap_tokens),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_yaml_fills_defaults() {
+        let c = PipelineConfig::from_yaml("name: small\nchunker:\n  kind: fixed\n  max_tokens: 128\n").unwrap();
+        assert_eq!(c.chunker.kind, ChunkerKind::Fixed);
+        assert_eq!(c.chunker.overlap_tokens, 32);
+        assert_eq!(c.pack.budget_tokens, 2000);
+        assert_eq!(c.chunker_signature(), "fixed-128-32");
+    }
+
+    #[test]
+    fn rejects_overlap_above_size() {
+        let err = PipelineConfig::from_yaml("chunker:\n  max_tokens: 32\n  overlap_tokens: 40\n");
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_chunker() {
+        assert!(PipelineConfig::from_yaml("chunker:\n  kind: magic\n").is_err());
+    }
+}
