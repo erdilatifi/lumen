@@ -51,10 +51,15 @@ def recall(gold: Sequence[Span], context: Sequence[Span]) -> float:
     return intersection(g, merge(context)) / size if size else 0.0
 
 
-def precision(gold: Sequence[Span], context: Sequence[Span]) -> float:
-    c = merge(context)
-    size = total(c)
-    return intersection(merge(gold), c) / size if size else 0.0
+def precision(gold: Sequence[Span], ranked: Sequence[Span]) -> float:
+    g = merge(gold)
+    hits = 0
+    score = 0.0
+    for rank, passage in enumerate(ranked, start=1):
+        if intersection(g, merge([passage])):
+            hits += 1
+            score += hits / rank
+    return score / hits if hits else 0.0
 
 
 def reciprocal_rank(gold: Sequence[Span], ranked: Sequence[Span]) -> float:

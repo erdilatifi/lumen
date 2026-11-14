@@ -60,13 +60,16 @@ pub fn gold_coverage(gold: &[Span], retrieved: &[Span]) -> f64 {
     hit as f64 / total as f64
 }
 
-pub fn context_precision(gold: &[Span], retrieved: &[Span]) -> f64 {
-    let total: usize = retrieved.iter().map(Span::len).sum();
-    if total == 0 {
-        return 0.0;
+pub fn context_precision(gold: &[Span], ranked: &[Span]) -> f64 {
+    let mut hits = 0usize;
+    let mut score = 0.0;
+    for (rank, passage) in ranked.iter().enumerate() {
+        if covered(passage, gold) > 0 {
+            hits += 1;
+            score += hits as f64 / (rank + 1) as f64;
+        }
     }
-    let inside: usize = retrieved.iter().map(|r| covered(r, gold)).sum();
-    inside as f64 / total as f64
+    if hits == 0 { 0.0 } else { score / hits as f64 }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -196,10 +199,18 @@ mod tests {
     }
 
     #[test]
-    fn precision_penalises_oversized_chunks() {
+    fn precision_rewards_evidence_ranked_above_noise() {
         let gold = [span(10, 20)];
-        assert!((context_precision(&gold, &[span(0, 100)]) - 0.1).abs() < 1e-9);
-        assert!((context_precision(&gold, &[span(10, 20)]) - 1.0).abs() < 1e-9);
+        let noise = Span {
+            document_id: "x".into(),
+            start: 0,
+            end: 100,
+        };
+        let first = [span(0, 100), noise.clone()];
+        let last = [noise.clone(), span(0, 100)];
+        assert!((context_precision(&gold, &first) - 1.0).abs() < 1e-9);
+        assert!((context_precision(&gold, &last) - 0.5).abs() < 1e-9);
+        assert_eq!(context_precision(&gold, &[noise]), 0.0);
     }
 
     #[test]
