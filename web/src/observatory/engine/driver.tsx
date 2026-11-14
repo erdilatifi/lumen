@@ -35,12 +35,15 @@ function applyTimeline(u: EngineUniforms, timeline: Timeline | null, clock: numb
   u.uPhaseB.value.set(progress(p.rerank, clock), progress(p.pack, clock), progress(p.verify, clock), abstain);
 }
 
+const SETTLE_S = 1;
+
 function step(u: EngineUniforms, input: EngineInput, quality: 0 | 1 | 2, height: number, dpr: number, raw: number) {
   const delta = Math.min(raw, 0.1);
   const c = input.clock.current;
   if (!input.paused && !input.still) u.uTime.value += delta;
-  if (input.still && c.playing && input.timeline) c.clock = input.timeline.total + 1;
-  else if (c.playing && !input.paused) c.clock += delta;
+  const end = input.timeline ? input.timeline.total + SETTLE_S : Infinity;
+  if (input.still && c.playing && input.timeline) c.clock = end;
+  else if (c.playing && !input.paused) c.clock = Math.min(end, c.clock + delta);
   u.uMotion.value = input.still ? 0 : 1;
   u.uDensity.value = input.density * DENSITY_BY_QUALITY[quality];
   u.uScale.value = height * dpr * 0.018;

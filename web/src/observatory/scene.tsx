@@ -183,7 +183,7 @@ export function Scene(props: SceneProps) {
       </Canvas>
       <div ref={phaseLayer} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         {phases.map((l) => (
-          <span key={l.key} className="label-mono absolute left-0 top-0 whitespace-nowrap text-[9px] text-muted">
+          <span key={l.key} className="label-mono absolute left-0 top-0 whitespace-nowrap rounded-sm bg-bg/85 px-1 py-px text-[9px] text-muted">
             {l.text}
           </span>
         ))}

@@ -9,8 +9,8 @@ export function FieldControls({ className, allow = COLOUR_BY.map((c) => c.key) }
   const id = useId();
   const options = COLOUR_BY.filter((c) => allow.includes(c.key));
   return (
-    <div className={cn("flex flex-wrap items-center gap-2 rounded-sm border border-line bg-bg/70 p-1 backdrop-blur", className)}>
-      <div role="radiogroup" aria-label="Colour by" className="flex">
+    <div className={cn("flex min-w-0 items-center gap-2 overflow-x-auto rounded-sm border border-line bg-bg/70 p-1 backdrop-blur [scrollbar-width:none]", className)}>
+      <div role="radiogroup" aria-label="Colour by" className="flex shrink-0">
         {options.map((c) => (
           <button
             key={c.key}
@@ -19,14 +19,14 @@ export function FieldControls({ className, allow = COLOUR_BY.map((c) => c.key) }
             aria-checked={colourBy === c.key}
             title={c.hint}
             onClick={() => setColourBy(c.key)}
-            className={cn("rounded-sm px-2 py-1 font-mono text-[10px] uppercase tracking-[0.12em]", colourBy === c.key ? "bg-raised text-fg" : "text-faint hover:text-fg")}
+            className={cn("shrink-0 rounded-sm px-2 py-1 font-mono text-[10px] uppercase tracking-[0.12em]", colourBy === c.key ? "bg-raised text-fg" : "text-faint hover:text-fg")}
           >
             {c.label}
           </button>
         ))}
       </div>
       <span aria-hidden className="hidden h-4 w-px bg-line sm:block" />
-      <label htmlFor={id} className="hidden items-center sm:flex gap-2 px-1 font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
+      <label htmlFor={id} className="hidden items-center gap-2 px-1 sm:flex font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
         detail
         <input
           id={id}
@@ -40,14 +40,16 @@ export function FieldControls({ className, allow = COLOUR_BY.map((c) => c.key) }
         />
         <span className="tabular w-8 text-right text-muted">{Math.round(density * 100)}%</span>
       </label>
-      <span aria-hidden className="h-4 w-px bg-line" />
+      <span aria-hidden className="h-4 w-px shrink-0 bg-line" />
       <button
         type="button"
         onClick={togglePaused}
         aria-pressed={paused}
-        className="flex items-center gap-1 rounded-sm px-2 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-faint hover:text-fg [&_svg]:size-3"
+        aria-label={paused ? "Resume motion" : "Pause motion"}
+        className="flex shrink-0 items-center gap-1 rounded-sm px-2 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-faint hover:text-fg [&_svg]:size-3"
       >
-        {paused ? <Play /> : <Pause />} {paused ? "resume" : "pause"}
+        {paused ? <Play /> : <Pause />}
+        <span className="hidden sm:inline">{paused ? "resume" : "pause"}</span>
       </button>
     </div>
   );

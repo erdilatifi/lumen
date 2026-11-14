@@ -150,7 +150,7 @@ export function CorpusField({
           />
           <div ref={labelLayer} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
             {rendered.labels.map((l) => (
-              <span key={l.text} className="label-mono absolute left-0 top-0 whitespace-nowrap text-muted">
+              <span key={l.text} className="label-mono absolute left-0 top-0 whitespace-nowrap border-l border-fg/40 bg-bg/85 px-1.5 py-0.5 text-muted backdrop-blur-sm">
                 {l.text}
               </span>
             ))}

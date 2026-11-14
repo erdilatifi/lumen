@@ -272,7 +272,7 @@ export default function ObservatoryScreen() {
         />
         <div ref={labelLayer} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           {rendered.labels.map((l) => (
-            <span key={l.text} className="label-mono absolute left-0 top-0 whitespace-nowrap border-l border-fg/40 bg-bg/50 px-1.5 py-0.5 text-muted backdrop-blur-sm transition-opacity">
+            <span key={l.text} className="label-mono absolute left-0 top-0 whitespace-nowrap border-l border-fg/40 bg-bg/85 px-1.5 py-0.5 text-muted backdrop-blur-sm transition-opacity">
               {l.text}
             </span>
           ))}
@@ -418,7 +418,7 @@ export default function ObservatoryScreen() {
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
         <section className="relative flex min-h-[280px] min-w-0 flex-1 flex-col bg-bg">
-          <div className="relative min-h-0 flex-1">
+          <div className="relative min-h-[200px] flex-1">
             <div aria-hidden className="grid-field vignette pointer-events-none absolute inset-0" />
             <div className="absolute right-3 top-3 z-10 flex rounded-sm border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
               {([
@@ -432,10 +432,11 @@ export default function ObservatoryScreen() {
                   onClick={() => setSearch({ view: v })}
                   disabled={v === "3d" && !gl}
                   aria-pressed={view === v}
+                  aria-label={label}
                   className={cn("flex items-center gap-1.5 rounded px-2 py-1 text-xs [&_svg]:size-3.5", view === v ? "bg-raised text-fg" : "text-muted hover:text-fg", "disabled:opacity-40")}
                 >
                   {icon}
-                  {label}
+                  <span className="hidden sm:inline">{label}</span>
                 </button>
               ))}
             </div>
@@ -505,14 +506,16 @@ export default function ObservatoryScreen() {
               </div>
             )}
             {view !== "table" && (
-              <div className="absolute left-3 right-28 top-3 z-10 flex flex-wrap items-start gap-2">
+              <div className="absolute left-3 right-[120px] top-3 z-10 flex items-start gap-2 sm:right-56">
                 {view === "3d" && (
                   <button
                     type="button"
                     onClick={() => setResetKey((k) => k + 1)}
-                    className="label-mono flex items-center gap-1.5 rounded-sm border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
+                    aria-label="Recentre"
+                    className="label-mono flex shrink-0 items-center gap-1.5 rounded-sm border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
                   >
-                    <Crosshair className="size-3" /> recentre
+                    <Crosshair className="size-3" />
+                    <span className="hidden sm:inline">recentre</span>
                   </button>
                 )}
                 {mode !== "eval" && <FieldControls allow={mode === "replay" ? undefined : ["topic", "document"]} />}
@@ -526,7 +529,7 @@ export default function ObservatoryScreen() {
 
           </div>
           {mode === "replay" && view !== "table" && trace.data && (
-            <div className="relative z-10 shrink-0 border-t border-line bg-bg px-3 py-2 md:brackets md:absolute md:inset-x-4 md:bottom-4 md:rounded-lg md:border md:bg-bg/80 md:p-3 md:backdrop-blur-md">
+            <div className="relative z-10 shrink-0 border-t border-line bg-surface px-3 py-2.5 sm:px-4 sm:py-3">
               <div className="mb-1 truncate text-sm">“{trace.data.query}”</div>
               {engine.timeline ? (
                 <TimelineBar timeline={engine.timeline} clockRef={engine.clock} playhead={playhead} />
