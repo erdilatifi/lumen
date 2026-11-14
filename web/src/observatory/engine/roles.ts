@@ -56,13 +56,13 @@ export function verdictsByPoint(located: Located[], tags: Map<string, string>, c
     if (!tag) continue;
     byTag.set(tag, [...(byTag.get(tag) ?? []), index]);
   }
-  const out = new Map<number, { code: number; first: number; final: number }>();
+  const out = new Map<number, { code: number; first: number; final: number; start: number }>();
   for (const claim of [...claims].sort((a, b) => a.at - b.at)) {
     const code = VERDICT_CODE[claim.verdict];
     for (const tag of claim.tags) {
       for (const index of byTag.get(tag) ?? []) {
         const prev = out.get(index);
-        if (!prev) out.set(index, { code, first: claim.at, final: claim.at });
+        if (!prev) out.set(index, { code, first: claim.at, final: claim.at, start: code });
         else if (code > prev.code) out.set(index, { ...prev, code, final: claim.at });
       }
     }
@@ -76,7 +76,7 @@ export function queryLayer(count: number, located: Located[], anchor: Vec3, tags
   const orbitA = new Float32Array(count * 3);
   const orbitB = new Float32Array(count * 3);
   const role = new Float32Array(count * 4).fill(-1);
-  const verdict = new Float32Array(count * 3);
+  const verdict = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) role[i * 4 + 3] = 0;
   const n = located.length;
   const denseCount = located.filter((l) => l.hit.dense_rank != null).length;
@@ -91,12 +91,12 @@ export function queryLayer(count: number, located: Located[], anchor: Vec3, tags
     role[index * 4 + 2] = norm(byFused.findIndex((l) => l.index === index), n);
     role[index * 4 + 3] = hit.in_context ? 1 : 0;
   }
-  verdictsByPoint(located, tags, claims).forEach((v, index) => verdict.set([v.code, v.first, v.final], index * 3));
+  verdictsByPoint(located, tags, claims).forEach((v, index) => verdict.set([v.code, v.first, v.final, v.start], index * 4));
   return { anchor, orbitA, orbitB, role, verdict, members: located.map((l) => l.index) };
 }
 
 export function emptyLayer(count: number): QueryLayer {
   const role = new Float32Array(count * 4).fill(-1);
   for (let i = 0; i < count; i++) role[i * 4 + 3] = 0;
-  return { anchor: [0, 0, 0], orbitA: new Float32Array(count * 3), orbitB: new Float32Array(count * 3), role, verdict: new Float32Array(count * 3), members: [] };
+  return { anchor: [0, 0, 0], orbitA: new Float32Array(count * 3), orbitB: new Float32Array(count * 3), role, verdict: new Float32Array(count * 4), members: [] };
 }

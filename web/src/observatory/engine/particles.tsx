@@ -53,7 +53,7 @@ export function Particles({ positions, morphTarget, morph, styling, layer, fresh
     attr(g, "aOrbitA", new Float32Array(n * 3), 3);
     attr(g, "aOrbitB", new Float32Array(n * 3), 3);
     attr(g, "aRole", new Float32Array(n * 4).fill(-1), 4);
-    attr(g, "aVerdict", new Float32Array(n * 3), 3);
+    attr(g, "aVerdict", new Float32Array(n * 4), 4);
     attr(g, "aSeed", Float32Array.from({ length: n }, (_, i) => seedOf(i)), 1);
     attr(g, "aBorn", new Float32Array(n), 1);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
@@ -131,7 +131,7 @@ export function Arcs({ positions, layer, dark, uniforms }: { positions: Float32A
     const orbitA = new Float32Array(verts * 3);
     const orbitB = new Float32Array(verts * 3);
     const role = new Float32Array(verts * 4);
-    const verdict = new Float32Array(verts * 3);
+    const verdict = new Float32Array(verts * 4);
     const seed = new Float32Array(verts);
     const t = new Float32Array(verts);
     let v = 0;
@@ -142,7 +142,7 @@ export function Arcs({ positions, layer, dark, uniforms }: { positions: Float32A
           orbitA.set(layer.orbitA.subarray(i * 3, i * 3 + 3), v * 3);
           orbitB.set(layer.orbitB.subarray(i * 3, i * 3 + 3), v * 3);
           role.set(layer.role.subarray(i * 4, i * 4 + 4), v * 4);
-          verdict.set(layer.verdict.subarray(i * 3, i * 3 + 3), v * 3);
+          verdict.set(layer.verdict.subarray(i * 4, i * 4 + 4), v * 4);
           seed[v] = seedOf(i);
           t[v] = (s + end) / ARC_STEPS;
           v++;
@@ -153,7 +153,7 @@ export function Arcs({ positions, layer, dark, uniforms }: { positions: Float32A
     attr(g, "aOrbitA", orbitA, 3);
     attr(g, "aOrbitB", orbitB, 3);
     attr(g, "aRole", role, 4);
-    attr(g, "aVerdict", verdict, 3);
+    attr(g, "aVerdict", verdict, 4);
     attr(g, "aSeed", seed, 1);
     attr(g, "aBorn", new Float32Array(verts), 1);
     attr(g, "aT", t, 1);

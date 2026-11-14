@@ -48,9 +48,9 @@ describe("verdicts", () => {
       { at: 3, tags: ["S1", "S2"], verdict: "supported" },
       { at: 7, tags: ["S2"], verdict: "supported" },
     ]);
-    expect(v.get(4)).toEqual({ code: 1, first: 3, final: 3 });
-    expect(v.get(1)).toEqual({ code: 2, first: 3, final: 5 });
-    expect(v.get(2)).toEqual({ code: 2, first: 3, final: 5 });
+    expect(v.get(4)).toEqual({ code: 1, first: 3, final: 3, start: 1 });
+    expect(v.get(1)).toEqual({ code: 2, first: 3, final: 5, start: 1 });
+    expect(v.get(2)).toEqual({ code: 2, first: 3, final: 5, start: 1 });
   });
 
   it("ignores tags no located chunk carries", () => {
@@ -80,9 +80,9 @@ describe("query layer", () => {
     expect(radius(layer.orbitB, 2)).toBeLessThan(radius(layer.orbitB, 1));
   });
 
-  it("writes verdict code, first and final time per cited chunk", () => {
-    expect(Array.from(layer.verdict.subarray(3, 6))).toEqual([3, 2, 2]);
-    expect(Array.from(layer.verdict.subarray(12, 15))).toEqual([0, 0, 0]);
+  it("writes the worst verdict, when it was first and finally judged, and the first verdict per cited chunk", () => {
+    expect(Array.from(layer.verdict.subarray(4, 8))).toEqual([3, 2, 2, 3]);
+    expect(Array.from(layer.verdict.subarray(16, 20))).toEqual([0, 0, 0, 0]);
   });
 
   it("starts empty with no members", () => {

@@ -16,7 +16,7 @@ uniform float uScale;
 attribute vec3 aOrbitA;
 attribute vec3 aOrbitB;
 attribute vec4 aRole;
-attribute vec3 aVerdict;
+attribute vec4 aVerdict;
 attribute float aSeed;
 attribute float aBorn;
 
@@ -84,6 +84,10 @@ uniform vec3 uSupported;
 uniform vec3 uPartial;
 uniform vec3 uUnsupported;
 
+vec3 verdictTone(float code) {
+  return code < 1.5 ? uSupported : (code < 2.5 ? uPartial : uUnsupported);
+}
+
 void overlayHit(inout vec3 col, inout float a, inout float s) {
   float d = aRole.x >= 0.0 ? stagger(uPhaseA.y, aRole.x) : 0.0;
   float k = aRole.y >= 0.0 ? stagger(uPhaseA.z, aRole.y) : 0.0;
@@ -101,9 +105,11 @@ void overlayHit(inout vec3 col, inout float a, inout float s) {
   a *= 1.0 - ab * 0.55;
   if (aVerdict.x > 0.5) {
     float checking = step(aVerdict.y, uClock);
-    float judged = smoothstep(aVerdict.z, aVerdict.z + 0.35, uClock);
-    vec3 vc = aVerdict.x < 1.5 ? uSupported : (aVerdict.x < 2.5 ? uPartial : uUnsupported);
-    float ping = checking * exp(-max(0.0, uClock - aVerdict.y) * 3.5);
+    float judged = smoothstep(aVerdict.y, aVerdict.y + 0.35, uClock);
+    float worsened = smoothstep(aVerdict.z, aVerdict.z + 0.35, uClock);
+    vec3 vc = mix(verdictTone(aVerdict.w), verdictTone(aVerdict.x), worsened);
+    float again = step(aVerdict.y + 0.01, aVerdict.z) * step(aVerdict.z, uClock);
+    float ping = checking * exp(-max(0.0, uClock - aVerdict.y) * 3.5) + again * exp(-max(0.0, uClock - aVerdict.z) * 3.5);
     col = mix(col, vc, judged);
     s += ping * 3.2 + judged * 0.7;
     a = max(a, checking);
