@@ -95,6 +95,7 @@ All numbers live in `benchmarks/results/` and in the Lab. Read the data-source l
 | Retrieval leaderboards: recall@2k 0.893 on the Rust Book and Reference, 0.803 on the rmcp code base | `rust-synth-a3-context.md`, `rmcp-synth-a3-context.md`; all configurations in `rust-synth-stage1.md`, `rmcp-synth-stage1.md` | 300 LLM-written questions per corpus, automated pre-review only |
 | Calibrated abstention | `*-a3-context-calibration.json` | synthetic questions, retrieval labels |
 | Learner-style questions: recall@2k 0.782 on the Rust Book and Reference | `rust-learner-stage1.md` | 60 LLM-written questions, gold spans fixed before the run |
+| Fine-tuned embedder (bge-small, self-supervised pairs, 3 seeds): +4.2 points chunk recall@10 and +11 MRR on held-out documents in the notebook; inside Lumen no gain on held-out documents, +5.4 points hybrid recall@2k on unseen learner-style questions about the documents it adapted to | `docs/devlog/M5.md`, `rust-synth-v2-heldout.md`, `rust-learner-v2-heldout.md` | synthetic and learner-style questions, paired bootstrap |
 | Verifier bake-off | `verifier-bakeoff-construction.md`, `verifier-bakeoff-llm.md` | 100 claims labelled by construction, then blind by an LLM |
 | Latency per stage on a Ryzen 7 5700U | `benchmarks/latency/m1.json`, `docs/devlog/M1.md` | measured |
 | Load test, 100 concurrent users: retrieve p95 91 ms at 1,148 req/s; full answers 7/s | `docs/devlog/M6.md` | measured on a GitHub runner, mock LLM |
