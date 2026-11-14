@@ -141,17 +141,16 @@ impl Engine {
     }
 
     pub async fn index(&self, id: &str) -> Result<Arc<IndexHandle>> {
-        let mut map = self.indexes.lock().await;
+        if let Some(h) = self.indexes.lock().await.get(id) {
+            return Ok(h.clone());
+        }
         let info = self
             .store
             .index(id)?
             .ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
+        let mut map = self.indexes.lock().await;
         if let Some(h) = map.get(id) {
-            return Ok(Arc::new(IndexHandle {
-                info,
-                vector: h.vector.clone(),
-                keyword: h.keyword.clone(),
-            }));
+            return Ok(h.clone());
         }
         let dir = self.config.index_dir(id);
         let vector: Arc<dyn VectorIndex> = match info.backend.as_str() {
@@ -181,6 +180,22 @@ impl Engine {
         });
         map.insert(id.to_string(), handle.clone());
         Ok(handle)
+    }
+
+    pub async fn refresh_index(&self, id: &str) -> Result<()> {
+        let Some(info) = self.store.index(id)? else {
+            return Ok(());
+        };
+        let mut map = self.indexes.lock().await;
+        if let Some(h) = map.get(id).cloned() {
+            let handle = IndexHandle {
+                info,
+                vector: h.vector.clone(),
+                keyword: h.keyword.clone(),
+            };
+            map.insert(id.to_string(), Arc::new(handle));
+        }
+        Ok(())
     }
 
     pub fn default_index(&self, collection: &Collection) -> Result<String> {

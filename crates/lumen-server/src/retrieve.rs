@@ -96,22 +96,35 @@ impl Engine {
         let r = &pipeline.retrieval;
         let mut timings = StageTimings::default();
 
-        let mut dense: Vec<(u64, f32)> = Vec::new();
-        if r.dense {
+        let dense_search = async {
+            if !r.dense {
+                return Ok::<_, Error>((Vec::new(), 0.0, 0.0));
+            }
             let t = Instant::now();
             let embedder = self.embedder(&index.info.embedder).await?;
             let qv = self.query_vector(&embedder, query).await?;
-            timings.embed_ms = ms(t);
+            let embed_ms = ms(t);
             let t = Instant::now();
-            dense = index.vector.search(&qv, r.dense_k).await?;
-            timings.dense_ms = ms(t);
-        }
-        let mut keyword: Vec<(u64, f32)> = Vec::new();
-        if r.keyword {
+            let hits = index.vector.search(&qv, r.dense_k).await?;
+            Ok((hits, embed_ms, ms(t)))
+        };
+        let keyword_search = async {
+            if !r.keyword {
+                return Ok::<_, Error>((Vec::new(), 0.0));
+            }
+            let (keyword, q, k) = (index.keyword.clone(), query.to_string(), r.keyword_k);
             let t = Instant::now();
-            keyword = index.keyword.search(query, r.keyword_k)?;
-            timings.keyword_ms = ms(t);
-        }
+            let hits = tokio::task::spawn_blocking(move || keyword.search(&q, k))
+                .await
+                .map_err(|e| Error::Storage(e.to_string()))??;
+            Ok((hits, ms(t)))
+        };
+        let (dense_result, keyword_result) = tokio::join!(dense_search, keyword_search);
+        let (dense, embed_ms, dense_ms) = dense_result?;
+        let (keyword, keyword_ms) = keyword_result?;
+        timings.embed_ms = embed_ms;
+        timings.dense_ms = dense_ms;
+        timings.keyword_ms = keyword_ms;
 
         let t = Instant::now();
         let lists: Vec<Vec<String>> = [&dense, &keyword]
@@ -149,6 +162,7 @@ impl Engine {
             }
             let (uri, title) = titles.get(&chunk.document_id).cloned().unwrap_or_default();
             hits.push(Hit {
+                pk,
                 document_uri: uri,
                 document_title: title,
                 dense_rank: dense_rank.get(&pk).map(|x| x.0),

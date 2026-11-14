@@ -60,7 +60,7 @@ impl IntoResponse for ApiError {
             .to_string();
         let slug = title.to_lowercase().replace(' ', "-");
         let body = Problem {
-            kind: format!("https://lumen.dev/problems/{slug}"),
+            kind: format!("/problems/{slug}"),
             title,
             status: self.status.as_u16(),
             detail: self.detail,

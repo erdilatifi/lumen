@@ -52,7 +52,7 @@ const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id) FROM collections c";
 const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
-    i.created_at, (SELECT COUNT(*) FROM chunks c WHERE c.index_id = i.id) FROM indexes i";
+    i.created_at, (SELECT COUNT(*) FROM chunks c WHERE c.index_id = i.id), COALESCE(json_extract(i.config, '$.name'), '') FROM indexes i";
 const CHUNK_SQL: &str = "SELECT pk, index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens FROM chunks";
 const TRACE_SQL: &str = "SELECT id, collection_id, index_id, kind, origin, query, answer, abstained, confidence, coverage,
     top_score, generator, timings, hits, sources, claims, abstain, created_at FROM traces";
@@ -98,6 +98,7 @@ fn index_row(r: &Row) -> rusqlite::Result<IndexInfo> {
         status: IndexStatus::parse(&r.get::<_, String>(7)?),
         created_at: r.get(8)?,
         chunk_count: r.get(9)?,
+        pipeline: r.get(10)?,
     })
 }
 

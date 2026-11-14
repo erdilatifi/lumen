@@ -34,7 +34,7 @@ def arms_for(indexes: list[dict[str, Any]], modes: tuple[str, ...] = ("hybrid", 
     flags = {"hybrid": (True, True), "dense": (True, False), "bm25": (False, True)}
     out = []
     for index in indexes:
-        pipeline = (index.get("config") or {}).get("name") or index["id"][:8]
+        pipeline = index.get("pipeline") or index["id"][:8]
         for mode in modes:
             dense, keyword = flags[mode]
             out.append(Arm(f"{pipeline}/{mode}", index["id"], pipeline, dense, keyword))

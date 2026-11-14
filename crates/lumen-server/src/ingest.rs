@@ -115,6 +115,7 @@ impl Engine {
         }
         index.keyword.commit()?;
         self.store.set_index_status(&info.id, IndexStatus::Ready)?;
+        self.refresh_index(&info.id).await?;
         if collection.default_index_id.is_none() {
             self.store.set_default_index(&collection.id, &info.id)?;
         }

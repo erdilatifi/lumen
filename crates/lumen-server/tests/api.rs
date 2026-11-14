@@ -298,9 +298,13 @@ async fn projection_binary_matches_chunk_count() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(&bytes[..4], b"LMN1");
+    assert_eq!(&bytes[..4], b"LMN2");
     let n = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-    assert_eq!(bytes.len(), 8 + n * (4 + 6 + 2 + 2));
+    assert_eq!(bytes.len(), 8 + n * (4 + 6 + 2 + 2 + 4 + 4));
+    let ends = &bytes[8 + n * 18..];
+    let first_start = u32::from_le_bytes(bytes[8 + n * 14..8 + n * 14 + 4].try_into().unwrap());
+    let first_end = u32::from_le_bytes(ends[..4].try_into().unwrap());
+    assert!(first_end > first_start);
     let (_, meta) = call_json(
         &engine,
         "GET",

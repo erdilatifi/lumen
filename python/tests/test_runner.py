@@ -43,6 +43,6 @@ def test_unanswerable_cases_carry_signals_but_no_span_metrics() -> None:
 
 
 def test_arms_cover_each_index_and_mode() -> None:
-    arms = arms_for([{"id": "i1", "config": {"name": "default"}}, {"id": "i2", "config": {"name": "fixed-256"}}])
+    arms = arms_for([{"id": "i1", "pipeline": "default"}, {"id": "i2", "pipeline": "fixed-256"}])
     assert [a.name for a in arms][:3] == ["default/hybrid", "default/dense", "default/bm25"]
     assert len(arms) == 6 and arms[2].dense is False

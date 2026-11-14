@@ -11,7 +11,14 @@ use tokenizers::{EncodeInput, Encoding, PaddingParams, Tokenizer, TruncationPara
 
 const MAX_LEN: usize = 512;
 const BATCH_TOKENS: usize = 4096;
-const THREADS: usize = 4;
+
+fn threads() -> usize {
+    std::env::var("LUMEN_ONNX_THREADS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get() / 2))
+        .clamp(1, 16)
+}
 
 fn err(e: impl std::fmt::Display) -> Error {
     Error::Model(e.to_string())
@@ -36,7 +43,7 @@ impl Encoder {
     fn load(dir: &Path) -> Result<Self> {
         let mut builder = Session::builder(environment()?)
             .map_err(err)?
-            .with_intra_threads(THREADS)
+            .with_intra_threads(threads())
             .map_err(err)?
             .with_inter_threads(1)
             .map_err(err)?;

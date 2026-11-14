@@ -450,59 +450,85 @@ async fn load_projection(
     e: &Arc<Engine>,
     index_id: &str,
     method: Option<&str>,
-) -> ApiResult<(lumen_store::Projection, Vec<Document>, Vec<u16>)> {
+) -> ApiResult<(lumen_store::Projection, Vec<Document>, Vec<PointRef>)> {
     let p = e.projection(index_id, method).await?;
     let info = e
         .store
         .index(index_id)?
         .ok_or_else(|| ApiError::not_found("index"))?;
     let docs = e.store.documents(&info.collection_id)?;
-    let chunk_docs: std::collections::HashMap<u64, String> = e
-        .store
-        .chunks_for_index(index_id)?
-        .into_iter()
-        .map(|(pk, c)| (pk, c.document_id))
-        .collect();
     let position: std::collections::HashMap<&str, u16> = docs
         .iter()
         .enumerate()
         .map(|(i, d)| (d.id.as_str(), i as u16))
         .collect();
-    let doc_index = p
-        .chunk_pks
-        .iter()
-        .map(|pk| {
-            chunk_docs
-                .get(pk)
-                .and_then(|d| position.get(d.as_str()).copied())
-                .unwrap_or(u16::MAX)
+    let chunks: std::collections::HashMap<u64, PointRef> = e
+        .store
+        .chunks_for_index(index_id)?
+        .into_iter()
+        .map(|(pk, c)| {
+            let document = position
+                .get(c.document_id.as_str())
+                .copied()
+                .unwrap_or(u16::MAX);
+            (
+                pk,
+                PointRef {
+                    document,
+                    start: c.start as u32,
+                    end: c.end as u32,
+                },
+            )
         })
         .collect();
-    Ok((p, docs, doc_index))
+    let refs = p
+        .chunk_pks
+        .iter()
+        .map(|pk| chunks.get(pk).copied().unwrap_or(PointRef::MISSING))
+        .collect();
+    Ok((p, docs, refs))
 }
 
+#[derive(Clone, Copy)]
+struct PointRef {
+    document: u16,
+    start: u32,
+    end: u32,
+}
+
+impl PointRef {
+    const MISSING: Self = Self {
+        document: u16::MAX,
+        start: 0,
+        end: 0,
+    };
+}
+
+pub const PROJECTION_FORMAT: &str = "LMN2";
+
 #[utoipa::path(get, path = "/v1/indexes/{id}/projection", params(("id" = String, Path)),
-    responses((status = 200, description = "LMN1 buffer: magic, u32 count, u32 chunk pk[n], u16 xyz[3n], u16 document[n], u16 cluster[n]", content_type = "application/octet-stream")))]
+    responses((status = 200, description = "LMN2 buffer, little endian: magic, u32 count, u32 chunk pk[n], u16 xyz[3n] quantised within meta bounds, u16 document[n], u16 cluster[n], u32 start[n], u32 end[n] (code points)", content_type = "application/octet-stream")))]
 pub async fn projection(
     State(e): S,
     Path(id): Path<String>,
     Query(q): Query<ProjectionQuery>,
 ) -> ApiResult<Response> {
-    let (p, _, doc_index) = load_projection(&e, &id, q.method.as_deref()).await?;
+    let (p, _, refs) = load_projection(&e, &id, q.method.as_deref()).await?;
     let n = p.chunk_pks.len();
-    let mut buf = Vec::with_capacity(8 + n * 14);
-    buf.extend(b"LMN1");
+    let mut buf = Vec::with_capacity(8 + n * 22);
+    buf.extend(PROJECTION_FORMAT.as_bytes());
     buf.extend((n as u32).to_le_bytes());
     p.chunk_pks
         .iter()
         .for_each(|pk| buf.extend((*pk as u32).to_le_bytes()));
     p.positions.iter().for_each(|v| buf.extend(v.to_le_bytes()));
-    doc_index
-        .iter()
-        .for_each(|v: &u16| buf.extend(v.to_le_bytes()));
+    refs.iter()
+        .for_each(|r| buf.extend(r.document.to_le_bytes()));
     p.assignment
         .iter()
         .for_each(|v| buf.extend(v.to_le_bytes()));
+    refs.iter().for_each(|r| buf.extend(r.start.to_le_bytes()));
+    refs.iter().for_each(|r| buf.extend(r.end.to_le_bytes()));
     Ok((
         [(header::CONTENT_TYPE, "application/octet-stream")],
         Bytes::from(buf),
@@ -536,7 +562,7 @@ pub async fn projection_meta(
                 title: d.title,
             })
             .collect(),
-        format: "LMN1".into(),
+        format: PROJECTION_FORMAT.into(),
     }))
 }
 
@@ -1114,6 +1140,22 @@ pub async fn revoke_key(State(e): S, Path(id): Path<String>) -> ApiResult<Status
     }
 }
 
+pub async fn list_pipelines(State(e): S) -> ApiResult<Json<Vec<String>>> {
+    let dir = e.config.configs_dir.join("pipelines");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .map_err(lumen_core::Error::from)?
+        .filter_map(|entry| {
+            entry
+                .ok()?
+                .path()
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    Ok(Json(names))
+}
+
 pub async fn list_prompts(State(e): S) -> ApiResult<Json<Vec<lumen_store::Prompt>>> {
     Ok(Json(e.store.prompts()?))
 }
@@ -1139,6 +1181,12 @@ pub async fn metrics(State(e): S) -> Response {
             e.started_at.elapsed().as_secs_f64(),
         ),
     ];
+    for p in e.llm.statuses() {
+        extra.push((
+            format!("llm_breaker_open{{provider=\"{}\"}}", p.name),
+            f64::from(u8::from(p.breaker == lumen_llm::BreakerState::Open)),
+        ));
+    }
     for (id, batches, items, pending) in e.batch_stats() {
         extra.push((
             format!("embed_batches_total{{embedder=\"{id}\"}}"),

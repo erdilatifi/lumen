@@ -117,6 +117,7 @@ impl IndexStatus {
 pub struct IndexInfo {
     pub id: String,
     pub collection_id: String,
+    pub pipeline: String,
     pub chunker: String,
     pub chunker_hash: String,
     pub embedder: String,
@@ -150,6 +151,8 @@ pub struct Chunk {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Hit {
+    #[serde(default)]
+    pub pk: u64,
     pub chunk: Chunk,
     pub document_uri: String,
     pub document_title: String,

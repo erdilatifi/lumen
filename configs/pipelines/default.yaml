@@ -12,7 +12,7 @@ retrieval:
 rerank:
   enabled: false
   model: ms-marco-minilm-l6
-  top_n: 20
+  top_n: 10
 pack:
   budget_tokens: 2000
 generation:

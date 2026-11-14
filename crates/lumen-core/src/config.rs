@@ -131,7 +131,7 @@ impl Default for RerankConfig {
         Self {
             enabled: false,
             model: "ms-marco-minilm-l6".into(),
-            top_n: 20,
+            top_n: 10,
         }
     }
 }

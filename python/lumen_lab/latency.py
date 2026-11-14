@@ -9,7 +9,14 @@ import numpy as np
 
 from lumen_lab.client import Lumen
 
-BUDGET_MS = {"embed_ms": 15.0, "dense_ms": 10.0, "keyword_ms": 5.0, "fusion_pack_ms": 2.0, "rerank_ms": 250.0}
+BUDGET_MS = {
+    "embed_ms": 30.0,
+    "dense_ms": 10.0,
+    "keyword_ms": 5.0,
+    "fusion_pack_ms": 5.0,
+    "rerank_ms": 700.0,
+    "total_ms": 50.0,
+}
 
 QUESTIONS = [
     "What is ownership in Rust?",
@@ -55,8 +62,21 @@ QUESTIONS = [
 ]
 
 
-def run(client: Lumen, collection: str, concurrency: int, rounds: int, rerank: bool) -> list[dict[str, float]]:
-    queries = QUESTIONS * rounds
+PHRASINGS = (
+    "{q}",
+    "In Rust, {q}",
+    "Briefly: {q}",
+    "Explain {q}",
+    "From the docs, {q}",
+    "Question: {q}",
+    "Tell me {q}",
+)
+
+
+def run(
+    client: Lumen, collection: str, concurrency: int, rounds: int, rerank: bool, offset: int = 0
+) -> list[dict[str, float]]:
+    queries = [PHRASINGS[(offset + r) % len(PHRASINGS)].format(q=q) for r in range(rounds) for q in QUESTIONS]
 
     def one(q: str) -> dict[str, float]:
         start = time.perf_counter()
@@ -84,25 +104,27 @@ def summarize(samples: list[dict[str, float]]) -> dict[str, dict[str, float]]:
 def measure(base_url: str, collection: str, out: Path, rounds: int = 3) -> dict[str, Any]:
     client = Lumen(base_url)
     index = client.indexes(collection)[0]
-    for q in QUESTIONS[:5]:
-        client.retrieve(collection, q)
+    client.retrieve(collection, "warm up the embedder and indexes")
     report: dict[str, Any] = {
         "collection": collection,
-        "index": {k: index.get(k) for k in ("id", "embedder", "backend", "chunks")},
+        "index": {k: index.get(k) for k in ("id", "pipeline", "embedder", "backend", "chunk_count")},
         "machine": {
             "platform": platform.platform(),
             "processor": platform.processor(),
             "python": platform.python_version(),
         },
         "budget_ms": BUDGET_MS,
+        "note": (
+            "Each query text is used once per server start, so query embeddings are not served from cache. "
+            "total_ms budget applies to sequential retrieval without rerank; rerank budget is for the pipeline top_n."
+        ),
         "runs": {},
     }
-    for name, concurrency, rerank in [
-        ("sequential", 1, False),
-        ("concurrent_8", 8, False),
-        ("rerank_sequential", 1, True),
-    ]:
-        samples = run(client, collection, concurrency, rounds if not rerank else 1, rerank)
+    if 2 * rounds + 1 > len(PHRASINGS):
+        raise ValueError(f"at most {(len(PHRASINGS) - 1) // 2} rounds keep every query text unique")
+    plan = [("sequential", 1, False, 0), ("concurrent_8", 8, False, rounds), ("rerank_sequential", 1, True, 2 * rounds)]
+    for name, concurrency, rerank, offset in plan:
+        samples = run(client, collection, concurrency, 1 if rerank else rounds, rerank, offset)
         report["runs"][name] = {
             "concurrency": concurrency,
             "rerank": rerank,

@@ -53,12 +53,31 @@ use routes::*;
         lumen_core::types::Hit,
         lumen_core::types::Chunk,
         lumen_core::types::Verdict,
+        lumen_core::types::Collection,
+        lumen_core::types::IndexInfo,
+        lumen_core::types::Document,
         lumen_core::pack::Source,
         lumen_core::abstain::Signals,
         lumen_core::abstain::AbstainReason,
         lumen_core::abstain::Calibration,
+        lumen_core::abstain::CurvePoint,
         lumen_core::span::Span,
-        error::Problem
+        error::Problem,
+        lumen_store::TraceRecord,
+        lumen_store::TraceSummary,
+        lumen_store::Job,
+        lumen_store::Cluster,
+        lumen_store::EvalSet,
+        lumen_store::EvalCase,
+        lumen_store::Experiment,
+        lumen_store::RunResult,
+        lumen_store::ApiKey,
+        crate::gaps::GapReport,
+        DocumentDetail,
+        Passage,
+        ProjectionMeta,
+        FrontierPoint,
+        Settings
     ))
 )]
 pub struct ApiDoc;
@@ -148,6 +167,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
         .route("/v1/prompts", get(list_prompts))
+        .route("/v1/pipelines", get(list_pipelines))
         .route("/v1/models", get(openai::models))
         .route("/v1/chat/completions", post(openai::chat))
         .with_state(engine.clone())

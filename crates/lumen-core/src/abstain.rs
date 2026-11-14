@@ -8,6 +8,14 @@ pub struct Signals {
     pub coverage: Option<f32>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+pub struct CurvePoint {
+    pub threshold: f32,
+    pub coverage: f32,
+    pub risk: f32,
+    pub risk_upper: Option<f32>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Calibration {
     pub bias: f32,
@@ -20,6 +28,8 @@ pub struct Calibration {
     pub calibrated: bool,
     pub calibration_cases: usize,
     pub source: String,
+    #[serde(default)]
+    pub curve: Vec<CurvePoint>,
 }
 
 impl Default for Calibration {
@@ -35,6 +45,7 @@ impl Default for Calibration {
             calibrated: false,
             calibration_cases: 0,
             source: "uncalibrated defaults".into(),
+            curve: Vec::new(),
         }
     }
 }
