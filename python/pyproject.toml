@@ -9,6 +9,9 @@ dependencies = [
     "pyyaml>=6.0",
 ]
 
+[project.optional-dependencies]
+projection = ["umap-learn>=0.5.7"]
+
 [project.scripts]
 lumen-lab = "lumen_lab.cli:main"
 
@@ -38,6 +41,11 @@ ignore = ["SIM905"]
 [tool.mypy]
 strict = true
 python_version = "3.13"
+
+[[tool.mypy.overrides]]
+module = ["umap", "umap.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

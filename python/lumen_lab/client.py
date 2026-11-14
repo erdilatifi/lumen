@@ -21,6 +21,12 @@ class Lumen:
     def get(self, path: str, **params: Any) -> Any:
         return self._json("GET", path, params=params)
 
+    def raw(self, path: str, **params: Any) -> bytes:
+        response = self.http.get(path, params=params)
+        if response.is_error:
+            raise RuntimeError(f"GET {path} -> {response.status_code}: {response.text}")
+        return response.content
+
     def post(self, path: str, body: Any) -> Any:
         return self._json("POST", path, json=body)
 

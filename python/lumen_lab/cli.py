@@ -1,12 +1,14 @@
 import argparse
+import io
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-from lumen_lab import calibrate, corpora, gate, latency, runner, testset
+from lumen_lab import calibrate, claims, corpora, gate, latency, parity, projection, replay, runner, testset, training
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, providers
 from lumen_lab.paths import ROOT, RUNS
@@ -134,6 +136,118 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
     print(f"written to {out}")
 
 
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+def cmd_claims(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    index = next(i for i in client.indexes(args.collection) if i["status"] == "ready")
+    chunks = [claims.Chunk(c["document_id"], c["start"], c["text"]) for c in index_chunks(client, index["id"])]
+    built = claims.build(chunks, seed=args.seed)
+    write_jsonl(Path(args.out), [c.payload() for c in built])
+    mix = {k: sum(c.construction == k for c in built) for k in claims.MIX}
+    print(f"{len(built)} claims from {len(chunks)} chunks {mix} -> {args.out}")
+
+
+def cmd_label(args: argparse.Namespace) -> None:
+    items = read_jsonl(Path(args.claims))
+    out = Path(args.out)
+    done = {r["id"]: r for r in read_jsonl(out)} if out.exists() else {}
+    keys = {"s": "supported", "p": "partial", "u": "unsupported"}
+    for item in items:
+        if item["id"] in done:
+            continue
+        print("\n" + "=" * 72 + f"\n{item['id']}  ({len(done)}/{len(items)} labelled)\n")
+        print(item["premise"]["text"][:1800])
+        print(f"\nCLAIM: {item['claim']}\n")
+        answer = ""
+        while answer not in keys and answer != "q":
+            answer = input("supported / partial / unsupported? [s/p/u, q to stop] ").strip().lower()
+        if answer == "q":
+            break
+        done[item["id"]] = {**item, "label": keys[answer], "labeller": "human"}
+        write_jsonl(out, list(done.values()))
+    print(f"{len(done)} human labels in {out}")
+
+
+def cmd_bakeoff(args: argparse.Namespace) -> None:
+    items = read_jsonl(Path(args.claims))
+    scores_path = Path(args.scores) if args.scores else RUNS / "bakeoff" / f"{Path(args.claims).stem}-scores.jsonl"
+    if not args.scores:
+        scores_path.parent.mkdir(parents=True, exist_ok=True)
+        command = [args.lumen, "lab", "verify-bench", args.claims, "--verifiers", args.verifiers]
+        subprocess.run([*command, "--out", str(scores_path)], check=True)
+    rows = claims.evaluate(items, read_jsonl(scores_path))
+    source = "human" if all(i.get("labeller") == "human" for i in items) else "construction"
+    report = claims.table(rows)
+    name = args.name or f"verifier-bakeoff-{source}"
+    out = ROOT / "benchmarks" / "results" / f"{name}.md"
+    note = {
+        "human": "Labels written by hand.",
+        "construction": "Labels by construction (exact, trimmed, joined, negated, swapped, foreign), not human labels.",
+    }[source]
+    out.write_text(f"# {name}\n\n{len(items)} claims. {note}\n\n{report}\n", encoding="utf-8")
+    print(f"{report}\n\nwritten to {out}")
+
+
+def cmd_umap(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    started = time.time()
+    vectors = projection.parse_vectors(client.raw(f"/v1/indexes/{args.index}/vectors"))
+    layout = projection.parse_layout(client.raw(f"/v1/indexes/{args.index}/projection", method="pca"))
+    clusters = client.get(f"/v1/indexes/{args.index}/projection/meta", method="pca")["clusters"]
+    positions = projection.umap3(vectors.values, seed=args.seed, neighbours=args.neighbours)
+    body = projection.upload("umap", vectors.pks, positions, layout, clusters)
+    client.put(f"/v1/indexes/{args.index}/projection", body)
+    print(f"umap layout for {len(vectors.pks)} chunks uploaded in {time.time() - started:.0f}s")
+
+
+def cmd_export_replay(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    counts = replay.export(client, args.collections, Path(args.out), args.answers, args.retrievals)
+    size = sum(f.stat().st_size for f in Path(args.out).rglob("*") if f.is_file())
+    print(f"replay written to {args.out}: {counts}, {size / 1e6:.1f} MB")
+
+
+def index_chunks(client: Lumen, index_id: str) -> list[dict[str, Any]]:
+    chunks: list[dict[str, Any]] = []
+    after: str | None = None
+    while True:
+        page = client.get(f"/v1/indexes/{index_id}/chunks", limit=2000, **({"after": after} if after else {}))
+        chunks += page["items"]
+        after = page.get("next")
+        if not after:
+            return chunks
+
+
+def cmd_training_data(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    sets = client.get("/v1/eval-sets", collection=args.collection)
+    eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
+    collection = client.get(f"/v1/collections/{args.collection}")
+    chunks = index_chunks(client, collection["default_index_id"])
+    rows = training.pairs(client.get(f"/v1/eval-sets/{eval_set['id']}/cases"), chunks)
+    out = Path(args.out)
+    write_jsonl(out / "pairs.jsonl", rows)
+    corpus = [{"id": c["id"], "document_id": c["document_id"], "text": c["text"]} for c in chunks]
+    write_jsonl(out / "corpus.jsonl", corpus)
+    splits = {s: sum(r["split"] == s for r in rows) for s in ("train", "dev", "test")}
+    print(f"{len(rows)} pairs {splits} and {len(chunks)} corpus chunks -> {out}")
+
+
+def cmd_parity(args: argparse.Namespace) -> None:
+    result = parity.check(args.lumen, args.model, Path(args.reference), args.query)
+    print(f"{args.model}: {result}")
+    if args.strict and not result.passed:
+        sys.exit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
@@ -181,6 +295,54 @@ def main() -> None:
     p.add_argument("--target-risk", type=float, default=0.05)
     p.set_defaults(func=cmd_calibrate)
 
+    p = sub.add_parser("claims", help="build a claim set with labels by construction for the verifier bake-off")
+    p.add_argument("--collection", default="rust")
+    p.add_argument("--seed", type=int, default=11)
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "claims-construction.jsonl"))
+    p.set_defaults(func=cmd_claims)
+
+    p = sub.add_parser("label", help="label claims by hand in the terminal (resumable)")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-construction.jsonl"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
+    p.set_defaults(func=cmd_label)
+
+    p = sub.add_parser("bakeoff", help="score verifiers against labelled claims: kappa with intervals and latency")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-construction.jsonl"))
+    p.add_argument("--scores", help="existing verify-bench output; otherwise the lumen binary is run")
+    p.add_argument("--verifiers", default="lexical,nli-deberta-v3-xsmall,nli-deberta-v3-small")
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
+    p.add_argument("--name")
+    p.set_defaults(func=cmd_bakeoff)
+
+    p = sub.add_parser("umap", help="project an index to 3D with UMAP and upload it as a second Observatory layout")
+    p.add_argument("--index", required=True)
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--neighbours", type=int, default=15)
+    p.set_defaults(func=cmd_umap)
+
+    p = sub.add_parser("export-replay", help="record collections, traces and projections for the backend-free web demo")
+    p.add_argument("collections", nargs="*", default=["rust"])
+    p.add_argument("--out", default=str(ROOT / "web" / "public" / "replay"))
+    p.add_argument("--answers", type=int, default=30)
+    p.add_argument("--retrievals", type=int, default=10)
+    p.set_defaults(func=cmd_export_replay)
+
+    p = sub.add_parser("training-data", help="export (question, gold chunk) pairs and corpus for the Kaggle notebook")
+    p.add_argument("--collection", default="rust")
+    p.add_argument("--eval-set", required=True)
+    p.add_argument("--out", default=str(ROOT / "data" / "training" / "rust"))
+    p.set_defaults(func=cmd_training_data)
+
+    p = sub.add_parser("parity", help="compare Lumen's ONNX embeddings with the notebook's reference vectors")
+    p.add_argument("--model", required=True, help="registry id or onnx:<dir>")
+    p.add_argument("--reference", required=True, help=".npz with texts and vectors")
+    p.add_argument("--query", action="store_true")
+    p.add_argument("--strict", action="store_true", help="exit 1 when the minimum cosine is below 0.999")
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
+    p.set_defaults(func=cmd_parity)
+
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     args = parser.parse_args()
     args.func(args)
 

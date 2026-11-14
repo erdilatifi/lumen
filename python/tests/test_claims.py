@@ -1,0 +1,52 @@
+from lumen_lab import claims
+
+
+def test_kappa_is_one_for_perfect_agreement_and_zero_for_constant_guess() -> None:
+    truth = ["supported", "partial", "unsupported", "supported"]
+    assert claims.kappa(truth, truth) == 1.0
+    assert claims.kappa(truth, ["supported"] * 4) == 0.0
+
+
+def test_binary_kappa_merges_partial_into_unsupported() -> None:
+    estimate = claims.kappa_interval(["partial", "supported"] * 10, ["unsupported", "supported"] * 10, two_class=True)
+    assert estimate.mean == 1.0
+
+
+def test_constructions_change_meaning_the_intended_way() -> None:
+    sentence = "In this chapter, the borrow checker rejects references that outlive their data."
+    assert claims.trimmed(sentence) == "The borrow checker rejects references that outlive their data."
+    assert claims.negated("A reference must always be valid for its lifetime.") == (
+        "A reference must not always be valid for its lifetime."
+    )
+    assert claims.negated("A reference cannot outlive its owner here.") is None
+    assert claims.swapped("Ownership governs memory management.", "Closures capture variables.") == (
+        "Ownership governs memory closures."
+    )
+
+
+def test_build_follows_the_mix_with_one_claim_per_document() -> None:
+    body = (
+        "The compiler checks every borrow against the lifetime of its owner value. "
+        "In practice, each value in Rust has exactly one owner at any point in time. "
+        "When the owner goes out of scope the value will be dropped automatically."
+    )
+    chunks = [claims.Chunk(f"d{i}", i * 10, body.replace("value", f"value{i}")) for i in range(400)]
+    built = claims.build(chunks)
+    assert len(built) == sum(claims.MIX.values())
+    assert {c.construction: sum(x.construction == c.construction for x in built) for c in built} == claims.MIX
+    assert len({c.premise["document_id"] for c in built}) == len(built)
+    assert all(c.label == claims.LABEL_OF[c.construction] for c in built)
+
+
+def test_evaluate_reports_accuracy_per_construction() -> None:
+    items = [
+        {"id": "a", "label": "supported", "construction": "exact"},
+        {"id": "b", "label": "unsupported", "construction": "negated"},
+    ]
+    scores = [
+        {"id": "a", "verifier": "v", "verdict": "supported", "score": 0.9, "ms": 3.0},
+        {"id": "b", "verifier": "v", "verdict": "supported", "score": 0.9, "ms": 5.0},
+    ]
+    [row] = claims.evaluate(items, scores)
+    assert row.per_construction == {"exact": 1.0, "negated": 0.0}
+    assert row.p95_ms > row.p50_ms
