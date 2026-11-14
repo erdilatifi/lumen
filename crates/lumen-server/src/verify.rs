@@ -207,7 +207,9 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
     let mut scored: Vec<(f32, usize, usize, String)> = Vec::new();
     for (si, source) in sources.iter().enumerate() {
         for (order, (s, e)) in prose_sentence_ranges(&source.text).into_iter().enumerate() {
-            let sentence = collapse(&source.text[s..e]);
+            let sentence = collapse(&source.text[s..e])
+                .trim_start_matches(['-', '*', '+', '>', ' '])
+                .to_string();
             let words = sentence.split_whitespace().count();
             if !(5..=60).contains(&words) || sentence.starts_with('#') || sentence.contains("```") {
                 continue;
@@ -375,5 +377,16 @@ mod tests {
         let answer = extractive_answer("What is ownership in Rust?", &[s]);
         assert!(answer.starts_with("Ownership is a set of rules"));
         assert!(answer.ends_with("[S2]"));
+    }
+
+    #[test]
+    fn extractive_answer_drops_list_markers() {
+        let (s, _) = source(
+            "S1",
+            "c1",
+            "Rules:\n\n- When the owner goes out of scope, the value will be dropped.",
+        );
+        let answer = extractive_answer("What happens when the owner goes out of scope?", &[s]);
+        assert!(answer.starts_with("When the owner"), "{answer}");
     }
 }
