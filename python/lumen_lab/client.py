@@ -1,0 +1,44 @@
+import json
+from collections.abc import Iterator
+from typing import Any
+
+import httpx
+
+
+class Lumen:
+    def __init__(
+        self, base_url: str = "http://127.0.0.1:7700", api_key: str | None = None, timeout: float = 60.0
+    ) -> None:
+        headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
+        self.http = httpx.Client(base_url=base_url, headers=headers, timeout=timeout)
+
+    def _json(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = self.http.request(method, path, **kwargs)
+        if response.is_error:
+            raise RuntimeError(f"{method} {path} -> {response.status_code}: {response.text}")
+        return response.json() if response.content else None
+
+    def get(self, path: str, **params: Any) -> Any:
+        return self._json("GET", path, params=params)
+
+    def post(self, path: str, body: Any) -> Any:
+        return self._json("POST", path, json=body)
+
+    def put(self, path: str, body: Any) -> Any:
+        return self._json("PUT", path, json=body)
+
+    def retrieve(self, collection: str, query: str, **options: Any) -> dict[str, Any]:
+        result: dict[str, Any] = self.post("/v1/retrieve", {"collection": collection, "query": query, **options})
+        return result
+
+    def query_events(self, collection: str, query: str, **options: Any) -> Iterator[dict[str, Any]]:
+        body = {"collection": collection, "query": query, "stream": True, **options}
+        with self.http.stream("POST", "/v1/query", json=body) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if line.startswith("data:"):
+                    yield json.loads(line[5:])
+
+    def indexes(self, collection: str) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = self.get(f"/v1/collections/{collection}/indexes")
+        return result

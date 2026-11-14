@@ -148,32 +148,51 @@ pub fn clone_repo(url: &str, rev: Option<&str>, dest: &Path) -> Result<()> {
             "git sources must use https:// or ssh".into(),
         ));
     }
-    let mut cmd = Command::new("git");
-    cmd.env("GIT_TERMINAL_PROMPT", "0")
+    std::fs::create_dir_all(dest)?;
+    git(dest, &["init", "--quiet"])?;
+    git(
+        dest,
+        &[
+            "fetch",
+            "--quiet",
+            "--depth",
+            "1",
+            "--no-recurse-submodules",
+            url,
+            rev.unwrap_or("HEAD"),
+        ],
+    )?;
+    git(dest, &["checkout", "--quiet", "FETCH_HEAD"])
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<()> {
+    let status = Command::new("git")
+        .current_dir(dir)
+        .env("GIT_TERMINAL_PROMPT", "0")
         .args([
             "-c",
             "core.hooksPath=/dev/null",
             "-c",
             "protocol.file.allow=never",
-            "clone",
-            "--quiet",
         ])
-        .args(["--no-recurse-submodules", "--depth", "1"]);
-    if let Some(rev) = rev {
-        cmd.args(["--branch", rev]);
+        .args(args)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Error::Upstream(format!("git {} failed", args[0])))
     }
-    let status = cmd.arg(url).arg(dest).status()?;
-    if !status.success() {
-        return Err(Error::Upstream(format!("git clone {url} failed")));
-    }
-    Ok(())
 }
 
 pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc>> {
     match source {
         IngestSource::Path(path) => {
             let path = path.clone();
-            tokio::task::spawn_blocking(move || load_dir(&path, ""))
+            let prefix = match path.file_name() {
+                Some(name) if path.is_dir() => format!("{}/", name.to_string_lossy()),
+                _ => String::new(),
+            };
+            tokio::task::spawn_blocking(move || load_dir(&path, &prefix))
                 .await
                 .map_err(|e| Error::Io(std::io::Error::other(e)))?
         }
