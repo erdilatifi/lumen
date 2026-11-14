@@ -102,7 +102,9 @@ def cmd_stage1(args: argparse.Namespace) -> None:
     def progress(arm: str, done: int, total: int) -> None:
         print(f"\r{arm}: {done}/{total}", end="", file=sys.stderr)
 
-    detail = runner.stage1(client, args.collection, eval_set, arms, source, args.name, args.notes, progress)
+    detail = runner.stage1(
+        client, args.collection, eval_set, arms, source, args.name, args.notes, progress, tuple(args.splits)
+    )
     table = runner.leaderboard(detail)
     out = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -400,6 +402,7 @@ def main() -> None:
     p.add_argument("--rerank", action="store_true")
     p.add_argument("--indexes", nargs="*", default=[], help="index pipelines to include; all ready indexes if empty")
     p.add_argument("--pipelines", nargs="*", default=[], help="pipeline configs to run on the first index, hybrid")
+    p.add_argument("--splits", nargs="+", default=["train", "dev", "test"])
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_stage1)
 
