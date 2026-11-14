@@ -44,6 +44,7 @@ All numbers live in `benchmarks/results/` and in the Lab. Read the data-source l
 | Calibrated abstention | `rust-template-stage1-calibration.json` | template retrieval labels; answers not judged by an LLM |
 | Verifier bake-off | `verifier-bakeoff-construction.md` | 100 claims labelled by construction, not by people |
 | Latency per stage on a Ryzen 7 5700U | `benchmarks/latency/m1.json`, `docs/devlog/M1.md` | measured |
+| Load test, 100 concurrent users: retrieve p95 91 ms at 1,148 req/s; full answers 7/s | `docs/devlog/M6.md` | measured on a GitHub runner, mock LLM |
 
 Synthetic and human-labelled results need provider keys and a few hours of labelling; `docs/RUNBOOK.md` lists the exact commands.
 
