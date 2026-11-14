@@ -144,23 +144,45 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
     experiment = next(e for e in client.get("/v1/experiments") if args.experiment in (e["name"], e["id"]))
     detail = client.get(f"/v1/experiments/{experiment['id']}")
     result = next(r for r in detail["results"] if r["config_name"] == args.config)
-    rows = calibrate.examples(result["per_case"])
-    fitted = calibrate.calibrate(rows, args.target_risk)
-    floor = client.get("/v1/calibration")["retrieval_floor"]
+    fitted = calibrate.calibrate(calibrate.examples(result["per_case"]), args.target_risk)
     source = (
         f"conformal risk control on {experiment['data_source']} retrieval labels "
         f"({experiment['name']}, {args.config}); answers not judged by an LLM"
     )
+    publish_calibration(client, experiment["collection_id"], fitted, args, source, experiment["name"])
+
+
+def cmd_calibrate_answers(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    eval_set = find_eval_set(client, args.collection, args.eval_set)
+    cases = runner.scored(client.get(f"/v1/eval-sets/{eval_set['id']}/cases"))
+    answerable = {c["id"] for c in cases if c["gold_spans"]}
+    known = {c["id"] for c in cases}
+    rows = [r for r in stage2.load_rows(RUNS / "stage2" / f"{args.name}.jsonl").values() if r["case_id"] in known]
+    fitted = calibrate.calibrate(calibrate.answer_examples(rows, answerable), args.target_risk, answers=True)
+    generators = sorted({str(r["generator"]) for r in rows if r.get("generator") and not r.get("error")})
+    source = (
+        f"conformal risk control on LLM-judged answers ({args.name}, {eval_set['name']}; "
+        f"answers by {', '.join(generators)}, judged against gold spans)"
+    )
+    collection = client.get(f"/v1/collections/{args.collection}")
+    publish_calibration(client, collection["id"], fitted, args, source, args.name)
+
+
+def publish_calibration(
+    client: Lumen, collection_id: str, fitted: calibrate.Result, args: argparse.Namespace, source: str, name: str
+) -> None:
+    floor = client.get("/v1/calibration")["retrieval_floor"]
     body = calibrate.payload(fitted, args.target_risk, floor, source)
-    client.put(f"/v1/calibration?collection={experiment['collection_id']}", body)
+    client.put(f"/v1/calibration?collection={collection_id}", body)
     if args.default:
         client.put("/v1/calibration", body)
-    out = ROOT / "benchmarks" / "results" / f"{experiment['name']}-calibration.json"
+    out = ROOT / "benchmarks" / "results" / f"{name}-calibration.json"
     out.write_text(json.dumps(body, indent=1) + "\n", encoding="utf-8")
     m = fitted.model
     c = fitted.chosen
     print(f"fit on {fitted.fit_cases}, calibrated on {fitted.calibration_cases}")
-    print(f"z = {m.bias:.2f} + {m.w_top:.2f}*top + {m.w_gap:.2f}*gap + coverage term")
+    print(f"z = {m.bias:.2f} + {m.w_top:.2f}*top + {m.w_gap:.2f}*gap + {m.w_coverage:.2f}*coverage")
     print(f"threshold {c.threshold:.3f}: coverage {c.coverage:.1%}, risk {c.risk:.1%}, ", end="")
     print(f"conformal bound {c.risk_upper:.1%} (target {args.target_risk:.0%})")
     print(f"written to {out}")
@@ -419,6 +441,14 @@ def main() -> None:
     p.add_argument("--target-risk", type=float, default=0.05)
     p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
     p.set_defaults(func=cmd_calibrate)
+
+    p = sub.add_parser("calibrate-answers", help="calibrate abstention on LLM-judged stage 2 answers")
+    p.add_argument("--collection", required=True)
+    p.add_argument("--eval-set", required=True)
+    p.add_argument("--name", required=True, help="stage 2 run name")
+    p.add_argument("--target-risk", type=float, default=0.05)
+    p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
+    p.set_defaults(func=cmd_calibrate_answers)
 
     p = sub.add_parser("claims", help="build a claim set with labels by construction for the verifier bake-off")
     p.add_argument("--collection", default="rust")

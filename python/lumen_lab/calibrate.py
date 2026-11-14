@@ -7,6 +7,7 @@ import numpy as np
 NEUTRAL_COVERAGE = 0.5
 DEFAULT_COVERAGE_WEIGHT = 4.0
 RECALL_OK = 0.5
+FORCED = ("no_evidence", "weak_retrieval")
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,8 @@ class Example:
     gap: float
     good: bool
     case_id: str
+    coverage: float = NEUTRAL_COVERAGE
+    gated: bool = True
 
 
 @dataclass(frozen=True)
@@ -22,6 +25,7 @@ class Fit:
     bias: float
     w_top: float
     w_gap: float
+    w_coverage: float = DEFAULT_COVERAGE_WEIGHT
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,31 @@ def examples(per_case: list[dict[str, Any]]) -> list[Example]:
         recall = row.get("recall_at_budget")
         good = recall is not None and recall >= RECALL_OK
         out.append(Example(float(signals.get("top_score", 0.0)), float(signals.get("gap", 0.0)), good, row["case_id"]))
+    return out
+
+
+def answer_examples(rows: list[dict[str, Any]], answerable: set[str]) -> list[Example]:
+    out = []
+    for row in rows:
+        if row.get("error") or not row.get("signals"):
+            continue
+        gated = row.get("abstain_reason") not in FORCED
+        judged = "judge" in row
+        if gated and row["case_id"] in answerable and not judged:
+            continue
+        good = judged and row["judge"]["verdict"] == "correct"
+        signals = row["signals"]
+        coverage = row.get("coverage")
+        out.append(
+            Example(
+                float(signals["top_score"]),
+                float(signals["gap"]),
+                good,
+                row["case_id"],
+                0.0 if coverage is None else float(coverage),
+                gated,
+            )
+        )
     return out
 
 
@@ -68,15 +97,24 @@ def fit(train: list[Example]) -> Fit:
     return Fit(float(w[0]), float(w[1]), float(w[2]))
 
 
+def fit_answers(train: list[Example]) -> Fit:
+    x = np.array([[e.top, e.gap, e.coverage] for e in train], dtype=float)
+    y = np.array([e.good for e in train], dtype=float)
+    w = fit_logistic(x, y, 0.0)
+    return Fit(float(w[0]), float(w[1]), float(w[2]), float(w[3]))
+
+
 def confidence(model: Fit, e: Example) -> float:
-    z = model.bias + model.w_top * e.top + model.w_gap * e.gap + DEFAULT_COVERAGE_WEIGHT * NEUTRAL_COVERAGE
+    if not e.gated:
+        return float("-inf")
+    z = model.bias + model.w_top * e.top + model.w_gap * e.gap + model.w_coverage * e.coverage
     return float(1 / (1 + np.exp(-z)))
 
 
 def risk_curve(scores: np.ndarray, wrong: np.ndarray) -> list[Point]:
     n = len(scores)
     out = []
-    for t in np.unique(np.concatenate([scores, [1.0]])):
+    for t in np.unique(np.concatenate([scores[np.isfinite(scores)], [1.0]])):
         answered = scores >= t
         loss = float((answered & wrong).sum()) / n
         out.append(Point(float(t), float(answered.mean()), loss, (n * loss + 1) / (n + 1)))
@@ -101,10 +139,10 @@ class Result:
     held_out_coverage: float
 
 
-def calibrate(rows: list[Example], target: float) -> Result:
-    train = [e for e in rows if half(e.case_id) == 0]
+def calibrate(rows: list[Example], target: float, answers: bool = False) -> Result:
+    train = [e for e in rows if half(e.case_id) == 0 and e.gated]
     held = [e for e in rows if half(e.case_id) == 1]
-    model = fit(train)
+    model = fit_answers(train) if answers else fit(train)
     scores = np.array([confidence(model, e) for e in held])
     wrong = np.array([not e.good for e in held])
     curve = risk_curve(scores, wrong)
@@ -124,7 +162,7 @@ def payload(result: Result, target: float, floor: float, source: str) -> dict[st
         "bias": result.model.bias,
         "w_top": result.model.w_top,
         "w_gap": result.model.w_gap,
-        "w_coverage": DEFAULT_COVERAGE_WEIGHT,
+        "w_coverage": result.model.w_coverage,
         "threshold": result.chosen.threshold,
         "retrieval_floor": floor,
         "target_risk": target,

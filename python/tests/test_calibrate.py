@@ -1,6 +1,14 @@
 import numpy as np
 
-from lumen_lab.calibrate import Example, calibrate, crc_threshold, examples, fit_logistic, risk_curve
+from lumen_lab.calibrate import (
+    Example,
+    answer_examples,
+    calibrate,
+    crc_threshold,
+    examples,
+    fit_logistic,
+    risk_curve,
+)
 
 
 def test_logistic_recovers_direction() -> None:
@@ -48,3 +56,32 @@ def test_calibration_separates_strong_from_weak_retrieval() -> None:
     assert result.model.w_top > 0
     assert result.chosen.risk_upper <= 0.05
     assert result.chosen.coverage > 0.4
+
+
+def test_answer_labels_come_from_the_judge_and_forced_abstentions_are_never_answered() -> None:
+    signals = {"top_score": 0.8, "gap": 0.1}
+    rows = [
+        {"case_id": "a", "signals": signals, "coverage": 1.0, "judge": {"verdict": "correct"}},
+        {"case_id": "b", "signals": signals, "coverage": None, "judge": {"verdict": "partial"}},
+        {"case_id": "u", "signals": signals, "coverage": 0.5},
+        {"case_id": "r", "signals": signals, "coverage": None, "abstain_reason": "no_evidence"},
+        {"case_id": "p", "signals": signals, "coverage": 1.0},
+        {"case_id": "e", "signals": signals, "coverage": 1.0, "error": "provider not used: extractive"},
+    ]
+    got = {e.case_id: e for e in answer_examples(rows, answerable={"a", "b", "r", "p", "e"})}
+    assert sorted(got) == ["a", "b", "r", "u"]
+    assert [got[k].good for k in "abru"] == [True, False, False, False]
+    assert got["b"].coverage == 0.0
+    assert not got["r"].gated
+
+
+def test_answer_calibration_learns_coverage_and_never_answers_forced_abstentions() -> None:
+    rng = np.random.default_rng(5)
+    rows = []
+    for i, cov in enumerate(rng.uniform(0, 1, 600)):
+        rows.append(Example(0.7, 0.05, bool(rng.uniform() < cov**2), f"g{i}", float(cov)))
+    rows += [Example(0.9, 0.2, False, f"f{i}", 1.0, gated=False) for i in range(100)]
+    result = calibrate(rows, target=0.1, answers=True)
+    assert result.model.w_coverage > 1
+    assert result.chosen.risk_upper <= 0.1
+    assert 0 < result.chosen.coverage < 600 / 700
