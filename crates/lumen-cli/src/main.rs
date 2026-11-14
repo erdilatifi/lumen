@@ -126,9 +126,17 @@ fn dotenv_pairs(text: &str) -> Vec<(&str, &str)> {
         .map(str::trim)
         .filter(|l| !l.starts_with('#'))
         .filter_map(|l| l.split_once('='))
-        .map(|(k, v)| (k.trim(), v.trim().trim_matches('"')))
+        .map(|(k, v)| (k.trim(), unquote(v)))
         .filter(|(k, v)| !k.is_empty() && !v.is_empty())
         .collect()
+}
+
+fn unquote(value: &str) -> &str {
+    value
+        .trim()
+        .trim_end_matches(';')
+        .trim_end()
+        .trim_matches(['"', '\''])
 }
 
 fn load_dotenv() {
@@ -435,11 +443,15 @@ mod tests {
     use super::dotenv_pairs;
 
     #[test]
-    fn dotenv_skips_comments_and_empty_values() {
-        let text = "# keys\nGROQ_API_KEY=\"abc\"\nGEMINI_API_KEY=\n  LUMEN_PIPELINE = default \nnot a pair";
+    fn dotenv_skips_comments_and_empty_values_and_unquotes() {
+        let text = "# keys\nGROQ_API_KEY=\"abc\";\nGEMINI_API_KEY=\n  LUMEN_PIPELINE = default \nOPENROUTER_API_KEY='xyz'\nnot a pair";
         assert_eq!(
             dotenv_pairs(text),
-            [("GROQ_API_KEY", "abc"), ("LUMEN_PIPELINE", "default")]
+            [
+                ("GROQ_API_KEY", "abc"),
+                ("LUMEN_PIPELINE", "default"),
+                ("OPENROUTER_API_KEY", "xyz")
+            ]
         );
     }
 }

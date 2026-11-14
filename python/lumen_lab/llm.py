@@ -21,7 +21,7 @@ def load_env(path: Path = ROOT / ".env") -> None:
     for line in path.read_text(encoding="utf-8").splitlines():
         key, sep, value = line.partition("=")
         if sep and not line.lstrip().startswith("#") and key.strip() not in os.environ:
-            os.environ[key.strip()] = value.strip().strip('"')
+            os.environ[key.strip()] = value.strip().rstrip(";").rstrip().strip("\"'")
 
 
 @dataclass(frozen=True)
