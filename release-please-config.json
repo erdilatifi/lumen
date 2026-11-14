@@ -1,0 +1,11 @@
+{
+  "release-type": "rust",
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "package-name": "lumen",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [{ "type": "toml", "path": "Cargo.toml", "jsonpath": "$.workspace.package.version" }]
+    }
+  }
+}
