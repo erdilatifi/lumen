@@ -1,0 +1,107 @@
+import { useNavigate } from "@tanstack/react-router";
+import { Command } from "cmdk";
+import { Dialog } from "radix-ui";
+import { Moon, Radio, ScrollText } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { backend, replayOnly, switchMode } from "@/api/backend-context";
+import { useCollection, useTraces } from "@/api/queries";
+import { useApp } from "@/state/app";
+import { screens } from "./screens";
+
+const item =
+  "flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm text-muted data-[selected=true]:bg-raised data-[selected=true]:text-fg [&_svg]:size-4";
+
+export function CommandPalette() {
+  const { paletteOpen, setPaletteOpen, toggleTheme, openTrace, setCollection } = useApp();
+  const navigate = useNavigate();
+  const { collection, collections } = useCollection();
+  const traces = useTraces(collection?.id);
+  const pendingG = useRef(0);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]");
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen(!useApp.getState().paletteOpen);
+        return;
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "g") {
+        pendingG.current = Date.now();
+        return;
+      }
+      if (Date.now() - pendingG.current < 800) {
+        const screen = screens.find((s) => s.key === e.key);
+        if (screen) navigate({ to: screen.to });
+        pendingG.current = 0;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate, setPaletteOpen]);
+
+  const run = (fn: () => void) => {
+    setPaletteOpen(false);
+    fn();
+  };
+
+  return (
+    <Dialog.Root open={paletteOpen} onOpenChange={setPaletteOpen}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <Dialog.Content className="fixed left-1/2 top-[14vh] z-50 w-[min(600px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-xl border border-line-strong bg-surface shadow-2xl">
+          <Dialog.Title className="sr-only">Command palette</Dialog.Title>
+          <Dialog.Description className="sr-only">Jump to a screen, collection, trace or action</Dialog.Description>
+          <Command label="Command palette" className="flex flex-col">
+            <Command.Input
+              autoFocus
+              placeholder="Jump to a screen, collection, trace or action"
+              className="h-12 border-b border-line bg-transparent px-4 text-sm outline-none placeholder:text-faint"
+            />
+            <Command.List className="max-h-[50vh] overflow-y-auto p-2">
+              <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches.</Command.Empty>
+              <Command.Group heading="Screens" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+                {screens.map(({ to, label, icon: Icon, key }) => (
+                  <Command.Item key={to} value={`screen ${label}`} onSelect={() => run(() => navigate({ to }))} className={item}>
+                    <Icon /> {label}
+                    <span className="ml-auto font-mono text-[10px] text-faint">g {key}</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+              <Command.Group heading="Collections" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+                {collections.map((c) => (
+                  <Command.Item key={c.id} value={`collection ${c.name}`} onSelect={() => run(() => setCollection(c.name))} className={item}>
+                    <span className="font-mono text-xs">{c.name}</span>
+                    <span className="ml-auto text-[11px] text-faint">{c.document_count} docs</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+              <Command.Group heading="Recent traces" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+                {(traces.data ?? []).slice(0, 12).map((t) => (
+                  <Command.Item key={t.id} value={`trace ${t.query} ${t.id}`} onSelect={() => run(() => openTrace(t.id))} className={item}>
+                    <ScrollText /> <span className="truncate">{t.query}</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+              <Command.Group heading="Actions" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+                <Command.Item value="toggle theme light dark" onSelect={() => run(toggleTheme)} className={item}>
+                  <Moon /> Toggle theme
+                </Command.Item>
+                {!replayOnly() && (
+                  <Command.Item
+                    value="switch replay live mode"
+                    onSelect={() => run(() => (switchMode(backend().mode === "live" ? "replay" : "live"), window.location.reload()))}
+                    className={item}
+                  >
+                    <Radio /> Switch to {backend().mode === "live" ? "replay" : "live"} mode
+                  </Command.Item>
+                )}
+              </Command.Group>
+            </Command.List>
+          </Command>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

@@ -1,0 +1,81 @@
+import { useQuery } from "@tanstack/react-query";
+import { useApp } from "@/state/app";
+import { backend } from "./backend-context";
+
+export const keys = {
+  health: ["health"] as const,
+  collections: ["collections"] as const,
+  indexes: (c: string) => ["indexes", c] as const,
+  documents: (c: string) => ["documents", c] as const,
+  document: (id: string, index?: string) => ["document", id, index] as const,
+  traces: (c?: string) => ["traces", c] as const,
+  trace: (id: string) => ["trace", id] as const,
+  gaps: (c: string) => ["gaps", c] as const,
+  projection: (index: string, method?: string) => ["projection", index, method] as const,
+  evalSets: (c?: string) => ["eval-sets", c] as const,
+  evalCases: (id: string) => ["eval-cases", id] as const,
+  experiments: ["experiments"] as const,
+  experiment: (id: string) => ["experiment", id] as const,
+  frontier: (id: string, metric: string) => ["frontier", id, metric] as const,
+  settings: ["settings"] as const,
+  keys: ["keys"] as const,
+  jobs: ["jobs"] as const,
+  prompts: ["prompts"] as const,
+  pipelines: ["pipelines"] as const,
+};
+
+export const useHealth = () =>
+  useQuery({ queryKey: keys.health, queryFn: () => backend().health(), refetchInterval: 15_000, retry: false });
+
+export const useCollections = () => useQuery({ queryKey: keys.collections, queryFn: () => backend().collections() });
+
+export function useCollection() {
+  const name = useApp((s) => s.collection);
+  const collections = useCollections();
+  const list = collections.data ?? [];
+  const current = list.find((c) => c.name === name || c.id === name) ?? list[0];
+  return { collection: current, collections: list, isLoading: collections.isLoading, error: collections.error };
+}
+
+export const useIndexes = (c?: string) =>
+  useQuery({ queryKey: keys.indexes(c ?? ""), queryFn: () => backend().indexes(c!), enabled: !!c });
+
+export const useDocuments = (c?: string) =>
+  useQuery({ queryKey: keys.documents(c ?? ""), queryFn: () => backend().documents(c!), enabled: !!c });
+
+export const useDocument = (id?: string, index?: string) =>
+  useQuery({ queryKey: keys.document(id ?? "", index), queryFn: () => backend().document(id!, index), enabled: !!id });
+
+export const useTraces = (c?: string) =>
+  useQuery({ queryKey: keys.traces(c), queryFn: () => backend().traces(c), enabled: !!c });
+
+export const useTrace = (id?: string | null) =>
+  useQuery({ queryKey: keys.trace(id ?? ""), queryFn: () => backend().trace(id!), enabled: !!id });
+
+export const useGaps = (c?: string) =>
+  useQuery({ queryKey: keys.gaps(c ?? ""), queryFn: () => backend().gaps(c!), enabled: !!c });
+
+export const useEvalSets = (c?: string) =>
+  useQuery({ queryKey: keys.evalSets(c), queryFn: () => backend().evalSets(c), enabled: !!c });
+
+export const useEvalCases = (id?: string) =>
+  useQuery({ queryKey: keys.evalCases(id ?? ""), queryFn: () => backend().evalCases(id!), enabled: !!id });
+
+export const useExperiments = () => useQuery({ queryKey: keys.experiments, queryFn: () => backend().experiments() });
+
+export const useExperiment = (id?: string) =>
+  useQuery({ queryKey: keys.experiment(id ?? ""), queryFn: () => backend().experiment(id!), enabled: !!id });
+
+export const useFrontier = (id: string | undefined, metric: string) =>
+  useQuery({ queryKey: keys.frontier(id ?? "", metric), queryFn: () => backend().frontier(id!, metric), enabled: !!id });
+
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => backend().settings() });
+
+export const useKeys = () => useQuery({ queryKey: keys.keys, queryFn: () => backend().keys() });
+
+export const useJobs = (poll: boolean) =>
+  useQuery({ queryKey: keys.jobs, queryFn: () => backend().jobs(), refetchInterval: poll ? 1000 : false });
+
+export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => backend().prompts() });
+
+export const usePipelines = () => useQuery({ queryKey: keys.pipelines, queryFn: () => backend().pipelines() });

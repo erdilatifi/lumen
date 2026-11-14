@@ -1,0 +1,408 @@
+import { readSse } from "@/lib/sse";
+import type {
+  ApiKey,
+  Collection,
+  DocumentDetail,
+  Document,
+  EvalCase,
+  EvalSet,
+  Experiment,
+  ExperimentDetail,
+  FrontierPoint,
+  GapReport,
+  IndexInfo,
+  Job,
+  Passage,
+  Problem,
+  ProjectionMeta,
+  Prompt,
+  QueryEvent,
+  Settings,
+  TraceRecord,
+  TraceSummary,
+} from "./types";
+
+export interface AskRequest {
+  collection: string;
+  query: string;
+  index_id?: string;
+  rerank?: boolean;
+  dense?: boolean;
+  keyword?: boolean;
+  verify?: boolean;
+  provider?: string;
+}
+
+export interface Backend {
+  readonly mode: "live" | "replay";
+  health(): Promise<boolean>;
+  collections(): Promise<Collection[]>;
+  createCollection(name: string, llmPolicy: string): Promise<Collection>;
+  updateCollection(id: string, patch: { llm_policy?: string; default_index_id?: string }): Promise<Collection>;
+  indexes(collection: string): Promise<IndexInfo[]>;
+  documents(collection: string): Promise<Document[]>;
+  document(id: string, indexId?: string): Promise<DocumentDetail>;
+  passage(documentId: string, start: number, end: number, context?: number): Promise<Passage>;
+  ingest(collection: string, body: { source?: string; urls?: string[]; pipeline?: string }): Promise<Job>;
+  jobs(): Promise<Job[]>;
+  ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
+  traces(collection?: string): Promise<TraceSummary[]>;
+  trace(id: string): Promise<TraceRecord>;
+  feedback(traceId: string, verdict: string, note?: string): Promise<void>;
+  gaps(collection: string): Promise<GapReport>;
+  projectionMeta(indexId: string, method?: string): Promise<ProjectionMeta>;
+  projection(indexId: string, method?: string): Promise<ArrayBuffer>;
+  evalSets(collection?: string): Promise<EvalSet[]>;
+  evalCases(setId: string): Promise<EvalCase[]>;
+  patchCase(id: string, patch: Partial<Pick<EvalCase, "review" | "gold_spans" | "question">>): Promise<EvalCase>;
+  promote(traceId: string, evalSet: string): Promise<EvalCase>;
+  experiments(): Promise<Experiment[]>;
+  experiment(id: string): Promise<ExperimentDetail>;
+  frontier(id: string, metric?: string): Promise<FrontierPoint[]>;
+  settings(): Promise<Settings>;
+  keys(): Promise<ApiKey[]>;
+  createKey(name: string): Promise<ApiKey & { key: string }>;
+  revokeKey(id: string): Promise<void>;
+  prompts(): Promise<Prompt[]>;
+  pipelines(): Promise<string[]>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly problem: Partial<Problem>,
+  ) {
+    super(problem.detail ?? problem.title ?? `HTTP ${status}`);
+  }
+}
+
+export class ReadOnlyError extends Error {
+  constructor() {
+    super("Replay mode is read-only. Run the server to make changes.");
+  }
+}
+
+function qs(params: Record<string, string | number | undefined>) {
+  const entries = Object.entries(params).filter((e): e is [string, string | number] => e[1] !== undefined);
+  return entries.length ? `?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)]))}` : "";
+}
+
+export class LiveBackend implements Backend {
+  readonly mode = "live" as const;
+
+  constructor(
+    private readonly base = "",
+    private readonly apiKey?: string,
+  ) {}
+
+  private headers(extra?: HeadersInit): HeadersInit {
+    return { "content-type": "application/json", ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}), ...extra };
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await fetch(`${this.base}${path}`, {
+      method,
+      headers: this.headers(),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({ title: response.statusText }));
+      throw new ApiError(response.status, problem as Partial<Problem>);
+    }
+    return response.status === 204 || response.headers.get("content-length") === "0"
+      ? (undefined as T)
+      : ((await response.json()) as T);
+  }
+
+  async health() {
+    try {
+      return (await fetch(`${this.base}/health`)).ok;
+    } catch {
+      return false;
+    }
+  }
+
+  collections = () => this.request<Collection[]>("GET", "/v1/collections");
+  createCollection = (name: string, llm_policy: string) =>
+    this.request<Collection>("POST", "/v1/collections", { name, llm_policy });
+  updateCollection = (id: string, patch: { llm_policy?: string; default_index_id?: string }) =>
+    this.request<Collection>("PATCH", `/v1/collections/${id}`, patch);
+  indexes = (c: string) => this.request<IndexInfo[]>("GET", `/v1/collections/${c}/indexes`);
+  documents = (c: string) => this.request<Document[]>("GET", `/v1/collections/${c}/documents`);
+  document = (id: string, indexId?: string) =>
+    this.request<DocumentDetail>("GET", `/v1/documents/${id}${qs({ index_id: indexId })}`);
+  passage = (id: string, start: number, end: number, context = 400) =>
+    this.request<Passage>("GET", `/v1/documents/${id}/source${qs({ start, end, context })}`);
+  ingest = (c: string, body: { source?: string; urls?: string[]; pipeline?: string }) =>
+    this.request<Job>("POST", `/v1/collections/${c}/ingest`, body);
+  jobs = () => this.request<Job[]>("GET", "/v1/jobs");
+
+  async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
+    const response = await fetch(`${this.base}/v1/query`, {
+      method: "POST",
+      headers: this.headers({ accept: "text/event-stream" }),
+      body: JSON.stringify({ ...req, stream: true }),
+      signal,
+    });
+    if (!response.ok || !response.body) {
+      const problem = await response.json().catch(() => ({ title: response.statusText }));
+      throw new ApiError(response.status, problem as Partial<Problem>);
+    }
+    yield* readSse<QueryEvent>(response.body, signal);
+  }
+
+  traces = (collection?: string) => this.request<TraceSummary[]>("GET", `/v1/traces${qs({ collection, limit: 200 })}`);
+  trace = (id: string) => this.request<TraceRecord>("GET", `/v1/traces/${id}`);
+  feedback = (trace_id: string, verdict: string, note?: string) =>
+    this.request<undefined>("POST", "/v1/feedback", { trace_id, verdict, note });
+  gaps = (c: string) => this.request<GapReport>("GET", `/v1/collections/${c}/gaps`);
+  projectionMeta = (id: string, method?: string) =>
+    this.request<ProjectionMeta>("GET", `/v1/indexes/${id}/projection/meta${qs({ method })}`);
+
+  async projection(id: string, method?: string) {
+    const response = await fetch(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: this.headers() });
+    if (!response.ok) throw new ApiError(response.status, { title: "projection unavailable" });
+    return response.arrayBuffer();
+  }
+
+  evalSets = (collection?: string) => this.request<EvalSet[]>("GET", `/v1/eval-sets${qs({ collection })}`);
+  evalCases = (id: string) => this.request<EvalCase[]>("GET", `/v1/eval-sets/${id}/cases`);
+  patchCase = (id: string, patch: Partial<Pick<EvalCase, "review" | "gold_spans" | "question">>) =>
+    this.request<EvalCase>("PATCH", `/v1/eval-cases/${id}`, patch);
+  promote = (traceId: string, eval_set: string) =>
+    this.request<EvalCase>("POST", `/v1/traces/${traceId}/promote`, { eval_set });
+  experiments = () => this.request<Experiment[]>("GET", "/v1/experiments");
+  experiment = (id: string) => this.request<ExperimentDetail>("GET", `/v1/experiments/${id}`);
+  frontier = (id: string, metric?: string) =>
+    this.request<FrontierPoint[]>("GET", `/v1/experiments/${id}/frontier${qs({ metric })}`);
+  settings = () => this.request<Settings>("GET", "/v1/settings");
+  keys = () => this.request<ApiKey[]>("GET", "/v1/keys");
+  createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
+  revokeKey = (id: string) => this.request<undefined>("DELETE", `/v1/keys/${id}`);
+  prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
+  pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
+}
+
+export interface ReplayManifest {
+  recorded_at: number;
+  collections: Collection[];
+  indexes: Record<string, IndexInfo[]>;
+  documents: Record<string, Document[]>;
+  traces: TraceSummary[];
+  experiments: Experiment[];
+  eval_sets: EvalSet[];
+  settings: Settings;
+  projections: Record<string, string[]>;
+  prompts?: Prompt[];
+}
+
+const words = (s: string) => new Set(s.toLowerCase().match(/\w+/g) ?? []);
+
+function similarity(a: string, b: string) {
+  const wa = words(a);
+  const wb = words(b);
+  let shared = 0;
+  wa.forEach((w) => wb.has(w) && shared++);
+  return shared / Math.max(1, Math.max(wa.size, wb.size));
+}
+
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), resolve()));
+  });
+
+export function eventsFromTrace(t: TraceRecord): QueryEvent[] {
+  const events: QueryEvent[] = [
+    {
+      type: "retrieval",
+      trace_id: t.id,
+      query: t.query,
+      index_id: t.index_id ?? "",
+      hits: t.hits,
+      sources: t.sources,
+      signals: { top_score: t.top_score ?? 0, gap: 0, coverage: t.coverage ?? null },
+      timings: t.timings,
+    },
+  ];
+  const abstain = t.abstain as { reason?: string; stage?: string } | null;
+  if (t.abstained && abstain?.stage !== "generation" && abstain?.stage !== "verification") {
+    events.push({
+      type: "abstain",
+      reason: (abstain?.reason ?? "weak_retrieval") as never,
+      confidence: t.confidence ?? 0,
+      message: "The retrieved evidence is too weak to answer.",
+    });
+  } else {
+    const answer = t.answer ?? "";
+    const claims = [...t.claims].sort((a, b) => a.end - b.end);
+    let cursor = 0;
+    for (const piece of answer.match(/\S+\s*/g) ?? []) {
+      events.push({ type: "token", text: piece });
+      cursor += piece.length;
+      while (claims[0] && claims[0].end <= cursor) {
+        const c = claims.shift()!;
+        events.push({ type: "citation", sentence_index: c.sentence_index, source_tags: c.cited });
+        events.push({ type: "claim_check", ...c });
+      }
+    }
+    claims.forEach((c) => events.push({ type: "claim_check", ...c }));
+    if (t.abstained) {
+      events.push({
+        type: "abstain",
+        reason: (abstain?.reason ?? "unsupported_answer") as never,
+        confidence: t.confidence ?? 0,
+        message: "Most of this answer is not supported by the retrieved evidence.",
+      });
+    }
+  }
+  events.push({
+    type: "done",
+    trace_id: t.id,
+    answer: t.answer ?? "",
+    abstained: t.abstained,
+    confidence: t.confidence ?? 0,
+    coverage: t.coverage ?? null,
+    generator: `${t.generator ?? "recorded"} (replay)`,
+    timings: t.timings,
+  });
+  return events;
+}
+
+export class ReplayBackend implements Backend {
+  readonly mode = "replay" as const;
+  private manifestPromise?: Promise<ReplayManifest>;
+  private cache = new Map<string, Promise<unknown>>();
+
+  constructor(private readonly root = `${import.meta.env.BASE_URL}replay`) {}
+
+  private file<T>(path: string): Promise<T> {
+    if (!this.cache.has(path)) {
+      this.cache.set(
+        path,
+        fetch(`${this.root}/${path}`).then((r) => {
+          if (!r.ok) throw new ApiError(r.status, { title: `Not in the recording: ${path}` });
+          return r.json();
+        }),
+      );
+    }
+    return this.cache.get(path) as Promise<T>;
+  }
+
+  manifest() {
+    this.manifestPromise ??= this.file<ReplayManifest>("manifest.json");
+    return this.manifestPromise;
+  }
+
+  private async collectionId(nameOrId: string) {
+    const m = await this.manifest();
+    return m.collections.find((c) => c.id === nameOrId || c.name === nameOrId)?.id ?? nameOrId;
+  }
+
+  async health() {
+    return this.manifest().then(
+      () => true,
+      () => false,
+    );
+  }
+
+  collections = async () => (await this.manifest()).collections;
+  createCollection = async (): Promise<Collection> => {
+    throw new ReadOnlyError();
+  };
+  updateCollection = async (): Promise<Collection> => {
+    throw new ReadOnlyError();
+  };
+  indexes = async (c: string) => (await this.manifest()).indexes[await this.collectionId(c)] ?? [];
+  documents = async (c: string) => (await this.manifest()).documents[await this.collectionId(c)] ?? [];
+  document = (id: string) => this.file<DocumentDetail>(`documents/${id}.json`);
+
+  async passage(id: string, start: number, end: number, context = 400): Promise<Passage> {
+    const d = await this.document(id);
+    const chars = Array.from(d.text);
+    return {
+      document_id: id,
+      uri: d.document.uri,
+      start,
+      end,
+      before: chars.slice(Math.max(0, start - context), start).join(""),
+      text: chars.slice(start, end).join(""),
+      after: chars.slice(end, end + context).join(""),
+    };
+  }
+
+  ingest = async (): Promise<Job> => {
+    throw new ReadOnlyError();
+  };
+  jobs = async () => [] as Job[];
+
+  async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
+    const m = await this.manifest();
+    const collection = await this.collectionId(req.collection);
+    const answered = m.traces.filter((t) => t.kind === "answer" && (!t.collection_id || t.collection_id === collection));
+    const best = answered
+      .map((t) => ({ t, s: similarity(req.query, t.query) }))
+      .sort((a, b) => b.s - a.s)[0];
+    if (!best || best.s < 0.5) {
+      const examples = answered.slice(0, 3).map((t) => `“${t.query}”`).join(", ");
+      yield { type: "error", message: `Replay mode answers recorded questions only. Try ${examples || "a recorded question"}.` };
+      return;
+    }
+    const trace = await this.trace(best.t.id);
+    const events = eventsFromTrace(trace);
+    const perToken = Math.max(12, Math.min(45, (trace.timings.generate_ms || 600) / Math.max(1, events.length)));
+    for (const event of events) {
+      if (signal?.aborted) return;
+      await sleep(event.type === "retrieval" ? Math.min(400, trace.timings.total_ms - trace.timings.generate_ms) : perToken, signal);
+      yield event;
+    }
+  }
+
+  traces = async (collection?: string) => {
+    const m = await this.manifest();
+    const id = collection ? await this.collectionId(collection) : undefined;
+    return m.traces.filter((t) => !id || t.collection_id === id);
+  };
+  trace = (id: string) => this.file<TraceRecord>(`traces/${id}.json`);
+  feedback = async () => {
+    throw new ReadOnlyError();
+  };
+  gaps = async (c: string) => this.file<GapReport>(`gaps/${await this.collectionId(c)}.json`);
+  projectionMeta = async (id: string, method?: string) => {
+    const methods = (await this.manifest()).projections[id] ?? [];
+    return this.file<ProjectionMeta>(`projections/${id}.${method ?? methods[0] ?? "pca"}.json`);
+  };
+
+  async projection(id: string, method?: string) {
+    const methods = (await this.manifest()).projections[id] ?? [];
+    const r = await fetch(`${this.root}/projections/${id}.${method ?? methods[0] ?? "pca"}.bin`);
+    if (!r.ok) throw new ApiError(r.status, { title: "projection not in the recording" });
+    return r.arrayBuffer();
+  }
+
+  evalSets = async (collection?: string) => {
+    const m = await this.manifest();
+    const id = collection ? await this.collectionId(collection) : undefined;
+    return m.eval_sets.filter((s) => !id || s.collection_id === id);
+  };
+  evalCases = (id: string) => this.file<EvalCase[]>(`eval/${id}.json`);
+  patchCase = async (): Promise<EvalCase> => {
+    throw new ReadOnlyError();
+  };
+  promote = async (): Promise<EvalCase> => {
+    throw new ReadOnlyError();
+  };
+  experiments = async () => (await this.manifest()).experiments;
+  experiment = (id: string) => this.file<ExperimentDetail>(`experiments/${id}.json`);
+  frontier = (id: string) => this.file<FrontierPoint[]>(`experiments/${id}.frontier.json`);
+  settings = async () => (await this.manifest()).settings;
+  keys = async () => [] as ApiKey[];
+  createKey = async (): Promise<ApiKey & { key: string }> => {
+    throw new ReadOnlyError();
+  };
+  revokeKey = async () => {
+    throw new ReadOnlyError();
+  };
+  prompts = async () => (await this.manifest()).prompts ?? [];
+  pipelines = async () => [] as string[];
+}

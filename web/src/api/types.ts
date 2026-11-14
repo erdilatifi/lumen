@@ -1,0 +1,85 @@
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+
+export type Chunk = Schemas["Chunk"];
+export type Hit = Schemas["Hit"];
+export type Source = Schemas["Source"];
+export type Signals = Schemas["Signals"];
+export type StageTimings = Schemas["StageTimings"];
+export type EvidenceSpan = Schemas["EvidenceSpan"];
+export type ClaimCheck = Schemas["ClaimCheck"];
+export type Verdict = Schemas["Verdict"];
+export type AbstainReason = Schemas["AbstainReason"];
+export type Calibration = Schemas["Calibration"];
+export type QueryEvent = Schemas["QueryEvent"];
+export type Problem = Schemas["Problem"];
+export type Collection = Schemas["Collection"];
+export type IndexInfo = Schemas["IndexInfo"];
+export type Document = Schemas["Document"];
+export type DocumentDetail = Schemas["DocumentDetail"];
+export type Job = Schemas["Job"];
+export type TraceRecord = Schemas["TraceRecord"];
+export type TraceSummary = Schemas["TraceSummary"];
+export type GapReport = Schemas["GapReport"];
+export type ProjectionMeta = Schemas["ProjectionMeta"];
+export type Cluster = Schemas["Cluster"];
+export type Settings = Schemas["Settings"];
+export type Span = Schemas["Span"];
+export type EvalSet = Schemas["EvalSet"];
+export type EvalCase = Schemas["EvalCase"];
+export type Experiment = Schemas["Experiment"];
+export type ApiKey = Schemas["ApiKey"];
+export type Passage = Schemas["Passage"];
+export type FrontierPoint = Schemas["FrontierPoint"];
+
+export type CurvePoint = Schemas["CurvePoint"];
+
+export interface Prompt {
+  name: string;
+  version: number;
+  body: string;
+  content_hash: string;
+  created_at: number;
+}
+
+export type EventOf<T extends QueryEvent["type"]> = Extract<QueryEvent, { type: T }>;
+
+export interface ProviderStatus {
+  name: string;
+  base_url: string;
+  model: string;
+  local: boolean;
+  has_key: boolean;
+  available: boolean;
+  breaker: "closed" | "open" | "half_open";
+}
+
+export interface Interval {
+  low: number;
+  high: number;
+  n: number;
+}
+
+export interface CaseRow {
+  case_id: string;
+  kind: string;
+  split: string;
+  latency_ms: number;
+  recall_at_budget?: number;
+  context_precision?: number;
+  mrr?: number;
+  ndcg_at_10?: number;
+}
+
+export type RunResult = Omit<Schemas["RunResult"], "metrics" | "intervals" | "per_case" | "config"> & {
+  config: Record<string, unknown>;
+  metrics: Record<string, number>;
+  intervals: Record<string, Interval>;
+  per_case?: CaseRow[] | null;
+};
+
+export interface ExperimentDetail {
+  experiment: Experiment;
+  results: RunResult[];
+}

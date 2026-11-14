@@ -1,0 +1,27 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function formatMs(ms: number | null | undefined) {
+  if (ms == null || Number.isNaN(ms)) return "–";
+  return ms < 10 ? `${ms.toFixed(1)} ms` : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
+}
+
+export function formatScore(v: number | null | undefined, digits = 3) {
+  return v == null || Number.isNaN(v) ? "–" : v.toFixed(digits);
+}
+
+export function percent(v: number | null | undefined, digits = 0) {
+  return v == null || Number.isNaN(v) ? "–" : `${(v * 100).toFixed(digits)}%`;
+}
+
+export function timeAgo(ms: number) {
+  const s = Math.round((Date.now() - ms) / 1000);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return new Date(ms).toLocaleDateString();
+}

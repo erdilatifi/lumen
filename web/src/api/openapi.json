@@ -1,0 +1,2670 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Lumen API",
+    "description": "A RAG engine that links every answer sentence to its evidence.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/collections": {
+      "get": {
+        "tags": [],
+        "operationId": "list_collections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Collection"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create_collection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCollection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/collections/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "get_collection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/collections/{id}/documents": {
+      "get": {
+        "tags": [],
+        "operationId": "list_documents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Document"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/collections/{id}/gaps": {
+      "get": {
+        "tags": [],
+        "operationId": "gaps",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GapReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/collections/{id}/indexes": {
+      "get": {
+        "tags": [],
+        "operationId": "list_indexes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IndexInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/collections/{id}/ingest": {
+      "post": {
+        "tags": [],
+        "operationId": "ingest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "get_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/experiments/{id}/frontier": {
+      "get": {
+        "tags": [],
+        "operationId": "frontier",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FrontierPoint"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/feedback": {
+      "post": {
+        "tags": [],
+        "operationId": "feedback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/indexes/{id}/chunks": {
+      "get": {
+        "tags": [],
+        "operationId": "list_chunks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChunkPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/indexes/{id}/projection": {
+      "get": {
+        "tags": [],
+        "operationId": "projection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "LMN2 buffer, little endian: magic, u32 count, u32 chunk pk[n], u16 xyz[3n] quantised within meta bounds, u16 document[n], u16 cluster[n], u32 start[n], u32 end[n] (code points)",
+            "content": {
+              "application/octet-stream": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/indexes/{id}/projection/meta": {
+      "get": {
+        "tags": [],
+        "operationId": "projection_meta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionMeta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "get_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/query": {
+      "post": {
+        "tags": [],
+        "operationId": "query",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "text/event-stream of QueryEvent, or a JSON array of QueryEvent when stream is false",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QueryEvent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/retrieve": {
+      "post": {
+        "tags": [],
+        "operationId": "retrieve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrieveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrieveResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/settings": {
+      "get": {
+        "tags": [],
+        "operationId": "settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/traces": {
+      "get": {
+        "tags": [],
+        "operationId": "list_traces",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TraceSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/traces/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "get_trace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AbstainReason": {
+        "type": "string",
+        "enum": [
+          "weak_retrieval",
+          "unsupported_answer",
+          "no_evidence"
+        ]
+      },
+      "Anchor": {
+        "type": "object",
+        "required": [
+          "text",
+          "prefix",
+          "suffix",
+          "content_hash"
+        ],
+        "properties": {
+          "content_hash": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "suffix": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "AnswerRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RetrieveRequest"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stream": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "verify": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApiKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "revoked",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "revoked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Calibration": {
+        "type": "object",
+        "required": [
+          "bias",
+          "w_top",
+          "w_gap",
+          "w_coverage",
+          "threshold",
+          "retrieval_floor",
+          "target_risk",
+          "calibrated",
+          "calibration_cases",
+          "source"
+        ],
+        "properties": {
+          "bias": {
+            "type": "number",
+            "format": "float"
+          },
+          "calibrated": {
+            "type": "boolean"
+          },
+          "calibration_cases": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "curve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            }
+          },
+          "retrieval_floor": {
+            "type": "number",
+            "format": "float"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target_risk": {
+            "type": "number",
+            "format": "float"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "float"
+          },
+          "w_coverage": {
+            "type": "number",
+            "format": "float"
+          },
+          "w_gap": {
+            "type": "number",
+            "format": "float"
+          },
+          "w_top": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "Chunk": {
+        "type": "object",
+        "required": [
+          "id",
+          "index_id",
+          "document_id",
+          "ordinal",
+          "start",
+          "end",
+          "heading_path",
+          "text",
+          "tokens"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "heading_path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "index_id": {
+            "type": "string"
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ChunkPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chunk"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ChunkerConfig": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ChunkerKind",
+            "default": "recursive"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "default": 256,
+            "minimum": 0
+          },
+          "overlap_tokens": {
+            "type": "integer",
+            "default": 32,
+            "minimum": 0
+          },
+          "semantic_threshold": {
+            "type": "number",
+            "format": "float",
+            "default": 0.550000011920929
+          }
+        }
+      },
+      "ChunkerKind": {
+        "type": "string",
+        "enum": [
+          "fixed",
+          "recursive",
+          "semantic",
+          "code"
+        ]
+      },
+      "ClaimCheck": {
+        "type": "object",
+        "required": [
+          "sentence_index",
+          "sentence",
+          "start",
+          "end",
+          "cited",
+          "verdict",
+          "score",
+          "evidence"
+        ],
+        "properties": {
+          "cited": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSpan"
+            }
+          },
+          "score": {
+            "type": "number",
+            "format": "float"
+          },
+          "sentence": {
+            "type": "string"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
+        }
+      },
+      "Cluster": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "terms",
+          "centroid",
+          "size"
+        ],
+        "properties": {
+          "centroid": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Collection": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "llm_policy",
+          "document_count",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "default_index_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "llm_policy": {
+            "$ref": "#/components/schemas/LlmPolicy"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateCollection": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "llm_policy": {
+            "$ref": "#/components/schemas/LlmPolicy"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CurvePoint": {
+        "type": "object",
+        "required": [
+          "threshold",
+          "coverage",
+          "risk"
+        ],
+        "properties": {
+          "coverage": {
+            "type": "number",
+            "format": "float"
+          },
+          "risk": {
+            "type": "number",
+            "format": "float"
+          },
+          "risk_upper": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "DocKind": {
+        "type": "string",
+        "enum": [
+          "markdown",
+          "html",
+          "code",
+          "text"
+        ]
+      },
+      "Document": {
+        "type": "object",
+        "required": [
+          "id",
+          "collection_id",
+          "uri",
+          "title",
+          "kind",
+          "content_hash",
+          "char_len",
+          "updated_at"
+        ],
+        "properties": {
+          "char_len": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "collection_id": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocKind"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uri": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentDetail": {
+        "type": "object",
+        "required": [
+          "document",
+          "text",
+          "chunks"
+        ],
+        "properties": {
+          "chunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chunk"
+            }
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalCase": {
+        "type": "object",
+        "required": [
+          "id",
+          "eval_set_id",
+          "question",
+          "gold_spans",
+          "anchors",
+          "kind",
+          "source",
+          "split",
+          "stale",
+          "review",
+          "created_at"
+        ],
+        "properties": {
+          "anchors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Anchor"
+            }
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "eval_set_id": {
+            "type": "string"
+          },
+          "gold_spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "review": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "split": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "trace_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalSet": {
+        "type": "object",
+        "required": [
+          "id",
+          "collection_id",
+          "name",
+          "case_count",
+          "created_at"
+        ],
+        "properties": {
+          "case_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "collection_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EvidenceSpan": {
+        "type": "object",
+        "required": [
+          "source_tag",
+          "document_id",
+          "start",
+          "end",
+          "text",
+          "score"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "score": {
+            "type": "number",
+            "format": "float"
+          },
+          "source_tag": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "Experiment": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "data_source",
+          "created_at"
+        ],
+        "properties": {
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "data_source": {
+            "type": "string"
+          },
+          "eval_set_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": "string"
+          }
+        }
+      },
+      "Feedback": {
+        "type": "object",
+        "required": [
+          "id",
+          "trace_id",
+          "verdict",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          }
+        }
+      },
+      "FeedbackBody": {
+        "type": "object",
+        "required": [
+          "trace_id",
+          "verdict"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          }
+        }
+      },
+      "FrontierPoint": {
+        "type": "object",
+        "required": [
+          "config_name",
+          "quality",
+          "latency_ms",
+          "cost",
+          "on_frontier"
+        ],
+        "properties": {
+          "config_name": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "latency_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "on_frontier": {
+            "type": "boolean"
+          },
+          "quality": {
+            "type": "number",
+            "format": "double"
+          },
+          "quality_high": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "quality_low": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "GapCluster": {
+        "type": "object",
+        "required": [
+          "label",
+          "terms",
+          "size",
+          "abstained",
+          "examples"
+        ],
+        "properties": {
+          "abstained": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GapExample"
+            }
+          },
+          "label": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GapExample": {
+        "type": "object",
+        "required": [
+          "trace_id",
+          "query",
+          "abstained"
+        ],
+        "properties": {
+          "abstained": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "GapReport": {
+        "type": "object",
+        "required": [
+          "collection_id",
+          "weak_questions",
+          "clusters"
+        ],
+        "properties": {
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GapCluster"
+            }
+          },
+          "collection_id": {
+            "type": "string"
+          },
+          "weak_questions": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "GenerationConfig": {
+        "type": "object",
+        "properties": {
+          "max_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "default": 512,
+            "minimum": 0
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "prompt": {
+            "type": "string",
+            "default": "answer"
+          },
+          "provider": {
+            "type": "string",
+            "default": "default"
+          },
+          "temperature": {
+            "type": "number",
+            "format": "float",
+            "default": 0.10000000149011612
+          }
+        }
+      },
+      "Hit": {
+        "type": "object",
+        "required": [
+          "chunk",
+          "document_uri",
+          "document_title",
+          "fused_rank",
+          "fused_score",
+          "rank",
+          "in_context"
+        ],
+        "properties": {
+          "chunk": {
+            "$ref": "#/components/schemas/Chunk"
+          },
+          "dense_rank": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "dense_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "document_title": {
+            "type": "string"
+          },
+          "document_uri": {
+            "type": "string"
+          },
+          "fused_rank": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fused_score": {
+            "type": "number",
+            "format": "float"
+          },
+          "in_context": {
+            "type": "boolean"
+          },
+          "keyword_rank": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "keyword_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "pk": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rerank_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "IndexInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "collection_id",
+          "pipeline",
+          "chunker",
+          "chunker_hash",
+          "embedder",
+          "backend",
+          "dim",
+          "status",
+          "chunk_count",
+          "created_at"
+        ],
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "chunk_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "chunker": {
+            "type": "string"
+          },
+          "chunker_hash": {
+            "type": "string"
+          },
+          "collection_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dim": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "embedder": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pipeline": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IndexStatus"
+          }
+        }
+      },
+      "IndexStatus": {
+        "type": "string",
+        "enum": [
+          "building",
+          "ready",
+          "failed"
+        ]
+      },
+      "IngestBody": {
+        "type": "object",
+        "properties": {
+          "pipeline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "type": "number",
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LlmPolicy": {
+        "type": "string",
+        "enum": [
+          "local_only",
+          "remote_allowed"
+        ]
+      },
+      "PackConfig": {
+        "type": "object",
+        "properties": {
+          "budget_tokens": {
+            "type": "integer",
+            "default": 2000,
+            "minimum": 0
+          }
+        }
+      },
+      "Passage": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "uri",
+          "start",
+          "end",
+          "before",
+          "text",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        }
+      },
+      "PipelineConfig": {
+        "type": "object",
+        "properties": {
+          "chunker": {
+            "$ref": "#/components/schemas/ChunkerConfig",
+            "default": {
+              "kind": "recursive",
+              "max_tokens": 256,
+              "overlap_tokens": 32,
+              "semantic_threshold": 0.550000011920929
+            }
+          },
+          "embedder": {
+            "type": "string",
+            "default": "bge-small-en-v1.5"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/GenerationConfig",
+            "default": {
+              "max_tokens": 512,
+              "model": null,
+              "prompt": "answer",
+              "provider": "default",
+              "temperature": 0.10000000149011612
+            }
+          },
+          "name": {
+            "type": "string",
+            "default": "default"
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackConfig",
+            "default": {
+              "budget_tokens": 2000
+            }
+          },
+          "rerank": {
+            "$ref": "#/components/schemas/RerankConfig",
+            "default": {
+              "enabled": false,
+              "model": "ms-marco-minilm-l6",
+              "top_n": 10
+            }
+          },
+          "retrieval": {
+            "$ref": "#/components/schemas/RetrievalConfig",
+            "default": {
+              "dense": true,
+              "dense_k": 40,
+              "fused_k": 20,
+              "keyword": true,
+              "keyword_k": 40,
+              "rrf_k": 60.0
+            }
+          },
+          "verify": {
+            "$ref": "#/components/schemas/VerifyConfig",
+            "default": {
+              "enabled": true,
+              "model": "lexical"
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "ProjectionDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "uri",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        }
+      },
+      "ProjectionMeta": {
+        "type": "object",
+        "required": [
+          "index_id",
+          "method",
+          "methods",
+          "count",
+          "bounds",
+          "clusters",
+          "documents",
+          "format"
+        ],
+        "properties": {
+          "bounds": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cluster"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectionDocument"
+            }
+          },
+          "format": {
+            "type": "string"
+          },
+          "index_id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "QueryEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "trace_id",
+              "query",
+              "index_id",
+              "hits",
+              "sources",
+              "signals",
+              "timings",
+              "type"
+            ],
+            "properties": {
+              "hits": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Hit"
+                }
+              },
+              "index_id": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              },
+              "signals": {
+                "$ref": "#/components/schemas/Signals"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Source"
+                }
+              },
+              "timings": {
+                "$ref": "#/components/schemas/StageTimings"
+              },
+              "trace_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "retrieval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "token"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "sentence_index",
+              "source_tags",
+              "type"
+            ],
+            "properties": {
+              "sentence_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "source_tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "citation"
+                ]
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClaimCheck"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "claim_check"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "confidence",
+              "message",
+              "type"
+            ],
+            "properties": {
+              "confidence": {
+                "type": "number",
+                "format": "float"
+              },
+              "message": {
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/AbstainReason"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "abstain"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "trace_id",
+              "answer",
+              "abstained",
+              "confidence",
+              "generator",
+              "timings",
+              "type"
+            ],
+            "properties": {
+              "abstained": {
+                "type": "boolean"
+              },
+              "answer": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "number",
+                "format": "float"
+              },
+              "coverage": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "float"
+              },
+              "generator": {
+                "type": "string"
+              },
+              "timings": {
+                "$ref": "#/components/schemas/StageTimings"
+              },
+              "trace_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "RerankConfig": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "model": {
+            "type": "string",
+            "default": "ms-marco-minilm-l6"
+          },
+          "top_n": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 0
+          }
+        }
+      },
+      "Retrieval": {
+        "type": "object",
+        "required": [
+          "collection",
+          "index",
+          "query",
+          "hits",
+          "sources",
+          "signals",
+          "timings"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/Collection"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hit"
+            }
+          },
+          "index": {
+            "$ref": "#/components/schemas/IndexInfo"
+          },
+          "query": {
+            "type": "string"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/Signals"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            }
+          },
+          "timings": {
+            "$ref": "#/components/schemas/StageTimings"
+          }
+        }
+      },
+      "RetrievalConfig": {
+        "type": "object",
+        "properties": {
+          "dense": {
+            "type": "boolean",
+            "default": true
+          },
+          "dense_k": {
+            "type": "integer",
+            "default": 40,
+            "minimum": 0
+          },
+          "fused_k": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 0
+          },
+          "keyword": {
+            "type": "boolean",
+            "default": true
+          },
+          "keyword_k": {
+            "type": "integer",
+            "default": 40,
+            "minimum": 0
+          },
+          "rrf_k": {
+            "type": "number",
+            "format": "float",
+            "default": 60.0
+          }
+        }
+      },
+      "RetrieveRequest": {
+        "type": "object",
+        "required": [
+          "collection",
+          "query"
+        ],
+        "properties": {
+          "budget_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "collection": {
+            "type": "string"
+          },
+          "dense": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "index_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "k": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "keyword": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pipeline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "type": "string"
+          },
+          "rerank": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "RetrieveResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Retrieval"
+          },
+          {
+            "type": "object",
+            "required": [
+              "trace_id"
+            ],
+            "properties": {
+              "trace_id": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "RunResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "experiment_id",
+          "config_name",
+          "config",
+          "metrics",
+          "intervals",
+          "created_at"
+        ],
+        "properties": {
+          "config": {},
+          "config_name": {
+            "type": "string"
+          },
+          "cost": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "experiment_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "intervals": {},
+          "latency_p50_ms": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "latency_p95_ms": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "metrics": {},
+          "per_case": {}
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "required": [
+          "version",
+          "auth_required",
+          "vector_backend",
+          "pipeline",
+          "providers",
+          "calibration",
+          "uptime_s"
+        ],
+        "properties": {
+          "auth_required": {
+            "type": "boolean"
+          },
+          "calibration": {
+            "$ref": "#/components/schemas/Calibration"
+          },
+          "pipeline": {
+            "$ref": "#/components/schemas/PipelineConfig"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "uptime_s": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "vector_backend": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "Signals": {
+        "type": "object",
+        "required": [
+          "top_score",
+          "gap"
+        ],
+        "properties": {
+          "coverage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "gap": {
+            "type": "number",
+            "format": "float"
+          },
+          "top_score": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "Source": {
+        "type": "object",
+        "required": [
+          "tag",
+          "document_id",
+          "chunk_ids",
+          "start",
+          "end",
+          "text",
+          "tokens",
+          "score"
+        ],
+        "properties": {
+          "chunk_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "score": {
+            "type": "number",
+            "format": "float"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tag": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Span": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "StageTimings": {
+        "type": "object",
+        "required": [
+          "embed_ms",
+          "dense_ms",
+          "keyword_ms",
+          "fusion_ms",
+          "rerank_ms",
+          "pack_ms",
+          "first_token_ms",
+          "generate_ms",
+          "verify_ms",
+          "total_ms"
+        ],
+        "properties": {
+          "dense_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "embed_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "first_token_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "fusion_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "generate_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "keyword_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "pack_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "rerank_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "total_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "verify_ms": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "TraceDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TraceRecord"
+          },
+          {
+            "type": "object",
+            "required": [
+              "feedback"
+            ],
+            "properties": {
+              "feedback": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "TraceRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "origin",
+          "query",
+          "abstained",
+          "timings",
+          "hits",
+          "sources",
+          "claims",
+          "created_at"
+        ],
+        "properties": {
+          "abstain": {},
+          "abstained": {
+            "type": "boolean"
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimCheck"
+            }
+          },
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "coverage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "generator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hit"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "index_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            }
+          },
+          "timings": {
+            "$ref": "#/components/schemas/StageTimings"
+          },
+          "top_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "TraceSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "origin",
+          "query",
+          "abstained",
+          "total_ms",
+          "created_at"
+        ],
+        "properties": {
+          "abstained": {
+            "type": "boolean"
+          },
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "coverage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "feedback": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "top_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "total_ms": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "Verdict": {
+        "type": "string",
+        "enum": [
+          "supported",
+          "partial",
+          "unsupported"
+        ]
+      },
+      "VerifyConfig": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "model": {
+            "type": "string",
+            "default": "lexical"
+          }
+        }
+      }
+    }
+  }
+}

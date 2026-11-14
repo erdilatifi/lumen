@@ -1,0 +1,139 @@
+import { useNavigate } from "@tanstack/react-router";
+import { Orbit } from "lucide-react";
+import { useState } from "react";
+import { useTrace } from "@/api/queries";
+import type { TraceRecord } from "@/api/types";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ErrorNote, SectionTitle, Skeleton, Stat } from "@/components/ui/misc";
+import { Sheet } from "@/components/ui/sheet";
+import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
+import { useApp } from "@/state/app";
+import { RankFlow } from "./rank-flow";
+import { VerdictBadge } from "./verdict";
+import { Waterfall } from "./waterfall";
+
+export function TraceBody({ trace }: { trace: TraceRecord }) {
+  const [raw, setRaw] = useState(false);
+  const inContext = trace.hits.filter((h) => h.in_context).length;
+  return (
+    <div className="space-y-8 p-5">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "abstained" : "answered"} />
+        <Stat label="Evidence coverage" value={percent(trace.coverage)} />
+        <Stat label="Top score" value={formatScore(trace.top_score)} />
+        <Stat label="Total" value={formatMs(trace.timings.total_ms)} hint={trace.generator ?? "retrieval only"} />
+      </div>
+
+      <section>
+        <SectionTitle>Rank flow</SectionTitle>
+        <RankFlow hits={trace.hits} />
+        <p className="mt-2 text-xs text-muted">
+          {trace.hits.length} candidates after fusion; {inContext} made it into the {trace.sources.length} packed sources.
+        </p>
+      </section>
+
+      <section>
+        <SectionTitle>Timing</SectionTitle>
+        <Waterfall timings={trace.timings} />
+      </section>
+
+      {trace.claims.length > 0 && (
+        <section>
+          <SectionTitle>Claim checks</SectionTitle>
+          <ol className="space-y-3">
+            {trace.claims.map((c) => (
+              <li key={c.sentence_index} className="rounded-md border border-line p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[11px] text-faint">#{c.sentence_index + 1}</span>
+                  <VerdictBadge verdict={c.verdict} score={c.score} />
+                  {c.cited.map((t) => (
+                    <Badge key={t}>{t}</Badge>
+                  ))}
+                </div>
+                <p className="mt-2 text-sm">{c.sentence}</p>
+                {c.evidence[0] && (
+                  <blockquote className="mt-2 border-l-2 border-supported/50 pl-3 text-xs text-muted">
+                    <span className="font-mono text-faint">{c.evidence[0].source_tag}</span> {c.evidence[0].text}
+                  </blockquote>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <section>
+        <SectionTitle>Sources in context</SectionTitle>
+        <ul className="space-y-2">
+          {trace.sources.map((s) => (
+            <li key={s.tag} className="rounded-md border border-line p-3 text-xs">
+              <div className="flex items-center gap-2">
+                <Badge tone="fused">{s.tag}</Badge>
+                <span className="font-mono text-faint">
+                  {s.start}..{s.end} · {s.tokens} tokens · score {formatScore(s.score)}
+                </span>
+              </div>
+              <p className="mt-2 line-clamp-3 text-muted">{s.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <SectionTitle actions={<Button size="sm" variant="ghost" onClick={() => setRaw((r) => !r)}>{raw ? "Hide" : "Show"} JSON</Button>}>
+          Raw trace
+        </SectionTitle>
+        {raw && (
+          <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[11px] text-muted">
+            {JSON.stringify(trace, null, 2)}
+          </pre>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export function TraceDrawer() {
+  const { traceId, openTrace } = useApp();
+  const trace = useTrace(traceId);
+  const navigate = useNavigate();
+  return (
+    <Sheet
+      open={!!traceId}
+      onOpenChange={(open) => !open && openTrace(null)}
+      title={trace.data?.query ?? "Trace"}
+      description={
+        trace.data ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono">{trace.data.id.slice(0, 12)}</span>
+            <span>· {trace.data.origin}</span>
+            <span>· {timeAgo(trace.data.created_at)}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              className="ml-2"
+              onClick={() => {
+                openTrace(null);
+                navigate({ to: "/observatory", search: { trace: trace.data.id, mode: "replay" } });
+              }}
+            >
+              <Orbit /> Replay in Observatory
+            </Button>
+          </span>
+        ) : undefined
+      }
+    >
+      {trace.isLoading && (
+        <div className="space-y-3 p-5">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-64" />
+        </div>
+      )}
+      <div className="p-5">
+        <ErrorNote error={trace.error} />
+      </div>
+      {trace.data && <TraceBody trace={trace.data} />}
+    </Sheet>
+  );
+}
