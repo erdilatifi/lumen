@@ -15,6 +15,7 @@ export interface AskState {
   done: EventOf<"done"> | null;
   error: string | null;
   events: QueryEvent[];
+  stamps: number[];
 }
 
 const initial: AskState = {
@@ -28,6 +29,7 @@ const initial: AskState = {
   done: null,
   error: null,
   events: [],
+  stamps: [],
 };
 
 export function reduce(state: AskState, event: QueryEvent): AskState {
@@ -66,7 +68,7 @@ export function useAsk() {
       setState(current);
       try {
         for await (const event of backend().ask(req, controller.signal)) {
-          current = reduce(current, event);
+          current = { ...reduce(current, event), stamps: [...current.stamps, performance.now()] };
           setState(current);
         }
         if (current.status === "streaming") setState({ ...current, status: "done" });

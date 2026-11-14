@@ -27,3 +27,7 @@ export const useApp = create<AppState>()(
     { name: "lumen.app", partialize: (s) => ({ collection: s.collection, theme: s.theme }) },
   ),
 );
+
+const applyTheme = (theme: AppState["theme"]) => document.documentElement.classList.toggle("dark", theme === "dark");
+applyTheme(useApp.getState().theme);
+useApp.subscribe((s) => applyTheme(s.theme));

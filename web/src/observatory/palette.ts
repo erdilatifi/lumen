@@ -1,8 +1,7 @@
 import { clusterColors, hexToRgb, type Palette } from "./model";
 
-export function readPalette(clusterCount: number): Palette {
+export function readPalette(clusterCount: number, dark: boolean): Palette {
   const style = getComputedStyle(document.documentElement);
-  const dark = document.documentElement.classList.contains("dark");
   const css = (name: string, fallback: string) => hexToRgb(style.getPropertyValue(name) || fallback);
   return {
     dark,

@@ -2,30 +2,6 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
-const vertexShader = `
-attribute float size;
-attribute float alpha;
-attribute float pickId;
-uniform float uScale;
-varying float vId;
-varying float vAlpha;
-void main() {
-  vId = pickId;
-  vAlpha = alpha;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = max(clamp(size * uScale / -mv.z, 1.5, 64.0), 7.0);
-  gl_Position = projectionMatrix * mv;
-}`;
-
-const fragmentShader = `
-varying float vId;
-varying float vAlpha;
-void main() {
-  if (vAlpha < 0.2 || length(gl_PointCoord - 0.5) > 0.5) discard;
-  float id = vId + 1.0;
-  gl_FragColor = vec4(mod(id, 256.0), mod(floor(id / 256.0), 256.0), floor(id / 65536.0), 255.0) / 255.0;
-}`;
-
 interface Pointer {
   x: number;
   y: number;
@@ -38,7 +14,7 @@ const CLICK_SLOP_PX = 5;
 
 export function usePointPicking(
   geometry: THREE.BufferGeometry,
-  scale: { value: number },
+  material: THREE.ShaderMaterial,
   onHover: (index: number | null, x: number, y: number) => void,
   onSelect: (index: number | null) => void,
 ) {
@@ -55,19 +31,12 @@ export function usePointPicking(
   const pick = useMemo(() => {
     const count = geometry.getAttribute("position").count;
     geometry.setAttribute("pickId", new THREE.BufferAttribute(Float32Array.from({ length: count }, (_, i) => i), 1));
-    const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { uScale: scale } });
     const points = new THREE.Points(geometry, material);
     points.frustumCulled = false;
     const scene = new THREE.Scene().add(points);
-    return { scene, material, target: new THREE.WebGLRenderTarget(1, 1) };
-  }, [geometry, scale]);
-  useEffect(
-    () => () => {
-      pick.material.dispose();
-      pick.target.dispose();
-    },
-    [pick],
-  );
+    return { scene, target: new THREE.WebGLRenderTarget(1, 1) };
+  }, [geometry, material]);
+  useEffect(() => () => pick.target.dispose(), [pick]);
 
   useEffect(() => {
     const el = gl.domElement;

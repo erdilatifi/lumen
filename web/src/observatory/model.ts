@@ -27,14 +27,6 @@ export interface Link {
   strength: number;
 }
 
-export const STAGES = [
-  { key: "query", label: "Query", hint: "The question is embedded and placed among the chunks." },
-  { key: "dense", label: "Dense", hint: "Nearest chunks by embedding similarity." },
-  { key: "keyword", label: "Keyword", hint: "Chunks that match the query terms under BM25." },
-  { key: "fusion", label: "Fusion", hint: "Reciprocal rank fusion merges both lists; size shows rank." },
-  { key: "packed", label: "Packed", hint: "Chunks that fit the token budget and reached the model." },
-] as const;
-
 export type Outcome = "found" | "partial" | "missed";
 
 const BASE_SIZE = 1;
@@ -77,15 +69,6 @@ function paint(s: Styling, i: number, color: Rgb, size: number, alpha: number) {
 export function clusterColor(p: ProjectionBuffer, palette: Palette, i: number): Rgb {
   const c = p.clusters[i] ?? 0;
   return palette.clusters[c % palette.clusters.length] ?? palette.faint;
-}
-
-export function exploreStyle(p: ProjectionBuffer, palette: Palette, focus: number | null = null): Styling {
-  const s = blank(p.count);
-  for (let i = 0; i < p.count; i++) {
-    const inFocus = focus === null || p.clusters[i] === focus;
-    paint(s, i, clusterColor(p, palette, i), inFocus ? BASE_SIZE : BASE_SIZE * 0.7, inFocus ? 0.85 : 0.12);
-  }
-  return s;
 }
 
 export type Provenance = "both" | "dense" | "keyword";
@@ -133,19 +116,6 @@ function stageColor(hit: Hit, stage: number, palette: Palette): Rgb {
   if (stage === 2 && hit.keyword_rank != null && hit.dense_rank == null) return palette.keyword;
   if (stage === 2 && hit.keyword_rank != null) return palette.fused;
   return palette.dense;
-}
-
-export function replayStyle(p: ProjectionBuffer, palette: Palette, located: Located[], stage: number): Styling {
-  const s = blank(p.count);
-  for (let i = 0; i < p.count; i++) paint(s, i, clusterColor(p, palette, i), BASE_SIZE * 0.7, stage === 0 ? 0.35 : 0.08);
-  for (const { hit, index } of located) {
-    if (!visibleAt(hit, stage)) continue;
-    const rankBoost = stage >= 3 ? 2.6 - Math.min(hit.rank, 20) * 0.08 : 1.8;
-    const packed = stage >= 4 && hit.in_context;
-    const faded = stage >= 4 && !hit.in_context;
-    paint(s, index, stageColor(hit, stage, palette), packed ? rankBoost * 1.25 : rankBoost, faded ? 0.3 : 1);
-  }
-  return s;
 }
 
 export function replayLinks(located: Located[], stage: number, palette: Palette): Link[] {
@@ -269,12 +239,6 @@ function nearestChunk(sorted: number[], p: ProjectionBuffer, mid: number): numbe
   const next = sorted[lo + 1];
   if (next === undefined || (p.ends[here] ?? 0) > mid) return here;
   return Math.abs(centre(next) - mid) < Math.abs(centre(here) - mid) ? next : here;
-}
-
-export function mixPositions(a: Float32Array, b: Float32Array, t: number, out: Float32Array) {
-  const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-  for (let i = 0; i < out.length; i++) out[i] = (a[i] ?? 0) + ((b[i] ?? 0) - (a[i] ?? 0)) * e;
-  return out;
 }
 
 export function normalisePoint(point: number[], bounds: number[]): [number, number, number] {

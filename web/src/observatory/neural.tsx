@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { bend, dendrite } from "./geometry";
-import type { Link, Styling } from "./model";
+import type { Styling } from "./model";
 import { prefersReducedMotion } from "./palette";
 
 const SEGMENTS = 7;
@@ -164,33 +164,5 @@ export function Signals({ positions, pairs, edges, dark, count }: { positions: F
   }
 
   if (!n || prefersReducedMotion()) return null;
-  return <Sparks geometry={geometry} dark={dark} update={update} />;
-}
-
-export function LinkPulses({ links, anchor, positions, dark }: { links: Link[]; anchor: [number, number, number]; positions: Float32Array; dark: boolean }) {
-  const geometry = useMemo(() => sparkGeometry(links.length * TRAIL), [links]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  const clock = useRef(0);
-  const update = (delta: number) => {
-    clock.current += delta;
-    const pos = geometry.getAttribute("position").array as Float32Array;
-    const size = geometry.getAttribute("size").array as Float32Array;
-    const alpha = geometry.getAttribute("alpha").array as Float32Array;
-    const tint = geometry.getAttribute("tint").array as Float32Array;
-    links.forEach((l, i) => {
-      const phase = (clock.current * (0.35 + l.strength * 0.5) + i * 0.137) % 1;
-      for (let k = 0; k < TRAIL; k++) {
-        const t = Math.max(0, phase - k * 0.03);
-        const v = (i * TRAIL + k) * 3;
-        for (let c = 0; c < 3; c++) {
-          pos[v + c] = anchor[c]! + (positions[l.to * 3 + c]! - anchor[c]!) * t;
-          tint[v + c] = dark ? l.color[c]! : l.color[c]! * 0.6;
-        }
-        size[i * TRAIL + k] = 0.7 * (1 - k / TRAIL);
-        alpha[i * TRAIL + k] = (1 - k / TRAIL) * l.strength * Math.sin(Math.PI * phase);
-      }
-    });
-  };
-  if (!links.length || prefersReducedMotion()) return null;
   return <Sparks geometry={geometry} dark={dark} update={update} />;
 }
