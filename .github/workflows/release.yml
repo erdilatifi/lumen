@@ -3,13 +3,59 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build, for example v0.1.0
+        required: true
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: rm -rf dist/replay
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - run: pnpm build:replay
+      - run: cd dist && zip -qr "../lumen-${TAG}-replay-demo.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-replay
+          path: web/lumen-${{ env.TAG }}-replay-demo.zip
+
   binaries:
+    needs: web
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -22,51 +68,72 @@ jobs:
             target: x86_64-pc-windows-msvc
             exe: lumen.exe
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PACKAGE: lumen-${{ inputs.tag || github.ref_name }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p lumen-cli --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p lumen-cli --target ${{ matrix.target }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: ${{ env.PACKAGE }}/web/dist
+      - name: Package
+        run: |
+          shopt -s nullglob
+          release="target/${{ matrix.target }}/release"
+          cp "$release/${{ matrix.exe }}" "$PACKAGE/"
+          for lib in "$release"/*.dll "$release"/*.dylib "$release"/*.so; do cp "$lib" "$PACKAGE/"; done
+          cp -r configs "$PACKAGE/"
+          cp README.md LICENSE .env.example "$PACKAGE/"
+      - name: Smoke test
+        run: |
+          "$PACKAGE/${{ matrix.exe }}" --version
+          exe="$GITHUB_WORKSPACE/$PACKAGE/${{ matrix.exe }}"
+          cd "$RUNNER_TEMP"
+          "$exe" --data-dir lumen-smoke serve --port 7790 &
+          pid=$!
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:7790/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:7790/ | grep -q '<div id="root"'
+          curl -fsS http://127.0.0.1:7790/v1/pipelines | grep -q recursive-512
+          kill "$pid"
+      - name: Archive
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a -tzip "$PACKAGE.zip" "$PACKAGE" > /dev/null
+          else
+            tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: lumen-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/${{ matrix.exe }}
-
-  web:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:replay
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lumen-web-replay
-          path: web/dist
+          name: release-${{ matrix.target }}
+          path: |
+            ${{ env.PACKAGE }}.zip
+            ${{ env.PACKAGE }}.tar.gz
 
   publish:
-    needs: [binaries, web]
+    needs: [web, binaries]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: release-*
+          merge-multiple: true
           path: dist
-      - run: |
-          cd dist
-          for d in */; do (cd "$d" && zip -qr "../${d%/}.zip" .); done
+      - run: cd dist && sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          tag_name: ${{ env.TAG }}
+          files: dist/*
           generate_release_notes: true

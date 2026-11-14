@@ -56,6 +56,11 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy lumen_lab
       - run: uv run pytest -q
+      - name: External scoring example
+        run: >
+          uv run lumen-lab score-external ../examples/score-external/results-paragraphs.jsonl
+          --bundle ../examples/score-external/eval-set.json --budget 60
+          --baseline ../examples/score-external/results-fixed-120.jsonl
 
   web:
     runs-on: ubuntu-latest

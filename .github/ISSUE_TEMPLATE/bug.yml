@@ -1,0 +1,45 @@
+name: Bug
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Commands, a small document or eval bundle, and the pipeline config if it is not the default.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `lumen --version`, or the commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed from
+      options:
+        - release archive
+        - source build
+        - Docker
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and RAM
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server output with `RUST_LOG=lumen=debug` if relevant. Remove keys and private text.
+      render: text
