@@ -1,0 +1,332 @@
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use futures::StreamExt;
+use lumen_core::abstain::{AbstainReason, Signals};
+use lumen_core::events::{ClaimCheck, QueryEvent};
+use lumen_core::text::sentence_ranges;
+use lumen_core::{Error, now_ms};
+use lumen_llm::{ChatRequest, Message, TokenStream};
+use lumen_store::{TraceRecord, new_id};
+use serde::Deserialize;
+use tokio::sync::mpsc;
+use utoipa::ToSchema;
+
+use crate::engine::Engine;
+use crate::retrieve::{RetrieveRequest, Retrieval};
+use crate::verify::{check, citations, extractive_answer};
+
+pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
+
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+pub struct AnswerRequest {
+    #[serde(flatten)]
+    pub retrieve: RetrieveRequest,
+    #[serde(default)]
+    pub verify: Option<bool>,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub stream: Option<bool>,
+}
+
+fn ms(since: Instant) -> f64 {
+    since.elapsed().as_secs_f64() * 1000.0
+}
+
+fn build_prompt(system: &str, retrieval: &Retrieval) -> Vec<Message> {
+    let mut context = String::from("<sources>\n");
+    for s in &retrieval.sources {
+        let hit = retrieval.hits.iter().find(|h| s.chunk_ids.contains(&h.chunk.id));
+        let label = hit
+            .map(|h| {
+                let mut l = h.document_uri.clone();
+                if !h.chunk.heading_path.is_empty() {
+                    l.push_str(" > ");
+                    l.push_str(&h.chunk.heading_path.join(" > "));
+                }
+                l
+            })
+            .unwrap_or_default();
+        context.push_str(&format!("[{}] ({})\n{}\n\n", s.tag, label, s.text));
+    }
+    context.push_str("</sources>\n\n");
+    context.push_str(&format!("Question: {}", retrieval.query));
+    vec![Message::system(system), Message::user(context)]
+}
+
+fn word_stream(text: String) -> TokenStream {
+    let words: Vec<String> = text.split_inclusive(' ').map(String::from).collect();
+    futures::stream::iter(words.into_iter().map(Ok)).boxed()
+}
+
+impl Engine {
+    pub fn answer(self: &Arc<Self>, req: AnswerRequest, origin: &str) -> mpsc::Receiver<QueryEvent> {
+        let (tx, rx) = mpsc::channel(256);
+        let engine = self.clone();
+        let origin = origin.to_string();
+        tokio::spawn(async move {
+            engine.metrics.in_flight.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if let Err(e) = engine.run_answer(req, &origin, &tx).await {
+                let _ = tx.send(QueryEvent::Error { message: e.to_string() }).await;
+            }
+            engine.metrics.in_flight.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        });
+        rx
+    }
+
+    async fn run_answer(self: &Arc<Self>, req: AnswerRequest, origin: &str, tx: &mpsc::Sender<QueryEvent>) -> lumen_core::Result<()> {
+        let started = Instant::now();
+        let trace_id = new_id();
+        let pipeline = self.effective_pipeline(&req.retrieve)?;
+        let retrieval = self.retrieve(&req.retrieve).await?;
+        let mut timings = retrieval.timings.clone();
+        let _ = tx
+            .send(QueryEvent::Retrieval {
+                trace_id: trace_id.clone(),
+                query: retrieval.query.clone(),
+                index_id: retrieval.index.id.clone(),
+                hits: retrieval.hits.clone(),
+                sources: retrieval.sources.clone(),
+                signals: retrieval.signals,
+                timings: timings.clone(),
+            })
+            .await;
+
+        let calibration = self.calibration();
+        let pre = calibration.before_generation(&retrieval.signals, !retrieval.sources.is_empty());
+        let mut trace = TraceRecord {
+            id: trace_id.clone(),
+            collection_id: Some(retrieval.collection.id.clone()),
+            index_id: Some(retrieval.index.id.clone()),
+            kind: "answer".into(),
+            origin: origin.into(),
+            query: retrieval.query.clone(),
+            answer: None,
+            abstained: false,
+            confidence: Some(pre.confidence),
+            coverage: None,
+            top_score: Some(retrieval.signals.top_score),
+            generator: None,
+            timings: timings.clone(),
+            hits: retrieval.hits.clone(),
+            sources: retrieval.sources.clone(),
+            claims: vec![],
+            abstain: None,
+            created_at: now_ms(),
+        };
+        if let Some(reason) = pre.reason {
+            let message = "The retrieved evidence is too weak to answer this question.".to_string();
+            let _ = tx.send(QueryEvent::Abstain { reason, confidence: pre.confidence, message: message.clone() }).await;
+            timings.total_ms = ms(started);
+            trace.abstained = true;
+            trace.timings = timings.clone();
+            trace.abstain = Some(serde_json::json!({ "reason": reason, "stage": "retrieval", "message": message }));
+            self.finish(tx, trace, String::new(), true, pre.confidence, None, "none".into()).await;
+            return Ok(());
+        }
+
+        let policy = retrieval.collection.llm_policy;
+        let provider = req.provider.clone().unwrap_or_else(|| pipeline.generation.provider.clone());
+        let request = ChatRequest {
+            messages: build_prompt(&self.config.prompt(&pipeline.generation.prompt), &retrieval),
+            model: pipeline.generation.model.clone(),
+            max_tokens: pipeline.generation.max_tokens,
+            temperature: pipeline.generation.temperature,
+        };
+        let generation_started = Instant::now();
+        let (mut tokens, generator) = match self.llm.stream(&provider, policy, request.clone()).await {
+            Ok(s) => (s, self.llm.model_for(&provider, policy).unwrap_or(provider.clone())),
+            Err(e) => {
+                let reason = match e {
+                    Error::Policy(_) => "llm_policy",
+                    _ => "provider unavailable",
+                };
+                self.metrics.inc("generation_fallback_total", &format!("reason=\"{reason}\""));
+                (word_stream(extractive_answer(&retrieval.query, &retrieval.sources)), format!("extractive ({reason})"))
+            }
+        };
+
+        let verify = req.verify.unwrap_or(pipeline.verify.enabled);
+        let verifier = if verify { Some(self.verifier(&pipeline.verify.model).await?) } else { None };
+        let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
+        let verify_ms: Arc<Mutex<f64>> = Arc::default();
+        let (vtx, mut vrx) = mpsc::unbounded_channel::<(usize, String, (usize, usize))>();
+        let verify_task = {
+            let tx = tx.clone();
+            let claims = claims.clone();
+            let verify_ms = verify_ms.clone();
+            let sources = Arc::new(retrieval.sources.clone());
+            let chunks = Arc::new(retrieval.chunks.clone());
+            tokio::spawn(async move {
+                let Some(verifier) = verifier else {
+                    while vrx.recv().await.is_some() {}
+                    return;
+                };
+                while let Some((index, sentence, offsets)) = vrx.recv().await {
+                    let t = Instant::now();
+                    let (v, s, c) = (verifier.clone(), sources.clone(), chunks.clone());
+                    let Ok(result) = tokio::task::spawn_blocking(move || check(v.as_ref(), index, &sentence, offsets, &s, &c)).await else {
+                        continue;
+                    };
+                    *verify_ms.lock().unwrap_or_else(|e| e.into_inner()) += ms(t);
+                    claims.lock().unwrap_or_else(|e| e.into_inner()).push(result.clone());
+                    let _ = tx.send(QueryEvent::ClaimCheck(result)).await;
+                }
+            })
+        };
+
+        let mut answer = String::new();
+        let mut sent = 0usize;
+        let mut first_token = None;
+        let mut failed = None;
+        while let Some(piece) = tokens.next().await {
+            match piece {
+                Ok(text) => {
+                    first_token.get_or_insert_with(|| ms(started));
+                    answer.push_str(&text);
+                    let _ = tx.send(QueryEvent::Token { text }).await;
+                    sent = self.flush_sentences(&answer, sent, false, tx, &vtx).await;
+                }
+                Err(e) => {
+                    failed = Some(e.to_string());
+                    break;
+                }
+            }
+        }
+        if let Some(message) = failed {
+            let _ = tx.send(QueryEvent::Error { message }).await;
+        }
+        self.flush_sentences(&answer, sent, true, tx, &vtx).await;
+        drop(vtx);
+        timings.first_token_ms = first_token.unwrap_or_default();
+        timings.generate_ms = ms(generation_started);
+        let _ = verify_task.await;
+        timings.verify_ms = *verify_ms.lock().unwrap_or_else(|e| e.into_inner());
+        if !generator.starts_with("extractive") {
+            self.llm.remember(&provider, policy, &request, &answer);
+        }
+
+        let claims = std::mem::take(&mut *claims.lock().unwrap_or_else(|e| e.into_inner()));
+        let refused = answer.trim().starts_with(REFUSAL.trim_end_matches('.'));
+        let coverage = (!claims.is_empty()).then(|| claims.iter().map(|c| c.verdict.weight()).sum::<f32>() / claims.len() as f32);
+        let signals = Signals { coverage: coverage.or(verify.then_some(0.0)), ..retrieval.signals };
+        let post = calibration.after_generation(&signals);
+        let (abstained, confidence) = if refused {
+            let _ = tx
+                .send(QueryEvent::Abstain {
+                    reason: AbstainReason::NoEvidence,
+                    confidence: post.confidence,
+                    message: "The generator found no answer in the sources.".into(),
+                })
+                .await;
+            trace.abstain = Some(serde_json::json!({ "reason": AbstainReason::NoEvidence, "stage": "generation" }));
+            (true, post.confidence)
+        } else if verify && !post.answer {
+            let message = "Most of this answer is not supported by the retrieved evidence.".to_string();
+            let _ = tx
+                .send(QueryEvent::Abstain { reason: AbstainReason::UnsupportedAnswer, confidence: post.confidence, message: message.clone() })
+                .await;
+            trace.abstain = Some(serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }));
+            (true, post.confidence)
+        } else {
+            (false, post.confidence)
+        };
+        timings.total_ms = ms(started);
+        self.metrics.observe("answer_total", timings.total_ms);
+        if timings.first_token_ms > 0.0 {
+            self.metrics.observe("first_token", timings.first_token_ms);
+        }
+        trace.timings = timings;
+        trace.claims = claims;
+        trace.abstained = abstained;
+        trace.coverage = coverage;
+        self.finish(tx, trace, answer, abstained, confidence, coverage, generator).await;
+        Ok(())
+    }
+
+    async fn flush_sentences(
+        &self,
+        answer: &str,
+        sent: usize,
+        last: bool,
+        tx: &mpsc::Sender<QueryEvent>,
+        vtx: &mpsc::UnboundedSender<(usize, String, (usize, usize))>,
+    ) -> usize {
+        let ranges = sentence_ranges(answer);
+        let complete = if last { ranges.len() } else { ranges.len().saturating_sub(1) };
+        for (i, &(s, e)) in ranges.iter().enumerate().take(complete).skip(sent) {
+            let sentence = &answer[s..e];
+            let tags = citations(sentence);
+            let _ = tx.send(QueryEvent::Citation { sentence_index: i, source_tags: tags }).await;
+            let offsets = (answer[..s].chars().count(), answer[..e].chars().count());
+            let _ = vtx.send((i, sentence.to_string(), offsets));
+        }
+        complete.max(sent)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn finish(
+        self: &Arc<Self>,
+        tx: &mpsc::Sender<QueryEvent>,
+        mut trace: TraceRecord,
+        answer: String,
+        abstained: bool,
+        confidence: f32,
+        coverage: Option<f32>,
+        generator: String,
+    ) {
+        trace.answer = Some(answer.clone());
+        trace.confidence = Some(confidence);
+        trace.generator = Some(generator.clone());
+        self.metrics.inc("answers_total", &format!("abstained=\"{abstained}\""));
+        let _ = tx
+            .send(QueryEvent::Done {
+                trace_id: trace.id.clone(),
+                answer,
+                abstained,
+                confidence,
+                coverage,
+                generator,
+                timings: trace.timings.clone(),
+            })
+            .await;
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = store.insert_trace(&trace) {
+                tracing::warn!(error = %e, "failed to write trace");
+            }
+        });
+    }
+
+    pub fn record_retrieval(self: &Arc<Self>, retrieval: &Retrieval, origin: &str) -> String {
+        let id = new_id();
+        let trace = TraceRecord {
+            id: id.clone(),
+            collection_id: Some(retrieval.collection.id.clone()),
+            index_id: Some(retrieval.index.id.clone()),
+            kind: "retrieve".into(),
+            origin: origin.into(),
+            query: retrieval.query.clone(),
+            answer: None,
+            abstained: false,
+            confidence: Some(self.calibration().confidence(&retrieval.signals)),
+            coverage: None,
+            top_score: Some(retrieval.signals.top_score),
+            generator: None,
+            timings: retrieval.timings.clone(),
+            hits: retrieval.hits.clone(),
+            sources: retrieval.sources.clone(),
+            claims: vec![],
+            abstain: None,
+            created_at: now_ms(),
+        };
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = store.insert_trace(&trace) {
+                tracing::warn!(error = %e, "failed to write trace");
+            }
+        });
+        id
+    }
+}

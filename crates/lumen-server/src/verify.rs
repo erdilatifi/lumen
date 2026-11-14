@@ -1,0 +1,214 @@
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use lumen_core::events::{ClaimCheck, EvidenceSpan};
+use lumen_core::pack::Source;
+use lumen_core::text::{CharMap, lexical_overlap, sentence_ranges};
+use lumen_core::traits::Verifier;
+use lumen_core::types::{Chunk, Verdict};
+use regex::Regex;
+
+static CITATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(S\d+)\]").expect("citation regex"));
+
+const PREMISES: usize = 6;
+
+pub fn citations(sentence: &str) -> Vec<String> {
+    let mut tags: Vec<String> = CITATION.captures_iter(sentence).map(|c| c[1].to_string()).collect();
+    tags.dedup();
+    tags
+}
+
+pub fn strip_citations(sentence: &str) -> String {
+    CITATION.replace_all(sentence, "").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub struct Thresholds {
+    pub supported: f32,
+    pub partial: f32,
+}
+
+pub fn thresholds(verifier_id: &str) -> Thresholds {
+    if verifier_id == "lexical" {
+        Thresholds { supported: 0.6, partial: 0.35 }
+    } else {
+        Thresholds { supported: 0.5, partial: 0.2 }
+    }
+}
+
+struct Premise {
+    tag: String,
+    document_id: String,
+    start: usize,
+    end: usize,
+    text: String,
+}
+
+fn premises(sources: &[Source], chunks: &HashMap<String, Chunk>, tags: &[String]) -> Vec<Premise> {
+    let chosen: Vec<&Source> = if tags.is_empty() {
+        sources.iter().collect()
+    } else {
+        sources.iter().filter(|s| tags.contains(&s.tag)).collect()
+    };
+    let mut out = Vec::new();
+    for source in chosen {
+        for chunk in source.chunk_ids.iter().filter_map(|id| chunks.get(id)) {
+            let map = CharMap::new(&chunk.text);
+            for (s, e) in sentence_ranges(&chunk.text) {
+                let text = chunk.text[s..e].trim().to_string();
+                if text.chars().count() < 12 {
+                    continue;
+                }
+                out.push(Premise {
+                    tag: source.tag.clone(),
+                    document_id: chunk.document_id.clone(),
+                    start: chunk.start + map.to_char(s),
+                    end: chunk.start + map.to_char(e),
+                    text,
+                });
+            }
+        }
+    }
+    out
+}
+
+pub fn check(
+    verifier: &dyn Verifier,
+    sentence_index: usize,
+    sentence: &str,
+    offsets: (usize, usize),
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+) -> ClaimCheck {
+    let cited = citations(sentence);
+    let claim = strip_citations(sentence);
+    let mut candidates = premises(sources, chunks, &cited);
+    candidates.sort_by(|a, b| lexical_overlap(&claim, &b.text).total_cmp(&lexical_overlap(&claim, &a.text)));
+    candidates.truncate(PREMISES);
+    let texts: Vec<String> = candidates.iter().map(|p| p.text.clone()).collect();
+    let scores = if texts.is_empty() { Vec::new() } else { verifier.entailment(&claim, &texts).unwrap_or_default() };
+    let t = thresholds(verifier.id());
+    let mut ranked: Vec<(f32, &Premise)> = scores.iter().copied().zip(candidates.iter()).collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let best = ranked.first().map_or(0.0, |r| r.0);
+    let mut verdict = if best >= t.supported {
+        Verdict::Supported
+    } else if best >= t.partial {
+        Verdict::Partial
+    } else {
+        Verdict::Unsupported
+    };
+    if cited.is_empty() && verdict == Verdict::Supported {
+        verdict = Verdict::Partial;
+    }
+    let evidence = ranked
+        .iter()
+        .filter(|(s, _)| *s >= t.partial)
+        .take(2)
+        .map(|(score, p)| EvidenceSpan {
+            source_tag: p.tag.clone(),
+            document_id: p.document_id.clone(),
+            start: p.start,
+            end: p.end,
+            text: p.text.clone(),
+            score: *score,
+        })
+        .collect();
+    ClaimCheck {
+        sentence_index,
+        sentence: claim,
+        start: offsets.0,
+        end: offsets.1,
+        cited,
+        verdict,
+        score: best,
+        evidence,
+    }
+}
+
+pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
+    let mut scored: Vec<(f32, usize, usize, String)> = Vec::new();
+    for (si, source) in sources.iter().enumerate() {
+        for (order, (s, e)) in sentence_ranges(&source.text).into_iter().enumerate() {
+            let sentence = source.text[s..e].trim();
+            let words = sentence.split_whitespace().count();
+            if !(5..=60).contains(&words) || sentence.starts_with('#') || sentence.contains("```") {
+                continue;
+            }
+            let score = lexical_overlap(query, sentence) - si as f32 * 0.02;
+            scored.push((score, si, order, format!("{} [{}]", sentence.trim_end(), source.tag)));
+        }
+    }
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut chosen: Vec<(usize, usize, String)> =
+        scored.into_iter().filter(|s| s.0 >= 0.25).take(3).map(|(_, si, order, text)| (si, order, text)).collect();
+    if chosen.is_empty() {
+        return crate::answer::REFUSAL.to_string();
+    }
+    chosen.sort();
+    chosen.into_iter().map(|(_, _, t)| t).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumen_models::LexicalVerifier;
+
+    fn source(tag: &str, chunk_id: &str, text: &str) -> (Source, Chunk) {
+        let chunk = Chunk {
+            id: chunk_id.into(),
+            index_id: "i".into(),
+            document_id: "d".into(),
+            ordinal: 0,
+            start: 100,
+            end: 100 + text.chars().count(),
+            heading_path: vec![],
+            text: text.into(),
+            tokens: 10,
+        };
+        let src = Source {
+            tag: tag.into(),
+            document_id: "d".into(),
+            chunk_ids: vec![chunk_id.into()],
+            start: chunk.start,
+            end: chunk.end,
+            text: text.into(),
+            tokens: 10,
+            score: 1.0,
+        };
+        (src, chunk)
+    }
+
+    #[test]
+    fn parses_and_strips_citations() {
+        assert_eq!(citations("Rust has owners [S1][S3]."), ["S1", "S3"]);
+        assert_eq!(strip_citations("Rust has owners [S1][S3]."), "Rust has owners .");
+    }
+
+    #[test]
+    fn supported_claim_points_at_exact_sentence() {
+        let (s, c) = source("S1", "c1", "Intro text here. Each value in Rust has an owner variable. Other words follow.");
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let check = check(&LexicalVerifier, 0, "Each value in Rust has an owner [S1].", (0, 10), &[s], &chunks);
+        assert_eq!(check.verdict, Verdict::Supported);
+        let ev = &check.evidence[0];
+        assert_eq!(ev.text, "Each value in Rust has an owner variable.");
+        assert_eq!(ev.start, 100 + 17);
+    }
+
+    #[test]
+    fn unrelated_claim_is_unsupported() {
+        let (s, c) = source("S1", "c1", "Each value in Rust has an owner variable.");
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let check = check(&LexicalVerifier, 0, "Bananas grow in tropical climates [S1].", (0, 10), &[s], &chunks);
+        assert_eq!(check.verdict, Verdict::Unsupported);
+        assert!(check.evidence.is_empty());
+    }
+
+    #[test]
+    fn extractive_answer_cites_sources() {
+        let (s, _) = source("S2", "c1", "Ownership is a set of rules that govern how a Rust program manages memory. Unrelated sentence about cats and dogs here.");
+        let answer = extractive_answer("What is ownership in Rust?", &[s]);
+        assert!(answer.starts_with("Ownership is a set of rules"));
+        assert!(answer.ends_with("[S2]"));
+    }
+}

@@ -1,0 +1,194 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
+
+use lumen_core::abstain::Calibration;
+use lumen_core::config::PipelineConfig;
+use lumen_core::traits::{Embedder, Reranker, Verifier};
+use lumen_core::types::{Collection, IndexInfo};
+use lumen_core::{Error, Result};
+use lumen_llm::LlmClient;
+use lumen_models::EmbedBatcher;
+use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, VectorIndex};
+
+use crate::config::ServerConfig;
+use crate::metrics::Metrics;
+
+pub struct IndexHandle {
+    pub info: IndexInfo,
+    pub vector: Arc<dyn VectorIndex>,
+    pub keyword: Arc<KeywordIndex>,
+}
+
+pub struct EmbedderHandle {
+    pub model: Arc<dyn Embedder>,
+    pub batcher: Arc<EmbedBatcher>,
+}
+
+pub struct Engine {
+    pub config: ServerConfig,
+    pub store: Arc<Store>,
+    pub llm: LlmClient,
+    pub metrics: Metrics,
+    embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
+    rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
+    verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
+    indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
+    calibration: RwLock<Calibration>,
+    query_vectors: Mutex<(HashMap<String, Vec<f32>>, VecDeque<String>)>,
+    pub started_at: std::time::Instant,
+}
+
+const QUERY_CACHE: usize = 2048;
+
+impl Engine {
+    pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
+        std::fs::create_dir_all(&config.data_dir)?;
+        let store = Arc::new(Store::open(&config.db_path())?);
+        let calibration = std::fs::read_to_string(config.calibration_path())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        for name in ["answer"] {
+            store.save_prompt(name, &config.prompt(name))?;
+        }
+        Ok(Arc::new(Self {
+            llm: LlmClient::new(config.providers.clone()),
+            store,
+            config,
+            metrics: Metrics::default(),
+            embedders: Default::default(),
+            rerankers: Default::default(),
+            verifiers: Default::default(),
+            indexes: Default::default(),
+            calibration: RwLock::new(calibration),
+            query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
+            started_at: std::time::Instant::now(),
+        }))
+    }
+
+    pub fn pipeline(&self, name: Option<&str>) -> Result<PipelineConfig> {
+        match name {
+            None | Some("") => Ok(self.config.pipeline.clone()),
+            Some(n) => ServerConfig::pipeline_named(&self.config.configs_dir, n),
+        }
+    }
+
+    pub fn calibration(&self) -> Calibration {
+        self.calibration.read().map(|c| c.clone()).unwrap_or_default()
+    }
+
+    pub fn set_calibration(&self, c: Calibration) -> Result<()> {
+        std::fs::write(self.config.calibration_path(), serde_json::to_string_pretty(&c).unwrap_or_default())?;
+        if let Ok(mut guard) = self.calibration.write() {
+            *guard = c;
+        }
+        Ok(())
+    }
+
+    pub fn collection(&self, id_or_name: &str) -> Result<Collection> {
+        self.store.collection(id_or_name)?.ok_or_else(|| Error::NotFound(format!("collection '{id_or_name}'")))
+    }
+
+    pub async fn embedder(&self, id: &str) -> Result<Arc<EmbedderHandle>> {
+        let mut map = self.embedders.lock().await;
+        if let Some(h) = map.get(id) {
+            return Ok(h.clone());
+        }
+        let model = lumen_models::load_embedder(id, &self.config.models_dir).await?;
+        let batcher = Arc::new(EmbedBatcher::new(model.clone(), Duration::from_millis(2), 32));
+        let handle = Arc::new(EmbedderHandle { model, batcher });
+        map.insert(id.to_string(), handle.clone());
+        Ok(handle)
+    }
+
+    pub async fn reranker(&self, id: &str) -> Result<Arc<dyn Reranker>> {
+        let mut map = self.rerankers.lock().await;
+        if let Some(r) = map.get(id) {
+            return Ok(r.clone());
+        }
+        let r = lumen_models::load_reranker(id, &self.config.models_dir).await?;
+        map.insert(id.to_string(), r.clone());
+        Ok(r)
+    }
+
+    pub async fn verifier(&self, id: &str) -> Result<Arc<dyn Verifier>> {
+        let mut map = self.verifiers.lock().await;
+        if let Some(v) = map.get(id) {
+            return Ok(v.clone());
+        }
+        let v = match lumen_models::load_verifier(id, &self.config.models_dir).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!(verifier = id, error = %e, "falling back to lexical verifier");
+                lumen_models::load_verifier("lexical", &self.config.models_dir).await?
+            }
+        };
+        map.insert(id.to_string(), v.clone());
+        Ok(v)
+    }
+
+    pub async fn index(&self, id: &str) -> Result<Arc<IndexHandle>> {
+        let mut map = self.indexes.lock().await;
+        let info = self.store.index(id)?.ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
+        if let Some(h) = map.get(id) {
+            return Ok(Arc::new(IndexHandle { info, vector: h.vector.clone(), keyword: h.keyword.clone() }));
+        }
+        let dir = self.config.index_dir(id);
+        let vector: Arc<dyn VectorIndex> = match info.backend.as_str() {
+            "qdrant" => {
+                let url = self.config.qdrant_url.clone().ok_or_else(|| Error::Config("QDRANT_URL is not set".into()))?;
+                Arc::new(QdrantIndex::create(&url, &format!("lumen_{id}"), info.dim, QdrantParams::default()).await?)
+            }
+            _ => Arc::new(FlatIndex::open(&dir.join("vectors"), info.dim)?),
+        };
+        let keyword = Arc::new(KeywordIndex::open(&dir.join("keyword"))?);
+        let handle = Arc::new(IndexHandle { info, vector, keyword });
+        map.insert(id.to_string(), handle.clone());
+        Ok(handle)
+    }
+
+    pub fn default_index(&self, collection: &Collection) -> Result<String> {
+        if let Some(id) = &collection.default_index_id {
+            return Ok(id.clone());
+        }
+        self.store
+            .indexes(&collection.id)?
+            .into_iter()
+            .next()
+            .map(|i| i.id)
+            .ok_or_else(|| Error::NotFound(format!("collection '{}' has no index yet; ingest documents first", collection.name)))
+    }
+
+    pub async fn query_vector(&self, embedder: &EmbedderHandle, query: &str) -> Result<Vec<f32>> {
+        let key = format!("{}\u{0}{query}", embedder.model.id());
+        if let Some(v) = self.query_vectors.lock().ok().and_then(|c| c.0.get(&key).cloned()) {
+            self.metrics.inc("query_embedding_cache_total", "result=\"hit\"");
+            return Ok(v);
+        }
+        self.metrics.inc("query_embedding_cache_total", "result=\"miss\"");
+        let v = embedder.batcher.embed(query.to_string()).await?;
+        if let Ok(mut cache) = self.query_vectors.lock() {
+            if cache.0.insert(key.clone(), v.clone()).is_none() {
+                cache.1.push_back(key);
+            }
+            while cache.1.len() > QUERY_CACHE {
+                if let Some(old) = cache.1.pop_front() {
+                    cache.0.remove(&old);
+                }
+            }
+        }
+        Ok(v)
+    }
+
+    pub fn batch_stats(&self) -> Vec<(String, u64, u64, u64)> {
+        let Ok(map) = self.embedders.try_lock() else { return Vec::new() };
+        map.iter()
+            .map(|(id, h)| {
+                let s = &h.batcher.stats;
+                use std::sync::atomic::Ordering::Relaxed;
+                (id.clone(), s.batches.load(Relaxed), s.items.load(Relaxed), s.pending.load(Relaxed))
+            })
+            .collect()
+    }
+}

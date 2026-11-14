@@ -1,0 +1,21 @@
+providers:
+  - name: mock
+    base_url: http://127.0.0.1:7701/v1
+    model: lumen-mock
+    local: true
+  - name: ollama
+    base_url: http://127.0.0.1:11434/v1
+    model: llama3.2:3b
+    local: true
+  - name: groq
+    base_url: https://api.groq.com/openai/v1
+    model: llama-3.1-8b-instant
+    api_key_env: GROQ_API_KEY
+  - name: gemini
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    model: gemini-2.0-flash
+    api_key_env: GEMINI_API_KEY
+  - name: openrouter
+    base_url: https://openrouter.ai/api/v1
+    model: meta-llama/llama-3.3-70b-instruct:free
+    api_key_env: OPENROUTER_API_KEY

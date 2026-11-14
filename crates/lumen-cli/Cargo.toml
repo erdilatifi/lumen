@@ -18,6 +18,7 @@ lumen-server = { workspace = true, default-features = false }
 anyhow.workspace = true
 clap.workspace = true
 serde_json.workspace = true
+lumen-ingest.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

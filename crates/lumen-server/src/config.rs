@@ -1,0 +1,109 @@
+use std::path::{Path, PathBuf};
+
+use lumen_core::config::PipelineConfig;
+use lumen_core::{Error, Result};
+use lumen_llm::ProviderConfig;
+use serde::Deserialize;
+
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    pub data_dir: PathBuf,
+    pub configs_dir: PathBuf,
+    pub models_dir: PathBuf,
+    pub web_dir: Option<PathBuf>,
+    pub pipeline: PipelineConfig,
+    pub providers: Vec<ProviderConfig>,
+    pub vector_backend: String,
+    pub qdrant_url: Option<String>,
+    pub require_auth: bool,
+    pub rate_per_minute: u32,
+}
+
+#[derive(Deserialize)]
+struct ProvidersFile {
+    providers: Vec<ProviderConfig>,
+}
+
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+pub fn find_configs_dir() -> PathBuf {
+    if let Some(dir) = env("LUMEN_CONFIGS_DIR") {
+        return PathBuf::from(dir);
+    }
+    let mut dir = std::env::current_dir().unwrap_or_default();
+    loop {
+        if dir.join("configs").join("pipelines").is_dir() {
+            return dir.join("configs");
+        }
+        if !dir.pop() {
+            return PathBuf::from("configs");
+        }
+    }
+}
+
+impl ServerConfig {
+    pub fn load(data_dir: Option<&Path>) -> Result<Self> {
+        let configs_dir = find_configs_dir();
+        let data_dir = data_dir.map(Path::to_path_buf).or_else(|| env("LUMEN_DATA_DIR").map(PathBuf::from)).unwrap_or_else(|| PathBuf::from(".lumen"));
+        let pipeline = Self::pipeline_named(&configs_dir, &env("LUMEN_PIPELINE").unwrap_or_else(|| "default".into()))?;
+        let providers = match std::fs::read_to_string(configs_dir.join("providers.yaml")) {
+            Ok(text) => serde_yaml_ng::from_str::<ProvidersFile>(&text).map_err(|e| Error::Config(e.to_string()))?.providers,
+            Err(_) => Vec::new(),
+        };
+        let providers = match env("LUMEN_LLM_PROVIDER") {
+            Some(only) => {
+                let mut chosen: Vec<ProviderConfig> = providers.iter().filter(|p| p.name == only).cloned().collect();
+                chosen.extend(providers.into_iter().filter(|p| p.name != only));
+                chosen
+            }
+            None => providers,
+        };
+        let web_dir = env("LUMEN_WEB_DIR").map(PathBuf::from).or_else(|| {
+            let candidate = configs_dir.parent().map(|p| p.join("web").join("dist"))?;
+            candidate.is_dir().then_some(candidate)
+        });
+        Ok(Self {
+            models_dir: env("LUMEN_MODELS_DIR").map(PathBuf::from).unwrap_or_else(lumen_models::models_dir),
+            data_dir,
+            configs_dir,
+            web_dir,
+            pipeline,
+            providers,
+            vector_backend: env("LUMEN_VECTOR_BACKEND").unwrap_or_else(|| "flat".into()),
+            qdrant_url: env("QDRANT_URL"),
+            require_auth: env("LUMEN_REQUIRE_AUTH").is_some_and(|v| v == "1" || v == "true"),
+            rate_per_minute: env("LUMEN_RATE_PER_MINUTE").and_then(|v| v.parse().ok()).unwrap_or(600),
+        })
+    }
+
+    pub fn pipeline_named(configs_dir: &Path, name: &str) -> Result<PipelineConfig> {
+        let path = configs_dir.join("pipelines").join(format!("{name}.yaml"));
+        if path.exists() {
+            PipelineConfig::load(&path)
+        } else if name == "default" {
+            Ok(PipelineConfig::default())
+        } else {
+            Err(Error::Config(format!("pipeline '{name}' not found in {}", path.display())))
+        }
+    }
+
+    pub fn prompt(&self, name: &str) -> String {
+        std::fs::read_to_string(self.configs_dir.join("prompts").join(format!("{name}.md"))).unwrap_or_else(|_| {
+            "Answer only from the sources. Cite every sentence with [S1] style tags. If the sources do not contain the answer, reply: I cannot answer this from the indexed documents.".into()
+        })
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        self.data_dir.join("lumen.db")
+    }
+
+    pub fn index_dir(&self, index_id: &str) -> PathBuf {
+        self.data_dir.join("indexes").join(index_id)
+    }
+
+    pub fn calibration_path(&self) -> PathBuf {
+        self.data_dir.join("calibration.json")
+    }
+}
