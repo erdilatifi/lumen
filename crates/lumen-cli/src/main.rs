@@ -243,10 +243,11 @@ async fn run() -> Result<()> {
             ask(engine, req, json).await
         }
         Command::Serve { host, port } => {
-            let engine = Engine::new(config)?;
             let addr = format!("{host}:{port}")
                 .parse()
                 .context("invalid host or port")?;
+            eprintln!("{}", serve_banner(&config, &host, port));
+            let engine = Engine::new(config)?;
             lumen_server::api::serve(engine, addr).await?;
             Ok(())
         }
@@ -355,6 +356,25 @@ async fn run() -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
+    let web = match &config.web_dir {
+        Some(dir) => format!("web app   http://{host}:{port}  ({})", dir.display()),
+        None => "web app   not found: API only (download a release archive, or run `pnpm --dir web build`)".into(),
+    };
+    [
+        format!("lumen {}", env!("CARGO_PKG_VERSION")),
+        web,
+        format!("api       http://{host}:{port}/v1  (docs at /openapi.json)"),
+        format!("data      {}", config.data_dir.display()),
+        format!("configs   {}", config.configs_dir.display()),
+        format!(
+            "models    {}  (about 130 MB is downloaded on first ingest or query)",
+            config.models_dir.display()
+        ),
+    ]
+    .join("\n")
 }
 
 async fn ingest(

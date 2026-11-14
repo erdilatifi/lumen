@@ -32,15 +32,20 @@ pub fn find_configs_dir() -> PathBuf {
     if let Some(dir) = env("LUMEN_CONFIGS_DIR") {
         return PathBuf::from(dir);
     }
-    let mut dir = std::env::current_dir().unwrap_or_default();
-    loop {
-        if dir.join("configs").join("pipelines").is_dir() {
-            return dir.join("configs");
-        }
-        if !dir.pop() {
-            return PathBuf::from("configs");
-        }
-    }
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let exe = std::env::current_exe().ok();
+    configs_dir_from(&cwd, exe.as_deref().and_then(Path::parent))
+}
+
+fn has_configs(dir: &Path) -> bool {
+    dir.join("configs").join("pipelines").is_dir()
+}
+
+pub fn configs_dir_from(cwd: &Path, exe_dir: Option<&Path>) -> PathBuf {
+    cwd.ancestors()
+        .chain(exe_dir)
+        .find(|dir| has_configs(dir))
+        .map_or_else(|| PathBuf::from("configs"), |dir| dir.join("configs"))
 }
 
 impl ServerConfig {

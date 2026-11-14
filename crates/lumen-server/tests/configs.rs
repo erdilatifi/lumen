@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use lumen_server::ServerConfig;
+use lumen_server::config::configs_dir_from;
 
 fn configs_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../configs")
@@ -22,6 +23,24 @@ fn every_shipped_pipeline_parses_and_validates() {
         names.push(name);
     }
     assert!(names.len() >= 5);
+}
+
+#[test]
+fn configs_are_found_above_the_working_dir_then_beside_the_binary() {
+    let root = tempfile::tempdir().unwrap();
+    let release = root.path().join("lumen-release");
+    let elsewhere = root.path().join("notes").join("deep");
+    std::fs::create_dir_all(release.join("configs").join("pipelines")).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    assert_eq!(
+        configs_dir_from(&elsewhere, Some(&release)),
+        release.join("configs")
+    );
+    assert_eq!(
+        configs_dir_from(&release.join("configs"), None),
+        release.join("configs")
+    );
+    assert_eq!(configs_dir_from(&elsewhere, None), PathBuf::from("configs"));
 }
 
 #[test]

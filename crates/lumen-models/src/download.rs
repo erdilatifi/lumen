@@ -42,7 +42,12 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
             "https://huggingface.co/{}/resolve/{}/{}",
             spec.repo, spec.revision, remote
         );
-        tracing::info!(model = spec.id, file = remote, "downloading");
+        tracing::info!(
+            model = spec.id,
+            file = remote,
+            dir = %dir.display(),
+            "downloading once; later runs use the cached copy"
+        );
         let response = client
             .get(&url)
             .send()
@@ -58,6 +63,12 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
         let partial = target.with_extension("part");
         tokio::fs::write(&partial, &bytes).await?;
         tokio::fs::rename(&partial, &target).await?;
+        tracing::info!(
+            model = spec.id,
+            file = remote,
+            mb = bytes.len() / 1_000_000,
+            "downloaded"
+        );
     }
     Ok(dir)
 }
