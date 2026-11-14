@@ -212,7 +212,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
 }
 
 export function AskScreen() {
-  const { collection } = useCollection();
+  const { collection, isLoading } = useCollection();
   const indexes = useIndexes(collection?.id);
   const { state, ask, stop } = useAsk();
   const [query, setQuery] = useState("");
@@ -250,7 +250,7 @@ export function AskScreen() {
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) submit(e);
             }}
-            placeholder={collection ? `Ask ${collection.name} a question` : "Create a collection in Corpus first"}
+            placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Corpus first"}
             className="border-0 bg-transparent text-[15px] focus-visible:ring-0"
             rows={2}
           />

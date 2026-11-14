@@ -231,6 +231,43 @@ export function alignPositions(from: ProjectionBuffer, to: ProjectionBuffer): Fl
   return out;
 }
 
+export function alignByRange(from: ProjectionBuffer, fromDocs: string[], to: ProjectionBuffer, toDocs: string[]): { positions: Float32Array; matched: number } {
+  const docOf = new Map(toDocs.map((id, i) => [id, i]));
+  const byDoc = new Map<number, number[]>();
+  for (let j = 0; j < to.count; j++) {
+    const d = to.documents[j] ?? 0;
+    const list = byDoc.get(d);
+    if (list) list.push(j);
+    else byDoc.set(d, [j]);
+  }
+  byDoc.forEach((list) => list.sort((a, b) => (to.starts[a] ?? 0) - (to.starts[b] ?? 0)));
+  const positions = from.positions.slice();
+  let matched = 0;
+  for (let i = 0; i < from.count; i++) {
+    const list = byDoc.get(docOf.get(fromDocs[from.documents[i] ?? 0] ?? "") ?? -1);
+    if (!list) continue;
+    const j = nearestChunk(list, to, ((from.starts[i] ?? 0) + (from.ends[i] ?? 0)) / 2);
+    positions.set(to.positions.subarray(j * 3, j * 3 + 3), i * 3);
+    matched++;
+  }
+  return { positions, matched };
+}
+
+function nearestChunk(sorted: number[], p: ProjectionBuffer, mid: number): number {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if ((p.starts[sorted[m] ?? 0] ?? 0) <= mid) lo = m;
+    else hi = m - 1;
+  }
+  const centre = (j: number) => ((p.starts[j] ?? 0) + (p.ends[j] ?? 0)) / 2;
+  const here = sorted[lo] ?? 0;
+  const next = sorted[lo + 1];
+  if (next === undefined || (p.ends[here] ?? 0) > mid) return here;
+  return Math.abs(centre(next) - mid) < Math.abs(centre(here) - mid) ? next : here;
+}
+
 export function mixPositions(a: Float32Array, b: Float32Array, t: number, out: Float32Array) {
   const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
   for (let i = 0; i < out.length; i++) out[i] = (a[i] ?? 0) + ((b[i] ?? 0) - (a[i] ?? 0)) * e;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CaseRow, EvalCase, Hit, ProjectionMeta } from "@/api/types";
 import { decodeProjection } from "@/lib/projection";
 import { encode } from "@/test/projection";
-import { alignPositions, evalMap, hexToRgb, locateHits, outcomeOf, provenance, replayLinks, replayStyle, type Palette } from "./model";
+import { alignByRange, alignPositions, evalMap, hexToRgb, locateHits, outcomeOf, provenance, replayLinks, replayStyle, type Palette } from "./model";
 
 const palette: Palette = {
   dark: true,
@@ -94,6 +94,27 @@ describe("morph", () => {
     expect([...aligned.slice(0, 3)]).toEqual([1, 1, 1]);
     expect([...aligned.slice(3, 6)]).toEqual([...projection.positions.slice(3, 6)]);
     expect([...aligned.slice(6, 9)]).toEqual([-1, -1, -1]);
+  });
+
+  it("aligns another index by document and character range", () => {
+    const tuned = decodeProjection(
+      encode([
+        { pk: 10, xyz: [1, 0, 0], doc: 1, cluster: 0, start: 0, end: 60 },
+        { pk: 11, xyz: [0, 1, 0], doc: 1, cluster: 0, start: 60, end: 200 },
+        { pk: 12, xyz: [0, 0, 1], doc: 0, cluster: 0, start: 0, end: 50 },
+      ]),
+      [0, 0, 0, 1, 1, 1],
+    );
+    const { positions, matched } = alignByRange(projection, ["a", "b"], tuned, ["b", "a"]);
+    expect(matched).toBe(3);
+    expect([...positions]).toEqual([1, -1, -1, -1, 1, -1, -1, -1, 1]);
+  });
+
+  it("keeps chunks of documents the other index lacks where they are", () => {
+    const tuned = decodeProjection(encode([{ pk: 10, xyz: [1, 1, 1], doc: 0, cluster: 0, start: 0, end: 200 }]), [0, 0, 0, 1, 1, 1]);
+    const { positions, matched } = alignByRange(projection, ["a", "b"], tuned, ["a"]);
+    expect(matched).toBe(2);
+    expect([...positions.slice(6, 9)]).toEqual([...projection.positions.slice(6, 9)]);
   });
 });
 

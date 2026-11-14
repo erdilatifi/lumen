@@ -14,6 +14,7 @@ import { decodeProjection, indexOfPk, type ProjectionBuffer } from "@/lib/projec
 import { cn, formatScore, percent, timeAgo } from "@/lib/utils";
 import {
   STAGES,
+  alignByRange,
   alignPositions,
   evalMap,
   evalStyle,
@@ -187,12 +188,19 @@ export default function ObservatoryScreen() {
     indexes.data?.[0]?.id;
 
   const [methodA, setMethodA] = useState<string>();
-  const [methodB, setMethodB] = useState<string>();
+  const [targetChoice, setTargetChoice] = useState<string>();
   const main = useProjection(indexId ?? undefined, methodA);
   const methods = main.meta.data?.methods ?? [];
-  const otherMethod = methodB ?? methods.find((m) => m !== main.meta.data?.method);
-  const morphing = mode === "morph" && !!otherMethod && otherMethod !== main.meta.data?.method;
-  const second = useProjection(morphing ? (indexId ?? undefined) : undefined, otherMethod);
+  const otherIndexes = (indexes.data ?? []).filter((i) => i.id !== indexId);
+  const targets = [
+    ...methods.filter((m) => m !== main.meta.data?.method).map((m) => ({ value: `layout:${m}`, label: m })),
+    ...otherIndexes.map((i) => ({ value: `index:${i.id}`, label: `${i.pipeline || "index"} · ${i.embedder}` })),
+  ];
+  const target = targets.find((t) => t.value === targetChoice) ?? targets[0];
+  const targetIndex = target?.value.startsWith("index:") ? target.value.slice(6) : indexId;
+  const targetMethod = target?.value.startsWith("layout:") ? target.value.slice(7) : undefined;
+  const morphing = mode === "morph" && !!target;
+  const second = useProjection(morphing ? (targetIndex ?? undefined) : undefined, targetMethod);
 
   const meta = main.meta.data;
   const buffer = main.buffer.data;
@@ -250,7 +258,14 @@ export default function ObservatoryScreen() {
     () => (mode === "eval" && buffer && meta && cases.data && result?.per_case ? evalMap(buffer, meta, cases.data, result.per_case) : null),
     [mode, buffer, meta, cases.data, result],
   );
-  const morphTarget = useMemo(() => (morphing && buffer && second.buffer.data ? alignPositions(buffer, second.buffer.data) : null), [morphing, buffer, second.buffer.data]);
+  const alignment = useMemo(() => {
+    const other = second.buffer.data;
+    if (!morphing || !buffer || !meta || !other || !second.meta.data) return null;
+    if (targetIndex === indexId) return { positions: alignPositions(buffer, other), matched: buffer.count };
+    const ids = (docs: { id: string }[]) => docs.map((d) => d.id);
+    return alignByRange(buffer, ids(meta.documents), other, ids(second.meta.data.documents));
+  }, [morphing, buffer, meta, second.buffer.data, second.meta.data, targetIndex, indexId]);
+  const morphTarget = alignment?.positions ?? null;
 
   const rendered: Rendered | null = useMemo(() => {
     if (!buffer || !meta || !palette) return null;
@@ -390,25 +405,30 @@ export default function ObservatoryScreen() {
 
         {mode === "morph" && (
           <div className="grid gap-3 text-xs text-muted">
-            {methods.length < 2 ? (
+            {targets.length === 0 ? (
               <p className="leading-5">
-                Only one layout ({meta?.method ?? "pca"}) exists for this index. Upload a UMAP layout with{" "}
+                Only one layout ({meta?.method ?? "pca"}) exists for this index and the collection has no other index. Upload a UMAP layout with{" "}
                 <code className="font-mono text-fg">uv run lumen-lab umap --index {indexId?.slice(0, 8)}…</code> to morph between them.
               </p>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid gap-2">
                   <Select aria-label="From layout" value={meta?.method ?? ""} onChange={(e) => setMethodA(e.target.value)}>
                     {methods.map((m) => <option key={m}>{m}</option>)}
                   </Select>
-                  <Select aria-label="To layout" value={otherMethod ?? ""} onChange={(e) => setMethodB(e.target.value)}>
-                    {methods.filter((m) => m !== meta?.method).map((m) => <option key={m}>{m}</option>)}
+                  <Select aria-label="To layout" value={target?.value ?? ""} onChange={(e) => setTargetChoice(e.target.value)}>
+                    {targets.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </Select>
                 </div>
                 <Slider value={[mix]} min={0} max={1} step={0.001} onValueChange={([v]) => setMix(v ?? 0)} aria-label="Morph amount" />
                 <Button size="sm" variant="ghost" onClick={playMorph} disabled={!morphTarget}>
-                  <Play /> {mix >= 1 ? `back to ${meta?.method}` : `morph to ${otherMethod}`}
+                  <Play /> {mix >= 1 ? `back to ${meta?.method}` : `morph to ${target?.label}`}
                 </Button>
+                {alignment && targetIndex !== indexId && (
+                  <p className="leading-5">
+                    {alignment.matched.toLocaleString()} of {buffer?.count.toLocaleString()} chunks matched by document and character range; unmatched chunks stay in place.
+                  </p>
+                )}
                 <p className="leading-5 text-faint">Points keep their identity; only the layout changes. Clusters that stay together in both are robust, not artefacts of one projection.</p>
               </>
             )}
