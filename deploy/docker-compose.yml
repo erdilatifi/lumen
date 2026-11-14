@@ -1,0 +1,45 @@
+name: lumen
+
+services:
+  lumen:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: lumen:local
+    ports:
+      - "127.0.0.1:7700:7700"
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      LUMEN_VECTOR_BACKEND: ${LUMEN_VECTOR_BACKEND:-flat}
+      QDRANT_URL: ${QDRANT_URL:-}
+    volumes:
+      - lumen-data:/data
+      - lumen-models:/models
+      - ../data/corpora:/corpora:ro
+    stop_grace_period: 20s
+    mem_limit: 2g
+
+  qdrant:
+    profiles: ["stack"]
+    image: qdrant/qdrant:v1.15.1
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    mem_limit: 1g
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.5.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    mem_limit: 512m
+
+volumes:
+  lumen-data:
+  lumen-models:
+  qdrant-data:

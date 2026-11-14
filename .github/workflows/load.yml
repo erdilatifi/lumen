@@ -1,0 +1,65 @@
+name: load-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      rate_per_minute:
+        description: Per-key rate limit while under load (low values exercise 429s)
+        default: "600"
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LUMEN_DATA_DIR: ${{ github.workspace }}/.lumen
+      LUMEN_MODELS_DIR: ${{ github.workspace }}/.models
+      LUMEN_LLM_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - uses: grafana/setup-k6-action@v1
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: models-${{ hashFiles('crates/lumen-models/src/registry.rs') }}
+      - uses: actions/cache@v4
+        with:
+          path: data/corpora
+          key: corpora-${{ hashFiles('benchmarks/corpora.yaml') }}
+      - run: cargo build --release -p lumen-cli
+      - name: Fetch and index the Rust Book
+        run: |
+          (cd python && uv sync --frozen && uv run lumen-lab corpora rust-book)
+          ./target/release/lumen ingest data/corpora/rust-book --collection rust
+      - name: Start the mock LLM and the server
+        env:
+          LUMEN_RATE_PER_MINUTE: ${{ inputs.rate_per_minute }}
+        run: |
+          ./target/release/lumen mock-llm --port 7701 &
+          ./target/release/lumen serve --port 7700 &
+          for _ in $(seq 1 60); do curl -sf localhost:7700/ready && exit 0; sleep 1; done
+          exit 1
+      - name: Hardware
+        run: |
+          echo "### Runner" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$(nproc) vCPU, $(free -g | awk '/Mem/ {print $2}') GB RAM, $(lscpu | sed -n 's/Model name: *//p')\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retrieve at 10, 50 and 100 virtual users
+        run: k6 run --summary-export retrieve.json -e LUMEN_ENDPOINT=retrieve benchmarks/load/lumen.js
+      - name: Query at 10, 50 and 100 virtual users
+        run: k6 run --summary-export query.json -e LUMEN_ENDPOINT=query benchmarks/load/lumen.js
+      - name: Metrics after the run
+        if: always()
+        run: curl -s localhost:7700/metrics > metrics.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-test
+          path: |
+            retrieve.json
+            query.json
+            metrics.txt

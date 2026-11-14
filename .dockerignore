@@ -1,0 +1,11 @@
+target
+.git
+.lumen
+.models
+data
+python/.venv
+python/runs
+web/node_modules
+web/dist
+**/*.log
+.env
