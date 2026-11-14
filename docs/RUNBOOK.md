@@ -1,0 +1,96 @@
+# Runbook
+
+Steps that need provider accounts, human judgement or long-running jobs. Commands run from the repository root unless a `cd` says otherwise. Build once first:
+
+```
+cargo build --release -p lumen-cli
+cd python && uv sync --extra projection && cd ..
+```
+
+Start the server and the local mock LLM when a step needs them:
+
+```
+./target/release/lumen mock-llm --port 7701
+./target/release/lumen serve --port 7700
+```
+
+## 1. Provider keys (10 minutes)
+
+1. `cp .env.example .env`
+2. Create free-tier keys at Groq, Google AI Studio (Gemini) and OpenRouter, and put them in `.env` (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`). `.env` is ignored by git; never commit keys.
+3. Restart `lumen serve`. Settings → LLM providers should show them as `configured`.
+4. Allow hosted models for the public corpora only: Settings → Data policy → `rust` → remote allowed. Leave your own collections on `local_only`.
+
+## 2. Synthetic test sets and the real leaderboard (a few days of background running)
+
+```
+cd python
+uv run lumen-lab testset --collection rust --name rust-synth-300 --provider groq --size 300
+uv run lumen-lab testset --collection rmcp --name rmcp-synth-300 --provider gemini --size 300 --public rust rmcp
+uv run lumen-lab stage1 --collection rust --eval-set rust-synth-300 --name rust-synth-stage1 --rerank
+uv run lumen-lab calibrate --experiment rust-synth-stage1
+```
+
+The runner is resumable; rerun the same command after a rate-limit stop. Then review at least 10% of each set in Lab → Test sets (about an hour); the rejection rate is recorded there.
+
+## 3. Sixty real questions (4–5 hours)
+
+Write questions modelled on what people actually ask about Rust. For each one:
+
+1. Ask it in the web app (Ask screen).
+2. Promote the trace: `./target/release/lumen lab promote <trace id> --eval-set rust-real-60`.
+3. In Lab → Test sets, select `rust-real-60`, fix the gold span with the span picker and accept.
+
+These questions are the final exam: never use them for training.
+
+## 4. Label 100 claims (about 2 hours)
+
+```
+cd python
+uv run lumen-lab label
+uv run lumen-lab bakeoff --claims ../benchmarks/labels/claims-human.jsonl --name verifier-bakeoff-human
+```
+
+`label` is resumable (`q` stops). If κ for every small model falls below 0.6 on your labels, ADR 0012 says the hosted judge takes the offline role; update the ADR with the result.
+
+## 5. Fine-tune the embedder on Kaggle (about an hour, mostly waiting)
+
+```
+cd python
+uv run lumen-lab training-data --collection rust --eval-set rust-synth-300
+```
+
+1. Upload `data/training/rust/` as a private Kaggle dataset named `lumen-training`.
+2. Import `python/notebooks/finetune-embedder.ipynb`, enable a T4 GPU and internet, run all.
+3. Download `bge-small-lumen-onnx/` and `results.json` from the notebook output into `.models/bge-small-lumen-onnx/`.
+4. Check parity (float model, cosine ≥ 0.999 expected):
+   ```
+   uv run lumen-lab parity --model onnx:../.models/bge-small-lumen-onnx --reference ../.models/bge-small-lumen-onnx/reference.npz --strict
+   ```
+5. Add a pipeline that uses it (copy `configs/pipelines/default.yaml` to `tuned.yaml`, set `embedder: onnx:.models/bge-small-lumen-onnx`), ingest, and compare on the real questions:
+   ```
+   ./target/release/lumen ingest data/corpora/rust-book --collection rust --pipeline tuned
+   uv run lumen-lab stage1 --collection rust --eval-set rust-real-60 --name rust-real-tuned
+   uv run lumen-lab umap --index <tuned index id>
+   ```
+6. Optional: publish to the Hugging Face Hub with the last notebook cell (`HF_TOKEN` as a Kaggle secret).
+
+## 6. Repository settings
+
+1. In Settings → Actions → General, allow GitHub Actions to create and approve pull requests (release-please needs it).
+2. Add a description, topics and the demo link on the repository page.
+
+## 7. Docker (not built here)
+
+```
+docker compose -f deploy/docker-compose.yml up --build
+docker compose -f deploy/docker-compose.yml exec lumen lumen ingest /corpora/rust-book --collection rust
+```
+
+The image build and the compose stack have not been run on this machine.
+
+## 8. Demo
+
+1. `cd python && uv run lumen-lab export-replay rust`
+2. `pnpm --dir web build:replay`; the static site in `web/dist` runs without a backend (any static host).
+3. Record the demo video.
