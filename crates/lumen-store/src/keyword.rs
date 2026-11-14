@@ -1,0 +1,209 @@
+use std::path::Path;
+use std::sync::Mutex;
+
+use lumen_core::{Error, Result};
+use regex::Regex;
+use std::sync::LazyLock;
+use tantivy::collector::TopDocs;
+use tantivy::query::{BooleanQuery, Occur, Query, TermQuery};
+use tantivy::schema::{
+    Field, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions, Value,
+};
+use tantivy::tokenizer::{TextAnalyzer, Token, TokenStream, Tokenizer};
+use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Term, doc};
+
+static IDENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_]+").expect("ident regex"));
+static CAMEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Z]+[a-z0-9]*|[a-z0-9]+").expect("camel regex"));
+
+#[derive(Clone, Default)]
+pub struct CodeTokenizer;
+
+pub struct CodeTokenStream {
+    tokens: Vec<Token>,
+    index: usize,
+}
+
+pub fn code_tokens(text: &str) -> Vec<(usize, usize, String)> {
+    let mut out = Vec::new();
+    for m in IDENT.find_iter(text) {
+        let word = m.as_str();
+        out.push((m.start(), m.end(), word.to_lowercase()));
+        let parts: Vec<_> = word
+            .split('_')
+            .filter(|p| !p.is_empty())
+            .flat_map(|p| CAMEL.find_iter(p).map(|c| c.as_str().to_lowercase()).collect::<Vec<_>>())
+            .collect();
+        if parts.len() > 1 {
+            for part in parts {
+                out.push((m.start(), m.end(), part));
+            }
+        }
+    }
+    out
+}
+
+impl Tokenizer for CodeTokenizer {
+    type TokenStream<'a> = CodeTokenStream;
+
+    fn token_stream<'a>(&'a mut self, text: &'a str) -> CodeTokenStream {
+        let tokens = code_tokens(text)
+            .into_iter()
+            .enumerate()
+            .map(|(position, (from, to, text))| Token {
+                offset_from: from,
+                offset_to: to,
+                position,
+                text,
+                position_length: 1,
+            })
+            .collect();
+        CodeTokenStream { tokens, index: 0 }
+    }
+}
+
+impl TokenStream for CodeTokenStream {
+    fn advance(&mut self) -> bool {
+        self.index += 1;
+        self.index <= self.tokens.len()
+    }
+
+    fn token(&self) -> &Token {
+        &self.tokens[self.index - 1]
+    }
+
+    fn token_mut(&mut self) -> &mut Token {
+        &mut self.tokens[self.index - 1]
+    }
+}
+
+pub struct KeywordIndex {
+    index: Index,
+    reader: IndexReader,
+    writer: Mutex<Option<IndexWriter>>,
+    pk: Field,
+    document: Field,
+    text: Field,
+}
+
+fn err(e: impl std::fmt::Display) -> Error {
+    Error::Storage(format!("tantivy: {e}"))
+}
+
+const WRITER_HEAP: usize = 32 * 1024 * 1024;
+
+impl KeywordIndex {
+    pub fn open(dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let mut builder = Schema::builder();
+        let pk = builder.add_u64_field("pk", INDEXED | STORED);
+        let document = builder.add_text_field("document", STRING);
+        let indexing = TextFieldIndexing::default().set_tokenizer("code").set_index_option(IndexRecordOption::WithFreqsAndPositions);
+        let text = builder.add_text_field("text", TextOptions::default().set_indexing_options(indexing));
+        let schema = builder.build();
+        let index = match Index::open_in_dir(dir) {
+            Ok(index) => index,
+            Err(_) => Index::create_in_dir(dir, schema).map_err(err)?,
+        };
+        index.tokenizers().register("code", TextAnalyzer::builder(CodeTokenizer).build());
+        let reader = index.reader_builder().reload_policy(ReloadPolicy::Manual).try_into().map_err(err)?;
+        Ok(Self { index, reader, writer: Mutex::new(None), pk, document, text })
+    }
+
+    fn with_writer<T>(&self, f: impl FnOnce(&mut IndexWriter) -> Result<T>) -> Result<T> {
+        let mut guard = self.writer.lock().map_err(err)?;
+        if guard.is_none() {
+            *guard = Some(self.index.writer_with_num_threads(1, WRITER_HEAP).map_err(err)?);
+        }
+        f(guard.as_mut().ok_or_else(|| err("writer unavailable"))?)
+    }
+
+    pub fn replace_document(&self, document_id: &str, chunks: &[(u64, String)]) -> Result<()> {
+        self.with_writer(|w| {
+            w.delete_term(Term::from_field_text(self.document, document_id));
+            for (pk, text) in chunks {
+                w.add_document(doc!(self.pk => *pk, self.document => document_id, self.text => text.as_str())).map_err(err)?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn commit(&self) -> Result<()> {
+        let mut guard = self.writer.lock().map_err(err)?;
+        if let Some(mut writer) = guard.take() {
+            writer.commit().map_err(err)?;
+            writer.wait_merging_threads().map_err(err)?;
+        }
+        self.reader.reload().map_err(err)
+    }
+
+    pub fn search(&self, query: &str, k: usize) -> Result<Vec<(u64, f32)>> {
+        let mut terms: Vec<String> = code_tokens(query).into_iter().map(|(_, _, t)| t).collect();
+        terms.sort();
+        terms.dedup();
+        if terms.is_empty() || k == 0 {
+            return Ok(Vec::new());
+        }
+        let clauses: Vec<(Occur, Box<dyn Query>)> = terms
+            .iter()
+            .map(|t| {
+                let q: Box<dyn Query> =
+                    Box::new(TermQuery::new(Term::from_field_text(self.text, t), IndexRecordOption::WithFreqs));
+                (Occur::Should, q)
+            })
+            .collect();
+        let searcher = self.reader.searcher();
+        let top = searcher.search(&BooleanQuery::new(clauses), &TopDocs::with_limit(k).order_by_score()).map_err(err)?;
+        let mut out = Vec::with_capacity(top.len());
+        for (score, address) in top {
+            let doc: TantivyDocument = searcher.doc(address).map_err(err)?;
+            if let Some(pk) = doc.get_first(self.pk).and_then(|v| v.as_u64()) {
+                out.push((pk, score));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn len(&self) -> u64 {
+        self.reader.searcher().num_docs()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_identifiers_and_keeps_codes_whole() {
+        let toks: Vec<String> = code_tokens("parseHTTPRequest snake_case_name E0499").into_iter().map(|t| t.2).collect();
+        for expected in ["parsehttprequest", "parse", "httprequest", "snake_case_name", "snake", "case", "name", "e0499"] {
+            assert!(toks.contains(&expected.to_string()), "missing {expected} in {toks:?}");
+        }
+    }
+
+    #[test]
+    fn finds_identifiers_and_error_codes() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = KeywordIndex::open(dir.path()).unwrap();
+        index
+            .replace_document(
+                "d1",
+                &[
+                    (1, "error E0499 cannot borrow as mutable more than once".into()),
+                    (2, "fn parse_config reads the configuration file".into()),
+                    (3, "ownership rules and moves".into()),
+                ],
+            )
+            .unwrap();
+        index.commit().unwrap();
+        assert_eq!(index.search("what is E0499", 3).unwrap()[0].0, 1);
+        assert_eq!(index.search("parseConfig", 3).unwrap()[0].0, 2);
+        index.replace_document("d1", &[(4, "only this remains".into())]).unwrap();
+        index.commit().unwrap();
+        assert_eq!(index.len(), 1);
+        assert!(index.search("E0499", 3).unwrap().is_empty());
+    }
+}

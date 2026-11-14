@@ -1667,7 +1667,9 @@ dependencies = [
 name = "lumen-store"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "lumen-core",
+ "regex",
  "reqwest",
  "rusqlite",
  "serde",
@@ -1676,6 +1678,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "utoipa",
  "uuid",
 ]
 

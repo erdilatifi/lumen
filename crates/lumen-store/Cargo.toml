@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 lumen-core.workspace = true
+futures.workspace = true
+regex.workspace = true
 reqwest.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
@@ -13,6 +15,7 @@ serde_json.workspace = true
 tantivy.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
