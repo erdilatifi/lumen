@@ -90,6 +90,7 @@ test("the Observatory renders the default index within the frame budget", async 
 });
 
 test("the Observatory renders 50,000 points within the frame budget", async ({ page }) => {
+  test.skip(!!process.env.CI, "CI runners draw WebGL on the CPU, so 50,000 points measure the rasterizer, not the app");
   const target = 50_000;
   await page.route("**/projections/*.pca.json", async (route) => {
     const meta = await (await route.fetch()).json();

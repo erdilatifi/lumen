@@ -6,6 +6,7 @@ yanked = "deny"
 ignore = [
     { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained, not vulnerable; pulled in by tokenizers" },
     { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is unmaintained, not vulnerable; pulled in by serde_yaml_ng for config files" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, not vulnerable; pulled in by pdf-extract 0.12.1 through lopdf 0.42, both their latest releases" },
 ]
 
 [licenses]
