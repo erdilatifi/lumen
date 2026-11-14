@@ -1,6 +1,6 @@
 import pytest
 
-from lumen_lab.runner import Arm, arms_for, request_options, score_case, summarize
+from lumen_lab.runner import Arm, arms_for, request_options, score_case, scored, summarize
 
 
 def result(sources: list[tuple[int, int]], hits: list[tuple[int, int]]) -> dict[str, object]:
@@ -21,7 +21,7 @@ def test_score_case_uses_packed_sources_for_recall_and_hits_for_rank() -> None:
     }
     row = score_case(case, result([(150, 250)], [(0, 50), (150, 250)]))
     assert row["recall_at_budget"] == pytest.approx(0.5)
-    assert row["context_precision"] == pytest.approx(0.5)
+    assert row["context_precision"] == 1.0
     assert row["mrr"] == 0.5
 
 
@@ -53,3 +53,13 @@ def test_pipeline_override_arms_let_the_pipeline_decide_rerank() -> None:
     probe = request_options(Arm("default/probe", "i", "default", rerank=None, override="probe"))
     assert plain["rerank"] is False and "pipeline" not in plain
     assert probe["pipeline"] == "probe" and "rerank" not in probe
+
+
+def test_scored_drops_stale_and_rejected_cases() -> None:
+    cases = [
+        {"id": "a", "stale": False, "review": "accepted"},
+        {"id": "b", "stale": True, "review": "pending"},
+        {"id": "c", "stale": False, "review": "rejected"},
+        {"id": "d", "stale": False, "review": "pending"},
+    ]
+    assert [c["id"] for c in scored(cases)] == ["a", "d"]

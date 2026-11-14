@@ -12,6 +12,7 @@ from lumen_lab import (
     calibrate,
     claims,
     corpora,
+    external,
     gate,
     latency,
     parity,
@@ -25,6 +26,12 @@ from lumen_lab import (
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, providers
 from lumen_lab.paths import ROOT, RUNS
+
+LABEL_NOTES = {
+    "human": "Labels written by hand.",
+    "llm": "Labels written by an LLM without seeing the construction labels; not human labels.",
+    "construction": "Labels by construction (exact, trimmed, joined, negated, swapped, foreign), not human labels.",
+}
 
 
 def documents(client: Lumen, collection: str) -> list[testset.Doc]:
@@ -203,14 +210,12 @@ def cmd_bakeoff(args: argparse.Namespace) -> None:
         command = [args.lumen, "lab", "verify-bench", args.claims, "--verifiers", args.verifiers]
         subprocess.run([*command, "--out", str(scores_path)], check=True)
     rows = claims.evaluate(items, read_jsonl(scores_path))
-    source = "human" if all(i.get("labeller") == "human" for i in items) else "construction"
+    labellers = {i.get("labeller", "construction") for i in items}
+    source = labellers.pop() if len(labellers) == 1 else "mixed"
     report = claims.table(rows)
     name = args.name or f"verifier-bakeoff-{source}"
     out = ROOT / "benchmarks" / "results" / f"{name}.md"
-    note = {
-        "human": "Labels written by hand.",
-        "construction": "Labels by construction (exact, trimmed, joined, negated, swapped, foreign), not human labels.",
-    }[source]
+    note = LABEL_NOTES.get(source, f"Labels from {source}.")
     out.write_text(f"# {name}\n\n{len(items)} claims. {note}\n\n{report}\n", encoding="utf-8")
     print(f"{report}\n\nwritten to {out}")
 
@@ -251,7 +256,7 @@ def cmd_training_data(args: argparse.Namespace) -> None:
     eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
     collection = client.get(f"/v1/collections/{args.collection}")
     chunks = index_chunks(client, collection["default_index_id"])
-    rows = training.pairs(client.get(f"/v1/eval-sets/{eval_set['id']}/cases"), chunks)
+    rows = training.pairs(runner.scored(client.get(f"/v1/eval-sets/{eval_set['id']}/cases")), chunks)
     out = Path(args.out)
     write_jsonl(out / "pairs.jsonl", rows)
     corpus = [{"id": c["id"], "document_id": c["document_id"], "text": c["text"]} for c in chunks]
@@ -269,7 +274,7 @@ def cmd_stage2(args: argparse.Namespace) -> None:
     sets = client.get("/v1/eval-sets", collection=args.collection)
     eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
     cases = client.get(f"/v1/eval-sets/{eval_set['id']}/cases")
-    cases = [c for c in cases if not c["stale"] and c["split"] in args.splits]
+    cases = [c for c in runner.scored(cases) if c["split"] in args.splits]
     path = RUNS / "stage2" / f"{args.name}.jsonl"
     rows = stage2.load_rows(path)
     judge = Llm(chosen[1], rpm=args.rpm)
@@ -300,6 +305,54 @@ def cmd_stage2(args: argparse.Namespace) -> None:
     judged = [r for r in rows.values() if "judge" in r]
     counts = {v: sum(r["judge"]["verdict"] == v for r in judged) for v in stage2.VERDICTS}
     print(f"\n{len(rows)} answered of {len(cases)}, {len(judged)} judged {counts} -> {path}")
+
+
+def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
+    sets = client.get("/v1/eval-sets", collection=collection)
+    found: dict[str, Any] = next(s for s in sets if name in (s["name"], s["id"]))
+    return found
+
+
+def eval_bundle(client: Lumen, collection: str, name: str) -> dict[str, Any]:
+    eval_set = find_eval_set(client, collection, name)
+    cases = runner.scored(client.get(f"/v1/eval-sets/{eval_set['id']}/cases"))
+    keys = ("id", "question", "kind", "split", "gold_spans", "stale")
+    return {
+        "name": eval_set["name"],
+        "collection": collection,
+        "data_source": json.loads(eval_set.get("description") or "{}").get("source", "unknown"),
+        "documents": [{"id": d.id, "uri": d.uri, "text": d.text} for d in documents(client, collection)],
+        "cases": [{k: c[k] for k in keys} for c in cases],
+    }
+
+
+def cmd_export_eval_set(args: argparse.Namespace) -> None:
+    bundle = eval_bundle(Lumen(args.url), args.collection, args.eval_set)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(bundle, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(bundle['cases'])} cases and {len(bundle['documents'])} documents -> {out}")
+
+
+def cmd_score_external(args: argparse.Namespace) -> None:
+    if args.bundle:
+        bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
+    elif args.collection and args.eval_set:
+        bundle = eval_bundle(Lumen(args.url), args.collection, args.eval_set)
+    else:
+        sys.exit("give --bundle, or --collection and --eval-set with a running server")
+    docs = [external.Document(d["id"], d["uri"], d["text"]) for d in bundle["documents"]]
+    result = external.score(bundle["cases"], docs, read_jsonl(Path(args.results)), args.budget)
+    name = args.name or f"{Path(args.results).stem}-on-{bundle['name']}"
+    text = external.report(name, bundle["data_source"], result)
+    if args.baseline:
+        baseline = external.score(bundle["cases"], docs, read_jsonl(Path(args.baseline)), args.budget)
+        text += "\n" + external.compare(baseline, result, Path(args.baseline).stem)
+    print(text)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+    if args.rows:
+        write_jsonl(Path(args.rows), result["rows"])
 
 
 def cmd_parity(args: argparse.Namespace) -> None:
@@ -409,6 +462,24 @@ def main() -> None:
     p.add_argument("--rpm", type=float, default=2.0, help="answer calls and judge calls per minute, each")
     p.add_argument("--public", nargs="*", default=["rust", "rmcp"])
     p.set_defaults(func=cmd_stage2)
+
+    p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
+    p.add_argument("--collection", required=True)
+    p.add_argument("--eval-set", required=True)
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_export_eval_set)
+
+    p = sub.add_parser("score-external", help="score another system's retrieval results against Lumen gold spans")
+    p.add_argument("results", help="JSONL: one line per question with id or question, and ranked passages")
+    p.add_argument("--bundle", help="eval bundle from export-eval-set; otherwise read from the server")
+    p.add_argument("--collection")
+    p.add_argument("--eval-set")
+    p.add_argument("--baseline", help="another results JSONL to compare against, question by question")
+    p.add_argument("--budget", type=int, default=runner.BUDGET_TOKENS)
+    p.add_argument("--name")
+    p.add_argument("--out", help="write the Markdown report here")
+    p.add_argument("--rows", help="write per-question rows as JSONL here")
+    p.set_defaults(func=cmd_score_external)
 
     p = sub.add_parser("parity", help="compare Lumen's ONNX embeddings with the notebook's reference vectors")
     p.add_argument("--model", required=True, help="registry id or onnx:<dir>")

@@ -1,0 +1,116 @@
+{
+ "name": "handbook-example",
+ "collection": "handbook",
+ "data_source": "hand-written example, 7 questions",
+ "documents": [
+  {
+   "id": "docs/backups.md",
+   "uri": "docs/backups.md",
+   "text": "# Backups\n\nThe main database is backed up every hour. Hourly backups are kept for two days, and one backup per day is kept for thirty-five days.\n\nBackups are encrypted with a key that lives in the hardware security module, not on the database hosts.\n\nA restore drill runs on the first Monday of each month. The drill restores last night's backup into a scratch environment and checks that row counts match within one percent.\n\nTo restore a single table, ask the data team. Restoring the whole database requires approval from two engineering managers.\n"
+  },
+  {
+   "id": "docs/deploys.md",
+   "uri": "docs/deploys.md",
+   "text": "# Deploys\n\nEvery change reaches production through the release train, which leaves at 10:00 and 15:00 on working days. A change misses the train if its checks are still running when the train leaves.\n\nHotfixes can skip the train. They need approval from the on-call lead and a second reviewer, and they must still pass the smoke tests.\n\nRollbacks use the previous build, which is kept for seven days. Run `ship rollback <service>` and confirm the build number it prints.\n\nFeature flags are the preferred way to turn off a broken feature. A flag change takes effect within one minute and does not need a deploy.\n"
+  },
+  {
+   "id": "docs/incidents.md",
+   "uri": "docs/incidents.md",
+   "text": "# Incidents\n\nPage the on-call engineer when the error rate stays above two percent for five minutes. Lower error rates go to the team channel and wait for working hours.\n\nThe first responder owns the incident until they hand it over in writing. A handover names the new owner, the current impact and the next planned step.\n\nSeverity one means customers cannot sign in or pay. Severity two means a feature is degraded for some customers. Everything else is severity three.\n\nEvery severity one incident gets a written review within five working days. The review lists what happened, why it was not caught earlier, and one change that would have prevented it.\n"
+  }
+ ],
+ "cases": [
+  {
+   "id": "deploy-train",
+   "question": "When does the release train leave?",
+   "kind": "factual",
+   "split": "test",
+   "stale": false,
+   "gold_spans": [
+    {
+     "document_id": "docs/deploys.md",
+     "start": 11,
+     "end": 118
+    }
+   ]
+  },
+  {
+   "id": "hotfix-approval",
+   "question": "Who has to approve a hotfix that skips the release train?",
+   "kind": "factual",
+   "split": "test",
+   "stale": false,
+   "gold_spans": [
+    {
+     "document_id": "docs/deploys.md",
+     "start": 230,
+     "end": 335
+    }
+   ]
+  },
+  {
+   "id": "page-threshold",
+   "question": "At what error rate should the on-call engineer be paged?",
+   "kind": "factual",
+   "split": "test",
+   "stale": false,
+   "gold_spans": [
+    {
+     "document_id": "docs/incidents.md",
+     "start": 13,
+     "end": 100
+    }
+   ]
+  },
+  {
+   "id": "sev1-review",
+   "question": "How soon is a severity one incident reviewed?",
+   "kind": "factual",
+   "split": "test",
+   "stale": false,
+   "gold_spans": [
+    {
+     "document_id": "docs/incidents.md",
+     "start": 473,
+     "end": 548
+    }
+   ]
+  },
+  {
+   "id": "backup-retention",
+   "question": "How long are daily database backups kept?",
+   "kind": "factual",
+   "split": "test",
+   "stale": false,
+   "gold_spans": [
+    {
+     "document_id": "docs/backups.md",
+     "start": 54,
+     "end": 144
+    }
+   ]
+  },
+  {
+   "id": "restore-drill",
+   "question": "When does the restore drill run and what does it check?",
+   "kind": "factual",
+   "split": "test",
+   "stale": false,
+   "gold_spans": [
+    {
+     "document_id": "docs/backups.md",
+     "start": 251,
+     "end": 425
+    }
+   ]
+  },
+  {
+   "id": "vpn-setup",
+   "question": "How do I set up the office VPN?",
+   "kind": "unanswerable",
+   "split": "test",
+   "stale": false,
+   "gold_spans": []
+  }
+ ]
+}

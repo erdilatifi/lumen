@@ -42,6 +42,10 @@ def arms_for(indexes: list[dict[str, Any]], modes: tuple[str, ...] = ("hybrid", 
     return out
 
 
+def scored(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [c for c in cases if not c["stale"] and c.get("review") != "rejected"]
+
+
 def to_spans(items: list[dict[str, Any]]) -> list[spans.Span]:
     return [spans.Span(i["document_id"], int(i["start"]), int(i["end"])) for i in items]
 
@@ -131,7 +135,7 @@ def stage1(
     progress: Callable[[str, int, int], None] = lambda arm, done, total: None,
 ) -> dict[str, Any]:
     cases: list[dict[str, Any]] = client.get(f"/v1/eval-sets/{eval_set['id']}/cases")
-    cases = [c for c in cases if not c["stale"]]
+    cases = scored(cases)
     experiment_id = uuid.uuid5(uuid.NAMESPACE_URL, f"lumen/{eval_set['id']}/{name}").hex
     root = RUNS / experiment_id
     results = []

@@ -1,8 +1,11 @@
 import json
+import time
 from collections.abc import Iterator
 from typing import Any
 
 import httpx
+
+RATE_LIMIT_RETRIES = 30
 
 
 class Lumen:
@@ -14,6 +17,11 @@ class Lumen:
 
     def _json(self, method: str, path: str, **kwargs: Any) -> Any:
         response = self.http.request(method, path, **kwargs)
+        for _ in range(RATE_LIMIT_RETRIES):
+            if response.status_code != 429:
+                break
+            time.sleep(float(response.headers.get("retry-after", 1)))
+            response = self.http.request(method, path, **kwargs)
         if response.is_error:
             raise RuntimeError(f"{method} {path} -> {response.status_code}: {response.text}")
         return response.json() if response.content else None
