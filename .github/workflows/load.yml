@@ -16,7 +16,7 @@ jobs:
       LUMEN_MODELS_DIR: ${{ github.workspace }}/.models
       LUMEN_LLM_PROVIDER: mock
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: astral-sh/setup-uv@v6

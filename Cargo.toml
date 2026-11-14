@@ -13,9 +13,9 @@ rust-version = "1.88"
 lumen-core = { path = "crates/lumen-core" }
 lumen-store = { path = "crates/lumen-store" }
 lumen-ingest = { path = "crates/lumen-ingest" }
-lumen-models = { path = "crates/lumen-models" }
+lumen-models = { path = "crates/lumen-models", default-features = false }
 lumen-llm = { path = "crates/lumen-llm" }
-lumen-server = { path = "crates/lumen-server" }
+lumen-server = { path = "crates/lumen-server", default-features = false }
 
 anyhow = "1"
 async-stream = "0.3"
