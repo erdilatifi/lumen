@@ -16,6 +16,7 @@
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
+  --color-accent: var(--accent);
 
   --color-dense: var(--dense);
   --color-keyword: var(--keyword);
@@ -23,12 +24,11 @@
   --color-supported: var(--supported);
   --color-partial: var(--partial);
   --color-unsupported: var(--unsupported);
-  --color-accent: var(--dense);
 
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
 
   --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
   @keyframes pulse-soft {
@@ -40,42 +40,80 @@
       opacity: 1;
     }
   }
+
+  --animate-scan: scan 2.4s linear infinite;
+  @keyframes scan {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  --animate-lock: lock 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes lock {
+    from {
+      opacity: 0;
+      transform: scale(1.7);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 :root {
-  --bg: #f7f8fa;
-  --surface: #ffffff;
-  --raised: #eef1f5;
-  --line: #dde2e9;
-  --line-strong: #c3cad4;
-  --fg: #0d1117;
-  --muted: #4a5563;
-  --faint: #6b7686;
+  --bg: #ffffff;
+  --surface: #fafafa;
+  --raised: #f0f0f0;
+  --line: #e4e4e4;
+  --line-strong: #c9c9c9;
+  --fg: #0a0a0a;
+  --muted: #4d4d4d;
+  --faint: #6e6e6e;
+  --accent: #000000;
+  --grid: rgb(0 0 0 / 0.05);
 
-  --dense: #0b7fa6;
-  --keyword: #a35d00;
-  --fused: #1c2430;
-  --supported: #13804a;
-  --partial: #9a6700;
-  --unsupported: #c0264b;
+  --dense: #2a6b8a;
+  --keyword: #85601e;
+  --fused: #0a0a0a;
+  --supported: #1d7442;
+  --partial: #866600;
+  --unsupported: #ad2a44;
 }
 
 .dark {
-  --bg: #07090c;
-  --surface: #0c0f14;
-  --raised: #131821;
-  --line: #1c2330;
-  --line-strong: #2a3444;
-  --fg: #e6edf5;
-  --muted: #9aa7b8;
-  --faint: #6f7c8e;
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --raised: #151515;
+  --line: #1f1f1f;
+  --line-strong: #333333;
+  --fg: #f4f4f4;
+  --muted: #a6a6a6;
+  --faint: #737373;
+  --accent: #ffffff;
+  --grid: rgb(255 255 255 / 0.045);
 
-  --dense: #5ad8ff;
-  --keyword: #ffb547;
-  --fused: #f2f6fb;
-  --supported: #4ade80;
-  --partial: #f5c451;
-  --unsupported: #fb7192;
+  --dense: #a9d4ea;
+  --keyword: #dcc195;
+  --fused: #ffffff;
+  --supported: #9bd8b0;
+  --partial: #dcc87f;
+  --unsupported: #f2a3b1;
 }
 
 @layer base {
@@ -95,10 +133,10 @@
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background: color-mix(in oklab, var(--dense) 35%, transparent);
+    background: color-mix(in oklab, var(--fg) 22%, transparent);
   }
   :focus-visible {
-    outline: 2px solid var(--dense);
+    outline: 1px solid var(--accent);
     outline-offset: 2px;
   }
   * {
@@ -117,8 +155,8 @@
 }
 
 @utility glow-dense {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--dense) 45%, transparent),
-    0 0 18px -6px color-mix(in oklab, var(--dense) 70%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--fg) 55%, transparent),
+    0 0 24px -6px color-mix(in oklab, var(--fg) 35%, transparent);
 }
 
 @utility hairline {
@@ -128,4 +166,44 @@
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+@utility grid-field {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+}
+
+@utility vignette {
+  background-image: radial-gradient(ellipse at center, transparent 45%, var(--bg) 100%);
+}
+
+@utility brackets {
+  --bracket: color-mix(in oklab, var(--fg) 60%, transparent);
+  background-image: linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket)),
+    linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket)),
+    linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket)),
+    linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket));
+  background-repeat: no-repeat;
+  background-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px, 10px 1px, 1px 10px;
+  background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right;
+}
+
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+@utility tilt {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+  transform-style: preserve-3d;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.2s;
+  background-image: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, -40%),
+    color-mix(in oklab, var(--fg) 7%, transparent),
+    transparent 45%
+  );
 }

@@ -302,7 +302,8 @@ export default function LabScreen() {
     <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-medium tracking-tight">Lab</h1>
+          <p className="label-mono">03 · measurement</p>
+          <h1 className="mt-1 text-xl font-medium tracking-tight">Lab</h1>
           <p className="mt-1 text-sm text-muted">Test sets, experiments, the Pareto frontier, failures and calibration.</p>
         </div>
         <label className="grid gap-1 text-xs text-muted">

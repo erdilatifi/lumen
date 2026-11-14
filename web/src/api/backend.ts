@@ -23,6 +23,8 @@ import type {
   TraceSummary,
 } from "./types";
 
+export type UploadFile = { name: string; text: string } | { name: string; base64: string };
+
 export interface AskRequest {
   collection: string;
   query: string;
@@ -45,6 +47,7 @@ export interface Backend {
   document(id: string, indexId?: string): Promise<DocumentDetail>;
   passage(documentId: string, start: number, end: number, context?: number): Promise<Passage>;
   ingest(collection: string, body: { source?: string; urls?: string[]; pipeline?: string }): Promise<Job>;
+  upload(collection: string, files: UploadFile[], pipeline?: string): Promise<Job>;
   jobs(): Promise<Job[]>;
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
   traces(collection?: string): Promise<TraceSummary[]>;
@@ -137,6 +140,8 @@ export class LiveBackend implements Backend {
     this.request<Passage>("GET", `/v1/documents/${id}/source${qs({ start, end, context })}`);
   ingest = (c: string, body: { source?: string; urls?: string[]; pipeline?: string }) =>
     this.request<Job>("POST", `/v1/collections/${c}/ingest`, body);
+  upload = (c: string, files: UploadFile[], pipeline?: string) =>
+    this.request<Job>("POST", `/v1/collections/${c}/upload`, { files, pipeline });
   jobs = () => this.request<Job[]>("GET", "/v1/jobs");
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
@@ -335,6 +340,9 @@ export class ReplayBackend implements Backend {
   }
 
   ingest = async (): Promise<Job> => {
+    throw new ReadOnlyError();
+  };
+  upload = async (): Promise<Job> => {
     throw new ReadOnlyError();
   };
   jobs = async () => [] as Job[];

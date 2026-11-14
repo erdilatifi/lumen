@@ -23,10 +23,10 @@ export function Sheet({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" />
         <Dialog.Content
           className={cn(
-            "fixed z-50 flex flex-col border-line-strong bg-surface shadow-2xl focus-visible:outline-none",
+            "fixed z-50 flex flex-col border-line-strong bg-bg/95 shadow-2xl backdrop-blur-xl focus-visible:outline-none",
             side === "right"
               ? "inset-y-0 right-0 w-full max-w-3xl border-l"
               : "left-1/2 top-[12vh] w-[min(640px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border",

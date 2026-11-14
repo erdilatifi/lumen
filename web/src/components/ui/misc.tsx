@@ -16,7 +16,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function Empty({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-6 py-12 text-center">
+    <div className="brackets flex flex-col items-center justify-center gap-2 rounded-lg border border-line px-6 py-12 text-center">
       {icon ? <div className="text-faint [&_svg]:size-6">{icon}</div> : null}
       <p className="text-sm font-medium">{title}</p>
       {children ? <div className="max-w-md text-sm text-muted">{children}</div> : null}
@@ -27,8 +27,8 @@ export function Empty({ icon, title, children }: { icon?: ReactNode; title: Reac
 export function Stat({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="text-[11px] uppercase tracking-wider text-faint">{label}</div>
-      <div className="tabular mt-1 truncate font-mono text-lg">{value}</div>
+      <div className="label-mono">{label}</div>
+      <div className="tabular mt-1 truncate font-mono text-xl tracking-tight">{value}</div>
       {hint ? <div className="mt-0.5 text-xs text-muted">{hint}</div> : null}
     </div>
   );
@@ -37,7 +37,7 @@ export function Stat({ label, value, hint }: { label: ReactNode; value: ReactNod
 export function SectionTitle({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 className="text-xs font-medium uppercase tracking-wider text-faint">{children}</h2>
+      <h2 className="label-mono flex items-center gap-2 font-medium"><span aria-hidden className="size-1.5 bg-fg" />{children}</h2>
       {actions}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUp, CircleSlash, Orbit, ScrollText, Square, ThumbsDown, ThumbsUp, FileX } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ArrowUp, CircleSlash, FileX, Orbit, Quote, ScanSearch, ScrollText, ShieldCheck, Square, ThumbsDown, ThumbsUp } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import type { ClaimCheck, Hit, Source } from "@/api/types";
@@ -9,12 +9,27 @@ import { AnswerText } from "@/components/answer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
-import { Empty, ErrorNote, Kbd, SectionTitle } from "@/components/ui/misc";
+import { ErrorNote, Kbd, SectionTitle } from "@/components/ui/misc";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
+import { tilt } from "@/lib/tilt";
 import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
 import { useApp } from "@/state/app";
+
+const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
+
+const fieldFallback = (
+  <div className="brackets grid h-72 place-items-center rounded-lg border border-line sm:h-80">
+    <span className="label-mono animate-pulse-soft">Loading field</span>
+  </div>
+);
+
+const PRINCIPLES = [
+  { icon: Quote, title: "Cited", body: "Every sentence carries the tags of the passages it came from, and the sources arrive before the first token." },
+  { icon: ShieldCheck, title: "Checked", body: "A verifier marks each sentence supported, partly supported or unsupported, with an icon beside the underline." },
+  { icon: ScanSearch, title: "Abstains", body: "When the evidence falls below the calibrated threshold, Lumen says so instead of guessing." },
+];
 
 function highlight(text: string, needles: string[]) {
   const ranges = needles
@@ -30,7 +45,7 @@ function highlight(text: string, needles: string[]) {
     if (s < cursor) continue;
     out.push(text.slice(cursor, s));
     out.push(
-      <mark key={s} className="rounded-sm bg-supported/15 px-0.5 text-fg ring-1 ring-supported/30">
+      <mark key={s} className="rounded-sm bg-fg/10 px-0.5 text-fg underline decoration-supported decoration-1 underline-offset-2">
         {text.slice(s, e)}
       </mark>,
     );
@@ -63,9 +78,10 @@ function SourceCard({
   return (
     <li
       ref={ref}
+      {...tilt}
       className={cn(
-        "rounded-lg border bg-surface p-3 transition-shadow",
-        active ? "glow-dense border-dense/60" : focused ? "border-supported/50" : "border-line",
+        "tilt animate-rise rounded-lg border bg-surface/80 p-3 backdrop-blur-sm",
+        active ? "glow-dense border-fg" : focused ? "border-line-strong" : "border-line hover:border-line-strong",
       )}
     >
       <button type="button" onClick={onSelect} className="flex w-full items-start gap-2 text-left">
@@ -95,8 +111,9 @@ function Meter({ label, value, tone }: { label: string; value: number | null | u
   return (
     <div className="flex items-center gap-2 text-xs">
       <span className="w-20 text-muted">{label}</span>
-      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-raised">
-        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${(value ?? 0) * 100}%`, background: tone }} />
+      <div className="relative h-1.5 w-32 overflow-hidden bg-raised">
+        <div className="h-full transition-[width] duration-700" style={{ width: `${(value ?? 0) * 100}%`, background: tone, boxShadow: `0 0 10px ${tone}` }} />
+        <div aria-hidden className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_9.5%,var(--bg)_9.5%_10%)]" />
       </div>
       <span className="tabular w-10 font-mono text-muted">{percent(value)}</span>
     </div>
@@ -132,7 +149,7 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
 
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
-      <h1 className="text-xl font-medium tracking-tight">{state.query}</h1>
+      <h1 className="text-2xl font-medium tracking-tight">{state.query}</h1>
       {state.status === "retrieving" && <p className="animate-pulse-soft text-sm text-muted">Retrieving evidence…</p>}
       {state.abstain && (
         <div className="flex gap-3 rounded-lg border border-partial/40 bg-partial/10 p-4">
@@ -157,7 +174,7 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
       <ErrorNote error={state.error} />
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-4">
-          <Meter label="Confidence" value={state.done?.confidence} tone="var(--dense)" />
+          <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
           <Meter label="Evidence" value={state.done?.coverage} tone="var(--supported)" />
           <div className="flex gap-1.5">
             <Badge tone="supported">{counts.supported} supported</Badge>
@@ -193,10 +210,11 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
   return (
     <section className="mt-10">
       <SectionTitle>Recent questions</SectionTitle>
-      <ul className="divide-y divide-line rounded-lg border border-line">
-        {answers.map((t) => (
-          <li key={t.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-            <button type="button" className="min-w-0 flex-1 truncate text-left hover:text-dense" onClick={() => onPick(t.query)}>
+      <ul className="divide-y divide-line rounded-lg border border-line bg-surface/60 backdrop-blur-sm">
+        {answers.map((t, i) => (
+          <li key={t.id} className="group flex items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-raised/60">
+            <span className="tabular w-5 font-mono text-[10px] text-faint">{String(i + 1).padStart(2, "0")}</span>
+            <button type="button" className="min-w-0 flex-1 truncate text-left transition-transform group-hover:translate-x-0.5" onClick={() => onPick(t.query)}>
               {t.query}
             </button>
             {t.abstained ? <Badge tone="partial">abstained</Badge> : <Badge tone="supported">{percent(t.coverage)} evidence</Badge>}
@@ -241,7 +259,30 @@ export function AskScreen() {
   return (
     <div className="mx-auto grid max-w-7xl gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0">
-        <form onSubmit={submit} className="rounded-xl border border-line-strong bg-surface p-2 focus-within:border-dense/60 focus-within:ring-2 focus-within:ring-dense/15">
+        <div className="mb-4 flex items-end justify-between gap-4">
+          <div>
+            <p className="label-mono">01 · evidence-linked answers</p>
+            <p className="mt-1 text-2xl font-medium tracking-tight">
+              Ask <span className="font-mono">{collection?.name ?? "…"}</span>
+            </p>
+          </div>
+          <p className="label-mono hidden text-right md:block">
+            retrieve → pack → generate
+            <br />
+            → verify → abstain
+          </p>
+        </div>
+        <Suspense fallback={fieldFallback}>
+          <CorpusField
+            indexId={indexId || collection?.default_index_id || undefined}
+            retrieval={state.retrieval}
+            retrieving={state.status === "retrieving"}
+            activeTag={activeTag}
+            traceId={state.done?.trace_id ?? state.retrieval?.trace_id}
+            onPickTag={setActiveTag}
+          />
+        </Suspense>
+        <form onSubmit={submit} className="brackets mt-3 rounded-lg border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
           <label htmlFor="question" className="sr-only">Question</label>
           <Textarea
             id="question"
@@ -285,9 +326,18 @@ export function AskScreen() {
 
         <div className="mt-8">
           {state.status === "idle" ? (
-            <Empty title="Every sentence is checked against its evidence">
-              Answers stream with citations. Supported sentences are underlined in green, partly supported in amber and unsupported in rose, each with an icon. When the evidence is too weak, Lumen says so instead of guessing.
-            </Empty>
+            <ul className="grid gap-3 sm:grid-cols-3">
+              {PRINCIPLES.map(({ icon: Icon, title, body }, i) => (
+                <li key={title} {...tilt} className="tilt brackets animate-rise rounded-lg border border-line bg-surface/70 p-4 backdrop-blur-sm" style={{ animationDelay: `${i * 80}ms` }}>
+                  <div className="flex items-center justify-between">
+                    <Icon className="size-4" />
+                    <span className="label-mono">0{i + 1}</span>
+                  </div>
+                  <p className="mt-4 text-sm font-medium">{title}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted">{body}</p>
+                </li>
+              ))}
+            </ul>
           ) : (
             <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} />
           )}

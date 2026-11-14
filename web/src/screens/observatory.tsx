@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Box, Compass, FlaskConical, Grid2x2, Pause, Play, Route, Shuffle, Table2, Waypoints } from "lucide-react";
+import { Box, Compass, Crosshair, FlaskConical, Grid2x2, Pause, Play, Route, Shuffle, Table2, Waypoints } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend } from "@/api/backend-context";
-import { keys, useCollection, useEvalCases, useExperiment, useExperiments, useIndexes, useTrace, useTraces } from "@/api/queries";
+import { useCollection, useEvalCases, useExperiment, useExperiments, useIndexes, useTrace, useTraces } from "@/api/queries";
 import type { Hit, ProjectionMeta } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Empty, ErrorNote, Skeleton } from "@/components/ui/misc";
 import { Slider } from "@/components/ui/slider";
-import { decodeProjection, indexOfPk, type ProjectionBuffer } from "@/lib/projection";
+import { indexOfPk, type ProjectionBuffer } from "@/lib/projection";
 import { cn, formatScore, percent, timeAgo } from "@/lib/utils";
 import {
   STAGES,
@@ -29,7 +29,9 @@ import {
   type Palette,
   type Styling,
 } from "@/observatory/model";
-import { readPalette, rgbCss, webglAvailable, prefersReducedMotion } from "@/observatory/palette";
+import { usePalette, useProjection } from "@/observatory/data";
+import { skylinePillars, type Pillar } from "@/observatory/geometry";
+import { rgbCss, webglAvailable, prefersReducedMotion } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
 import { Scene } from "@/observatory/scene";
 import type { ObservatorySearch } from "@/router";
@@ -38,38 +40,14 @@ import { useApp } from "@/state/app";
 type Mode = NonNullable<ObservatorySearch["mode"]>;
 type View = NonNullable<ObservatorySearch["view"]>;
 
+const SKYLINE_HOME: [number, number, number] = [0, 0.55, 3.5];
+
 const MODES: { key: Mode; label: string; icon: ReactNode; hint: string }[] = [
   { key: "explore", label: "Explore", icon: <Compass />, hint: "Every chunk placed by its embedding, coloured by topic cluster." },
   { key: "replay", label: "Query replay", icon: <Route />, hint: "Watch one recorded question move through dense, keyword, fusion and packing." },
   { key: "eval", label: "Eval overlay", icon: <FlaskConical />, hint: "Gold evidence of an eval run, coloured by whether retrieval found it." },
   { key: "morph", label: "Morph", icon: <Shuffle />, hint: "Interpolate between two layouts of the same chunks." },
 ];
-
-function useProjection(indexId: string | undefined, method?: string) {
-  const meta = useQuery({
-    queryKey: ["projection-meta", indexId, method],
-    queryFn: () => backend().projectionMeta(indexId!, method),
-    enabled: !!indexId,
-    staleTime: Infinity,
-  });
-  const buffer = useQuery({
-    queryKey: keys.projection(indexId ?? "", meta.data?.method),
-    queryFn: async () => decodeProjection(await backend().projection(indexId!, meta.data!.method), meta.data!.bounds),
-    enabled: !!indexId && !!meta.data,
-    staleTime: Infinity,
-  });
-  return { meta, buffer };
-}
-
-function usePalette(clusters: number) {
-  const theme = useApp((s) => s.theme);
-  const [palette, setPalette] = useState<Palette | null>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setPalette(readPalette(clusters)));
-    return () => cancelAnimationFrame(frame);
-  }, [theme, clusters]);
-  return palette;
-}
 
 function Swatch({ color, label, ring }: { color: string; label: ReactNode; ring?: boolean }) {
   return (
@@ -248,6 +226,9 @@ export default function ObservatoryScreen() {
   const setSelected = (i: number | null) => setPicked({ ...current, selected: i });
   const setFocus = (c: number | null) => setPicked({ ...current, focus: c });
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [resetKey, setResetKey] = useState(0);
+  const [quality, setQuality] = useState("");
+  const [pillarHover, setPillarHover] = useState<{ pillar: Pillar; x: number; y: number } | null>(null);
 
   const pkIndex = useMemo(() => (buffer ? indexOfPk(buffer) : new Map<number, number>()), [buffer]);
   const located = useMemo(
@@ -279,6 +260,21 @@ export default function ObservatoryScreen() {
     }
     return { styling: exploreStyle(buffer, palette, focus), links: [], anchor: null, labels: mode === "morph" ? [] : labels };
   }, [buffer, meta, palette, mode, located, stage, evaluation, focus]);
+
+  const pillars = useMemo(() => (evaluation && meta ? skylinePillars(evaluation, meta) : undefined), [evaluation, meta]);
+  const reticle = useMemo(() => {
+    if (selected === null || !buffer || !meta) return null;
+    const doc = meta.documents[buffer.documents[selected] ?? -1];
+    const cluster = meta.clusters.find((c) => c.id === buffer.clusters[selected]);
+    const hit = mode === "replay" ? located.find((l) => l.index === selected)?.hit : undefined;
+    const lines = [
+      `chars ${(buffer.starts[selected] ?? 0).toLocaleString()}–${(buffer.ends[selected] ?? 0).toLocaleString()}`,
+      cluster ? `cluster · ${cluster.label}` : "",
+      hit ? `rank ${hit.rank + 1}${hit.dense_score != null ? ` · cosine ${formatScore(hit.dense_score)}` : ""}${hit.in_context ? " · packed" : ""}` : "",
+      evaluation?.outcomes.get(selected) ? `gold evidence · ${evaluation.outcomes.get(selected)}` : "",
+    ].filter(Boolean);
+    return { title: doc?.title || doc?.uri || `chunk ${selected}`, lines };
+  }, [selected, buffer, meta, mode, located, evaluation]);
 
   const labelLayer = useRef<HTMLDivElement>(null);
   const hoverDoc = hover && buffer && meta ? meta.documents[buffer.documents[hover.index] ?? -1] : undefined;
@@ -321,12 +317,24 @@ export default function ObservatoryScreen() {
           morphTarget={morphTarget}
           morph={morph}
           dark={palette?.dark ?? true}
+          hovered={hover?.index ?? null}
+          frame
+          neighbours={mode === "explore" || mode === "eval"}
+          signals={mode === "explore"}
+          reticle={reticle}
+          pillars={mode === "eval" ? pillars : undefined}
+          home={mode === "eval" ? SKYLINE_HOME : undefined}
+          focusPillar={focus}
+          onPillarHover={(pillar, x, y) => setPillarHover(pillar ? { pillar, x, y } : null)}
+          onPillarPick={(p) => setFocus(focus === p.id ? null : p.id)}
+          onQuality={setQuality}
+          resetKey={resetKey}
           labelLayer={labelLayer}
           autoRotate={mode === "explore" && selected === null && focus === null}
         />
         <div ref={labelLayer} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           {rendered.labels.map((l) => (
-            <span key={l.text} className="absolute left-0 top-0 whitespace-nowrap rounded bg-bg/60 px-1.5 py-0.5 text-[10px] text-muted backdrop-blur-sm transition-opacity">
+            <span key={l.text} className="label-mono absolute left-0 top-0 whitespace-nowrap border-l border-fg/40 bg-bg/50 px-1.5 py-0.5 text-muted backdrop-blur-sm transition-opacity">
               {l.text}
             </span>
           ))}
@@ -339,7 +347,8 @@ export default function ObservatoryScreen() {
     <div className="flex h-full min-h-[560px]">
       <aside className="hairline flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-r border-line p-4">
         <div>
-          <h1 className="text-xl font-medium tracking-tight">Observatory</h1>
+          <p className="label-mono">02 · embedding space</p>
+          <h1 className="mt-1 text-xl font-medium tracking-tight">Observatory</h1>
           <p className="mt-1 text-xs text-muted">The embedding space of an index, drawn from real vectors.</p>
         </div>
         <nav className="grid gap-1" aria-label="Observatory modes">
@@ -350,8 +359,8 @@ export default function ObservatoryScreen() {
               onClick={() => setSearch({ mode: m.key })}
               aria-pressed={mode === m.key}
               className={cn(
-                "flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
-                mode === m.key ? "bg-raised text-fg" : "text-muted hover:bg-raised/50 hover:text-fg",
+                "relative flex items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
+                mode === m.key ? "brackets border-line-strong bg-raised text-fg" : "border-transparent text-muted hover:bg-raised/50 hover:text-fg",
               )}
             >
               {m.icon}
@@ -449,9 +458,10 @@ export default function ObservatoryScreen() {
               <Swatch color={rgbCss(palette.supported)} label="gold evidence found (recall ≥ 50%)" />
               <Swatch color={rgbCss(palette.partial)} label="partly packed" />
               <Swatch color={rgbCss(palette.unsupported)} label="missed" />
+              <span className="text-faint">Pillars under the map are each cluster's miss rate; a tether joins each to its cluster. Click a pillar to focus it.</span>
             </>
           )}
-          {palette && (mode === "explore" || mode === "morph") && <span className="text-faint">Colour is the k-means cluster of the chunk's embedding; labels are each cluster's most distinctive terms.</span>}
+          {palette && (mode === "explore" || mode === "morph") && <span className="text-faint">Colour is the k-means cluster of the chunk's embedding; labels are each cluster's most distinctive terms.{mode === "explore" && " Each strand joins a chunk to one of its three nearest neighbours; the travelling signals follow those strands, so they trace which passages sit closest in meaning."}</span>}
           {meta && (
             <span className="font-mono text-faint">
               {meta.count.toLocaleString()} chunks · {meta.documents.length} docs · {meta.method}
@@ -461,7 +471,8 @@ export default function ObservatoryScreen() {
       </aside>
 
       <section className="relative min-w-0 flex-1 bg-bg">
-        <div className="absolute right-3 top-3 z-10 flex rounded-md border border-line bg-surface/80 p-0.5 backdrop-blur" role="group" aria-label="View">
+        <div aria-hidden className="grid-field vignette pointer-events-none absolute inset-0" />
+        <div className="absolute right-3 top-3 z-10 flex rounded-sm border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
           {([
             ["3d", <Box key="3d" />, "3D"],
             ["2d", <Grid2x2 key="2d" />, "2D"],
@@ -522,15 +533,41 @@ export default function ObservatoryScreen() {
           </div>
         )}
 
-        {hover && view !== "table" && (
-          <div className="pointer-events-none absolute z-20 max-w-xs rounded-md border border-line bg-surface/95 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: hover.x + 14, top: hover.y + 14 }}>
+        {pillarHover && view === "3d" && (
+          <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: pillarHover.x + 14, top: pillarHover.y + 14 }}>
+            <div className="truncate font-medium">{pillarHover.pillar.label}</div>
+            <div className="label-mono mt-0.5">
+              missed {pillarHover.pillar.missed} of {pillarHover.pillar.total} gold chunks · {percent(pillarHover.pillar.missRate)}
+            </div>
+          </div>
+        )}
+        {hover && hover.index !== selected && view !== "table" && (
+          <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: hover.x + 14, top: hover.y + 14 }}>
             <div className="truncate font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
-            {hoverCluster && <div className="truncate text-[11px] text-faint">{hoverCluster.label}</div>}
+            {hoverCluster && <div className="label-mono mt-0.5 truncate">{hoverCluster.label}</div>}
           </div>
         )}
 
+        {view !== "table" && meta && !(mode === "replay" && trace.data) && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
+            <span className="label-mono">
+              {meta.index_id.slice(0, 8)} · {meta.method} · {meta.count.toLocaleString()} pts{selected !== null ? ` · #${selected}` : ""}{view === "3d" && quality ? ` · render ${quality}` : ""}
+            </span>
+            <span className="label-mono hidden md:inline">drag · scroll · ← → ↑ ↓ · + −</span>
+          </div>
+        )}
+        {view === "3d" && (
+          <button
+            type="button"
+            onClick={() => setResetKey((k) => k + 1)}
+            className="label-mono absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-sm border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
+          >
+            <Crosshair className="size-3" /> recentre
+          </button>
+        )}
+
         {mode === "replay" && view !== "table" && trace.data && (
-          <div className="absolute inset-x-4 bottom-4 z-10 rounded-lg border border-line bg-surface/85 p-3 backdrop-blur">
+          <div className="brackets absolute inset-x-4 bottom-4 z-10 rounded-lg border border-line bg-bg/80 p-3 backdrop-blur-md">
             <div className="mb-2 flex items-center gap-3">
               <Button size="sm" variant="ghost" aria-label={playing ? "Pause" : "Play"} onClick={togglePlay}>
                 {playing ? <Pause /> : <Play />}
@@ -544,9 +581,9 @@ export default function ObservatoryScreen() {
                   <button
                     type="button"
                     onClick={() => setStage(i)}
-                    className={cn("w-full rounded px-2 py-1 text-left text-[11px] transition-colors", i <= stage ? "bg-dense/15 text-fg" : "bg-raised/50 text-faint")}
+                    className={cn("w-full rounded-sm px-2 py-1 text-left font-mono text-[10px] uppercase tracking-[0.12em] transition-colors", i <= stage ? "bg-fg/10 text-fg" : "bg-raised/50 text-faint")}
                   >
-                    <span className={cn("mb-1 block h-0.5 rounded-full", i <= stage ? "bg-dense glow-dense" : "bg-line")} />
+                    <span className={cn("mb-1 block h-px", i <= stage ? "bg-fg shadow-[0_0_8px_var(--fg)]" : "bg-line")} />
                     {s.label}
                     {s.key === "dense" && <span className="float-right font-mono text-faint">{trace.data.hits.filter((h) => h.dense_rank != null).length}</span>}
                     {s.key === "keyword" && <span className="float-right font-mono text-faint">{trace.data.hits.filter((h) => h.keyword_rank != null).length}</span>}
@@ -571,7 +608,7 @@ export default function ObservatoryScreen() {
               <div className="text-sm font-medium">Fused hits</div>
               <p className="mt-1 text-xs text-muted">
                 {trace.data.abstained ? "Abstained" : "Answered"} · confidence {formatScore(trace.data.confidence, 2)} ·{" "}
-                <button type="button" className="text-dense hover:underline" onClick={() => useApp.getState().openTrace(trace.data!.id)}>open trace</button>
+                <button type="button" className="text-fg underline underline-offset-2" onClick={() => useApp.getState().openTrace(trace.data!.id)}>open trace</button>
               </p>
             </div>
             <ol className="divide-y divide-line">{trace.data.hits.map((h) => <HitRow key={h.chunk.id} hit={h} palette={palette} onPick={() => focusHit(h)} />)}</ol>

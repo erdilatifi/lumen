@@ -4,12 +4,14 @@ import { useMemo, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useCollection, useDocument, useDocuments, useGaps, useIndexes, useJobs, usePipelines } from "@/api/queries";
 import { ChunkViewer } from "@/components/chunk-viewer";
+import { UploadDrop } from "@/components/upload-drop";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { jobSummary } from "@/lib/upload";
 import { timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
@@ -76,9 +78,12 @@ function Ingest({ collection }: { collection: string }) {
   };
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      <div className="space-y-4">
+        <UploadDrop collection={collection} pipeline={pipeline || undefined} />
       <form onSubmit={submit} className="space-y-3">
+        <p className="label-mono">or from this machine and the web</p>
         <label className="grid gap-1 text-xs text-muted">
-          Folder path or git URL (append <code className="font-mono">#rev</code> to pin a commit)
+          <span>Folder path on the server or git URL (append <code className="font-mono">#rev</code> to pin a commit)</span>
           <Input value={source} onChange={(e) => setSource(e.target.value)} placeholder="data/corpora/rust-book or https://github.com/org/repo.git#v1.2" className="font-mono" />
         </label>
         <label className="grid gap-1 text-xs text-muted">
@@ -99,6 +104,7 @@ function Ingest({ collection }: { collection: string }) {
         </Button>
         <ErrorNote error={start.error} />
       </form>
+      </div>
       <div>
         <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Jobs</h3>
         {recent.length === 0 ? (
@@ -108,8 +114,8 @@ function Ingest({ collection }: { collection: string }) {
             {recent.map((j) => (
               <li key={j.id} className="rounded-md border border-line p-3 text-xs">
                 <div className="flex items-center gap-2">
-                  <Badge tone={j.status === "done" ? "supported" : j.status === "failed" ? "unsupported" : "dense"}>{j.status}</Badge>
-                  <span className="truncate text-muted">{j.message}</span>
+                  <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" ? "unsupported" : "dense"}>{j.status}</Badge>
+                  <span className="truncate text-muted" title={j.message ?? undefined}>{jobSummary(j.message)}</span>
                   <span className="ml-auto font-mono text-faint">{timeAgo(j.updated_at)}</span>
                 </div>
                 <div className="mt-2 h-1 overflow-hidden rounded-full bg-raised">
@@ -268,7 +274,8 @@ export default function CorpusScreen() {
     <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-medium tracking-tight">Corpus</h1>
+          <p className="label-mono">04 · knowledge base</p>
+          <h1 className="mt-1 text-xl font-medium tracking-tight">Corpus</h1>
           <p className="mt-1 text-sm text-muted">Collections, ingestion, index variants, chunk boundaries and the gap report.</p>
         </div>
         {backend().mode === "live" && <CreateCollection />}

@@ -46,9 +46,12 @@ export function hslToRgb(h: number, s: number, l: number): Rgb {
   return [f(0), f(8), f(4)];
 }
 
+const LIGHTNESS = { dark: [0.86, 0.66, 0.5], light: [0.14, 0.32, 0.5] };
+
 export function clusterColors(count: number, dark: boolean): Rgb[] {
+  const steps = dark ? LIGHTNESS.dark : LIGHTNESS.light;
   return Array.from({ length: Math.max(count, 1) }, (_, i) =>
-    hslToRgb(((i * 0.381966) % 1 + 0.52) % 1, dark ? 0.42 : 0.5, dark ? 0.62 : 0.42),
+    hslToRgb(((i * 0.381966) % 1 + 0.52) % 1, dark ? 0.16 : 0.2, steps[i % steps.length]!),
   );
 }
 
@@ -281,3 +284,7 @@ export function normalisePoint(point: number[], bounds: number[]): [number, numb
   const scale = 2 / Math.max(...span);
   return [0, 1, 2].map((a) => ((point[a] ?? 0) - ((lo[a] ?? 0) + (span[a] ?? 1) / 2)) * scale) as [number, number, number];
 }
+
+export type Quality = 0 | 1 | 2;
+
+export const QUALITY_LABEL: Record<Quality, string> = { 2: "high", 1: "medium", 0: "low" };

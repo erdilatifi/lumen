@@ -151,7 +151,8 @@ export default function SettingsScreen() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-8">
       <div>
-        <h1 className="text-xl font-medium tracking-tight">Settings</h1>
+        <p className="label-mono">05 · configuration</p>
+        <h1 className="mt-1 text-xl font-medium tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-muted">Server, providers, access and appearance.</p>
       </div>
       {settings.isLoading ? (
