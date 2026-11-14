@@ -8,7 +8,20 @@ import time
 from pathlib import Path
 from typing import Any
 
-from lumen_lab import calibrate, claims, corpora, gate, latency, parity, projection, replay, runner, testset, training
+from lumen_lab import (
+    calibrate,
+    claims,
+    corpora,
+    gate,
+    latency,
+    parity,
+    projection,
+    replay,
+    runner,
+    stage2,
+    testset,
+    training,
+)
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, providers
 from lumen_lab.paths import ROOT, RUNS
@@ -247,6 +260,48 @@ def cmd_training_data(args: argparse.Namespace) -> None:
     print(f"{len(rows)} pairs {splits} and {len(chunks)} corpus chunks -> {out}")
 
 
+def cmd_stage2(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=300)
+    public = {c.name for c in corpora.load_corpora()} | set(args.public)
+    chosen = [providers()[n] for n in (args.generator, args.judge)]
+    if any(not p.is_local for p in chosen) and args.collection not in public:
+        sys.exit(f"refusing to send collection '{args.collection}' to a hosted provider")
+    sets = client.get("/v1/eval-sets", collection=args.collection)
+    eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
+    cases = client.get(f"/v1/eval-sets/{eval_set['id']}/cases")
+    cases = [c for c in cases if not c["stale"] and c["split"] in args.splits]
+    path = RUNS / "stage2" / f"{args.name}.jsonl"
+    rows = stage2.load_rows(path)
+    judge = Llm(chosen[1], rpm=args.rpm)
+    texts: dict[str, str] = {}
+
+    def text(document_id: str) -> str:
+        if document_id not in texts:
+            texts[document_id] = client.get(f"/v1/documents/{document_id}")["text"]
+        return texts[document_id]
+
+    budget = args.limit
+    pace, last_answer = 60.0 / args.rpm, 0.0
+    for i, case in enumerate(cases):
+        row = rows.get(case["id"])
+        if row is None or row.get("error"):
+            if budget <= 0:
+                break
+            time.sleep(max(0.0, pace - (time.monotonic() - last_answer)))
+            last_answer = time.monotonic()
+            row = stage2.answer(client, args.collection, case, args.generator, args.index)
+            rows[case["id"]] = row
+            budget -= 1
+        needs_judge = row["answer"] and not row.get("error") and case["gold_spans"] and "judge" not in row
+        if needs_judge and row.get("abstain_reason") != "no_evidence":
+            row["judge"] = stage2.judge(judge, case, row, stage2.evidence(text, case))
+        stage2.save_rows(path, rows)
+        print(f"\r{i + 1}/{len(cases)}", end="", file=sys.stderr)
+    judged = [r for r in rows.values() if "judge" in r]
+    counts = {v: sum(r["judge"]["verdict"] == v for r in judged) for v in stage2.VERDICTS}
+    print(f"\n{len(rows)} answered of {len(cases)}, {len(judged)} judged {counts} -> {path}")
+
+
 def cmd_parity(args: argparse.Namespace) -> None:
     result = parity.check(args.lumen, args.model, Path(args.reference), args.query)
     print(f"{args.model}: {result}")
@@ -341,6 +396,19 @@ def main() -> None:
     p.add_argument("--eval-set", required=True)
     p.add_argument("--out", default=str(ROOT / "data" / "training" / "rust"))
     p.set_defaults(func=cmd_training_data)
+
+    p = sub.add_parser("stage2", help="answer test questions with a provider and judge them (resumable, cached)")
+    p.add_argument("--collection", required=True)
+    p.add_argument("--eval-set", required=True)
+    p.add_argument("--name", required=True)
+    p.add_argument("--generator", default="gemini")
+    p.add_argument("--judge", default="gemini")
+    p.add_argument("--index", help="index id; defaults to the collection's default index")
+    p.add_argument("--splits", nargs="+", default=["train", "dev", "test"])
+    p.add_argument("--limit", type=int, default=100, help="most new answers to generate in this run")
+    p.add_argument("--rpm", type=float, default=2.0, help="answer calls and judge calls per minute, each")
+    p.add_argument("--public", nargs="*", default=["rust", "rmcp"])
+    p.set_defaults(func=cmd_stage2)
 
     p = sub.add_parser("parity", help="compare Lumen's ONNX embeddings with the notebook's reference vectors")
     p.add_argument("--model", required=True, help="registry id or onnx:<dir>")
