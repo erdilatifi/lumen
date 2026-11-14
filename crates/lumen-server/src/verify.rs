@@ -13,7 +13,7 @@ static CITATION: LazyLock<Regex> =
 static LEADING_TAGS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\s*\[S\d+\])+").expect("leading tags regex"));
 
-const PREMISES: usize = 6;
+const PREMISES: usize = 3;
 
 pub fn citations(sentence: &str) -> Vec<String> {
     let mut tags: Vec<String> = CITATION
