@@ -1,0 +1,56 @@
+name: eval-gate
+
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "configs/**"
+      - "python/lumen_lab/**"
+      - "benchmarks/corpora.yaml"
+      - "benchmarks/gate/**"
+      - "Cargo.lock"
+  workflow_dispatch:
+
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LUMEN_DATA_DIR: ${{ github.workspace }}/.lumen
+      LUMEN_MODELS_DIR: ${{ github.workspace }}/.models
+      LUMEN_RATE_PER_MINUTE: "100000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: models-${{ hashFiles('crates/lumen-models/src/registry.rs') }}
+      - uses: actions/cache@v4
+        with:
+          path: data/corpora
+          key: corpora-${{ hashFiles('benchmarks/corpora.yaml') }}
+      - run: cargo build --release -p lumen-cli
+      - name: Fetch the pinned Rust Book
+        working-directory: python
+        run: uv sync --frozen && uv run lumen-lab corpora rust-book
+      - name: Index it with the default pipeline
+        run: ./target/release/lumen ingest data/corpora/rust-book --collection smoke
+      - name: Start the server
+        run: |
+          ./target/release/lumen serve --port 7700 &
+          for _ in $(seq 1 60); do curl -sf localhost:7700/ready && exit 0; sleep 1; done
+          exit 1
+      - name: Template smoke set and paired bootstrap against the baseline
+        working-directory: python
+        run: |
+          uv run lumen-lab testset --collection smoke --name smoke-150 --size 150
+          uv run lumen-lab gate --collection smoke --eval-set smoke-150

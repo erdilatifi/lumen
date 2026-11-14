@@ -18,3 +18,4 @@ __pycache__
 *.egg-info
 python/runs
 .DS_Store
+/.models
