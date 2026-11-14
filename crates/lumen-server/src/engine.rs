@@ -35,6 +35,7 @@ pub struct Engine {
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     calibration: RwLock<Calibration>,
+    collection_calibrations: RwLock<HashMap<String, Calibration>>,
     query_vectors: Mutex<QueryCache>,
     pub started_at: std::time::Instant,
 }
@@ -47,10 +48,9 @@ impl Engine {
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);
-        let calibration = std::fs::read_to_string(config.calibration_path())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let calibration = read_json(&config.calibration_path()).unwrap_or_default();
+        let collection_calibrations =
+            read_json(&config.collection_calibrations_path()).unwrap_or_default();
         store.save_prompt("answer", &config.prompt("answer"))?;
         Ok(Arc::new(Self {
             llm: LlmClient::new(config.providers.clone()),
@@ -62,6 +62,7 @@ impl Engine {
             verifiers: Default::default(),
             indexes: Default::default(),
             calibration: RwLock::new(calibration),
+            collection_calibrations: RwLock::new(collection_calibrations),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             started_at: std::time::Instant::now(),
         }))
@@ -89,6 +90,27 @@ impl Engine {
         if let Ok(mut guard) = self.calibration.write() {
             *guard = c;
         }
+        Ok(())
+    }
+
+    pub fn calibration_for(&self, collection_id: &str) -> Calibration {
+        self.collection_calibrations
+            .read()
+            .ok()
+            .and_then(|m| m.get(collection_id).cloned())
+            .unwrap_or_else(|| self.calibration())
+    }
+
+    pub fn set_collection_calibration(&self, collection_id: &str, c: Calibration) -> Result<()> {
+        let mut guard = self
+            .collection_calibrations
+            .write()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        guard.insert(collection_id.to_string(), c);
+        std::fs::write(
+            self.config.collection_calibrations_path(),
+            serde_json::to_string_pretty(&*guard).unwrap_or_default(),
+        )?;
         Ok(())
     }
 
@@ -260,4 +282,10 @@ impl Engine {
             })
             .collect()
     }
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
 }

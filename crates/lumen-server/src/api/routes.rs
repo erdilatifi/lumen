@@ -1144,12 +1144,24 @@ pub async fn frontier(
     Ok(Json(points))
 }
 
-pub async fn get_calibration(State(e): S) -> Json<Calibration> {
-    Json(e.calibration())
+#[derive(Deserialize)]
+pub struct CalibrationQuery {
+    collection: Option<String>,
+}
+
+pub async fn get_calibration(
+    State(e): S,
+    Query(q): Query<CalibrationQuery>,
+) -> ApiResult<Json<Calibration>> {
+    Ok(Json(match q.collection {
+        Some(c) => e.calibration_for(&e.collection(&c)?.id),
+        None => e.calibration(),
+    }))
 }
 
 pub async fn put_calibration(
     State(e): S,
+    Query(q): Query<CalibrationQuery>,
     Json(c): Json<Calibration>,
 ) -> ApiResult<Json<Calibration>> {
     if !(0.0..=1.0).contains(&c.threshold) || !(0.0..=1.0).contains(&c.target_risk) {
@@ -1157,7 +1169,10 @@ pub async fn put_calibration(
             "threshold and target_risk must be in [0, 1]",
         ));
     }
-    e.set_calibration(c.clone())?;
+    match q.collection {
+        Some(name) => e.set_collection_calibration(&e.collection(&name)?.id, c.clone())?,
+        None => e.set_calibration(c.clone())?,
+    }
     Ok(Json(c))
 }
 

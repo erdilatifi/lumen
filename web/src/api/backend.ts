@@ -1,6 +1,7 @@
 import { readSse } from "@/lib/sse";
 import type {
   ApiKey,
+  Calibration,
   Collection,
   DocumentDetail,
   Document,
@@ -60,6 +61,7 @@ export interface Backend {
   experiment(id: string): Promise<ExperimentDetail>;
   frontier(id: string, metric?: string): Promise<FrontierPoint[]>;
   settings(): Promise<Settings>;
+  calibration(collection?: string): Promise<Calibration>;
   keys(): Promise<ApiKey[]>;
   createKey(name: string): Promise<ApiKey & { key: string }>;
   revokeKey(id: string): Promise<void>;
@@ -176,6 +178,7 @@ export class LiveBackend implements Backend {
   frontier = (id: string, metric?: string) =>
     this.request<FrontierPoint[]>("GET", `/v1/experiments/${id}/frontier${qs({ metric })}`);
   settings = () => this.request<Settings>("GET", "/v1/settings");
+  calibration = (collection?: string) => this.request<Calibration>("GET", `/v1/calibration${qs({ collection })}`);
   keys = () => this.request<ApiKey[]>("GET", "/v1/keys");
   createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
   revokeKey = (id: string) => this.request<undefined>("DELETE", `/v1/keys/${id}`);
@@ -396,6 +399,7 @@ export class ReplayBackend implements Backend {
   experiment = (id: string) => this.file<ExperimentDetail>(`experiments/${id}.json`);
   frontier = (id: string) => this.file<FrontierPoint[]>(`experiments/${id}.frontier.json`);
   settings = async () => (await this.manifest()).settings;
+  calibration = async () => (await this.manifest()).settings.calibration;
   keys = async () => [] as ApiKey[];
   createKey = async (): Promise<ApiKey & { key: string }> => {
     throw new ReadOnlyError();

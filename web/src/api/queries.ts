@@ -18,6 +18,7 @@ export const keys = {
   experiment: (id: string) => ["experiment", id] as const,
   frontier: (id: string, metric: string) => ["frontier", id, metric] as const,
   settings: ["settings"] as const,
+  calibration: (c?: string) => ["calibration", c] as const,
   keys: ["keys"] as const,
   jobs: ["jobs"] as const,
   prompts: ["prompts"] as const,
@@ -70,6 +71,9 @@ export const useFrontier = (id: string | undefined, metric: string) =>
   useQuery({ queryKey: keys.frontier(id ?? "", metric), queryFn: () => backend().frontier(id!, metric), enabled: !!id });
 
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => backend().settings() });
+
+export const useCalibration = (collection?: string) =>
+  useQuery({ queryKey: keys.calibration(collection), queryFn: () => backend().calibration(collection) });
 
 export const useKeys = () => useQuery({ queryKey: keys.keys, queryFn: () => backend().keys() });
 

@@ -454,3 +454,34 @@ async fn uploaded_files_become_searchable_documents() {
     .await;
     assert_eq!(body["hits"][0]["document_uri"], "upload/notes/teapot.md");
 }
+
+#[tokio::test]
+async fn collections_fall_back_to_the_global_calibration_until_given_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (_, global) = call_json(&engine, "GET", "/v1/calibration", None).await;
+    let (status, inherited) =
+        call_json(&engine, "GET", "/v1/calibration?collection=docs", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(inherited, global);
+
+    let mut own = global.clone();
+    own["threshold"] = json!(0.25);
+    own["calibrated"] = json!(true);
+    let (status, _) = call_json(
+        &engine,
+        "PUT",
+        "/v1/calibration?collection=docs",
+        Some(own.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, scoped) = call_json(&engine, "GET", "/v1/calibration?collection=docs", None).await;
+    let (_, still_global) = call_json(&engine, "GET", "/v1/calibration", None).await;
+    assert_eq!(scoped["threshold"], json!(0.25));
+    assert_eq!(still_global, global);
+
+    let reloaded = Engine::new(engine.config.clone()).unwrap();
+    let docs = reloaded.collection("docs").unwrap();
+    assert_eq!(reloaded.calibration_for(&docs.id).threshold, 0.25);
+}

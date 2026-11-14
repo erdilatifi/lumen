@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Check, FlaskConical, Info, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { backend } from "@/api/backend-context";
-import { keys, useCollection, useDocument, useEvalCases, useEvalSets, useExperiment, useExperiments, useFrontier, usePrompts, useSettings } from "@/api/queries";
+import { keys, useCalibration, useCollection, useDocument, useEvalCases, useEvalSets, useExperiment, useExperiments, useFrontier, usePrompts } from "@/api/queries";
 import type { EvalCase, RunResult } from "@/api/types";
 import { IntervalBar, ParetoChart, RiskCoverage } from "@/components/charts";
 import { SpanPicker } from "@/components/span-picker";
@@ -218,8 +218,8 @@ function Review({ setId }: { setId: string }) {
 }
 
 function Calibration() {
-  const settings = useSettings();
-  const c = settings.data?.calibration;
+  const { collection } = useCollection();
+  const c = useCalibration(collection?.id).data;
   if (!c) return <Skeleton className="h-48" />;
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">

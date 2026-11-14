@@ -114,7 +114,7 @@ impl Engine {
             })
             .await;
 
-        let calibration = self.calibration();
+        let calibration = self.calibration_for(&retrieval.collection.id);
         let pre = calibration.before_generation(&retrieval.signals, !retrieval.sources.is_empty());
         let mut trace = TraceRecord {
             id: trace_id.clone(),
@@ -405,7 +405,10 @@ impl Engine {
             query: retrieval.query.clone(),
             answer: None,
             abstained: false,
-            confidence: Some(self.calibration().confidence(&retrieval.signals)),
+            confidence: Some(
+                self.calibration_for(&retrieval.collection.id)
+                    .confidence(&retrieval.signals),
+            ),
             coverage: None,
             top_score: Some(retrieval.signals.top_score),
             generator: None,

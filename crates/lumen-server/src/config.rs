@@ -127,4 +127,8 @@ impl ServerConfig {
     pub fn calibration_path(&self) -> PathBuf {
         self.data_dir.join("calibration.json")
     }
+
+    pub fn collection_calibrations_path(&self) -> PathBuf {
+        self.data_dir.join("calibrations.json")
+    }
 }

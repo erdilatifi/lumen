@@ -128,7 +128,9 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
         f"({experiment['name']}, {args.config}); answers not judged by an LLM"
     )
     body = calibrate.payload(fitted, args.target_risk, floor, source)
-    client.put("/v1/calibration", body)
+    client.put(f"/v1/calibration?collection={experiment['collection_id']}", body)
+    if args.default:
+        client.put("/v1/calibration", body)
     out = ROOT / "benchmarks" / "results" / f"{experiment['name']}-calibration.json"
     out.write_text(json.dumps(body, indent=1) + "\n", encoding="utf-8")
     m = fitted.model
@@ -299,6 +301,7 @@ def main() -> None:
     p.add_argument("--experiment", required=True)
     p.add_argument("--config", default="default/hybrid")
     p.add_argument("--target-risk", type=float, default=0.05)
+    p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
     p.set_defaults(func=cmd_calibrate)
 
     p = sub.add_parser("claims", help="build a claim set with labels by construction for the verifier bake-off")
