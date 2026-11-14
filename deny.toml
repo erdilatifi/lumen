@@ -3,6 +3,10 @@ all-features = true
 
 [advisories]
 yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained, not vulnerable; pulled in by tokenizers" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is unmaintained, not vulnerable; pulled in by serde_yaml_ng for config files" },
+]
 
 [licenses]
 allow = [
