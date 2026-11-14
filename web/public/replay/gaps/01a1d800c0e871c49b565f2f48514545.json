@@ -1,0 +1,1 @@
+{"collection_id":"01a1d800c0e871c49b565f2f48514545","weak_questions":1,"clusters":[{"label":"borrow · checker · dangling","terms":["borrow","checker","dangling","prevent"],"size":1,"abstained":1,"examples":[{"trace_id":"01a1d84fb1f973fc9221756a230d3cf3","query":"How does the borrow checker prevent dangling references?","abstained":true}]}]}
