@@ -1,0 +1,23 @@
+corpora:
+  - name: rust-book
+    role: "A: prose, public headline numbers"
+    repo: https://github.com/rust-lang/book
+    commit: 2771df165f092a4fbb9f46b5b2e7450f19010adb
+    license: MIT OR Apache-2.0
+    include: ["src/**/*.md"]
+    exclude: ["src/SUMMARY.md"]
+  - name: rust-reference
+    role: "A: prose, public headline numbers"
+    repo: https://github.com/rust-lang/reference
+    commit: bcd62f35e8bf480ec5b0fa569b6d12ea5924030c
+    license: MIT OR Apache-2.0
+    include: ["src/**/*.md"]
+    exclude: ["src/SUMMARY.md"]
+  - name: rmcp
+    role: "B: code and docs newer than generator training data"
+    repo: https://github.com/modelcontextprotocol/rust-sdk
+    commit: c644b75aafa0a437e5d814b5672d82ed6b4899ca
+    release: rmcp-v3.10.0 (2026-11-12)
+    license: Apache-2.0 (code, transitioning from MIT), CC-BY-4.0 (docs)
+    include: ["README.md", "docs/**/*.md", "crates/rmcp/src/**/*.rs", "crates/rmcp/README.md", "examples/**/*.rs", "examples/**/*.md"]
+    exclude: []
