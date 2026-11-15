@@ -3,7 +3,9 @@ use std::sync::LazyLock;
 
 use lumen_core::events::{ClaimCheck, EvidenceSpan};
 use lumen_core::pack::Source;
-use lumen_core::text::{CharMap, lexical_overlap, prose_sentence_ranges, sentence_ranges};
+use lumen_core::text::{
+    CharMap, content_words, lexical_overlap, prose_sentence_ranges, sentence_ranges,
+};
 use lumen_core::traits::Verifier;
 use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
@@ -329,7 +331,27 @@ fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn stem(word: String) -> String {
+    ["ing", "ed", "s"]
+        .iter()
+        .find_map(|suffix| word.strip_suffix(suffix).filter(|root| root.len() >= 3))
+        .map(str::to_string)
+        .unwrap_or(word)
+}
+
+fn stems(text: &str) -> HashSet<String> {
+    content_words(text).into_iter().map(stem).collect()
+}
+
+fn stem_overlap(query: &HashSet<String>, sentence: &str) -> f32 {
+    if query.is_empty() {
+        return 0.0;
+    }
+    query.intersection(&stems(sentence)).count() as f32 / query.len() as f32
+}
+
 pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
+    let query = stems(query);
     let mut scored: Vec<(f32, usize, usize, String)> = Vec::new();
     for (si, source) in sources.iter().enumerate() {
         for (order, (s, e)) in prose_sentence_ranges(&source.text).into_iter().enumerate() {
@@ -340,7 +362,7 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
             if !(5..=60).contains(&words) || sentence.starts_with('#') || sentence.contains("```") {
                 continue;
             }
-            let score = lexical_overlap(query, &sentence) - si as f32 * 0.02;
+            let score = stem_overlap(&query, &sentence) - si as f32 * 0.02;
             scored.push((
                 score,
                 si,
@@ -613,5 +635,21 @@ mod tests {
         );
         let answer = extractive_answer("What happens when the owner goes out of scope?", &[s]);
         assert!(answer.starts_with("When the owner"), "{answer}");
+    }
+
+    #[test]
+    fn extractive_answer_matches_word_forms() {
+        let (first, _) = source(
+            "S1",
+            "c1",
+            "For reading lines from a file, you can loop over the file object.",
+        );
+        let (second, _) = source(
+            "S2",
+            "c2",
+            "Arguments are taken from a file given on the command line.",
+        );
+        let answer = extractive_answer("How do I read a file line by line?", &[first, second]);
+        assert!(answer.starts_with("For reading lines"), "{answer}");
     }
 }
