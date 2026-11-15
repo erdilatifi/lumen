@@ -21,3 +21,4 @@ python/runs
 /.models
 /data/training
 /docs/book/book
+/.lumen-demo
