@@ -61,3 +61,11 @@ def test_self_supervised_pairs_come_from_train_documents_only() -> None:
     for r in (r for r in rows if r["kind"] == "cloze"):
         assert r["question"] not in r["positive"]
         assert r["question"] in BODY
+
+
+def test_adaptation_draws_pairs_from_every_split_but_trains_on_them_only() -> None:
+    uris = {"a": "doc0.md", "t": "doc5.md"}
+    chunks = [chunk("a1", "a", "Defining an Enum"), chunk("t1", "t", "Held out section")]
+    rows = training.self_supervised(chunks, uris, ("train", "dev", "test"))
+    assert {r["document_id"] for r in rows} == {"a", "t"}
+    assert {r["split"] for r in rows} == {"train"}

@@ -286,9 +286,10 @@ def cmd_training_data(args: argparse.Namespace) -> None:
     collection = client.get(f"/v1/collections/{args.collection}")
     chunks = index_chunks(client, collection["default_index_id"])
     rows = training.pairs(runner.scored(client.cases(eval_set["id"])), chunks)
-    if args.self_supervised:
+    if args.self_supervised or args.adapt:
         uris = {d["id"]: d["uri"] for d in client.get(f"/v1/collections/{args.collection}/documents")}
-        rows += training.self_supervised(chunks, uris)
+        sources = ("train", "dev", "test") if args.adapt else ("train",)
+        rows += training.self_supervised(chunks, uris, sources)
     out = Path(args.out)
     write_jsonl(out / "pairs.jsonl", rows)
     corpus = [{"id": c["id"], "document_id": c["document_id"], "text": c["text"]} for c in chunks]
@@ -502,6 +503,11 @@ def main() -> None:
     p.add_argument("--eval-set", required=True)
     p.add_argument("--out", default=str(ROOT / "data" / "training" / "rust"))
     p.add_argument("--self-supervised", action="store_true", help="add heading and cloze pairs from train documents")
+    p.add_argument(
+        "--adapt",
+        action="store_true",
+        help="add heading and cloze pairs from every document, test documents included (corpus adaptation)",
+    )
     p.set_defaults(func=cmd_training_data)
 
     p = sub.add_parser("stage2", help="answer test questions with a provider and judge them (resumable, cached)")

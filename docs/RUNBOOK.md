@@ -85,6 +85,33 @@ uv run lumen-lab training-data --collection rust --eval-set rust-synth-300
    ```
 6. Optional: publish to the Hugging Face Hub with the last notebook cell (`HF_TOKEN` as a Kaggle secret).
 
+### Corpus-adapted run
+
+The second run gained nothing on documents it never saw, and 5.4 points of hybrid recall on unseen questions about documents it had adapted to (`docs/devlog/M5.md`). A served corpus is always known in advance, so this run adapts to all of it: heading and cloze pairs come from every document, test documents included. Eval questions from the dev and test splits are still never trained on, and the result is reported as adaptation to a known corpus, not as generalisation.
+
+```
+cd python
+uv run lumen-lab training-data --collection rust --eval-set rust-synth-300 --adapt --out ../data/training/rust-adapted
+```
+
+This writes 2,908 pairs (2,643 self-supervised from all documents, 184 synthetic train questions; 25 dev and 56 test questions held out) and 3,488 corpus chunks.
+
+1. Upload `data/training/rust-adapted/` as a new version of the private Kaggle dataset `lumen-training`, run the notebook as above (T4, internet on, run all).
+2. Download `bge-small-lumen-onnx/` and `results.json` into `.models/bge-small-lumen-adapted-onnx/`, and check parity:
+   ```
+   uv run lumen-lab parity --model onnx:../.models/bge-small-lumen-adapted-onnx --reference ../.models/bge-small-lumen-adapted-onnx/reference.npz --strict
+   ```
+3. Copy `configs/pipelines/tuned.yaml` to `adapted.yaml`, set `name: adapted` and `embedder: onnx:.models/bge-small-lumen-adapted-onnx`, and index:
+   ```
+   ./target/release/lumen ingest data/corpora/rust-book --collection rust --pipeline adapted
+   ```
+4. Measure against the base index on the same questions as v2:
+   ```
+   uv run lumen-lab stage1 --collection rust --eval-set rust-synth-300 --name rust-synth-adapted --indexes default-context adapted --splits test
+   uv run lumen-lab stage1 --collection rust --eval-set rust-learner-60 --name rust-learner-adapted --indexes default-context adapted
+   ```
+   Quote the paired intervals from these runs whatever they show.
+
 ## 6. Repository settings
 
 1. In Settings → Actions → General, allow GitHub Actions to create and approve pull requests (release-please needs it).

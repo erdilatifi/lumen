@@ -1,7 +1,7 @@
 import random
 import re
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from lumen_lab.claims import sentences
@@ -55,15 +55,20 @@ def without(text: str, sentence: str) -> str | None:
     return rest if len(rest.split()) >= 20 else None
 
 
-def self_supervised(chunks: Sequence[dict[str, Any]], uris: Mapping[str, str], seed: int = 7) -> list[dict[str, Any]]:
+def self_supervised(
+    chunks: Sequence[dict[str, Any]],
+    uris: Mapping[str, str],
+    splits: Collection[str] = ("train",),
+    seed: int = 7,
+) -> list[dict[str, Any]]:
     rng = random.Random(seed)
-    train = sorted(
-        (c for c in chunks if split_of(uris[c["document_id"]]) == "train"), key=lambda c: (c["document_id"], c["start"])
+    selected = sorted(
+        (c for c in chunks if split_of(uris[c["document_id"]]) in splits), key=lambda c: (c["document_id"], c["start"])
     )
-    documents_per_heading = Counter(h for h, _ in {(h, c["document_id"]) for c in train for h in headings(c)})
+    documents_per_heading = Counter(h for h, _ in {(h, c["document_id"]) for c in selected for h in headings(c)})
     seen: set[tuple[str, str]] = set()
     out = []
-    for c in train:
+    for c in selected:
         for heading in headings(c):
             key = (c["document_id"], heading)
             question = MARKUP.sub("", heading)
