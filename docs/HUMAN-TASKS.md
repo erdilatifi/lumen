@@ -6,12 +6,7 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
 
 - [x] **Push and run the quality gate once** — pushed, and `eval-gate.yml` passed on `main` on 2026-11-14.
 
-- [ ] **Turn on GitHub Pages for the docs site** (2 minutes). `docs/book/` is the user guide (mdBook); `.github/workflows/docs.yml` publishes it on every push to `main` that touches it, but Pages is not enabled yet, so the first run fails at `configure-pages`. In Settings → Pages set the source to **GitHub Actions**, or:
-  ```
-  gh api -X POST repos/erdilatifi/lumen/pages -f build_type=workflow
-  gh workflow run docs.yml
-  ```
-  The site appears at <https://erdilatifi.github.io/lumen/>; add that link to the repository description.
+- [x] **Turn on GitHub Pages for the docs site** — source set to GitHub Actions on 2026-11-15; `docs.yml` published the guide at <https://erdilatifi.github.io/lumen/>. Adding that link to the repository description is still open.
 
 - [ ] **Judge answers with an LLM (stage 2)** (about four hours of background running, once Gemini's daily quota has reset, around 09:00 CET). Status 2026-11-14: rust 11 of 86 test questions answered by Gemini and judged by Groq (10 correct, 1 partial); the other 75 rust rows and all 148 rmcp rows fell back to extractive and are retried automatically. Earlier rows that Groq both answered and judged were removed. Gemini (`gemini-3.5-flash-lite`) answers and Groq (`qwen/qwen3.8-27b`) judges, so every answer comes from one model and no model judges itself; keep `--rpm 1` on Groq (8,000 tokens per minute):
   ```
