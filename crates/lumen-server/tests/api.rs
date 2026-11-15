@@ -343,6 +343,39 @@ async fn auth_is_enforced_once_a_key_exists() {
 }
 
 #[tokio::test]
+async fn other_sites_and_rebound_hosts_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let app = lumen_server::api::router(engine);
+    let status = |host: &'static str, origin: Option<&'static str>| {
+        let app = app.clone();
+        async move {
+            let mut request = Request::get("/v1/collections").header("host", host);
+            if let Some(origin) = origin {
+                request = request.header("origin", origin);
+            }
+            app.oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap()
+                .status()
+        }
+    };
+    assert_eq!(
+        status("127.0.0.1:7700", Some("http://127.0.0.1:7700")).await,
+        StatusCode::OK
+    );
+    assert_eq!(status("localhost:7700", None).await, StatusCode::OK);
+    assert_eq!(
+        status("127.0.0.1:7700", Some("https://evil.example")).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        status("evil.example:7700", None).await,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
 async fn rate_limit_answers_429_with_retry_after() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine_with(dir.path(), |c| c.rate_per_minute = 2).await;

@@ -45,7 +45,7 @@ tokenizers = { version = "0.22", default-features = false, features = ["fancy-re
 tokio = { version = "1", features = ["full"] }
 tokio-stream = "0.1"
 tower = "0.5"
-tower-http = { version = "0.7", features = ["cors", "fs", "limit", "trace"] }
+tower-http = { version = "0.7", features = ["fs", "limit", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tree-sitter = "0.27"

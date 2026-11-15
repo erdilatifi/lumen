@@ -10,7 +10,6 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::Value;
-use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use utoipa::OpenApi;
 
@@ -185,8 +184,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
             guard_state,
             guard::guard,
         ))
-        .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
-        .layer(CorsLayer::permissive());
+        .layer(DefaultBodyLimit::max(8 * 1024 * 1024));
     match &engine.config.web_dir {
         Some(dir) => {
             let index = dir.join("index.html");

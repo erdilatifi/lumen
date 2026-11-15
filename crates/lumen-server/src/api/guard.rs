@@ -1,10 +1,10 @@
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
@@ -63,6 +63,49 @@ fn protected(path: &str) -> bool {
     path.starts_with("/v1/") || path == "/mcp"
 }
 
+fn host_name(authority: &str) -> &str {
+    match authority.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or(rest),
+        None => authority
+            .rsplit_once(':')
+            .map_or(authority, |(name, _)| name),
+    }
+}
+
+fn is_loopback(authority: &str) -> bool {
+    let name = host_name(authority).to_ascii_lowercase();
+    name == "localhost"
+        || name.ends_with(".localhost")
+        || name.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+fn same_origin(origin: &str, host: &str) -> bool {
+    origin
+        .split_once("://")
+        .is_some_and(|(_, authority)| authority.eq_ignore_ascii_case(host))
+}
+
+fn browser_refusal(headers: &HeaderMap, uri: &Uri, auth_required: bool) -> Option<&'static str> {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .or_else(|| uri.authority().map(|a| a.as_str()));
+    if let Some(origin) = headers.get(header::ORIGIN) {
+        let matches = origin
+            .to_str()
+            .is_ok_and(|o| host.is_some_and(|h| same_origin(o, h)));
+        if !matches {
+            return Some("cross-origin requests are refused");
+        }
+    }
+    match host {
+        Some(h) if !auth_required && !is_loopback(h) => Some(
+            "without API keys this server answers only on localhost; set LUMEN_REQUIRE_AUTH=true and create a key with `lumen key create`",
+        ),
+        _ => None,
+    }
+}
+
 pub async fn guard(State(state): State<Arc<GuardState>>, request: Request, next: Next) -> Response {
     let path = request.uri().path().to_string();
     if !protected(&path) {
@@ -88,6 +131,9 @@ pub async fn guard(State(state): State<Arc<GuardState>>, request: Request, next:
         None => None,
     };
     let required = engine.config.require_auth || engine.store.active_key_count().unwrap_or(0) > 0;
+    if let Some(reason) = browser_refusal(request.headers(), request.uri(), required) {
+        return ApiError::new(StatusCode::FORBIDDEN, reason).into_response();
+    }
     if required && key.is_none() {
         return ApiError::new(
             StatusCode::UNAUTHORIZED,
@@ -144,6 +190,61 @@ mod tests {
         let retry = l.check("a").unwrap_err();
         assert!(retry >= 1);
         assert!(l.check("b").is_ok());
+    }
+
+    fn headers(pairs: &[(header::HeaderName, &str)]) -> HeaderMap {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.clone(), v.parse().unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn loopback_names_are_recognised() {
+        for host in [
+            "localhost:7700",
+            "127.0.0.1:7700",
+            "[::1]:7700",
+            "app.localhost",
+            "127.4.5.6",
+        ] {
+            assert!(is_loopback(host), "{host}");
+        }
+        for host in [
+            "evil.example:7700",
+            "192.168.1.5:7700",
+            "localhost.evil.example",
+            "[fe80::1]:7700",
+        ] {
+            assert!(!is_loopback(host), "{host}");
+        }
+    }
+
+    #[test]
+    fn browsers_from_other_sites_are_refused() {
+        let uri = Uri::from_static("/v1/collections");
+        let same = headers(&[
+            (header::HOST, "127.0.0.1:7700"),
+            (header::ORIGIN, "http://127.0.0.1:7700"),
+        ]);
+        assert_eq!(browser_refusal(&same, &uri, false), None);
+        let cross = headers(&[
+            (header::HOST, "127.0.0.1:7700"),
+            (header::ORIGIN, "https://evil.example"),
+        ]);
+        assert!(browser_refusal(&cross, &uri, false).is_some());
+        assert!(browser_refusal(&cross, &uri, true).is_some());
+        let sandboxed = headers(&[(header::HOST, "127.0.0.1:7700"), (header::ORIGIN, "null")]);
+        assert!(browser_refusal(&sandboxed, &uri, false).is_some());
+    }
+
+    #[test]
+    fn rebound_host_needs_a_key() {
+        let uri = Uri::from_static("/v1/collections");
+        let rebound = headers(&[(header::HOST, "evil.example:7700")]);
+        assert!(browser_refusal(&rebound, &uri, false).is_some());
+        assert_eq!(browser_refusal(&rebound, &uri, true), None);
+        assert_eq!(browser_refusal(&HeaderMap::new(), &uri, false), None);
     }
 
     #[test]
