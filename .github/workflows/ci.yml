@@ -85,6 +85,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: End-to-end on the replay build
         run: pnpm e2e
+        env:
+          FRAME_BUDGET_MS: 150
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
