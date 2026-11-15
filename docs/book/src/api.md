@@ -1,0 +1,90 @@
+# HTTP API, OpenAI and MCP
+
+`lumen serve` answers on `http://127.0.0.1:7700`. The full schema is at `/openapi.json` (also `lumen openapi`). Errors are RFC 7807 problem details.
+
+## Authentication
+
+With no API keys and `LUMEN_REQUIRE_AUTH` unset, the API needs no key but answers only requests whose `Host` is a loopback name. Once a key exists, or `LUMEN_REQUIRE_AUTH=true` is set, every `/v1/*` and `/mcp` request needs `Authorization: Bearer <key>`. See [Security model](security.md).
+
+```
+lumen key create ci
+curl -H "Authorization: Bearer $LUMEN_KEY" http://127.0.0.1:7700/v1/collections
+```
+
+`/health`, `/ready`, `/metrics` and `/openapi.json` are open.
+
+## Routes
+
+| Route | What |
+| --- | --- |
+| `GET, POST /v1/collections` | List or create collections. |
+| `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
+| `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
+| `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
+| `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
+| `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
+| `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
+| `POST /v1/retrieve` | Retrieval only. |
+| `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
+| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries with every stage. `POST /v1/traces/{id}/promote` turns one into an eval case. |
+| `POST /v1/feedback` | Record `helpful`, `wrong` or `wrong_source` on a traced answer, with an optional note. |
+| `/v1/eval-sets`, `/v1/eval-cases/{id}`, `/v1/eval-sets/{id}/reanchor` | Test sets, case edits, re-anchoring after documents change. |
+| `/v1/experiments`, `/v1/calibration` | Lab results and the abstention threshold. |
+| `/v1/indexes/{id}/chunks`, `/vectors`, `/projection`, `/embed` | Index contents for the Observatory and the lab. |
+| `/v1/keys` | Create, list and revoke API keys. |
+| `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
+| `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
+
+## Asking a question
+
+```
+curl -N http://127.0.0.1:7700/v1/query \
+  -H 'content-type: application/json' \
+  -d '{"collection": "docs", "query": "how are backups verified?"}'
+```
+
+The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `provider` and `verify`. Events arrive in this order:
+
+| Event | Payload |
+| --- | --- |
+| `retrieval` | `trace_id`, ranked `hits`, numbered `sources` with document spans, retrieval `signals`, stage timings |
+| `token` | answer text as it is generated |
+| `citation` | a finished sentence and the source tags it cites |
+| `claim_check` | the verifier's verdict for that sentence: `supported`, `partial` or `unsupported` |
+| `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unsupported_answer`), confidence and a message |
+| `done` | full answer, whether it abstained, confidence, verifier coverage, generator name, timings |
+| `error` | a message |
+
+## OpenAI-compatible endpoint
+
+`/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged.
+
+```
+curl http://127.0.0.1:7700/v1/chat/completions \
+  -H 'content-type: application/json' \
+  -d '{"model": "lumen/docs", "messages": [{"role": "user", "content": "how are backups verified?"}]}'
+```
+
+## MCP
+
+Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. All three tools are read-only:
+
+| Tool | Input | Returns |
+| --- | --- | --- |
+| `search_knowledge` | `query`, `collection` (default `docs`), `k` (1–20) | passages with document id, character span and confidence |
+| `ask_knowledge` | `question`, `collection` | a cited answer with per-sentence checks, or "not found" when the evidence is weak |
+| `get_source` | `document_id`, `start`, `end`, `revision`, `context` (default 400 characters each side) | the passage around a cited span |
+
+Claude Code, over HTTP while `lumen serve` runs:
+
+```
+claude mcp add --transport http lumen http://127.0.0.1:7700/mcp
+```
+
+Any client that starts servers itself, over stdio:
+
+```json
+{ "mcpServers": { "lumen": { "command": "lumen", "args": ["mcp"] } } }
+```
+
+With API keys on, HTTP clients send the bearer key as a header; stdio does not go through the HTTP guard.

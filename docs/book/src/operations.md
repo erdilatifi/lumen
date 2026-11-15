@@ -1,0 +1,73 @@
+# Running and scaling
+
+## One process
+
+`lumen serve` is the whole server: API, MCP endpoint, web app, background ingest jobs and the models. Everything it keeps is under the data directory:
+
+| Path | What |
+| --- | --- |
+| `lumen.db` | SQLite in WAL mode: collections, documents and their revisions, chunks, vectors, traces, test sets, experiments, keys |
+| `indexes/` | tantivy keyword indexes, one per index |
+
+Back it up by stopping the server and copying the directory, or with `sqlite3 lumen.db ".backup lumen-backup.db"` while it runs. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
+
+The server stops on Ctrl-C or SIGTERM. It stops taking new connections and lets running requests finish, including answers that are still streaming.
+
+## Health and metrics
+
+| Route | Answers |
+| --- | --- |
+| `GET /health` | `ok` while the process runs |
+| `GET /ready` | the number of collections, once the database answers |
+| `GET /metrics` | Prometheus text format |
+
+| Metric | Meaning |
+| --- | --- |
+| `lumen_stage_duration_ms{stage}` | histogram per stage: `embed`, `dense`, `keyword`, `fusion`, `rerank`, `retrieve_total`, `first_token`, `answer_total`, and `http/v1/<route>` for each API route |
+| `lumen_http_requests_total{route,status}` | requests by route and status code |
+| `lumen_rate_limited_total` | requests answered 429 |
+| `lumen_requests_in_flight` | requests being served |
+| `lumen_generation_cache_hits_total`, `_misses_total` | cached LLM answers, keyed by model, prompt and context |
+| `lumen_llm_breaker_open{provider}` | 1 while a provider's circuit breaker is open |
+| `lumen_embed_batches_total`, `_items_total`, `_queue_depth{embedder}` | embedding micro-batching and its backlog |
+| `lumen_uptime_seconds` | time since start |
+
+## Docker
+
+`deploy/docker-compose.yml` builds one image with the binary, the web app and `configs/`. The container runs as an unprivileged user, keeps data and models in two volumes, publishes port 7700 on loopback only and is capped at 2 GB of memory.
+
+```
+docker compose -f deploy/docker-compose.yml up --build
+docker compose -f deploy/docker-compose.yml exec lumen lumen ingest /corpora/rust-book --collection rust
+```
+
+`data/corpora` is mounted read-only at `/corpora`, and a `.env` in the repository root is passed in. Two profiles add services:
+
+| Profile | Adds | Use it with |
+| --- | --- | --- |
+| `stack` | Qdrant 1.15 | `LUMEN_VECTOR_BACKEND=qdrant QDRANT_URL=http://qdrant:6333` |
+| `observability` | Prometheus, scraping `/metrics` every 15 s, on port 9090 | nothing else |
+
+```
+LUMEN_VECTOR_BACKEND=qdrant QDRANT_URL=http://qdrant:6333 \
+  docker compose -f deploy/docker-compose.yml --profile stack --profile observability up --build
+```
+
+The image is built by these files but has not been built on the development machine yet ([Limits](limits.md)).
+
+Inside the container the server listens on all interfaces. Requests through the published loopback port carry a loopback `Host`, so the keyless mode still works from the same machine. To publish the port beyond loopback, create a key first ([Security model](security.md)).
+
+## Scaling out
+
+One process with SQLite and exact vector search is the right shape up to a few hundred thousand chunks on one machine. Past that, this is how it would grow. Only the first move in the first row is built.
+
+| Pressure | First move | Next move |
+| --- | --- | --- |
+| More chunks than exact search can scan | `LUMEN_VECTOR_BACKEND=qdrant`, with HNSW and scalar quantisation; it passes the same conformance tests as the exact index | A Qdrant cluster, sharded by collection |
+| More concurrent questions | Stateless `lumen serve` replicas behind a load balancer, with rate limits moved from memory to Redis | Separate retrieval and answer services, so retrieval scales on CPU and answers on LLM quota |
+| Metadata writes | SQLite in WAL mode handles one writer; move the store to Postgres with the same schema | Read replicas for traces and experiments |
+| Embedding and rerank cost | Micro-batching is in place; add an inference server with a GPU | Share the query-embedding cache between replicas |
+| Large ingests | Ingest jobs already run in the background; put them on a queue | Workers per source type |
+| An Observatory with a million points | Tile the projection on the server by level of detail | Train a small network to stand in for UMAP so a new vector projects in under a millisecond |
+
+Spans, the trace format, the eval harness and the quality gate stay the same in every row: none of them depends on where the vectors live. The load-test numbers behind the current limits are in `docs/devlog/M6.md`: retrieval holds p95 under 100 ms at 100 concurrent users, and a full checked answer runs at about 7 per second on a 4-core runner, bound by the reranker and the verifier on CPU.

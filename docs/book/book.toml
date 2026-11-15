@@ -1,0 +1,11 @@
+[book]
+title = "Lumen"
+description = "Span-anchored retrieval evaluation and evidence-linked answers in one Rust binary"
+language = "en"
+src = "src"
+
+[output.html]
+site-url = "/lumen/"
+git-repository-url = "https://github.com/erdilatifi/lumen"
+edit-url-template = "https://github.com/erdilatifi/lumen/edit/main/docs/book/{path}"
+preferred-dark-theme = "coal"

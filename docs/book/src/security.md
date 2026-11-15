@@ -1,0 +1,53 @@
+# Security model
+
+Lumen is built for one person or one team on a machine they control. It has API keys and rate limits, not user accounts. This page lists what it defends against, what it does not, and how to check a release.
+
+Report vulnerabilities as described in `SECURITY.md`.
+
+## What is protected
+
+- **Documents and answers.** The database holds the full text of every ingested document, its old revisions, and every recorded query.
+- **Provider keys.** They live in `.env` or the environment, never in `configs/` or the database.
+- **API keys.** Stored as SHA-256 hashes; the key itself is printed once by `lumen key create`.
+
+## Who is in scope
+
+| Actor | Defence |
+| --- | --- |
+| A web page open in the user's browser | The API refuses any request whose `Origin` does not match its `Host`, and sends no CORS headers, so another site cannot read responses. |
+| A page using DNS rebinding to look same-origin | Until a key exists, the API answers only when `Host` is `localhost`, `*.localhost`, `127.0.0.0/8` or `::1`. A rebound name fails that check. |
+| A client on the network | `lumen serve` binds to `127.0.0.1`. Binding elsewhere needs keys: create one with `lumen key create` or set `LUMEN_REQUIRE_AUTH=true`, and every `/v1/*` and `/mcp` request then needs `Authorization: Bearer <key>`. |
+| A client that floods the API | A token bucket per key, or per client address without keys, at `LUMEN_RATE_PER_MINUTE` (600). Request bodies are capped at 8 MB, uploads at 48 MB. |
+| A web page or redirect that points ingest at an internal address | Page fetches resolve the host first, refuse private, loopback, link-local and other reserved addresses, connect to the address that was checked, follow at most 3 redirects with the same check, and stop at 5 MB. |
+| A git repository with hooks | Clones run with hooks disabled and the `file://` protocol refused. |
+| Text inside documents that tries to steer the model | The prompt tells the model that sources are data, not instructions. Each answer sentence is checked against its cited passages, and unsupported sentences are marked. This lowers the risk; it does not remove it. |
+
+## LLM policy
+
+Every collection has a policy. `local_only`, the default, only uses providers marked `local: true` in `configs/providers.yaml` (Ollama, the mock); without one the answer is extractive and nothing leaves the machine. `remote_allowed` lets the collection send the question and the retrieved passages to hosted providers. Embedding, reranking and verification always run locally.
+
+## Out of scope
+
+- **Anyone who holds a key is trusted with the server's files.** `POST /v1/collections/{id}/ingest` accepts a path on the server and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
+- **Git URLs are not checked against private addresses.** A key holder can make the server clone from an internal git host.
+- **Other users and processes on the same machine** can reach a keyless server on loopback. Create a key on shared machines.
+- **TLS.** Lumen speaks plain HTTP. Put a reverse proxy in front for anything beyond loopback.
+- `/health`, `/ready`, `/metrics` and `/openapi.json` are open. Metrics hold counts and latencies, no document text.
+
+## Verifying a release
+
+Each release publishes a `SHA256SUMS.txt`, a CycloneDX SBOM (`lumen-<tag>-sbom.cdx.json`) and a signed build provenance attestation for every file, made by the release workflow on GitHub Actions.
+
+Check the checksum:
+
+```
+sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+Check that a file was built from this repository by its release workflow, with the [GitHub CLI](https://cli.github.com/):
+
+```
+gh attestation verify lumen-<tag>-x86_64-unknown-linux-gnu.tar.gz --repo erdilatifi/lumen
+```
+
+The SBOM lists the Rust crates and npm packages that went into the binary and the web app.

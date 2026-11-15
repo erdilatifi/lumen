@@ -1,0 +1,54 @@
+# Command line
+
+Two programs ship: `lumen`, the Rust binary that ingests, answers and serves, and `lumen-lab`, the Python package that builds test sets and scores retrieval.
+
+## lumen
+
+Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`.
+
+| Command | What it does |
+| --- | --- |
+| `lumen ingest <source> -c <collection>` | Load a file, folder, git repository or web page into a collection. `--pipeline <name>` picks a pipeline from `configs/pipelines/`; `--policy local_only\|remote_allowed` sets the collection's LLM policy when it is created (default `local_only`). |
+| `lumen query "<question>" -c <collection>` | Retrieval only: ranked passages with scores. `-k` sets how many (default 5), `--rerank` turns the cross-encoder on, `--json` prints machine-readable output. |
+| `lumen ask "<question>" -c <collection>` | A cited answer. `--provider <name>` forces an LLM provider, `--rerank` and `--json` as above. Without a usable provider the answer is extractive. |
+| `lumen serve` | HTTP API, web app and MCP endpoint. `--host` (default `127.0.0.1`) and `--port` (default `7700`). Prints the data, config, model and web directories it uses. |
+| `lumen mcp` | MCP over stdio, for clients that start the server themselves. |
+| `lumen mock-llm` | An offline OpenAI-compatible stand-in on port 7701. `--delay-ms` sets the per-token delay, `--fail-every <n>` fails every n-th request for testing fallbacks. |
+| `lumen key create <name>` | Create an API key. The key is printed once; only its hash is stored. Creating the first key turns authentication on. |
+| `lumen key list` / `lumen key revoke <id>` | List keys or revoke one. |
+| `lumen openapi` | Print the OpenAPI document. |
+| `lumen gc --days 30` | Delete document revisions superseded more than `--days` ago that no test set or trace cites. |
+| `lumen lab promote <trace-id>` | Turn a recorded answer into an eval case (`--eval-set`, default `promoted`). |
+| `lumen lab verify-bench <claims.jsonl>` | Run the verifier bake-off over labelled claims. `--verifiers` takes a comma-separated list, `--out` writes the report. |
+| `lumen lab embed <input> --out <file>` | Embed texts with a pinned model (`--model`, `--query` for query-side prefixes). Used by the Python lab. |
+
+### Sources
+
+`<source>` for `ingest` is read as:
+
+- a git repository when it ends in `.git`, starts with `git@` or `git+`; `#<rev>` checks out a branch, tag or commit;
+- web pages when it starts with `http://` or `https://`;
+- otherwise a local file or folder.
+
+## lumen-lab
+
+Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`.
+
+| Command | What it does |
+| --- | --- |
+| `score-external <results.jsonl> --bundle <set.json>` | Score another system's retrieval against span-anchored gold. `--budget` (tokens), `--baseline <results.jsonl>` for a paired comparison, `--rows <file>` for per-question scores. See [Scoring retrieval](evaluation.md). |
+| `export-eval-set` | Write an eval set with its documents to one portable JSON bundle. |
+| `testset` | Generate an eval set with gold spans: with an LLM when `--provider` is given, otherwise a labelled template fallback. |
+| `stage1` | Retrieval metrics for every ready index and mode, uploaded as an experiment. |
+| `stage2` | Answer test questions with a provider and judge them (resumable, cached). |
+| `gate` | CI quality gate: paired bootstrap of recall against a committed baseline. |
+| `calibrate`, `calibrate-answers` | Fit the abstention threshold with conformal risk control, on retrieval labels or on judged answers. |
+| `claims` | Build a claim set labelled by construction for the verifier bake-off. |
+| `label` | Label claims by hand in the terminal (resumable). |
+| `bakeoff` | Score verifiers against labelled claims: kappa with intervals, and latency. |
+| `corpora` | Fetch the pinned benchmark corpora into `data/corpora`. |
+| `latency` | Measure per-stage retrieval latency against a running server. |
+| `umap` | Project an index to 3D and upload it as a second Observatory layout. |
+| `export-replay` | Record collections, traces and projections for the static web demo. |
+| `training-data` | Export question and gold-chunk pairs for embedder fine-tuning. |
+| `parity` | Compare Lumen's ONNX embeddings with reference vectors. |

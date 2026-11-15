@@ -1,0 +1,20 @@
+# Design decisions
+
+Each significant choice is recorded as an architecture decision record in `docs/adr/`, with the context, the options considered and the consequences. Measurements behind them are in `docs/devlog/`, one file per milestone, and the numbers in `benchmarks/results/`.
+
+| ADR | Decision |
+| --- | --- |
+| 0001 | [Lite profile first: SQLite, exact vector search, embedded tantivy](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0001-lite-profile-first.md) |
+| 0002 | [rusqlite instead of sqlx for the metadata store](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0002-rusqlite-over-sqlx.md) |
+| 0003 | [Spans are Unicode code-point offsets; tokens are word and punctuation units](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0003-spans-tokens-and-offsets.md) |
+| 0004 | [CPU models through ONNX Runtime, pinned by revision](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0004-models-and-pins.md) |
+| 0005 | [Corpora and pins](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0005-corpora.md) |
+| 0006 | [One OpenAI-compatible client, `local_only` by default, extractive fallback](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0006-llm-providers-and-policy.md) |
+| 0007 | [MCP over plain JSON-RPC instead of the rmcp SDK](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0007-hand-rolled-mcp.md) |
+| 0008 | [Qdrant through its REST API behind the `VectorIndex` trait](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0008-qdrant-over-rest.md) |
+| 0009 | [Prometheus text metrics, no OpenTelemetry exporter](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0009-prometheus-metrics.md) |
+| 0010 | [Citation tags belong to the sentence before them](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0010-citation-sentence-attachment.md) |
+| 0011 | [The quality gate compares against a committed baseline](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0011-quality-gate-against-a-committed-baseline.md) |
+| 0012 | [The live verifier is nli-deberta-v3-xsmall, checked per clause](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0012-verifier-from-a-bake-off.md) |
+| 0013 | [PDFs are read for their text layer with pdf-extract](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0013-pdf-text-with-pdf-extract.md) |
+| 0014 | [Documents have revisions; spans name the revision they point into](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0014-source-revisions.md) |

@@ -1,0 +1,56 @@
+# Concepts
+
+## Spans
+
+A span is a half-open range of Unicode code points into a document's normalised text: `(document, start, end)`, plus the document revision it points into. Rust, Python and the browser all count code points, so a span means the same text everywhere (ADR 0003).
+
+Gold evidence, citations, chunk boundaries and evidence offsets are all spans. Gold evidence is not tied to a chunk, so it survives a change of chunker, embedder or reranker, and any retrieval system's output can be scored against it.
+
+Normalisation is small: CRLF becomes LF, HTML becomes Markdown-like text with `#` headings, and Markdown and code are kept verbatim.
+
+## Budget tokens
+
+Budgets are counted in word and punctuation units (`\w+|[^\w\s]`), not model tokens. A 2,000-token budget means the same thing for every chunker and embedder, so recall at a budget compares pipelines fairly. A 256-token chunk is about 300 to 350 WordPiece tokens.
+
+## Revisions and re-anchoring
+
+Re-ingesting a document with new content creates a new revision; identical content does not (ADR 0014). Spans name the revision they were measured against, and old revisions stay readable, so a trace's citations still highlight the text the answer saw.
+
+Before any scoring run, gold spans on an old revision are re-anchored to the current text:
+
+| Outcome | Meaning |
+| --- | --- |
+| `current` | the span already points into the current revision |
+| `exact` | the span's text was found again; the closest match by surrounding context wins |
+| `fuzzy` | the text changed a little and a close match was found |
+| `stale` | the evidence is gone; the case is excluded and counted, never scored as a miss |
+
+Indexes record the revision of each document they chunked and are reported as `outdated` once a document moves on. `lumen gc` removes revisions older than 30 days that no eval case or trace refers to.
+
+## Retrieval
+
+The default pipeline (`configs/pipelines/default.yaml`) splits documents into 256-token recursive chunks with 32 tokens of overlap and a short context header, embeds them with `bge-small-en-v1.5`, and fuses dense and keyword (BM25) results with reciprocal rank fusion. An optional cross-encoder reranks the top results. The packer then fills the token budget in rank order.
+
+## Answers and citations
+
+The generator receives numbered sources and must cite them as `[S1]`, `[S2]`. Each answer sentence is attached to the citation tags written with it, including tags written after the full stop (ADR 0010).
+
+## Verification
+
+While the answer streams, each sentence is checked against the passages it cites by a local NLI model (`nli-deberta-v3-xsmall`), off the token path. The verdict is `supported`, `partial` or `unsupported`. A swap guard downgrades a `supported` sentence to `partial` when its numbers are missing from the cited passages, or its names and identifiers are missing from the cited chunks. The verifier has not been measured against human labels yet; see [Limits](limits.md).
+
+## Abstention
+
+Lumen answers "not found" instead of guessing, for one of three reasons:
+
+| Reason | When |
+| --- | --- |
+| `no_evidence` | retrieval returned nothing usable |
+| `weak_retrieval` | the retrieval signals fall below the calibrated threshold |
+| `unsupported_answer` | the generated answer is not supported by its citations |
+
+The threshold comes from conformal risk control on a labelled calibration set, for a chosen risk target. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
+
+## Traces
+
+Every query stores a trace: the retrieved and packed passages, the scores at each stage, the answer, the claim checks and the timings. A trace can be replayed in the Observatory and promoted to an eval case (`lumen lab promote <trace>`), which turns a real question into gold evidence.

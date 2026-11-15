@@ -114,7 +114,7 @@ Evaluation libraries and platforms such as Ragas, DeepEval, Phoenix, Langfuse, L
 | `examples/` | scoring another system's retrieval |
 | `configs/` | pipelines, prompts, providers |
 | `benchmarks/` | pinned corpora, gate baseline, results, load test |
-| `docs/` | ADRs, devlog per milestone, `RUNBOOK.md` |
+| `docs/` | user guide in `docs/book/` (mdBook, published to GitHub Pages), ADRs, devlog per milestone, `RUNBOOK.md` |
 
 `CONTRIBUTING.md` has the build, test and lint commands. Report security issues as described in `SECURITY.md`.
 
