@@ -72,6 +72,14 @@ Then:
 
 From the terminal: `lumen ingest <path> --collection docs`, `lumen query "..." --collection docs` for retrieval only, `lumen ask "..." --collection docs` for an answer.
 
+From a coding agent, over MCP while `lumen serve` runs:
+
+```
+claude mcp add --transport http lumen http://127.0.0.1:7700/mcp
+```
+
+The agent can then list collections, index a folder, git repository or web pages with `index_source`, and call `search_knowledge` (passages with exact spans, no LLM) or `ask_knowledge` (cited answers). See [HTTP API, OpenAI and MCP](docs/book/src/api.md).
+
 Answers use the extractive fallback until you add an LLM. Copy `.env.example` to `.env` and add a Groq, Gemini or OpenRouter key, or run `lumen mock-llm --port 7701` as an offline stand-in. Collections are `local_only` by default, so nothing leaves the machine. To let a collection use a hosted model, set it to `remote_allowed` in Settings.
 
 Docker: `docker compose -f deploy/docker-compose.yml up --build` builds the image locally (`--profile stack` adds Qdrant, `--profile observability` adds Prometheus). No image is published.

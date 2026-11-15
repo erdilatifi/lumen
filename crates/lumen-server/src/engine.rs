@@ -5,7 +5,7 @@ use std::time::Duration;
 use lumen_core::abstain::Calibration;
 use lumen_core::config::PipelineConfig;
 use lumen_core::traits::{Embedder, Reranker, Verifier};
-use lumen_core::types::{Collection, IndexInfo};
+use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::EmbedBatcher;
@@ -118,6 +118,18 @@ impl Engine {
         self.store
             .collection(id_or_name)?
             .ok_or_else(|| Error::NotFound(format!("collection '{id_or_name}'")))
+    }
+
+    pub fn collection_or_create(&self, name: &str) -> Result<Collection> {
+        if let Some(c) = self.store.collection(name)? {
+            return Ok(c);
+        }
+        if !valid_collection_name(name) {
+            return Err(Error::Invalid(
+                "collection name must be 1-64 characters of letters, digits, '-' or '_'".into(),
+            ));
+        }
+        self.store.create_collection(name, LlmPolicy::default())
     }
 
     pub async fn embedder(&self, id: &str) -> Result<Arc<EmbedderHandle>> {
@@ -288,4 +300,12 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T
     std::fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
+}
+
+pub fn valid_collection_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }

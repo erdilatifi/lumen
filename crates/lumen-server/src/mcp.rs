@@ -1,46 +1,89 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use lumen_core::events::QueryEvent;
+use lumen_core::{Error, Result};
+use lumen_ingest::IngestSource;
+use lumen_store::Job;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use crate::answer::AnswerRequest;
 use crate::engine::Engine;
+use crate::ingest::IngestReport;
 use crate::retrieve::RetrieveRequest;
 
 const PROTOCOL: &str = "2025-06-18";
+const DEFAULT_COLLECTION: &str = "docs";
+const DEFAULT_WAIT_SECONDS: u64 = 60;
+const POLL: Duration = Duration::from_millis(250);
+
+const INSTRUCTIONS: &str = "Lumen searches internal documents and code that were indexed into collections. \
+Call list_collections first to see what is indexed. search_knowledge is fast, needs no LLM and returns passages with exact source spans; \
+prefer it when you will reason over the text yourself. ask_knowledge composes a cited answer whose sentences are checked against the evidence, \
+and says 'not found' instead of guessing. index_source adds a local folder, a git repository or web pages; use absolute paths.";
+
+type Outcome = Result<(Value, String)>;
 
 fn tools() -> Value {
+    let read_only = json!({ "readOnlyHint": true, "openWorldHint": false });
     json!([
         {
+            "name": "list_collections",
+            "description": "List indexed collections with their document counts and whether they are ready to search. Read-only.",
+            "inputSchema": { "type": "object", "properties": {} },
+            "annotations": read_only
+        },
+        {
             "name": "search_knowledge",
-            "description": "Search an indexed collection. Returns passages with exact source spans (document id, character start and end) and a calibrated confidence. Read-only.",
+            "description": "Search a collection with hybrid dense and keyword retrieval. Returns the best passages with their source URI, heading, exact character span and a calibrated confidence. Fast and needs no LLM. Read-only.",
             "inputSchema": { "type": "object", "properties": {
-                "query": { "type": "string" },
-                "collection": { "type": "string", "description": "Collection name; defaults to 'docs'" },
-                "k": { "type": "integer", "minimum": 1, "maximum": 20 }
+                "query": { "type": "string", "description": "A question or keywords" },
+                "collection": { "type": "string", "description": "Collection name; defaults to 'docs' or the only collection" },
+                "k": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Passages to return; default 5" }
             }, "required": ["query"] },
-            "annotations": { "readOnlyHint": true }
+            "annotations": read_only
         },
         {
             "name": "ask_knowledge",
-            "description": "Answer a question from an indexed collection. Each sentence is checked against its cited evidence. Returns 'not found' when the evidence is too weak. Read-only.",
+            "description": "Answer a question from a collection. Each sentence is checked against its cited evidence, and the answer is 'not found' when the evidence is too weak. Uses the configured LLM when the collection's policy allows one, and otherwise quotes the best supporting sentences. Read-only.",
             "inputSchema": { "type": "object", "properties": {
                 "question": { "type": "string" },
-                "collection": { "type": "string" }
+                "collection": { "type": "string", "description": "Collection name; defaults to 'docs' or the only collection" }
             }, "required": ["question"] },
-            "annotations": { "readOnlyHint": true }
+            "annotations": read_only
         },
         {
             "name": "get_source",
-            "description": "Return the passage around a span of a document, as cited by search_knowledge or ask_knowledge. Read-only.",
+            "description": "Return the text around a span of a document, as cited by search_knowledge or ask_knowledge. Read-only.",
             "inputSchema": { "type": "object", "properties": {
                 "document_id": { "type": "string" },
-                "start": { "type": "integer" },
-                "end": { "type": "integer" },
+                "start": { "type": "integer", "minimum": 0 },
+                "end": { "type": "integer", "minimum": 0 },
                 "revision": { "type": "integer", "description": "Document revision the span refers to; default the current one" },
-                "context": { "type": "integer", "description": "Characters of context on each side; default 400" }
+                "context": { "type": "integer", "minimum": 0, "maximum": 4000, "description": "Characters of context on each side; default 400" }
             }, "required": ["document_id", "start", "end"] },
-            "annotations": { "readOnlyHint": true }
+            "annotations": read_only
+        },
+        {
+            "name": "index_source",
+            "description": "Index a local folder or file, a git repository or web pages into a collection, creating the collection if needed. Unchanged documents are skipped, so re-running it refreshes an index cheaply. Supports Markdown, HTML, PDF, plain text and source code. Waits up to wait_seconds, then returns the job; call job_status if it is still running.",
+            "inputSchema": { "type": "object", "properties": {
+                "collection": { "type": "string", "description": "Letters, digits, '-' or '_'" },
+                "source": { "type": "string", "description": "Absolute local path, git URL (ending in .git, optionally #rev) or one web page URL" },
+                "urls": { "type": "array", "items": { "type": "string" }, "description": "Several web page URLs" },
+                "wait_seconds": { "type": "integer", "minimum": 0, "maximum": 600, "description": "Default 60" }
+            }, "required": ["collection"] },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }
+        },
+        {
+            "name": "job_status",
+            "description": "Report the progress or result of an index_source job. Read-only.",
+            "inputSchema": { "type": "object", "properties": {
+                "job_id": { "type": "string" },
+                "wait_seconds": { "type": "integer", "minimum": 0, "maximum": 600, "description": "Wait for the job to finish; default 0" }
+            }, "required": ["job_id"] },
+            "annotations": read_only
         }
     ])
 }
@@ -57,13 +100,15 @@ fn tool_result(structured: Value, text: String, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "structuredContent": structured, "isError": is_error })
 }
 
+fn known(name: &str) -> bool {
+    tools()
+        .as_array()
+        .is_some_and(|all| all.iter().any(|t| t["name"] == name))
+}
+
 pub async fn handle(engine: &Arc<Engine>, request: Value) -> Option<Value> {
-    let id = request.get("id").cloned();
+    let id = request.get("id").cloned()?;
     let method = request["method"].as_str().unwrap_or_default();
-    let id = match id {
-        Some(id) => id,
-        None => return None,
-    };
     let response = match method {
         "initialize" => ok(
             &id,
@@ -71,15 +116,21 @@ pub async fn handle(engine: &Arc<Engine>, request: Value) -> Option<Value> {
                 "protocolVersion": PROTOCOL,
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": { "name": "lumen", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "Lumen answers from indexed documents with evidence spans. Prefer ask_knowledge for questions and search_knowledge for finding passages."
+                "instructions": INSTRUCTIONS
             }),
         ),
         "ping" => ok(&id, json!({})),
         "tools/list" => ok(&id, json!({ "tools": tools() })),
         "tools/call" => {
             let name = request["params"]["name"].as_str().unwrap_or_default();
-            let args = request["params"]["arguments"].clone();
-            ok(&id, call(engine, name, &args).await)
+            if known(name) {
+                ok(
+                    &id,
+                    call(engine, name, &request["params"]["arguments"]).await,
+                )
+            } else {
+                fail(&id, -32602, &format!("unknown tool: {name}"))
+            }
         }
         _ => fail(&id, -32601, &format!("method not found: {method}")),
     };
@@ -87,147 +138,338 @@ pub async fn handle(engine: &Arc<Engine>, request: Value) -> Option<Value> {
 }
 
 async fn call(engine: &Arc<Engine>, name: &str, args: &Value) -> Value {
-    let collection = args["collection"].as_str().unwrap_or("docs").to_string();
-    match name {
-        "search_knowledge" => {
-            let query = args["query"].as_str().unwrap_or_default().to_string();
-            let k = args["k"].as_u64().unwrap_or(5).clamp(1, 20) as usize;
-            let req = RetrieveRequest {
-                collection,
-                query,
-                k: Some(k),
-                ..Default::default()
-            };
-            match engine.retrieve(&req).await {
-                Ok(r) => {
-                    let trace_id = engine.record_retrieval(&r, "mcp");
-                    let confidence = engine.calibration().confidence(&r.signals);
-                    let results: Vec<Value> = r
-                        .hits
-                        .iter()
-                        .take(k)
-                        .map(|h| {
-                            json!({
-                                "document_id": h.chunk.document_id, "uri": h.document_uri, "start": h.chunk.start, "end": h.chunk.end,
-                                "heading": h.chunk.heading_path.join(" > "), "score": h.rerank_score.or(h.dense_score).unwrap_or(h.fused_score),
-                                "text": h.chunk.text
-                            })
-                        })
-                        .collect();
-                    let text = results
-                        .iter()
-                        .map(|r| {
-                            format!(
-                                "{} [{}..{}] {}\n{}",
-                                r["uri"],
-                                r["start"],
-                                r["end"],
-                                r["heading"].as_str().unwrap_or(""),
-                                r["text"].as_str().unwrap_or("")
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n\n---\n\n");
-                    tool_result(
-                        json!({ "trace_id": trace_id, "confidence": confidence, "results": results }),
-                        text,
-                        false,
-                    )
-                }
-                Err(e) => tool_result(json!({ "error": e.to_string() }), e.to_string(), true),
-            }
+    let outcome = match name {
+        "list_collections" => list_collections(engine),
+        "search_knowledge" => search(engine, args).await,
+        "ask_knowledge" => ask(engine, args).await,
+        "get_source" => source(engine, args),
+        "index_source" => index_source(engine, args).await,
+        _ => job_status(engine, args).await,
+    };
+    match outcome {
+        Ok((structured, text)) => tool_result(structured, text, false),
+        Err(e) => {
+            let message = explain(engine, &e);
+            tool_result(json!({ "error": message }), message, true)
         }
-        "ask_knowledge" => {
-            let question = args["question"].as_str().unwrap_or_default().to_string();
-            let req = AnswerRequest {
-                retrieve: RetrieveRequest {
-                    collection,
-                    query: question,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            let mut rx = engine.answer(req, "mcp");
-            let mut answer = String::new();
-            let mut claims = Vec::new();
-            let mut sources = Vec::new();
-            let mut summary = json!({});
-            let mut error = None;
-            while let Some(ev) = rx.recv().await {
-                match ev {
-                    QueryEvent::Retrieval { sources: s, .. } => sources = s,
-                    QueryEvent::Token { text } => answer.push_str(&text),
-                    QueryEvent::ClaimCheck(c) => claims.push(c),
-                    QueryEvent::Done {
-                        trace_id,
-                        abstained,
-                        confidence,
-                        coverage,
-                        ..
-                    } => {
-                        summary = json!({ "trace_id": trace_id, "abstained": abstained, "confidence": confidence, "coverage": coverage });
-                    }
-                    QueryEvent::Error { message } => error = Some(message),
-                    _ => {}
-                }
-            }
-            if let Some(message) = error {
-                return tool_result(json!({ "error": message }), message, true);
-            }
-            let abstained = summary["abstained"].as_bool().unwrap_or(false);
-            let text = if abstained {
-                format!(
-                    "Not found: the indexed documents do not support an answer (confidence {:.2}).",
-                    summary["confidence"].as_f64().unwrap_or(0.0)
-                )
-            } else {
-                let refs: Vec<String> = sources
-                    .iter()
-                    .map(|s| {
-                        format!(
-                            "[{}] document {} r{} chars {}..{}",
-                            s.tag, s.document_id, s.revision, s.start, s.end
-                        )
-                    })
-                    .collect();
-                format!("{answer}\n\n{}", refs.join("\n"))
-            };
-            let evidence: Vec<Value> = claims
-                .iter()
-                .map(|c| json!({ "sentence": c.sentence, "verdict": c.verdict, "score": c.score, "evidence": c.evidence }))
-                .collect();
-            summary["answer"] = json!(if abstained {
-                Value::Null
-            } else {
-                json!(answer)
-            });
-            summary["claims"] = json!(evidence);
-            summary["sources"] = json!(sources);
-            tool_result(summary, text, false)
-        }
-        "get_source" => {
-            let document_id = args["document_id"].as_str().unwrap_or_default();
-            let start = args["start"].as_u64().unwrap_or(0) as usize;
-            let end = args["end"].as_u64().unwrap_or(0) as usize;
-            let context = args["context"].as_u64().unwrap_or(400).min(4000) as usize;
-            let revision = args["revision"].as_u64().map(|r| r as u32);
-            match crate::api::routes::passage(engine, document_id, revision, start, end, context) {
-                Ok(p) => {
-                    let text = format!(
-                        "{} r{} [{}..{}]\n…{}>>>{}<<<{}…",
-                        p.uri, p.revision, p.start, p.end, p.before, p.text, p.after
-                    );
-                    tool_result(serde_json::to_value(&p).unwrap_or_default(), text, false)
-                }
-                Err(e) => tool_result(json!({ "error": e.to_string() }), e.to_string(), true),
-            }
-        }
-        other => tool_result(
-            json!({ "error": "unknown tool" }),
-            format!("unknown tool: {other}"),
-            true,
-        ),
     }
+}
+
+fn collection_names(engine: &Engine) -> String {
+    let names: Vec<String> = engine
+        .store
+        .collections()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|c| c.name)
+        .collect();
+    match names.is_empty() {
+        true => "none yet; call index_source to add documents".into(),
+        false => names.join(", "),
+    }
+}
+
+fn explain(engine: &Engine, e: &Error) -> String {
+    match e {
+        Error::NotFound(what) if what.starts_with("collection") => {
+            format!("{e}. Available collections: {}", collection_names(engine))
+        }
+        _ => e.to_string(),
+    }
+}
+
+fn text_arg(args: &Value, key: &str) -> Result<String> {
+    args[key]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .ok_or_else(|| Error::Invalid(format!("`{key}` is required")))
+}
+
+fn collection_arg(engine: &Engine, args: &Value) -> Result<String> {
+    if let Ok(name) = text_arg(args, "collection") {
+        return Ok(name);
+    }
+    let all = engine.store.collections()?;
+    let fallback = all
+        .iter()
+        .find(|c| c.name == DEFAULT_COLLECTION)
+        .or(if all.len() == 1 { all.first() } else { None });
+    fallback.map(|c| c.name.clone()).ok_or_else(|| {
+        Error::Invalid(format!(
+            "pass `collection`; available collections: {}",
+            collection_names(engine)
+        ))
+    })
+}
+
+fn list_collections(engine: &Engine) -> Outcome {
+    let collections: Vec<Value> = engine
+        .store
+        .collections()?
+        .into_iter()
+        .map(|c| {
+            json!({
+                "name": c.name, "id": c.id, "documents": c.document_count,
+                "ready": c.default_index_id.is_some()
+            })
+        })
+        .collect();
+    let text = match collections.is_empty() {
+        true => {
+            "No collections yet. Call index_source to add a folder, git repository or web pages."
+                .into()
+        }
+        false => collections
+            .iter()
+            .map(|c| {
+                let state = if c["ready"] == true {
+                    "ready"
+                } else {
+                    "not indexed"
+                };
+                format!(
+                    "{}: {} documents, {state}",
+                    c["name"].as_str().unwrap_or(""),
+                    c["documents"]
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    Ok((json!({ "collections": collections }), text))
+}
+
+async fn search(engine: &Arc<Engine>, args: &Value) -> Outcome {
+    let k = args["k"].as_u64().unwrap_or(5).clamp(1, 20) as usize;
+    let req = RetrieveRequest {
+        collection: collection_arg(engine, args)?,
+        query: text_arg(args, "query")?,
+        ..Default::default()
+    };
+    let r = engine.retrieve(&req).await?;
+    let trace_id = engine.record_retrieval(&r, "mcp");
+    let confidence = engine.calibration().confidence(&r.signals);
+    let results: Vec<Value> = r
+        .hits
+        .iter()
+        .take(k)
+        .map(|h| {
+            json!({
+                "document_id": h.chunk.document_id, "uri": h.document_uri, "start": h.chunk.start, "end": h.chunk.end,
+                "heading": h.chunk.heading_path.join(" > "), "score": h.rerank_score.or(h.dense_score).unwrap_or(h.fused_score),
+                "text": h.chunk.text
+            })
+        })
+        .collect();
+    let header = format!(
+        "{} passages from '{}' in {:.0} ms, confidence {confidence:.2}",
+        results.len(),
+        r.collection.name,
+        r.timings.total_ms
+    );
+    let body = results
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            format!(
+                "[{}] {} {} (document {} chars {}..{})\n{}",
+                i + 1,
+                h["uri"].as_str().unwrap_or(""),
+                h["heading"].as_str().unwrap_or(""),
+                h["document_id"].as_str().unwrap_or(""),
+                h["start"],
+                h["end"],
+                h["text"].as_str().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n---\n\n");
+    Ok((
+        json!({ "trace_id": trace_id, "confidence": confidence, "results": results }),
+        format!("{header}\n\n{body}"),
+    ))
+}
+
+async fn ask(engine: &Arc<Engine>, args: &Value) -> Outcome {
+    let req = AnswerRequest {
+        retrieve: RetrieveRequest {
+            collection: collection_arg(engine, args)?,
+            query: text_arg(args, "question")?,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut rx = engine.answer(req, "mcp");
+    let mut answer = String::new();
+    let mut claims = Vec::new();
+    let mut sources = Vec::new();
+    let mut summary = json!({});
+    while let Some(ev) = rx.recv().await {
+        match ev {
+            QueryEvent::Retrieval { sources: s, .. } => sources = s,
+            QueryEvent::Token { text } => answer.push_str(&text),
+            QueryEvent::ClaimCheck(c) => claims.push(c),
+            QueryEvent::Done {
+                trace_id,
+                abstained,
+                confidence,
+                coverage,
+                ..
+            } => {
+                summary = json!({ "trace_id": trace_id, "abstained": abstained, "confidence": confidence, "coverage": coverage });
+            }
+            QueryEvent::Error { message } => return Err(Error::Upstream(message)),
+            _ => {}
+        }
+    }
+    let abstained = summary["abstained"].as_bool().unwrap_or(false);
+    let text = if abstained {
+        format!(
+            "Not found: the indexed documents do not support an answer (confidence {:.2}).",
+            summary["confidence"].as_f64().unwrap_or(0.0)
+        )
+    } else {
+        let refs: Vec<String> = sources
+            .iter()
+            .map(|s| {
+                let uri = engine
+                    .store
+                    .document(&s.document_id)
+                    .ok()
+                    .flatten()
+                    .map(|d| d.uri)
+                    .unwrap_or_default();
+                format!(
+                    "[{}] {uri} (document {} r{} chars {}..{})",
+                    s.tag, s.document_id, s.revision, s.start, s.end
+                )
+            })
+            .collect();
+        format!("{answer}\n\n{}", refs.join("\n"))
+    };
+    let evidence: Vec<Value> = claims
+        .iter()
+        .map(|c| json!({ "sentence": c.sentence, "verdict": c.verdict, "score": c.score, "evidence": c.evidence }))
+        .collect();
+    summary["answer"] = if abstained {
+        Value::Null
+    } else {
+        json!(answer)
+    };
+    summary["claims"] = json!(evidence);
+    summary["sources"] = json!(sources);
+    Ok((summary, text))
+}
+
+fn source(engine: &Arc<Engine>, args: &Value) -> Outcome {
+    let document_id = text_arg(args, "document_id")?;
+    let start = args["start"].as_u64().unwrap_or(0) as usize;
+    let end = args["end"].as_u64().unwrap_or(0) as usize;
+    let context = args["context"].as_u64().unwrap_or(400).min(4000) as usize;
+    let revision = args["revision"].as_u64().map(|r| r as u32);
+    let p = crate::api::routes::passage(engine, &document_id, revision, start, end, context)?;
+    let text = format!(
+        "{} r{} [{}..{}]\n…{}>>>{}<<<{}…",
+        p.uri, p.revision, p.start, p.end, p.before, p.text, p.after
+    );
+    Ok((serde_json::to_value(&p).unwrap_or_default(), text))
+}
+
+fn wait_arg(args: &Value, default: u64) -> Duration {
+    Duration::from_secs(args["wait_seconds"].as_u64().unwrap_or(default).min(600))
+}
+
+async fn index_source(engine: &Arc<Engine>, args: &Value) -> Outcome {
+    let urls: Vec<String> = args["urls"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|u| u.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    let source = match (text_arg(args, "source"), urls.is_empty()) {
+        (Ok(s), _) => IngestSource::parse(&s),
+        (Err(_), false) => IngestSource::Urls(urls),
+        (Err(_), true) => return Err(Error::Invalid("pass `source` or `urls`".into())),
+    };
+    if let IngestSource::Path(path) = &source {
+        if !path.is_absolute() {
+            return Err(Error::Invalid(format!(
+                "`source` must be an absolute path, as the server sees it; got '{}'",
+                path.display()
+            )));
+        }
+        if !path.exists() {
+            return Err(Error::NotFound(format!(
+                "'{}' on the server",
+                path.display()
+            )));
+        }
+    }
+    let collection = engine.collection_or_create(&text_arg(args, "collection")?)?;
+    let pipeline = engine.pipeline(None)?;
+    let scratch = engine.config.data_dir.join("scratch");
+    let (job, _) = engine.start_ingest(collection, pipeline, None, |fetched| async move {
+        lumen_ingest::load(&source, &scratch, &*fetched).await
+    })?;
+    wait_for(engine, &job.id, wait_arg(args, DEFAULT_WAIT_SECONDS)).await
+}
+
+async fn job_status(engine: &Arc<Engine>, args: &Value) -> Outcome {
+    wait_for(engine, &text_arg(args, "job_id")?, wait_arg(args, 0)).await
+}
+
+async fn wait_for(engine: &Engine, job_id: &str, wait: Duration) -> Outcome {
+    let deadline = Instant::now() + wait;
+    loop {
+        let job = engine
+            .store
+            .job(job_id)?
+            .ok_or_else(|| Error::NotFound(format!("job '{job_id}'")))?;
+        let finished = matches!(job.status.as_str(), "succeeded" | "failed");
+        if finished || Instant::now() >= deadline {
+            return describe_job(job);
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+fn describe_job(job: Job) -> Outcome {
+    let message = job.message.clone().unwrap_or_default();
+    let text = match job.status.as_str() {
+        "succeeded" => match serde_json::from_str::<IngestReport>(&message) {
+            Ok(r) => {
+                let summary = format!(
+                    "Indexed {} documents ({} new, {} updated, {} unchanged) into {} chunks in {:.1} s.",
+                    r.documents,
+                    r.inserted,
+                    r.updated,
+                    r.unchanged,
+                    r.chunks,
+                    r.elapsed_ms / 1000.0
+                );
+                match r.skipped.is_empty() {
+                    true => summary,
+                    false => format!(
+                        "{summary}\nSkipped {} that could not be fetched:\n{}",
+                        r.skipped.len(),
+                        r.skipped.join("\n")
+                    ),
+                }
+            }
+            Err(_) => "Indexing finished.".into(),
+        },
+        "failed" => return Err(Error::Invalid(format!("indexing failed: {message}"))),
+        _ => format!(
+            "Still indexing ({:.0}%: {message}). Call job_status with job_id {} to follow it.",
+            job.progress * 100.0,
+            job.id
+        ),
+    };
+    Ok((serde_json::to_value(&job).unwrap_or_default(), text))
 }
 
 pub async fn serve_stdio(engine: Arc<Engine>) -> std::io::Result<()> {

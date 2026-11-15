@@ -246,7 +246,7 @@ async fn mcp_tools_answer_with_spans() {
         Some(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })),
     )
     .await;
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 3);
+    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 6);
     let (_, found) = call_json(
         &engine,
         "POST",
@@ -272,6 +272,105 @@ async fn mcp_tools_answer_with_spans() {
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
+}
+
+async fn mcp_tool(engine: &Arc<Engine>, name: &str, arguments: Value) -> Value {
+    let (_, body) = call_json(
+        engine,
+        "POST",
+        "/mcp",
+        Some(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } })),
+    )
+    .await;
+    body
+}
+
+#[tokio::test]
+async fn mcp_indexes_a_folder_and_searches_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let notes = tempfile::tempdir().unwrap();
+    std::fs::write(
+        notes.path().join("deploy.md"),
+        "# Deploying
+
+Release builds are promoted from staging after the canary has run for thirty minutes without alerts.",
+    )
+    .unwrap();
+    let indexed = mcp_tool(
+        &engine,
+        "index_source",
+        json!({ "collection": "runbooks", "source": notes.path().to_str().unwrap(), "wait_seconds": 30 }),
+    )
+    .await;
+    assert_eq!(indexed["result"]["isError"], false, "{indexed}");
+    assert_eq!(
+        indexed["result"]["structuredContent"]["status"],
+        "succeeded"
+    );
+    let listed = mcp_tool(&engine, "list_collections", json!({})).await;
+    let names: Vec<&str> = listed["result"]["structuredContent"]["collections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 2, "{listed}");
+    assert!(names.contains(&"runbooks"));
+    let found = mcp_tool(
+        &engine,
+        "search_knowledge",
+        json!({ "query": "how long does the canary run", "collection": "runbooks", "k": 1 }),
+    )
+    .await;
+    let results = found["result"]["structuredContent"]["results"]
+        .as_array()
+        .unwrap();
+    assert_eq!(results.len(), 1);
+    assert!(results[0]["uri"].as_str().unwrap().ends_with("deploy.md"));
+    let job_id = indexed["result"]["structuredContent"]["id"]
+        .as_str()
+        .unwrap();
+    let status = mcp_tool(&engine, "job_status", json!({ "job_id": job_id })).await;
+    assert_eq!(status["result"]["structuredContent"]["status"], "succeeded");
+}
+
+#[tokio::test]
+async fn mcp_errors_name_what_to_do_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let missing = mcp_tool(
+        &engine,
+        "search_knowledge",
+        json!({ "query": "anything", "collection": "nope" }),
+    )
+    .await;
+    assert_eq!(missing["result"]["isError"], true);
+    let text = missing["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("Available collections: docs"), "{text}");
+    let empty = mcp_tool(&engine, "search_knowledge", json!({ "query": " " })).await;
+    assert_eq!(empty["result"]["isError"], true);
+    let no_source = mcp_tool(&engine, "index_source", json!({ "collection": "x" })).await;
+    assert_eq!(no_source["result"]["isError"], true);
+    let folder = dir.path().to_str().unwrap();
+    let bad_name = mcp_tool(
+        &engine,
+        "index_source",
+        json!({ "collection": "no spaces", "source": folder }),
+    )
+    .await;
+    let text = bad_name["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("collection name"), "{text}");
+    let relative = mcp_tool(
+        &engine,
+        "index_source",
+        json!({ "collection": "x", "source": "./docs" }),
+    )
+    .await;
+    let text = relative["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("absolute path"), "{text}");
+    let unknown = mcp_tool(&engine, "drop_tables", json!({})).await;
+    assert_eq!(unknown["error"]["code"], -32602);
 }
 
 #[tokio::test]

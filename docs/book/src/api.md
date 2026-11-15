@@ -67,24 +67,29 @@ curl http://127.0.0.1:7700/v1/chat/completions \
 
 ## MCP
 
-Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. All three tools are read-only:
+Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. It lets a coding agent or chat client search and index team knowledge without opening the web app. Five tools are read-only; `index_source` is the one write tool.
 
 | Tool | Input | Returns |
 | --- | --- | --- |
-| `search_knowledge` | `query`, `collection` (default `docs`), `k` (1–20) | passages with document id, character span and confidence |
+| `list_collections` | none | each collection with its document count and whether it is indexed |
+| `search_knowledge` | `query`, `collection`, `k` (1–20, default 5) | passages with document id, character span and confidence; no LLM needed |
 | `ask_knowledge` | `question`, `collection` | a cited answer with per-sentence checks, or "not found" when the evidence is weak |
 | `get_source` | `document_id`, `start`, `end`, `revision`, `context` (default 400 characters each side) | the passage around a cited span |
+| `index_source` | `collection`, `source` (absolute folder or file path, or git URL) or `urls`, `wait_seconds` (default 60) | the ingest report, or a job id when indexing takes longer |
+| `job_status` | `job_id`, `wait_seconds` (default 0) | progress of an indexing job |
 
-Claude Code, over HTTP while `lumen serve` runs:
+`collection` may be left out when a `docs` collection exists or only one collection exists. `index_source` creates the collection if needed and is safe to repeat: unchanged documents are skipped. Errors say what to do next, for example by listing the collections that exist.
+
+HTTP is the recommended setup: one `lumen serve` process keeps the models loaded and serves every client. Claude Code:
 
 ```
 claude mcp add --transport http lumen http://127.0.0.1:7700/mcp
 ```
 
-Any client that starts servers itself, over stdio:
+With API keys on, add `--header "Authorization: Bearer <key>"`. Clients that start servers themselves can use stdio, which does not go through the HTTP guard:
 
 ```json
 { "mcpServers": { "lumen": { "command": "lumen", "args": ["mcp"] } } }
 ```
 
-With API keys on, HTTP clients send the bearer key as a header; stdio does not go through the HTTP guard.
+A typical agent session: `list_collections`, then `index_source` with `{"collection": "runbooks", "source": "/srv/wiki/runbooks"}`, then `search_knowledge` or `ask_knowledge` against `runbooks`.
