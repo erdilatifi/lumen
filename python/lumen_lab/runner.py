@@ -135,7 +135,7 @@ def stage1(
     progress: Callable[[str, int, int], None] = lambda arm, done, total: None,
     splits: tuple[str, ...] = ("train", "dev", "test"),
 ) -> dict[str, Any]:
-    cases: list[dict[str, Any]] = client.get(f"/v1/eval-sets/{eval_set['id']}/cases")
+    cases = client.cases(eval_set["id"])
     cases = [c for c in scored(cases) if c["split"] in splits]
     experiment_id = uuid.uuid5(uuid.NAMESPACE_URL, f"lumen/{eval_set['id']}/{name}").hex
     root = RUNS / experiment_id

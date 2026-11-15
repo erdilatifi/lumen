@@ -25,3 +25,27 @@ def test_gives_up_after_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     lumen = lumen_with(httpx.MockTransport(lambda request: httpx.Response(429, text="slow down")))
     with pytest.raises(RuntimeError, match="429"):
         lumen.get("/v1/x")
+
+
+def test_cases_reanchors_before_reading(capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(f"{request.method} {request.url.path}")
+        if request.method == "POST":
+            return httpx.Response(200, json={"current": 3, "exact": 1, "fuzzy": 1, "stale": 0})
+        return httpx.Response(200, json=[{"id": "c1"}])
+
+    assert lumen_with(httpx.MockTransport(handle)).cases("s1") == [{"id": "c1"}]
+    assert calls == ["POST /v1/eval-sets/s1/reanchor", "GET /v1/eval-sets/s1/cases"]
+    assert "1 exact, 1 fuzzy, 0 stale" in capsys.readouterr().err
+
+
+def test_cases_is_quiet_when_nothing_moved(capsys: pytest.CaptureFixture[str]) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json={"current": 2, "exact": 0, "fuzzy": 0, "stale": 0})
+        return httpx.Response(200, json=[])
+
+    assert lumen_with(httpx.MockTransport(handle)).cases("s1") == []
+    assert capsys.readouterr().err == ""

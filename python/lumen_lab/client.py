@@ -1,4 +1,5 @@
 import json
+import sys
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -52,6 +53,17 @@ class Lumen:
             for line in response.iter_lines():
                 if line.startswith("data:"):
                     yield json.loads(line[5:])
+
+    def cases(self, eval_set_id: str) -> list[dict[str, Any]]:
+        moved = self.post(f"/v1/eval-sets/{eval_set_id}/reanchor", {})
+        if moved["exact"] or moved["fuzzy"] or moved["stale"]:
+            print(
+                f"gold spans re-anchored to current text: {moved['exact']} exact, "
+                f"{moved['fuzzy']} fuzzy, {moved['stale']} stale",
+                file=sys.stderr,
+            )
+        result: list[dict[str, Any]] = self.get(f"/v1/eval-sets/{eval_set_id}/cases")
+        return result
 
     def indexes(self, collection: str) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = self.get(f"/v1/collections/{collection}/indexes")

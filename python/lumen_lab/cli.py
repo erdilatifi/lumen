@@ -116,7 +116,7 @@ def cmd_gate(args: argparse.Namespace) -> None:
     client = Lumen(args.url)
     sets = client.get("/v1/eval-sets", collection=args.collection)
     eval_set = next(s for s in sets if s["name"] == args.eval_set or s["id"] == args.eval_set)
-    cases = [c for c in client.get(f"/v1/eval-sets/{eval_set['id']}/cases") if c["gold_spans"]]
+    cases = [c for c in runner.scored(client.cases(eval_set["id"])) if c["gold_spans"]]
     index = next(i for i in client.indexes(args.collection) if i["status"] == "ready")
     arm = runner.Arm("gate/hybrid", index["id"], index.get("pipeline") or "default")
     rows = runner.run_arm(client, args.collection, arm, cases, RUNS / "gate" / f"{int(time.time())}.jsonl")
@@ -155,7 +155,7 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
 def cmd_calibrate_answers(args: argparse.Namespace) -> None:
     client = Lumen(args.url)
     eval_set = find_eval_set(client, args.collection, args.eval_set)
-    cases = runner.scored(client.get(f"/v1/eval-sets/{eval_set['id']}/cases"))
+    cases = runner.scored(client.cases(eval_set["id"]))
     answerable = {c["id"] for c in cases if c["gold_spans"]}
     known = {c["id"] for c in cases}
     rows = [r for r in stage2.load_rows(RUNS / "stage2" / f"{args.name}.jsonl").values() if r["case_id"] in known]
@@ -282,7 +282,7 @@ def cmd_training_data(args: argparse.Namespace) -> None:
     eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
     collection = client.get(f"/v1/collections/{args.collection}")
     chunks = index_chunks(client, collection["default_index_id"])
-    rows = training.pairs(runner.scored(client.get(f"/v1/eval-sets/{eval_set['id']}/cases")), chunks)
+    rows = training.pairs(runner.scored(client.cases(eval_set["id"])), chunks)
     if args.self_supervised:
         uris = {d["id"]: d["uri"] for d in client.get(f"/v1/collections/{args.collection}/documents")}
         rows += training.self_supervised(chunks, uris)
@@ -302,7 +302,7 @@ def cmd_stage2(args: argparse.Namespace) -> None:
         sys.exit(f"refusing to send collection '{args.collection}' to a hosted provider")
     sets = client.get("/v1/eval-sets", collection=args.collection)
     eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
-    cases = client.get(f"/v1/eval-sets/{eval_set['id']}/cases")
+    cases = client.cases(eval_set["id"])
     cases = [c for c in runner.scored(cases) if c["split"] in args.splits]
     path = RUNS / "stage2" / f"{args.name}.jsonl"
     rows = stage2.load_rows(path)
@@ -344,13 +344,23 @@ def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
 
 def eval_bundle(client: Lumen, collection: str, name: str) -> dict[str, Any]:
     eval_set = find_eval_set(client, collection, name)
-    cases = runner.scored(client.get(f"/v1/eval-sets/{eval_set['id']}/cases"))
+    cases = runner.scored(client.cases(eval_set["id"]))
     keys = ("id", "question", "kind", "split", "gold_spans", "stale")
+    listed = {d["id"]: d for d in client.get(f"/v1/collections/{collection}/documents")}
     return {
         "name": eval_set["name"],
         "collection": collection,
         "data_source": json.loads(eval_set.get("description") or "{}").get("source", "unknown"),
-        "documents": [{"id": d.id, "uri": d.uri, "text": d.text} for d in documents(client, collection)],
+        "documents": [
+            {
+                "id": d.id,
+                "uri": d.uri,
+                "revision": listed[d.id]["revision"],
+                "content_hash": listed[d.id]["content_hash"],
+                "text": d.text,
+            }
+            for d in documents(client, collection)
+        ],
         "cases": [{k: c[k] for k in keys} for c in cases],
     }
 
