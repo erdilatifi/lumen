@@ -58,6 +58,17 @@ async fn resolve_public(url: &Url) -> Result<(String, SocketAddr)> {
     Ok((host, addrs[0]))
 }
 
+fn upstream(e: reqwest::Error) -> Error {
+    let e = e.without_url();
+    let mut text = e.to_string();
+    let mut source = std::error::Error::source(&e);
+    while let Some(cause) = source {
+        text = format!("{text}: {cause}");
+        source = cause.source();
+    }
+    Error::Upstream(text)
+}
+
 pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
     let mut url = Url::parse(raw).map_err(|e| Error::Invalid(format!("{raw}: {e}")))?;
     for _ in 0..=MAX_REDIRECTS {
@@ -69,11 +80,7 @@ pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
             .user_agent("lumen-ingest")
             .build()
             .map_err(|e| Error::Upstream(e.to_string()))?;
-        let response = client
-            .get(url.clone())
-            .send()
-            .await
-            .map_err(|e| Error::Upstream(e.to_string()))?;
+        let response = client.get(url.clone()).send().await.map_err(upstream)?;
         if response.status().is_redirection() {
             let location = response
                 .headers()
@@ -86,10 +93,7 @@ pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
             continue;
         }
         if !response.status().is_success() {
-            return Err(Error::Upstream(format!(
-                "{url}: HTTP {}",
-                response.status()
-            )));
+            return Err(Error::Upstream(format!("HTTP {}", response.status())));
         }
         let content_type = response
             .headers()
@@ -97,12 +101,9 @@ pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default()
             .to_string();
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| Error::Upstream(e.to_string()))?;
+        let bytes = response.bytes().await.map_err(upstream)?;
         if bytes.len() > MAX_BYTES {
-            return Err(Error::Invalid(format!("{url} exceeds {MAX_BYTES} bytes")));
+            return Err(Error::Invalid(format!("page exceeds {MAX_BYTES} bytes")));
         }
         return Ok((content_type, String::from_utf8_lossy(&bytes).into_owned()));
     }

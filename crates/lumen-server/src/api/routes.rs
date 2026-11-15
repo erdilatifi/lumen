@@ -31,7 +31,7 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ApiResult};
 use super::guard::{generate_key, hash_key};
 use crate::answer::AnswerRequest;
-use crate::engine::Engine;
+use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
 use crate::retrieve::{Retrieval, RetrieveRequest};
 
@@ -61,12 +61,7 @@ pub async fn create_collection(
     Json(body): Json<CreateCollection>,
 ) -> ApiResult<(StatusCode, Json<Collection>)> {
     let name = body.name.trim();
-    if name.is_empty()
-        || name.len() > 64
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
+    if !valid_collection_name(name) {
         return Err(ApiError::bad_request(
             "name must be 1-64 characters of letters, digits, '-' or '_'",
         ));
@@ -278,9 +273,13 @@ pub async fn ingest(
         (None, true) => return Err(ApiError::bad_request("provide `source` or `urls`")),
     };
     let scratch = e.config.data_dir.join("scratch");
-    start_ingest(&e, &id, body.pipeline.as_deref(), &headers, async move {
-        lumen_ingest::load(&source, &scratch).await
-    })
+    start_ingest(
+        &e,
+        &id,
+        body.pipeline.as_deref(),
+        &headers,
+        |fetched| async move { lumen_ingest::load(&source, &scratch, &*fetched).await },
+    )
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -327,11 +326,18 @@ pub async fn upload(
             "no supported files: upload PDF, Markdown, HTML, plain text or source code",
         ));
     }
-    start_ingest(&e, &id, body.pipeline.as_deref(), &headers, async move {
-        tokio::task::spawn_blocking(move || read_uploads(files))
-            .await
-            .map_err(|e| Error::Io(std::io::Error::other(e)))?
-    })
+    start_ingest(
+        &e,
+        &id,
+        body.pipeline.as_deref(),
+        &headers,
+        |_| async move {
+            tokio::task::spawn_blocking(move || read_uploads(files))
+                .await
+                .map_err(|e| Error::Io(std::io::Error::other(e)))?
+                .map(lumen_ingest::Loaded::from)
+        },
+    )
 }
 
 fn read_uploads(files: Vec<(String, Vec<u8>)>) -> lumen_core::Result<Vec<SourceDoc>> {
@@ -350,55 +356,20 @@ fn read_uploads(files: Vec<(String, Vec<u8>)>) -> lumen_core::Result<Vec<SourceD
     }
 }
 
-fn start_ingest(
+fn start_ingest<F>(
     e: &Arc<Engine>,
     id: &str,
     pipeline: Option<&str>,
     headers: &HeaderMap,
-    docs: impl Future<Output = lumen_core::Result<Vec<SourceDoc>>> + Send + 'static,
-) -> ApiResult<(StatusCode, Json<Job>)> {
+    sources: impl FnOnce(crate::ingest::Fetched) -> F,
+) -> ApiResult<(StatusCode, Json<Job>)>
+where
+    F: Future<Output = lumen_core::Result<lumen_ingest::Loaded>> + Send + 'static,
+{
     let c = e.collection(id)?;
     let pipeline = e.pipeline(pipeline)?;
-    let key = headers
-        .get("idempotency-key")
-        .and_then(|v| v.to_str().ok())
-        .map(String::from);
-    let (job, created) = e.store.create_job("ingest", Some(&c.id), key.as_deref())?;
-    if created {
-        let engine = e.clone();
-        let job_id = job.id.clone();
-        tokio::spawn(async move {
-            let store = engine.store.clone();
-            let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
-            let result = async {
-                let docs = docs.await?;
-                let last = std::sync::Mutex::new(std::time::Instant::now());
-                engine
-                    .ingest(&c, docs, &pipeline, |p, uri| {
-                        let mut l = last.lock().unwrap_or_else(|e| e.into_inner());
-                        if l.elapsed().as_millis() > 300 {
-                            *l = std::time::Instant::now();
-                            let _ = store.update_job(&job_id, "running", p, Some(uri));
-                        }
-                    })
-                    .await
-            }
-            .await;
-            match result {
-                Ok(report) => {
-                    let _ = store.update_job(
-                        &job_id,
-                        "succeeded",
-                        1.0,
-                        Some(&serde_json::to_string(&report).unwrap_or_default()),
-                    );
-                }
-                Err(err) => {
-                    let _ = store.update_job(&job_id, "failed", 0.0, Some(&err.to_string()));
-                }
-            }
-        });
-    }
+    let key = headers.get("idempotency-key").and_then(|v| v.to_str().ok());
+    let (job, created) = e.start_ingest(c, pipeline, key, sources)?;
     Ok((
         if created {
             StatusCode::ACCEPTED

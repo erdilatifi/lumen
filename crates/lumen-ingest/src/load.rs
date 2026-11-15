@@ -1,14 +1,18 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use futures::StreamExt;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_core::{Error, Result};
+use url::Url;
 use walkdir::WalkDir;
 
 use crate::html;
 use crate::pdf::{MAX_PDF_BYTES, is_pdf, pdf_text};
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
+const FETCH_CONCURRENCY: usize = 8;
 const SKIP_DIRS: &[&str] = &[
     "target",
     "node_modules",
@@ -18,6 +22,21 @@ const SKIP_DIRS: &[&str] = &[
     "__pycache__",
     ".venv",
 ];
+
+#[derive(Debug, Default)]
+pub struct Loaded {
+    pub docs: Vec<SourceDoc>,
+    pub skipped: Vec<String>,
+}
+
+impl From<Vec<SourceDoc>> for Loaded {
+    fn from(docs: Vec<SourceDoc>) -> Self {
+        Self {
+            docs,
+            skipped: Vec::new(),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum IngestSource {
@@ -229,7 +248,11 @@ fn git(dir: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
-pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc>> {
+pub async fn load(
+    source: &IngestSource,
+    scratch: &Path,
+    fetched: &(dyn Fn(usize, usize) + Sync),
+) -> Result<Loaded> {
     match source {
         IngestSource::Path(path) => {
             let path = path.clone();
@@ -240,6 +263,7 @@ pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc
             tokio::task::spawn_blocking(move || load_dir(&path, &prefix))
                 .await
                 .map_err(|e| Error::Io(std::io::Error::other(e)))?
+                .map(Loaded::from)
         }
         IngestSource::Git { url, rev } => {
             let name = url
@@ -257,12 +281,48 @@ pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc
             .await
             .map_err(|e| Error::Io(std::io::Error::other(e)))?;
             let _ = std::fs::remove_dir_all(&dest);
-            docs
+            docs.map(Loaded::from)
         }
-        IngestSource::Urls(urls) => {
-            let mut docs = Vec::new();
-            for url in urls {
-                let (content_type, body) = crate::net::fetch_public(url).await?;
+        IngestSource::Urls(urls) => load_urls(urls, fetched).await,
+    }
+}
+
+fn canonical_url(raw: &str) -> String {
+    match Url::parse(raw.trim()) {
+        Ok(mut url) => {
+            url.set_fragment(None);
+            url.to_string()
+        }
+        Err(_) => raw.trim().to_string(),
+    }
+}
+
+async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> Result<Loaded> {
+    let mut seen = HashSet::new();
+    let unique: Vec<String> = urls
+        .iter()
+        .map(|u| canonical_url(u))
+        .filter(|u| seen.insert(u.clone()))
+        .collect();
+    let total = unique.len();
+    let mut pages = Vec::with_capacity(total);
+    let mut stream = futures::stream::iter(unique)
+        .map(|url| async move {
+            let mut page = crate::net::fetch_public(&url).await;
+            if matches!(page, Err(Error::Upstream(_))) {
+                page = crate::net::fetch_public(&url).await;
+            }
+            (url, page)
+        })
+        .buffered(FETCH_CONCURRENCY);
+    while let Some(page) = stream.next().await {
+        pages.push(page);
+        fetched(pages.len(), total);
+    }
+    let mut loaded = Loaded::default();
+    for (url, page) in pages {
+        match page {
+            Ok((content_type, body)) => {
                 let kind = if content_type.contains("html") {
                     DocKind::Html
                 } else if url.ends_with(".md") {
@@ -270,11 +330,18 @@ pub async fn load(source: &IngestSource, scratch: &Path) -> Result<Vec<SourceDoc
                 } else {
                     DocKind::Text
                 };
-                docs.push(normalise(url.clone(), kind, None, &body));
+                loaded.docs.push(normalise(url, kind, None, &body));
             }
-            Ok(docs)
+            Err(e) => loaded.skipped.push(format!("{url} ({e})")),
         }
     }
+    if loaded.docs.is_empty() && !loaded.skipped.is_empty() {
+        return Err(Error::Upstream(format!(
+            "no page could be fetched: {}",
+            loaded.skipped.join("; ")
+        )));
+    }
+    Ok(loaded)
 }
 
 #[cfg(test)]
@@ -329,6 +396,17 @@ mod tests {
         assert!(docs[0].text.contains("Borrowing rules"));
     }
 
+    #[tokio::test]
+    async fn names_every_page_that_could_not_be_fetched() {
+        let urls = vec![
+            "http://127.0.0.1:9/a".to_string(),
+            "http://127.0.0.1:9/a#x".into(),
+        ];
+        let err = load_urls(&urls, &|_, _| {}).await.unwrap_err().to_string();
+        assert!(err.contains("http://127.0.0.1:9/a ("), "{err}");
+        assert_eq!(err.matches("127.0.0.1").count(), 2, "{err}");
+    }
+
     #[test]
     fn parses_source_kinds() {
         assert!(
@@ -338,6 +416,10 @@ mod tests {
             IngestSource::parse("https://example.com/page"),
             IngestSource::Urls(_)
         ));
+        assert_eq!(
+            canonical_url(" https://docs.python.org/3/tutorial/../glossary.html#term-x"),
+            "https://docs.python.org/3/glossary.html"
+        );
         assert!(matches!(
             IngestSource::parse("./docs"),
             IngestSource::Path(_)

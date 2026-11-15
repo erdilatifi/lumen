@@ -7,4 +7,4 @@ pub mod net;
 mod pdf;
 
 pub use chunk::build_chunker;
-pub use load::{IngestSource, load, supported, uploaded};
+pub use load::{IngestSource, Loaded, load, supported, uploaded};

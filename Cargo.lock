@@ -1776,6 +1776,7 @@ dependencies = [
 name = "lumen-ingest"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "lumen-core",
  "pdf-extract",
  "proptest",

@@ -1,18 +1,18 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::traits::EmbedKind;
 use lumen_core::types::{Chunk, Collection, IndexStatus, SourceDoc};
 use lumen_core::{Result, content_hash};
-use lumen_ingest::build_chunker;
-use lumen_store::DocumentChange;
-use serde::Serialize;
+use lumen_ingest::{Loaded, build_chunker};
+use lumen_store::{DocumentChange, Job};
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::engine::Engine;
 
-#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct IngestReport {
     pub collection_id: String,
     pub index_id: String,
@@ -24,11 +24,87 @@ pub struct IngestReport {
     pub embedded: usize,
     pub embeddings_cached: usize,
     pub elapsed_ms: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<String>,
 }
 
 const EMBED_BATCH: usize = 64;
+const PROGRESS_INTERVAL_MS: u128 = 300;
+
+pub type Fetched = Arc<dyn Fn(usize, usize) + Send + Sync>;
+
+struct JobProgress {
+    store: Arc<lumen_store::Store>,
+    job_id: String,
+    last: Mutex<Instant>,
+}
+
+impl JobProgress {
+    fn report(&self, fraction: f64, message: &str) {
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if last.elapsed().as_millis() > PROGRESS_INTERVAL_MS {
+            *last = Instant::now();
+            let _ = self
+                .store
+                .update_job(&self.job_id, "running", fraction, Some(message));
+        }
+    }
+}
 
 impl Engine {
+    pub fn start_ingest<F>(
+        self: &Arc<Self>,
+        collection: Collection,
+        pipeline: PipelineConfig,
+        idempotency_key: Option<&str>,
+        sources: impl FnOnce(Fetched) -> F,
+    ) -> Result<(Job, bool)>
+    where
+        F: Future<Output = Result<Loaded>> + Send + 'static,
+    {
+        let (job, created) =
+            self.store
+                .create_job("ingest", Some(&collection.id), idempotency_key)?;
+        if created {
+            let engine = self.clone();
+            let job_id = job.id.clone();
+            let store = engine.store.clone();
+            let progress = Arc::new(JobProgress {
+                store: store.clone(),
+                job_id: job_id.clone(),
+                last: Mutex::new(Instant::now()),
+            });
+            let fetch_progress = progress.clone();
+            let sources = sources(Arc::new(move |done, total| {
+                fetch_progress.report(0.0, &format!("fetching {done} of {total} pages"))
+            }));
+            tokio::spawn(async move {
+                let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
+                let result = async {
+                    let loaded = sources.await?;
+                    let mut report = engine
+                        .ingest(&collection, loaded.docs, &pipeline, |p, uri| {
+                            progress.report(p, uri)
+                        })
+                        .await?;
+                    report.skipped = loaded.skipped;
+                    Ok::<_, lumen_core::Error>(report)
+                }
+                .await;
+                let _ = match result {
+                    Ok(report) => store.update_job(
+                        &job_id,
+                        "succeeded",
+                        1.0,
+                        Some(&serde_json::to_string(&report).unwrap_or_default()),
+                    ),
+                    Err(err) => store.update_job(&job_id, "failed", 0.0, Some(&err.to_string())),
+                };
+            });
+        }
+        Ok((job, created))
+    }
+
     pub async fn ingest(
         self: &Arc<Self>,
         collection: &Collection,

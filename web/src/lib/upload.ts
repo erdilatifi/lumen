@@ -71,6 +71,7 @@ interface IngestReport {
   unchanged: number;
   chunks: number;
   elapsed_ms: number;
+  skipped?: string[];
 }
 
 export function jobSummary(message: string | null | undefined) {
@@ -78,7 +79,8 @@ export function jobSummary(message: string | null | undefined) {
   try {
     const r = JSON.parse(message) as IngestReport;
     const changed = r.inserted + r.updated;
-    return `${r.documents} docs · ${changed} new or changed · ${r.unchanged} unchanged · ${r.chunks.toLocaleString()} chunks · ${(r.elapsed_ms / 1000).toFixed(1)} s`;
+    const skipped = r.skipped?.length ? ` · ${r.skipped.length} skipped` : "";
+    return `${r.documents} docs · ${changed} new or changed · ${r.unchanged} unchanged · ${r.chunks.toLocaleString()} chunks · ${(r.elapsed_ms / 1000).toFixed(1)} s${skipped}`;
   } catch {
     return message;
   }

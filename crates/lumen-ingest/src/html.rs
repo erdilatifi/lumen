@@ -8,6 +8,8 @@ static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t\r\n]+").expe
 const SKIP: &[&str] = &[
     "script", "style", "nav", "noscript", "svg", "head", "footer", "button", "form",
 ];
+const SKIP_ROLES: &[&str] = &["navigation", "banner", "contentinfo", "search"];
+const CONTENT_ROOTS: &[&str] = &["main", "[role=main]", "article", "body"];
 const BLOCKS: &[&str] = &[
     "p",
     "div",
@@ -35,9 +37,10 @@ pub fn to_text(html: &str) -> (String, Option<String>) {
         .map(|t| collapse(&t.text().collect::<String>()))
         .filter(|t| !t.is_empty());
     let mut out = String::new();
-    let root = Selector::parse("body")
-        .ok()
-        .and_then(|s| doc.select(&s).next())
+    let root = CONTENT_ROOTS
+        .iter()
+        .filter_map(|css| Selector::parse(css).ok())
+        .find_map(|s| doc.select(&s).next())
         .unwrap_or(doc.root_element());
     walk(root, &mut out);
     let text = BLANKS.replace_all(out.trim(), "\n\n").to_string();
@@ -46,6 +49,18 @@ pub fn to_text(html: &str) -> (String, Option<String>) {
 
 fn collapse(s: &str) -> String {
     SPACES.replace_all(s, " ").trim().to_string()
+}
+
+fn skipped(e: &scraper::node::Element) -> bool {
+    SKIP.contains(&e.name())
+        || e.attr("role").is_some_and(|r| SKIP_ROLES.contains(&r))
+        || e.has_class("headerlink", scraper::CaseSensitivity::AsciiCaseInsensitive)
+}
+
+fn inline_text(el: ElementRef) -> String {
+    let mut out = String::new();
+    walk(el, &mut out);
+    collapse(&out)
 }
 
 fn walk(el: ElementRef, out: &mut String) {
@@ -64,13 +79,13 @@ fn walk(el: ElementRef, out: &mut String) {
                     continue;
                 };
                 let name = e.name();
-                if SKIP.contains(&name) {
+                if skipped(e) {
                     continue;
                 }
                 match name {
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                         let level = name[1..].parse::<usize>().unwrap_or(1);
-                        let text = collapse(&child_el.text().collect::<String>());
+                        let text = inline_text(child_el);
                         out.push_str(&format!("\n\n{} {}\n\n", "#".repeat(level), text));
                     }
                     "pre" => {
@@ -79,8 +94,10 @@ fn walk(el: ElementRef, out: &mut String) {
                     }
                     "br" => out.push('\n'),
                     "li" => {
+                        let mut item = String::new();
+                        walk(child_el, &mut item);
                         out.push_str("\n- ");
-                        walk(child_el, out);
+                        out.push_str(item.trim_start());
                     }
                     "code" => {
                         out.push('`');
@@ -114,5 +131,19 @@ mod tests {
         assert!(text.contains("```\nlet a = 1;\nlet b = 2;\n```"));
         assert!(text.contains("- one"));
         assert!(!text.contains("menu") && !text.contains("x()"));
+    }
+
+    #[test]
+    fn reads_the_main_content_without_site_chrome() {
+        let html = r#"<body><div role="navigation">index | modules</div><div class="sphinxsidebar" role="search">Quick search</div><div role="main"><h1>Classes<a class="headerlink" href="c">¶</a></h1><p>Classes bundle data.</p></div><div role="contentinfo">Copyright</div></body>"#;
+        let (text, _) = to_text(html);
+        assert_eq!(text, "# Classes\n\nClasses bundle data.");
+    }
+
+    #[test]
+    fn list_items_holding_paragraphs_stay_on_the_bullet() {
+        let (text, _) =
+            to_text("<main><ul><li><p>First point.</p></li><li><p>Second.</p></li></ul></main>");
+        assert_eq!(text, "- First point.\n\n- Second.");
     }
 }
