@@ -1,20 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
 import { Shell } from "@/components/shell";
-import { Skeleton } from "@/components/ui/misc";
 import { AskScreen } from "@/screens/ask";
-
-const Observatory = lazy(() => import("@/screens/observatory"));
-const Lab = lazy(() => import("@/screens/lab"));
-const Corpus = lazy(() => import("@/screens/corpus"));
-const Settings = lazy(() => import("@/screens/settings"));
-
-const fallback = (
-  <div className="space-y-3 p-8">
-    <Skeleton className="h-8 w-64" />
-    <Skeleton className="h-72" />
-  </div>
-);
+import { CorpusScreen, LabScreen, ObservatoryScreen, SettingsScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
 
@@ -34,11 +21,7 @@ const routes = [
       trace: typeof s.trace === "string" ? s.trace : undefined,
       view: ["3d", "2d", "table"].includes(String(s.view)) ? (s.view as ObservatorySearch["view"]) : undefined,
     }),
-    component: () => (
-      <Suspense fallback={fallback}>
-        <Observatory />
-      </Suspense>
-    ),
+    component: ObservatoryScreen,
   }),
   createRoute({
     getParentRoute: () => root,
@@ -47,29 +30,17 @@ const routes = [
       tab: typeof s.tab === "string" ? s.tab : undefined,
       experiment: typeof s.experiment === "string" ? s.experiment : undefined,
     }),
-    component: () => (
-      <Suspense fallback={fallback}>
-        <Lab />
-      </Suspense>
-    ),
+    component: LabScreen,
   }),
   createRoute({
     getParentRoute: () => root,
     path: "/corpus",
-    component: () => (
-      <Suspense fallback={fallback}>
-        <Corpus />
-      </Suspense>
-    ),
+    component: CorpusScreen,
   }),
   createRoute({
     getParentRoute: () => root,
     path: "/settings",
-    component: () => (
-      <Suspense fallback={fallback}>
-        <Settings />
-      </Suspense>
-    ),
+    component: SettingsScreen,
   }),
 ];
 

@@ -8,7 +8,7 @@ interface Segment {
   chunks: number[];
 }
 
-export function segments(length: number, chunks: Chunk[]): Segment[] {
+function segments(length: number, chunks: Chunk[]): Segment[] {
   const cuts = new Set<number>([0, length]);
   chunks.forEach((c) => (cuts.add(c.start), cuts.add(c.end)));
   const points = [...cuts].filter((p) => p >= 0 && p <= length).sort((a, b) => a - b);

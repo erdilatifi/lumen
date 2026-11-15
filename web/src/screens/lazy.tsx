@@ -1,0 +1,27 @@
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
+import { Skeleton } from "@/components/ui/misc";
+
+const Observatory = lazy(() => import("@/screens/observatory"));
+const Lab = lazy(() => import("@/screens/lab"));
+const Corpus = lazy(() => import("@/screens/corpus"));
+const Settings = lazy(() => import("@/screens/settings"));
+
+function Deferred({ screen: Screen }: { screen: LazyExoticComponent<ComponentType> }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-3 p-8">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-72" />
+        </div>
+      }
+    >
+      <Screen />
+    </Suspense>
+  );
+}
+
+export const ObservatoryScreen = () => <Deferred screen={Observatory} />;
+export const LabScreen = () => <Deferred screen={Lab} />;
+export const CorpusScreen = () => <Deferred screen={Corpus} />;
+export const SettingsScreen = () => <Deferred screen={Settings} />;

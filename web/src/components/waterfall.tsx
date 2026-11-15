@@ -10,7 +10,7 @@ interface Bar {
   budget?: number;
 }
 
-export function bars(t: StageTimings): Bar[] {
+function bars(t: StageTimings): Bar[] {
   const retrieval = Math.max(t.embed_ms + t.dense_ms, t.keyword_ms);
   const afterFusion = retrieval + t.fusion_ms;
   const afterRerank = afterFusion + t.rerank_ms;
