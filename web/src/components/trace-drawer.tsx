@@ -52,6 +52,16 @@ export function TraceBody({ trace }: { trace: TraceRecord }) {
                   ))}
                 </div>
                 <p className="mt-2 text-sm">{c.sentence}</p>
+                {c.unmatched && c.unmatched.length > 0 && (
+                  <p className="mt-1.5 text-xs text-muted">
+                    Not in the evidence:{" "}
+                    {c.unmatched.map((t) => (
+                      <span key={t} className="mr-1 rounded border border-line px-1 font-mono text-fg">
+                        {t}
+                      </span>
+                    ))}
+                  </p>
+                )}
                 {c.evidence[0] && (
                   <blockquote className="mt-2 border-l-2 border-supported/50 pl-3 text-xs text-muted">
                     <span className="font-mono text-faint">{c.evidence[0].source_tag}</span> {c.evidence[0].text}

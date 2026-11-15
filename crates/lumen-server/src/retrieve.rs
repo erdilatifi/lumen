@@ -243,6 +243,7 @@ impl Engine {
             .map(|h| PackItem {
                 chunk_id: h.chunk.id.clone(),
                 document_id: h.chunk.document_id.clone(),
+                revision: h.chunk.revision,
                 ordinal: h.chunk.ordinal,
                 start: h.chunk.start,
                 end: h.chunk.end,

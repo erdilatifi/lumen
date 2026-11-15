@@ -1747,6 +1747,7 @@ dependencies = [
  "lumen-ingest",
  "lumen-models",
  "lumen-server",
+ "lumen-store",
  "serde",
  "serde_json",
  "tokio",

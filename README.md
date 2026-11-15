@@ -16,11 +16,11 @@ Lumen is also a self-hosted question-answering engine: one Rust binary with SQLi
 | Answers with sentence-level citations, an extractive fallback without an LLM | shipped |
 | Per-sentence verification by a local NLI model while the answer streams | experimental: κ measured on constructed and LLM labels, not human ones (see Limits) |
 | Calibrated abstention with conformal risk control | experimental: holds 5% risk only by answering a minority of questions (see Limits) |
-| Re-anchoring gold spans after documents change | shipped; spans are not yet tied to a document revision |
+| Re-anchoring gold spans after documents change | shipped; every lab scoring run re-anchors first and reports exact, fuzzy and stale counts |
 | Web app with the Observatory (3D map of the index, query replay) | shipped |
 | MCP server (`lumen mcp`, `/mcp`) and `/v1/chat/completions` | shipped |
 | Prebuilt archives for Linux x86-64, macOS arm64 and Windows x86-64 | experimental: the release workflow builds them; no release is published yet |
-| Source revisions on documents and spans | planned (draft ADR 0014) |
+| Source revisions: old text kept per content change, spans and citations name their revision, outdated indexes flagged, `lumen gc` | shipped (ADR 0014) |
 | Accounts, teams, more than one user per server | planned, not started |
 
 ## Score your own retrieval in five minutes
@@ -79,7 +79,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up --build` builds the imag
 ## Limits
 
 - **Abstention costs coverage.** With a 5% risk target, the calibrated rule answers 27.9% of questions on the Rust Book and Reference (risk 4.3%) and 14.6% on the rmcp code base (risk 4.0%). At about 70% coverage the risk is 15.0% and 18.5%. The labels are synthetic questions scored by retrieval (recall ≥ 0.5 counts as good); no answer was judged by a person or an LLM. Sources: `benchmarks/results/*-a3-context-calibration.json`, `docs/devlog/M4.md`.
-- **The verifier is not measured against people.** `nli-deberta-v3-xsmall` reaches κ 0.70 [0.58, 0.81] over three classes and 0.74 for supported vs not, on 100 claims labelled by construction (exact, trimmed, joined, negated, swapped, foreign), and κ 0.68 [0.56, 0.80] on a blind second labelling of the same claims by an LLM. It catches only 7% of swapped claims. Checking a sentence takes 191 ms p50 and 707 ms p95, off the token path. Sources: `benchmarks/results/verifier-bakeoff-construction.md`, `verifier-bakeoff-llm.md`.
+- **The verifier is not measured against people.** `nli-deberta-v3-xsmall` reaches κ 0.70 [0.58, 0.81] over three classes and 0.74 for supported vs not, on 100 claims labelled by construction (exact, trimmed, joined, negated, swapped, foreign), and κ 0.68 [0.56, 0.80] on a blind second labelling of the same claims by an LLM. It catches only 7% of swapped claims. A swap guard now downgrades a supported claim whose numbers are missing from its premises or whose names and identifiers are missing from the cited chunks; it costs nothing on this set (`verifier-swap-guard-construction.md`) but does not help it either, because these swaps replace common words, and it has no measured number of its own yet. Checking a sentence takes 191 ms p50 and 707 ms p95, off the token path. Sources: `benchmarks/results/verifier-bakeoff-construction.md`, `verifier-bakeoff-llm.md`.
 - **The benchmark questions are synthetic.** The 300 questions per corpus were written by an LLM and 10% of them reviewed by another LLM (22% rejected). On 60 learner-style questions that do not reuse the book's wording, recall@2k falls from 0.86 to 0.78. Questions and labels from people are still to come.
 - Context precision results in `benchmarks/results/` before 2026-11-14 use an older definition that could not separate configurations; see `docs/devlog/M2.md`.
 - PDFs are read for their text layer only: scanned pages need OCR first, and tables or multi-column layouts can come out in an odd order. Word and other Office files are not read.

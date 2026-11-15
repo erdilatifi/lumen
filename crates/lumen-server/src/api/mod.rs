@@ -33,6 +33,7 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         list_indexes,
         list_documents,
         get_document,
+        list_revisions,
         ingest,
         upload,
         get_job,
@@ -59,6 +60,7 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         lumen_core::types::Collection,
         lumen_core::types::IndexInfo,
         lumen_core::types::Document,
+        lumen_core::types::DocumentRevision,
         lumen_core::pack::Source,
         lumen_core::abstain::Signals,
         lumen_core::abstain::AbstainReason,
@@ -143,6 +145,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/collections/{id}/gaps", get(gaps))
         .route("/v1/documents/{id}", get(get_document))
         .route("/v1/documents/{id}/source", get(get_source))
+        .route("/v1/documents/{id}/revisions", get(list_revisions))
         .route("/v1/jobs", get(list_jobs))
         .route("/v1/jobs/{id}", get(get_job))
         .route("/v1/retrieve", post(retrieve))

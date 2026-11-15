@@ -270,6 +270,36 @@
         }
       }
     },
+    "/v1/documents/{id}/revisions": {
+      "get": {
+        "tags": [],
+        "operationId": "list_revisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentRevision"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/experiments/{id}/frontier": {
       "get": {
         "tags": [],
@@ -751,6 +781,11 @@
             "type": "integer",
             "format": "int64"
           },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "start": {
             "type": "integer",
             "minimum": 0
@@ -864,6 +899,12 @@
           "start": {
             "type": "integer",
             "minimum": 0
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "verdict": {
             "$ref": "#/components/schemas/Verdict"
@@ -1028,6 +1069,11 @@
               "null"
             ]
           },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "title": {
             "type": "string"
           },
@@ -1059,6 +1105,37 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "DocumentRevision": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "revision",
+          "content_hash",
+          "char_len",
+          "created_at"
+        ],
+        "properties": {
+          "char_len": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -1183,6 +1260,11 @@
           },
           "end": {
             "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0
           },
           "score": {
@@ -1574,6 +1656,9 @@
           "id": {
             "type": "string"
           },
+          "outdated": {
+            "type": "boolean"
+          },
           "pipeline": {
             "type": "string"
           },
@@ -1680,6 +1765,8 @@
         "type": "object",
         "required": [
           "document_id",
+          "revision",
+          "current_revision",
           "uri",
           "start",
           "end",
@@ -1694,11 +1781,21 @@
           "before": {
             "type": "string"
           },
+          "current_revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "document_id": {
             "type": "string"
           },
           "end": {
             "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0
           },
           "start": {
@@ -2399,6 +2496,11 @@
             "type": "integer",
             "minimum": 0
           },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "score": {
             "type": "number",
             "format": "float"
@@ -2432,6 +2534,14 @@
           },
           "end": {
             "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
             "minimum": 0
           },
           "start": {

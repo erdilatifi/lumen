@@ -47,6 +47,7 @@ fn evidence(claim: &Claim) -> (Source, HashMap<String, Chunk>) {
         id: claim.id.clone(),
         index_id: "bench".into(),
         document_id: p.document_id.clone(),
+        revision: 1,
         ordinal: 0,
         start: p.start,
         end,
@@ -57,6 +58,7 @@ fn evidence(claim: &Claim) -> (Source, HashMap<String, Chunk>) {
     let source = Source {
         tag: "S1".into(),
         document_id: p.document_id.clone(),
+        revision: 1,
         chunk_ids: vec![claim.id.clone()],
         start: p.start,
         end,

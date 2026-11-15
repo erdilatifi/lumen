@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use lumen_core::events::{ClaimCheck, EvidenceSpan};
@@ -13,7 +13,17 @@ static CITATION: LazyLock<Regex> =
 static LEADING_TAGS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\s*\[S\d+\])+").expect("leading tags regex"));
 
+static NUMBER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\d+(?:[.,]\d+)*").expect("number regex"));
+static WORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*").expect("word regex")
+});
+
 const PREMISES: usize = 3;
+const NUMBER_WORDS: [&str; 13] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve",
+];
 
 pub fn citations(sentence: &str) -> Vec<String> {
     let mut tags: Vec<String> = CITATION
@@ -73,6 +83,7 @@ pub fn thresholds(verifier_id: &str) -> Thresholds {
 struct Premise {
     tag: String,
     document_id: String,
+    revision: u32,
     start: usize,
     end: usize,
     text: String,
@@ -96,6 +107,7 @@ fn premises(sources: &[Source], chunks: &HashMap<String, Chunk>, tags: &[String]
                 out.push(Premise {
                     tag: source.tag.clone(),
                     document_id: chunk.document_id.clone(),
+                    revision: chunk.revision,
                     start: chunk.start + map.to_char(s),
                     end: chunk.start + map.to_char(e),
                     text,
@@ -158,7 +170,14 @@ pub fn check(
             }
         }
     }
-    if cited.is_empty() && verdict == Verdict::Supported {
+    let support: Vec<&str> = ranked
+        .iter()
+        .filter(|(s, _)| *s >= t.partial)
+        .map(|(_, p)| p.text.as_str())
+        .collect();
+    let scope = cited_text(sources, chunks, &cited);
+    let unmatched = unmatched(&claim, &support.join("\n"), &scope);
+    if (cited.is_empty() || !unmatched.is_empty()) && verdict == Verdict::Supported {
         verdict = Verdict::Partial;
     }
     let evidence = ranked
@@ -168,6 +187,7 @@ pub fn check(
         .map(|(score, p)| EvidenceSpan {
             source_tag: p.tag.clone(),
             document_id: p.document_id.clone(),
+            revision: p.revision,
             start: p.start,
             end: p.end,
             text: p.text.clone(),
@@ -183,7 +203,88 @@ pub fn check(
         verdict,
         score: best,
         evidence,
+        unmatched,
     }
+}
+
+fn cited_text(sources: &[Source], chunks: &HashMap<String, Chunk>, cited: &[String]) -> String {
+    sources
+        .iter()
+        .filter(|s| cited.is_empty() || cited.contains(&s.tag))
+        .flat_map(|s| s.chunk_ids.iter().filter_map(|id| chunks.get(id)))
+        .map(|c| c.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn glued(text: &str, start: usize, end: usize) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let side = |near: Option<char>, far: Option<char>| match near {
+        Some('-') => far.is_some_and(word),
+        Some(c) => word(c) || c == '/',
+        None => false,
+    };
+    let mut before = text[..start].chars().rev();
+    let mut after = text[end..].chars();
+    side(before.next(), before.next()) || side(after.next(), after.next())
+}
+
+fn enumerator(text: &str, start: usize, end: usize) -> bool {
+    let before = text[..start].trim_end();
+    text[end..].trim_end().trim_end_matches('.').is_empty()
+        && (before.is_empty() || before.ends_with(['.', '!', '?', ':']))
+}
+
+fn numbers(text: &str) -> HashSet<String> {
+    let mut out: HashSet<String> = NUMBER
+        .find_iter(text)
+        .filter(|m| !glued(text, m.start(), m.end()) && !enumerator(text, m.start(), m.end()))
+        .map(|m| m.as_str().replace(',', ""))
+        .collect();
+    out.extend(WORD.find_iter(text).filter_map(|w| {
+        NUMBER_WORDS
+            .iter()
+            .position(|n| w.as_str().eq_ignore_ascii_case(n))
+            .map(|i| i.to_string())
+    }));
+    out
+}
+
+fn is_name(word: &str, sentence_start: bool) -> bool {
+    let first_upper = word.starts_with(|c: char| c.is_ascii_uppercase());
+    let inner_upper = word.chars().skip(1).any(|c| c.is_ascii_uppercase());
+    word.contains('_')
+        || word.contains("::")
+        || inner_upper
+        || word.chars().any(|c| c.is_ascii_digit())
+        || (first_upper && word.len() > 1 && !sentence_start)
+}
+
+fn names(claim: &str) -> Vec<&str> {
+    WORD.find_iter(claim)
+        .filter(|m| {
+            let before = claim[..m.start()].trim_end();
+            let sentence_start =
+                before.is_empty() || before.ends_with(['.', '!', '?', ':', '"', '\u{201c}', '(']);
+            is_name(m.as_str(), sentence_start)
+        })
+        .map(|m| m.as_str())
+        .collect()
+}
+
+pub fn unmatched(claim: &str, support: &str, scope: &str) -> Vec<String> {
+    let known = numbers(support);
+    let mut missing: Vec<String> = numbers(claim)
+        .into_iter()
+        .filter(|n| !known.contains(n))
+        .collect();
+    missing.sort();
+    for name in names(claim) {
+        if !scope.contains(&name.to_lowercase()) && !missing.iter().any(|m| m == name) {
+            missing.push(name.to_string());
+        }
+    }
+    missing
 }
 
 static CLAUSE: LazyLock<Regex> = LazyLock::new(|| {
@@ -269,6 +370,7 @@ mod tests {
             id: chunk_id.into(),
             index_id: "i".into(),
             document_id: "d".into(),
+            revision: 1,
             ordinal: 0,
             start: 100,
             end: 100 + text.chars().count(),
@@ -279,6 +381,7 @@ mod tests {
         let src = Source {
             tag: tag.into(),
             document_id: "d".into(),
+            revision: 1,
             chunk_ids: vec![chunk_id.into()],
             start: chunk.start,
             end: chunk.end,
@@ -287,6 +390,76 @@ mod tests {
             score: 1.0,
         };
         (src, chunk)
+    }
+
+    #[test]
+    fn swapped_number_is_not_supported() {
+        let (s, c) = source(
+            "S1",
+            "c1",
+            "By default the connection pool keeps 16 idle connections open per host.",
+        );
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let claim = "By default the connection pool keeps 8 idle connections open per host [S1].";
+        let check = check(&LexicalVerifier, 0, claim, (0, 10), &[s], &chunks);
+        assert_eq!(check.verdict, Verdict::Partial);
+        assert_eq!(check.unmatched, ["8"]);
+    }
+
+    #[test]
+    fn swapped_name_is_not_supported() {
+        let (s, c) = source(
+            "S1",
+            "c1",
+            "The scheduler in Tokio runs each spawned task on a worker thread pool.",
+        );
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let claim = "The scheduler in Rayon runs each spawned task on a worker thread pool [S1].";
+        let check = check(&LexicalVerifier, 0, claim, (0, 10), &[s], &chunks);
+        assert_eq!(check.verdict, Verdict::Partial);
+        assert_eq!(check.unmatched, ["Rayon"]);
+    }
+
+    #[test]
+    fn salient_tokens_tolerate_paraphrase() {
+        let support =
+            "The pool keeps two idle connections; see HashMap::new and max_idle in Tokio.";
+        assert!(
+            unmatched(
+                "Tokio keeps 2 idle connections.",
+                support,
+                &support.to_lowercase()
+            )
+            .is_empty()
+        );
+        assert!(
+            unmatched(
+                "It uses HashMap::new with max_idle set.",
+                support,
+                &support.to_lowercase()
+            )
+            .is_empty()
+        );
+        assert!(unmatched("Each value has an owner.", "Every value has one owner.", "").is_empty());
+        assert_eq!(
+            unmatched("It costs 1,000 credits.", "It costs 1000 credits.", ""),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            unmatched("Use u64 here.", "Use u32 here.", "use u32 here."),
+            ["u64"]
+        );
+    }
+
+    #[test]
+    fn paths_and_list_markers_are_not_quantities() {
+        let scope = "see listings/ch12-an-io-project/listing-12-03/poem.txt";
+        assert!(unmatched("Run listing-12-03 first.", "Run it first.", scope).is_empty());
+        assert!(unmatched("A review is requested. 1.", "A review is requested.", "").is_empty());
+        assert_eq!(
+            unmatched("The cap is -5 and 12.", "The cap is -5 and 8.", ""),
+            ["12"]
+        );
     }
 
     #[test]

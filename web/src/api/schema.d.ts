@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documents/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/experiments/{id}/frontier": {
         parameters: {
             query?: never;
@@ -363,6 +379,8 @@ export interface components {
             index_id: string;
             /** Format: int64 */
             ordinal: number;
+            /** Format: int32 */
+            revision?: number;
             start: number;
             text: string;
             tokens: number;
@@ -397,6 +415,7 @@ export interface components {
             sentence: string;
             sentence_index: number;
             start: number;
+            unmatched?: string[];
             verdict: components["schemas"]["Verdict"];
         };
         Cluster: {
@@ -439,6 +458,8 @@ export interface components {
             id: string;
             kind: components["schemas"]["DocKind"];
             language?: string | null;
+            /** Format: int32 */
+            revision?: number;
             title: string;
             /** Format: int64 */
             updated_at: number;
@@ -448,6 +469,15 @@ export interface components {
             chunks: components["schemas"]["Chunk"][];
             document: components["schemas"]["Document"];
             text: string;
+        };
+        DocumentRevision: {
+            char_len: number;
+            content_hash: string;
+            /** Format: int64 */
+            created_at: number;
+            document_id: string;
+            /** Format: int32 */
+            revision: number;
         };
         EvalCase: {
             anchors: components["schemas"]["Anchor"][];
@@ -478,6 +508,8 @@ export interface components {
         EvidenceSpan: {
             document_id: string;
             end: number;
+            /** Format: int32 */
+            revision?: number;
             /** Format: float */
             score: number;
             source_tag: string;
@@ -589,6 +621,7 @@ export interface components {
             dim: number;
             embedder: string;
             id: string;
+            outdated?: boolean;
             pipeline: string;
             status: components["schemas"]["IndexStatus"];
         };
@@ -621,8 +654,12 @@ export interface components {
         Passage: {
             after: string;
             before: string;
+            /** Format: int32 */
+            current_revision: number;
             document_id: string;
             end: number;
+            /** Format: int32 */
+            revision: number;
             start: number;
             text: string;
             uri: string;
@@ -843,6 +880,8 @@ export interface components {
             chunk_ids: string[];
             document_id: string;
             end: number;
+            /** Format: int32 */
+            revision?: number;
             /** Format: float */
             score: number;
             start: number;
@@ -853,6 +892,8 @@ export interface components {
         Span: {
             document_id: string;
             end: number;
+            /** Format: int32 */
+            revision?: number | null;
             start: number;
         };
         StageTimings: {
@@ -1142,6 +1183,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentDetail"];
+                };
+            };
+        };
+    };
+    list_revisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentRevision"][];
                 };
             };
         };

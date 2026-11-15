@@ -83,6 +83,10 @@ enum Command {
         action: LabAction,
     },
     Openapi,
+    Gc {
+        #[arg(long, default_value_t = 30)]
+        days: i64,
+    },
 }
 
 #[derive(Subcommand)]
@@ -353,6 +357,15 @@ async fn run() -> Result<()> {
         }
         Command::Openapi => {
             println!("{}", lumen_server::api::openapi_json());
+            Ok(())
+        }
+        Command::Gc { days } => {
+            let store = lumen_store::Store::open(&config.db_path())?;
+            let cutoff = lumen_core::now_ms() - days * 86_400_000;
+            let pruned = store.prune_revisions(cutoff)?;
+            println!(
+                "pruned {pruned} document revisions superseded more than {days} days ago and not cited by a test set or trace"
+            );
             Ok(())
         }
     }

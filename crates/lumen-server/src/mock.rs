@@ -59,6 +59,7 @@ pub fn parse_prompt(prompt: &str) -> (String, Vec<Source>) {
         sources.push(Source {
             tag: format!("S{}", tag.trim()),
             document_id: String::new(),
+            revision: 1,
             chunk_ids: vec![],
             start: 0,
             end: 0,

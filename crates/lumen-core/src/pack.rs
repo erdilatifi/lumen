@@ -5,6 +5,7 @@ use utoipa::ToSchema;
 pub struct PackItem {
     pub chunk_id: String,
     pub document_id: String,
+    pub revision: u32,
     pub ordinal: i64,
     pub start: usize,
     pub end: usize,
@@ -17,6 +18,8 @@ pub struct PackItem {
 pub struct Source {
     pub tag: String,
     pub document_id: String,
+    #[serde(default = "crate::types::first_revision")]
+    pub revision: u32,
     pub chunk_ids: Vec<String>,
     pub start: usize,
     pub end: usize,
@@ -86,6 +89,7 @@ fn merge(tag: String, group: &[&PackItem], score: f32) -> Source {
     Source {
         tag,
         document_id: group[0].document_id.clone(),
+        revision: group[0].revision,
         chunk_ids: group.iter().map(|g| g.chunk_id.clone()).collect(),
         start: group[0].start,
         end,
@@ -103,6 +107,7 @@ mod tests {
         PackItem {
             chunk_id: id.into(),
             document_id: doc.into(),
+            revision: 1,
             ordinal,
             start,
             end: start + text.chars().count(),

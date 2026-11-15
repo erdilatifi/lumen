@@ -37,6 +37,7 @@ fn tools() -> Value {
                 "document_id": { "type": "string" },
                 "start": { "type": "integer" },
                 "end": { "type": "integer" },
+                "revision": { "type": "integer", "description": "Document revision the span refers to; default the current one" },
                 "context": { "type": "integer", "description": "Characters of context on each side; default 400" }
             }, "required": ["document_id", "start", "end"] },
             "annotations": { "readOnlyHint": true }
@@ -184,8 +185,8 @@ async fn call(engine: &Arc<Engine>, name: &str, args: &Value) -> Value {
                     .iter()
                     .map(|s| {
                         format!(
-                            "[{}] document {} chars {}..{}",
-                            s.tag, s.document_id, s.start, s.end
+                            "[{}] document {} r{} chars {}..{}",
+                            s.tag, s.document_id, s.revision, s.start, s.end
                         )
                     })
                     .collect();
@@ -209,11 +210,12 @@ async fn call(engine: &Arc<Engine>, name: &str, args: &Value) -> Value {
             let start = args["start"].as_u64().unwrap_or(0) as usize;
             let end = args["end"].as_u64().unwrap_or(0) as usize;
             let context = args["context"].as_u64().unwrap_or(400).min(4000) as usize;
-            match crate::api::routes::passage(engine, document_id, start, end, context) {
+            let revision = args["revision"].as_u64().map(|r| r as u32);
+            match crate::api::routes::passage(engine, document_id, revision, start, end, context) {
                 Ok(p) => {
                     let text = format!(
-                        "{} [{}..{}]\n…{}>>>{}<<<{}…",
-                        p.uri, p.start, p.end, p.before, p.text, p.after
+                        "{} r{} [{}..{}]\n…{}>>>{}<<<{}…",
+                        p.uri, p.revision, p.start, p.end, p.before, p.text, p.after
                     );
                     tool_result(serde_json::to_value(&p).unwrap_or_default(), text, false)
                 }

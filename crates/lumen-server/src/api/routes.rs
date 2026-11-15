@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -13,7 +14,9 @@ use futures::Stream;
 use lumen_core::abstain::Calibration;
 use lumen_core::events::QueryEvent;
 use lumen_core::span::{Anchor, Reanchor, Span, reanchor};
-use lumen_core::types::{Chunk, Collection, Document, IndexInfo, LlmPolicy, SourceDoc};
+use lumen_core::types::{
+    Chunk, Collection, Document, DocumentRevision, IndexInfo, LlmPolicy, SourceDoc,
+};
 use lumen_core::{Error, now_ms};
 use lumen_ingest::IngestSource;
 use lumen_store::{
@@ -116,6 +119,7 @@ pub async fn list_documents(State(e): S, Path(id): Path<String>) -> ApiResult<Js
 #[derive(Deserialize)]
 pub struct DocumentQuery {
     index_id: Option<String>,
+    revision: Option<u32>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -135,13 +139,18 @@ pub async fn get_document(
         .store
         .document(&id)?
         .ok_or_else(|| ApiError::not_found("document"))?;
-    let text = e.store.document_text(&id)?.unwrap_or_default();
+    let (revision, text) = revision_text(&e, &document, q.revision)?;
     let index_id = match q.index_id {
         Some(i) => Some(i),
         None => e.collection(&document.collection_id)?.default_index_id,
     };
     let chunks = match index_id {
-        Some(i) => e.store.chunks_for_document(&i, &id)?,
+        Some(i) => e
+            .store
+            .chunks_for_document(&i, &id)?
+            .into_iter()
+            .filter(|c| c.revision == revision)
+            .collect(),
         None => vec![],
     };
     Ok(Json(DocumentDetail {
@@ -151,10 +160,36 @@ pub async fn get_document(
     }))
 }
 
+#[utoipa::path(get, path = "/v1/documents/{id}/revisions", params(("id" = String, Path)), responses((status = 200, body = Vec<DocumentRevision>)))]
+pub async fn list_revisions(
+    State(e): S,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<DocumentRevision>>> {
+    e.store
+        .document(&id)?
+        .ok_or_else(|| ApiError::not_found("document"))?;
+    Ok(Json(e.store.document_revisions(&id)?))
+}
+
+pub fn revision_text(
+    e: &Engine,
+    document: &Document,
+    revision: Option<u32>,
+) -> lumen_core::Result<(u32, String)> {
+    let revision = revision.unwrap_or(document.revision);
+    let text = match revision == document.revision {
+        true => e.store.document_text(&document.id)?,
+        false => e.store.document_text_at(&document.id, revision)?,
+    };
+    text.map(|t| (revision, t))
+        .ok_or_else(|| Error::NotFound(format!("document {} revision {revision}", document.id)))
+}
+
 #[derive(Deserialize)]
 pub struct SourceQuery {
     start: usize,
     end: usize,
+    revision: Option<u32>,
     #[serde(default = "default_context")]
     context: usize,
 }
@@ -166,6 +201,8 @@ fn default_context() -> usize {
 #[derive(Serialize, ToSchema)]
 pub struct Passage {
     pub document_id: String,
+    pub revision: u32,
+    pub current_revision: u32,
     pub uri: String,
     pub start: usize,
     pub end: usize,
@@ -177,6 +214,7 @@ pub struct Passage {
 pub fn passage(
     e: &Engine,
     document_id: &str,
+    revision: Option<u32>,
     start: usize,
     end: usize,
     context: usize,
@@ -185,7 +223,7 @@ pub fn passage(
         .store
         .document(document_id)?
         .ok_or_else(|| Error::NotFound("document".into()))?;
-    let text = e.store.document_text(document_id)?.unwrap_or_default();
+    let (revision, text) = revision_text(e, &document, revision)?;
     let chars: Vec<char> = text.chars().collect();
     let end = end.min(chars.len());
     let start = start.min(end);
@@ -193,6 +231,8 @@ pub fn passage(
     let to = (end + context).min(chars.len());
     Ok(Passage {
         document_id: document.id,
+        revision,
+        current_revision: document.revision,
         uri: document.uri,
         start,
         end,
@@ -207,7 +247,14 @@ pub async fn get_source(
     Path(id): Path<String>,
     Query(q): Query<SourceQuery>,
 ) -> ApiResult<Json<Passage>> {
-    Ok(Json(passage(&e, &id, q.start, q.end, q.context.min(4000))?))
+    Ok(Json(passage(
+        &e,
+        &id,
+        q.revision,
+        q.start,
+        q.end,
+        q.context.min(4000),
+    )?))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -848,17 +895,20 @@ fn default_review() -> String {
     "pending".into()
 }
 
-fn anchors(e: &Engine, spans: &[Span]) -> lumen_core::Result<Vec<Anchor>> {
-    spans
-        .iter()
-        .map(|s| {
-            let text = e
-                .store
-                .document_text(&s.document_id)?
-                .ok_or_else(|| Error::NotFound(format!("document {}", s.document_id)))?;
-            Ok(Anchor::capture(&text, s.start, s.end))
-        })
-        .collect()
+fn pin(e: &Engine, spans: Vec<Span>) -> lumen_core::Result<(Vec<Span>, Vec<Anchor>)> {
+    let mut anchors = Vec::with_capacity(spans.len());
+    let mut pinned = Vec::with_capacity(spans.len());
+    for mut span in spans {
+        let document = e
+            .store
+            .document(&span.document_id)?
+            .ok_or_else(|| Error::NotFound(format!("document {}", span.document_id)))?;
+        let (revision, text) = revision_text(e, &document, span.revision)?;
+        anchors.push(Anchor::capture(&text, span.start, span.end));
+        span.revision = Some(revision);
+        pinned.push(span);
+    }
+    Ok((pinned, anchors))
 }
 
 pub async fn put_eval_cases(
@@ -868,13 +918,14 @@ pub async fn put_eval_cases(
 ) -> ApiResult<Json<Vec<EvalCase>>> {
     let mut out = Vec::with_capacity(cases.len());
     for c in cases {
+        let (gold_spans, anchors) = pin(&e, c.gold_spans)?;
         out.push(EvalCase {
             id: c.id.unwrap_or_else(new_id),
             eval_set_id: id.clone(),
-            anchors: anchors(&e, &c.gold_spans)?,
+            anchors,
             question: c.question,
             answer: c.answer,
-            gold_spans: c.gold_spans,
+            gold_spans,
             kind: c.kind,
             source: c.source,
             split: c.split,
@@ -909,8 +960,7 @@ pub async fn patch_eval_case(
         case.question = q;
     }
     if let Some(spans) = p.gold_spans {
-        case.anchors = anchors(&e, &spans)?;
-        case.gold_spans = spans;
+        (case.gold_spans, case.anchors) = pin(&e, spans)?;
         case.stale = false;
     }
     if let Some(r) = p.review {
@@ -923,35 +973,45 @@ pub async fn patch_eval_case(
     Ok(Json(case))
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, ToSchema, Default)]
 pub struct ReanchorReport {
+    pub current: usize,
     pub exact: usize,
     pub fuzzy: usize,
     pub stale: usize,
 }
 
 pub async fn reanchor_set(State(e): S, Path(id): Path<String>) -> ApiResult<Json<ReanchorReport>> {
-    let mut report = ReanchorReport {
-        exact: 0,
-        fuzzy: 0,
-        stale: 0,
-    };
+    let mut report = ReanchorReport::default();
+    let mut documents: HashMap<String, Option<(u32, String)>> = HashMap::new();
     let mut cases = e.store.eval_cases(&id)?;
     for case in cases.iter_mut() {
         let mut stale = false;
         for (span, anchor) in case.gold_spans.iter_mut().zip(&case.anchors) {
-            let text = e
-                .store
-                .document_text(&span.document_id)?
-                .unwrap_or_default();
-            match reanchor(&text, anchor) {
+            if !documents.contains_key(&span.document_id) {
+                let latest = match e.store.document(&span.document_id)? {
+                    Some(d) => Some((d.revision, revision_text(&e, &d, None)?.1)),
+                    None => None,
+                };
+                documents.insert(span.document_id.clone(), latest);
+            }
+            let Some((revision, text)) = &documents[&span.document_id] else {
+                report.stale += 1;
+                stale = true;
+                continue;
+            };
+            if span.revision == Some(*revision) {
+                report.current += 1;
+                continue;
+            }
+            match reanchor(text, anchor) {
                 Reanchor::Exact { start, end } => {
                     report.exact += 1;
-                    (span.start, span.end) = (start, end);
+                    (span.start, span.end, span.revision) = (start, end, Some(*revision));
                 }
                 Reanchor::Fuzzy { start, end } => {
                     report.fuzzy += 1;
-                    (span.start, span.end) = (start, end);
+                    (span.start, span.end, span.revision) = (start, end, Some(*revision));
                 }
                 Reanchor::Stale => {
                     report.stale += 1;
@@ -997,6 +1057,7 @@ pub async fn promote(
                 document_id: ev.document_id.clone(),
                 start: ev.start,
                 end: ev.end,
+                revision: Some(ev.revision),
             })
         })
         .collect();
@@ -1007,15 +1068,17 @@ pub async fn promote(
             document_id: s.document_id.clone(),
             start: s.start,
             end: s.end,
+            revision: Some(s.revision),
         });
     }
     spans.dedup();
+    let (spans, anchors) = pin(&e, spans)?;
     let case = EvalCase {
         id: new_id(),
         eval_set_id: set.id,
         question: trace.query.clone(),
         answer: trace.answer.clone(),
-        anchors: anchors(&e, &spans)?,
+        anchors,
         gold_spans: spans,
         kind: if trace.abstained {
             "unanswerable".into()

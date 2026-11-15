@@ -65,6 +65,12 @@ impl DocKind {
     }
 }
 
+pub const FIRST_REVISION: u32 = 1;
+
+pub fn first_revision() -> u32 {
+    FIRST_REVISION
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Document {
     pub id: String,
@@ -74,8 +80,19 @@ pub struct Document {
     pub kind: DocKind,
     pub language: Option<String>,
     pub content_hash: String,
+    #[serde(default = "first_revision")]
+    pub revision: u32,
     pub char_len: usize,
     pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DocumentRevision {
+    pub document_id: String,
+    pub revision: u32,
+    pub content_hash: String,
+    pub char_len: usize,
+    pub created_at: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -124,6 +141,8 @@ pub struct IndexInfo {
     pub backend: String,
     pub dim: usize,
     pub status: IndexStatus,
+    #[serde(default)]
+    pub outdated: bool,
     pub chunk_count: i64,
     pub created_at: i64,
 }
@@ -141,6 +160,8 @@ pub struct Chunk {
     pub id: String,
     pub index_id: String,
     pub document_id: String,
+    #[serde(default = "first_revision")]
+    pub revision: u32,
     pub ordinal: i64,
     pub start: usize,
     pub end: usize,

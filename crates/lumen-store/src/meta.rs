@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use lumen_core::types::{
-    Chunk, ChunkDraft, Collection, DocKind, Document, IndexInfo, IndexStatus, LlmPolicy, SourceDoc,
+    Chunk, ChunkDraft, Collection, DocKind, Document, DocumentRevision, IndexInfo, IndexStatus,
+    LlmPolicy, SourceDoc,
 };
 use lumen_core::{Error, Result, content_hash, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -13,6 +14,10 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
+const MIGRATIONS: [(i64, &str); 1] = [(
+    2,
+    include_str!("../../../migrations/sqlite/0002_revisions.sql"),
+)];
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
@@ -48,12 +53,26 @@ fn open(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
+fn migrate(conn: &Connection) -> Result<()> {
+    conn.execute_batch(SCHEMA).map_err(db)?;
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(db)?;
+    for (target, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > version) {
+        let tx = conn.unchecked_transaction().map_err(db)?;
+        tx.execute_batch(sql).map_err(db)?;
+        tx.pragma_update(None, "user_version", target).map_err(db)?;
+        tx.commit().map_err(db)?;
+    }
+    Ok(())
+}
+
 const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id) FROM collections c";
-const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at FROM documents";
+const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
     i.created_at, (SELECT COUNT(*) FROM chunks c WHERE c.index_id = i.id), COALESCE(json_extract(i.config, '$.name'), '') FROM indexes i";
-const CHUNK_SQL: &str = "SELECT pk, index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens FROM chunks";
+const CHUNK_SQL: &str = "SELECT pk, index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens, revision FROM chunks";
 const TRACE_SQL: &str = "SELECT id, collection_id, index_id, kind, origin, query, answer, abstained, confidence, coverage,
     top_score, generator, timings, hits, sources, claims, abstain, created_at FROM traces";
 const JOB_SQL: &str =
@@ -83,6 +102,7 @@ fn document_row(r: &Row) -> rusqlite::Result<Document> {
         content_hash: r.get(6)?,
         char_len: r.get::<_, i64>(7)? as usize,
         updated_at: r.get(8)?,
+        revision: r.get(9)?,
     })
 }
 
@@ -99,6 +119,7 @@ fn index_row(r: &Row) -> rusqlite::Result<IndexInfo> {
         created_at: r.get(8)?,
         chunk_count: r.get(9)?,
         pipeline: r.get(10)?,
+        outdated: false,
     })
 }
 
@@ -110,6 +131,7 @@ fn chunk_row(r: &Row) -> rusqlite::Result<(u64, Chunk)> {
             id: pk.to_string(),
             index_id: r.get(1)?,
             document_id: r.get(2)?,
+            revision: r.get(9)?,
             ordinal: r.get(3)?,
             start: r.get::<_, i64>(4)? as usize,
             end: r.get::<_, i64>(5)? as usize,
@@ -209,7 +231,7 @@ impl Store {
             std::fs::create_dir_all(parent)?;
         }
         let writer = open(path)?;
-        writer.execute_batch(SCHEMA).map_err(db)?;
+        migrate(&writer)?;
         let mut conns = vec![Mutex::new(writer)];
         for _ in 0..READERS {
             conns.push(Mutex::new(open(path)?));
@@ -295,22 +317,25 @@ impl Store {
         doc: &SourceDoc,
     ) -> Result<(Document, DocumentChange)> {
         let hash = content_hash(&doc.text);
-        let existing: Option<(String, String)> = self
-            .read()
-            .query_row(
-                "SELECT id, content_hash FROM documents WHERE collection_id = ?1 AND uri = ?2",
-                params![collection_id, doc.uri],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(db)?;
-        let (id, change) = match existing {
-            Some((id, h)) if h == hash => (id, DocumentChange::Unchanged),
-            Some((id, _)) => {
-                self.write()
-                    .execute(
+        let char_len = doc.text.chars().count() as i64;
+        let now = now_ms();
+        let (id, change) = {
+            let mut conn = self.write();
+            let tx = conn.transaction().map_err(db)?;
+            let existing: Option<(String, String, u32)> = tx
+                .query_row(
+                    "SELECT id, content_hash, revision FROM documents WHERE collection_id = ?1 AND uri = ?2",
+                    params![collection_id, doc.uri],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+                .map_err(db)?;
+            let (id, revision, change) = match existing {
+                Some((id, h, revision)) if h == hash => (id, revision, DocumentChange::Unchanged),
+                Some((id, _, revision)) => {
+                    tx.execute(
                         "UPDATE documents SET title = ?2, kind = ?3, language = ?4, content_hash = ?5, text = ?6,
-                         char_len = ?7, updated_at = ?8 WHERE id = ?1",
+                         char_len = ?7, updated_at = ?8, revision = ?9 WHERE id = ?1",
                         params![
                             id,
                             doc.title,
@@ -318,19 +343,19 @@ impl Store {
                             doc.language,
                             hash,
                             doc.text,
-                            doc.text.chars().count() as i64,
-                            now_ms()
+                            char_len,
+                            now,
+                            revision + 1
                         ],
                     )
                     .map_err(db)?;
-                (id, DocumentChange::Updated)
-            }
-            None => {
-                let id = new_id();
-                self.write()
-                    .execute(
-                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    (id, revision + 1, DocumentChange::Updated)
+                }
+                None => {
+                    let id = new_id();
+                    tx.execute(
+                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at, revision)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1)",
                         params![
                             id,
                             collection_id,
@@ -340,13 +365,24 @@ impl Store {
                             doc.language,
                             hash,
                             doc.text,
-                            doc.text.chars().count() as i64,
-                            now_ms()
+                            char_len,
+                            now
                         ],
                     )
                     .map_err(db)?;
-                (id, DocumentChange::Inserted)
+                    (id, 1, DocumentChange::Inserted)
+                }
+            };
+            if change != DocumentChange::Unchanged {
+                tx.execute(
+                    "INSERT OR REPLACE INTO document_revisions (document_id, revision, content_hash, text, char_len, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![id, revision, hash, doc.text, char_len, now],
+                )
+                .map_err(db)?;
             }
+            tx.commit().map_err(db)?;
+            (id, change)
         };
         let document = self
             .document(&id)?
@@ -367,6 +403,57 @@ impl Store {
                 r.get(0)
             })
             .optional()
+            .map_err(db)
+    }
+
+    pub fn document_text_at(&self, id: &str, revision: u32) -> Result<Option<String>> {
+        self.read()
+            .query_row(
+                "SELECT text FROM document_revisions WHERE document_id = ?1 AND revision = ?2",
+                params![id, revision],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)
+    }
+
+    pub fn document_revisions(&self, id: &str) -> Result<Vec<DocumentRevision>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT document_id, revision, content_hash, char_len, created_at FROM document_revisions
+                 WHERE document_id = ?1 ORDER BY revision",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map([id], |r| {
+                Ok(DocumentRevision {
+                    document_id: r.get(0)?,
+                    revision: r.get(1)?,
+                    content_hash: r.get(2)?,
+                    char_len: r.get::<_, i64>(3)? as usize,
+                    created_at: r.get(4)?,
+                })
+            })
+            .map_err(db)?,
+        )
+    }
+
+    pub fn prune_revisions(&self, superseded_before: i64) -> Result<usize> {
+        self.write()
+            .execute(
+                "DELETE FROM document_revisions AS r
+                 WHERE r.revision < (SELECT d.revision FROM documents d WHERE d.id = r.document_id)
+                 AND (SELECT MIN(n.created_at) FROM document_revisions n
+                      WHERE n.document_id = r.document_id AND n.revision > r.revision) < ?1
+                 AND NOT EXISTS (SELECT 1 FROM eval_cases c, json_each(c.gold_spans) g
+                      WHERE json_extract(g.value, '$.document_id') = r.document_id
+                      AND json_extract(g.value, '$.revision') = r.revision)
+                 AND NOT EXISTS (SELECT 1 FROM traces t, json_each(t.sources) s
+                      WHERE json_extract(s.value, '$.document_id') = r.document_id
+                      AND COALESCE(json_extract(s.value, '$.revision'), 1) = r.revision)",
+                [superseded_before],
+            )
             .map_err(db)
     }
 
@@ -442,7 +529,17 @@ impl Store {
                 "{INDEX_SQL} WHERE i.collection_id = ?1 ORDER BY i.created_at"
             ))
             .map_err(db)?;
-        collect(stmt.query_map([collection_id], index_row).map_err(db)?)
+        let mut indexes = collect(stmt.query_map([collection_id], index_row).map_err(db)?)?;
+        let mut outdated = conn
+            .prepare(
+                "SELECT EXISTS(SELECT 1 FROM chunks c JOIN documents d ON d.id = c.document_id
+                 WHERE c.index_id = ?1 AND c.revision <> d.revision)",
+            )
+            .map_err(db)?;
+        for index in &mut indexes {
+            index.outdated = outdated.query_row([&index.id], |r| r.get(0)).map_err(db)?;
+        }
+        Ok(indexes)
     }
 
     pub fn set_index_status(&self, id: &str, status: IndexStatus) -> Result<()> {
@@ -479,12 +576,19 @@ impl Store {
             params![index_id, document_id],
         )
         .map_err(db)?;
+        let revision: u32 = tx
+            .query_row(
+                "SELECT revision FROM documents WHERE id = ?1",
+                [document_id],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
         let mut inserted = Vec::with_capacity(drafts.len());
         {
             let mut stmt = tx
                 .prepare(
-                    "INSERT INTO chunks (index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    "INSERT INTO chunks (index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens, revision)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 )
                 .map_err(db)?;
             for (ordinal, d) in drafts.iter().enumerate() {
@@ -497,7 +601,8 @@ impl Store {
                     d.end as i64,
                     json(&d.heading_path),
                     d.text,
-                    tokens as i64
+                    tokens as i64,
+                    revision
                 ])
                 .map_err(db)?;
                 let pk = tx.last_insert_rowid() as u64;
@@ -507,6 +612,7 @@ impl Store {
                         id: pk.to_string(),
                         index_id: index_id.into(),
                         document_id: document_id.into(),
+                        revision,
                         ordinal: ordinal as i64,
                         start: d.start,
                         end: d.end,
@@ -524,7 +630,8 @@ impl Store {
     pub fn has_chunks(&self, index_id: &str, document_id: &str) -> Result<bool> {
         self.read()
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM chunks WHERE index_id = ?1 AND document_id = ?2)",
+                "SELECT EXISTS(SELECT 1 FROM chunks c JOIN documents d ON d.id = c.document_id
+                 WHERE c.index_id = ?1 AND c.document_id = ?2 AND c.revision = d.revision)",
                 params![index_id, document_id],
                 |r| r.get(0),
             )
@@ -1263,5 +1370,115 @@ mod tests {
             .unwrap();
         assert_eq!(got["h"], vec![0.5, -1.0]);
         assert_eq!(got.len(), 1);
+    }
+
+    #[test]
+    fn revisions_keep_superseded_text_and_flag_outdated_indexes() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let (doc, _) = s.upsert_document(&c.id, &src("a.md", "first")).unwrap();
+        assert_eq!(doc.revision, 1);
+        let (index, _) = s
+            .find_or_create_index(
+                &c.id,
+                "fixed",
+                "hash-384",
+                "flat",
+                384,
+                &serde_json::json!({}),
+            )
+            .unwrap();
+        let drafts = vec![ChunkDraft {
+            start: 0,
+            end: 5,
+            heading_path: vec![],
+            text: "first".into(),
+        }];
+        s.replace_chunks(&index.id, &doc.id, &drafts).unwrap();
+        assert!(!s.indexes(&c.id).unwrap()[0].outdated);
+        let (doc, _) = s.upsert_document(&c.id, &src("a.md", "second")).unwrap();
+        assert_eq!(doc.revision, 2);
+        assert_eq!(
+            s.document_text_at(&doc.id, 1).unwrap().as_deref(),
+            Some("first")
+        );
+        assert_eq!(
+            s.document_text_at(&doc.id, 2).unwrap().as_deref(),
+            Some("second")
+        );
+        assert!(s.indexes(&c.id).unwrap()[0].outdated);
+        assert!(!s.has_chunks(&index.id, &doc.id).unwrap());
+        let (_, chunks) = s.replace_chunks(&index.id, &doc.id, &drafts).unwrap();
+        assert_eq!(chunks[0].1.revision, 2);
+        assert!(!s.indexes(&c.id).unwrap()[0].outdated);
+        assert_eq!(s.document_revisions(&doc.id).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn prune_keeps_current_and_referenced_revisions() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let (doc, _) = s.upsert_document(&c.id, &src("a.md", "one")).unwrap();
+        s.upsert_document(&c.id, &src("a.md", "two")).unwrap();
+        s.upsert_document(&c.id, &src("a.md", "three")).unwrap();
+        let set = s.eval_set(&c.id, "gold", None).unwrap();
+        s.put_eval_cases(&[EvalCase {
+            id: "case".into(),
+            eval_set_id: set.id.clone(),
+            question: "q".into(),
+            answer: None,
+            gold_spans: vec![lumen_core::span::Span {
+                document_id: doc.id.clone(),
+                start: 0,
+                end: 3,
+                revision: Some(1),
+            }],
+            anchors: vec![],
+            kind: "factual".into(),
+            source: "human".into(),
+            split: "test".into(),
+            stale: false,
+            review: "pending".into(),
+            trace_id: None,
+            created_at: 0,
+        }])
+        .unwrap();
+        assert_eq!(s.prune_revisions(0).unwrap(), 0);
+        assert_eq!(s.prune_revisions(i64::MAX).unwrap(), 1);
+        let left: Vec<u32> = s
+            .document_revisions(&doc.id)
+            .unwrap()
+            .iter()
+            .map(|r| r.revision)
+            .collect();
+        assert_eq!(left, [1, 3]);
+    }
+
+    #[test]
+    fn migration_upgrades_a_pre_revision_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lumen.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(SCHEMA).unwrap();
+            conn.execute_batch(
+                "INSERT INTO collections (id, name, llm_policy, created_at) VALUES ('c', 'docs', 'local_only', 0);
+                 INSERT INTO documents (id, collection_id, uri, title, kind, content_hash, text, char_len, updated_at)
+                 VALUES ('d', 'c', 'a.md', 'a', 'markdown', 'h', 'hello', 5, 7);
+                 INSERT INTO eval_sets (id, collection_id, name, created_at) VALUES ('e', 'c', 'gold', 0);
+                 INSERT INTO eval_cases (id, eval_set_id, question, gold_spans, anchors, kind, source, created_at)
+                 VALUES ('k', 'e', 'q', '[{\"document_id\":\"d\",\"start\":0,\"end\":5}]', '[]', 'factual', 'human', 0);",
+            )
+            .unwrap();
+        }
+        Store::open(&path).unwrap();
+        let s = Store::open(&path).unwrap();
+        assert_eq!(s.document("d").unwrap().unwrap().revision, 1);
+        assert_eq!(
+            s.document_text_at("d", 1).unwrap().as_deref(),
+            Some("hello")
+        );
+        let case = s.eval_case("k").unwrap().unwrap();
+        assert_eq!(case.gold_spans[0].revision, Some(1));
     }
 }

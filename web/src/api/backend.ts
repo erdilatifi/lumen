@@ -328,8 +328,11 @@ export class ReplayBackend implements Backend {
   async passage(id: string, start: number, end: number, context = 400): Promise<Passage> {
     const d = await this.document(id);
     const chars = Array.from(d.text);
+    const revision = d.document.revision ?? 1;
     return {
       document_id: id,
+      revision,
+      current_revision: revision,
       uri: d.document.uri,
       start,
       end,

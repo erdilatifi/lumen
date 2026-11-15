@@ -8,6 +8,8 @@ pub struct Span {
     pub document_id: String,
     pub start: usize,
     pub end: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u32>,
 }
 
 impl Span {
@@ -177,6 +179,7 @@ mod tests {
             document_id: "d".into(),
             start,
             end,
+            revision: None,
         }
     }
 
@@ -194,6 +197,7 @@ mod tests {
             document_id: "x".into(),
             start: 0,
             end: 10,
+            revision: None,
         };
         assert_eq!(gold_coverage(&gold, &[other]), 0.0);
     }
@@ -205,6 +209,7 @@ mod tests {
             document_id: "x".into(),
             start: 0,
             end: 100,
+            revision: None,
         };
         let first = [span(0, 100), noise.clone()];
         let last = [noise.clone(), span(0, 100)];

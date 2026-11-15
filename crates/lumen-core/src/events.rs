@@ -23,6 +23,8 @@ pub struct StageTimings {
 pub struct EvidenceSpan {
     pub source_tag: String,
     pub document_id: String,
+    #[serde(default = "crate::types::first_revision")]
+    pub revision: u32,
     pub start: usize,
     pub end: usize,
     pub text: String,
@@ -39,6 +41,8 @@ pub struct ClaimCheck {
     pub verdict: Verdict,
     pub score: f32,
     pub evidence: Vec<EvidenceSpan>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmatched: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
