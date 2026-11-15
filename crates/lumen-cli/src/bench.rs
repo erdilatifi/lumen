@@ -28,6 +28,8 @@ struct Scored<'a> {
     verifier: &'a str,
     verdict: lumen_core::types::Verdict,
     score: f32,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    unmatched: &'a [String],
     ms: f64,
 }
 
@@ -85,7 +87,7 @@ pub async fn verify_bench(
             let (source, chunks) = evidence(claim);
             let sentence = format!("{} [S1]", claim.claim);
             let started = Instant::now();
-            let check = lumen_server::verify::check(
+            let unguarded = lumen_server::verify::assess(
                 verifier.as_ref(),
                 0,
                 &sentence,
@@ -93,16 +95,23 @@ pub async fn verify_bench(
                 std::slice::from_ref(&source),
                 &chunks,
             );
+            let check = lumen_server::verify::guard(unguarded.clone());
             let ms = started.elapsed().as_secs_f64() * 1000.0;
             total += ms;
-            let row = Scored {
-                id: &claim.id,
-                verifier: id,
-                verdict: check.verdict,
-                score: check.score,
-                ms,
-            };
-            writeln!(out, "{}", serde_json::to_string(&row)?)?;
+            for (name, c) in [
+                (id.clone(), &check),
+                (format!("{id} unguarded"), &unguarded),
+            ] {
+                let row = Scored {
+                    id: &claim.id,
+                    verifier: &name,
+                    verdict: c.verdict,
+                    score: c.score,
+                    unmatched: &c.unmatched,
+                    ms,
+                };
+                writeln!(out, "{}", serde_json::to_string(&row)?)?;
+            }
         }
         eprintln!(
             "{id}: {} claims, mean {:.1} ms per claim",

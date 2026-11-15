@@ -126,6 +126,31 @@ pub fn check(
     sources: &[Source],
     chunks: &HashMap<String, Chunk>,
 ) -> ClaimCheck {
+    guard(assess(
+        verifier,
+        sentence_index,
+        sentence,
+        offsets,
+        sources,
+        chunks,
+    ))
+}
+
+pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
+    if !check.unmatched.is_empty() && check.verdict == Verdict::Supported {
+        check.verdict = Verdict::Partial;
+    }
+    check
+}
+
+pub fn assess(
+    verifier: &dyn Verifier,
+    sentence_index: usize,
+    sentence: &str,
+    offsets: (usize, usize),
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+) -> ClaimCheck {
     let cited = citations(sentence);
     let claim = strip_citations(sentence);
     let mut candidates = premises(sources, chunks, &cited);
@@ -177,7 +202,7 @@ pub fn check(
         .collect();
     let scope = cited_text(sources, chunks, &cited);
     let unmatched = unmatched(&claim, &support.join("\n"), &scope);
-    if (cited.is_empty() || !unmatched.is_empty()) && verdict == Verdict::Supported {
+    if cited.is_empty() && verdict == Verdict::Supported {
         verdict = Verdict::Partial;
     }
     let evidence = ranked
@@ -448,6 +473,33 @@ mod tests {
         assert_eq!(
             unmatched("Use u64 here.", "Use u32 here.", "use u32 here."),
             ["u64"]
+        );
+    }
+
+    #[test]
+    fn guard_downgrades_only_supported_claims_with_unmatched_tokens() {
+        let claim = |verdict, unmatched: &[&str]| ClaimCheck {
+            sentence_index: 0,
+            sentence: String::new(),
+            start: 0,
+            end: 0,
+            cited: Vec::new(),
+            verdict,
+            score: 0.9,
+            evidence: Vec::new(),
+            unmatched: unmatched.iter().map(|s| s.to_string()).collect(),
+        };
+        assert_eq!(
+            guard(claim(Verdict::Supported, &["12"])).verdict,
+            Verdict::Partial
+        );
+        assert_eq!(
+            guard(claim(Verdict::Supported, &[])).verdict,
+            Verdict::Supported
+        );
+        assert_eq!(
+            guard(claim(Verdict::Unsupported, &["Rayon"])).verdict,
+            Verdict::Unsupported
         );
     }
 

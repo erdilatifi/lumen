@@ -201,10 +201,13 @@ def cmd_claims(args: argparse.Namespace) -> None:
     client = Lumen(args.url)
     index = next(i for i in client.indexes(args.collection) if i["status"] == "ready")
     chunks = [claims.Chunk(c["document_id"], c["start"], c["text"]) for c in index_chunks(client, index["id"])]
-    built = claims.build(chunks, seed=args.seed)
-    write_jsonl(Path(args.out), [c.payload() for c in built])
-    mix = {k: sum(c.construction == k for c in built) for k in claims.MIX}
-    print(f"{len(built)} claims from {len(chunks)} chunks {mix} -> {args.out}")
+    build, wanted = (claims.build_swaps, claims.SWAPS) if args.swaps else (claims.build, claims.MIX)
+    built = build(chunks, seed=args.seed)
+    kind = "swaps" if args.swaps else "construction"
+    out = args.out or str(ROOT / "benchmarks" / "labels" / f"claims-{kind}.jsonl")
+    write_jsonl(Path(out), [c.payload() for c in built])
+    mix = {k: sum(c.construction == k for c in built) for k in wanted}
+    print(f"{len(built)} claims from {len(chunks)} chunks {mix} -> {out}")
 
 
 def cmd_label(args: argparse.Namespace) -> None:
@@ -235,7 +238,7 @@ def cmd_bakeoff(args: argparse.Namespace) -> None:
         scores_path.parent.mkdir(parents=True, exist_ok=True)
         command = [args.lumen, "lab", "verify-bench", args.claims, "--verifiers", args.verifiers]
         subprocess.run([*command, "--out", str(scores_path)], check=True)
-    rows = claims.evaluate(items, read_jsonl(scores_path))
+    rows = claims.evaluate(items, read_jsonl(scores_path), two_class=args.binary)
     labellers = {i.get("labeller", "construction") for i in items}
     source = labellers.pop() if len(labellers) == 1 else "mixed"
     report = claims.table(rows)
@@ -463,7 +466,8 @@ def main() -> None:
     p = sub.add_parser("claims", help="build a claim set with labels by construction for the verifier bake-off")
     p.add_argument("--collection", default="rust")
     p.add_argument("--seed", type=int, default=11)
-    p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "claims-construction.jsonl"))
+    p.add_argument("--swaps", action="store_true", help="number and name swaps against exact controls")
+    p.add_argument("--out")
     p.set_defaults(func=cmd_claims)
 
     p = sub.add_parser("label", help="label claims by hand in the terminal (resumable)")
@@ -477,6 +481,7 @@ def main() -> None:
     p.add_argument("--verifiers", default="lexical,nli-deberta-v3-xsmall,nli-deberta-v3-small")
     p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
     p.add_argument("--name")
+    p.add_argument("--binary", action="store_true", help="per-construction accuracy as supported vs not")
     p.set_defaults(func=cmd_bakeoff)
 
     p = sub.add_parser("umap", help="project an index to 3D with UMAP and upload it as a second Observatory layout")

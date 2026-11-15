@@ -17,12 +17,34 @@ LABEL_OF = {
     "negated": "unsupported",
     "swapped": "unsupported",
     "foreign": "unsupported",
+    "number-near": "unsupported",
+    "number-far": "unsupported",
+    "name-near": "unsupported",
+    "name-far": "unsupported",
 }
+SWAPS = {"exact": 30, "number-near": 20, "number-far": 20, "name-near": 20, "name-far": 20}
 
 SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
 AUXILIARY = re.compile(r"\b(is|are|can|must|will|does|do|should|was|were|has|have)\b")
 NEGATION = re.compile(r"\b(not|never|cannot)\b|n't\b")
 WORD = re.compile(r"[A-Za-z][a-z]{5,}")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*")
+NUMBER_WORDS = (
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+)
 
 
 @dataclass(frozen=True)
@@ -87,6 +109,140 @@ def swapped(sentence: str, donor: str) -> str | None:
 def joined(sentence: str, donor: str) -> str:
     clause = donor.rstrip(".")
     return f"{sentence.rstrip('.')}, and {clause[0].lower()}{clause[1:]}."
+
+
+def _wordlike(c: str | None) -> bool:
+    return c is not None and c.isascii() and (c.isalnum() or c == "_")
+
+
+def _side(near: str | None, far: str | None) -> bool:
+    if near == "-":
+        return _wordlike(far)
+    return _wordlike(near) or near == "/"
+
+
+def _at(text: str, i: int) -> str | None:
+    return text[i] if i < len(text) else None
+
+
+def glued(text: str, start: int, end: int) -> bool:
+    before, after = text[:start][::-1], text[end:]
+    return _side(_at(before, 0), _at(before, 1)) or _side(_at(after, 0), _at(after, 1))
+
+
+def enumerator(text: str, start: int, end: int) -> bool:
+    before = text[:start].rstrip()
+    return not text[end:].rstrip().rstrip(".") and (not before or before.endswith((".", "!", "?", ":")))
+
+
+def quantities(text: str) -> list[tuple[int, int, str]]:
+    digits = [
+        (m.start(), m.end(), m.group().replace(",", ""))
+        for m in NUMBER.finditer(text)
+        if not glued(text, m.start(), m.end()) and not enumerator(text, m.start(), m.end())
+    ]
+    words = [
+        (m.start(), m.end(), str(NUMBER_WORDS.index(m.group().lower())))
+        for m in IDENT.finditer(text)
+        if m.group().lower() in NUMBER_WORDS
+    ]
+    return sorted(digits + words)
+
+
+def is_name(word: str, sentence_start: bool) -> bool:
+    return (
+        "_" in word
+        or "::" in word
+        or any(c.isupper() for c in word[1:])
+        or any(c.isdigit() for c in word)
+        or (word[0].isupper() and len(word) > 1 and not sentence_start)
+    )
+
+
+def names(text: str) -> list[tuple[int, int, str]]:
+    out = []
+    for m in IDENT.finditer(text):
+        before = text[: m.start()].rstrip()
+        start = not before or before.endswith((".", "!", "?", ":", '"', "\u201c", "("))
+        if is_name(m.group(), start):
+            out.append((m.start(), m.end(), m.group()))
+    return out
+
+
+def plain(sentence: str) -> bool:
+    return sentence[0].isupper() and not any(c in sentence for c in "{}$<>_*#|/")
+
+
+def number_swap(sentence: str, values: set[str], near: bool, rng: random.Random) -> str | None:
+    found = quantities(sentence)
+    targets = [(s, e, v) for s, e, v in found if v.isdigit() and sentence[s:e].lower() != "one"]
+    if not targets:
+        return None
+    start, end, value = rng.choice(targets)
+    own = {v for _, _, v in found}
+    if near:
+        options = sorted(v for v in values if v.isdigit() and v not in own)
+    else:
+        n = int(value)
+        options = [str(c) for c in (n + 1, n + 2, n * 2, n + 10) if str(c) not in values][:1]
+    if not options:
+        return None
+    new = rng.choice(options)
+    spelled = sentence[start].isalpha() and int(new) < len(NUMBER_WORDS)
+    return sentence[:start] + (NUMBER_WORDS[int(new)] if spelled else new) + sentence[end:]
+
+
+def name_swap(sentence: str, options: Sequence[str], common: set[str], rng: random.Random) -> str | None:
+    found = names(sentence)
+    targets = [t for t in found if t[2].lower() not in common]
+    own = {n.lower() for _, _, n in found}
+    choices = [o for o in options if o.lower() not in own]
+    if not targets or not choices:
+        return None
+    start, end, _ = rng.choice(targets)
+    return sentence[:start] + rng.choice(choices) + sentence[end:]
+
+
+def build_swaps(chunks: Sequence[Chunk], seed: int = 11) -> list[Claim]:
+    rng = random.Random(seed)
+    pool = [(c, s) for c in chunks for s in sentences(c.text) if plain(s)]
+    rng.shuffle(pool)
+    common = {m.group() for _, s in pool for m in IDENT.finditer(s) if m.group().islower()}
+
+    def proper(n: str) -> bool:
+        return len(n) > 2 and n.strip("_") == n and n.lower() not in common
+
+    foreign = sorted({(c.document_id, n) for c, s in pool for _, _, n in names(s) if proper(n)})
+    quota = dict(SWAPS)
+    claims: list[Claim] = []
+    used: set[str] = set()
+    for chunk, sentence in pool:
+        if not any(quota.values()):
+            break
+        if chunk.document_id in used or not (quantities(sentence) or names(sentence)):
+            continue
+        lower = chunk.text.lower()
+        values = {v for _, _, v in quantities(chunk.text)}
+        near = sorted({n for _, _, n in names(chunk.text) if proper(n)})
+        far = [n for d, n in foreign if d != chunk.document_id and n.lower() not in lower]
+        variants = {
+            "exact": sentence,
+            "number-near": number_swap(sentence, values, True, rng),
+            "number-far": number_swap(sentence, values, False, rng),
+            "name-near": name_swap(sentence, near, common, rng),
+            "name-far": name_swap(sentence, far, common, rng),
+        }
+        open_slots = sorted((k for k in quota if quota[k] and variants[k]), key=lambda k: -quota[k])
+        if not open_slots:
+            continue
+        construction = open_slots[0]
+        text = variants[construction]
+        assert text
+        quota[construction] -= 1
+        used.add(chunk.document_id)
+        premise = {"document_id": chunk.document_id, "start": chunk.start, "text": chunk.text}
+        claims.append(Claim(f"w{len(claims):03d}", text, LABEL_OF[construction], construction, premise))
+    return claims
 
 
 def build(chunks: Sequence[Chunk], seed: int = 11) -> list[Claim]:
@@ -164,7 +320,7 @@ class Row:
     per_construction: dict[str, float]
 
 
-def evaluate(claims: Sequence[dict[str, Any]], scores: Sequence[dict[str, Any]]) -> list[Row]:
+def evaluate(claims: Sequence[dict[str, Any]], scores: Sequence[dict[str, Any]], two_class: bool = False) -> list[Row]:
     truth = {c["id"]: c for c in claims}
     rows = []
     for verifier in dict.fromkeys(s["verifier"] for s in scores):
@@ -175,7 +331,9 @@ def evaluate(claims: Sequence[dict[str, Any]], scores: Sequence[dict[str, Any]])
         correct: dict[str, list[bool]] = {}
         for s in mine:
             claim = truth[s["id"]]
-            correct.setdefault(claim["construction"], []).append(s["verdict"] == claim["label"])
+            pair = [s["verdict"], claim["label"]]
+            verdict, label = binary(pair) if two_class else pair
+            correct.setdefault(claim["construction"], []).append(verdict == label)
         rows.append(
             Row(
                 verifier,
@@ -190,7 +348,8 @@ def evaluate(claims: Sequence[dict[str, Any]], scores: Sequence[dict[str, Any]])
 
 
 def table(rows: Sequence[Row]) -> str:
-    constructions = list(MIX)
+    seen = {c for r in rows for c in r.per_construction}
+    constructions = [c for c in dict.fromkeys([*MIX, *SWAPS]) if c in seen]
     head = "| Verifier | κ 3-class | κ supported vs not | p50 ms | p95 ms | " + " | ".join(constructions) + " |"
     sep = "| --- " * (5 + len(constructions)) + "|"
     lines = [head, sep]

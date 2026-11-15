@@ -1,3 +1,5 @@
+import random
+
 from lumen_lab import claims
 
 
@@ -50,3 +52,31 @@ def test_evaluate_reports_accuracy_per_construction() -> None:
     [row] = claims.evaluate(items, scores)
     assert row.per_construction == {"exact": 1.0, "negated": 0.0}
     assert row.p95_ms > row.p50_ms
+
+
+def test_quantities_follow_the_verifier_rules() -> None:
+    text = "See listing-12-03 and u64. The cap is 5 and two. 1."
+    assert [v for _, _, v in claims.quantities(text)] == ["5", "2"]
+
+
+def test_names_skip_sentence_starts() -> None:
+    found = [n for _, _, n in claims.names("Cargo builds it. Then Rust and HashMap::new run.")]
+    assert found == ["Rust", "HashMap::new"]
+
+
+def test_swaps_replace_one_token_with_the_intended_kind() -> None:
+    rng = random.Random(1)
+    sentence = "The loop counts down from 3 using Rust."
+    far = claims.number_swap(sentence, {"3", "4", "7"}, near=False, rng=rng)
+    near = claims.number_swap(sentence, {"3", "7"}, near=True, rng=rng)
+    assert far == "The loop counts down from 5 using Rust."
+    assert near == "The loop counts down from 7 using Rust."
+    assert claims.name_swap(sentence, ["Cargo"], set(), rng) == "The loop counts down from 3 using Cargo."
+    assert claims.name_swap(sentence, ["Cargo"], {"rust"}, rng) is None
+
+
+def test_binary_accuracy_counts_partial_as_not_supported() -> None:
+    items = [{"id": "a", "label": "unsupported", "construction": "name-far"}]
+    scores = [{"id": "a", "verifier": "v", "verdict": "partial", "score": 0.5, "ms": 1.0}]
+    assert claims.evaluate(items, scores)[0].per_construction["name-far"] == 0.0
+    assert claims.evaluate(items, scores, two_class=True)[0].per_construction["name-far"] == 1.0
