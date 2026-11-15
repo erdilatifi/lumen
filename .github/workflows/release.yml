@@ -15,7 +15,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
@@ -125,15 +125,45 @@ jobs:
   publish:
     needs: [web, binaries]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true
-          path: dist
-      - run: cd dist && sha256sum * > SHA256SUMS.txt
+          path: ${{ runner.temp }}/dist
+      - name: Scope the SBOM to shipped code
+        run: |
+          cat > "$RUNNER_TEMP/syft.yaml" <<'YAML'
+          exclude:
+            - ./python/**
+            - ./examples/**
+            - ./benchmarks/**
+            - ./data/**
+            - ./deploy/**
+          YAML
+      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c
+        with:
+          path: .
+          config: ${{ runner.temp }}/syft.yaml
+          format: cyclonedx-json
+          output-file: ${{ runner.temp }}/dist/lumen-${{ env.TAG }}-sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - working-directory: ${{ runner.temp }}/dist
+        run: sha256sum * > SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: ${{ runner.temp }}/dist/SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          files: dist/*
+          files: ${{ runner.temp }}/dist/*
           generate_release_notes: true
