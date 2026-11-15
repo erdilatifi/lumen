@@ -6,7 +6,7 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
 
 - [x] **Push and run the quality gate once** — pushed, and `eval-gate.yml` passed on `main` on 2026-11-14.
 
-- [x] **Turn on GitHub Pages for the docs site** — source set to GitHub Actions on 2026-11-15; `docs.yml` published the guide at <https://erdilatifi.github.io/lumen/>. Adding that link to the repository description is still open.
+- [x] **Turn on GitHub Pages for the docs site** — source set to GitHub Actions on 2026-11-15; `docs.yml` published the guide at <https://erdilatifi.github.io/lumen/>. The link is the repository's website.
 
 - [ ] **Judge answers with an LLM (stage 2)** (about four hours of background running, once Gemini's daily quota has reset, around 09:00 CET). Status 2026-11-14: rust 11 of 86 test questions answered by Gemini and judged by Groq (10 correct, 1 partial); the other 75 rust rows and all 148 rmcp rows fell back to extractive and are retried automatically. Earlier rows that Groq both answered and judged were removed. Gemini (`gemini-3.5-flash-lite`) answers and Groq (`qwen/qwen3.8-27b`) judges, so every answer comes from one model and no model judges itself; keep `--rpm 1` on Groq (8,000 tokens per minute):
   ```
