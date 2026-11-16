@@ -48,7 +48,7 @@ function Rail() {
                   )}
                 />
                 <Icon className={cn("size-[17px] stroke-[1.5]", on && "drop-shadow-[0_0_6px_var(--fg)]")} />
-                <span aria-hidden className={cn("absolute bottom-0.5 right-1 font-mono text-[7px] leading-none", on ? "text-muted" : "text-faint/70")}>0{key}</span>
+                <span aria-hidden className={cn("absolute bottom-0.5 right-1 font-mono text-[8px] leading-none", on ? "text-muted" : "text-faint/70")}>0{key}</span>
               </Link>
             </Tooltip>
           );
@@ -100,7 +100,7 @@ function TopBar() {
   const { theme, toggleTheme, setPaletteOpen } = useApp();
   const active = useActiveScreen();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 px-5 backdrop-blur-xl">
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 px-3 sm:px-5 backdrop-blur-xl">
       <span className="hud-title">Lumen</span>
       <span aria-hidden className="h-3 w-px bg-line-strong" />
       <span className="label-mono hidden whitespace-nowrap text-muted sm:inline">0{active.key} · {active.label}</span>
@@ -108,7 +108,7 @@ function TopBar() {
       <label className="sr-only" htmlFor="collection">Collection</label>
       <Select
         id="collection"
-        className="h-7 w-44 border-transparent bg-transparent px-1 font-mono text-xs hover:border-line"
+        className="h-7 w-44 min-w-0 shrink border-transparent bg-transparent px-1 font-mono text-xs hover:border-line"
         value={collection?.name ?? ""}
         onChange={(e) => setCollection(e.target.value)}
       >

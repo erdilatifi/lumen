@@ -421,8 +421,8 @@ export default function ObservatoryScreen() {
   })();
 
   return (
-    <div className="flex h-full min-h-[560px]">
-      <aside className="flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-r border-line bg-bg/60 p-5 backdrop-blur-sm">
+    <div className="flex min-h-full flex-col md:h-full md:min-h-[560px] md:flex-row">
+      <aside className="flex shrink-0 flex-col gap-5 overflow-y-auto border-b border-line md:w-72 md:border-r md:border-b-0 bg-bg/60 p-5 backdrop-blur-sm">
         <div>
           <div className="flex items-start gap-3">
             <span aria-hidden className="readout text-[40px] text-faint">02</span>
@@ -555,7 +555,7 @@ export default function ObservatoryScreen() {
         </div>
       </aside>
 
-      <section className="relative min-w-0 flex-1 bg-bg">
+      <section className="relative h-[75svh] min-w-0 shrink-0 bg-bg md:h-auto md:flex-1 md:shrink">
         <div aria-hidden className="vignette pointer-events-none absolute inset-0" />
         <div className="absolute right-4 top-3 z-10 flex border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
           {([
@@ -689,7 +689,7 @@ export default function ObservatoryScreen() {
                       <span className={cn("absolute -top-[3px] left-0 size-[7px] border border-fg bg-bg", i <= stage && "bg-fg", i === stage && "shadow-[0_0_10px_var(--fg)]")} />
                     </span>
                     <span className="flex items-baseline gap-2 pr-2">
-                      <span className="text-[8px] text-faint">0{i + 1}</span>
+                      <span className="text-[9px] text-faint">0{i + 1}</span>
                       {s.label}
                       {s.key === "dense" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.dense_rank != null).length}</span>}
                       {s.key === "keyword" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.keyword_rank != null).length}</span>}
