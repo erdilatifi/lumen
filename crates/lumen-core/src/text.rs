@@ -71,11 +71,26 @@ fn push_trimmed(out: &mut Vec<(usize, usize)>, text: &str, start: usize, end: us
 fn starts_block(line: &str) -> bool {
     let line = line.trim_start();
     line.is_empty()
-        || line.starts_with(['#', '-', '*', '+', '>', '|', '<'])
+        || line.starts_with(['#', '>', '|', '<'])
+        || is_marker(line)
         || is_fence(line)
+        || is_label(line)
         || line
             .split_once(". ")
             .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn is_marker(line: &str) -> bool {
+    let mut chars = line.chars();
+    chars.next().is_some_and(|c| "-*+".contains(c))
+        && chars
+            .next()
+            .is_none_or(|c| c.is_whitespace() || "-*_".contains(c))
+}
+
+fn is_label(line: &str) -> bool {
+    let line = line.trim();
+    line.ends_with(']') && line.contains('[') && !line.contains(char::is_whitespace)
 }
 
 fn is_fence(line: &str) -> bool {
@@ -428,6 +443,22 @@ mod tests {
                 "The `?` operator returns early.",
                 "Is `a?` valid?",
                 "A stray ` tick. Next one."
+            ]
+        );
+    }
+
+    #[test]
+    fn rule_labels_stay_off_the_sentence_below() {
+        let text = "r[items.enum.fieldless]\nAn enum where no constructors contain fields is called a\n*field-less enum*.";
+        let got: Vec<&str> = prose_sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| &text[s..e])
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "r[items.enum.fieldless]",
+                "An enum where no constructors contain fields is called a\n*field-less enum*."
             ]
         );
     }
