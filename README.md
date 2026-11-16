@@ -12,9 +12,11 @@ Lumen is also a self-hosted question-answering engine: one Rust binary with SQLi
 | --- | --- |
 | Span-anchored retrieval metrics: recall at a token budget, rank-aware context precision, MRR, nDCG@10, bootstrap intervals | shipped |
 | Scoring another system's retrieval results (`lumen-lab score-external`) | experimental: new; the input format may change |
-| Ingest PDFs, Markdown, HTML, text, source code, git repositories and web pages; hybrid dense and keyword retrieval | shipped |
+| Ingest PDFs, Word `.docx`, Markdown, HTML, text, source code, git repositories and web pages; hybrid dense and keyword retrieval | shipped |
+| Scanned PDFs through an OCR command you install and name in `LUMEN_OCR_COMMAND` | experimental: tested with a stand-in command, no OCR tool ships with Lumen |
 | Answers with sentence-level citations, an extractive fallback without an LLM | shipped |
 | Per-sentence verification by a local NLI model while the answer streams | experimental: κ measured on constructed and LLM labels, not human ones (see Limits) |
+| Verified-only answers (`verify.strict`) and abstaining when a question names a term the collection never mentions | experimental: neither check abstained on any of 593 answerable eval questions; see the M6 devlog for overall abstain rates and what it does not catch |
 | Calibrated abstention with conformal risk control | experimental: holds 5% risk only by answering a minority of questions (see Limits) |
 | Re-anchoring gold spans after documents change | shipped; every lab scoring run re-anchors first and reports exact, fuzzy and stale counts |
 | Web app with the Observatory (3D map of the index, query replay) | shipped |
@@ -90,9 +92,9 @@ Docker: `docker compose -f deploy/docker-compose.yml up --build` builds the imag
 - **The verifier is not measured against people.** `nli-deberta-v3-xsmall` reaches κ 0.70 [0.58, 0.81] over three classes and 0.74 for supported vs not, on 100 claims labelled by construction (exact, trimmed, joined, negated, swapped, foreign), and κ 0.68 [0.56, 0.80] on a blind second labelling of the same claims by an LLM. It catches only 7% of swapped claims. A swap guard downgrades a supported claim whose numbers are missing from its premises or whose names and identifiers are missing from the cited chunks. On 106 claims built from number and name swaps it lifts κ for supported vs not from 0.76 to 0.86 and cuts the swaps passed as supported from 9 of 76 to 4, with no false downgrades on 30 exact claims; it still passes a name taken from elsewhere in the cited chunk, and it is not measured on paraphrased answers (`verifier-swap-guard-swaps.md`). It changes nothing on the common-word swaps above (`verifier-swap-guard-construction.md`). Checking a sentence takes 191 ms p50 and 707 ms p95, off the token path. Sources: `benchmarks/results/verifier-bakeoff-construction.md`, `verifier-bakeoff-llm.md`.
 - **The benchmark questions are synthetic.** The 300 questions per corpus were written by an LLM and 10% of them reviewed by another LLM (22% rejected). On 60 learner-style questions that do not reuse the book's wording, recall@2k falls from 0.86 to 0.78. Questions and labels from people are still to come.
 - Context precision results in `benchmarks/results/` before 2026-11-14 use an older definition that could not separate configurations; see `docs/devlog/M2.md`.
-- PDFs are read for their text layer only: scanned pages need OCR first, and tables or multi-column layouts can come out in an odd order. Word and other Office files are not read.
+- PDFs are read for their text layer; scanned PDFs need an OCR tool named in `LUMEN_OCR_COMMAND`, and tables or multi-column layouts can come out in an odd order. Word is read as `.docx`; older `.doc` and other Office files are not.
 - One user per server: there are API keys and rate limits, but no accounts.
-- Not tuned for millions of documents; `docs/scaling.md` describes what would change.
+- Measured up to one million chunks on one 5.8 GB laptop (p95 search 163 ms, 428 MB server memory, 8.5 GB on disk) with a fast test embedder; with the default embedder on a CPU, ingest is the limit, not search. Beyond a few million chunks, use Qdrant (`LUMEN_VECTOR_BACKEND=qdrant`). Numbers and assumptions in `docs/scaling.md`.
 
 ## Results
 
