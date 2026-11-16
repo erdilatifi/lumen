@@ -1,0 +1,45 @@
+{"id": "oos-rust-01", "collection": "rust", "question": "How do I configure Kubernetes horizontal pod autoscaling?"}
+{"id": "oos-rust-02", "collection": "rust", "question": "What does Django's select_related do?"}
+{"id": "oos-rust-03", "collection": "rust", "question": "How do I write a React useEffect cleanup function?"}
+{"id": "oos-rust-04", "collection": "rust", "question": "What is the difference between Python's asyncio.gather and asyncio.wait?"}
+{"id": "oos-rust-05", "collection": "rust", "question": "How does Go's goroutine scheduler work?"}
+{"id": "oos-rust-06", "collection": "rust", "question": "How do I use pandas groupby with multiple aggregations?"}
+{"id": "oos-rust-07", "collection": "rust", "question": "What is a Kotlin coroutine scope?"}
+{"id": "oos-rust-08", "collection": "rust", "question": "How do I configure nginx as a reverse proxy?"}
+{"id": "oos-rust-09", "collection": "rust", "question": "How does PostgreSQL MVCC handle vacuum?"}
+{"id": "oos-rust-10", "collection": "rust", "question": "What is Terraform state locking?"}
+{"id": "oos-rust-11", "collection": "rust", "question": "How do I train a model with PyTorch DataLoader?"}
+{"id": "oos-rust-12", "collection": "rust", "question": "What does Haskell's Functor typeclass require?"}
+{"id": "oos-rust-13", "collection": "rust", "question": "How do I set up Webpack code splitting?"}
+{"id": "oos-rust-14", "collection": "rust", "question": "What is the Java Stream API collect method?"}
+{"id": "oos-rust-15", "collection": "rust", "question": "How does Redis persistence with AOF work?"}
+{"id": "oos-rust-16", "collection": "rust", "question": "How do I deploy to AWS Lambda with SAM?"}
+{"id": "oos-rust-17", "collection": "rust", "question": "What is Elixir's GenServer?"}
+{"id": "oos-rust-18", "collection": "rust", "question": "How do Swift optionals unwrap with guard let?"}
+{"id": "oos-rust-19", "collection": "rust", "question": "How do I use Tokio's select macro with cancellation?"}
+{"id": "oos-rust-20", "collection": "rust", "question": "What does the Axum Router nest method do?"}
+{"id": "oos-rust-21", "collection": "rust", "question": "How do I serialize a struct with Serde rename_all?"}
+{"id": "oos-rust-22", "collection": "rust", "question": "How does Diesel handle database migrations?"}
+{"id": "oos-rust-23", "collection": "rust", "question": "What is the Bevy ECS query system?"}
+{"id": "oos-rust-24", "collection": "rust", "question": "How do I use Rayon par_iter?"}
+{"id": "oos-rust-25", "collection": "rust", "question": "How does Kafka consumer group rebalancing work?"}
+{"id": "oos-rust-26", "collection": "rust", "question": "What is Svelte's reactive declaration syntax?"}
+{"id": "oos-rust-27", "collection": "rust", "question": "How do I configure Spring Boot actuator endpoints?"}
+{"id": "oos-rust-28", "collection": "rust", "question": "What is the C++ std::variant visit function?"}
+{"id": "oos-rust-29", "collection": "rust", "question": "How does Erlang's OTP supervisor restart strategy work?"}
+{"id": "oos-rust-30", "collection": "rust", "question": "How do I use GraphQL fragments in Apollo?"}
+{"id": "oos-rmcp-01", "collection": "rmcp", "question": "How do I configure Kubernetes horizontal pod autoscaling?"}
+{"id": "oos-rmcp-02", "collection": "rmcp", "question": "What does Django's select_related do?"}
+{"id": "oos-rmcp-03", "collection": "rmcp", "question": "How do I write a React useEffect cleanup function?"}
+{"id": "oos-rmcp-04", "collection": "rmcp", "question": "How does Go's goroutine scheduler work?"}
+{"id": "oos-rmcp-05", "collection": "rmcp", "question": "How do I use pandas groupby with multiple aggregations?"}
+{"id": "oos-rmcp-06", "collection": "rmcp", "question": "How does PostgreSQL MVCC handle vacuum?"}
+{"id": "oos-rmcp-07", "collection": "rmcp", "question": "What is Terraform state locking?"}
+{"id": "oos-rmcp-08", "collection": "rmcp", "question": "How does Redis persistence with AOF work?"}
+{"id": "oos-rmcp-09", "collection": "rmcp", "question": "What is Elixir's GenServer?"}
+{"id": "oos-rmcp-10", "collection": "rmcp", "question": "How does Diesel handle database migrations?"}
+{"id": "oos-rmcp-11", "collection": "rmcp", "question": "What is the Bevy ECS query system?"}
+{"id": "oos-rmcp-12", "collection": "rmcp", "question": "How does Kafka consumer group rebalancing work?"}
+{"id": "oos-rmcp-13", "collection": "rmcp", "question": "How do I configure Spring Boot actuator endpoints?"}
+{"id": "oos-rmcp-14", "collection": "rmcp", "question": "What is the C++ std::variant visit function?"}
+{"id": "oos-rmcp-15", "collection": "rmcp", "question": "How do I use GraphQL fragments in Apollo?"}

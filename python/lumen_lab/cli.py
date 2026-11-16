@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from lumen_lab import (
     corpora,
     external,
     gate,
+    holdout,
     latency,
     parity,
     projection,
@@ -22,6 +24,7 @@ from lumen_lab import (
     stage2,
     testset,
     training,
+    trust,
 )
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, providers
@@ -405,6 +408,34 @@ def cmd_parity(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def cmd_trust(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
+        out = RUNS / "trust" / args.name / f"{name}.jsonl"
+        rows = trust.probe(client, collection, name, cases, out, progress(name))
+        for split in (holdout.DEV, holdout.HELD_OUT):
+            groups[f"{name} {split}"] = [r for r in rows if r["split"] == split]
+    if args.out_of_scope:
+        questions = read_jsonl(Path(args.out_of_scope))
+        rows = []
+        for collection in sorted({q["collection"] for q in questions}):
+            mine = [q for q in questions if q["collection"] == collection]
+            out = RUNS / "trust" / args.name / f"out-of-scope-{collection}.jsonl"
+            rows += trust.probe(client, collection, "out-of-scope", mine, out, progress(f"oos {collection}"))
+        groups["out-of-scope"] = rows
+    table = trust.table(groups)
+    report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
+    print(f"\n{table}\n\nwritten to {report}")
+
+
+def progress(name: str) -> Callable[[int, int], None]:
+    return lambda done, total: print(f"\r{name}: {done}/{total}", end="", file=sys.stderr)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
@@ -548,6 +579,13 @@ def main() -> None:
     p.add_argument("--strict", action="store_true", help="exit 1 when the minimum cosine is below 0.999")
     p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
     p.set_defaults(func=cmd_parity)
+
+    p = sub.add_parser("trust", help="answer every case through /v1/query with the mock generator; dev and held-out")
+    p.add_argument("--name", required=True)
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    p.add_argument("--out-of-scope", help="JSONL of out-of-scope questions with collection and question")
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_trust)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
