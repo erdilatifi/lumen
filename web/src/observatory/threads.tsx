@@ -39,6 +39,8 @@ export function Threads({
   pairs,
   documents,
   focus,
+  regions,
+  region,
   ink,
   dark,
 }: {
@@ -47,6 +49,8 @@ export function Threads({
   pairs: Uint32Array;
   documents: Uint16Array;
   focus: number | null;
+  regions?: Uint16Array;
+  region: number | null;
   ink: THREE.Color;
   dark: boolean;
 }) {
@@ -58,7 +62,8 @@ export function Threads({
     for (let e = 0; e < strands; e++) {
       const a = pairs[e * 2]!;
       const b = pairs[e * 2 + 1]!;
-      const weight = Math.min(styling.alphas[a] ?? 0, styling.alphas[b] ?? 0) * strength;
+      const outside = region !== null && regions !== undefined && (regions[a] !== region || regions[b] !== region);
+      const weight = Math.min(styling.alphas[a] ?? 0, styling.alphas[b] ?? 0) * strength * (outside ? 0.2 : 1);
       for (let c = 0; c < 3; c++) {
         pos[e * 6 + c] = positions[a * 3 + c]!;
         pos[e * 6 + 3 + c] = positions[b * 3 + c]!;
@@ -70,7 +75,7 @@ export function Threads({
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     return g;
-  }, [pairs, positions, styling, dark]);
+  }, [pairs, positions, styling, regions, region, dark]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   const highlighted = useMemo(() => {

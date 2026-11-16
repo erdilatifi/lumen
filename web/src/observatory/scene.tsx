@@ -5,6 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { AdaptiveQuality, Bloom } from "./effects";
 import { cloudEnvelope, documentThreads, fibonacciSphere, type Pillar, type Vec3 } from "./geometry";
 import { inkBlend, inkFragment, shade } from "./ink";
+import { NO_FOCUS, type Focus } from "./focus";
 import { QUALITY_LABEL, type Link, type Quality, type Rgb, type Styling } from "./model";
 import { prefersReducedMotion } from "./palette";
 import { usePointPicking } from "./picking";
@@ -20,7 +21,11 @@ attribute float size;
 attribute float alpha;
 attribute float shape;
 attribute vec3 tint;
+attribute float region;
 uniform float uScale;
+uniform float uRegion;
+uniform float uPoint;
+uniform float uDim;
 uniform float uScan;
 uniform vec3 uScanOrigin;
 uniform vec3 uInk;
@@ -33,9 +38,12 @@ void main() {
   float fog = 1.0 - smoothstep(-0.7, 1.3, -mv.z - centre) * 0.55;
   float swept = uScan < 0.0 ? 0.0 : exp(-pow((distance(position, uScanOrigin) - uScan) * 9.0, 2.0));
   vTint = mix(tint, uInk, swept * 0.8);
-  vAlpha = clamp(alpha * fog + swept * 0.9, 0.0, 1.0);
+  float point = abs(float(gl_VertexID) - uPoint) < 0.5 ? 1.0 : 0.0;
+  float inRegion = uRegion >= 0.0 && abs(region - uRegion) < 0.5 ? 1.0 : 0.0;
+  float fade = uDim * (1.0 - max(point, inRegion));
+  vAlpha = clamp(alpha * fog * (1.0 - 0.86 * fade) + swept * 0.9 + point * uDim * 0.4, 0.0, 1.0);
   vShape = shape;
-  gl_PointSize = clamp(size * uScale / -mv.z, 2.0, 64.0);
+  gl_PointSize = clamp(size * uScale / -mv.z * (1.0 - 0.3 * fade + 0.3 * inRegion * uDim + 0.6 * point * uDim), 2.0, 64.0);
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -97,6 +105,8 @@ export interface SceneProps {
   selected: number | null;
   hovered?: number | null;
   dark: boolean;
+  focus?: Focus;
+  regions?: Uint16Array;
   autoRotate: boolean;
   envelope?: boolean;
   cells?: CellShell[];
@@ -116,7 +126,22 @@ export interface SceneProps {
   onSelect: (index: number | null) => void;
 }
 
-function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect, opticsRef }: SceneProps & { opticsRef: RefObject<Optics> }) {
+function easeAttribute(geometry: THREE.BufferGeometry, name: string, target: Float32Array, k: number): boolean {
+  const attr = geometry.getAttribute(name) as THREE.BufferAttribute;
+  const cur = attr.array as Float32Array;
+  let moving = false;
+  for (let i = 0; i < cur.length; i++) {
+    const d = target[i]! - cur[i]!;
+    if (Math.abs(d) > 0.002) {
+      cur[i] = cur[i]! + d * k;
+      moving = true;
+    } else cur[i] = target[i]!;
+  }
+  attr.needsUpdate = true;
+  return moving;
+}
+
+function Cloud({ positions, morphTarget, morph, styling, dark, focus = NO_FOCUS, regions, onHover, onSelect, opticsRef }: SceneProps & { opticsRef: RefObject<Optics> }) {
   const material = useRef<THREE.ShaderMaterial>(null);
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -126,6 +151,7 @@ function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect
     g.setAttribute("size", new THREE.BufferAttribute(new Float32Array(n), 1));
     g.setAttribute("alpha", new THREE.BufferAttribute(new Float32Array(n), 1));
     g.setAttribute("shape", new THREE.BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute("region", new THREE.BufferAttribute(new Float32Array(n), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
     return g;
   }, [positions]);
@@ -138,14 +164,30 @@ function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect
     (shape.array as Float32Array).set(styling.shapes);
     shape.needsUpdate = true;
   }, [styling, geometry]);
+  useEffect(() => {
+    const region = geometry.getAttribute("region") as THREE.BufferAttribute;
+    const out = region.array as Float32Array;
+    if (regions && regions.length === out.length) out.set(regions);
+    else out.fill(-1);
+    region.needsUpdate = true;
+  }, [regions, geometry]);
   const lastMix = useRef(-1);
+  const focused = focus.point !== null || focus.region !== null;
 
   useFrame(({ size, gl }, delta) => {
     const m = material.current;
     if (m) {
       m.uniforms.uScale!.value = size.height * gl.getPixelRatio() * POINT_SCALE;
       m.uniforms.uScan!.value = opticsRef.current.scan;
-      (m.uniforms.uScanOrigin!.value as THREE.Vector3).set(...opticsRef.current.scanOrigin);
+      const [ox, oy, oz] = opticsRef.current.scanOrigin;
+      (m.uniforms.uScanOrigin!.value as THREE.Vector3).set(ox, oy, oz);
+      if (focused) {
+        m.uniforms.uPoint!.value = focus.point ?? -1;
+        m.uniforms.uRegion!.value = focus.region ?? -1;
+      }
+      const dim = m.uniforms.uDim!;
+      const goal = focused ? 1 : 0;
+      dim.value = prefersReducedMotion() ? goal : dim.value + (goal - dim.value) * Math.min(1, delta * 9);
     }
     if (morphTarget && morph && morph.current !== lastMix.current) {
       const t = morph.current;
@@ -158,23 +200,10 @@ function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect
     }
     if (settled.current) return;
     const k = prefersReducedMotion() ? 1 : Math.min(1, delta * 7);
-    let moving = false;
-    const ease = (name: string, target: Float32Array) => {
-      const attr = geometry.getAttribute(name) as THREE.BufferAttribute;
-      const cur = attr.array as Float32Array;
-      for (let i = 0; i < cur.length; i++) {
-        const d = target[i]! - cur[i]!;
-        if (Math.abs(d) > 0.002) {
-          cur[i] = cur[i]! + d * k;
-          moving = true;
-        } else cur[i] = target[i]!;
-      }
-      attr.needsUpdate = true;
-    };
-    ease("tint", styling.colors);
-    ease("size", styling.sizes);
-    ease("alpha", styling.alphas);
-    settled.current = !moving;
+    const tint = easeAttribute(geometry, "tint", styling.colors, k);
+    const sized = easeAttribute(geometry, "size", styling.sizes, k);
+    const alpha = easeAttribute(geometry, "alpha", styling.alphas, k);
+    settled.current = !(tint || sized || alpha);
   });
 
   const uniforms = useMemo(
@@ -185,6 +214,9 @@ function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect
       uScan: { value: -1 },
       uScanOrigin: { value: new THREE.Vector3() },
       uInk: { value: new THREE.Color(dark ? "#ffffff" : "#000000") },
+      uRegion: { value: -1 },
+      uPoint: { value: -1 },
+      uDim: { value: 0 },
     }),
     [dark],
   );
@@ -706,7 +738,7 @@ export function Scene(props: SceneProps) {
         {props.cells && props.cells.length > 0 && <Cells cells={props.cells} dark={props.dark} />}
         {!props.dark && <Paper color="#ffffff" />}
         {threads && pairs && (
-          <Threads positions={props.positions} styling={props.styling} pairs={pairs} documents={threads.documents} focus={threadFocus} ink={inkColor} dark={props.dark} />
+          <Threads positions={props.positions} styling={props.styling} pairs={pairs} documents={threads.documents} focus={threadFocus} regions={props.regions} region={props.focus?.region ?? null} ink={inkColor} dark={props.dark} />
         )}
         <Cloud {...props} opticsRef={optics} />
         {props.pillars && props.pillars.length > 0 && (

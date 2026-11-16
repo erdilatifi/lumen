@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Crosshair } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Hit, Verdict } from "@/api/types";
 import { Figure } from "@/components/ui/misc";
 import { PHASE_LABEL, phaseOf, stagesOf, type Phase, type Stage } from "@/lib/pipeline";
@@ -8,6 +8,8 @@ import { indexOfPk } from "@/lib/projection";
 import type { AskState } from "@/lib/use-ask";
 import { cn, formatScore } from "@/lib/utils";
 import { usePalette, useProjection } from "@/observatory/data";
+import { NO_FOCUS, litFocus } from "@/observatory/focus";
+import { HoverTip } from "@/observatory/hover-tip";
 import { exploreStyle, locateHits, normalisePoint, queryAnchor, reach, replayLinks, replayStyle, sourceVerdicts, verdictTint } from "@/observatory/model";
 import { webglAvailable } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
@@ -24,7 +26,7 @@ function Ladder({ stages }: { stages: Stage[] }) {
     <ol className="relative grid gap-3" aria-label="Pipeline stages">
       <span aria-hidden className="absolute bottom-2 left-[3px] top-2 w-px bg-line-strong" />
       {stages.map((s, i) => (
-        <li key={s.key} className={cn("relative pl-5 transition-opacity", s.state === "pending" && "opacity-45", s.state === "skipped" && "opacity-45")}>
+        <li key={s.key} className={cn("relative pl-5 transition-opacity", (s.state === "pending" || s.state === "skipped") && "opacity-60")}>
           <span
             aria-hidden
             className={cn(
@@ -34,8 +36,8 @@ function Ladder({ stages }: { stages: Stage[] }) {
               s.state === "skipped" && "border-faint",
             )}
           />
-          <div className={cn("label-mono flex items-baseline gap-2", s.state !== "pending" && "text-fg", s.state === "skipped" && "text-faint line-through")}>
-            <span className="text-[8px] text-faint">0{i + 1}</span>
+          <div className={cn("label-mono flex items-baseline gap-2 text-muted", s.state !== "pending" && "text-fg", s.state === "skipped" && "text-muted line-through")}>
+            <span className="text-[9px] text-faint">0{i + 1}</span>
             {s.label}
           </div>
           <div className="mt-0.5 font-mono text-[10px] leading-4 text-muted">{s.state === "skipped" ? "skipped" : s.detail}</div>
@@ -145,6 +147,16 @@ export function CorpusField({
   const threads = useMemo(() => (buffer.data && !located.length ? { documents: buffer.data.documents, starts: buffer.data.starts } : null), [buffer.data, located.length]);
   const home = useMemo<[number, number, number]>(() => (anchor ? [anchor[0], anchor[1] + 0.25, anchor[2] + 2.2] : HOME), [anchor]);
 
+  useEffect(() => {
+    if (!activeTag) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element | null)?.closest?.("[role=dialog]")) return;
+      onPickTag(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeTag, onPickTag]);
+
   const pick = (index: number | null) => {
     if (index === null) return onPickTag(null);
     const hit = located.find((l) => l.index === index);
@@ -157,6 +169,9 @@ export function CorpusField({
   const packed = located.filter((l) => l.hit.in_context).length;
   const offMap = !!retrieval && !located.length;
   const busy = phase === "search" || phase === "generate" || phase === "verify";
+
+  const clusters = buffer.data?.clusters;
+  const lit = clusters && !located.length ? litFocus({ point: selected, region: null }, hover?.index ?? null, (i) => clusters[i] ?? null) : NO_FOCUS;
 
   if (!indexId) return null;
 
@@ -186,6 +201,8 @@ export function CorpusField({
           {...shared}
           positions={buffer.data.positions}
           hovered={hover?.index ?? null}
+          focus={lit}
+          regions={clusters}
           dark={palette?.dark ?? true}
           autoRotate={!located.length && selected === null}
           envelope
@@ -212,7 +229,7 @@ export function CorpusField({
         </span>
       </div>
 
-      <div className="pointer-events-none absolute left-4 top-12 z-10 hidden w-48 sm:block">
+      <div className="pointer-events-none absolute left-2 top-10 z-10 hidden w-52 bg-bg/70 p-2 backdrop-blur-sm sm:block">
         <Ladder stages={stages} />
       </div>
 
@@ -235,7 +252,7 @@ export function CorpusField({
       </dl>
 
       <div className="absolute inset-x-4 bottom-3 z-10 flex items-end justify-between gap-3">
-        <span className="label-mono pointer-events-none hidden max-w-[60%] sm:inline">
+        <span className="label-mono pointer-events-none hidden min-w-0 max-w-[60%] bg-bg/70 px-1 py-0.5 leading-4 backdrop-blur-sm sm:line-clamp-2">
           {core
             ? core.arcs.length
               ? "inner arc = confidence · outer arc = evidence · colour = best verdict citing a source · ring = dense reach"
@@ -246,7 +263,7 @@ export function CorpusField({
               ? "lines = retrieved passages · click a lit point"
               : "each thread is one document in reading order · hover a point to trace it"}
         </span>
-        <span className="flex items-center gap-1">
+        <span className="ml-auto flex shrink-0 items-center gap-1 bg-bg/70 backdrop-blur-sm">
           <button type="button" onClick={() => setResetKey((k) => k + 1)} className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg">
             <Crosshair className="size-3" /> recentre
           </button>
@@ -263,18 +280,15 @@ export function CorpusField({
       </div>
 
       {hover && (
-        <div
-          className="pointer-events-none absolute z-20 max-w-xs border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs backdrop-blur"
-          style={{ left: hover.x + 14, top: hover.y + 14 }}
-        >
-          <div className="truncate">{hoverDoc?.title || hoverDoc?.uri}</div>
+        <HoverTip x={hover.x} y={hover.y}>
+          <div className="line-clamp-2 font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
           {hoverHit && (
-            <div className="label-mono mt-0.5">
+            <div className="label-mono mt-1 text-muted">
               rank {hoverHit.hit.rank + 1}
               {hoverHit.hit.in_context ? ` · packed ${tagOfChunk.get(hoverHit.hit.chunk.id) ?? ""}` : ""}
             </div>
           )}
-        </div>
+        </HoverTip>
       )}
     </section>
   );

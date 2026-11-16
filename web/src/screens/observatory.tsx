@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Box, Compass, Crosshair, FlaskConical, Grid2x2, Pause, Play, Route, Shuffle, Table2, Waypoints } from "lucide-react";
+import { Box, Compass, Crosshair, FlaskConical, Grid2x2, Pause, Play, Route, Shuffle, Table2, Waypoints, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend } from "@/api/backend-context";
 import { useCollection, useEvalCases, useExperiment, useExperiments, useIndexes, useTrace, useTraces } from "@/api/queries";
@@ -31,6 +31,8 @@ import {
   type Styling,
 } from "@/observatory/model";
 import { usePalette, useProjection } from "@/observatory/data";
+import { NO_FOCUS, isFocused, litFocus, pinPoint, pinRegion, type Focus } from "@/observatory/focus";
+import { HoverTip } from "@/observatory/hover-tip";
 import { clusterCells, skylinePillars, type Pillar } from "@/observatory/geometry";
 import { rgbCss, webglAvailable, prefersReducedMotion } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
@@ -93,6 +95,25 @@ function HitRow({ hit, palette, onPick }: { hit: Hit; palette: Palette; onPick: 
         </span>
       </button>
     </li>
+  );
+}
+
+function FocusCard({ buffer, meta, focus, onClear }: { buffer: ProjectionBuffer; meta: ProjectionMeta; focus: Focus; onClear: () => void }) {
+  const doc = focus.point === null ? undefined : meta.documents[buffer.documents[focus.point] ?? -1];
+  const regionId = focus.region ?? (focus.point === null ? null : (buffer.clusters[focus.point] ?? null));
+  const region = meta.clusters.find((c) => c.id === regionId);
+  return (
+    <div className="brackets absolute left-4 top-14 z-10 w-64 max-w-[calc(100%-2rem)] border border-line-strong bg-bg/90 p-3 text-xs backdrop-blur" role="status">
+      <div className="flex items-center justify-between gap-2">
+        <span className="label-mono text-fg">{focus.point === null ? "pinned cluster" : `pinned chunk · #${focus.point}`}</span>
+        <button type="button" onClick={onClear} aria-label="Clear focus" className="-m-1 p-1 text-muted hover:text-fg">
+          <X className="size-3.5" />
+        </button>
+      </div>
+      {doc && <div className="mt-2 line-clamp-2 font-medium leading-5">{doc.title || doc.uri}</div>}
+      {region && <div className="mt-1 truncate text-muted">{region.label} · {region.size.toLocaleString()} chunks</div>}
+      <div className="label-mono mt-2">esc or click empty space to clear</div>
+    </div>
   );
 }
 
@@ -224,11 +245,23 @@ export default function ObservatoryScreen() {
   };
 
   const scope = `${indexId}:${mode}`;
-  const [picked, setPicked] = useState<{ scope: string; selected: number | null; focus: number | null }>({ scope, selected: null, focus: null });
-  const current = picked.scope === scope ? picked : { scope, selected: null, focus: null };
-  const { selected, focus } = current;
-  const setSelected = (i: number | null) => setPicked({ ...current, selected: i });
-  const setFocus = (c: number | null) => setPicked({ ...current, focus: c });
+  const [picked, setPicked] = useState<{ scope: string; focus: Focus }>({ scope, focus: NO_FOCUS });
+  const pinned = picked.scope === scope ? picked.focus : NO_FOCUS;
+  const selected = pinned.point;
+  const focus = pinned.region;
+  const pin = (next: Focus) => setPicked({ scope, focus: next });
+  const setSelected = (point: number | null) => pin({ ...pinned, point });
+  const toggleRegion = (region: number) => pin(pinRegion(pinned, region));
+  const clearFocus = () => pin(NO_FOCUS);
+  useEffect(() => {
+    if (!isFocused(pinned)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element | null)?.closest?.("[role=dialog]")) return;
+      setPicked({ scope, focus: NO_FOCUS });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pinned, scope]);
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [quality, setQuality] = useState("");
@@ -262,8 +295,8 @@ export default function ObservatoryScreen() {
       const target = focus !== null ? meta.clusters.find((c) => c.id === focus) : undefined;
       return { styling: evalStyle(buffer, palette, evaluation), links: [], anchor: target ? normalisePoint(target.centroid, meta.bounds) : null, labels };
     }
-    return { styling: exploreStyle(buffer, palette, focus), links: [], anchor: null, labels: mode === "morph" ? [] : labels };
-  }, [buffer, meta, palette, mode, located, stage, evaluation, focus]);
+    return { styling: exploreStyle(buffer, palette, view === "2d" ? focus : null), links: [], anchor: null, labels: mode === "morph" ? [] : labels };
+  }, [buffer, meta, palette, mode, view, located, stage, evaluation, focus]);
 
   const pillars = useMemo(() => (evaluation && meta ? skylinePillars(evaluation, meta) : undefined), [evaluation, meta]);
   const allCells = useMemo(() => (buffer ? clusterCells(buffer.positions, buffer.clusters) : []), [buffer]);
@@ -313,20 +346,20 @@ export default function ObservatoryScreen() {
   const threads = useMemo(() => (buffer && threaded ? { documents: buffer.documents, starts: buffer.starts } : null), [buffer, threaded]);
   const largestCluster = Math.max(1, ...(meta?.clusters.map((c) => c.size) ?? []));
 
-  const hoveredCluster = hover && buffer ? (buffer.clusters[hover.index] ?? null) : null;
+  const lit = buffer && mode !== "replay" ? litFocus(pinned, hover?.index ?? null, (i) => buffer.clusters[i] ?? null) : NO_FOCUS;
+  const litRegion = lit.region;
   const cells: CellShell[] | undefined = useMemo(() => {
     if (!palette || mode === "morph" || mode === "replay") return undefined;
-    const lit = focus ?? hoveredCluster;
-    if (mode === "eval" && lit === null) return undefined;
+    if (mode === "eval" && litRegion === null) return undefined;
     return allCells
-      .filter((c) => mode === "explore" || c.id === lit)
+      .filter((c) => mode === "explore" || c.id === litRegion)
       .map((c) => ({
         centre: c.centre,
         radius: c.radius,
         color: palette.clusters[c.id % palette.clusters.length] ?? palette.faint,
-        weight: c.id === lit ? 0.75 : lit === null ? 0.035 : 0.015,
+        weight: c.id === litRegion ? 0.75 : litRegion === null ? 0.035 : 0.015,
       }));
-  }, [palette, mode, focus, hoveredCluster, allCells]);
+  }, [palette, mode, litRegion, allCells]);
   const hoverDoc = hover && buffer && meta ? meta.documents[buffer.documents[hover.index] ?? -1] : undefined;
   const hoverCluster = hover && buffer && meta ? meta.clusters.find((c) => c.id === buffer.clusters[hover.index]) : undefined;
 
@@ -354,7 +387,7 @@ export default function ObservatoryScreen() {
       anchor: rendered.anchor,
       selected,
       onHover: (index: number | null, x: number, y: number) => setHover(index === null ? null : { index, x, y }),
-      onSelect: setSelected,
+      onSelect: (point: number | null) => pin(pinPoint(pinned, point)),
     };
     return view === "2d" ? (
       <Plane positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
@@ -366,6 +399,8 @@ export default function ObservatoryScreen() {
         morph={morph}
         dark={palette?.dark ?? true}
         hovered={hover?.index ?? null}
+        focus={lit}
+        regions={buffer.clusters}
         envelope={mode !== "morph"}
         cells={cells}
         threads={threads}
@@ -377,7 +412,7 @@ export default function ObservatoryScreen() {
         home={mode === "eval" ? SKYLINE_HOME : replayHome}
         focusPillar={focus}
         onPillarHover={(pillar, x, y) => setPillarHover(pillar ? { pillar, x, y } : null)}
-        onPillarPick={(p) => setFocus(focus === p.id ? null : p.id)}
+        onPillarPick={(p) => toggleRegion(p.id)}
         onQuality={setQuality}
         resetKey={resetKey}
         autoRotate={mode === "explore" && selected === null && focus === null}
@@ -592,18 +627,19 @@ export default function ObservatoryScreen() {
         )}
 
         {pillarHover && view === "3d" && (
-          <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: pillarHover.x + 14, top: pillarHover.y + 14 }}>
-            <div className="truncate font-medium">{pillarHover.pillar.label}</div>
-            <div className="label-mono mt-0.5">
-              missed {pillarHover.pillar.missed} of {pillarHover.pillar.total} gold chunks · {percent(pillarHover.pillar.missRate)}
+          <HoverTip x={pillarHover.x} y={pillarHover.y}>
+            <div className="font-medium">{pillarHover.pillar.label}</div>
+            <div className="label-mono mt-1 text-muted">
+              missed {pillarHover.pillar.missed} of {pillarHover.pillar.total} gold · {percent(pillarHover.pillar.missRate)}
             </div>
-          </div>
+          </HoverTip>
         )}
         {hover && hover.index !== selected && view !== "table" && (
-          <div className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur" style={{ left: hover.x + 14, top: hover.y + 14 }}>
-            <div className="truncate font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
-            {hoverCluster && <div className="label-mono mt-0.5 truncate">{hoverCluster.label}</div>}
-          </div>
+          <HoverTip x={hover.x} y={hover.y}>
+            <div className="line-clamp-2 font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
+            {hoverCluster && <div className="label-mono mt-1 truncate text-muted">{hoverCluster.label}</div>}
+            <div className="label-mono mt-1">click to pin</div>
+          </HoverTip>
         )}
 
         {view !== "table" && meta && !(mode === "replay" && trace.data) && (
@@ -622,6 +658,9 @@ export default function ObservatoryScreen() {
           >
             <Crosshair className="size-3" /> recentre
           </button>
+        )}
+        {view !== "table" && buffer && meta && isFocused(pinned) && (
+          <FocusCard buffer={buffer} meta={meta} focus={pinned} onClear={clearFocus} />
         )}
 
         {mode === "replay" && view !== "table" && trace.data && (
@@ -701,7 +740,7 @@ export default function ObservatoryScreen() {
               <ul className="space-y-1">
                 {missedClusters.slice(0, 10).map(({ cluster, counts, total }) => (
                   <li key={cluster!.id}>
-                    <button type="button" onClick={() => setFocus(focus === cluster!.id ? null : cluster!.id)} className={cn("w-full rounded px-2 py-1.5 text-left text-xs hover:bg-raised/60", focus === cluster!.id && "bg-raised")}>
+                    <button type="button" onClick={() => toggleRegion(cluster!.id)} className={cn("w-full rounded px-2 py-1.5 text-left text-xs hover:bg-raised/60", focus === cluster!.id && "bg-raised")}>
                       <span className="flex justify-between gap-2">
                         <span className="truncate">{cluster!.label}</span>
                         <span className="tabular shrink-0 font-mono text-faint">{counts.missed}/{total}</span>
@@ -727,7 +766,7 @@ export default function ObservatoryScreen() {
               <ul className="space-y-1 pt-2">
                 {[...meta.clusters].sort((a, b) => b.size - a.size).slice(0, 14).map((c) => (
                   <li key={c.id}>
-                    <button type="button" onClick={() => setFocus(focus === c.id ? null : c.id)} className={cn("flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-raised/60", focus === c.id && "bg-raised text-fg")}>
+                    <button type="button" onClick={() => toggleRegion(c.id)} className={cn("flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-raised/60", focus === c.id && "bg-raised text-fg")}>
                       {palette && <span className="size-2 shrink-0 rounded-full" style={{ background: rgbCss(palette.clusters[c.id % palette.clusters.length] ?? palette.faint) }} />}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{c.label}</span>
