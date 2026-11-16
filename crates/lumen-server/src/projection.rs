@@ -183,6 +183,8 @@ pub fn cluster_count(n: usize) -> usize {
     ((n as f32 / 2.0).sqrt() as usize).clamp(2, 24)
 }
 
+pub const MAX_POINTS: usize = 20_000;
+
 pub fn compute(index_id: &str, items: Vec<(u64, Vec<f32>, String)>) -> Result<Projection> {
     let vectors: Vec<Vec<f32>> = items.iter().map(|i| i.1.clone()).collect();
     let texts: Vec<String> = items.iter().map(|i| i.2.clone()).collect();
@@ -218,7 +220,8 @@ impl crate::engine::Engine {
             .index(index_id)?
             .ok_or_else(|| lumen_core::Error::NotFound(format!("index '{index_id}'")))?;
         if let Some(p) = self.store.projection(index_id, method)?
-            && (p.method != "pca" || p.chunk_pks.len() == info.chunk_count as usize)
+            && (p.method != "pca"
+                || p.chunk_pks.len() == (info.chunk_count as usize).min(MAX_POINTS))
         {
             return Ok(p);
         }
@@ -229,10 +232,11 @@ impl crate::engine::Engine {
             )));
         }
         let index = self.index(index_id).await?;
-        let vectors = index.vector.vectors().await?;
+        let vectors = index.vector.vectors(MAX_POINTS).await?;
+        let pks: Vec<u64> = vectors.iter().map(|(pk, _)| *pk).collect();
         let texts: HashMap<u64, String> = self
             .store
-            .chunks_for_index(index_id)?
+            .chunks_by_pks(&pks)?
             .into_iter()
             .map(|(pk, c)| (pk, format!("{} {}", c.heading_path.join(" "), c.text)))
             .collect();

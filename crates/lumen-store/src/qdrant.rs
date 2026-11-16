@@ -168,7 +168,7 @@ impl VectorIndex for QdrantIndex {
         })
     }
 
-    fn vectors(&self) -> BoxFuture<'_, Result<Vectors>> {
+    fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>> {
         Box::pin(async move {
             let mut out = Vec::new();
             let mut offset = Value::Null;
@@ -192,7 +192,8 @@ impl VectorIndex for QdrantIndex {
                     out.extend(v.map(|v| (id, v)));
                 }
                 offset = value["result"]["next_page_offset"].clone();
-                if offset.is_null() {
+                if offset.is_null() || out.len() >= limit {
+                    out.truncate(limit);
                     return Ok(out);
                 }
             }

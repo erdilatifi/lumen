@@ -656,12 +656,22 @@ impl Store {
             .collect())
     }
 
-    pub fn chunks_for_index(&self, index_id: &str) -> Result<Vec<(u64, Chunk)>> {
+    pub fn chunks_after(
+        &self,
+        index_id: &str,
+        after: u64,
+        limit: usize,
+    ) -> Result<Vec<(u64, Chunk)>> {
         let conn = self.read();
         let mut stmt = conn
-            .prepare(&format!("{CHUNK_SQL} WHERE index_id = ?1 ORDER BY pk"))
+            .prepare(&format!(
+                "{CHUNK_SQL} WHERE index_id = ?1 AND pk > ?2 ORDER BY pk LIMIT ?3"
+            ))
             .map_err(db)?;
-        collect(stmt.query_map([index_id], chunk_row).map_err(db)?)
+        collect(
+            stmt.query_map(params![index_id, after as i64, limit as i64], chunk_row)
+                .map_err(db)?,
+        )
     }
 
     pub fn chunks_for_document(&self, index_id: &str, document_id: &str) -> Result<Vec<Chunk>> {
@@ -1345,6 +1355,20 @@ mod tests {
         assert_eq!(s.index(&index.id).unwrap().unwrap().chunk_count, 1);
         let got = s.chunks_for_document(&index.id, &doc.id).unwrap();
         assert_eq!(got[0].heading_path, ["H"]);
+        let (_, three) = s
+            .replace_chunks(
+                &index.id,
+                &doc.id,
+                &[drafts.clone(), drafts.clone(), drafts].concat(),
+            )
+            .unwrap();
+        let page = s.chunks_after(&index.id, 0, 2).unwrap();
+        assert_eq!(page.len(), 2);
+        let rest = s.chunks_after(&index.id, page[1].0, 2).unwrap();
+        assert_eq!(
+            rest.iter().map(|(pk, _)| *pk).collect::<Vec<_>>(),
+            [three[2].0]
+        );
     }
 
     #[test]

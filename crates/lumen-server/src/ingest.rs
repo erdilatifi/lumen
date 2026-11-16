@@ -1,16 +1,17 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::traits::EmbedKind;
-use lumen_core::types::{Chunk, Collection, IndexStatus, SourceDoc};
+use lumen_core::types::{Chunk, Collection, IndexStatus};
 use lumen_core::{Result, content_hash};
 use lumen_ingest::{Loaded, build_chunker};
 use lumen_store::{DocumentChange, Job};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::engine::Engine;
+use crate::engine::{EmbedderHandle, Engine, IndexHandle};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct IngestReport {
@@ -29,9 +30,18 @@ pub struct IngestReport {
 }
 
 const EMBED_BATCH: usize = 64;
+const FLUSH_CHUNKS: usize = 256;
+const COMMIT_CHUNKS: usize = 50_000;
 const PROGRESS_INTERVAL_MS: u128 = 300;
 
 pub type Fetched = Arc<dyn Fn(usize, usize) + Send + Sync>;
+
+struct Prepared {
+    document_id: String,
+    pks: Vec<u64>,
+    texts: Vec<String>,
+    hashes: Vec<String>,
+}
 
 struct JobProgress {
     store: Arc<lumen_store::Store>,
@@ -82,13 +92,11 @@ impl Engine {
                 let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
                 let result = async {
                     let loaded = sources.await?;
-                    let mut report = engine
-                        .ingest(&collection, loaded.docs, &pipeline, |p, uri| {
+                    engine
+                        .ingest(&collection, loaded, &pipeline, |p, uri| {
                             progress.report(p, uri)
                         })
-                        .await?;
-                    report.skipped = loaded.skipped;
-                    Ok::<_, lumen_core::Error>(report)
+                        .await
                 }
                 .await;
                 let _ = match result {
@@ -108,7 +116,7 @@ impl Engine {
     pub async fn ingest(
         self: &Arc<Self>,
         collection: &Collection,
-        docs: Vec<SourceDoc>,
+        loaded: Loaded,
         pipeline: &PipelineConfig,
         progress: impl Fn(f64, &str),
     ) -> Result<IngestReport> {
@@ -135,12 +143,29 @@ impl Engine {
         let mut report = IngestReport {
             collection_id: collection.id.clone(),
             index_id: info.id.clone(),
-            documents: docs.len(),
+            skipped: loaded.skipped,
             ..Default::default()
         };
-        let total = docs.len().max(1);
-        for (i, doc) in docs.into_iter().enumerate() {
+        let total = loaded.total.max(1);
+        let mut docs = loaded.docs;
+        let mut pending: Vec<Prepared> = Vec::new();
+        let (mut pending_chunks, mut uncommitted, mut flushed, mut read) = (0, 0, 0, 0);
+        for i in 0.. {
+            let (next, rest) = tokio::task::spawn_blocking(move || (docs.next(), docs))
+                .await
+                .map_err(|e| lumen_core::Error::Io(std::io::Error::other(e)))?;
+            docs = rest;
+            let doc = match next {
+                None => break,
+                Some(Err(reason)) => {
+                    report.skipped.push(reason);
+                    continue;
+                }
+                Some(Ok(doc)) => doc,
+            };
             progress(i as f64 / total as f64, &doc.uri);
+            read = i + 1;
+            report.documents += 1;
             let (document, change) = self.store.upsert_document(&collection.id, &doc)?;
             match change {
                 DocumentChange::Inserted => report.inserted += 1,
@@ -149,6 +174,7 @@ impl Engine {
             }
             if change == DocumentChange::Unchanged
                 && self.store.has_chunks(&info.id, &document.id)?
+                && index.keyword.has_document(&document.id)?
             {
                 continue;
             }
@@ -160,47 +186,47 @@ impl Engine {
             };
             let (removed, chunks) = self.store.replace_chunks(&info.id, &document.id, &drafts)?;
             index.vector.delete(&removed).await?;
-            let indexed: Vec<String> = chunks
+            let texts: Vec<String> = chunks
                 .iter()
                 .map(|(_, c)| indexed_text(context, &document.uri, c))
                 .collect();
-            let hashes: Vec<String> = indexed.iter().map(|t| content_hash(t)).collect();
-            let cached = self.store.cached_vectors(embedder.model.id(), &hashes)?;
-            let missing: Vec<usize> = (0..chunks.len())
-                .filter(|&i| !cached.contains_key(&hashes[i]))
-                .collect();
-            let mut fresh: Vec<(String, Vec<f32>)> = Vec::with_capacity(missing.len());
-            for group in missing.chunks(EMBED_BATCH) {
-                let texts: Vec<String> = group.iter().map(|&i| indexed[i].clone()).collect();
-                let model = embedder.model.clone();
-                let vectors =
-                    tokio::task::spawn_blocking(move || model.embed(&texts, EmbedKind::Passage))
-                        .await
-                        .map_err(|e| lumen_core::Error::Model(e.to_string()))??;
-                fresh.extend(group.iter().map(|&i| hashes[i].clone()).zip(vectors));
+            pending_chunks += chunks.len();
+            pending.push(Prepared {
+                document_id: document.id,
+                pks: chunks.iter().map(|(pk, _)| *pk).collect(),
+                hashes: texts.iter().map(|t| content_hash(t)).collect(),
+                texts,
+            });
+            if pending_chunks >= FLUSH_CHUNKS {
+                let span = (flushed as f64 / total as f64, read as f64 / total as f64);
+                self.flush(
+                    &embedder,
+                    &index,
+                    &mut pending,
+                    &mut report,
+                    span,
+                    &progress,
+                )
+                .await?;
+                flushed = read;
+                uncommitted += pending_chunks;
+                pending_chunks = 0;
             }
-            self.store.cache_vectors(embedder.model.id(), &fresh)?;
-            report.embedded += fresh.len();
-            report.embeddings_cached += chunks.len() - fresh.len();
-            let lookup: std::collections::HashMap<&str, &Vec<f32>> = cached
-                .iter()
-                .map(|(k, v)| (k.as_str(), v))
-                .chain(fresh.iter().map(|(k, v)| (k.as_str(), v)))
-                .collect();
-            let items: Vec<(u64, Vec<f32>)> = chunks
-                .iter()
-                .zip(&hashes)
-                .filter_map(|((pk, _), h)| lookup.get(h.as_str()).map(|v| (*pk, (*v).clone())))
-                .collect();
-            index.vector.upsert(&items).await?;
-            let texts: Vec<(u64, String)> = chunks
-                .iter()
-                .zip(indexed)
-                .map(|((pk, _), text)| (*pk, text))
-                .collect();
-            index.keyword.replace_document(&document.id, &texts)?;
-            report.chunks += chunks.len();
+            if uncommitted >= COMMIT_CHUNKS {
+                index.keyword.commit()?;
+                uncommitted = 0;
+            }
         }
+        let span = (flushed as f64 / total as f64, read as f64 / total as f64);
+        self.flush(
+            &embedder,
+            &index,
+            &mut pending,
+            &mut report,
+            span,
+            &progress,
+        )
+        .await?;
         index.keyword.commit()?;
         self.store.set_index_status(&info.id, IndexStatus::Ready)?;
         self.refresh_index(&info.id).await?;
@@ -210,6 +236,59 @@ impl Engine {
         report.elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         progress(1.0, "done");
         Ok(report)
+    }
+
+    async fn flush(
+        &self,
+        embedder: &EmbedderHandle,
+        index: &IndexHandle,
+        pending: &mut Vec<Prepared>,
+        report: &mut IngestReport,
+        span: (f64, f64),
+        progress: &impl Fn(f64, &str),
+    ) -> Result<()> {
+        let texts: Vec<&String> = pending.iter().flat_map(|p| &p.texts).collect();
+        let hashes: Vec<String> = pending.iter().flat_map(|p| p.hashes.clone()).collect();
+        let cached = self.store.cached_vectors(embedder.model.id(), &hashes)?;
+        let mut seen = HashSet::new();
+        let missing: Vec<usize> = (0..hashes.len())
+            .filter(|&i| !cached.contains_key(&hashes[i]) && seen.insert(&hashes[i]))
+            .collect();
+        let mut fresh: Vec<(String, Vec<f32>)> = Vec::with_capacity(missing.len());
+        for (n, group) in missing.chunks(EMBED_BATCH).enumerate() {
+            let done = n * EMBED_BATCH;
+            progress(
+                span.0 + (span.1 - span.0) * done as f64 / missing.len() as f64,
+                &format!("{} chunks embedded", report.embedded + done),
+            );
+            let batch: Vec<String> = group.iter().map(|&i| texts[i].clone()).collect();
+            let model = embedder.model.clone();
+            let vectors =
+                tokio::task::spawn_blocking(move || model.embed(&batch, EmbedKind::Passage))
+                    .await
+                    .map_err(|e| lumen_core::Error::Model(e.to_string()))??;
+            fresh.extend(group.iter().map(|&i| hashes[i].clone()).zip(vectors));
+        }
+        self.store.cache_vectors(embedder.model.id(), &fresh)?;
+        report.embedded += fresh.len();
+        report.embeddings_cached += hashes.len() - fresh.len();
+        let lookup: HashMap<&str, &Vec<f32>> = cached
+            .iter()
+            .map(|(k, v)| (k.as_str(), v))
+            .chain(fresh.iter().map(|(k, v)| (k.as_str(), v)))
+            .collect();
+        let items: Vec<(u64, Vec<f32>)> = pending
+            .iter()
+            .flat_map(|p| p.pks.iter().zip(&p.hashes))
+            .filter_map(|(pk, h)| lookup.get(h.as_str()).map(|v| (*pk, (*v).clone())))
+            .collect();
+        index.vector.upsert(&items).await?;
+        for p in pending.drain(..) {
+            report.chunks += p.pks.len();
+            let texts: Vec<(u64, String)> = p.pks.into_iter().zip(p.texts).collect();
+            index.keyword.replace_document(&p.document_id, &texts)?;
+        }
+        Ok(())
     }
 }
 

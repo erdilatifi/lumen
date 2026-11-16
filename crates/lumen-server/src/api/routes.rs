@@ -323,7 +323,7 @@ pub async fn upload(
     }
     if files.is_empty() {
         return Err(ApiError::bad_request(
-            "no supported files: upload PDF, Markdown, HTML, plain text or source code",
+            "no supported files: upload PDF, Word (.docx), Markdown, HTML, plain text or source code",
         ));
     }
     start_ingest(
@@ -555,23 +555,29 @@ async fn load_projection(
         .store
         .index(index_id)?
         .ok_or_else(|| ApiError::not_found("index"))?;
-    let docs = e.store.documents(&info.collection_id)?;
+    let sampled = e.store.chunks_by_pks(&p.chunk_pks)?;
+    let referenced: std::collections::HashSet<&str> =
+        sampled.values().map(|c| c.document_id.as_str()).collect();
+    let docs: Vec<Document> = e
+        .store
+        .documents(&info.collection_id)?
+        .into_iter()
+        .filter(|d| referenced.contains(d.id.as_str()))
+        .collect();
     let position: std::collections::HashMap<&str, u16> = docs
         .iter()
         .enumerate()
         .map(|(i, d)| (d.id.as_str(), i as u16))
         .collect();
-    let chunks: std::collections::HashMap<u64, PointRef> = e
-        .store
-        .chunks_for_index(index_id)?
-        .into_iter()
+    let chunks: std::collections::HashMap<u64, PointRef> = sampled
+        .iter()
         .map(|(pk, c)| {
             let document = position
                 .get(c.document_id.as_str())
                 .copied()
                 .unwrap_or(u16::MAX);
             (
-                pk,
+                *pk,
                 PointRef {
                     document,
                     start: c.start as u32,
@@ -728,12 +734,7 @@ pub async fn list_chunks(
 ) -> ApiResult<Json<ChunkPage>> {
     let limit = page.limit.unwrap_or(500).clamp(1, 2000);
     let after = page.after.unwrap_or(0);
-    let all = e.store.chunks_for_index(&id)?;
-    let items: Vec<(u64, Chunk)> = all
-        .into_iter()
-        .filter(|(pk, _)| *pk > after)
-        .take(limit + 1)
-        .collect();
+    let items = e.store.chunks_after(&id, after, limit + 1)?;
     let next = (items.len() > limit).then(|| items[limit - 1].0.to_string());
     Ok(Json(ChunkPage {
         items: items.into_iter().take(limit).map(|(_, c)| c).collect(),
@@ -743,7 +744,7 @@ pub async fn list_chunks(
 
 pub async fn export_vectors(State(e): S, Path(id): Path<String>) -> ApiResult<Response> {
     let index = e.index(&id).await?;
-    let vectors = index.vector.vectors().await?;
+    let vectors = index.vector.vectors(usize::MAX).await?;
     let dim = index.info.dim;
     let mut buf = Vec::with_capacity(8 + vectors.len() * (8 + dim * 4));
     buf.extend((vectors.len() as u32).to_le_bytes());

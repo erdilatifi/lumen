@@ -1,8 +1,10 @@
 mod bench;
 
+use std::cell::Cell;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -413,18 +415,17 @@ async fn ingest(
     })
     .await
     .with_context(|| format!("loading {source}"))?;
-    eprintln!("loaded {} documents from {source}", loaded.docs.len());
-    for skipped in &loaded.skipped {
-        eprintln!("  skipped {skipped}");
-    }
-    let mut report = engine
-        .ingest(&c, loaded.docs, &pipeline, |p, uri| {
-            if ((p * 100.0) as usize).is_multiple_of(10) {
-                eprintln!("  {:>3.0}%  {uri}", p * 100.0);
+    let total = loaded.total;
+    eprintln!("found {total} documents in {source}");
+    let printed = Cell::new(Instant::now());
+    let report = engine
+        .ingest(&c, loaded, &pipeline, |p, what| {
+            if p >= 1.0 || printed.get().elapsed() >= Duration::from_secs(2) {
+                printed.set(Instant::now());
+                eprintln!("  {:>3.0}%  {what}", p * 100.0);
             }
         })
         .await?;
-    report.skipped = loaded.skipped;
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }
@@ -478,7 +479,7 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
     if json {
         println!("{}", serde_json::to_string_pretty(&events)?);
     }
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
     Ok(())
 }
 

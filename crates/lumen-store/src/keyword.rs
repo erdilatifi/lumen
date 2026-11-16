@@ -203,6 +203,14 @@ impl KeywordIndex {
         Ok(out)
     }
 
+    pub fn has_document(&self, document_id: &str) -> Result<bool> {
+        self.reader
+            .searcher()
+            .doc_freq(&Term::from_field_text(self.document, document_id))
+            .map(|n| n > 0)
+            .map_err(err)
+    }
+
     pub fn len(&self) -> u64 {
         self.reader.searcher().num_docs()
     }
@@ -256,7 +264,10 @@ mod tests {
                 ],
             )
             .unwrap();
+        assert!(!index.has_document("d1").unwrap());
         index.commit().unwrap();
+        assert!(index.has_document("d1").unwrap());
+        assert!(!index.has_document("d2").unwrap());
         assert_eq!(index.search("what is E0499", 3).unwrap()[0].0, 1);
         assert_eq!(index.search("parseConfig", 3).unwrap()[0].0, 2);
         index

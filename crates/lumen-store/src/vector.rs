@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, RwLock};
 
@@ -19,7 +19,7 @@ pub trait VectorIndex: Send + Sync {
     fn is_empty(&self) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move { Ok(self.len().await? == 0) })
     }
-    fn vectors(&self) -> BoxFuture<'_, Result<Vectors>>;
+    fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>>;
 }
 
 struct Inner {
@@ -54,34 +54,41 @@ fn io(e: std::io::Error) -> Error {
     Error::Storage(e.to_string())
 }
 
+fn decode(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+}
+
 impl FlatIndex {
     pub fn open(dir: &Path, dim: usize) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let path = dir.join("vectors.f32");
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(&path)
             .map_err(io)?;
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes).map_err(io)?;
         let row = 8 + dim * 4;
+        let count = file.metadata().map_err(io)?.len() as usize / row;
         let mut inner = Inner {
-            ids: Vec::new(),
-            codes: Vec::new(),
-            scales: Vec::new(),
-            rows: HashMap::new(),
+            ids: Vec::with_capacity(count),
+            codes: Vec::with_capacity(count * dim),
+            scales: Vec::with_capacity(count),
+            rows: HashMap::with_capacity(count),
         };
-        for chunk in bytes.chunks_exact(row) {
-            let id = u64::from_le_bytes(chunk[..8].try_into().unwrap_or_default());
-            let v: Vec<f32> = chunk[8..]
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| f32::from_le_bytes(*b))
-                .collect();
+        let mut reader = BufReader::with_capacity(1 << 20, &file);
+        let mut buf = vec![0u8; row];
+        let mut v = Vec::with_capacity(dim);
+        for _ in 0..count {
+            reader.read_exact(&mut buf).map_err(io)?;
+            let id = u64::from_le_bytes(buf[..8].try_into().unwrap_or_default());
+            v.clear();
+            v.extend(decode(&buf[8..]));
             let (codes, scale) = quantize(&v);
             inner.rows.insert(id, inner.ids.len());
             inner.ids.push(id);
@@ -114,12 +121,7 @@ impl FlatIndex {
         file.seek(SeekFrom::Start((row * self.row_bytes()) as u64))
             .map_err(io)?;
         file.read_exact(&mut buf).map_err(io)?;
-        Ok(buf[8..]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| f32::from_le_bytes(*b))
-            .collect())
+        Ok(decode(&buf[8..]).collect())
     }
 
     fn upsert_sync(&self, items: &[(u64, Vec<f32>)]) -> Result<()> {
@@ -245,7 +247,7 @@ impl FlatIndex {
         Ok(exact)
     }
 
-    fn vectors_sync(&self) -> Result<Vec<(u64, Vec<f32>)>> {
+    fn vectors_sync(&self, limit: usize) -> Result<Vec<(u64, Vec<f32>)>> {
         let inner = self
             .inner
             .read()
@@ -254,7 +256,10 @@ impl FlatIndex {
             .file
             .lock()
             .map_err(|e| Error::Storage(e.to_string()))?;
-        (0..inner.ids.len())
+        let n = inner.ids.len();
+        let m = n.min(limit);
+        (0..m)
+            .map(|i| i * n / m)
             .map(|row| Ok((inner.ids[row], self.read_row(&mut file, row)?)))
             .collect()
     }
@@ -299,8 +304,8 @@ impl VectorIndex for FlatIndex {
         })
     }
 
-    fn vectors(&self) -> BoxFuture<'_, Result<Vectors>> {
-        Box::pin(async move { self.vectors_sync() })
+    fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>> {
+        Box::pin(async move { self.vectors_sync(limit) })
     }
 }
 
@@ -365,7 +370,8 @@ pub mod conformance {
         assert_eq!(index.search(&replaced, 1).await.unwrap()[0].0, 5);
 
         assert!(index.search(&replaced, 0).await.unwrap().is_empty());
-        assert_eq!(index.vectors().await.unwrap().len(), 298);
+        assert_eq!(index.vectors(usize::MAX).await.unwrap().len(), 298);
+        assert_eq!(index.vectors(100).await.unwrap().len(), 100);
     }
 
     #[tokio::test]

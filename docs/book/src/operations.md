@@ -6,8 +6,9 @@
 
 | Path | What |
 | --- | --- |
-| `lumen.db` | SQLite in WAL mode: collections, documents and their revisions, chunks, vectors, traces, test sets, experiments, keys |
-| `indexes/` | tantivy keyword indexes, one per index |
+| `lumen.db` | SQLite in WAL mode: collections, documents and their revisions, chunks, the embedding cache, traces, test sets, experiments, keys |
+| `indexes/<id>/vectors/vectors.f32` | the vectors of one index, read into memory as int8 codes at start-up |
+| `indexes/<id>/keyword/` | the tantivy keyword index of one index |
 
 Back it up by stopping the server and copying the directory, or with `sqlite3 lumen.db ".backup lumen-backup.db"` while it runs. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
 
@@ -59,7 +60,19 @@ Inside the container the server listens on all interfaces. Requests through the 
 
 ## Scaling out
 
-One process with SQLite and exact vector search is the right shape up to a few hundred thousand chunks on one machine. Past that, this is how it would grow. Only the first move in the first row is built.
+One process with SQLite and exact vector search was measured up to one million chunks on a 5.8 GB laptop:
+
+| Chunks | On disk | Server memory | Retrieval p50 | Retrieval p95 |
+| --- | --- | --- | --- | --- |
+| 126,000 | 1.1 GB | 78 MB | 45 ms | 65 ms |
+| 378,000 | 3.2 GB | 165 MB | 80 ms | 108 ms |
+| 999,600 | 8.5 GB | 428 MB | 135 ms | 163 ms |
+
+The run used a hashing embedder with the same 384 dimensions as the default, so storage and search costs carry over, while ingest speed does not: on a CPU, the default embedder is the slow part of any large ingest. Dense search grows linearly, by about 0.1 s per million chunks. The method, the ingest numbers and the extrapolation are in `docs/scaling.md`.
+
+Large ingests are built to survive: folders are read one file at a time, chunks are written in batches, the keyword index is committed every 50,000 chunks, and running the same ingest again skips the documents already indexed. The Observatory projects a sample of at most 20,000 points.
+
+Past a few million chunks, this is how it would grow. Only the first move in the first row is built.
 
 | Pressure | First move | Next move |
 | --- | --- | --- |
@@ -68,6 +81,6 @@ One process with SQLite and exact vector search is the right shape up to a few h
 | Metadata writes | SQLite in WAL mode handles one writer; move the store to Postgres with the same schema | Read replicas for traces and experiments |
 | Embedding and rerank cost | Micro-batching is in place; add an inference server with a GPU | Share the query-embedding cache between replicas |
 | Large ingests | Ingest jobs already run in the background; put them on a queue | Workers per source type |
-| An Observatory with a million points | Tile the projection on the server by level of detail | Train a small network to stand in for UMAP so a new vector projects in under a millisecond |
+| An Observatory with a million points | The projection samples 20,000 points; tile it on the server by level of detail | Train a small network to stand in for UMAP so a new vector projects in under a millisecond |
 
 Spans, the trace format, the eval harness and the quality gate stay the same in every row: none of them depends on where the vectors live. The load-test numbers behind the current limits are in `docs/devlog/M6.md`: retrieval holds p95 under 100 ms at 100 concurrent users, and a full checked answer runs at about 7 per second on a 4-core runner, bound by the reranker and the verifier on CPU.

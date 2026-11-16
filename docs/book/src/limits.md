@@ -12,13 +12,14 @@ What Lumen does not do yet, and where its numbers are weaker than they look. The
 
 ## Documents
 
-- PDFs are read for their text layer only. Scanned pages need OCR first, and tables or multi-column layouts can come out in an odd order (ADR 0013).
-- Word and other Office files are not read.
-- Files are capped at 1 MB each, PDFs at 32 MB, fetched pages at 5 MB.
+- PDFs are read for their text layer. A scanned PDF is read only when `LUMEN_OCR_COMMAND` names an OCR tool installed separately; Lumen ships none. Tables or multi-column layouts can come out in an odd order (ADR 0013).
+- Word files are read as `.docx` (paragraphs, headings and lists; each table cell comes out as its own paragraph, images and comments are left out, and tracked deletions are dropped). Older `.doc` files and other Office formats are not read.
+- Files are capped at 1 MB each, PDFs and Word files at 32 MB, fetched pages at 5 MB. Skipped files are listed in the ingest report.
 
 ## Scale and deployment
 
 - One user or team per server: API keys and rate limits, no accounts or per-collection permissions.
-- Not tuned for millions of documents. The default vector index is exact search in SQLite; `docs/scaling.md` describes what would change, and Qdrant is available behind `LUMEN_VECTOR_BACKEND=qdrant`.
+- Measured up to one million chunks (roughly 200,000 to 330,000 short documents) on a 5.8 GB laptop: p95 retrieval 163 ms, 428 MB of server memory, 8.5 GB on disk. That run used a fast hashing embedder of the same dimension as the default; with the default embedder on a CPU, embedding is the slow part of ingest ([Running and scaling](operations.md#scaling-out)).
+- The default vector index is an exact scan, linear in the number of chunks: about 0.1 s per question at a million chunks, an estimated 0.5 s at five million. Past that, use Qdrant (`LUMEN_VECTOR_BACKEND=qdrant`).
 - No published container image; `deploy/docker-compose.yml` builds one locally.
 - Plain HTTP only; see [Security model](security.md).
