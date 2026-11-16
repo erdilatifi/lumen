@@ -298,6 +298,12 @@ export default function LabScreen() {
   const results = detail.data?.results ?? [];
   const failResult = results.find((r) => r.config_name === failConfig) ?? [...results].sort((a, b) => (b.metrics.recall_at_budget ?? 0) - (a.metrics.recall_at_budget ?? 0))[0];
 
+  const noExperiments = (
+    <Empty icon={<FlaskConical />} title="No experiments yet">
+      Run <code className="font-mono">uv run lumen-lab stage1 --collection {collection?.name ?? "docs"} --eval-set … --name baseline</code> from <code className="font-mono">python/</code>.
+    </Empty>
+  );
+
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
       <ScreenHeader index="03" title="Lab" caption="Test sets, experiments, the Pareto frontier, failures and calibration.">
@@ -328,9 +334,7 @@ export default function LabScreen() {
 
         <TabsContent value="leaderboard" className="space-y-4">
           {!experimentId ? (
-            <Empty icon={<FlaskConical />} title="No experiments yet">
-              Run <code className="font-mono">uv run lumen-lab stage1 --collection {collection?.name ?? "docs"} --eval-set … --name baseline</code> from <code className="font-mono">python/</code>.
-            </Empty>
+            noExperiments
           ) : detail.isLoading ? (
             <Skeleton className="h-64" />
           ) : detail.data ? (
@@ -345,20 +349,32 @@ export default function LabScreen() {
         </TabsContent>
 
         <TabsContent value="pareto" className="space-y-3">
-          <div className="flex items-center gap-2 text-xs text-muted">
-            Quality metric
-            <Select className="h-7 w-44 text-xs" value={metric} onChange={(e) => setMetric(e.target.value)}>
-              {METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
-            </Select>
-          </div>
-          {frontier.data ? <ParetoChart points={frontier.data} metric={metric} /> : <Skeleton className="h-72" />}
+          {!experimentId ? (
+            noExperiments
+          ) : (
+            <>
+              <div className="flex items-center gap-2 text-xs text-muted">
+                Quality metric
+                <Select className="h-7 w-44 text-xs" value={metric} onChange={(e) => setMetric(e.target.value)}>
+                  {METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                </Select>
+              </div>
+              {frontier.data ? <ParetoChart points={frontier.data} metric={metric} /> : <Skeleton className="h-72" />}
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="failures" className="space-y-3">
-          <Select className="w-72 text-xs" aria-label="Configuration" value={failResult?.config_name ?? ""} onChange={(e) => setFailConfig(e.target.value)}>
-            {results.map((r) => <option key={r.id} value={r.config_name}>{r.config_name}</option>)}
-          </Select>
-          <Failures result={failResult} cases={cases.data ?? []} />
+          {!experimentId ? (
+            noExperiments
+          ) : (
+            <>
+              <Select className="w-72 text-xs" aria-label="Configuration" value={failResult?.config_name ?? ""} onChange={(e) => setFailConfig(e.target.value)}>
+                {results.map((r) => <option key={r.id} value={r.config_name}>{r.config_name}</option>)}
+              </Select>
+              <Failures result={failResult} cases={cases.data ?? []} />
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="review" className="space-y-4">
