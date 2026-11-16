@@ -57,6 +57,7 @@ pub enum AbstainReason {
     UnsupportedAnswer,
     NoEvidence,
     UnmentionedTerm,
+    OffTopic,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]

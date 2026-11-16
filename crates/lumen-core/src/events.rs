@@ -77,6 +77,8 @@ pub enum QueryEvent {
         abstained: bool,
         confidence: f32,
         coverage: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relevance: Option<f32>,
         generator: String,
         timings: StageTimings,
     },

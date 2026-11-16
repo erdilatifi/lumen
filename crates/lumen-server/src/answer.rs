@@ -14,7 +14,9 @@ use utoipa::ToSchema;
 
 use crate::engine::Engine;
 use crate::retrieve::{Retrieval, RetrieveRequest};
-use crate::verify::{answer_sentences, check, citations, extractive_answer, verified_text};
+use crate::verify::{
+    answer_sentences, check, citations, extractive_answer, strip_citations, verified_text,
+};
 
 pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
@@ -36,6 +38,7 @@ struct Finished {
     abstained: bool,
     confidence: f32,
     coverage: Option<f32>,
+    relevance: Option<f32>,
     generator: String,
 }
 
@@ -189,6 +192,7 @@ impl Engine {
                     abstained: true,
                     confidence: pre.confidence,
                     coverage: None,
+                    relevance: None,
                     generator: "none".into(),
                 },
             )
@@ -237,13 +241,20 @@ impl Engine {
         } else {
             None
         };
+        let judge = match pipeline.verify.relevance_min {
+            Some(min) if verify => Some((self.reranker(&pipeline.rerank.model).await?, min)),
+            _ => None,
+        };
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
+        let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
         let verify_ms: Arc<Mutex<f64>> = Arc::default();
         let (vtx, mut vrx) = mpsc::unbounded_channel::<(usize, String, (usize, usize))>();
         let verify_task = {
             let tx = tx.clone();
             let claims = claims.clone();
+            let relevance = relevance.clone();
             let verify_ms = verify_ms.clone();
+            let question = Arc::new(retrieval.query.clone());
             let sources = Arc::new(retrieval.sources.clone());
             let chunks = Arc::new(retrieval.chunks.clone());
             tokio::spawn(async move {
@@ -254,14 +265,31 @@ impl Engine {
                 while let Some((index, sentence, offsets)) = vrx.recv().await {
                     let t = Instant::now();
                     let (v, s, c) = (verifier.clone(), sources.clone(), chunks.clone());
-                    let Ok(result) = tokio::task::spawn_blocking(move || {
-                        check(v.as_ref(), index, &sentence, offsets, &s, &c)
+                    let settled = {
+                        let best = relevance.lock().unwrap_or_else(|e| e.into_inner());
+                        judge
+                            .as_ref()
+                            .is_some_and(|(_, min)| best.is_some_and(|b| b >= *min))
+                    };
+                    let j = judge.clone().filter(|_| !settled).map(|(j, _)| j);
+                    let q = question.clone();
+                    let Ok((result, score)) = tokio::task::spawn_blocking(move || {
+                        let result = check(v.as_ref(), index, &sentence, offsets, &s, &c);
+                        let score = j
+                            .filter(|_| result.verdict == Verdict::Supported)
+                            .and_then(|j| j.score(&q, &[strip_citations(&sentence)]).ok())
+                            .and_then(|s| s.first().copied());
+                        (result, score)
                     })
                     .await
                     else {
                         continue;
                     };
                     *verify_ms.lock().unwrap_or_else(|e| e.into_inner()) += ms(t);
+                    if let Some(score) = score {
+                        let mut best = relevance.lock().unwrap_or_else(|e| e.into_inner());
+                        *best = Some(best.map_or(score, |b| b.max(score)));
+                    }
                     claims
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
@@ -313,6 +341,12 @@ impl Engine {
         let post = calibration.after_generation(&signals);
         let strict = verify && pipeline.verify.strict;
         let none_supported = !claims.iter().any(|c| c.verdict == Verdict::Supported);
+        let relevance = *relevance.lock().unwrap_or_else(|e| e.into_inner());
+        let off_topic = pipeline
+            .verify
+            .relevance_min
+            .zip(relevance)
+            .is_some_and(|(min, best)| best < min);
         let (abstained, confidence) = if refused {
             let _ = tx
                 .send(QueryEvent::Abstain {
@@ -354,6 +388,20 @@ impl Engine {
                 serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }),
             );
             (true, post.confidence)
+        } else if off_topic {
+            let message =
+                "The evidence supports this text, but it does not answer the question.".to_string();
+            let _ = tx
+                .send(QueryEvent::Abstain {
+                    reason: AbstainReason::OffTopic,
+                    confidence: post.confidence,
+                    message: message.clone(),
+                })
+                .await;
+            trace.abstain = Some(
+                serde_json::json!({ "reason": AbstainReason::OffTopic, "stage": "verification", "message": message, "relevance": relevance }),
+            );
+            (true, post.confidence)
         } else {
             (false, post.confidence)
         };
@@ -376,6 +424,7 @@ impl Engine {
                 abstained,
                 confidence,
                 coverage,
+                relevance,
                 generator,
             },
         )
@@ -431,6 +480,7 @@ impl Engine {
             abstained,
             confidence,
             coverage,
+            relevance,
             generator,
         } = done;
         trace.answer = Some(answer.clone());
@@ -446,6 +496,7 @@ impl Engine {
                 abstained,
                 confidence,
                 coverage,
+                relevance,
                 generator,
                 timings: trace.timings.clone(),
             })

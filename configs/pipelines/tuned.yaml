@@ -24,3 +24,4 @@ generation:
 verify:
   enabled: true
   model: nli-deberta-v3-xsmall
+  relevance_min: 0.05

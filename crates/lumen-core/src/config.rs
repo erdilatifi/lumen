@@ -88,6 +88,8 @@ pub struct VerifyConfig {
     pub enabled: bool,
     pub model: String,
     pub strict: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance_min: Option<f32>,
 }
 
 impl Default for PipelineConfig {
@@ -167,6 +169,7 @@ impl Default for VerifyConfig {
             enabled: true,
             model: "lexical".into(),
             strict: true,
+            relevance_min: None,
         }
     }
 }
