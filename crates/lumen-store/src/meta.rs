@@ -656,6 +656,36 @@ impl Store {
             .collect())
     }
 
+    pub fn chunk_spans(&self, pks: &[u64]) -> Result<HashMap<u64, (String, usize, usize)>> {
+        if pks.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let list = pks
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT pk, document_id, start, \"end\" FROM chunks WHERE pk IN ({list})"
+            ))
+            .map_err(db)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)? as u64,
+                    (
+                        r.get(1)?,
+                        r.get::<_, i64>(2)? as usize,
+                        r.get::<_, i64>(3)? as usize,
+                    ),
+                ))
+            })
+            .map_err(db)?;
+        Ok(collect(rows)?.into_iter().collect())
+    }
+
     pub fn chunks_after(
         &self,
         index_id: &str,

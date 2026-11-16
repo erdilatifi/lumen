@@ -555,9 +555,9 @@ async fn load_projection(
         .store
         .index(index_id)?
         .ok_or_else(|| ApiError::not_found("index"))?;
-    let sampled = e.store.chunks_by_pks(&p.chunk_pks)?;
+    let sampled = e.store.chunk_spans(&p.chunk_pks)?;
     let referenced: std::collections::HashSet<&str> =
-        sampled.values().map(|c| c.document_id.as_str()).collect();
+        sampled.values().map(|(doc, _, _)| doc.as_str()).collect();
     let docs: Vec<Document> = e
         .store
         .documents(&info.collection_id)?
@@ -571,17 +571,14 @@ async fn load_projection(
         .collect();
     let chunks: std::collections::HashMap<u64, PointRef> = sampled
         .iter()
-        .map(|(pk, c)| {
-            let document = position
-                .get(c.document_id.as_str())
-                .copied()
-                .unwrap_or(u16::MAX);
+        .map(|(pk, (doc, start, end))| {
+            let document = position.get(doc.as_str()).copied().unwrap_or(u16::MAX);
             (
                 *pk,
                 PointRef {
                     document,
-                    start: c.start as u32,
-                    end: c.end as u32,
+                    start: *start as u32,
+                    end: *end as u32,
                 },
             )
         })

@@ -43,6 +43,36 @@ pub fn quantize(
     }
 }
 
+const PCA_ITERATIONS: usize = 60;
+const PCA_SETTLED: f32 = 1.0 - 1e-6;
+
+fn parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&[T]) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let size = items.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(size)
+            .map(|part| scope.spawn(|| work(part)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    })
+}
+
+fn orthonormalize(axes: &mut [Vec<f32>; 3]) {
+    for c in 0..3 {
+        let (done, rest) = axes.split_at_mut(c);
+        let axis = &mut rest[0];
+        for prev in done.iter() {
+            let p = dot(axis, prev);
+            axis.iter_mut().zip(prev).for_each(|(x, q)| *x -= p * q);
+        }
+        normalize(axis);
+    }
+}
+
 pub fn pca3(vectors: &[Vec<f32>]) -> Vec<[f32; 3]> {
     let n = vectors.len();
     if n == 0 {
@@ -51,43 +81,66 @@ pub fn pca3(vectors: &[Vec<f32>]) -> Vec<[f32; 3]> {
     let dim = vectors[0].len();
     let mut mean = vec![0.0f32; dim];
     for v in vectors {
-        mean.iter_mut().zip(v).for_each(|(m, x)| *m += x / n as f32);
+        mean.iter_mut().zip(v).for_each(|(m, x)| *m += x);
     }
-    let centered: Vec<Vec<f32>> = vectors
-        .iter()
-        .map(|v| v.iter().zip(&mean).map(|(x, m)| x - m).collect())
-        .collect();
-    let mut components: Vec<Vec<f32>> = Vec::new();
-    for c in 0..3 {
-        let mut axis: Vec<f32> = (0..dim)
+    mean.iter_mut().for_each(|m| *m /= n as f32);
+    let mut axes: [Vec<f32>; 3] = std::array::from_fn(|c| {
+        (0..dim)
             .map(|i| ((i * 7919 + c * 104729) % 1000) as f32 / 1000.0 - 0.5)
-            .collect();
-        normalize(&mut axis);
-        for _ in 0..60 {
-            let mut next = vec![0.0f32; dim];
-            for row in &centered {
-                let p = dot(row, &axis);
-                next.iter_mut().zip(row).for_each(|(acc, x)| *acc += p * x);
+            .collect()
+    });
+    orthonormalize(&mut axes);
+    for _ in 0..PCA_ITERATIONS {
+        let offsets = axes.each_ref().map(|a| dot(&mean, a));
+        let partials = parallel(vectors, |rows| {
+            let mut acc: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0f32; dim]);
+            let mut weights = [0.0f32; 3];
+            for row in rows {
+                for c in 0..3 {
+                    let p = dot(row, &axes[c]) - offsets[c];
+                    weights[c] += p;
+                    acc[c].iter_mut().zip(row).for_each(|(s, x)| *s += p * x);
+                }
             }
-            for prev in &components {
-                let p = dot(&next, prev);
-                next.iter_mut().zip(prev).for_each(|(x, q)| *x -= p * q);
+            (acc, weights)
+        });
+        let mut next: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0f32; dim]);
+        let mut weights = [0.0f32; 3];
+        for (acc, w) in partials {
+            for c in 0..3 {
+                next[c].iter_mut().zip(&acc[c]).for_each(|(s, x)| *s += x);
+                weights[c] += w[c];
             }
-            normalize(&mut next);
-            axis = next;
         }
-        components.push(axis);
+        for c in 0..3 {
+            next[c]
+                .iter_mut()
+                .zip(&mean)
+                .for_each(|(s, m)| *s -= weights[c] * m);
+        }
+        orthonormalize(&mut next);
+        let settled = (0..3).all(|c| dot(&next[c], &axes[c]).abs() >= PCA_SETTLED);
+        axes = next;
+        if settled {
+            break;
+        }
     }
-    centered
+    let offsets = axes.each_ref().map(|a| dot(&mean, a));
+    parallel(vectors, |rows| {
+        rows.iter()
+            .map(|row| std::array::from_fn(|c| dot(row, &axes[c]) - offsets[c]))
+            .collect::<Vec<[f32; 3]>>()
+    })
+    .concat()
+}
+
+fn nearest(v: &[f32], centroids: &[Vec<f32>]) -> usize {
+    centroids
         .iter()
-        .map(|row| {
-            [
-                dot(row, &components[0]),
-                dot(row, &components[1]),
-                dot(row, &components[2]),
-            ]
-        })
-        .collect()
+        .map(|c| dot(v, c))
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(0, |(i, _)| i)
 }
 
 pub fn kmeans(vectors: &[Vec<f32>], k: usize, iterations: usize) -> Vec<usize> {
@@ -96,30 +149,47 @@ pub fn kmeans(vectors: &[Vec<f32>], k: usize, iterations: usize) -> Vec<usize> {
         return vec![0; n];
     }
     let k = k.min(n);
+    let dim = vectors[0].len();
     let mut centroids: Vec<Vec<f32>> = (0..k).map(|i| vectors[i * n / k].clone()).collect();
     let mut assignment = vec![0usize; n];
-    for _ in 0..iterations {
-        for (i, v) in vectors.iter().enumerate() {
-            assignment[i] = (0..k)
-                .max_by(|&a, &b| dot(v, &centroids[a]).total_cmp(&dot(v, &centroids[b])))
-                .unwrap_or(0);
+    for round in 0..iterations {
+        let next = parallel(vectors, |rows| {
+            rows.iter()
+                .map(|v| nearest(v, &centroids))
+                .collect::<Vec<_>>()
+        })
+        .concat();
+        if round > 0 && next == assignment {
+            break;
         }
-        let dim = vectors[0].len();
+        assignment = next;
         let mut sums = vec![vec![0.0f32; dim]; k];
         let mut counts = vec![0usize; k];
         for (v, &c) in vectors.iter().zip(&assignment) {
             sums[c].iter_mut().zip(v).for_each(|(s, x)| *s += x);
             counts[c] += 1;
         }
-        for c in 0..k {
+        for (c, mut sum) in sums.into_iter().enumerate() {
             if counts[c] > 0 {
-                normalize(&mut sums[c]);
-                centroids[c] = std::mem::take(&mut sums[c]);
+                normalize(&mut sum);
+                centroids[c] = sum;
             }
         }
     }
     assignment
 }
+
+fn distinct_words(text: &str) -> Vec<String> {
+    let mut words: Vec<String> = content_words(text)
+        .into_iter()
+        .filter(|w| !w.chars().all(|c| c.is_numeric()))
+        .collect();
+    words.sort_unstable();
+    words.dedup();
+    words
+}
+
+const LABEL_SAMPLE: usize = 256;
 
 pub fn label_clusters(
     texts: &[String],
@@ -127,42 +197,56 @@ pub fn label_clusters(
     positions: &[[f32; 3]],
 ) -> Vec<Cluster> {
     let k = assignment.iter().copied().max().map_or(0, |m| m + 1);
-    let mut global: HashMap<String, usize> = HashMap::new();
-    let mut local: Vec<HashMap<String, usize>> = vec![HashMap::new(); k];
-    let mut sizes = vec![0usize; k];
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); k];
     let mut centroids = vec![[0.0f32; 3]; k];
-    for ((text, &c), p) in texts.iter().zip(assignment).zip(positions) {
-        sizes[c] += 1;
+    for (i, (&c, p)) in assignment.iter().zip(positions).enumerate() {
+        members[c].push(i);
         for a in 0..3 {
             centroids[c][a] += p[a];
         }
-        let mut seen: Vec<String> = content_words(text)
-            .into_iter()
-            .filter(|w| !w.chars().all(|c| c.is_numeric()))
-            .collect();
-        seen.sort();
-        seen.dedup();
-        for w in seen {
-            *global.entry(w.clone()).or_default() += 1;
-            *local[c].entry(w).or_default() += 1;
+    }
+    let sizes: Vec<usize> = members.iter().map(Vec::len).collect();
+    for m in &mut members {
+        let stride = m.len().div_ceil(LABEL_SAMPLE).max(1);
+        *m = m.iter().copied().step_by(stride).collect();
+    }
+    let counts = parallel(&members, |part| {
+        part.iter()
+            .map(|m| {
+                let mut counts: HashMap<String, usize> = HashMap::new();
+                for &i in m {
+                    for w in distinct_words(&texts[i]) {
+                        *counts.entry(w).or_default() += 1;
+                    }
+                }
+                counts
+            })
+            .collect::<Vec<_>>()
+    })
+    .concat();
+    let total = texts.len().max(1) as f32;
+    let mut overall: HashMap<&str, f32> = HashMap::new();
+    for (c, local) in counts.iter().enumerate() {
+        let weight = sizes[c] as f32 / members[c].len().max(1) as f32 / total;
+        for (w, &n) in local {
+            *overall.entry(w.as_str()).or_default() += n as f32 * weight;
         }
     }
-    let total = texts.len().max(1) as f32;
     (0..k)
         .filter(|&c| sizes[c] > 0)
         .map(|c| {
-            let size = sizes[c] as f32;
-            let mut terms: Vec<(f32, String)> = local[c]
+            let sampled = members[c].len() as f32;
+            let mut terms: Vec<(f32, &str)> = counts[c]
                 .iter()
                 .filter(|(_, n)| **n >= 2 || sizes[c] < 4)
                 .map(|(w, &n)| {
-                    let in_cluster = n as f32 / size;
-                    let overall = global[w] as f32 / total;
-                    (in_cluster * (in_cluster / overall).ln().max(0.0), w.clone())
+                    let in_cluster = n as f32 / sampled;
+                    let rate = overall[w.as_str()];
+                    (in_cluster * (in_cluster / rate).ln().max(0.0), w.as_str())
                 })
                 .collect();
-            terms.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-            let terms: Vec<String> = terms.into_iter().take(5).map(|t| t.1).collect();
+            terms.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+            let terms: Vec<String> = terms.into_iter().take(5).map(|t| t.1.to_string()).collect();
             Cluster {
                 id: c,
                 label: terms
@@ -172,7 +256,7 @@ pub fn label_clusters(
                     .collect::<Vec<_>>()
                     .join(" · "),
                 terms,
-                centroid: centroids[c].map(|x| x / size),
+                centroid: centroids[c].map(|x| x / sizes[c] as f32),
                 size: sizes[c],
             }
         })
@@ -186,16 +270,22 @@ pub fn cluster_count(n: usize) -> usize {
 pub const MAX_POINTS: usize = 20_000;
 
 pub fn compute(index_id: &str, items: Vec<(u64, Vec<f32>, String)>) -> Result<Projection> {
-    let vectors: Vec<Vec<f32>> = items.iter().map(|i| i.1.clone()).collect();
-    let texts: Vec<String> = items.iter().map(|i| i.2.clone()).collect();
+    let mut pks = Vec::with_capacity(items.len());
+    let mut vectors = Vec::with_capacity(items.len());
+    let mut texts = Vec::with_capacity(items.len());
+    for (pk, v, t) in items {
+        pks.push(pk);
+        vectors.push(v);
+        texts.push(t);
+    }
     let positions = pca3(&vectors);
     let assignment = kmeans(&vectors, cluster_count(vectors.len()), 12);
     let clusters = label_clusters(&texts, &assignment, &positions);
-    let points = items
-        .iter()
+    let points = pks
+        .into_iter()
         .zip(positions)
         .zip(&assignment)
-        .map(|((i, p), &c)| (i.0, p, c as u16))
+        .map(|((pk, p), &c)| (pk, p, c as u16))
         .collect();
     Ok(quantize(index_id, "pca", points, clusters))
 }
@@ -231,10 +321,11 @@ impl crate::engine::Engine {
                 method.unwrap_or_default()
             )));
         }
+        let started = std::time::Instant::now();
         let index = self.index(index_id).await?;
         let vectors = index.vector.vectors(MAX_POINTS).await?;
         let pks: Vec<u64> = vectors.iter().map(|(pk, _)| *pk).collect();
-        let texts: HashMap<u64, String> = self
+        let mut texts: HashMap<u64, String> = self
             .store
             .chunks_by_pks(&pks)?
             .into_iter()
@@ -242,13 +333,21 @@ impl crate::engine::Engine {
             .collect();
         let items: Vec<(u64, Vec<f32>, String)> = vectors
             .into_iter()
-            .filter_map(|(pk, v)| texts.get(&pk).map(|t| (pk, v, t.clone())))
+            .filter_map(|(pk, v)| texts.remove(&pk).map(|t| (pk, v, t)))
             .collect();
+        let loaded = started.elapsed();
         let id = index_id.to_string();
         let p = tokio::task::spawn_blocking(move || compute(&id, items))
             .await
             .map_err(|e| lumen_core::Error::Model(e.to_string()))??;
         self.store.put_projection(&p)?;
+        tracing::info!(
+            index = index_id,
+            points = p.chunk_pks.len(),
+            load_ms = loaded.as_millis() as u64,
+            total_ms = started.elapsed().as_millis() as u64,
+            "projection computed"
+        );
         Ok(p)
     }
 }
