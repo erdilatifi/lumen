@@ -11,7 +11,7 @@ import { prefersReducedMotion } from "./palette";
 export type Flow = "in" | "out" | "none";
 
 const TRAIL = 5;
-
+const PULSE_ATTRIBUTES = ["position", "size", "alpha", "tint"] as const;
 
 export function FatLines({ points, colors, width, dark }: { points: Float32Array; colors: Float32Array; width: number; dark: boolean }) {
   const line = useMemo(() => {
@@ -158,7 +158,8 @@ export function LinkPulses({ links, anchor, positions, dark, flow }: { links: Li
     const sizes = geometry.getAttribute("size").array as Float32Array;
     const alpha = geometry.getAttribute("alpha").array as Float32Array;
     const tint = geometry.getAttribute("tint").array as Float32Array;
-    links.forEach((l, i) => {
+    for (let i = 0; i < links.length; i++) {
+      const l = links[i]!;
       const phase = (clock.current * (0.4 + l.strength * 0.5) + i * 0.137) % 1;
       for (let k = 0; k < TRAIL; k++) {
         const along = Math.max(0, phase - k * 0.03);
@@ -171,8 +172,8 @@ export function LinkPulses({ links, anchor, positions, dark, flow }: { links: Li
         sizes[i * TRAIL + k] = 1.1 * (1 - k / TRAIL);
         alpha[i * TRAIL + k] = (1 - k / TRAIL) * Math.max(l.strength, 0.4) * Math.sin(Math.PI * phase);
       }
-    });
-    for (const name of ["position", "size", "alpha", "tint"]) geometry.getAttribute(name).needsUpdate = true;
+    }
+    for (const name of PULSE_ATTRIBUTES) geometry.getAttribute(name).needsUpdate = true;
   });
 
   if (still) return null;

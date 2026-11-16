@@ -9,12 +9,15 @@ import { NO_FOCUS, type Focus } from "./focus";
 import { QUALITY_LABEL, type Link, type Quality, type Rgb, type Styling } from "./model";
 import { prefersReducedMotion } from "./palette";
 import { usePointPicking } from "./picking";
+import { Rings, Settled, TagLayer, TagProjector, type Tag } from "./labels";
+import type { Ring } from "./layouts";
 import { FatLines, LinkPulses, Threads, type Flow } from "./threads";
 
 const HOME: Vec3 = [0, 0.35, 2.7];
 const EDGE = 1.2;
 const ORIGIN: Vec3 = [0, 0, 0];
 const POINT_SCALE = 0.02;
+const SHIFT_SECONDS = 0.9;
 
 const vertexShader = `
 attribute float size;
@@ -39,6 +42,11 @@ void main() {
   float swept = uScan < 0.0 ? 0.0 : exp(-pow((distance(position, uScanOrigin) - uScan) * 9.0, 2.0));
   vTint = mix(tint, uInk, swept * 0.8);
   float point = abs(float(gl_VertexID) - uPoint) < 0.5 ? 1.0 : 0.0;
+  if (alpha < 0.001 && point < 0.5) {
+    gl_PointSize = 0.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float inRegion = uRegion >= 0.0 && abs(region - uRegion) < 0.5 ? 1.0 : 0.0;
   float fade = uDim * (1.0 - max(point, inRegion));
   vAlpha = clamp(alpha * fog * (1.0 - 0.86 * fade) + swept * 0.9 + point * uDim * 0.4, 0.0, 1.0);
@@ -118,6 +126,8 @@ export interface SceneProps {
   flow?: Flow;
   core?: Core | null;
   pillars?: Pillar[];
+  tags?: Tag[];
+  rings?: Ring[];
   focusPillar?: number | null;
   onPillarHover?: (pillar: Pillar | null, x: number, y: number) => void;
   onPillarPick?: (pillar: Pillar) => void;
@@ -141,20 +151,22 @@ function easeAttribute(geometry: THREE.BufferGeometry, name: string, target: Flo
   return moving;
 }
 
-function Cloud({ positions, morphTarget, morph, styling, dark, focus = NO_FOCUS, regions, onHover, onSelect, opticsRef }: SceneProps & { opticsRef: RefObject<Optics> }) {
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+function Cloud({ positions, morphTarget, morph, styling, dark, focus = NO_FOCUS, regions, onHover, onSelect, opticsRef, liveRef }: SceneProps & { opticsRef: RefObject<Optics>; liveRef: RefObject<number> }) {
   const material = useRef<THREE.ShaderMaterial>(null);
-  const geometry = useMemo(() => {
+  const count = positions.length / 3;
+  const { geometry, from } = useMemo(() => {
     const g = new THREE.BufferGeometry();
-    const n = positions.length / 3;
-    g.setAttribute("position", new THREE.BufferAttribute(positions.slice(), 3));
-    g.setAttribute("tint", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute("size", new THREE.BufferAttribute(new Float32Array(n), 1));
-    g.setAttribute("alpha", new THREE.BufferAttribute(new Float32Array(n), 1));
-    g.setAttribute("shape", new THREE.BufferAttribute(new Float32Array(n), 1));
-    g.setAttribute("region", new THREE.BufferAttribute(new Float32Array(n), 1));
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
-    return g;
-  }, [positions]);
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    g.setAttribute("tint", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    g.setAttribute("size", new THREE.BufferAttribute(new Float32Array(count), 1));
+    g.setAttribute("alpha", new THREE.BufferAttribute(new Float32Array(count), 1));
+    g.setAttribute("shape", new THREE.BufferAttribute(new Float32Array(count), 1));
+    g.setAttribute("region", new THREE.BufferAttribute(new Float32Array(count), 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
+    return { geometry: g, from: new Float32Array(count * 3) };
+  }, [count]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   const settled = useRef(false);
@@ -171,16 +183,20 @@ function Cloud({ positions, morphTarget, morph, styling, dark, focus = NO_FOCUS,
     else out.fill(-1);
     region.needsUpdate = true;
   }, [regions, geometry]);
+  const shift = useRef({ pending: true, start: -1, placed: null as THREE.BufferGeometry | null });
+  useEffect(() => {
+    shift.current.pending = true;
+  }, [positions, geometry]);
   const lastMix = useRef(-1);
   const focused = focus.point !== null || focus.region !== null;
 
-  useFrame(({ size, gl }, delta) => {
+  useFrame(({ size, gl, clock }, delta) => {
     const m = material.current;
     if (m) {
       m.uniforms.uScale!.value = size.height * gl.getPixelRatio() * POINT_SCALE;
-      m.uniforms.uScan!.value = opticsRef.current.scan;
-      const [ox, oy, oz] = opticsRef.current.scanOrigin;
-      (m.uniforms.uScanOrigin!.value as THREE.Vector3).set(ox, oy, oz);
+      const optics = opticsRef.current;
+      m.uniforms.uScan!.value = optics.scan;
+      (m.uniforms.uScanOrigin!.value as THREE.Vector3).set(optics.scanOrigin[0], optics.scanOrigin[1], optics.scanOrigin[2]);
       if (focused) {
         m.uniforms.uPoint!.value = focus.point ?? -1;
         m.uniforms.uRegion!.value = focus.region ?? -1;
@@ -189,14 +205,39 @@ function Cloud({ positions, morphTarget, morph, styling, dark, focus = NO_FOCUS,
       const goal = focused ? 1 : 0;
       dim.value = prefersReducedMotion() ? goal : dim.value + (goal - dim.value) * Math.min(1, delta * 9);
     }
-    if (morphTarget && morph && morph.current !== lastMix.current) {
-      const t = morph.current;
-      const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-      const attr = geometry.getAttribute("position") as THREE.BufferAttribute;
-      const out = attr.array as Float32Array;
+    const attr = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const out = attr.array as Float32Array;
+    const s = shift.current;
+    if (s.pending) {
+      s.pending = false;
+      if (s.placed !== geometry || prefersReducedMotion()) {
+        out.set(positions);
+        attr.needsUpdate = true;
+        s.placed = geometry;
+        s.start = -1;
+        lastMix.current = -1;
+        liveRef.current = 1;
+      } else {
+        from.set(out);
+        s.start = clock.elapsedTime;
+        liveRef.current = 0;
+      }
+    }
+    if (s.start >= 0) {
+      const t = Math.min(1, (clock.elapsedTime - s.start) / SHIFT_SECONDS);
+      const e = easeInOut(t);
+      for (let i = 0; i < out.length; i++) out[i] = from[i]! + (positions[i]! - from[i]!) * e;
+      attr.needsUpdate = true;
+      liveRef.current = t;
+      if (t >= 1) {
+        s.start = -1;
+        lastMix.current = -1;
+      }
+    } else if (morphTarget && morph && morph.current !== lastMix.current) {
+      const e = easeInOut(morph.current);
       for (let i = 0; i < out.length; i++) out[i] = positions[i]! + (morphTarget[i]! - positions[i]!) * e;
       attr.needsUpdate = true;
-      lastMix.current = t;
+      lastMix.current = morph.current;
     }
     if (settled.current) return;
     const k = prefersReducedMotion() ? 1 : Math.min(1, delta * 7);
@@ -261,16 +302,18 @@ function Sweep({ scan, opticsRef, color }: { scan: Scan | null; opticsRef: RefOb
     const mesh = ring.current;
     if (!mesh) return;
     mesh.visible = !!scan;
+    const optics = opticsRef.current;
     if (!scan) {
-      opticsRef.current = { ...opticsRef.current, scan: -1 };
+      optics.scan = -1;
       return;
     }
     started.current ??= clock.elapsedTime;
     const raw = prefersReducedMotion() ? 2 : (clock.elapsedTime - started.current) / 1.2;
     const t = Math.min(raw, 1);
     const radius = scan.radius * (1 - (1 - t) ** 2);
-    opticsRef.current = { scan: raw >= 1 ? -1 : radius, scanOrigin: scan.origin };
-    mesh.position.set(...scan.origin);
+    optics.scan = raw >= 1 ? -1 : radius;
+    optics.scanOrigin = scan.origin;
+    mesh.position.set(scan.origin[0], scan.origin[1], scan.origin[2]);
     mesh.quaternion.copy(camera.quaternion);
     mesh.scale.setScalar(Math.max(radius, 0.001));
     (mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 - 0.3 * Math.min(1, Math.max(0, raw - 1));
@@ -544,19 +587,29 @@ function Skyline({
   );
 }
 
-function Projector({ at, layerRef }: { at: Vec3 | null; layerRef: RefObject<HTMLDivElement | null> }) {
+function Projector({ at, layerRef, liveRef }: { at: Vec3 | null; layerRef: RefObject<HTMLDivElement | null>; liveRef: RefObject<number> }) {
   const v = useMemo(() => new THREE.Vector3(), []);
+  const last = useRef({ x: Number.NaN, y: Number.NaN, visible: false });
   useFrame(({ camera, size }) => {
     const node = layerRef.current;
     if (!node) return;
-    if (!at) {
-      node.style.opacity = "0";
-      return;
+    const seen = last.current;
+    let visible = false;
+    if (at && liveRef.current >= 1) {
+      v.set(at[0], at[1], at[2]).project(camera);
+      visible = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      const x = Math.round(((v.x + 1) / 2) * size.width);
+      const y = Math.round(((1 - v.y) / 2) * size.height);
+      if (visible && (x !== seen.x || y !== seen.y)) {
+        seen.x = x;
+        seen.y = y;
+        node.style.transform = `translate(${x}px, ${y}px)`;
+      }
     }
-    v.set(...at).project(camera);
-    const visible = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
-    node.style.opacity = visible ? "1" : "0";
-    node.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`;
+    if (visible !== seen.visible) {
+      seen.visible = visible;
+      node.style.opacity = visible ? "1" : "0";
+    }
   });
   return null;
 }
@@ -634,8 +687,11 @@ function Controls({
 }) {
   const controls = useRef<OrbitControls | null>(null);
   const homing = useRef(true);
-  const lastReset = useRef("");
   const { camera, gl } = useThree();
+  const [hx, hy, hz] = home;
+  useEffect(() => {
+    homing.current = true;
+  }, [resetKey, hx, hy, hz]);
 
   useEffect(() => {
     const c = new OrbitControls(camera, gl.domElement);
@@ -661,11 +717,6 @@ function Controls({
   useFrame((state) => {
     const c = controls.current;
     if (!c) return;
-    const homeKey = `${resetKey}:${home.join()}`;
-    if (homeKey !== lastReset.current) {
-      lastReset.current = homeKey;
-      homing.current = true;
-    }
     const n = nudgeRef.current;
     if (n.interrupted) homing.current = false;
     if (n.theta || n.phi || n.zoom) {
@@ -679,13 +730,14 @@ function Controls({
     }
     if (n.interrupted || n.theta || n.phi || n.zoom) nudgeRef.current = still();
     if (homing.current) {
-      homeAt.set(...home);
+      homeAt.set(hx, hy, hz);
       const k = prefersReducedMotion() ? 1 : 0.05;
       state.camera.position.lerp(homeAt, k);
       if (state.camera.position.distanceTo(homeAt) < 0.005) homing.current = false;
     }
     c.autoRotate = autoRotate && !homing.current && !prefersReducedMotion();
-    goal.set(...(target ?? [0, 0, 0]));
+    const aim = target ?? ORIGIN;
+    goal.set(aim[0], aim[1], aim[2]);
     c.target.lerp(goal, 0.06);
     c.update();
   });
@@ -705,6 +757,10 @@ export function Scene(props: SceneProps) {
   const reticleLayer = useRef<HTMLDivElement>(null);
   const coreLayer = useRef<HTMLDivElement>(null);
   const optics = useRef<Optics>({ scan: -1, scanOrigin: ORIGIN });
+  const live = useRef(1);
+  const tagLayer = useRef<HTMLDivElement>(null);
+  const tags = props.tags ?? [];
+  const radii = useMemo(() => (props.rings ?? []).map((r) => r.radius), [props.rings]);
   const nudgeRef = useRef<Nudge>(still());
   const inkColor = useMemo(() => new THREE.Color(ink), [ink]);
   const threads = props.threads;
@@ -734,29 +790,36 @@ export function Scene(props: SceneProps) {
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         aria-label="Three-dimensional map of every chunk in the index. Drag or use the arrow keys to orbit, plus and minus to zoom."
       >
-        {props.envelope && <Envelope positions={props.positions} styling={props.styling} ink={inkColor} dark={props.dark} />}
-        {props.cells && props.cells.length > 0 && <Cells cells={props.cells} dark={props.dark} />}
         {!props.dark && <Paper color="#ffffff" />}
-        {threads && pairs && (
-          <Threads positions={props.positions} styling={props.styling} pairs={pairs} documents={threads.documents} focus={threadFocus} regions={props.regions} region={props.focus?.region ?? null} ink={inkColor} dark={props.dark} />
-        )}
-        <Cloud {...props} opticsRef={optics} />
+        <Settled live={live}>
+          {props.envelope && <Envelope positions={props.positions} styling={props.styling} ink={inkColor} dark={props.dark} />}
+          {props.cells && props.cells.length > 0 && <Cells cells={props.cells} dark={props.dark} />}
+          {threads && pairs && (
+            <Threads positions={props.positions} styling={props.styling} pairs={pairs} documents={threads.documents} focus={threadFocus} regions={props.regions} region={props.focus?.region ?? null} ink={inkColor} dark={props.dark} />
+          )}
+          {radii.length > 0 && <Rings radii={radii} ink={ink} />}
+        </Settled>
+        <Cloud {...props} opticsRef={optics} liveRef={live} />
         {props.pillars && props.pillars.length > 0 && (
           <Skyline pillars={props.pillars} focus={props.focusPillar ?? null} ink={ink} dark={props.dark} onHover={props.onPillarHover} onPick={props.onPillarPick} />
         )}
         <Sweep scan={props.scan ?? null} opticsRef={optics} color={ink} />
-        {props.anchor && props.links.length > 0 && <Links links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} />}
-        {props.anchor && <Beam anchor={props.anchor} dark={props.dark} />}
-        {props.anchor && quality > 0 && <LinkPulses links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} flow={props.flow ?? "out"} />}
-        {props.anchor && !props.core && <Marker position={props.anchor} color={ink} pulse />}
-        {selectedAt && !props.reticle && <Marker position={selectedAt} color={ink} radius={0.05} />}
-        {hoveredAt && <Marker position={hoveredAt} color={ink} radius={0.028} />}
+        <Settled live={live}>
+          {props.anchor && props.links.length > 0 && <Links links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} />}
+          {props.anchor && <Beam anchor={props.anchor} dark={props.dark} />}
+          {props.anchor && quality > 0 && <LinkPulses links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} flow={props.flow ?? "out"} />}
+          {props.anchor && !props.core && <Marker position={props.anchor} color={ink} pulse />}
+          {selectedAt && !props.reticle && <Marker position={selectedAt} color={ink} radius={0.05} />}
+          {hoveredAt && <Marker position={hoveredAt} color={ink} radius={0.028} />}
+        </Settled>
         <Controls target={selectedAt ?? props.anchor} autoRotate={props.autoRotate} home={home} resetKey={props.resetKey ?? 0} nudgeRef={nudgeRef} />
-        <Projector at={props.reticle ? selectedAt : null} layerRef={reticleLayer} />
-        <Projector at={props.core ? props.anchor : null} layerRef={coreLayer} />
+        <Projector at={props.reticle ? selectedAt : null} layerRef={reticleLayer} liveRef={live} />
+        <Projector at={props.core ? props.anchor : null} layerRef={coreLayer} liveRef={live} />
+        {tags.length > 0 && <TagProjector tags={tags} layerRef={tagLayer} live={live} />}
         <AdaptiveQuality quality={quality} onChange={setQuality} />
         {bloom && <Bloom samples={quality === 2 ? 2 : 0} />}
       </Canvas>
+      {tags.length > 0 && <TagLayer tags={tags} layerRef={tagLayer} />}
       <div ref={coreLayer} className="pointer-events-none absolute left-0 top-0 z-[4] opacity-0" aria-hidden>
         {props.core && props.anchor && <CoreGauge {...props.core} />}
       </div>
