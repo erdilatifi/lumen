@@ -1,0 +1,7 @@
+name: probe-rerank40
+retrieval:
+  fused_k: 40
+rerank:
+  enabled: true
+  model: ms-marco-minilm-l6
+  top_n: 40
