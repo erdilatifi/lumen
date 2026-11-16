@@ -1,5 +1,6 @@
 pub mod chunk;
 mod code;
+mod docx;
 mod headings;
 mod html;
 pub mod load;

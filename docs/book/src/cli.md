@@ -30,6 +30,10 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 - web pages when it starts with `http://` or `https://`;
 - otherwise a local file or folder.
 
+Files are read as text, Markdown, code, PDF or Word (`.docx`). Text is decoded as UTF-8, as UTF-16 when it starts with a byte order mark, and otherwise as Windows-1252, which covers Latin-1 files such as older e-books; a file with NUL bytes is skipped as binary. A PDF without a text layer is passed to the command in `LUMEN_OCR_COMMAND` when it is set, with `{input}` and `{output}` replaced by the PDF and a text file to write, for example `ocrmypdf --sidecar {output} {input} -`; without it the file is skipped. Folders are read one file at a time, so a large folder does not have to fit in memory. Files that are too large or cannot be read are listed under `skipped` in the ingest report instead of being dropped silently.
+
+An interrupted ingest can be run again with the same source: unchanged documents that are already in both indexes are skipped, and the keyword index is committed every 50,000 chunks.
+
 ## lumen-lab
 
 Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`.

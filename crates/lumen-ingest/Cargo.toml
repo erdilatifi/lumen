@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+flate2.workspace = true
 futures.workspace = true
 lumen-core.workspace = true
 pdf-extract.workspace = true

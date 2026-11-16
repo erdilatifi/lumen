@@ -8,6 +8,7 @@ use lumen_core::{Error, Result};
 use url::Url;
 use walkdir::WalkDir;
 
+use crate::docx::{MAX_DOCX_BYTES, docx_text, is_docx};
 use crate::html;
 use crate::pdf::{MAX_PDF_BYTES, is_pdf, pdf_text};
 
@@ -23,18 +24,46 @@ const SKIP_DIRS: &[&str] = &[
     ".venv",
 ];
 
-#[derive(Debug, Default)]
+pub type Docs = Box<dyn Iterator<Item = std::result::Result<SourceDoc, String>> + Send>;
+
 pub struct Loaded {
-    pub docs: Vec<SourceDoc>,
+    pub docs: Docs,
+    pub total: usize,
     pub skipped: Vec<String>,
+}
+
+impl Default for Loaded {
+    fn default() -> Self {
+        Vec::new().into()
+    }
 }
 
 impl From<Vec<SourceDoc>> for Loaded {
     fn from(docs: Vec<SourceDoc>) -> Self {
         Self {
-            docs,
+            total: docs.len(),
+            docs: Box::new(docs.into_iter().map(Ok)),
             skipped: Vec::new(),
         }
+    }
+}
+
+struct ClonedRepo {
+    docs: Docs,
+    dir: PathBuf,
+}
+
+impl Iterator for ClonedRepo {
+    type Item = std::result::Result<SourceDoc, String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.docs.next()
+    }
+}
+
+impl Drop for ClonedRepo {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -68,7 +97,7 @@ impl IngestSource {
 pub fn classify(path: &Path) -> Option<(DocKind, Option<&'static str>)> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     let kind = match ext.as_str() {
-        "md" | "markdown" | "mdx" => (DocKind::Markdown, None),
+        "md" | "markdown" | "mdx" | "docx" => (DocKind::Markdown, None),
         "html" | "htm" => (DocKind::Html, None),
         "txt" | "rst" | "adoc" | "pdf" => (DocKind::Text, None),
         "rs" => (DocKind::Code, Some("rust")),
@@ -124,9 +153,10 @@ pub fn uploaded(name: &str, bytes: &[u8]) -> Result<Option<SourceDoc>> {
     };
     let text = if is_pdf(path) {
         pdf_text(bytes)?
+    } else if is_docx(path) {
+        docx_text(bytes)?
     } else {
-        String::from_utf8(bytes.to_vec())
-            .map_err(|_| Error::Invalid(format!("{name} is not UTF-8 text")))?
+        decode_text(bytes).ok_or_else(|| Error::Invalid(format!("{name} is not a text file")))?
     };
     Ok(Some(normalise(
         format!("upload/{name}"),
@@ -139,14 +169,65 @@ pub fn uploaded(name: &str, bytes: &[u8]) -> Result<Option<SourceDoc>> {
 fn read_text(path: &Path) -> Result<String> {
     if is_pdf(path) {
         pdf_text(&std::fs::read(path)?)
+    } else if is_docx(path) {
+        docx_text(&std::fs::read(path)?)
     } else {
-        Ok(std::fs::read_to_string(path)?)
+        decode_text(&std::fs::read(path)?)
+            .ok_or_else(|| Error::Invalid("not a text file".to_string()))
     }
+}
+
+const CP1252_HIGH: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
+    '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+];
+
+fn decode_text(bytes: &[u8]) -> Option<String> {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    if let Some(units) = utf16_units(bytes) {
+        return Some(String::from_utf16_lossy(&units));
+    }
+    if bytes.contains(&0) {
+        return None;
+    }
+    Some(match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_string(),
+        Err(_) => bytes
+            .iter()
+            .map(|&b| match b {
+                0x80..=0x9F => CP1252_HIGH[usize::from(b - 0x80)],
+                _ => char::from(b),
+            })
+            .collect(),
+    })
+}
+
+fn utf16_units(bytes: &[u8]) -> Option<Vec<u16>> {
+    let (little_endian, body) = match bytes {
+        [0xFF, 0xFE, body @ ..] => (true, body),
+        [0xFE, 0xFF, body @ ..] => (false, body),
+        _ => return None,
+    };
+    Some(
+        body.as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| {
+                if little_endian {
+                    u16::from_le_bytes(pair)
+                } else {
+                    u16::from_be_bytes(pair)
+                }
+            })
+            .collect(),
+    )
 }
 
 fn size_limit(path: &Path) -> u64 {
     if is_pdf(path) {
         MAX_PDF_BYTES
+    } else if is_docx(path) {
+        MAX_DOCX_BYTES
     } else {
         MAX_FILE_BYTES
     }
@@ -165,7 +246,7 @@ fn hidden(entry: &walkdir::DirEntry) -> bool {
             || (entry.file_type().is_dir() && SKIP_DIRS.contains(&name.as_ref())))
 }
 
-pub fn load_dir(root: &Path, prefix: &str) -> Result<Vec<SourceDoc>> {
+pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
     if root.is_file() {
         let (kind, language) = classify(root)
             .ok_or_else(|| Error::Invalid(format!("unsupported file {}", root.display())))?;
@@ -174,36 +255,48 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Vec<SourceDoc>> {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        return Ok(vec![normalise(
-            format!("{prefix}{name}"),
-            kind,
-            language,
-            &raw,
-        )]);
+        return Ok(vec![normalise(format!("{prefix}{name}"), kind, language, &raw)].into());
     }
-    let mut docs = Vec::new();
+    let uri = |path: &Path| {
+        let rel = path.strip_prefix(root).unwrap_or(path);
+        format!("{prefix}{}", rel.to_string_lossy().replace('\\', "/"))
+    };
+    let mut files = Vec::new();
+    let mut skipped = Vec::new();
     for entry in WalkDir::new(root)
         .sort_by_file_name()
         .into_iter()
         .filter_entry(|e| !hidden(e))
     {
         let entry = entry.map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
-        if !entry.file_type().is_file()
-            || entry.metadata().map(|m| m.len()).unwrap_or(u64::MAX) > size_limit(entry.path())
-        {
+        if !entry.file_type().is_file() {
             continue;
         }
         let Some((kind, language)) = classify(entry.path()) else {
             continue;
         };
-        let Ok(raw) = read_text(entry.path()) else {
+        let limit = size_limit(entry.path());
+        if entry.metadata().map(|m| m.len()).unwrap_or(u64::MAX) > limit {
+            skipped.push(format!(
+                "{} (larger than {} MB)",
+                uri(entry.path()),
+                limit / (1024 * 1024)
+            ));
             continue;
-        };
-        let rel = entry.path().strip_prefix(root).unwrap_or(entry.path());
-        let uri = format!("{prefix}{}", rel.to_string_lossy().replace('\\', "/"));
-        docs.push(normalise(uri, kind, language, &raw));
+        }
+        files.push((uri(entry.path()), entry.into_path(), kind, language));
     }
-    Ok(docs)
+    let total = files.len();
+    let docs = files.into_iter().map(|(uri, path, kind, language)| {
+        read_text(&path)
+            .map(|raw| normalise(uri.clone(), kind, language, &raw))
+            .map_err(|e| format!("{uri} ({e})"))
+    });
+    Ok(Loaded {
+        docs: Box::new(docs),
+        total,
+        skipped,
+    })
 }
 
 pub fn clone_repo(url: &str, rev: Option<&str>, dest: &Path) -> Result<()> {
@@ -263,7 +356,6 @@ pub async fn load(
             tokio::task::spawn_blocking(move || load_dir(&path, &prefix))
                 .await
                 .map_err(|e| Error::Io(std::io::Error::other(e)))?
-                .map(Loaded::from)
         }
         IngestSource::Git { url, rev } => {
             let name = url
@@ -274,14 +366,25 @@ pub async fn load(
                 .to_string();
             let dest = scratch.join(format!("git-{}-{}", name, lumen_core::now_ms()));
             let (url, rev, dest2) = (url.clone(), rev.clone(), dest.clone());
-            let docs = tokio::task::spawn_blocking(move || {
+            let loaded = tokio::task::spawn_blocking(move || {
                 clone_repo(&url, rev.as_deref(), &dest2)?;
                 load_dir(&dest2, &format!("{name}/"))
             })
             .await
             .map_err(|e| Error::Io(std::io::Error::other(e)))?;
-            let _ = std::fs::remove_dir_all(&dest);
-            docs.map(Loaded::from)
+            match loaded {
+                Ok(loaded) => Ok(Loaded {
+                    docs: Box::new(ClonedRepo {
+                        docs: loaded.docs,
+                        dir: dest,
+                    }),
+                    ..loaded
+                }),
+                Err(e) => {
+                    let _ = std::fs::remove_dir_all(&dest);
+                    Err(e)
+                }
+            }
         }
         IngestSource::Urls(urls) => load_urls(urls, fetched).await,
     }
@@ -319,7 +422,8 @@ async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> 
         pages.push(page);
         fetched(pages.len(), total);
     }
-    let mut loaded = Loaded::default();
+    let mut docs = Vec::new();
+    let mut skipped = Vec::new();
     for (url, page) in pages {
         match page {
             Ok((content_type, body)) => {
@@ -330,23 +434,52 @@ async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> 
                 } else {
                     DocKind::Text
                 };
-                loaded.docs.push(normalise(url, kind, None, &body));
+                docs.push(normalise(url, kind, None, &body));
             }
-            Err(e) => loaded.skipped.push(format!("{url} ({e})")),
+            Err(e) => skipped.push(format!("{url} ({e})")),
         }
     }
-    if loaded.docs.is_empty() && !loaded.skipped.is_empty() {
+    if docs.is_empty() && !skipped.is_empty() {
         return Err(Error::Upstream(format!(
             "no page could be fetched: {}",
-            loaded.skipped.join("; ")
+            skipped.join("; ")
         )));
     }
-    Ok(loaded)
+    Ok(Loaded {
+        skipped,
+        ..docs.into()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn read(root: &Path) -> (Vec<SourceDoc>, Vec<String>) {
+        let loaded = load_dir(root, "").unwrap();
+        let mut skipped = loaded.skipped;
+        let mut docs = Vec::new();
+        for doc in loaded.docs {
+            match doc {
+                Ok(doc) => docs.push(doc),
+                Err(reason) => skipped.push(reason),
+            }
+        }
+        (docs, skipped)
+    }
+
+    #[test]
+    fn decodes_bom_utf16_and_windows_1252_text() {
+        let decode = |bytes: &[u8]| decode_text(bytes).unwrap();
+        assert_eq!(decode("\u{feff}Café’s".as_bytes()), "Café’s");
+        assert_eq!(decode(b"Let\x92s go \x96 caf\xe9"), "Let’s go – café");
+        assert_eq!(decode_text(b"PK\x03\x04\x00\x00"), None);
+        let utf16: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain("Hi’".encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        assert_eq!(decode(&utf16), "Hi’");
+    }
 
     #[test]
     fn loads_folder_with_relative_uris_and_skips_hidden() {
@@ -359,7 +492,9 @@ mod tests {
         std::fs::write(dir.path().join(".git/config"), "x").unwrap();
         std::fs::write(dir.path().join("target/out.md"), "# no").unwrap();
         std::fs::write(dir.path().join("image.png"), "x").unwrap();
-        let docs = load_dir(dir.path(), "").unwrap();
+        std::fs::write(dir.path().join("huge.txt"), vec![b'a'; 2 * 1024 * 1024]).unwrap();
+        let (docs, skipped) = read(dir.path());
+        assert_eq!(skipped, ["huge.txt (larger than 1 MB)"]);
         let uris: Vec<&str> = docs.iter().map(|d| d.uri.as_str()).collect();
         assert_eq!(uris, ["guide/intro.md", "lib.rs"]);
         assert_eq!(docs[0].title, "Intro");
@@ -376,7 +511,11 @@ mod tests {
         assert_eq!(doc.title, "Guide");
         assert_eq!(doc.text, "# Guide\nText");
         assert!(uploaded("photo.png", b"x").unwrap().is_none());
-        assert!(uploaded("notes.txt", &[0xff, 0xfe]).is_err());
+        assert_eq!(
+            uploaded("notes.txt", b"caf\xe9").unwrap().unwrap().text,
+            "café"
+        );
+        assert!(uploaded("notes.txt", &[0x7f, 0x00, 0x01]).is_err());
     }
 
     #[test]
@@ -390,10 +529,33 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("guide.pdf"), &pdf).unwrap();
         std::fs::write(dir.path().join("scan.pdf"), b"not a pdf").unwrap();
-        let docs = load_dir(dir.path(), "").unwrap();
+        let (docs, skipped) = read(dir.path());
+        assert_eq!(skipped.len(), 1);
+        assert!(skipped[0].starts_with("scan.pdf ("), "{skipped:?}");
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0].uri, "guide.pdf");
         assert!(docs[0].text.contains("Borrowing rules"));
+    }
+
+    #[test]
+    fn word_documents_become_markdown_in_uploads_and_folders() {
+        let docx = crate::docx::sample(
+            r#"<w:document><w:body><w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>Guide</w:t></w:r></w:p><w:p><w:r><w:t>Borrowing rules</w:t></w:r></w:p></w:body></w:document>"#,
+            None,
+        );
+        let doc = uploaded("notes/Guide.DOCX", &docx).unwrap().unwrap();
+        assert_eq!(doc.uri, "upload/notes/Guide.DOCX");
+        assert_eq!(doc.title, "Guide");
+        assert_eq!(doc.text, "# Guide\n\nBorrowing rules");
+        assert!(uploaded("broken.docx", b"PK nope").is_err());
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("guide.docx"), &docx).unwrap();
+        std::fs::write(dir.path().join("broken.docx"), b"not a zip").unwrap();
+        let (docs, skipped) = read(dir.path());
+        assert!(skipped[0].starts_with("broken.docx ("), "{skipped:?}");
+        assert_eq!(docs.len(), 1);
+        assert_eq!(docs[0].uri, "guide.docx");
     }
 
     #[tokio::test]
@@ -402,7 +564,10 @@ mod tests {
             "http://127.0.0.1:9/a".to_string(),
             "http://127.0.0.1:9/a#x".into(),
         ];
-        let err = load_urls(&urls, &|_, _| {}).await.unwrap_err().to_string();
+        let Err(err) = load_urls(&urls, &|_, _| {}).await else {
+            panic!("expected an error");
+        };
+        let err = err.to_string();
         assert!(err.contains("http://127.0.0.1:9/a ("), "{err}");
         assert_eq!(err.matches("127.0.0.1").count(), 2, "{err}");
     }
