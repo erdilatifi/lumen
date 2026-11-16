@@ -1143,16 +1143,12 @@ pub async fn frontier(
         .iter()
         .filter_map(|r| {
             let quality = r.metrics.get(&metric)?.as_f64()?;
-            let interval = r
-                .intervals
-                .get(&metric)
-                .and_then(|v| v.as_array().cloned())
-                .unwrap_or_default();
+            let bound = |side: &str| r.intervals.get(&metric)?.get(side)?.as_f64();
             Some(FrontierPoint {
                 config_name: r.config_name.clone(),
                 quality,
-                quality_low: interval.first().and_then(|v| v.as_f64()),
-                quality_high: interval.get(1).and_then(|v| v.as_f64()),
+                quality_low: bound("low"),
+                quality_high: bound("high"),
                 latency_ms: r.latency_p95_ms.unwrap_or(0.0),
                 cost: r.cost.unwrap_or(0.0),
                 on_frontier: false,
