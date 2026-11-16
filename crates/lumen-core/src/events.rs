@@ -73,6 +73,7 @@ pub enum QueryEvent {
     Done {
         trace_id: String,
         answer: String,
+        verified_answer: Option<String>,
         abstained: bool,
         confidence: f32,
         coverage: Option<f32>,

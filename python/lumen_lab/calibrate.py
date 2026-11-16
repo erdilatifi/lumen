@@ -7,7 +7,7 @@ import numpy as np
 NEUTRAL_COVERAGE = 0.5
 DEFAULT_COVERAGE_WEIGHT = 4.0
 RECALL_OK = 0.5
-FORCED = ("no_evidence", "weak_retrieval")
+FORCED = ("no_evidence", "weak_retrieval", "unmentioned_term")
 
 
 @dataclass(frozen=True)

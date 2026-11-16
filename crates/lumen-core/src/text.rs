@@ -4,6 +4,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w+|[^\w\s]").expect("token regex"));
 static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_]+").expect("word regex"));
+static TERM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{L}\p{N}_]+(?:(?:::|\.)[\p{L}\p{N}_]+)*").expect("term regex")
+});
 static ASK_BREAK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\?\s+|;\s+|,?\s+and\s+").expect("ask break regex"));
 
@@ -33,34 +36,121 @@ pub fn content_words(text: &str) -> Vec<String> {
         .collect()
 }
 
+const MAX_CODE_SPAN_SENTENCE: usize = 600;
+
 pub fn sentence_ranges(text: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
+    let mut open = None;
     for (start, sentence) in text.split_sentence_bound_indices() {
-        let trimmed_start = start + (sentence.len() - sentence.trim_start().len());
-        let trimmed_end = start + sentence.trim_end().len();
-        if trimmed_end > trimmed_start {
-            out.push((trimmed_start, trimmed_end));
+        let begin = *open.get_or_insert(start);
+        let end = start + sentence.len();
+        let joined = &text[begin..end];
+        let inside_code = joined.replace("```", "").matches('`').count() % 2 == 1
+            && joined.len() < MAX_CODE_SPAN_SENTENCE
+            && !joined.contains("\n\n");
+        if !inside_code {
+            open = None;
+            push_trimmed(&mut out, text, begin, end);
         }
     }
+    if let Some(begin) = open {
+        push_trimmed(&mut out, text, begin, text.len());
+    }
     out
+}
+
+fn push_trimmed(out: &mut Vec<(usize, usize)>, text: &str, start: usize, end: usize) {
+    let slice = &text[start..end];
+    let trimmed_start = start + (slice.len() - slice.trim_start().len());
+    let trimmed_end = start + slice.trim_end().len();
+    if trimmed_end > trimmed_start {
+        out.push((trimmed_start, trimmed_end));
+    }
 }
 
 fn starts_block(line: &str) -> bool {
     let line = line.trim_start();
     line.is_empty()
-        || line.starts_with(['#', '-', '*', '+', '>', '|', '`', '<'])
+        || line.starts_with(['#', '-', '*', '+', '>', '|', '<'])
+        || is_fence(line)
         || line
             .split_once(". ")
             .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
-pub fn prose_sentence_ranges(text: &str) -> Vec<(usize, usize)> {
+fn is_fence(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("```") || line.starts_with("~~~")
+}
+
+fn code_lines(lines: &[&str]) -> Vec<bool> {
+    let fences: Vec<&str> = lines.iter().copied().filter(|l| is_fence(l)).collect();
+    let mut inside = fences.len() % 2 == 1 && fences.first().is_some_and(|f| f.trim().len() == 3);
+    lines
+        .iter()
+        .map(|line| {
+            let fence = is_fence(line);
+            let code = inside || fence;
+            if fence {
+                inside = !inside;
+            }
+            code
+        })
+        .collect()
+}
+
+pub fn code_block_ranges(text: &str) -> Vec<(usize, usize)> {
     let lines: Vec<&str> = text.split('\n').collect();
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    let mut offset = 0;
+    for (line, code) in lines.iter().zip(code_lines(&lines)) {
+        let end = offset + line.len();
+        if code {
+            match out.last_mut() {
+                Some(last) if last.1 + 1 == offset => last.1 = end,
+                _ => out.push((offset, end)),
+            }
+        }
+        offset = end + 1;
+    }
+    out
+}
+
+fn comment_marker(line: &str) -> Option<usize> {
+    let body = line.trim_start();
+    let marker = ["///", "//!", "//"]
+        .into_iter()
+        .find(|m| body.starts_with(m))?;
+    Some(line.len() - body.len() + marker.len())
+}
+
+pub fn prose_text(text: &str) -> String {
+    text.split('\n')
+        .map(|line| match comment_marker(line) {
+            Some(n) => format!("{}{}", " ".repeat(n), &line[n..]),
+            None => line.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn prose_sentence_ranges(text: &str) -> Vec<(usize, usize)> {
+    let comment: Vec<bool> = text
+        .split('\n')
+        .map(|l| comment_marker(l).is_some())
+        .collect();
+    let prose = prose_text(text);
+    let lines: Vec<&str> = prose.split('\n').collect();
+    let code = code_lines(&lines);
     let mut joined = String::with_capacity(text.len());
     for (i, line) in lines.iter().enumerate() {
         joined.push_str(line);
         if let Some(next) = lines.get(i + 1) {
-            let wrapped = !starts_block(line) && !starts_block(next);
+            let wrapped = !code[i]
+                && !code[i + 1]
+                && comment[i] == comment[i + 1]
+                && !starts_block(line)
+                && !starts_block(next);
             joined.push(if wrapped { ' ' } else { '\n' });
         }
     }
@@ -156,6 +246,73 @@ pub fn question_parts(question: &str) -> Vec<String> {
     if parts.len() > 1 { parts } else { Vec::new() }
 }
 
+fn is_specific(term: &str) -> bool {
+    let core = term.trim_matches('_');
+    let starts_with_letter = core.chars().next().is_some_and(char::is_alphabetic);
+    let has_digit = core.chars().any(|c| c.is_ascii_digit());
+    let camel = core
+        .chars()
+        .zip(core.chars().skip(1))
+        .any(|(a, b)| a.is_lowercase() && b.is_uppercase());
+    let segments: Vec<&str> = core.split(['.', ':']).filter(|s| !s.is_empty()).collect();
+    let path =
+        segments.len() > 1 && starts_with_letter && segments.iter().all(|s| s.chars().count() >= 2);
+    starts_with_letter
+        && (core.contains("::")
+            || path
+            || core.contains('_')
+            || camel
+            || (has_digit && core.chars().count() >= 3))
+}
+
+fn is_name(term: &str, before: &str) -> bool {
+    let opens_sentence = before
+        .trim_end_matches(|c: char| c.is_whitespace() || "\"'`(".contains(c))
+        .chars()
+        .last()
+        .is_none_or(|c| ".?!:".contains(c));
+    !opens_sentence
+        && term.chars().next().is_some_and(char::is_uppercase)
+        && term.chars().count() >= 3
+        && term.chars().all(char::is_alphabetic)
+}
+
+pub fn specific_terms(query: &str) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    for m in TERM.find_iter(query) {
+        let term = m.as_str().trim_matches(|c| c == '.' || c == ':');
+        let named = is_specific(term) || is_name(term, &query[..m.start()]);
+        if named && !terms.iter().any(|t| t.eq_ignore_ascii_case(term)) {
+            terms.push(term.to_string());
+        }
+    }
+    terms
+}
+
+pub fn mentions(lowercase_text: &str, term: &str) -> bool {
+    let distinct_last = term.rsplit([':', '.']).next().is_some_and(is_specific);
+    let term = term.to_lowercase();
+    let singular = term
+        .strip_suffix("es")
+        .or_else(|| term.strip_suffix('s'))
+        .filter(|s| s.chars().count() >= 3);
+    if lowercase_text.contains(&term) || singular.is_some_and(|s| lowercase_text.contains(s)) {
+        return true;
+    }
+    let segments: Vec<&str> = term
+        .split(['.', ':'])
+        .filter(|s| s.chars().count() >= 2)
+        .collect();
+    let Some(last) = segments.last() else {
+        return false;
+    };
+    segments.len() > 1
+        && segments.iter().all(|s| lowercase_text.contains(s))
+        && (distinct_last
+            || lowercase_text.contains(&format!("::{last}"))
+            || lowercase_text.contains(&format!(".{last}")))
+}
+
 const STOPWORDS: &[&str] = &[
     "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was",
     "one", "our", "out", "has", "have", "this", "that", "with", "they", "from", "what", "when",
@@ -168,6 +325,49 @@ const STOPWORDS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_names_the_documents_must_mention() {
+        assert_eq!(
+            specific_terms("How do I connect to PostgreSQL with psycopg2?"),
+            ["PostgreSQL", "psycopg2"]
+        );
+        assert_eq!(
+            specific_terms("What does `std::fs::read_to_string` return, and is os.path.join safe?"),
+            ["std::fs::read_to_string", "os.path.join"]
+        );
+        assert_eq!(
+            specific_terms("Is HashMap faster than a Vec in Rust 2021?"),
+            ["HashMap", "Vec", "Rust"]
+        );
+        assert_eq!(
+            specific_terms("What changed in Python 3.13, e.g. for 10x speed?"),
+            ["Python"]
+        );
+        assert_eq!(
+            specific_terms("Kotlin aside, how does Go's \"Terraform\" lock state?"),
+            ["Terraform"]
+        );
+        assert!(specific_terms("How do I read a file line by line? Then what?").is_empty());
+    }
+
+    #[test]
+    fn mentions_accepts_plurals_and_split_paths() {
+        let text = "use std::fs; then call fs::read_to_string. hashmaps store pairs.";
+        assert!(mentions(text, "std::fs::read_to_string"));
+        assert!(mentions(text, "HashMap"));
+        assert!(mentions(text, "HashMaps"));
+        assert!(!mentions(text, "psycopg2"));
+        assert!(!mentions(text, "tokio::spawn"));
+        assert!(!mentions(
+            "each variant of an enum in std is listed",
+            "std::variant"
+        ));
+        assert!(mentions(
+            "pub enum state { publiclyaccessiblestate }",
+            "State::PubliclyAccessibleState"
+        ));
+    }
 
     #[test]
     fn splits_two_asks_joined_by_and() {
@@ -216,6 +416,23 @@ mod tests {
     }
 
     #[test]
+    fn sentences_do_not_split_inside_inline_code() {
+        let text = "The `?` operator returns early. Is `a?` valid? A stray ` tick. Next one.";
+        let got: Vec<&str> = sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| &text[s..e])
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "The `?` operator returns early.",
+                "Is `a?` valid?",
+                "A stray ` tick. Next one."
+            ]
+        );
+    }
+
+    #[test]
     fn prose_sentences_join_hard_wrapped_lines() {
         let text = "## Dangling References\nThe main aim of lifetimes is to prevent dangling\nreferences, which would be bad. Rust\nrejects them.\n\n- one item\n- two items";
         let got: Vec<&str> = prose_sentence_ranges(text)
@@ -232,6 +449,58 @@ mod tests {
                 "- two items"
             ]
         );
+    }
+
+    #[test]
+    fn prose_sentences_read_line_comments_as_wrapped_prose() {
+        let text = "    /// Defaults to 64. Lines longer than this are\n    /// dropped and logged.\n    ///\n    // A plain comment ends here.\n    pub fn new() -> Self {";
+        let prose = prose_text(text);
+        assert_eq!(prose.len(), text.len());
+        let got: Vec<String> = prose_sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| prose[s..e].split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "Defaults to 64.",
+                "Lines longer than this are dropped and logged.",
+                "A plain comment ends here.",
+                "pub fn new() -> Self {"
+            ]
+        );
+    }
+
+    #[test]
+    fn prose_sentences_keep_wrapped_inline_code_and_fenced_lines_apart() {
+        let text = "Why not? Often, `cargo check` is much faster than\n`cargo build` because it skips a step.\n\n```console\n$ cargo build\n   Compiling hello v0.1.0\n```\n\nDone here.";
+        let got: Vec<&str> = prose_sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| &text[s..e])
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "Why not?",
+                "Often, `cargo check` is much faster than\n`cargo build` because it skips a step.",
+                "```console",
+                "$ cargo build",
+                "Compiling hello v0.1.0",
+                "```",
+                "Done here."
+            ]
+        );
+    }
+
+    #[test]
+    fn code_blocks_cover_fences_and_chunks_that_start_inside_one() {
+        let text = "Intro text.\n```rust\nlet x = 1;\n```\nAfter.";
+        assert_eq!(code_block_ranges(text), [(12, 34)]);
+        assert_eq!(&text[12..34], "```rust\nlet x = 1;\n```");
+        let tail = "let y = 2;\n}\n```\n\nProse again.";
+        assert_eq!(code_block_ranges(tail), [(0, 16)]);
+        let open = "Prose.\n```rust\nfn main() {";
+        assert_eq!(code_block_ranges(open), [(7, 26)]);
     }
 
     #[test]

@@ -34,7 +34,7 @@ providers:
     api_key_env: GROQ_API_KEY
 ```
 
-A collection with the `local_only` policy only uses providers marked `local: true`. When none answers, Lumen falls back to an extractive answer built from the retrieved passages. Hosted providers are used only for `remote_allowed` collections.
+A collection with the `local_only` policy only uses providers marked `local: true`. When none answers, Lumen falls back to an extractive answer: up to three whole prose sentences from the retrieved passages that best match the question, never lines of code, or an abstention when no sentence matches. Hosted providers are used only for `remote_allowed` collections.
 
 ## Pipelines
 
@@ -67,7 +67,10 @@ generation:
 verify:
   enabled: true
   model: nli-deberta-v3-xsmall
+  strict: true
 ```
+
+`verify.strict` (default `true`) keeps only supported sentences in the final answer and abstains when none is supported ([Concepts](concepts.md)).
 
 The repository ships `default`, `tuned`, `code`, `semantic`, `fixed-256`, `recursive-512` and `recursive-bge-base`, plus `probe-*` pipelines used by the experiments.
 

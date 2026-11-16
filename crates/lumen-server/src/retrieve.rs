@@ -7,7 +7,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::events::StageTimings;
 use lumen_core::fusion::reciprocal_rank_fusion;
 use lumen_core::pack::{PackItem, Source, pack};
-use lumen_core::text::question_parts;
+use lumen_core::text::{mentions, question_parts, specific_terms};
 use lumen_core::types::{Chunk, Collection, Hit, IndexInfo};
 use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -290,6 +290,40 @@ impl Engine {
             timings,
             chunks,
         })
+    }
+}
+
+impl Engine {
+    pub async fn unmentioned_term(&self, retrieval: &Retrieval) -> Result<Option<String>> {
+        let terms = specific_terms(&retrieval.query);
+        if terms.is_empty() {
+            return Ok(None);
+        }
+        let seen: Vec<String> = retrieval
+            .hits
+            .iter()
+            .map(|h| format!("{} {}", h.document_title, h.chunk.text).to_lowercase())
+            .collect();
+        let index = self.index(&retrieval.index.id).await?;
+        for term in terms {
+            if seen.iter().any(|t| mentions(t, &term)) {
+                continue;
+            }
+            let (keyword, query) = (index.keyword.clone(), term.clone());
+            let found = tokio::task::spawn_blocking(move || keyword.search(&query, 10))
+                .await
+                .map_err(|e| Error::Storage(e.to_string()))??;
+            let pks: Vec<u64> = found.into_iter().map(|(pk, _)| pk).collect();
+            let elsewhere = self
+                .store
+                .chunks_by_pks(&pks)?
+                .values()
+                .any(|c| mentions(&c.text.to_lowercase(), &term));
+            if !elsewhere {
+                return Ok(Some(term));
+            }
+        }
+        Ok(None)
     }
 }
 

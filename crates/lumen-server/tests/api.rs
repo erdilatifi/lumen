@@ -76,7 +76,7 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
         .store
         .create_collection("docs", LlmPolicy::LocalOnly)
         .unwrap();
-    let docs = DOCS
+    let docs: Vec<SourceDoc> = DOCS
         .iter()
         .map(|(uri, text)| SourceDoc {
             uri: (*uri).into(),
@@ -88,7 +88,7 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
         .collect();
     let pipeline = engine.pipeline(None).unwrap();
     engine
-        .ingest(&collection, docs, &pipeline, |_, _| {})
+        .ingest(&collection, docs.into(), &pipeline, |_, _| {})
         .await
         .unwrap();
     engine
@@ -182,6 +182,7 @@ async fn query_streams_cited_and_checked_answer() {
     assert!(kinds.contains(&"claim_check"), "{kinds:?}");
     let done = events.last().unwrap();
     assert_eq!(done["abstained"], false, "{done}");
+    assert!(done["verified_answer"].is_string(), "{done}");
     assert!(
         done["generator"].as_str().unwrap().contains("mock"),
         "{done}"
@@ -200,6 +201,24 @@ async fn off_topic_question_abstains() {
     let (_, bytes) = call(&engine, "POST", "/v1/query", Some(json!({ "collection": "docs", "query": "best sourdough hydration for a rye starter", "stream": true }))).await;
     let events = sse_events(&bytes);
     assert!(events.iter().any(|e| e["type"] == "abstain"), "{events:?}");
+    assert!(!events.iter().any(|e| e["type"] == "token"));
+}
+
+#[tokio::test]
+async fn a_specific_term_the_documents_never_mention_abstains() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (_, bytes) = call(&engine, "POST", "/v1/query", Some(json!({ "collection": "docs", "query": "What happens when the owner of a tokio_uring buffer goes out of scope?", "stream": true }))).await;
+    let events = sse_events(&bytes);
+    let abstain = events
+        .iter()
+        .find(|e| e["type"] == "abstain")
+        .expect("abstain event");
+    assert_eq!(abstain["reason"], "unmentioned_term", "{abstain}");
+    assert_eq!(
+        abstain["message"],
+        "The documents do not mention tokio_uring."
+    );
     assert!(!events.iter().any(|e| e["type"] == "token"));
 }
 

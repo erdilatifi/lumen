@@ -4,6 +4,7 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
 use lumen_core::events::{ClaimCheck, QueryEvent};
+use lumen_core::types::Verdict;
 use lumen_core::{Error, now_ms};
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use lumen_store::{TraceRecord, new_id};
@@ -13,7 +14,7 @@ use utoipa::ToSchema;
 
 use crate::engine::Engine;
 use crate::retrieve::{Retrieval, RetrieveRequest};
-use crate::verify::{answer_sentences, check, citations, extractive_answer};
+use crate::verify::{answer_sentences, check, citations, extractive_answer, verified_text};
 
 pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
@@ -27,6 +28,15 @@ pub struct AnswerRequest {
     pub provider: Option<String>,
     #[serde(default)]
     pub stream: Option<bool>,
+}
+
+struct Finished {
+    answer: String,
+    verified_answer: Option<String>,
+    abstained: bool,
+    confidence: f32,
+    coverage: Option<f32>,
+    generator: String,
 }
 
 fn ms(since: Instant) -> f64 {
@@ -136,8 +146,27 @@ impl Engine {
             abstain: None,
             created_at: now_ms(),
         };
-        if let Some(reason) = pre.reason {
-            let message = "The retrieved evidence is too weak to answer this question.".to_string();
+        let unmentioned = match pre.reason {
+            Some(_) => None,
+            None => self.unmentioned_term(&retrieval).await?,
+        };
+        let early = pre
+            .reason
+            .map(|r| {
+                (
+                    r,
+                    "The retrieved evidence is too weak to answer this question.".to_string(),
+                )
+            })
+            .or_else(|| {
+                unmentioned.map(|term| {
+                    (
+                        AbstainReason::UnmentionedTerm,
+                        format!("The documents do not mention {term}."),
+                    )
+                })
+            });
+        if let Some((reason, message)) = early {
             let _ = tx
                 .send(QueryEvent::Abstain {
                     reason,
@@ -154,11 +183,14 @@ impl Engine {
             self.finish(
                 tx,
                 trace,
-                String::new(),
-                true,
-                pre.confidence,
-                None,
-                "none".into(),
+                Finished {
+                    answer: String::new(),
+                    verified_answer: None,
+                    abstained: true,
+                    confidence: pre.confidence,
+                    coverage: None,
+                    generator: "none".into(),
+                },
             )
             .await;
             return Ok(());
@@ -279,6 +311,8 @@ impl Engine {
             ..retrieval.signals
         };
         let post = calibration.after_generation(&signals);
+        let strict = verify && pipeline.verify.strict;
+        let none_supported = !claims.iter().any(|c| c.verdict == Verdict::Supported);
         let (abstained, confidence) = if refused {
             let _ = tx
                 .send(QueryEvent::Abstain {
@@ -305,9 +339,25 @@ impl Engine {
                 serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }),
             );
             (true, post.confidence)
+        } else if strict && none_supported {
+            let message =
+                "No sentence of this answer is fully supported by the retrieved evidence."
+                    .to_string();
+            let _ = tx
+                .send(QueryEvent::Abstain {
+                    reason: AbstainReason::UnsupportedAnswer,
+                    confidence: post.confidence,
+                    message: message.clone(),
+                })
+                .await;
+            trace.abstain = Some(
+                serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }),
+            );
+            (true, post.confidence)
         } else {
             (false, post.confidence)
         };
+        let verified_answer = (strict && !abstained).then(|| verified_text(&answer, &claims));
         timings.total_ms = ms(started);
         self.metrics.observe("answer_total", timings.total_ms);
         if timings.first_token_ms > 0.0 {
@@ -318,7 +368,16 @@ impl Engine {
         trace.abstained = abstained;
         trace.coverage = coverage;
         self.finish(
-            tx, trace, answer, abstained, confidence, coverage, generator,
+            tx,
+            trace,
+            Finished {
+                answer,
+                verified_answer,
+                abstained,
+                confidence,
+                coverage,
+                generator,
+            },
         )
         .await;
         Ok(())
@@ -360,17 +419,20 @@ impl Engine {
         complete.max(sent)
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn finish(
         self: &Arc<Self>,
         tx: &mpsc::Sender<QueryEvent>,
         mut trace: TraceRecord,
-        answer: String,
-        abstained: bool,
-        confidence: f32,
-        coverage: Option<f32>,
-        generator: String,
+        done: Finished,
     ) {
+        let Finished {
+            answer,
+            verified_answer,
+            abstained,
+            confidence,
+            coverage,
+            generator,
+        } = done;
         trace.answer = Some(answer.clone());
         trace.confidence = Some(confidence);
         trace.generator = Some(generator.clone());
@@ -380,6 +442,7 @@ impl Engine {
             .send(QueryEvent::Done {
                 trace_id: trace.id.clone(),
                 answer,
+                verified_answer,
                 abstained,
                 confidence,
                 coverage,

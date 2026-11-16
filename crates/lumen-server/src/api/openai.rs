@@ -130,17 +130,23 @@ pub async fn chat(State(e): State<Arc<Engine>>, Json(body): Json<ChatBody>) -> A
     }
     let events: Vec<QueryEvent> = ReceiverStream::new(rx).collect().await;
     let mut answer = String::new();
+    let mut abstain_message = None;
     let mut meta = json!({});
     for ev in &events {
         match ev {
             QueryEvent::Token { text } => answer.push_str(text),
+            QueryEvent::Abstain { message, .. } => abstain_message = Some(message.clone()),
             QueryEvent::Done {
                 trace_id,
+                verified_answer,
                 abstained,
                 confidence,
                 coverage,
                 ..
             } => {
+                if let Some(verified) = verified_answer {
+                    answer = verified.clone();
+                }
                 meta = json!({ "trace_id": trace_id, "abstained": abstained, "confidence": confidence, "coverage": coverage });
             }
             QueryEvent::Error { message } => {
@@ -151,6 +157,9 @@ pub async fn chat(State(e): State<Arc<Engine>>, Json(body): Json<ChatBody>) -> A
             }
             _ => {}
         }
+    }
+    if let Some(message) = abstain_message {
+        answer = message;
     }
     answer.push_str(&sources_footer(&events));
     Ok(Json(json!({

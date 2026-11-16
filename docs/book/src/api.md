@@ -51,13 +51,13 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | `token` | answer text as it is generated |
 | `citation` | a finished sentence and the source tags it cites |
 | `claim_check` | the verifier's verdict for that sentence: `supported`, `partial` or `unsupported` |
-| `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unsupported_answer`), confidence and a message |
-| `done` | full answer, whether it abstained, confidence, verifier coverage, generator name, timings |
+| `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unmentioned_term`, `unsupported_answer`), confidence and a message |
+| `done` | full answer, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings |
 | `error` | a message |
 
 ## OpenAI-compatible endpoint
 
-`/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged.
+`/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged. A non-streaming call returns the verified answer, or the abstain message; a streaming call sends tokens as they are generated and cannot take back a sentence the verifier later rejects.
 
 ```
 curl http://127.0.0.1:7700/v1/chat/completions \

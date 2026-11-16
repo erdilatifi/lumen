@@ -87,6 +87,7 @@ pub struct GenerationConfig {
 pub struct VerifyConfig {
     pub enabled: bool,
     pub model: String,
+    pub strict: bool,
 }
 
 impl Default for PipelineConfig {
@@ -165,6 +166,7 @@ impl Default for VerifyConfig {
         Self {
             enabled: true,
             model: "lexical".into(),
+            strict: true,
         }
     }
 }

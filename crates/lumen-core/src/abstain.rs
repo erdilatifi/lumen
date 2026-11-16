@@ -56,6 +56,7 @@ pub enum AbstainReason {
     WeakRetrieval,
     UnsupportedAnswer,
     NoEvidence,
+    UnmentionedTerm,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]

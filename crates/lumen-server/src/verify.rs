@@ -4,7 +4,8 @@ use std::sync::LazyLock;
 use lumen_core::events::{ClaimCheck, EvidenceSpan};
 use lumen_core::pack::Source;
 use lumen_core::text::{
-    CharMap, content_words, lexical_overlap, prose_sentence_ranges, sentence_ranges,
+    CharMap, code_block_ranges, content_words, lexical_overlap, prose_sentence_ranges, prose_text,
+    sentence_ranges,
 };
 use lumen_core::traits::Verifier;
 use lumen_core::types::{Chunk, Verdict};
@@ -101,8 +102,9 @@ fn premises(sources: &[Source], chunks: &HashMap<String, Chunk>, tags: &[String]
     for source in chosen {
         for chunk in source.chunk_ids.iter().filter_map(|id| chunks.get(id)) {
             let map = CharMap::new(&chunk.text);
+            let prose = prose_text(&chunk.text);
             for (s, e) in prose_sentence_ranges(&chunk.text) {
-                let text = collapse(&chunk.text[s..e]);
+                let text = collapse(&prose[s..e]);
                 if text.chars().count() < 12 {
                     continue;
                 }
@@ -350,16 +352,32 @@ fn stem_overlap(query: &HashSet<String>, sentence: &str) -> f32 {
     query.intersection(&stems(sentence)).count() as f32 / query.len() as f32
 }
 
+fn is_complete_sentence(sentence: &str) -> bool {
+    let opens = sentence
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_uppercase() || c.is_ascii_digit() || "\"'“‘(`*_".contains(c));
+    let closes = sentence
+        .trim_end_matches(['"', '\'', ')', '’', '”', '*', '_'])
+        .ends_with(['.', '!']);
+    opens && closes && sentence.matches('`').count().is_multiple_of(2)
+}
+
 pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
     let query = stems(query);
     let mut scored: Vec<(f32, usize, usize, String)> = Vec::new();
     for (si, source) in sources.iter().enumerate() {
+        let code = code_block_ranges(&source.text);
+        let prose = prose_text(&source.text);
         for (order, (s, e)) in prose_sentence_ranges(&source.text).into_iter().enumerate() {
-            let sentence = collapse(&source.text[s..e])
+            if code.iter().any(|&(a, b)| s < b && e > a) {
+                continue;
+            }
+            let sentence = collapse(&prose[s..e])
                 .trim_start_matches(['-', '*', '+', '>', ' '])
                 .to_string();
             let words = sentence.split_whitespace().count();
-            if !(5..=60).contains(&words) || sentence.starts_with('#') || sentence.contains("```") {
+            if !(5..=60).contains(&words) || !is_complete_sentence(&sentence) {
                 continue;
             }
             let score = stem_overlap(&query, &sentence) - si as f32 * 0.02;
@@ -389,9 +407,70 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
         .join(" ")
 }
 
+pub fn verified_text(answer: &str, claims: &[ClaimCheck]) -> String {
+    let chars: Vec<char> = answer.chars().collect();
+    let slice = |a: usize, b: usize| -> String {
+        let (a, b) = (a.min(chars.len()), b.min(chars.len()));
+        chars[a..b.max(a)].iter().collect()
+    };
+    let mut kept: Vec<&ClaimCheck> = claims
+        .iter()
+        .filter(|c| c.verdict == Verdict::Supported)
+        .collect();
+    kept.sort_by_key(|c| c.start);
+    let mut out = String::new();
+    let mut previous_end = None;
+    for claim in kept {
+        if let Some(end) = previous_end {
+            let between = slice(end, claim.start);
+            out.push_str(if between.contains("\n\n") {
+                "\n\n"
+            } else if between.contains('\n') {
+                "\n"
+            } else {
+                " "
+            });
+        }
+        out.push_str(slice(claim.start, claim.end).trim());
+        previous_end = Some(claim.end);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn claim(start: usize, end: usize, verdict: Verdict) -> ClaimCheck {
+        ClaimCheck {
+            sentence_index: 0,
+            sentence: String::new(),
+            start,
+            end,
+            cited: vec![],
+            verdict,
+            score: 0.0,
+            evidence: vec![],
+            unmatched: vec![],
+        }
+    }
+
+    #[test]
+    fn verified_text_keeps_only_supported_sentences_and_their_layout() {
+        let answer = "One is true. [S1] Two is a guess. Three is true.\n\n- Four is true. [S2]";
+        let at = |s: &str| answer.find(s).unwrap_or_default();
+        let claims = vec![
+            claim(0, at(" Two"), Verdict::Supported),
+            claim(at("Two"), at(" Three"), Verdict::Partial),
+            claim(at("Three"), at("\n\n"), Verdict::Supported),
+            claim(at("- Four"), answer.len(), Verdict::Supported),
+        ];
+        assert_eq!(
+            verified_text(answer, &claims),
+            "One is true. [S1] Three is true.\n\n- Four is true. [S2]"
+        );
+        assert_eq!(verified_text(answer, &claims[1..2]), "");
+    }
 
     #[test]
     fn trailing_tags_belong_to_the_previous_sentence() {
@@ -651,5 +730,50 @@ mod tests {
         );
         let answer = extractive_answer("How do I read a file line by line?", &[first, second]);
         assert!(answer.starts_with("For reading lines"), "{answer}");
+    }
+
+    #[test]
+    fn extractive_answer_quotes_whole_prose_sentences_only() {
+        let (s, _) = source(
+            "S1",
+            "c1",
+            "```console\n$ cargo build faster check\n   Compiling hello v0.1.0 faster\n```\n\nWhy is cargo check faster? Often, `cargo check` is much faster than\n`cargo build` because it skips producing an executable.\n\nThis command checks your code faster:\n",
+        );
+        let answer = extractive_answer("Why is cargo check faster than cargo build?", &[s]);
+        assert_eq!(
+            answer,
+            "Often, `cargo check` is much faster than `cargo build` because it skips producing an executable. [S1]"
+        );
+    }
+
+    #[test]
+    fn extractive_answer_skips_code_from_a_chunk_that_starts_inside_a_block() {
+        let (s, _) = source(
+            "S1",
+            "c1",
+            "// statements. let x = &vec![()][0]; // index past the end of the vec.\n}\n```\n\nIndexing past the end of a vec makes the program panic.",
+        );
+        let answer = extractive_answer("What happens when I index past the end of a Vec?", &[s]);
+        assert_eq!(
+            answer,
+            "Indexing past the end of a vec makes the program panic. [S1]"
+        );
+    }
+
+    #[test]
+    fn extractive_answer_quotes_doc_comments_in_source_code() {
+        let (s, _) = source(
+            "S1",
+            "c1",
+            "    /// Override the maximum size of a single incoming line.\n    ///\n    /// Lines longer than this are\n    /// dropped and logged rather than buffered.\n    pub fn with_max_line_length(mut self, max: usize) -> Self {",
+        );
+        let answer = extractive_answer(
+            "What happens to incoming lines that are longer than the maximum?",
+            &[s],
+        );
+        assert_eq!(
+            answer,
+            "Override the maximum size of a single incoming line. [S1] Lines longer than this are dropped and logged rather than buffered. [S1]"
+        );
     }
 }

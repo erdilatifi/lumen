@@ -41,13 +41,20 @@ While the answer streams, each sentence is checked against the passages it cites
 
 ## Abstention
 
-Lumen answers "not found" instead of guessing, for one of three reasons:
+Lumen answers "not found" instead of guessing, for one of four reasons:
 
 | Reason | When |
 | --- | --- |
-| `no_evidence` | retrieval returned nothing usable |
+| `no_evidence` | retrieval returned nothing usable, or the generator found nothing in the passages to answer with |
 | `weak_retrieval` | the retrieval signals fall below the calibrated threshold |
-| `unsupported_answer` | the generated answer is not supported by its citations |
+| `unmentioned_term` | the question names a specific term (an identifier such as `select_related`, `useEffect` or `std::variant`, a dotted path, a code with digits, or a capitalised name such as Kubernetes) that no retrieved passage and no keyword match in the collection contains |
+| `unsupported_answer` | the generated answer is not supported by its citations, or, in strict mode, not one of its sentences is |
+
+`unmentioned_term` runs before generation, so a question about something the documents never mention is refused without calling the LLM. It looks at identifiers and at capitalised names that do not start a sentence, so "How does Kubernetes autoscaling work?" is refused by a collection that never says Kubernetes. Lowercase topic words are left to the retrieval threshold, because a collection can discuss a topic without the question's exact word.
+
+### Verified answers
+
+With `verify.strict: true` (the default) the final answer keeps only the sentences the verifier marked `supported`. The `done` event carries both the full `answer` and the `verified_answer`; the web app shows the withheld sentences dimmed, and the MCP tool and the non-streaming OpenAI endpoint return the verified text. A streaming OpenAI client has already received every token by the time the verdicts arrive, so it gets the full text; use the non-streaming call or the MCP tool when only checked sentences may reach the reader.
 
 The threshold comes from conformal risk control on a labelled calibration set, for a chosen risk target. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
 

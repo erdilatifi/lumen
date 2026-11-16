@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lumen_core::events::QueryEvent;
+use lumen_core::types::Verdict;
 use lumen_core::{Error, Result};
 use lumen_ingest::IngestSource;
 use lumen_store::Job;
@@ -67,7 +68,7 @@ fn tools() -> Value {
         },
         {
             "name": "index_source",
-            "description": "Index a local folder or file, a git repository or web pages into a collection, creating the collection if needed. Unchanged documents are skipped, so re-running it refreshes an index cheaply. Supports Markdown, HTML, PDF, plain text and source code. Waits up to wait_seconds, then returns the job; call job_status if it is still running.",
+            "description": "Index a local folder or file, a git repository or web pages into a collection, creating the collection if needed. Unchanged documents are skipped, so re-running it refreshes an index cheaply. Supports Markdown, HTML, PDF, Word (.docx), plain text and source code. Waits up to wait_seconds, then returns the job; call job_status if it is still running.",
             "inputSchema": { "type": "object", "properties": {
                 "collection": { "type": "string", "description": "Letters, digits, '-' or '_'" },
                 "source": { "type": "string", "description": "Absolute local path, git URL (ending in .git, optionally #rev) or one web page URL" },
@@ -306,18 +307,23 @@ async fn ask(engine: &Arc<Engine>, args: &Value) -> Outcome {
     let mut claims = Vec::new();
     let mut sources = Vec::new();
     let mut summary = json!({});
+    let mut reason = None;
+    let mut verified = None;
     while let Some(ev) = rx.recv().await {
         match ev {
             QueryEvent::Retrieval { sources: s, .. } => sources = s,
             QueryEvent::Token { text } => answer.push_str(&text),
             QueryEvent::ClaimCheck(c) => claims.push(c),
+            QueryEvent::Abstain { message, .. } => reason = Some(message),
             QueryEvent::Done {
                 trace_id,
+                verified_answer,
                 abstained,
                 confidence,
                 coverage,
                 ..
             } => {
+                verified = verified_answer;
                 summary = json!({ "trace_id": trace_id, "abstained": abstained, "confidence": confidence, "coverage": coverage });
             }
             QueryEvent::Error { message } => return Err(Error::Upstream(message)),
@@ -325,9 +331,21 @@ async fn ask(engine: &Arc<Engine>, args: &Value) -> Outcome {
         }
     }
     let abstained = summary["abstained"].as_bool().unwrap_or(false);
+    let withheld = match verified {
+        Some(_) => claims
+            .iter()
+            .filter(|c| c.verdict != Verdict::Supported)
+            .count(),
+        None => 0,
+    };
+    let shown = verified.unwrap_or_else(|| answer.clone());
     let text = if abstained {
         format!(
-            "Not found: the indexed documents do not support an answer (confidence {:.2}).",
+            "Not found: {} (confidence {:.2}).",
+            reason
+                .as_deref()
+                .unwrap_or("the indexed documents do not support an answer")
+                .trim_end_matches('.'),
             summary["confidence"].as_f64().unwrap_or(0.0)
         )
     } else {
@@ -347,17 +365,23 @@ async fn ask(engine: &Arc<Engine>, args: &Value) -> Outcome {
                 )
             })
             .collect();
-        format!("{answer}\n\n{}", refs.join("\n"))
+        let note = match withheld {
+            0 => String::new(),
+            1 => "\n\n1 sentence was withheld because the sources do not fully support it."
+                .to_string(),
+            n => format!(
+                "\n\n{n} sentences were withheld because the sources do not fully support them."
+            ),
+        };
+        format!("{shown}{note}\n\n{}", refs.join("\n"))
     };
     let evidence: Vec<Value> = claims
         .iter()
         .map(|c| json!({ "sentence": c.sentence, "verdict": c.verdict, "score": c.score, "evidence": c.evidence }))
         .collect();
-    summary["answer"] = if abstained {
-        Value::Null
-    } else {
-        json!(answer)
-    };
+    summary["answer"] = if abstained { Value::Null } else { json!(shown) };
+    summary["withheld_sentences"] = json!(withheld);
+    summary["abstain_reason"] = json!(reason);
     summary["claims"] = json!(evidence);
     summary["sources"] = json!(sources);
     Ok((summary, text))
