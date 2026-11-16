@@ -1,4 +1,4 @@
-import type { CaseRow, EvalCase, Hit, ProjectionMeta } from "@/api/types";
+import type { CaseRow, ClaimCheck, EvalCase, Hit, ProjectionMeta, Verdict } from "@/api/types";
 import { weightedCentre, type ProjectionBuffer } from "@/lib/projection";
 
 export type Rgb = [number, number, number];
@@ -19,7 +19,10 @@ export interface Styling {
   colors: Float32Array;
   sizes: Float32Array;
   alphas: Float32Array;
+  shapes: Float32Array;
 }
+
+export const SHAPE = { dense: 0, keyword: 1, both: 2 } as const;
 
 export interface Link {
   to: number;
@@ -63,7 +66,7 @@ export function hexToRgb(hex: string): Rgb {
 }
 
 function blank(count: number): Styling {
-  return { colors: new Float32Array(count * 3), sizes: new Float32Array(count), alphas: new Float32Array(count) };
+  return { colors: new Float32Array(count * 3), sizes: new Float32Array(count), alphas: new Float32Array(count), shapes: new Float32Array(count) };
 }
 
 function paint(s: Styling, i: number, color: Rgb, size: number, alpha: number) {
@@ -83,7 +86,7 @@ export function exploreStyle(p: ProjectionBuffer, palette: Palette, focus: numbe
   const s = blank(p.count);
   for (let i = 0; i < p.count; i++) {
     const inFocus = focus === null || p.clusters[i] === focus;
-    paint(s, i, clusterColor(p, palette, i), inFocus ? BASE_SIZE : BASE_SIZE * 0.7, inFocus ? 0.85 : 0.12);
+    paint(s, i, clusterColor(p, palette, i), inFocus ? BASE_SIZE : BASE_SIZE * 0.7, inFocus ? 0.6 : 0.12);
   }
   return s;
 }
@@ -135,6 +138,11 @@ function stageColor(hit: Hit, stage: number, palette: Palette): Rgb {
   return palette.dense;
 }
 
+function stageShape(hit: Hit, stage: number): number {
+  if (stage < 2 || hit.keyword_rank == null) return SHAPE.dense;
+  return hit.dense_rank == null ? SHAPE.keyword : SHAPE.both;
+}
+
 export function replayStyle(p: ProjectionBuffer, palette: Palette, located: Located[], stage: number): Styling {
   const s = blank(p.count);
   for (let i = 0; i < p.count; i++) paint(s, i, clusterColor(p, palette, i), BASE_SIZE * 0.7, stage === 0 ? 0.35 : 0.08);
@@ -144,6 +152,7 @@ export function replayStyle(p: ProjectionBuffer, palette: Palette, located: Loca
     const packed = stage >= 4 && hit.in_context;
     const faded = stage >= 4 && !hit.in_context;
     paint(s, index, stageColor(hit, stage, palette), packed ? rankBoost * 1.25 : rankBoost, faded ? 0.3 : 1);
+    s.shapes[index] = stageShape(hit, stage);
   }
   return s;
 }
@@ -156,6 +165,35 @@ export function replayLinks(located: Located[], stage: number, palette: Palette)
       color: stageColor(hit, stage, palette),
       strength: stage >= 3 ? Math.max(0.15, 1 - hit.rank / 20) : 0.5,
     }));
+}
+
+const verdictRank: Record<Verdict, number> = { unsupported: 0, partial: 1, supported: 2 };
+
+export function sourceVerdicts(claims: ClaimCheck[]): Map<string, Verdict> {
+  const out = new Map<string, Verdict>();
+  for (const claim of claims)
+    for (const tag of claim.cited) {
+      const prev = out.get(tag);
+      if (!prev || verdictRank[claim.verdict] > verdictRank[prev]) out.set(tag, claim.verdict);
+    }
+  return out;
+}
+
+export function verdictTint(styling: Styling, links: Link[], verdictAt: Map<number, Verdict>, palette: Palette): Link[] {
+  verdictAt.forEach((verdict, index) => styling.colors.set(palette[verdict], index * 3));
+  return links.map((l) => {
+    const verdict = verdictAt.get(l.to);
+    return verdict ? { ...l, color: palette[verdict], strength: 1 } : l;
+  });
+}
+
+export function reach(positions: Float32Array, anchor: [number, number, number], located: Located[]): number {
+  let far = 0;
+  for (const { hit, index } of located) {
+    if (hit.dense_rank == null) continue;
+    far = Math.max(far, Math.hypot(positions[index * 3]! - anchor[0], positions[index * 3 + 1]! - anchor[1], positions[index * 3 + 2]! - anchor[2]));
+  }
+  return far;
 }
 
 export interface EvalMap {

@@ -1,21 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectionMeta } from "@/api/types";
 import type { EvalMap } from "./model";
-import { adjacency, dendrite, nearestPairs, skylinePillars } from "./geometry";
+import { cloudEnvelope, clusterCells, documentThreads, fibonacciSphere, skylinePillars } from "./geometry";
 
-const pairsOf = (flat: Uint32Array) => Array.from({ length: flat.length / 2 }, (_, i) => [flat[i * 2], flat[i * 2 + 1]].sort().join("-")).sort();
-
-describe("nearestPairs", () => {
-  const positions = new Float32Array([0, 0, 0, 0.1, 0, 0, 0.25, 0, 0, 5, 5, 5]);
-
-  it("links each point to its nearest neighbour once", () => {
-    expect(pairsOf(nearestPairs(positions, 1, 0.5))).toEqual(["0-1", "1-2"]);
-  });
-
-  it("leaves isolated points unlinked", () => {
-    const pairs = nearestPairs(positions, 2, 0.5);
-    expect([...pairs]).not.toContain(3);
-    expect(pairsOf(pairs)).toEqual(["0-1", "0-2", "1-2"]);
+describe("documentThreads", () => {
+  it("joins the chunks of each document in reading order and never crosses documents", () => {
+    const documents = [1, 0, 1, 0, 1, 2];
+    const starts = [200, 50, 0, 10, 100, 0];
+    expect([...documentThreads(documents, starts)]).toEqual([3, 1, 2, 4, 4, 0]);
   });
 });
 
@@ -46,22 +38,34 @@ describe("skylinePillars", () => {
   });
 });
 
-describe("dendrite", () => {
-  it("starts and ends on its cells and bows away from the straight line", () => {
-    const positions = new Float32Array([0, 0, 0, 1, 0, 0]);
-    const out = new Float32Array(3);
-    dendrite(positions, 0, 1, 0.3, 0, out);
-    expect([...out]).toEqual([0, 0, 0]);
-    dendrite(positions, 0, 1, 0.3, 1, out);
-    expect([...out]).toEqual([1, 0, 0]);
-    dendrite(positions, 0, 1, 0.3, 0.5, out);
-    expect(out[0]).toBeCloseTo(0.5);
-    expect(Math.hypot(out[1]!, out[2]!)).toBeGreaterThan(0.1);
+describe("fibonacciSphere", () => {
+  it("spreads unit directions over both hemispheres", () => {
+    const dirs = fibonacciSphere(64);
+    for (let i = 0; i < 64; i++) expect(Math.hypot(dirs[i * 3]!, dirs[i * 3 + 1]!, dirs[i * 3 + 2]!)).toBeCloseTo(1, 5);
+    expect(dirs[1]!).toBeGreaterThan(0.9);
+    expect(dirs[63 * 3 + 1]!).toBeLessThan(-0.9);
   });
 });
 
-describe("adjacency", () => {
-  it("lists the edges touching each node", () => {
-    expect(adjacency(new Uint32Array([0, 1, 1, 2]), 4)).toEqual([[0], [0, 1], [1], []]);
+describe("cloudEnvelope", () => {
+  it("bins each point by its direction from the centre of the cloud", () => {
+    const positions = Float32Array.from([1, 0, 0, 3, 0, 0, 2, 1, 0, 2, -1, 0]);
+    const directions = Float32Array.from([1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0]);
+    const env = cloudEnvelope(positions, directions, 1);
+    expect(env.centre).toEqual([2, 0, 0]);
+    expect([...env.bins]).toEqual([1, 0, 2, 3]);
+    expect([...env.counts]).toEqual([1, 1, 1, 1]);
+    expect(env.radius).toBeCloseTo(1);
+  });
+});
+
+describe("clusterCells", () => {
+  it("places each cluster at its mean with the root mean square spread as radius", () => {
+    const positions = Float32Array.from([-1, 0, 0, 1, 0, 0, 5, 5, 5]);
+    const cells = clusterCells(positions, [0, 0, 1]);
+    expect(cells).toEqual([
+      { id: 0, centre: [0, 0, 0], radius: 1, size: 2 },
+      { id: 1, centre: [5, 5, 5], radius: 0, size: 1 },
+    ]);
   });
 });

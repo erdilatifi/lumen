@@ -3,51 +3,89 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { AdaptiveQuality, Bloom } from "./effects";
-import type { Pillar } from "./geometry";
-import { QUALITY_LABEL, type Link, type Quality, type Styling } from "./model";
-import { Dendrites, LinkPulses, Signals } from "./neural";
+import { cloudEnvelope, documentThreads, fibonacciSphere, type Pillar, type Vec3 } from "./geometry";
+import { inkBlend, inkFragment, shade } from "./ink";
+import { QUALITY_LABEL, type Link, type Quality, type Rgb, type Styling } from "./model";
 import { prefersReducedMotion } from "./palette";
-import { useSynapses } from "./synapses";
 import { usePointPicking } from "./picking";
-
-type Vec3 = [number, number, number];
+import { FatLines, LinkPulses, Threads, type Flow } from "./threads";
 
 const HOME: Vec3 = [0, 0.35, 2.7];
 const EDGE = 1.2;
+const ORIGIN: Vec3 = [0, 0, 0];
+const POINT_SCALE = 0.02;
 
 const vertexShader = `
 attribute float size;
 attribute float alpha;
+attribute float shape;
 attribute vec3 tint;
 uniform float uScale;
+uniform float uScan;
+uniform vec3 uScanOrigin;
+uniform vec3 uInk;
 varying vec3 vTint;
 varying float vAlpha;
-varying float vFog;
+varying float vShape;
 void main() {
-  vTint = tint;
-  vAlpha = alpha;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   float centre = -(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z;
-  vFog = 1.0 - smoothstep(-0.7, 1.3, -mv.z - centre) * 0.62;
-  gl_PointSize = clamp(size * uScale / -mv.z, 1.5, 64.0);
+  float fog = 1.0 - smoothstep(-0.7, 1.3, -mv.z - centre) * 0.55;
+  float swept = uScan < 0.0 ? 0.0 : exp(-pow((distance(position, uScanOrigin) - uScan) * 9.0, 2.0));
+  vTint = mix(tint, uInk, swept * 0.8);
+  vAlpha = clamp(alpha * fog + swept * 0.9, 0.0, 1.0);
+  vShape = shape;
+  gl_PointSize = clamp(size * uScale / -mv.z, 2.0, 64.0);
   gl_Position = projectionMatrix * mv;
 }`;
 
 const fragmentShader = `
 uniform float uGlow;
+uniform float uPaper;
 varying vec3 vTint;
 varying float vAlpha;
-varying float vFog;
+varying float vShape;
+${inkFragment}
 void main() {
   vec2 c = gl_PointCoord - 0.5;
-  float d = length(c);
-  if (d > 0.5) discard;
-  float core = smoothstep(0.24, 0.06, d);
-  float halo = exp(-d * d * 22.0) * uGlow;
-  float membrane = smoothstep(0.36, 0.41, d) * smoothstep(0.48, 0.42, d) * 0.28;
-  float a = clamp(core + halo + membrane, 0.0, 1.0) * vAlpha * vFog;
-  gl_FragColor = vec4(vTint * (0.85 + core * 0.4), a);
+  float round = length(c);
+  float d = vShape < 0.5 ? round : vShape < 1.5 ? max(abs(c.x), abs(c.y)) * 1.2 : (abs(c.x) + abs(c.y)) * 0.95;
+  float edge = fwidth(d);
+  float body = 1.0 - smoothstep(0.3 - edge, 0.3 + edge, d);
+  float halo = exp(-round * round * 26.0) * uGlow * (1.0 - body);
+  float a = clamp(body + halo, 0.0, 1.0) * vAlpha;
+  if (a < 0.004) discard;
+  gl_FragColor = ink(vTint, a, uPaper);
 }`;
+
+export interface Scan {
+  origin: Vec3;
+  radius: number;
+  key: string;
+}
+
+export interface Core {
+  arcs: number[];
+  busy: boolean;
+  open: boolean;
+}
+
+export interface CellShell {
+  centre: Vec3;
+  radius: number;
+  color: Rgb;
+  weight: number;
+}
+
+export interface ThreadSource {
+  documents: Uint16Array;
+  starts: Uint32Array;
+}
+
+interface Optics {
+  scan: number;
+  scanOrigin: Vec3;
+}
 
 export interface SceneProps {
   positions: Float32Array;
@@ -59,15 +97,16 @@ export interface SceneProps {
   selected: number | null;
   hovered?: number | null;
   dark: boolean;
-  labels: { position: Vec3; text: string }[];
-  labelLayer: RefObject<HTMLDivElement | null>;
   autoRotate: boolean;
-  frame?: boolean;
-  neighbours?: boolean;
-  signals?: boolean;
+  envelope?: boolean;
+  cells?: CellShell[];
+  threads?: ThreadSource | null;
   home?: Vec3;
   resetKey?: number;
-  reticle?: { title: string; lines: string[] } | null;
+  reticle?: boolean;
+  scan?: Scan | null;
+  flow?: Flow;
+  core?: Core | null;
   pillars?: Pillar[];
   focusPillar?: number | null;
   onPillarHover?: (pillar: Pillar | null, x: number, y: number) => void;
@@ -77,7 +116,7 @@ export interface SceneProps {
   onSelect: (index: number | null) => void;
 }
 
-function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect }: SceneProps) {
+function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect, opticsRef }: SceneProps & { opticsRef: RefObject<Optics> }) {
   const material = useRef<THREE.ShaderMaterial>(null);
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -86,6 +125,7 @@ function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect
     g.setAttribute("tint", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     g.setAttribute("size", new THREE.BufferAttribute(new Float32Array(n), 1));
     g.setAttribute("alpha", new THREE.BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute("shape", new THREE.BufferAttribute(new Float32Array(n), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
     return g;
   }, [positions]);
@@ -94,12 +134,19 @@ function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect
   const settled = useRef(false);
   useEffect(() => {
     settled.current = false;
+    const shape = geometry.getAttribute("shape") as THREE.BufferAttribute;
+    (shape.array as Float32Array).set(styling.shapes);
+    shape.needsUpdate = true;
   }, [styling, geometry]);
   const lastMix = useRef(-1);
 
   useFrame(({ size, gl }, delta) => {
     const m = material.current;
-    if (m) m.uniforms.uScale!.value = size.height * gl.getPixelRatio() * 0.018;
+    if (m) {
+      m.uniforms.uScale!.value = size.height * gl.getPixelRatio() * POINT_SCALE;
+      m.uniforms.uScan!.value = opticsRef.current.scan;
+      (m.uniforms.uScanOrigin!.value as THREE.Vector3).set(...opticsRef.current.scanOrigin);
+    }
     if (morphTarget && morph && morph.current !== lastMix.current) {
       const t = morph.current;
       const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
@@ -130,20 +177,22 @@ function Cloud({ positions, morphTarget, morph, styling, dark, onHover, onSelect
     settled.current = !moving;
   });
 
-  const uniforms = useMemo(() => ({ uScale: { value: 10 }, uGlow: { value: dark ? 0.6 : 0.16 } }), [dark]);
+  const uniforms = useMemo(
+    () => ({
+      uScale: { value: 10 },
+      uGlow: { value: dark ? 0.28 : 0 },
+      uPaper: { value: dark ? 0 : 1 },
+      uScan: { value: -1 },
+      uScanOrigin: { value: new THREE.Vector3() },
+      uInk: { value: new THREE.Color(dark ? "#ffffff" : "#000000") },
+    }),
+    [dark],
+  );
   usePointPicking(geometry, uniforms.uScale, onHover, onSelect);
 
   return (
     <points geometry={geometry} raycast={() => null}>
-      <shaderMaterial
-        ref={material}
-        vertexShader={vertexShader}
-        fragmentShader={fragmentShader}
-        uniforms={uniforms}
-        transparent
-        depthWrite={false}
-        blending={dark ? THREE.AdditiveBlending : THREE.NormalBlending}
-      />
+      <shaderMaterial ref={material} vertexShader={vertexShader} fragmentShader={fragmentShader} uniforms={uniforms} transparent depthWrite={false} {...inkBlend(dark)} />
     </points>
   );
 }
@@ -152,28 +201,63 @@ function pointAt(positions: Float32Array, i: number): Vec3 {
   return [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!];
 }
 
-function Links({ links, anchor, positions, dark }: { links: Link[]; anchor: Vec3 | null; positions: Float32Array; dark: boolean }) {
-  const geometry = useMemo(() => {
-    const g = new THREE.BufferGeometry();
-    if (!anchor) return g;
-    const pos = new Float32Array(links.length * 6);
-    const col = new Float32Array(links.length * 6);
+function Links({ links, anchor, positions, dark }: { links: Link[]; anchor: Vec3; positions: Float32Array; dark: boolean }) {
+  const { points, colors } = useMemo(() => {
+    const points = new Float32Array(links.length * 6);
+    const colors = new Float32Array(links.length * 6);
     links.forEach((l, i) => {
-      pos.set(anchor, i * 6);
-      pos.set(pointAt(positions, l.to), i * 6 + 3);
-      col.set(l.color.map((c) => c * 0.15), i * 6);
-      col.set(l.color.map((c) => c * l.strength), i * 6 + 3);
+      points.set(anchor, i * 6);
+      points.set(pointAt(positions, l.to), i * 6 + 3);
+      for (let c = 0; c < 3; c++) {
+        colors[i * 6 + c] = dark ? l.color[c]! * 0.12 * l.strength : 1 - (1 - l.color[c]!) * 0.2 * l.strength;
+        colors[i * 6 + 3 + c] = dark ? l.color[c]! * l.strength : 1 - (1 - l.color[c]!) * l.strength;
+      }
     });
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    return g;
-  }, [links, anchor, positions]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+    return { points, colors };
+  }, [links, anchor, positions, dark]);
+  return <FatLines points={points} colors={colors} width={1.5} dark={dark} />;
+}
+
+function Sweep({ scan, opticsRef, color }: { scan: Scan | null; opticsRef: RefObject<Optics>; color: string }) {
+  const ring = useRef<THREE.Mesh>(null);
+  const started = useRef<number | null>(null);
+  const key = scan?.key;
+  useEffect(() => {
+    started.current = null;
+  }, [key]);
+  useFrame(({ clock, camera }) => {
+    const mesh = ring.current;
+    if (!mesh) return;
+    mesh.visible = !!scan;
+    if (!scan) {
+      opticsRef.current = { ...opticsRef.current, scan: -1 };
+      return;
+    }
+    started.current ??= clock.elapsedTime;
+    const raw = prefersReducedMotion() ? 2 : (clock.elapsedTime - started.current) / 1.2;
+    const t = Math.min(raw, 1);
+    const radius = scan.radius * (1 - (1 - t) ** 2);
+    opticsRef.current = { scan: raw >= 1 ? -1 : radius, scanOrigin: scan.origin };
+    mesh.position.set(...scan.origin);
+    mesh.quaternion.copy(camera.quaternion);
+    mesh.scale.setScalar(Math.max(radius, 0.001));
+    (mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 - 0.3 * Math.min(1, Math.max(0, raw - 1));
+  });
   return (
-    <lineSegments geometry={geometry} raycast={() => null}>
-      <lineBasicMaterial vertexColors transparent opacity={0.75} blending={dark ? THREE.AdditiveBlending : THREE.NormalBlending} depthWrite={false} />
-    </lineSegments>
+    <mesh ref={ring} visible={false} raycast={() => null}>
+      <ringGeometry args={[0.992, 1, 160]} />
+      <meshBasicMaterial color={color} transparent opacity={0.5} depthWrite={false} depthTest={false} side={THREE.DoubleSide} />
+    </mesh>
   );
+}
+
+function Paper({ color }: { color: string }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    gl.setClearColor(color, 1);
+    return () => gl.setClearColor(0x000000, 0);
+  }, [gl, color]);
+  return null;
 }
 
 function Beam({ anchor, dark }: { anchor: Vec3; dark: boolean }) {
@@ -228,44 +312,108 @@ function Marker({ position, color, pulse, radius = 0.04 }: { position: Vec3; col
   );
 }
 
-function Frame({ color }: { color: string }) {
+const DIRECTIONS = fibonacciSphere(240);
+
+function edgesOf(geometry: THREE.BufferGeometry): Float32Array {
+  const edges = new THREE.EdgesGeometry(geometry, 1);
+  const out = (edges.getAttribute("position") as THREE.BufferAttribute).array as Float32Array;
+  edges.dispose();
+  geometry.dispose();
+  return out;
+}
+
+const LATTICE = edgesOf(new THREE.IcosahedronGeometry(1, 3));
+const CELL = edgesOf(new THREE.IcosahedronGeometry(1, 1));
+
+function useColoured(positions: Float32Array, colors: Float32Array) {
   const geometry = useMemo(() => {
-    const pts: number[] = [];
-    const k = 0.16;
-    for (const x of [-EDGE, EDGE])
-      for (const y of [-EDGE, EDGE])
-        for (const z of [-EDGE, EDGE]) {
-          pts.push(x, y, z, x - Math.sign(x) * k, y, z);
-          pts.push(x, y, z, x, y - Math.sign(y) * k, z);
-          pts.push(x, y, z, x, y, z - Math.sign(z) * k);
-        }
-    const r = 1.5;
-    for (let i = 0; i < 120; i++) {
-      const a0 = (i / 120) * Math.PI * 2;
-      const a1 = ((i + 1) / 120) * Math.PI * 2;
-      pts.push(Math.cos(a0) * r, -EDGE, Math.sin(a0) * r, Math.cos(a1) * r, -EDGE, Math.sin(a1) * r);
-      const len = i % 10 === 0 ? 0.1 : 0.035;
-      pts.push(Math.cos(a0) * r, -EDGE, Math.sin(a0) * r, Math.cos(a0) * (r + len), -EDGE, Math.sin(a0) * (r + len));
-    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pts), 3));
+    g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return g;
-  }, []);
+  }, [positions, colors]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  return geometry;
+}
+
+function Envelope({ positions, styling, ink, dark }: { positions: Float32Array; styling: Styling; ink: THREE.Color; dark: boolean }) {
+  const shape = useMemo(() => cloudEnvelope(positions, DIRECTIONS), [positions]);
+  const lattice = useMemo(() => {
+    const pos = new Float32Array(LATTICE.length);
+    const col = new Float32Array(LATTICE.length);
+    const tone = [ink.r, ink.g, ink.b].map((c) => shade(c, dark ? 0.045 : 0.08, dark));
+    for (let i = 0; i < LATTICE.length; i++) {
+      pos[i] = shape.centre[i % 3]! + LATTICE[i]! * shape.radius;
+      col[i] = tone[i % 3]!;
+    }
+    return { pos, col };
+  }, [shape, ink, dark]);
+  const spikes = useMemo(() => {
+    const bins = shape.counts.length;
+    const tint = new Float32Array(bins * 3);
+    const lit = new Float32Array(bins);
+    for (let i = 0; i < shape.bins.length; i++) {
+      const b = shape.bins[i]!;
+      const a = styling.alphas[i] ?? 0;
+      for (let c = 0; c < 3; c++) tint[b * 3 + c]! += (styling.colors[i * 3 + c] ?? 0) * a;
+      lit[b]! += a;
+    }
+    const peak = Math.max(1, ...shape.counts);
+    const rays: number[] = [];
+    const rayCol: number[] = [];
+    const tips: number[] = [];
+    const tipCol: number[] = [];
+    for (let d = 0; d < bins; d++) {
+      const count = shape.counts[d]!;
+      if (!count) continue;
+      const level = lit[d]! / count;
+      const rgb = [0, 1, 2].map((c) => (lit[d]! > 0 ? tint[d * 3 + c]! / lit[d]! : 0));
+      const base = shape.radius * 1.03;
+      const tip = base + 0.02 + 0.22 * (count / peak);
+      const at = (r: number) => [0, 1, 2].map((c) => shape.centre[c]! + DIRECTIONS[d * 3 + c]! * r);
+      rays.push(...at(base), ...at(tip));
+      rayCol.push(...rgb.map((c) => shade(c, 0.08 + 0.2 * level, dark)), ...rgb.map((c) => shade(c, 0.3 + 0.7 * level, dark)));
+      tips.push(...at(tip));
+      tipCol.push(...rgb.map((c) => shade(c, 0.4 + 0.6 * level, dark)));
+    }
+    return { rays: Float32Array.from(rays), rayCol: Float32Array.from(rayCol), tips: Float32Array.from(tips), tipCol: Float32Array.from(tipCol) };
+  }, [shape, styling, dark]);
+  const shell = useColoured(lattice.pos, lattice.col);
+  const rays = useColoured(spikes.rays, spikes.rayCol);
+  const tips = useColoured(spikes.tips, spikes.tipCol);
+  const blend = inkBlend(dark);
   return (
-    <lineSegments geometry={geometry} raycast={() => null}>
-      <lineBasicMaterial color={color} transparent opacity={0.2} depthWrite={false} />
-    </lineSegments>
+    <group>
+      <lineSegments geometry={shell} raycast={() => null}>
+        <lineBasicMaterial vertexColors transparent depthWrite={false} {...blend} />
+      </lineSegments>
+      <lineSegments geometry={rays} raycast={() => null}>
+        <lineBasicMaterial vertexColors transparent depthWrite={false} {...blend} />
+      </lineSegments>
+      <points geometry={tips} raycast={() => null}>
+        <pointsMaterial vertexColors size={2.5} sizeAttenuation={false} transparent depthWrite={false} {...blend} />
+      </points>
+    </group>
   );
 }
 
-function Network({ positions, styling, dark, signals }: { positions: Float32Array; styling: Styling; dark: boolean; signals: number }) {
-  const { pairs, edges } = useSynapses(positions, styling);
+function Cells({ cells, dark }: { cells: CellShell[]; dark: boolean }) {
+  const { positions, colors } = useMemo(() => {
+    const positions = new Float32Array(cells.length * CELL.length);
+    const colors = new Float32Array(cells.length * CELL.length);
+    cells.forEach((cell, k) => {
+      for (let i = 0; i < CELL.length; i++) {
+        positions[k * CELL.length + i] = cell.centre[i % 3]! + CELL[i]! * cell.radius;
+        colors[k * CELL.length + i] = shade(cell.color[i % 3]!, cell.weight, dark);
+      }
+    });
+    return { positions, colors };
+  }, [cells, dark]);
+  const geometry = useColoured(positions, colors);
   return (
-    <>
-      <Dendrites positions={positions} styling={styling} pairs={pairs} dark={dark} />
-      {signals > 0 && <Signals positions={positions} pairs={pairs} edges={edges} dark={dark} count={signals} />}
-    </>
+    <lineSegments geometry={geometry} raycast={() => null}>
+      <lineBasicMaterial vertexColors transparent depthWrite={false} {...inkBlend(dark)} />
+    </lineSegments>
   );
 }
 
@@ -276,12 +424,14 @@ function Skyline({
   pillars,
   focus,
   ink,
+  dark,
   onHover,
   onPick,
 }: {
   pillars: Pillar[];
   focus: number | null;
   ink: string;
+  dark: boolean;
   onHover?: SceneProps["onPillarHover"];
   onPick?: SceneProps["onPillarPick"];
 }) {
@@ -324,11 +474,11 @@ function Skyline({
       t.updateMatrix();
       m.setMatrixAt(i, t.matrix);
       const lit = p.id === focus || i === hovered;
-      m.setColorAt(i, colour.set(ink).multiplyScalar(lit ? 0.55 : 0.08 + p.missRate * 0.22));
+      m.setColorAt(i, dark ? colour.set(ink).multiplyScalar(lit ? 0.55 : 0.08 + p.missRate * 0.22) : colour.setScalar(lit ? 0.15 : 0.85 - p.missRate * 0.45));
     });
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [pillars, focus, hovered, ink]);
+  }, [pillars, focus, hovered, ink, dark]);
 
   return (
     <group>
@@ -356,13 +506,13 @@ function Skyline({
         }}
       >
         <boxGeometry />
-        <meshBasicMaterial transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} />
+        <meshBasicMaterial transparent opacity={dark ? 0.9 : 0.55} depthWrite={false} blending={dark ? THREE.AdditiveBlending : THREE.NormalBlending} />
       </instancedMesh>
     </group>
   );
 }
 
-function ReticleProjector({ at, layerRef }: { at: Vec3 | null; layerRef: RefObject<HTMLDivElement | null> }) {
+function Projector({ at, layerRef }: { at: Vec3 | null; layerRef: RefObject<HTMLDivElement | null> }) {
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, size }) => {
     const node = layerRef.current;
@@ -381,28 +531,39 @@ function ReticleProjector({ at, layerRef }: { at: Vec3 | null; layerRef: RefObje
 
 const ARCS = [0, 90, 180, 270];
 
-function Reticle({ title, lines }: { title: string; lines: string[] }) {
+function Reticle() {
   return (
-    <div className="animate-lock relative">
-      <svg viewBox="-60 -60 120 120" className="absolute -left-[60px] -top-[60px] size-[120px] overflow-visible text-fg" aria-hidden>
-        <g className="origin-center animate-[spin_9s_linear_infinite]" fill="none" stroke="currentColor" strokeWidth="1">
-          {ARCS.map((a) => (
-            <path key={a} d="M 0 -30 A 30 30 0 0 1 21.2 -21.2" transform={`rotate(${a})`} opacity="0.85" />
-          ))}
-        </g>
-        <circle r="42" className="origin-center animate-[spin_14s_linear_infinite_reverse]" fill="none" stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 6" opacity="0.45" />
-        <path d="M -16 0 H -8 M 8 0 H 16 M 0 -16 V -8 M 0 8 V 16" stroke="currentColor" strokeWidth="1" />
-        <path d="M -50 -40 V -50 H -40 M 40 -50 H 50 V -40 M 50 40 V 50 H 40 M -40 50 H -50 V 40" stroke="currentColor" strokeWidth="1" fill="none" opacity="0.7" />
-      </svg>
-      <div className="absolute left-[58px] top-[-46px] w-56 border-l border-fg/60 bg-bg/75 px-2 py-1 backdrop-blur-sm">
-        <div className="truncate text-xs font-medium text-fg">{title}</div>
-        {lines.map((l) => (
-          <div key={l} className="label-mono truncate">
-            {l}
-          </div>
+    <svg viewBox="-60 -60 120 120" className="animate-lock absolute -left-[60px] -top-[60px] size-[120px] overflow-visible text-fg" aria-hidden>
+      <g className="origin-center animate-[spin_9s_linear_infinite]" fill="none" stroke="currentColor" strokeWidth="1">
+        {ARCS.map((a) => (
+          <path key={a} d="M 0 -30 A 30 30 0 0 1 21.2 -21.2" transform={`rotate(${a})`} opacity="0.85" />
         ))}
-      </div>
-    </div>
+      </g>
+      <circle r="42" className="origin-center animate-[spin_14s_linear_infinite_reverse]" fill="none" stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 6" opacity="0.45" />
+      <path d="M -16 0 H -8 M 8 0 H 16 M 0 -16 V -8 M 0 8 V 16" stroke="currentColor" strokeWidth="1" />
+    </svg>
+  );
+}
+
+function CoreGauge({ arcs, busy, open }: Core) {
+  return (
+    <svg viewBox="-70 -70 140 140" className="animate-lock absolute -left-[70px] -top-[70px] size-[140px] overflow-visible text-fg" aria-hidden fill="none" stroke="currentColor">
+      <circle r="20" strokeWidth="1" strokeDasharray={open ? "3 5" : undefined} opacity={open ? 0.6 : 0.9} />
+      {arcs.map((value, i) => (
+        <g key={i} transform="rotate(-90)">
+          <circle r={28 + i * 7} strokeWidth="0.75" opacity="0.18" />
+          <circle
+            r={28 + i * 7}
+            strokeWidth={i === 0 ? 2 : 1.25}
+            pathLength={1}
+            strokeDasharray={`${Math.max(0, Math.min(1, value))} 1`}
+            className="transition-[stroke-dasharray] duration-700"
+          />
+        </g>
+      ))}
+      <circle r="52" strokeWidth="0.75" strokeDasharray="1 5" opacity={busy ? 0.8 : 0.3} className={busy ? "origin-center animate-[spin_6s_linear_infinite]" : undefined} />
+      <path d="M -64 0 H -56 M 56 0 H 64 M 0 -64 V -56 M 0 56 V 64" strokeWidth="1" opacity="0.7" />
+    </svg>
   );
 }
 
@@ -441,7 +602,7 @@ function Controls({
 }) {
   const controls = useRef<OrbitControls | null>(null);
   const homing = useRef(true);
-  const lastReset = useRef(resetKey);
+  const lastReset = useRef("");
   const { camera, gl } = useThree();
 
   useEffect(() => {
@@ -468,8 +629,9 @@ function Controls({
   useFrame((state) => {
     const c = controls.current;
     if (!c) return;
-    if (resetKey !== lastReset.current) {
-      lastReset.current = resetKey;
+    const homeKey = `${resetKey}:${home.join()}`;
+    if (homeKey !== lastReset.current) {
+      lastReset.current = homeKey;
       homing.current = true;
     }
     const n = nudgeRef.current;
@@ -498,23 +660,6 @@ function Controls({
   return null;
 }
 
-function LabelProjector({ labels, layer }: { labels: SceneProps["labels"]; layer: RefObject<HTMLDivElement | null> }) {
-  const v = useMemo(() => new THREE.Vector3(), []);
-  useFrame(({ camera, size }) => {
-    const nodes = layer.current?.children;
-    if (!nodes) return;
-    labels.forEach((l, i) => {
-      const node = nodes[i] as HTMLElement | undefined;
-      if (!node) return;
-      v.set(...l.position).project(camera);
-      const visible = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
-      node.style.opacity = visible ? String(Math.max(0.25, 1 - Math.max(0, v.z - 0.9) * 8)) : "0";
-      node.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -140%)`;
-    });
-  });
-  return null;
-}
-
 export function Scene(props: SceneProps) {
   const home = props.home ?? HOME;
   const ink = props.dark ? "#ffffff" : "#000000";
@@ -526,7 +671,14 @@ export function Scene(props: SceneProps) {
   const onQuality = props.onQuality;
   useEffect(() => onQuality?.(`${QUALITY_LABEL[quality]}${bloom ? " · bloom" : ""}`), [onQuality, quality, bloom]);
   const reticleLayer = useRef<HTMLDivElement>(null);
+  const coreLayer = useRef<HTMLDivElement>(null);
+  const optics = useRef<Optics>({ scan: -1, scanOrigin: ORIGIN });
   const nudgeRef = useRef<Nudge>(still());
+  const inkColor = useMemo(() => new THREE.Color(ink), [ink]);
+  const threads = props.threads;
+  const pairs = useMemo(() => (threads ? documentThreads(threads.documents, threads.starts) : null), [threads]);
+  const pointed = props.hovered ?? props.selected;
+  const threadFocus = threads && pointed != null ? (threads.documents[pointed] ?? null) : null;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = KEYS[e.key];
     if (!step) return;
@@ -550,26 +702,34 @@ export function Scene(props: SceneProps) {
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         aria-label="Three-dimensional map of every chunk in the index. Drag or use the arrow keys to orbit, plus and minus to zoom."
       >
-        {props.frame && <Frame color={ink} />}
-        {props.neighbours && <Network positions={props.positions} styling={props.styling} dark={props.dark} signals={props.signals && quality > 0 ? (quality === 2 ? 260 : 120) : 0} />}
-        <Cloud {...props} />
-        {props.pillars && props.pillars.length > 0 && (
-          <Skyline pillars={props.pillars} focus={props.focusPillar ?? null} ink={ink} onHover={props.onPillarHover} onPick={props.onPillarPick} />
+        {props.envelope && <Envelope positions={props.positions} styling={props.styling} ink={inkColor} dark={props.dark} />}
+        {props.cells && props.cells.length > 0 && <Cells cells={props.cells} dark={props.dark} />}
+        {!props.dark && <Paper color="#ffffff" />}
+        {threads && pairs && (
+          <Threads positions={props.positions} styling={props.styling} pairs={pairs} documents={threads.documents} focus={threadFocus} ink={inkColor} dark={props.dark} />
         )}
-        <Links links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} />
+        <Cloud {...props} opticsRef={optics} />
+        {props.pillars && props.pillars.length > 0 && (
+          <Skyline pillars={props.pillars} focus={props.focusPillar ?? null} ink={ink} dark={props.dark} onHover={props.onPillarHover} onPick={props.onPillarPick} />
+        )}
+        <Sweep scan={props.scan ?? null} opticsRef={optics} color={ink} />
+        {props.anchor && props.links.length > 0 && <Links links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} />}
         {props.anchor && <Beam anchor={props.anchor} dark={props.dark} />}
-        {props.anchor && quality > 0 && <LinkPulses links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} />}
-        {props.anchor && <Marker position={props.anchor} color={ink} pulse />}
+        {props.anchor && quality > 0 && <LinkPulses links={props.links} anchor={props.anchor} positions={props.positions} dark={props.dark} flow={props.flow ?? "out"} />}
+        {props.anchor && !props.core && <Marker position={props.anchor} color={ink} pulse />}
         {selectedAt && !props.reticle && <Marker position={selectedAt} color={ink} radius={0.05} />}
         {hoveredAt && <Marker position={hoveredAt} color={ink} radius={0.028} />}
         <Controls target={selectedAt ?? props.anchor} autoRotate={props.autoRotate} home={home} resetKey={props.resetKey ?? 0} nudgeRef={nudgeRef} />
-        <LabelProjector labels={props.labels} layer={props.labelLayer} />
-        <ReticleProjector at={props.reticle ? selectedAt : null} layerRef={reticleLayer} />
+        <Projector at={props.reticle ? selectedAt : null} layerRef={reticleLayer} />
+        <Projector at={props.core ? props.anchor : null} layerRef={coreLayer} />
         <AdaptiveQuality quality={quality} onChange={setQuality} />
-        {bloom && <Bloom />}
+        {bloom && <Bloom samples={quality === 2 ? 2 : 0} />}
       </Canvas>
+      <div ref={coreLayer} className="pointer-events-none absolute left-0 top-0 z-[4] opacity-0" aria-hidden>
+        {props.core && props.anchor && <CoreGauge {...props.core} />}
+      </div>
       <div ref={reticleLayer} className="pointer-events-none absolute left-0 top-0 z-[5] opacity-0" aria-hidden>
-        {props.reticle && selectedAt && <Reticle key={props.selected} title={props.reticle.title} lines={props.reticle.lines} />}
+        {props.reticle && selectedAt && <Reticle key={props.selected} />}
       </div>
     </>
   );

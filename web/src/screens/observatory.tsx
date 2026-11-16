@@ -8,7 +8,7 @@ import type { Hit, ProjectionMeta } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-import { Empty, ErrorNote, Skeleton } from "@/components/ui/misc";
+import { Empty, ErrorNote, Figure, Skeleton } from "@/components/ui/misc";
 import { Slider } from "@/components/ui/slider";
 import { indexOfPk, type ProjectionBuffer } from "@/lib/projection";
 import { cn, formatScore, percent, timeAgo } from "@/lib/utils";
@@ -23,6 +23,7 @@ import {
   normalisePoint,
   provenance,
   queryAnchor,
+  reach,
   replayLinks,
   replayStyle,
   type Link,
@@ -30,10 +31,10 @@ import {
   type Styling,
 } from "@/observatory/model";
 import { usePalette, useProjection } from "@/observatory/data";
-import { skylinePillars, type Pillar } from "@/observatory/geometry";
+import { clusterCells, skylinePillars, type Pillar } from "@/observatory/geometry";
 import { rgbCss, webglAvailable, prefersReducedMotion } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
-import { Scene } from "@/observatory/scene";
+import { Scene, type CellShell, type Core, type Scan } from "@/observatory/scene";
 import type { ObservatorySearch } from "@/router";
 import { useApp } from "@/state/app";
 
@@ -49,10 +50,12 @@ const MODES: { key: Mode; label: string; icon: ReactNode; hint: string }[] = [
   { key: "morph", label: "Morph", icon: <Shuffle />, hint: "Interpolate between two layouts of the same chunks." },
 ];
 
-function Swatch({ color, label, ring }: { color: string; label: ReactNode; ring?: boolean }) {
+const SWATCH_SHAPE = { disc: "rounded-full", square: "", diamond: "rotate-45 scale-[0.8]" };
+
+function Swatch({ color, label, shape = "disc" }: { color: string; label: ReactNode; shape?: keyof typeof SWATCH_SHAPE }) {
   return (
     <span className="flex items-center gap-1.5">
-      <span className={cn("size-2.5 rounded-full", ring && "ring-1 ring-fg/60")} style={{ background: color }} />
+      <span className={cn("size-2.5", SWATCH_SHAPE[shape])} style={{ background: color }} />
       {label}
     </span>
   );
@@ -65,7 +68,7 @@ interface Rendered {
   labels: { position: [number, number, number]; text: string }[];
 }
 
-function clusterLabels(meta: ProjectionMeta, limit = 12) {
+function clusterLabels(meta: ProjectionMeta, limit = 8) {
   return [...meta.clusters]
     .sort((a, b) => b.size - a.size)
     .slice(0, limit)
@@ -77,9 +80,9 @@ function HitRow({ hit, palette, onPick }: { hit: Hit; palette: Palette; onPick: 
   const color = { both: palette.fused, dense: palette.dense, keyword: palette.keyword }[p];
   return (
     <li>
-      <button type="button" onClick={onPick} className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-raised/60">
+      <button type="button" onClick={onPick} className="flex w-full items-start gap-2 px-4 py-2 text-left transition-colors hover:bg-raised/60">
         <span className="tabular w-5 shrink-0 pt-0.5 text-right font-mono text-[11px] text-faint">{hit.rank + 1}</span>
-        <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: rgbCss(color) }} />
+        <span className={cn("mt-1.5 size-2 shrink-0", SWATCH_SHAPE[({ both: "diamond", dense: "disc", keyword: "square" } as const)[p]])} style={{ background: rgbCss(color) }} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs">{hit.document_title || hit.document_uri}</span>
           <span className="block truncate text-[11px] text-faint">{hit.chunk.heading_path.join(" › ") || hit.chunk.text.slice(0, 80)}</span>
@@ -106,6 +109,7 @@ function Inspector({ buffer, meta, index }: { buffer: ProjectionBuffer; meta: Pr
   return (
     <div className="space-y-3 p-4">
       <div>
+        <p className="label-mono mb-2">selected chunk · #{index}</p>
         <div className="text-sm font-medium">{doc?.title || doc?.uri || "Unknown document"}</div>
         <div className="truncate font-mono text-[11px] text-faint">{doc?.uri} · chars {start.toLocaleString()}–{end.toLocaleString()}</div>
       </div>
@@ -117,7 +121,7 @@ function Inspector({ buffer, meta, index }: { buffer: ProjectionBuffer; meta: Pr
       {passage.isLoading ? (
         <Skeleton className="h-32" />
       ) : passage.data ? (
-        <pre className="max-h-[40vh] overflow-auto whitespace-pre-wrap rounded-md border border-line bg-bg p-3 font-mono text-[11px] leading-5 text-muted">{passage.data.text}</pre>
+        <pre className="brackets max-h-[40vh] overflow-auto whitespace-pre-wrap border border-line bg-bg/70 p-3 font-mono text-[11px] leading-5 text-muted">{passage.data.text}</pre>
       ) : (
         <ErrorNote error={passage.error} />
       )}
@@ -262,21 +266,67 @@ export default function ObservatoryScreen() {
   }, [buffer, meta, palette, mode, located, stage, evaluation, focus]);
 
   const pillars = useMemo(() => (evaluation && meta ? skylinePillars(evaluation, meta) : undefined), [evaluation, meta]);
-  const reticle = useMemo(() => {
-    if (selected === null || !buffer || !meta) return null;
-    const doc = meta.documents[buffer.documents[selected] ?? -1];
-    const cluster = meta.clusters.find((c) => c.id === buffer.clusters[selected]);
-    const hit = mode === "replay" ? located.find((l) => l.index === selected)?.hit : undefined;
-    const lines = [
-      `chars ${(buffer.starts[selected] ?? 0).toLocaleString()}–${(buffer.ends[selected] ?? 0).toLocaleString()}`,
-      cluster ? `cluster · ${cluster.label}` : "",
-      hit ? `rank ${hit.rank + 1}${hit.dense_score != null ? ` · cosine ${formatScore(hit.dense_score)}` : ""}${hit.in_context ? " · packed" : ""}` : "",
-      evaluation?.outcomes.get(selected) ? `gold evidence · ${evaluation.outcomes.get(selected)}` : "",
-    ].filter(Boolean);
-    return { title: doc?.title || doc?.uri || `chunk ${selected}`, lines };
-  }, [selected, buffer, meta, mode, located, evaluation]);
+  const allCells = useMemo(() => (buffer ? clusterCells(buffer.positions, buffer.clusters) : []), [buffer]);
 
-  const labelLayer = useRef<HTMLDivElement>(null);
+  const replayAnchor = mode === "replay" ? (rendered?.anchor ?? null) : null;
+  const denseReach = useMemo(() => (buffer && replayAnchor ? reach(buffer.positions, replayAnchor, located) : 0), [buffer, replayAnchor, located]);
+  const scan: Scan | null = useMemo(
+    () => (replayAnchor && stage >= 1 && denseReach > 0 ? { origin: replayAnchor, radius: denseReach, key: `${traceId}:dense` } : null),
+    [replayAnchor, stage, denseReach, traceId],
+  );
+  const core: Core | null = useMemo(() => {
+    if (!replayAnchor || !trace.data) return null;
+    const settled = stage === last;
+    return {
+      arcs: settled ? [trace.data.confidence ?? 0] : [],
+      busy: playing,
+      open: settled && trace.data.abstained,
+    };
+  }, [replayAnchor, trace.data, stage, last, playing]);
+
+  const replayHome = useMemo<[number, number, number] | undefined>(
+    () => (replayAnchor ? [replayAnchor[0], replayAnchor[1] + 0.3, replayAnchor[2] + 2.2] : undefined),
+    [replayAnchor],
+  );
+
+  const figures: [string, string][] = !meta
+    ? []
+    : mode === "replay" && trace.data
+      ? [
+          ["dense", String(trace.data.hits.filter((h) => h.dense_rank != null).length)],
+          ["keyword", String(trace.data.hits.filter((h) => h.keyword_rank != null).length)],
+          ["packed", String(trace.data.hits.filter((h) => h.in_context).length)],
+        ]
+      : mode === "eval" && evaluation
+        ? [
+            ["found", String(evaluation.counts.found)],
+            ["partial", String(evaluation.counts.partial)],
+            ["missed", String(evaluation.counts.missed)],
+          ]
+        : [
+            ["chunks", meta.count.toLocaleString()],
+            ["documents", meta.documents.length.toLocaleString()],
+            ["clusters", String(meta.clusters.length)],
+          ];
+
+  const threaded = mode === "explore" || mode === "eval";
+  const threads = useMemo(() => (buffer && threaded ? { documents: buffer.documents, starts: buffer.starts } : null), [buffer, threaded]);
+  const largestCluster = Math.max(1, ...(meta?.clusters.map((c) => c.size) ?? []));
+
+  const hoveredCluster = hover && buffer ? (buffer.clusters[hover.index] ?? null) : null;
+  const cells: CellShell[] | undefined = useMemo(() => {
+    if (!palette || mode === "morph" || mode === "replay") return undefined;
+    const lit = focus ?? hoveredCluster;
+    if (mode === "eval" && lit === null) return undefined;
+    return allCells
+      .filter((c) => mode === "explore" || c.id === lit)
+      .map((c) => ({
+        centre: c.centre,
+        radius: c.radius,
+        color: palette.clusters[c.id % palette.clusters.length] ?? palette.faint,
+        weight: c.id === lit ? 0.75 : lit === null ? 0.035 : 0.015,
+      }));
+  }, [palette, mode, focus, hoveredCluster, allCells]);
   const hoverDoc = hover && buffer && meta ? meta.documents[buffer.documents[hover.index] ?? -1] : undefined;
   const hoverCluster = hover && buffer && meta ? meta.clusters.find((c) => c.id === buffer.clusters[hover.index]) : undefined;
 
@@ -303,70 +353,70 @@ export default function ObservatoryScreen() {
       links: rendered.links,
       anchor: rendered.anchor,
       selected,
-      labels: rendered.labels,
       onHover: (index: number | null, x: number, y: number) => setHover(index === null ? null : { index, x, y }),
       onSelect: setSelected,
     };
     return view === "2d" ? (
-      <Plane positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} {...shared} />
+      <Plane positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
     ) : (
-      <>
-        <Scene
-          {...shared}
-          positions={buffer.positions}
-          morphTarget={morphTarget}
-          morph={morph}
-          dark={palette?.dark ?? true}
-          hovered={hover?.index ?? null}
-          frame
-          neighbours={mode === "explore" || mode === "eval"}
-          signals={mode === "explore"}
-          reticle={reticle}
-          pillars={mode === "eval" ? pillars : undefined}
-          home={mode === "eval" ? SKYLINE_HOME : undefined}
-          focusPillar={focus}
-          onPillarHover={(pillar, x, y) => setPillarHover(pillar ? { pillar, x, y } : null)}
-          onPillarPick={(p) => setFocus(focus === p.id ? null : p.id)}
-          onQuality={setQuality}
-          resetKey={resetKey}
-          labelLayer={labelLayer}
-          autoRotate={mode === "explore" && selected === null && focus === null}
-        />
-        <div ref={labelLayer} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-          {rendered.labels.map((l) => (
-            <span key={l.text} className="label-mono absolute left-0 top-0 whitespace-nowrap border-l border-fg/40 bg-bg/50 px-1.5 py-0.5 text-muted backdrop-blur-sm transition-opacity">
-              {l.text}
-            </span>
-          ))}
-        </div>
-      </>
+      <Scene
+        {...shared}
+        positions={buffer.positions}
+        morphTarget={morphTarget}
+        morph={morph}
+        dark={palette?.dark ?? true}
+        hovered={hover?.index ?? null}
+        envelope={mode !== "morph"}
+        cells={cells}
+        threads={threads}
+        reticle={selected !== null}
+        scan={scan}
+        core={core}
+        flow={stage === last ? "in" : "out"}
+        pillars={mode === "eval" ? pillars : undefined}
+        home={mode === "eval" ? SKYLINE_HOME : replayHome}
+        focusPillar={focus}
+        onPillarHover={(pillar, x, y) => setPillarHover(pillar ? { pillar, x, y } : null)}
+        onPillarPick={(p) => setFocus(focus === p.id ? null : p.id)}
+        onQuality={setQuality}
+        resetKey={resetKey}
+        autoRotate={mode === "explore" && selected === null && focus === null}
+      />
     );
   })();
 
   return (
     <div className="flex h-full min-h-[560px]">
-      <aside className="hairline flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-r border-line p-4">
+      <aside className="flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-r border-line bg-bg/60 p-5 backdrop-blur-sm">
         <div>
-          <p className="label-mono">02 · embedding space</p>
-          <h1 className="mt-1 text-xl font-medium tracking-tight">Observatory</h1>
-          <p className="mt-1 text-xs text-muted">The embedding space of an index, drawn from real vectors.</p>
+          <div className="flex items-start gap-3">
+            <span aria-hidden className="readout text-[40px] text-faint">02</span>
+            <div className="pt-1">
+              <h1 className="hud-title">Observatory</h1>
+              <p className="mt-2 text-xs leading-5 text-muted">The embedding space of an index, drawn from real vectors.</p>
+            </div>
+          </div>
+          <div aria-hidden className="animate-sweep mt-4 h-px origin-left bg-line-strong" />
         </div>
         <nav className="grid gap-1" aria-label="Observatory modes">
-          {MODES.map((m) => (
+          {MODES.map((m, i) => (
             <button
               key={m.key}
               type="button"
               onClick={() => setSearch({ mode: m.key })}
               aria-pressed={mode === m.key}
               className={cn(
-                "relative flex items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0",
-                mode === m.key ? "brackets border-line-strong bg-raised text-fg" : "border-transparent text-muted hover:bg-raised/50 hover:text-fg",
+                "relative flex items-start gap-2.5 border px-2.5 py-2.5 text-left transition-colors [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.5]",
+                mode === m.key ? "brackets border-line bg-raised/70 text-fg" : "border-transparent text-muted hover:bg-raised/40 hover:text-fg",
               )}
             >
               {m.icon}
-              <span>
-                <span className="block text-sm">{m.label}</span>
-                {mode === m.key && <span className="mt-0.5 block text-[11px] leading-4 text-faint">{m.hint}</span>}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between font-mono text-[11px] uppercase tracking-[0.14em]">
+                  {m.label}
+                  <span className="text-[9px] text-faint">0{i + 1}</span>
+                </span>
+                {mode === m.key && <span className="mt-1.5 block text-[11px] leading-4 text-muted">{m.hint}</span>}
               </span>
             </button>
           ))}
@@ -448,9 +498,9 @@ export default function ObservatoryScreen() {
           {palette && mode === "replay" && (
             <>
               <Swatch color={rgbCss(palette.dense)} label="dense only" />
-              <Swatch color={rgbCss(palette.keyword)} label="keyword only" />
-              <Swatch color={rgbCss(palette.fused)} label="both lists" />
-              <span className="text-faint">Larger points ranked higher after fusion. The ring is the query, placed at the weighted centre of its nearest chunks.</span>
+              <Swatch color={rgbCss(palette.keyword)} shape="square" label="keyword only" />
+              <Swatch color={rgbCss(palette.fused)} shape="diamond" label="both lists" />
+              <span className="text-faint">Larger points ranked higher after fusion. The query sits at the weighted centre of its nearest chunks, which is an approximation. The thin ring is how far the dense hits reach in this projection. Spikes on the outer lattice brighten where the retrieved chunks lie.</span>
             </>
           )}
           {palette && mode === "eval" && (
@@ -458,10 +508,10 @@ export default function ObservatoryScreen() {
               <Swatch color={rgbCss(palette.supported)} label="gold evidence found (recall ≥ 50%)" />
               <Swatch color={rgbCss(palette.partial)} label="partly packed" />
               <Swatch color={rgbCss(palette.unsupported)} label="missed" />
-              <span className="text-faint">Pillars under the map are each cluster's miss rate; a tether joins each to its cluster. Click a pillar to focus it.</span>
+              <span className="text-faint">Pillars under the map are each cluster's miss rate; a tether joins each to its cluster. Click a pillar to focus it and draw its cell. Spikes on the outer lattice take the colour of the gold evidence in their direction.</span>
             </>
           )}
-          {palette && (mode === "explore" || mode === "morph") && <span className="text-faint">Colour is the k-means cluster of the chunk's embedding; labels are each cluster's most distinctive terms.{mode === "explore" && " Each strand joins a chunk to one of its three nearest neighbours; the travelling signals follow those strands, so they trace which passages sit closest in meaning."}</span>}
+          {palette && (mode === "explore" || mode === "morph") && <span className="text-faint">Colour is the k-means cluster of the chunk's embedding.{mode === "explore" && " Each thread joins the chunks of one document in reading order; hover or select a point to trace its document, brightest at the start. Each wire cell sits at a cluster's mean with its root mean square spread as radius. The outer lattice encloses 98% of chunks; each spike's length is the number of chunks in that direction and its colour their mean colour."}</span>}
           {meta && (
             <span className="font-mono text-faint">
               {meta.count.toLocaleString()} chunks · {meta.documents.length} docs · {meta.method}
@@ -471,8 +521,8 @@ export default function ObservatoryScreen() {
       </aside>
 
       <section className="relative min-w-0 flex-1 bg-bg">
-        <div aria-hidden className="grid-field vignette pointer-events-none absolute inset-0" />
-        <div className="absolute right-3 top-3 z-10 flex rounded-sm border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
+        <div aria-hidden className="vignette pointer-events-none absolute inset-0" />
+        <div className="absolute right-4 top-3 z-10 flex border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
           {([
             ["3d", <Box key="3d" />, "3D"],
             ["2d", <Grid2x2 key="2d" />, "2D"],
@@ -484,7 +534,7 @@ export default function ObservatoryScreen() {
               onClick={() => setSearch({ view: v })}
               disabled={v === "3d" && !gl}
               aria-pressed={view === v}
-              className={cn("flex items-center gap-1.5 rounded px-2 py-1 text-xs [&_svg]:size-3.5", view === v ? "bg-raised text-fg" : "text-muted hover:text-fg", "disabled:opacity-40")}
+              className={cn("flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] [&_svg]:size-3.5", view === v ? "bg-fg text-bg" : "text-muted hover:text-fg", "disabled:opacity-40")}
             >
               {icon}
               {label}
@@ -492,18 +542,26 @@ export default function ObservatoryScreen() {
           ))}
         </div>
 
+        {view !== "table" && figures.length > 0 && (
+          <dl className="pointer-events-none absolute right-4 top-14 z-10 hidden gap-4 text-right md:grid">
+            {figures.map(([label, value]) => (
+              <Figure key={label} label={label} value={value} />
+            ))}
+          </dl>
+        )}
+
         {view !== "table" ? (
           <div className="absolute inset-0">{viewport}</div>
         ) : (
           <div className="absolute inset-0 overflow-auto p-6 pt-14">
             {mode === "replay" && trace.data && palette ? (
-              <ol className="divide-y divide-line rounded-md border border-line">
+              <ol className="brackets panel divide-y divide-line">
                 {trace.data.hits.map((h) => <HitRow key={h.chunk.id} hit={h} palette={palette} onPick={() => (setSelected(pkIndex.get(h.pk ?? -1) ?? null), setSearch({ view: gl ? "3d" : "2d" }))} />)}
               </ol>
             ) : (
               <table className="w-full text-sm">
-                <thead className="text-left text-[11px] uppercase tracking-wider text-faint">
-                  <tr className="border-b border-line">
+                <thead className="label-mono text-left">
+                  <tr className="border-b border-line-strong">
                     <th className="py-2 pr-4 font-medium">Cluster</th>
                     <th className="py-2 pr-4 font-medium">Terms</th>
                     <th className="py-2 pr-4 text-right font-medium">Chunks</th>
@@ -549,7 +607,7 @@ export default function ObservatoryScreen() {
         )}
 
         {view !== "table" && meta && !(mode === "replay" && trace.data) && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-3">
+          <div className="pointer-events-none absolute inset-x-4 bottom-3 z-10 flex items-end justify-between gap-3">
             <span className="label-mono">
               {meta.index_id.slice(0, 8)} · {meta.method} · {meta.count.toLocaleString()} pts{selected !== null ? ` · #${selected}` : ""}{view === "3d" && quality ? ` · render ${quality}` : ""}
             </span>
@@ -560,34 +618,45 @@ export default function ObservatoryScreen() {
           <button
             type="button"
             onClick={() => setResetKey((k) => k + 1)}
-            className="label-mono absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-sm border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
+            className="label-mono absolute left-4 top-3 z-10 flex items-center gap-1.5 border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
           >
             <Crosshair className="size-3" /> recentre
           </button>
         )}
 
         {mode === "replay" && view !== "table" && trace.data && (
-          <div className="brackets absolute inset-x-4 bottom-4 z-10 rounded-lg border border-line bg-bg/80 p-3 backdrop-blur-md">
-            <div className="mb-2 flex items-center gap-3">
-              <Button size="sm" variant="ghost" aria-label={playing ? "Pause" : "Play"} onClick={togglePlay}>
+          <div className="brackets absolute inset-x-6 bottom-5 z-10 border border-line bg-bg/75 p-3 backdrop-blur-md">
+            <div className="mb-3 flex items-center gap-3">
+              <Button size="icon" variant="outline" aria-label={playing ? "Pause" : "Play"} onClick={togglePlay}>
                 {playing ? <Pause /> : <Play />}
               </Button>
-              <div className="min-w-0 flex-1 truncate text-sm">“{trace.data.query}”</div>
-              <span className="font-mono text-[11px] text-faint">{STAGES[stage]?.hint}</span>
+              <div className="min-w-0 flex-1">
+                <p className="label-mono">recorded question</p>
+                <p className="truncate text-sm">{trace.data.query}</p>
+              </div>
+              <span className="hidden max-w-xs text-right font-mono text-[11px] leading-4 text-muted lg:block">{STAGES[stage]?.hint}</span>
             </div>
-            <ol className="grid grid-cols-5 gap-1">
+            <ol className="grid grid-cols-5 gap-px">
               {STAGES.map((s, i) => (
                 <li key={s.key}>
                   <button
                     type="button"
                     onClick={() => setStage(i)}
-                    className={cn("w-full rounded-sm px-2 py-1 text-left font-mono text-[10px] uppercase tracking-[0.12em] transition-colors", i <= stage ? "bg-fg/10 text-fg" : "bg-raised/50 text-faint")}
+                    aria-current={i === stage ? "step" : undefined}
+                    className={cn("group w-full pt-2 text-left font-mono text-[10px] uppercase tracking-[0.14em] transition-colors", i <= stage ? "text-fg" : "text-faint hover:text-muted")}
                   >
-                    <span className={cn("mb-1 block h-px", i <= stage ? "bg-fg shadow-[0_0_8px_var(--fg)]" : "bg-line")} />
-                    {s.label}
-                    {s.key === "dense" && <span className="float-right font-mono text-faint">{trace.data.hits.filter((h) => h.dense_rank != null).length}</span>}
-                    {s.key === "keyword" && <span className="float-right font-mono text-faint">{trace.data.hits.filter((h) => h.keyword_rank != null).length}</span>}
-                    {s.key === "packed" && <span className="float-right font-mono text-faint">{trace.data.hits.filter((h) => h.in_context).length}</span>}
+                    <span className="relative mb-2 block h-px bg-line-strong">
+                      <span className={cn("absolute inset-0 origin-left bg-fg transition-transform duration-500", i <= stage ? "scale-x-100 shadow-[0_0_8px_var(--fg)]" : "scale-x-0")} />
+                      <span className={cn("absolute -top-[3px] left-0 size-[7px] border border-fg bg-bg", i <= stage && "bg-fg", i === stage && "shadow-[0_0_10px_var(--fg)]")} />
+                    </span>
+                    <span className="flex items-baseline gap-2 pr-2">
+                      <span className="text-[8px] text-faint">0{i + 1}</span>
+                      {s.label}
+                      {s.key === "dense" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.dense_rank != null).length}</span>}
+                      {s.key === "keyword" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.keyword_rank != null).length}</span>}
+                      {s.key === "fusion" && <span className="tabular ml-auto text-faint">{trace.data.hits.length}</span>}
+                      {s.key === "packed" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.in_context).length}</span>}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -599,13 +668,13 @@ export default function ObservatoryScreen() {
         )}
       </section>
 
-      <aside className="hairline hidden w-80 shrink-0 overflow-y-auto border-l border-line xl:block">
+      <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-line bg-bg/60 backdrop-blur-sm xl:block">
         {selected !== null && buffer && meta ? (
           <Inspector buffer={buffer} meta={meta} index={selected} />
         ) : mode === "replay" && trace.data && palette ? (
           <div>
             <div className="border-b border-line p-4">
-              <div className="text-sm font-medium">Fused hits</div>
+              <div className="hud-title">Fused hits</div>
               <p className="mt-1 text-xs text-muted">
                 {trace.data.abstained ? "Abstained" : "Answered"} · confidence {formatScore(trace.data.confidence, 2)} ·{" "}
                 <button type="button" className="text-fg underline underline-offset-2" onClick={() => useApp.getState().openTrace(trace.data!.id)}>open trace</button>
@@ -621,14 +690,14 @@ export default function ObservatoryScreen() {
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
               {(["found", "partial", "missed"] as const).map((o) => (
-                <div key={o} className="rounded-md border border-line p-2">
-                  <div className="tabular font-mono text-lg">{evaluation.counts[o]}</div>
-                  <div className="text-[11px] text-faint">{o}</div>
+                <div key={o} className="border border-line p-2">
+                  <div className="readout text-2xl">{evaluation.counts[o]}</div>
+                  <div className="label-mono mt-1.5">{o}</div>
                 </div>
               ))}
             </div>
             <div>
-              <div className="mb-2 text-xs font-medium text-muted">Where misses concentrate</div>
+              <div className="label-mono mb-2">Where misses concentrate</div>
               <ul className="space-y-1">
                 {missedClusters.slice(0, 10).map(({ cluster, counts, total }) => (
                   <li key={cluster!.id}>
@@ -637,7 +706,7 @@ export default function ObservatoryScreen() {
                         <span className="truncate">{cluster!.label}</span>
                         <span className="tabular shrink-0 font-mono text-faint">{counts.missed}/{total}</span>
                       </span>
-                      <span className="mt-1 flex h-1 overflow-hidden rounded-full bg-raised">
+                      <span className="segments mt-1.5 flex h-1 overflow-hidden bg-raised">
                         <span className="bg-supported" style={{ width: `${(counts.found / total) * 100}%` }} />
                         <span className="bg-partial" style={{ width: `${(counts.partial / total) * 100}%` }} />
                         <span className="bg-unsupported" style={{ width: `${(counts.missed / total) * 100}%` }} />
@@ -652,7 +721,7 @@ export default function ObservatoryScreen() {
           <Empty icon={<FlaskConical />} title="No experiments for this collection" />
         ) : (
           <div className="space-y-3 p-4 text-xs text-muted">
-            <div className="flex items-center gap-2 text-sm font-medium text-fg"><Waypoints className="size-4" /> Inspector</div>
+            <div className="hud-title flex items-center gap-2 text-fg"><Waypoints className="size-4 stroke-[1.5]" /> Inspector</div>
             <p>Hover a point to see its document; click to read the chunk. Drag to orbit, scroll to zoom.</p>
             {mode === "explore" && meta && (
               <ul className="space-y-1 pt-2">
@@ -660,7 +729,12 @@ export default function ObservatoryScreen() {
                   <li key={c.id}>
                     <button type="button" onClick={() => setFocus(focus === c.id ? null : c.id)} className={cn("flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-raised/60", focus === c.id && "bg-raised text-fg")}>
                       {palette && <span className="size-2 shrink-0 rounded-full" style={{ background: rgbCss(palette.clusters[c.id % palette.clusters.length] ?? palette.faint) }} />}
-                      <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{c.label}</span>
+                        <span className="mt-1 block h-px bg-line">
+                          <span className="block h-px bg-fg/70" style={{ width: `${(c.size / largestCluster) * 100}%` }} />
+                        </span>
+                      </span>
                       <span className="tabular font-mono text-faint">{c.size}</span>
                     </button>
                   </li>

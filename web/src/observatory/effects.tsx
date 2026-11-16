@@ -7,15 +7,15 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import type { Quality } from "./model";
 
-export function Bloom() {
+export function Bloom({ samples }: { samples: number }) {
   const { gl, scene, camera, size, viewport } = useThree();
   const composer = useMemo(() => {
-    const c = new EffectComposer(gl);
+    const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples }));
     c.addPass(new RenderPass(scene, camera));
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.45, 0.55));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.3, 0.7));
     c.addPass(new OutputPass());
     return c;
-  }, [gl, scene, camera]);
+  }, [gl, scene, camera, samples]);
   useEffect(() => {
     gl.setClearColor(0x000000, 1);
     return () => {
@@ -32,12 +32,14 @@ export function Bloom() {
 }
 
 const SLOW_MS = 26;
-const FAST_MS = 15;
+const FAST_MS = 19;
 const WINDOW_S = 1.5;
+const STALLED_S = 0.25;
 
 export function AdaptiveQuality({ quality, onChange }: { quality: Quality; onChange: (q: Quality) => void }) {
   const sample = useRef({ elapsed: 0, frames: 0, fastFor: 0 });
   useFrame((_, delta) => {
+    if (delta > STALLED_S) return;
     const s = sample.current;
     s.elapsed += delta;
     s.frames++;
