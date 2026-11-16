@@ -22,7 +22,24 @@ static WORD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*").expect("word regex")
 });
 
+static FIELD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z_][a-z0-9_]*: \S.*,$").expect("field regex"));
+
 const PREMISES: usize = 3;
+const PROSE_MIN: f32 = 0.25;
+const CODE_MIN: f32 = 0.4;
+const MIN_CODE_LINE: usize = 8;
+const MAX_CODE_LINE: usize = 160;
+const MIN_VERBATIM_WORDS: usize = 4;
+const ABBREVIATIONS: [(&str, &str); 7] = [
+    ("max", "maximum"),
+    ("min", "minimum"),
+    ("len", "length"),
+    ("err", "error"),
+    ("msg", "message"),
+    ("req", "request"),
+    ("cfg", "config"),
+];
 const NUMBER_WORDS: [&str; 13] = [
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "eleven", "twelve",
@@ -157,6 +174,27 @@ pub fn assess(
 ) -> ClaimCheck {
     let cited = citations(sentence);
     let claim = strip_citations(sentence);
+    let exact = match quoted_code(&claim) {
+        Some(code) => code_line(code, sources, chunks, &cited),
+        None => verbatim(&claim, sources, chunks, &cited),
+    };
+    if let Some(evidence) = exact {
+        return ClaimCheck {
+            sentence_index,
+            sentence: claim,
+            start: offsets.0,
+            end: offsets.1,
+            verdict: if cited.is_empty() {
+                Verdict::Partial
+            } else {
+                Verdict::Supported
+            },
+            cited,
+            score: 1.0,
+            evidence: vec![evidence],
+            unmatched: Vec::new(),
+        };
+    }
     let mut candidates = premises(sources, chunks, &cited);
     candidates.sort_by(|a, b| {
         lexical_overlap(&claim, &b.text).total_cmp(&lexical_overlap(&claim, &a.text))
@@ -234,6 +272,122 @@ pub fn assess(
         evidence,
         unmatched,
     }
+}
+
+fn quoted_code(claim: &str) -> Option<&str> {
+    claim
+        .strip_prefix('`')?
+        .strip_suffix('`')
+        .filter(|code| !code.trim().is_empty() && !code.contains('`'))
+}
+
+fn code_line(
+    code: &str,
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+    cited: &[String],
+) -> Option<EvidenceSpan> {
+    let wanted = collapse(code);
+    sources
+        .iter()
+        .filter(|s| cited.is_empty() || cited.contains(&s.tag))
+        .flat_map(|s| {
+            s.chunk_ids
+                .iter()
+                .filter_map(|id| chunks.get(id))
+                .map(move |c| (s, c))
+        })
+        .find_map(|(source, chunk)| {
+            let mut offset = 0;
+            chunk.text.split('\n').find_map(|line| {
+                let at = offset;
+                offset += line.len() + 1;
+                (collapse(line) == wanted).then(|| {
+                    let map = CharMap::new(&chunk.text);
+                    let lead = line.len() - line.trim_start().len();
+                    let start = map.to_char(at + lead);
+                    EvidenceSpan {
+                        source_tag: source.tag.clone(),
+                        document_id: chunk.document_id.clone(),
+                        revision: chunk.revision,
+                        start: chunk.start + start,
+                        end: chunk.start + start + line.trim().chars().count(),
+                        text: line.trim().to_string(),
+                        score: 1.0,
+                    }
+                })
+            })
+        })
+}
+
+fn locate(wanted: &str, text: &str) -> Option<(usize, usize)> {
+    let mut collapsed = String::with_capacity(text.len());
+    let mut origin = Vec::with_capacity(text.len());
+    let mut gap = false;
+    for (i, c) in text.char_indices() {
+        if c.is_whitespace() {
+            gap = !collapsed.is_empty();
+            continue;
+        }
+        if gap {
+            collapsed.push(' ');
+            origin.push(i);
+            gap = false;
+        }
+        collapsed.push(c);
+        origin.extend(std::iter::repeat_n(i, c.len_utf8()));
+    }
+    collapsed.match_indices(wanted).find_map(|(at, _)| {
+        let opens = collapsed[..at]
+            .trim_end()
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
+        let last = origin[at + wanted.len() - 1];
+        opens.then(|| {
+            (
+                origin[at],
+                last + text[last..].chars().next().map_or(1, char::len_utf8),
+            )
+        })
+    })
+}
+
+fn verbatim(
+    claim: &str,
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+    cited: &[String],
+) -> Option<EvidenceSpan> {
+    let wanted = collapse(claim);
+    if cited.is_empty()
+        || wanted.starts_with(char::is_lowercase)
+        || wanted.split(' ').count() < MIN_VERBATIM_WORDS
+    {
+        return None;
+    }
+    sources
+        .iter()
+        .filter(|s| cited.contains(&s.tag))
+        .flat_map(|s| {
+            s.chunk_ids
+                .iter()
+                .filter_map(|id| chunks.get(id))
+                .map(move |c| (s, c))
+        })
+        .find_map(|(source, chunk)| {
+            let (start, end) = locate(&wanted, &prose_text(&chunk.text))?;
+            let map = CharMap::new(&chunk.text);
+            Some(EvidenceSpan {
+                source_tag: source.tag.clone(),
+                document_id: chunk.document_id.clone(),
+                revision: chunk.revision,
+                start: chunk.start + map.to_char(start),
+                end: chunk.start + map.to_char(end),
+                text: chunk.text[start..end].to_string(),
+                score: 1.0,
+            })
+        })
 }
 
 fn cited_text(sources: &[Source], chunks: &HashMap<String, Chunk>, cited: &[String]) -> String {
@@ -334,6 +488,9 @@ fn collapse(text: &str) -> String {
 }
 
 fn stem(word: String) -> String {
+    if let Some(root) = word.strip_suffix("ies").filter(|root| root.len() >= 3) {
+        return format!("{root}y");
+    }
     ["ing", "ed", "s"]
         .iter()
         .find_map(|suffix| word.strip_suffix(suffix).filter(|root| root.len() >= 3))
@@ -363,48 +520,183 @@ fn is_complete_sentence(sentence: &str) -> bool {
     opens && closes && sentence.matches('`').count().is_multiple_of(2)
 }
 
+struct Candidate {
+    score: f32,
+    source: usize,
+    at: usize,
+    text: String,
+    code: bool,
+}
+
+fn prose_candidates(query: &HashSet<String>, si: usize, source: &Source) -> Vec<Candidate> {
+    let code = code_block_ranges(&source.text);
+    let prose = prose_text(&source.text);
+    let mut out = Vec::new();
+    for (s, e) in prose_sentence_ranges(&source.text) {
+        if code.iter().any(|&(a, b)| s < b && e > a) {
+            continue;
+        }
+        let sentence = collapse(&prose[s..e])
+            .trim_start_matches(['-', '*', '+', '>', ' '])
+            .to_string();
+        let words = sentence.split_whitespace().count();
+        if !(5..=60).contains(&words) || !is_complete_sentence(&sentence) {
+            continue;
+        }
+        out.push(Candidate {
+            score: stem_overlap(query, &sentence),
+            source: si,
+            at: s,
+            text: sentence,
+            code: false,
+        });
+    }
+    out
+}
+
+fn identifier_terms(text: &str) -> HashSet<String> {
+    let mut spaced = String::with_capacity(text.len() * 2);
+    let mut previous = ' ';
+    for c in text.chars() {
+        if c == '_' {
+            spaced.push(' ');
+        } else {
+            if c.is_uppercase() && previous.is_lowercase() {
+                spaced.push(' ');
+            }
+            spaced.push(c);
+        }
+        previous = c;
+    }
+    let expanded: Vec<&str> = spaced
+        .split(|c: char| !c.is_alphanumeric())
+        .map(|w| {
+            ABBREVIATIONS
+                .iter()
+                .find(|(short, _)| short.eq_ignore_ascii_case(w))
+                .map_or(w, |(_, long)| long)
+        })
+        .collect();
+    stems(&expanded.join(" "))
+}
+
+fn overlap(query: &HashSet<String>, terms: &HashSet<String>) -> f32 {
+    if query.is_empty() {
+        return 0.0;
+    }
+    query.intersection(terms).count() as f32 / query.len() as f32
+}
+
+fn looks_like_code(line: &str) -> bool {
+    line.contains([';', '{', '}'])
+        || ["=>", "->", "::", "#[", "!("]
+            .iter()
+            .any(|m| line.contains(m))
+        || FIELD.is_match(line)
+}
+
+fn quotable(line: &str, fenced: bool) -> bool {
+    (MIN_CODE_LINE..=MAX_CODE_LINE).contains(&line.len())
+        && !line.contains('`')
+        && !line.starts_with("//")
+        && !line.starts_with("{{#")
+        && !line.ends_with(['(', '['])
+        && WORD.is_match(line)
+        && line
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|t| !t.is_empty())
+            .count()
+            >= 2
+        && if fenced {
+            !line.starts_with(['`', '~', '$'])
+        } else {
+            !line.starts_with(['-', '*', '>', '|', '#']) || line.starts_with("#[")
+        }
+        && (fenced || looks_like_code(line))
+}
+
+fn code_candidates(query: &HashSet<String>, si: usize, source: &Source) -> Vec<Candidate> {
+    let fenced = code_block_ranges(&source.text);
+    let mut out = Vec::new();
+    let mut comment: Vec<&str> = Vec::new();
+    let mut offset = 0;
+    for line in source.text.split('\n') {
+        let at = offset;
+        offset += line.len() + 1;
+        let trimmed = line.trim();
+        if let Some(text) = trimmed.strip_prefix("//") {
+            comment.push(text.trim_start_matches(['/', '!']));
+            continue;
+        }
+        let context = std::mem::take(&mut comment);
+        let in_fence = fenced.iter().any(|&(a, b)| at >= a && at < b);
+        if !quotable(trimmed, in_fence) {
+            continue;
+        }
+        let own = identifier_terms(trimmed);
+        if overlap(query, &own) == 0.0 {
+            continue;
+        }
+        let terms: HashSet<String> = own
+            .into_iter()
+            .chain(identifier_terms(&context.join(" ")))
+            .collect();
+        out.push(Candidate {
+            score: overlap(query, &terms),
+            source: si,
+            at,
+            text: format!("`{trimmed}`"),
+            code: true,
+        });
+    }
+    out
+}
+
 pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
     let query = stems(query);
-    let mut scored: Vec<(f32, usize, usize, String)> = Vec::new();
-    for (si, source) in sources.iter().enumerate() {
-        let code = code_block_ranges(&source.text);
-        let prose = prose_text(&source.text);
-        for (order, (s, e)) in prose_sentence_ranges(&source.text).into_iter().enumerate() {
-            if code.iter().any(|&(a, b)| s < b && e > a) {
-                continue;
-            }
-            let sentence = collapse(&prose[s..e])
-                .trim_start_matches(['-', '*', '+', '>', ' '])
-                .to_string();
-            let words = sentence.split_whitespace().count();
-            if !(5..=60).contains(&words) || !is_complete_sentence(&sentence) {
-                continue;
-            }
-            let score = stem_overlap(&query, &sentence) - si as f32 * 0.02;
-            scored.push((
-                score,
-                si,
-                order,
-                format!("{} [{}]", sentence.trim_end(), source.tag),
-            ));
-        }
-    }
-    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut chosen: Vec<(usize, usize, String)> = scored
-        .into_iter()
-        .filter(|s| s.0 >= 0.25)
-        .take(3)
-        .map(|(_, si, order, text)| (si, order, text))
+    let mut scored: Vec<Candidate> = sources
+        .iter()
+        .enumerate()
+        .flat_map(|(si, source)| {
+            let mut found = prose_candidates(&query, si, source);
+            found.extend(code_candidates(&query, si, source));
+            found
+        })
+        .map(|mut c| {
+            c.score -= c.source as f32 * 0.02;
+            c
+        })
+        .filter(|c| c.score >= if c.code { CODE_MIN } else { PROSE_MIN })
         .collect();
+    scored.sort_by(|a, b| b.score.total_cmp(&a.score));
+    let mut chosen: Vec<Candidate> = Vec::new();
+    for candidate in scored {
+        let code_taken = chosen.iter().any(|c| c.code);
+        if chosen.len() == 3 || (candidate.code && code_taken) {
+            continue;
+        }
+        chosen.push(candidate);
+    }
     if chosen.is_empty() {
         return crate::answer::REFUSAL.to_string();
     }
-    chosen.sort();
-    chosen
-        .into_iter()
-        .map(|(_, _, t)| t)
-        .collect::<Vec<_>>()
-        .join(" ")
+    chosen.sort_by_key(|c| (c.source, c.at));
+    let mut answer = String::new();
+    for (i, c) in chosen.iter().enumerate() {
+        if i > 0 {
+            answer.push(if c.code || chosen[i - 1].code {
+                '\n'
+            } else {
+                ' '
+            });
+        }
+        answer.push_str(&format!(
+            "{} [{}]",
+            c.text.trim_end(),
+            sources[c.source].tag
+        ));
+    }
+    answer
 }
 
 pub fn verified_text(answer: &str, claims: &[ClaimCheck]) -> String {
@@ -773,7 +1065,118 @@ mod tests {
         );
         assert_eq!(
             answer,
-            "Override the maximum size of a single incoming line. [S1] Lines longer than this are dropped and logged rather than buffered. [S1]"
+            "Override the maximum size of a single incoming line. [S1] Lines longer than this are dropped and logged rather than buffered. [S1]\n`pub fn with_max_line_length(mut self, max: usize) -> Self {` [S1]"
         );
+    }
+
+    const CACHE: &str = "```rust\nlet config = CacheConfig {\n    // Upper bound on cached entries.\n    max_entries: 512,\n    ttl: None,\n};\n```";
+
+    #[test]
+    fn extractive_answer_quotes_a_whole_code_line() {
+        let (s, _) = source("S1", "c1", CACHE);
+        let answer = extractive_answer("What is the maximum number of cache entries?", &[s]);
+        assert_eq!(answer, "`max_entries: 512,` [S1]");
+    }
+
+    #[test]
+    fn book_include_directives_are_not_quoted() {
+        let text = "```rust\n{{#include ../listings/ch11-writing-automated-tests/listing-11-01/output.txt}}\n```";
+        let (s, _) = source("S1", "c1", text);
+        let answer = extractive_answer(
+            "What does the output of listing 11-01 show for automated tests?",
+            &[s],
+        );
+        assert!(!answer.contains("{{#"), "{answer}");
+    }
+
+    #[test]
+    fn exact_code_quote_is_supported_at_its_line() {
+        let (s, c) = source("S1", "c1", CACHE);
+        let chunks = HashMap::from([(c.id.clone(), c)]);
+        let check = assess(
+            &LexicalVerifier,
+            0,
+            "`max_entries:  512,` [S1]",
+            (0, 25),
+            &[s],
+            &chunks,
+        );
+        assert_eq!(check.verdict, Verdict::Supported);
+        let span = &check.evidence[0];
+        assert_eq!(span.text, "max_entries: 512,");
+        let at = CACHE.find("max_entries").unwrap();
+        assert_eq!((span.start, span.end), (100 + at, 100 + at + 17));
+    }
+
+    #[test]
+    fn altered_code_quote_is_not_taken_as_exact() {
+        let (s, c) = source("S1", "c1", CACHE);
+        let chunks = HashMap::from([(c.id.clone(), c)]);
+        let check = assess(
+            &LexicalVerifier,
+            0,
+            "`max_entries: 1024,` [S1]",
+            (0, 25),
+            &[s],
+            &chunks,
+        );
+        assert_ne!(check.score, 1.0);
+    }
+
+    const WRAPPED: &str = "Intro.
+    pub partition: Option<String>,
+    /// Maximum number of responses retained by the cache.
+    /// Lines longer than this are
+    /// dropped and logged rather than buffered.
+It is false that the cache is shared across threads.";
+
+    fn exact(sentence: &str) -> ClaimCheck {
+        let (s, c) = source("S1", "c1", WRAPPED);
+        let chunks = HashMap::from([(c.id.clone(), c)]);
+        assess(&LexicalVerifier, 0, sentence, (0, 0), &[s], &chunks)
+    }
+
+    #[test]
+    fn verbatim_sentence_is_supported_at_its_span_across_wrapped_comment_lines() {
+        let check =
+            exact("Lines longer than this are dropped and logged rather than buffered. [S1]");
+        assert_eq!(check.verdict, Verdict::Supported);
+        assert_eq!(check.score, 1.0);
+        let span = &check.evidence[0];
+        let at = WRAPPED.find("Lines").unwrap();
+        let end = WRAPPED.find("buffered.").unwrap() + "buffered.".len();
+        assert_eq!((span.start, span.end), (100 + at, 100 + end));
+    }
+
+    #[test]
+    fn verbatim_doc_comment_after_a_field_is_exact() {
+        let check = exact("Maximum number of responses retained by the cache. [S1]");
+        assert_eq!(
+            check.evidence[0].text,
+            "Maximum number of responses retained by the cache."
+        );
+    }
+
+    #[test]
+    fn verbatim_tail_of_a_sentence_is_not_taken_as_exact() {
+        let check = exact("the cache is shared across threads. [S1]");
+        assert!(
+            check
+                .evidence
+                .iter()
+                .all(|e| e.text.starts_with("It is false"))
+        );
+    }
+
+    #[test]
+    fn uncited_verbatim_sentence_is_never_supported() {
+        let check = exact("Lines longer than this are dropped and logged rather than buffered.");
+        assert_ne!(check.verdict, Verdict::Supported);
+    }
+
+    #[test]
+    fn plural_ies_matches_singular_y() {
+        assert_eq!(stem("libraries".into()), "library");
+        assert_eq!(stem("entries".into()), "entry");
     }
 }
