@@ -7,7 +7,7 @@ import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { useApp } from "@/state/app";
+import { applyTheme, useApp } from "@/state/app";
 import { CommandPalette } from "./command-palette";
 import { screens } from "./screens";
 import { TraceDrawer } from "./trace-drawer";
@@ -205,9 +205,7 @@ function StatusBar() {
 export function Shell() {
   const theme = useApp((s) => s.theme);
   const active = useActiveScreen();
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, [theme]);
+  useEffect(() => applyTheme(theme), [theme]);
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">

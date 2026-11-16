@@ -1,9 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+export type Theme = "dark" | "light";
+
 interface AppState {
   collection: string;
-  theme: "dark" | "light";
+  theme: Theme;
   traceId: string | null;
   paletteOpen: boolean;
   setCollection: (collection: string) => void;
@@ -12,11 +14,31 @@ interface AppState {
   setPaletteOpen: (open: boolean) => void;
 }
 
+interface Persisted {
+  collection: string;
+  theme: Theme;
+}
+
+export const DEFAULT_THEME: Theme = "light";
+
+export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement) {
+  root.classList.toggle("dark", theme === "dark");
+  root.style.colorScheme = theme;
+}
+
+export function migrateApp(persisted: unknown, version: number): Persisted {
+  const state = (persisted ?? {}) as Partial<Persisted>;
+  return {
+    collection: state.collection ?? "rust",
+    theme: version < 1 ? DEFAULT_THEME : (state.theme ?? DEFAULT_THEME),
+  };
+}
+
 export const useApp = create<AppState>()(
   persist(
     (set) => ({
       collection: "rust",
-      theme: "dark",
+      theme: DEFAULT_THEME,
       traceId: null,
       paletteOpen: false,
       setCollection: (collection) => set({ collection }),
@@ -24,6 +46,11 @@ export const useApp = create<AppState>()(
       openTrace: (traceId) => set({ traceId }),
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
     }),
-    { name: "lumen.app", partialize: (s) => ({ collection: s.collection, theme: s.theme }) },
+    {
+      name: "lumen.app",
+      version: 1,
+      migrate: migrateApp,
+      partialize: (s): Persisted => ({ collection: s.collection, theme: s.theme }),
+    },
   ),
 );

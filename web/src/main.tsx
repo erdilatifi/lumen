@@ -4,11 +4,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "./router";
+import { applyTheme, useApp } from "./state/app";
 import "./styles.css";
 
 const client = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
 });
+
+applyTheme(useApp.getState().theme);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
