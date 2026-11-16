@@ -417,7 +417,7 @@ def cmd_trust(args: argparse.Namespace) -> None:
         cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
         cases = [c for c in cases if holdout.split(c) in args.splits]
         out = RUNS / "trust" / args.name / f"{name}.jsonl"
-        rows = trust.probe(client, collection, name, cases, out, progress(name))
+        rows = trust.probe(client, collection, name, cases, out, progress(name), not args.no_verify)
         for split in args.splits:
             groups[f"{name} {split}"] = [r for r in rows if r["split"] == split]
     if args.out_of_scope:
@@ -426,7 +426,9 @@ def cmd_trust(args: argparse.Namespace) -> None:
         for collection in sorted({q["collection"] for q in questions}):
             mine = [q for q in questions if q["collection"] == collection]
             out = RUNS / "trust" / args.name / f"out-of-scope-{collection}.jsonl"
-            rows += trust.probe(client, collection, "out-of-scope", mine, out, progress(f"oos {collection}"))
+            rows += trust.probe(
+                client, collection, "out-of-scope", mine, out, progress(f"oos {collection}"), not args.no_verify
+            )
         groups["out-of-scope"] = rows
     table = trust.table(groups)
     report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
@@ -663,6 +665,7 @@ def main() -> None:
     p.add_argument("--out-of-scope", help="JSONL of out-of-scope questions with collection and question")
     splits = [holdout.DEV, holdout.HELD_OUT]
     p.add_argument("--splits", nargs="+", default=splits, choices=splits)
+    p.add_argument("--no-verify", action="store_true", help="skip sentence verification; measures the bare pipeline")
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_trust)
 

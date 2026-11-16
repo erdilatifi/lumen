@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from lumen_lab import holdout
+from lumen_lab import correctness, holdout
 from lumen_lab.client import Lumen
 
 STAGES = (
@@ -16,9 +16,11 @@ STAGES = (
     "fusion_ms",
     "rerank_ms",
     "pack_ms",
+    "first_token_ms",
     "generate_ms",
     "verify_ms",
     "total_ms",
+    "engine_ms",
 )
 OPTIONS = {"stream": False, "verify": True, "provider": "mock"}
 
@@ -52,6 +54,11 @@ def row(set_name: str, case: dict[str, Any], events: list[dict[str, Any]]) -> di
     supported = [c for c in claims if c["verdict"] == "supported"]
     gold = case.get("gold_spans") or []
     answered = abstain is None and bool(done)
+    shown = (done.get("verified_answer") or done.get("answer", "")) if answered else ""
+    gold_cited = answered and bool(gold) and cites_gold(claims, gold)
+    timings = done.get("timings", {})
+    if timings:
+        timings = {**timings, "engine_ms": timings.get("total_ms", 0.0) - timings.get("generate_ms", 0.0)}
     return {
         "case_id": case["id"],
         "set": set_name,
@@ -59,14 +66,16 @@ def row(set_name: str, case: dict[str, Any], events: list[dict[str, Any]]) -> di
         "answerable": bool(gold),
         "split": holdout.split(case),
         "reason": "answered" if answered else (abstain["reason"] if abstain else "error"),
-        "shown": (done.get("verified_answer") or done.get("answer", "")) if answered else "",
+        "shown": shown,
         "claims": [{"verdict": c["verdict"], "score": c["score"], "sentence": c["sentence"]} for c in claims],
-        "cites_gold": answered and bool(gold) and cites_gold(claims, gold),
+        "cites_gold": gold_cited,
+        "correct": answered and bool(gold) and correctness.correct(case, shown, gold_cited),
         "broken": answered and any(not complete(c["sentence"]) for c in supported),
         "signals": retrieval.get("signals"),
         "confidence": done.get("confidence"),
         "coverage": done.get("coverage"),
-        "timings": done.get("timings", {}),
+        "relevance": done.get("relevance"),
+        "timings": timings,
     }
 
 
@@ -77,6 +86,7 @@ def probe(
     cases: list[dict[str, Any]],
     out: Path,
     progress: Callable[[int, int], None] = lambda done, total: None,
+    verify: bool = True,
 ) -> list[dict[str, Any]]:
     done: dict[str, dict[str, Any]] = {}
     if out.exists():
@@ -88,7 +98,9 @@ def probe(
         for i, case in enumerate(cases):
             if case["id"] in done:
                 continue
-            events = client.post("/v1/query", {"collection": collection, "query": case["question"], **OPTIONS})
+            events = client.post(
+                "/v1/query", {"collection": collection, "query": case["question"], **OPTIONS, "verify": verify}
+            )
             done[case["id"]] = row(set_name, case, events)
             sink.write(json.dumps(done[case["id"]], ensure_ascii=False) + "\n")
             progress(i + 1, len(cases))
@@ -107,6 +119,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "unanswerable": len(unanswerable),
         "unanswerable_answered": sum(r["reason"] == "answered" for r in unanswerable),
         "broken": sum(r["broken"] for r in rows),
+        **correctness.wrong_rate([{**r, "correct": r.get("correct", False)} for r in rows]),
     }
     for stage in STAGES:
         values = [r["timings"].get(stage, 0.0) for r in rows if r["timings"]]
@@ -117,15 +130,27 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def table(groups: dict[str, list[dict[str, Any]]]) -> str:
-    head = ("Set", "Answered", "False abstains", "Citing gold", "Unanswerable answered", "Broken", "p50 ms", "p95 ms")
+    head = (
+        "Set",
+        "Answered",
+        "False abstains",
+        "Citing gold",
+        "Wrong answers",
+        "Unanswerable answered",
+        "Broken",
+        "Engine p50/p95 ms",
+        "Total p50/p95 ms",
+    )
     lines = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
     for name, rows in groups.items():
         s = summary(rows)
         fa = f"{s['false_abstain']:.1%}" if s["false_abstain"] is not None else "-"
         gold = f"{s['cites_gold']:.1%}" if s["cites_gold"] is not None else "-"
+        wrong = f"{s['wrong_rate']:.1%}" if s["wrong_rate"] is not None else "-"
         lines.append(
-            f"| {name} | {s['answered']}/{s['answerable']} | {fa} | {gold} | "
+            f"| {name} | {s['answered']}/{s['answerable']} | {fa} | {gold} | {wrong} | "
             f"{s['unanswerable_answered']}/{s['unanswerable']} | {s['broken']} | "
-            f"{s.get('total_ms_p50', 0):.0f} | {s.get('total_ms_p95', 0):.0f} |"
+            f"{s.get('engine_ms_p50', 0):.0f}/{s.get('engine_ms_p95', 0):.0f} | "
+            f"{s.get('total_ms_p50', 0):.0f}/{s.get('total_ms_p95', 0):.0f} |"
         )
     return "\n".join(lines)
