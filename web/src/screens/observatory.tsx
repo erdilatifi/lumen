@@ -30,12 +30,18 @@ import {
   type Palette,
   type Styling,
 } from "@/observatory/model";
+import { TunePanel, TuneToggle } from "@/observatory/controls";
+import { buildCorpus } from "@/observatory/corpus";
 import { usePalette, useProjection } from "@/observatory/data";
+import { applyDetail, detailWeights, tints } from "@/observatory/detail";
 import { NO_FOCUS, isFocused, litFocus, pinPoint, pinRegion, type Focus } from "@/observatory/focus";
 import { HoverTip } from "@/observatory/hover-tip";
-import { clusterCells, skylinePillars, type Pillar } from "@/observatory/geometry";
+import { clusterCells, skylinePillars, type Pillar, type Vec3 } from "@/observatory/geometry";
+import type { Tag } from "@/observatory/labels";
+import { citedChunks, layoutCorpus, relevanceTiers } from "@/observatory/layouts";
 import { rgbCss, webglAvailable, prefersReducedMotion } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
+import { LABEL_COUNT, clearPrefs, defaultPrefs, detailBudget, loadPrefs, savePrefs, type Prefs } from "@/observatory/prefs";
 import { Scene, type CellShell, type Core, type Scan } from "@/observatory/scene";
 import type { ObservatorySearch } from "@/router";
 import { useApp } from "@/state/app";
@@ -44,6 +50,8 @@ type Mode = NonNullable<ObservatorySearch["mode"]>;
 type View = NonNullable<ObservatorySearch["view"]>;
 
 const SKYLINE_HOME: [number, number, number] = [0, 0.55, 3.5];
+const ORIGIN: Vec3 = [0, 0, 0];
+const wideScreen = () => typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches;
 
 const MODES: { key: Mode; label: string; icon: ReactNode; hint: string }[] = [
   { key: "explore", label: "Explore", icon: <Compass />, hint: "Every chunk placed by its embedding, coloured by topic cluster." },
@@ -164,7 +172,7 @@ export default function ObservatoryScreen() {
 
   const traces = useTraces(collection?.id);
   const traceList = useMemo(() => (traces.data ?? []).filter((t) => t.kind !== "eval").slice(0, 60), [traces.data]);
-  const traceId = mode === "replay" ? (search.trace ?? traceList[0]?.id) : undefined;
+  const traceId = mode === "replay" ? (search.trace ?? traceList[0]?.id) : mode === "explore" ? traceList[0]?.id : undefined;
   const trace = useTrace(traceId);
 
   const experiments = useExperiments();
@@ -285,24 +293,73 @@ export default function ObservatoryScreen() {
   }, [morphing, buffer, meta, second.buffer.data, second.meta.data, targetIndex, indexId]);
   const morphTarget = alignment?.positions ?? null;
 
+  const corpus = useMemo(() => (buffer && meta ? buildCorpus(buffer, meta) : null), [buffer, meta]);
+  const prefsKey = collection?.id ?? "";
+  const storedPrefs = useMemo(() => (corpus ? loadPrefs(prefsKey, corpus.profile) : null), [prefsKey, corpus]);
+  const [prefsOverride, setPrefsOverride] = useState<{ key: string; prefs: Prefs } | null>(null);
+  const prefs = prefsOverride?.key === prefsKey ? prefsOverride.prefs : storedPrefs;
+  const updatePrefs = (patch: Partial<Prefs>) => {
+    if (!prefs) return;
+    const next = { ...prefs, ...patch };
+    savePrefs(prefsKey, next);
+    setPrefsOverride({ key: prefsKey, prefs: next });
+  };
+  const resetPrefs = () => {
+    if (!corpus) return;
+    clearPrefs(prefsKey);
+    setPrefsOverride({ key: prefsKey, prefs: defaultPrefs(corpus.profile) });
+  };
+  const [tuneOpen, setTuneOpen] = useState(wideScreen);
+
+  const question = trace.data && located.length ? trace.data : null;
+  const tiers = useMemo(
+    () => (question && buffer ? relevanceTiers(buffer.count, located, citedChunks(question.claims, question.sources)) : null),
+    [question, buffer, located],
+  );
+  const rawAnchor = useMemo(() => (buffer && located.length ? queryAnchor(buffer, located) : null), [buffer, located]);
+  const shaped = view === "3d" && mode !== "morph" && !!corpus && !!prefs;
+  const layoutKind = shaped ? prefs.layout : null;
+  const spacing = prefs?.spacing ?? 0;
+  const relevant = layoutKind === "relevance" && !!tiers && !!rawAnchor;
+  const kind = layoutKind === null || (layoutKind === "relevance" && !relevant) ? "clusters" : layoutKind;
+  const layout = useMemo(
+    () => (corpus && layoutKind ? layoutCorpus(corpus, { kind: layoutKind, spacing, tiers, anchor: rawAnchor }) : null),
+    [corpus, layoutKind, spacing, tiers, rawAnchor],
+  );
+  const laid = layout?.positions ?? buffer?.positions ?? null;
+  const placed = useMemo(() => (buffer && laid ? { ...buffer, positions: laid } : null), [buffer, laid]);
+  const budget = shaped ? detailBudget(prefs.detail, corpus.count) : null;
+  const weights = useMemo(() => (laid && budget !== null ? detailWeights(laid, budget) : null), [laid, budget]);
+  const colorBy = shaped && mode === "explore" ? prefs.colorBy : null;
+  const tint = useMemo(() => (corpus && palette && colorBy ? tints(colorBy, corpus, palette, tiers) : null), [corpus, palette, colorBy, tiers]);
+  const allCells = useMemo(() => (buffer && laid ? clusterCells(laid, buffer.clusters) : []), [buffer, laid]);
+
   const rendered: Rendered | null = useMemo(() => {
-    if (!buffer || !meta || !palette) return null;
+    if (!buffer || !meta || !palette || !placed) return null;
     const labels = clusterLabels(meta);
+    const finish = (styling: Styling) => (weights ? applyDetail(styling, weights) : styling);
+    const anchor = relevant ? ORIGIN : queryAnchor(placed, located);
     if (mode === "replay") {
-      return { styling: replayStyle(buffer, palette, located, stage), links: replayLinks(located, stage, palette), anchor: queryAnchor(buffer, located), labels: [] };
+      return { styling: finish(replayStyle(buffer, palette, located, stage)), links: replayLinks(located, stage, palette), anchor, labels: [] };
     }
     if (mode === "eval" && evaluation) {
       const target = focus !== null ? meta.clusters.find((c) => c.id === focus) : undefined;
-      return { styling: evalStyle(buffer, palette, evaluation), links: [], anchor: target ? normalisePoint(target.centroid, meta.bounds) : null, labels };
+      const centre = target && layout ? allCells.find((c) => c.id === target.id)?.centre : undefined;
+      return { styling: finish(evalStyle(buffer, palette, evaluation)), links: [], anchor: centre ?? (target ? normalisePoint(target.centroid, meta.bounds) : null), labels };
     }
-    return { styling: exploreStyle(buffer, palette, view === "2d" ? focus : null), links: [], anchor: null, labels: mode === "morph" ? [] : labels };
-  }, [buffer, meta, palette, mode, view, located, stage, evaluation, focus]);
+    if (mode === "explore" && relevant) {
+      return { styling: finish(replayStyle(buffer, palette, located, last, tint)), links: replayLinks(located, last, palette), anchor, labels };
+    }
+    return { styling: finish(exploreStyle(buffer, palette, view === "2d" ? focus : null, tint)), links: [], anchor: null, labels: mode === "morph" ? [] : labels };
+  }, [buffer, meta, palette, placed, weights, relevant, mode, view, located, stage, last, evaluation, focus, layout, allCells, tint]);
 
-  const pillars = useMemo(() => (evaluation && meta ? skylinePillars(evaluation, meta) : undefined), [evaluation, meta]);
-  const allCells = useMemo(() => (buffer ? clusterCells(buffer.positions, buffer.clusters) : []), [buffer]);
+  const pillars = useMemo(() => {
+    if (!evaluation || !meta) return undefined;
+    return skylinePillars(evaluation, meta, layout ? new Map(allCells.map((c) => [c.id, c.centre])) : undefined);
+  }, [evaluation, meta, layout, allCells]);
 
   const replayAnchor = mode === "replay" ? (rendered?.anchor ?? null) : null;
-  const denseReach = useMemo(() => (buffer && replayAnchor ? reach(buffer.positions, replayAnchor, located) : 0), [buffer, replayAnchor, located]);
+  const denseReach = useMemo(() => (laid && replayAnchor ? reach(laid, replayAnchor, located) : 0), [laid, replayAnchor, located]);
   const scan: Scan | null = useMemo(
     () => (replayAnchor && stage >= 1 && denseReach > 0 ? { origin: replayAnchor, radius: denseReach, key: `${traceId}:dense` } : null),
     [replayAnchor, stage, denseReach, traceId],
@@ -342,14 +399,14 @@ export default function ObservatoryScreen() {
             ["clusters", String(meta.clusters.length)],
           ];
 
-  const threaded = mode === "explore" || mode === "eval";
+  const threaded = (mode === "explore" || mode === "eval") && (kind === "clusters" || kind === "order");
   const threads = useMemo(() => (buffer && threaded ? { documents: buffer.documents, starts: buffer.starts } : null), [buffer, threaded]);
   const largestCluster = Math.max(1, ...(meta?.clusters.map((c) => c.size) ?? []));
 
   const lit = buffer && mode !== "replay" ? litFocus(pinned, hover?.index ?? null, (i) => buffer.clusters[i] ?? null) : NO_FOCUS;
   const litRegion = lit.region;
   const cells: CellShell[] | undefined = useMemo(() => {
-    if (!palette || mode === "morph" || mode === "replay") return undefined;
+    if (!palette || mode === "morph" || mode === "replay" || kind !== "clusters") return undefined;
     if (mode === "eval" && litRegion === null) return undefined;
     return allCells
       .filter((c) => mode === "explore" || c.id === litRegion)
@@ -359,7 +416,18 @@ export default function ObservatoryScreen() {
         color: palette.clusters[c.id % palette.clusters.length] ?? palette.faint,
         weight: c.id === litRegion ? 0.75 : litRegion === null ? 0.035 : 0.015,
       }));
-  }, [palette, mode, litRegion, allCells]);
+  }, [palette, mode, kind, litRegion, allCells]);
+  const labelCount = prefs ? LABEL_COUNT[prefs.labels] : 0;
+  const tags: Tag[] = useMemo(() => {
+    if (!layout || !labelCount) return [];
+    const rings = layout.rings.map((r) => ({ key: `ring:${r.label}`, label: r.label, centre: ORIGIN, orbit: r.radius, strong: false }));
+    const groups = [...layout.groups]
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, labelCount)
+      .map((g) => ({ key: g.key, label: g.label, centre: g.centre, orbit: 0, strong: g.region !== null && g.region === litRegion }));
+    return [...rings, ...groups];
+  }, [layout, labelCount, litRegion]);
+  const tunable = shaped && view === "3d";
   const hoverDoc = hover && buffer && meta ? meta.documents[buffer.documents[hover.index] ?? -1] : undefined;
   const hoverCluster = hover && buffer && meta ? meta.clusters.find((c) => c.id === buffer.clusters[hover.index]) : undefined;
 
@@ -394,14 +462,14 @@ export default function ObservatoryScreen() {
     ) : (
       <Scene
         {...shared}
-        positions={buffer.positions}
+        positions={laid ?? buffer.positions}
         morphTarget={morphTarget}
         morph={morph}
         dark={palette?.dark ?? true}
         hovered={hover?.index ?? null}
         focus={lit}
         regions={buffer.clusters}
-        envelope={mode !== "morph"}
+        envelope={mode !== "morph" && kind === "clusters"}
         cells={cells}
         threads={threads}
         reticle={selected !== null}
@@ -409,6 +477,8 @@ export default function ObservatoryScreen() {
         core={core}
         flow={stage === last ? "in" : "out"}
         pillars={mode === "eval" ? pillars : undefined}
+        tags={tags}
+        rings={layout?.rings}
         home={mode === "eval" ? SKYLINE_HOME : replayHome}
         focusPillar={focus}
         onPillarHover={(pillar, x, y) => setPillarHover(pillar ? { pillar, x, y } : null)}
@@ -557,7 +627,9 @@ export default function ObservatoryScreen() {
 
       <section className="relative h-[75svh] min-w-0 shrink-0 bg-bg md:h-auto md:flex-1 md:shrink">
         <div aria-hidden className="vignette pointer-events-none absolute inset-0" />
-        <div className="absolute right-4 top-3 z-10 flex border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
+        <div className="absolute right-4 top-3 z-10 flex items-start gap-2">
+        {tunable && <TuneToggle open={tuneOpen} onToggle={() => setTuneOpen((o) => !o)} />}
+        <div className="flex border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
           {([
             ["3d", <Box key="3d" />, "3D"],
             ["2d", <Grid2x2 key="2d" />, "2D"],
@@ -572,12 +644,14 @@ export default function ObservatoryScreen() {
               className={cn("flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] [&_svg]:size-3.5", view === v ? "bg-fg text-bg" : "text-muted hover:text-fg", "disabled:opacity-40")}
             >
               {icon}
-              {label}
+              <span className="max-sm:sr-only">{label}</span>
             </button>
           ))}
         </div>
+        </div>
+        {tunable && tuneOpen && <TunePanel prefs={prefs} profile={corpus.profile} count={corpus.count} question={question?.query ?? null} onChange={updatePrefs} onReset={resetPrefs} />}
 
-        {view !== "table" && figures.length > 0 && (
+        {view !== "table" && figures.length > 0 && !(tunable && tuneOpen) && (
           <dl className="pointer-events-none absolute right-4 top-14 z-10 hidden gap-4 text-right md:grid">
             {figures.map(([label, value]) => (
               <Figure key={label} label={label} value={value} />

@@ -22,12 +22,12 @@ export interface Pillar {
   total: number;
 }
 
-export function skylinePillars(map: EvalMap, meta: ProjectionMeta): Pillar[] {
+export function skylinePillars(map: EvalMap, meta: ProjectionMeta, centres?: Map<number, Vec3>): Pillar[] {
   return [...map.byCluster.entries()].flatMap(([id, counts]) => {
     const cluster = meta.clusters.find((c) => c.id === id);
     const total = counts.found + counts.partial + counts.missed;
     if (!cluster || !total) return [];
-    const centroid = normalisePoint(cluster.centroid, meta.bounds);
+    const centroid = centres?.get(id) ?? normalisePoint(cluster.centroid, meta.bounds);
     return [{ id, label: cluster.label, base: [centroid[0], centroid[2]], centroid, missRate: counts.missed / total, missed: counts.missed, total }];
   });
 }
