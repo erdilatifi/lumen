@@ -1,11 +1,11 @@
 const SUPPORTED = new Set([
-  "pdf", "md", "markdown", "mdx", "html", "htm", "txt", "rst", "adoc",
+  "pdf", "docx", "md", "markdown", "mdx", "html", "htm", "txt", "rst", "adoc",
   "rs", "py", "ts", "tsx", "js", "jsx", "mjs", "go", "java", "c", "h", "cc", "cpp", "hpp", "toml", "yaml", "yml",
 ]);
 const SKIP_DIRS = new Set(["target", "node_modules", "dist", "build", "vendor", "__pycache__", ".venv", ".git"]);
 
 export const MAX_FILE_BYTES = 1024 * 1024;
-export const MAX_PDF_BYTES = 32 * 1024 * 1024;
+export const MAX_BINARY_BYTES = 32 * 1024 * 1024;
 export const MAX_BATCH_BYTES = 40 * 1024 * 1024;
 
 export interface Picked {
@@ -30,11 +30,11 @@ export function relativeName(file: { name: string; webkitRelativePath?: string }
   return file.webkitRelativePath || file.name;
 }
 
-export const isPdf = (name: string) => name.toLowerCase().endsWith(".pdf");
+export const isBinary = (name: string) => /\.(pdf|docx)$/i.test(name);
 
-const limit = (name: string) => (isPdf(name) ? MAX_PDF_BYTES : MAX_FILE_BYTES);
+const limit = (name: string) => (isBinary(name) ? MAX_BINARY_BYTES : MAX_FILE_BYTES);
 
-const sentBytes = (file: Picked) => (isPdf(file.name) ? Math.ceil(file.size / 3) * 4 : file.size);
+const sentBytes = (file: Picked) => (isBinary(file.name) ? Math.ceil(file.size / 3) * 4 : file.size);
 
 function supported(name: string) {
   const parts = name.split("/");

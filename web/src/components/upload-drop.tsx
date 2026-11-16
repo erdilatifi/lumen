@@ -4,7 +4,7 @@ import { useRef, useState, type DragEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { keys } from "@/api/queries";
 import { ErrorNote } from "@/components/ui/misc";
-import { isPdf, planUpload, relativeName, toBase64 } from "@/lib/upload";
+import { isBinary, planUpload, relativeName, toBase64 } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
 interface Named {
@@ -17,7 +17,7 @@ async function send(collection: string, pipeline: string | undefined, files: Fil
   const plan = planUpload(files.map((file): Named => ({ file, name: relativeName(file), size: file.size })));
   for (const batch of plan.batches) {
     const payload = await Promise.all(
-      batch.map(async (f) => (isPdf(f.name) ? { name: f.name, base64: toBase64(await f.file.arrayBuffer()) } : { name: f.name, text: await f.file.text() })),
+      batch.map(async (f) => (isBinary(f.name) ? { name: f.name, base64: toBase64(await f.file.arrayBuffer()) } : { name: f.name, text: await f.file.text() })),
     );
     await backend().upload(collection, payload, pipeline);
   }
@@ -56,7 +56,7 @@ export function UploadDrop({ collection, pipeline }: { collection: string; pipel
       >
         <Upload className="size-5 text-muted" />
         <p className="text-sm">{upload.isPending ? "Reading and uploading…" : "Drop documents here"}</p>
-        <p className="label-mono">pdf up to 32 MB · markdown · html · text · code up to 1 MB</p>
+        <p className="label-mono">pdf · word up to 32 MB · markdown · html · text · code up to 1 MB</p>
         <div className="mt-1 flex gap-2">
           <button type="button" onClick={() => files.current?.click()} className="label-mono rounded-sm border border-line px-2.5 py-1.5 hover:border-line-strong hover:text-fg">
             <Upload className="mr-1 inline size-3" /> Files

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_BATCH_BYTES, MAX_FILE_BYTES, MAX_PDF_BYTES, jobSummary, planUpload, toBase64 } from "./upload";
+import { MAX_BATCH_BYTES, MAX_FILE_BYTES, MAX_BINARY_BYTES, jobSummary, planUpload, toBase64 } from "./upload";
 
 describe("planUpload", () => {
   it("keeps supported text files and counts the rest", () => {
@@ -26,14 +26,15 @@ describe("planUpload", () => {
   });
 });
 
-describe("PDF uploads", () => {
-  it("allows larger PDFs and counts their base64 size against the batch", () => {
+describe("PDF and Word uploads", () => {
+  it("allows larger PDF and Word files and counts their base64 size against the batch", () => {
     const plan = planUpload([
       { name: "book.pdf", size: 20 * 1024 * 1024 },
       { name: "manual.PDF", size: 20 * 1024 * 1024 },
-      { name: "huge.pdf", size: MAX_PDF_BYTES + 1 },
+      { name: "notes.docx", size: 20 * 1024 * 1024 },
+      { name: "huge.pdf", size: MAX_BINARY_BYTES + 1 },
     ]);
-    expect(plan.batches.map((b) => b.map((f) => f.name))).toEqual([["book.pdf"], ["manual.PDF"]]);
+    expect(plan.batches.map((b) => b.map((f) => f.name))).toEqual([["book.pdf"], ["manual.PDF"], ["notes.docx"]]);
     expect(plan.tooLarge).toBe(1);
   });
 
