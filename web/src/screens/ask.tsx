@@ -4,6 +4,7 @@ import { ArrowUp, CircleSlash, FileX, Orbit, Quote, ScanSearch, ScrollText, Shie
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
+import { useProjection } from "@/observatory/data";
 import type { ClaimCheck, Hit, Source } from "@/api/types";
 import { AnswerText } from "@/components/answer";
 import { Badge } from "@/components/ui/badge";
@@ -252,6 +253,8 @@ export function AskScreen() {
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [focus, setFocus] = useState<ClaimCheck | null>(null);
   const streaming = state.status === "retrieving" || state.status === "streaming";
+  const fieldIndex = indexId || collection?.default_index_id || undefined;
+  useProjection(fieldIndex);
 
   const submit = (e?: FormEvent, q = query) => {
     e?.preventDefault();
@@ -279,7 +282,7 @@ export function AskScreen() {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0">
         <Suspense fallback={fieldFallback}>
-          <CorpusField indexId={indexId || collection?.default_index_id || undefined} state={state} activeTag={activeTag} onPickTag={setActiveTag} />
+          <CorpusField indexId={fieldIndex} state={state} activeTag={activeTag} onPickTag={setActiveTag} />
         </Suspense>
         <form onSubmit={submit} className="brackets mt-3 border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
           <label htmlFor="question" className="sr-only">Question</label>

@@ -31,10 +31,10 @@ export function Bloom({ samples }: { samples: number }) {
   return null;
 }
 
-const SLOW_MS = 26;
-const FAST_MS = 19;
+const SLOW_MS = 30;
+const FAST_MS = 21;
 const WINDOW_S = 1.5;
-const STALLED_S = 0.25;
+const STALLED_S = 0.1;
 
 export function AdaptiveQuality({ quality, onChange }: { quality: Quality; onChange: (q: Quality) => void }) {
   const sample = useRef({ elapsed: 0, frames: 0, fastFor: 0 });

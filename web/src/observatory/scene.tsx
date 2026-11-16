@@ -1,4 +1,4 @@
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type Dpr, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -18,6 +18,7 @@ const EDGE = 1.2;
 const ORIGIN: Vec3 = [0, 0, 0];
 const POINT_SCALE = 0.02;
 const SHIFT_SECONDS = 0.9;
+const DPR_RANGE: Record<Quality, Dpr> = { 2: [1, 2], 1: [1, 1.5], 0: 1 };
 
 const vertexShader = `
 attribute float size;
@@ -786,7 +787,7 @@ export function Scene(props: SceneProps) {
         tabIndex={0}
         onKeyDown={onKeyDown}
         camera={{ position: start, fov: 50, near: 0.01, far: 50 }}
-        dpr={quality === 2 ? [1, 2] : 1}
+        dpr={DPR_RANGE[quality]}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         aria-label="Three-dimensional map of every chunk in the index. Drag or use the arrow keys to orbit, plus and minus to zoom."
       >
