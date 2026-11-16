@@ -107,10 +107,10 @@ impl Engine {
             }
             let t = Instant::now();
             let embedder = self.embedder(&index.info.embedder).await?;
-            let mut vectors = Vec::with_capacity(queries.len());
-            for q in &queries {
-                vectors.push(self.query_vector(&embedder, q).await?);
-            }
+            let vectors = futures::future::try_join_all(
+                queries.iter().map(|q| self.query_vector(&embedder, q)),
+            )
+            .await?;
             let embed_ms = ms(t);
             let t = Instant::now();
             let mut lists = Vec::with_capacity(vectors.len());

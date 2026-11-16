@@ -56,11 +56,19 @@ fn run(
 ) {
     while let Ok(first) = rx.recv() {
         let mut jobs = vec![first];
-        let deadline = Instant::now() + window;
         while jobs.len() < max_batch {
-            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            match rx.try_recv() {
                 Ok(job) => jobs.push(job),
                 Err(_) => break,
+            }
+        }
+        if jobs.len() > 1 {
+            let deadline = Instant::now() + window;
+            while jobs.len() < max_batch {
+                match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                    Ok(job) => jobs.push(job),
+                    Err(_) => break,
+                }
             }
         }
         let texts: Vec<String> = jobs.iter().map(|j| j.text.clone()).collect();
@@ -90,10 +98,27 @@ mod tests {
     use super::*;
     use crate::HashEmbedder;
 
+    struct Slow(HashEmbedder);
+
+    impl Embedder for Slow {
+        fn id(&self) -> &str {
+            self.0.id()
+        }
+
+        fn dim(&self) -> usize {
+            self.0.dim()
+        }
+
+        fn embed(&self, texts: &[String], kind: EmbedKind) -> Result<Vec<Vec<f32>>> {
+            std::thread::sleep(Duration::from_millis(50));
+            self.0.embed(texts, kind)
+        }
+    }
+
     #[tokio::test]
     async fn concurrent_requests_share_batches() {
         let batcher = Arc::new(EmbedBatcher::new(
-            Arc::new(HashEmbedder::new(64)),
+            Arc::new(Slow(HashEmbedder::new(64))),
             Duration::from_millis(20),
             32,
         ));
@@ -108,5 +133,14 @@ mod tests {
         }
         assert!(batcher.stats.batches.load(Ordering::Relaxed) < 16);
         assert_eq!(batcher.stats.items.load(Ordering::Relaxed), 16);
+    }
+
+    #[tokio::test]
+    async fn a_lone_request_does_not_wait_for_the_window() {
+        let batcher =
+            EmbedBatcher::new(Arc::new(HashEmbedder::new(64)), Duration::from_secs(5), 32);
+        let started = Instant::now();
+        assert_eq!(batcher.embed("query".into()).await.unwrap().len(), 64);
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }
