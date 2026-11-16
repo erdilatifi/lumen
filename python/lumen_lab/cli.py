@@ -17,6 +17,7 @@ from lumen_lab import (
     gate,
     holdout,
     latency,
+    optimize,
     parity,
     projection,
     replay,
@@ -414,9 +415,10 @@ def cmd_trust(args: argparse.Namespace) -> None:
     for spec in args.sets:
         collection, name = spec.split(":", 1)
         cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
+        cases = [c for c in cases if holdout.split(c) in args.splits]
         out = RUNS / "trust" / args.name / f"{name}.jsonl"
         rows = trust.probe(client, collection, name, cases, out, progress(name))
-        for split in (holdout.DEV, holdout.HELD_OUT):
+        for split in args.splits:
             groups[f"{name} {split}"] = [r for r in rows if r["split"] == split]
     if args.out_of_scope:
         questions = read_jsonl(Path(args.out_of_scope))
@@ -430,6 +432,81 @@ def cmd_trust(args: argparse.Namespace) -> None:
     report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
     print(f"\n{table}\n\nwritten to {report}")
+
+
+def optimize_rows(name: str, sets: list[str]) -> list[dict[str, Any]]:
+    return optimize.load([RUNS / "optimize" / name / f"{spec.split(':', 1)[1]}.jsonl" for spec in sets])
+
+
+def cmd_optimize_dump(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        cases = [c for c in client.cases(find_eval_set(client, collection, name)["id"]) if c["gold_spans"]]
+        out = RUNS / "optimize" / args.name / f"{name}.jsonl"
+        optimize.dump(client, collection, name, cases, args.pipeline, out, progress(name))
+    print()
+
+
+def cmd_optimize(args: argparse.Namespace) -> None:
+    rows = optimize_rows(args.dump, args.sets)
+    dev = optimize.split_rows(rows, holdout.DEV)
+    cost = optimize.cost_model(rows)
+    saved = RUNS / "optimize" / args.dump / f"{args.name}.front.json"
+    if args.reuse:
+        stored = json.loads(saved.read_text(encoding="utf-8"))
+        searched = stored["searched"]
+        results = [(optimize.Config(**p["config"]), p["metrics"]) for p in stored["front"]]
+    else:
+        results = optimize.search(dev, cost, seed=args.seed, progress=progress("generations"))
+        searched = len(results)
+    base = optimize.score(dev, optimize.BASELINE, cost)
+    best, _ = optimize.knee(results, base)
+    front = optimize.front(results)
+    shown = optimize.thin([r for r in front if r[0] != best], args.keep - 2)
+    configs = [("baseline", optimize.BASELINE), (f"knee {best.name()}", best)] + [(c.name(), c) for c, _ in shown]
+    lines = [
+        f"# {args.name}",
+        "",
+        f"{args.notes}",
+        "",
+        f"Searched {searched} configurations on {len(dev)} dev cases; {len(front)} on the Pareto front.",
+        f"Latency model: {cost.base_ms:.1f} ms base + {cost.rerank_ms_per_pair:.1f} ms per reranked pair.",
+        "",
+        f"Knee: `{best.name()}`",
+        "",
+        "| Split | Set | Config | Recall@budget | nDCG@10 | MRR | Tokens | Latency ms |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    held: list[str] = []
+    client = Lumen(args.url, timeout=600) if args.upload else None
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        for split in (holdout.DEV, holdout.HELD_OUT):
+            part = [r for r in optimize.split_rows(rows, split) if r["set"] == name]
+            if not part:
+                continue
+            for label, c in (("baseline", optimize.BASELINE), ("knee", best)):
+                s = optimize.score(part, c, cost)
+                lines.append(
+                    f"| {split} | {name} | {label} | {s['recall']:.3f} | {s['ndcg']:.3f} | {s['mrr']:.3f} | "
+                    f"{s['tokens']:.0f} | {s['latency_ms']:.0f} |"
+                )
+            if split == holdout.HELD_OUT:
+                for metric in ("recall", "ndcg", "tokens"):
+                    d = optimize.paired(part, best, optimize.BASELINE, metric).delta
+                    held.append(f"- {name} held-out {metric} delta (knee - baseline): {d}")
+                if client:
+                    eval_set = find_eval_set(client, collection, name)
+                    source = json.loads(eval_set.get("description") or "{}").get("source", "synthetic")
+                    optimize.upload(client, eval_set, args.name, configs, part, cost, source, args.notes)
+    lines += ["", *held, ""]
+    report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    text = "\n".join(lines)
+    report.write_text(text, encoding="utf-8")
+    stored = {"searched": searched, "front": [{"config": optimize.to_dict(c), "metrics": m} for c, m in front]}
+    saved.write_text(json.dumps(stored, indent=2), encoding="utf-8")
+    print(f"\n{text}\nwritten to {report}")
 
 
 def progress(name: str) -> Callable[[int, int], None]:
@@ -584,8 +661,27 @@ def main() -> None:
     p.add_argument("--name", required=True)
     p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
     p.add_argument("--out-of-scope", help="JSONL of out-of-scope questions with collection and question")
+    splits = [holdout.DEV, holdout.HELD_OUT]
+    p.add_argument("--splits", nargs="+", default=splits, choices=splits)
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_trust)
+
+    p = sub.add_parser("optimize-dump", help="record wide candidate lists with all scores for offline replay")
+    p.add_argument("--name", required=True)
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    p.add_argument("--pipeline", default="m7-wide-rerank")
+    p.set_defaults(func=cmd_optimize_dump)
+
+    p = sub.add_parser("optimize", help="evolutionary Pareto search over pipeline configs on dev; report held-out")
+    p.add_argument("--name", required=True)
+    p.add_argument("--dump", required=True, help="name of an optimize-dump run")
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--keep", type=int, default=14, help="front points uploaded per eval set")
+    p.add_argument("--upload", action="store_true", help="upload the front as an experiment per eval set")
+    p.add_argument("--reuse", action="store_true", help="read the saved front instead of searching again")
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_optimize)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
