@@ -9,18 +9,19 @@ import { AnswerText } from "@/components/answer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
-import { ErrorNote, Kbd, SectionTitle } from "@/components/ui/misc";
+import { ErrorNote, Gauge, Kbd, ScreenHeader, SectionTitle, Stat } from "@/components/ui/misc";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { tilt } from "@/lib/tilt";
 import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
+import { withheldCount } from "@/lib/verified";
 import { useApp } from "@/state/app";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
 const fieldFallback = (
-  <div className="brackets grid h-72 place-items-center rounded-lg border border-line sm:h-80">
+  <div className="brackets grid h-[clamp(360px,52vh,580px)] place-items-center border border-line">
     <span className="label-mono animate-pulse-soft">Loading field</span>
   </div>
 );
@@ -80,8 +81,8 @@ function SourceCard({
       ref={ref}
       {...tilt}
       className={cn(
-        "tilt animate-rise rounded-lg border bg-surface/80 p-3 backdrop-blur-sm",
-        active ? "glow-dense border-fg" : focused ? "border-line-strong" : "border-line hover:border-line-strong",
+        "tilt animate-rise border bg-surface/70 p-3 backdrop-blur-sm",
+        active ? "glow-dense border-fg" : focused ? "border-fg/50" : "border-line hover:border-line-strong",
       )}
     >
       <button type="button" onClick={onSelect} className="flex w-full items-start gap-2 text-left">
@@ -109,13 +110,12 @@ function SourceCard({
 
 function Meter({ label, value, tone }: { label: string; value: number | null | undefined; tone: string }) {
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="w-20 text-muted">{label}</span>
-      <div className="relative h-1.5 w-32 overflow-hidden bg-raised">
-        <div className="h-full transition-[width] duration-700" style={{ width: `${(value ?? 0) * 100}%`, background: tone, boxShadow: `0 0 10px ${tone}` }} />
-        <div aria-hidden className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_9.5%,var(--bg)_9.5%_10%)]" />
+    <div className="grid gap-1.5">
+      <div className="flex items-baseline justify-between gap-6">
+        <span className="label-mono">{label}</span>
+        <span className="tabular font-mono text-xs">{percent(value)}</span>
       </div>
-      <span className="tabular w-10 font-mono text-muted">{percent(value)}</span>
+      <Gauge value={value} tone={tone} className="w-44" />
     </div>
   );
 }
@@ -146,18 +146,24 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
   const counts = { supported: 0, partial: 0, unsupported: 0 };
   claims.forEach((c) => counts[c.verdict]++);
   const traceId = state.done?.trace_id ?? state.retrieval?.trace_id;
+  const withheld = state.done?.verified_answer != null && !state.abstain ? withheldCount(claims) : 0;
 
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
-      <h1 className="text-2xl font-medium tracking-tight">{state.query}</h1>
-      {state.status === "retrieving" && <p className="animate-pulse-soft text-sm text-muted">Retrieving evidence…</p>}
+      <div className="border-l border-fg pl-4">
+        <p className="label-mono mb-1.5">query</p>
+        <h1 className="text-[22px] font-normal leading-7 tracking-tight">{state.query}</h1>
+      </div>
+      {state.status === "retrieving" && <p className="label-mono animate-pulse-soft text-muted">Retrieving evidence…</p>}
       {state.abstain && (
-        <div className="flex gap-3 rounded-lg border border-partial/40 bg-partial/10 p-4">
+        <div className="flex gap-3 border border-partial/40 bg-partial/10 p-4">
           <CircleSlash className="mt-0.5 size-5 shrink-0 text-partial" />
           <div>
             <p className="font-medium text-partial">Not answered: {state.abstain.reason.replace(/_/g, " ")}</p>
             <p className="mt-1 text-sm text-muted">{state.abstain.message}</p>
-            <p className="mt-1 text-xs text-faint">Confidence {formatScore(state.abstain.confidence, 2)} is below the calibrated threshold.</p>
+            {(state.abstain.reason === "weak_retrieval" || state.abstain.reason === "unsupported_answer") && (
+              <p className="mt-1 text-xs text-faint">Confidence {formatScore(state.abstain.confidence, 2)} is below the calibrated threshold.</p>
+            )}
           </div>
         </div>
       )}
@@ -169,11 +175,18 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
           onCite={(t) => setActiveTag(activeTag === t ? null : t)}
           activeTag={activeTag}
           onFocusClaim={setFocus}
+          withheld={withheld > 0}
         />
+      )}
+      {withheld > 0 && (
+        <p className="text-xs text-muted">
+          {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
+          {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
+        </p>
       )}
       <ErrorNote error={state.error} />
       {(state.done || claims.length > 0) && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-4">
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-line pt-4">
           <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
           <Meter label="Evidence" value={state.done?.coverage} tone="var(--supported)" />
           <div className="flex gap-1.5">
@@ -210,7 +223,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
   return (
     <section className="mt-10">
       <SectionTitle>Recent questions</SectionTitle>
-      <ul className="divide-y divide-line rounded-lg border border-line bg-surface/60 backdrop-blur-sm">
+      <ul className="brackets panel divide-y divide-line">
         {answers.map((t, i) => (
           <li key={t.id} className="group flex items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-raised/60">
             <span className="tabular w-5 font-mono text-[10px] text-faint">{String(i + 1).padStart(2, "0")}</span>
@@ -257,32 +270,18 @@ export function AskScreen() {
     Object.values(state.claims).flatMap((c) => c.evidence.filter((e) => e.source_tag === tag).map((e) => e.text));
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="mx-auto max-w-[1480px] space-y-5 px-6 py-6">
+      <ScreenHeader index="01" title="Ask" heading={false} caption="Every sentence is linked to its evidence, checked against it, and withheld when the evidence is weak.">
+        <Stat label="Collection" value={collection?.name ?? "–"} />
+        <Stat label="Documents" value={collection?.document_count.toLocaleString() ?? "–"} />
+        <Stat label="Indexes" value={indexes.data?.length ?? "–"} />
+      </ScreenHeader>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0">
-        <div className="mb-4 flex items-end justify-between gap-4">
-          <div>
-            <p className="label-mono">01 · evidence-linked answers</p>
-            <p className="mt-1 text-2xl font-medium tracking-tight">
-              Ask <span className="font-mono">{collection?.name ?? "…"}</span>
-            </p>
-          </div>
-          <p className="label-mono hidden text-right md:block">
-            retrieve → pack → generate
-            <br />
-            → verify → abstain
-          </p>
-        </div>
         <Suspense fallback={fieldFallback}>
-          <CorpusField
-            indexId={indexId || collection?.default_index_id || undefined}
-            retrieval={state.retrieval}
-            retrieving={state.status === "retrieving"}
-            activeTag={activeTag}
-            traceId={state.done?.trace_id ?? state.retrieval?.trace_id}
-            onPickTag={setActiveTag}
-          />
+          <CorpusField indexId={indexId || collection?.default_index_id || undefined} state={state} activeTag={activeTag} onPickTag={setActiveTag} />
         </Suspense>
-        <form onSubmit={submit} className="brackets mt-3 rounded-lg border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
+        <form onSubmit={submit} className="brackets mt-3 border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
           <label htmlFor="question" className="sr-only">Question</label>
           <Textarea
             id="question"
@@ -328,12 +327,12 @@ export function AskScreen() {
           {state.status === "idle" ? (
             <ul className="grid gap-3 sm:grid-cols-3">
               {PRINCIPLES.map(({ icon: Icon, title, body }, i) => (
-                <li key={title} {...tilt} className="tilt brackets animate-rise rounded-lg border border-line bg-surface/70 p-4 backdrop-blur-sm" style={{ animationDelay: `${i * 80}ms` }}>
+                <li key={title} {...tilt} className="tilt animate-rise border border-line bg-surface/60 p-4 backdrop-blur-sm" style={{ animationDelay: `${i * 80}ms` }}>
                   <div className="flex items-center justify-between">
-                    <Icon className="size-4" />
+                    <Icon className="size-4 stroke-[1.5]" />
                     <span className="label-mono">0{i + 1}</span>
                   </div>
-                  <p className="mt-4 text-sm font-medium">{title}</p>
+                  <p className="hud-title mt-5">{title}</p>
                   <p className="mt-1 text-xs leading-5 text-muted">{body}</p>
                 </li>
               ))}
@@ -350,7 +349,7 @@ export function AskScreen() {
           Sources {state.retrieval && <span className="normal-case tracking-normal">· {state.retrieval.sources.length} packed of {state.retrieval.hits.length}</span>}
         </SectionTitle>
         {!state.retrieval ? (
-          <p className="text-sm text-faint">Sources appear here as soon as retrieval finishes, before the first token.</p>
+          <p className="border border-dashed border-line px-4 py-8 text-center text-xs leading-5 text-faint">Sources appear here as soon as retrieval finishes, before the first token.</p>
         ) : (
           <ul className="space-y-3">
             {state.retrieval.sources.map((s) => (
@@ -374,6 +373,7 @@ export function AskScreen() {
           </Tooltip>
         )}
       </aside>
+      </div>
     </div>
   );
 }

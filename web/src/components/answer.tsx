@@ -44,6 +44,7 @@ export function AnswerText({
   onCite,
   activeTag,
   onFocusClaim,
+  withheld = false,
 }: {
   answer: string;
   claims: Record<number, ClaimCheck>;
@@ -51,6 +52,7 @@ export function AnswerText({
   onCite: (tag: string) => void;
   activeTag?: string | null;
   onFocusClaim?: (claim: ClaimCheck | null) => void;
+  withheld?: boolean;
 }) {
   const chars = Array.from(answer);
   const ordered = Object.values(claims).sort((a, b) => a.start - b.start);
@@ -59,6 +61,7 @@ export function AnswerText({
   for (const c of ordered) {
     if (c.start > cursor) parts.push(<Fragment key={`gap-${cursor}`}>{withChips(chars.slice(cursor, c.start).join(""), onCite, activeTag)}</Fragment>);
     const text = chars.slice(Math.max(c.start, cursor), c.end).join("");
+    const hidden = withheld && c.verdict !== "supported";
     parts.push(
       <span
         key={`claim-${c.sentence_index}`}
@@ -67,7 +70,9 @@ export function AnswerText({
         onMouseLeave={() => onFocusClaim?.(null)}
         onFocus={() => onFocusClaim?.(c)}
         onBlur={() => onFocusClaim?.(null)}
-        className={cn("underline decoration-2 underline-offset-[5px] outline-none", underline[c.verdict])}
+        title={hidden ? "Withheld: the sources do not fully support this sentence" : undefined}
+        data-withheld={hidden || undefined}
+        className={cn("underline decoration-2 underline-offset-[5px] outline-none", underline[c.verdict], hidden && "text-faint")}
       >
         {withChips(text, onCite, activeTag)}
         <VerdictIcon

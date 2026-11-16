@@ -1,4 +1,5 @@
 import { readSse } from "@/lib/sse";
+import { verifiedText } from "@/lib/verified";
 import type {
   ApiKey,
   Calibration,
@@ -233,13 +234,13 @@ export function eventsFromTrace(t: TraceRecord): QueryEvent[] {
       timings: t.timings,
     },
   ];
-  const abstain = t.abstain as { reason?: string; stage?: string } | null;
+  const abstain = t.abstain as { reason?: string; stage?: string; message?: string } | null;
   if (t.abstained && abstain?.stage !== "generation" && abstain?.stage !== "verification") {
     events.push({
       type: "abstain",
       reason: (abstain?.reason ?? "weak_retrieval") as never,
       confidence: t.confidence ?? 0,
-      message: "The retrieved evidence is too weak to answer.",
+      message: abstain?.message ?? "The retrieved evidence is too weak to answer.",
     });
   } else {
     const answer = t.answer ?? "";
@@ -260,7 +261,7 @@ export function eventsFromTrace(t: TraceRecord): QueryEvent[] {
         type: "abstain",
         reason: (abstain?.reason ?? "unsupported_answer") as never,
         confidence: t.confidence ?? 0,
-        message: "Most of this answer is not supported by the retrieved evidence.",
+        message: abstain?.message ?? "Most of this answer is not supported by the retrieved evidence.",
       });
     }
   }
@@ -268,6 +269,7 @@ export function eventsFromTrace(t: TraceRecord): QueryEvent[] {
     type: "done",
     trace_id: t.id,
     answer: t.answer ?? "",
+    verified_answer: t.abstained ? null : verifiedText(t.answer ?? "", t.claims),
     abstained: t.abstained,
     confidence: t.confidence ?? 0,
     coverage: t.coverage ?? null,

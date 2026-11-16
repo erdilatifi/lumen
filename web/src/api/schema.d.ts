@@ -329,7 +329,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence";
+        AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence" | "unmentioned_term";
         Anchor: {
             content_hash: string;
             prefix: string;
@@ -718,7 +718,8 @@ export interface components {
             /**
              * @default {
              *       "enabled": true,
-             *       "model": "lexical"
+             *       "model": "lexical",
+             *       "strict": true
              *     }
              */
             verify: components["schemas"]["VerifyConfig"];
@@ -786,6 +787,7 @@ export interface components {
             trace_id: string;
             /** @enum {string} */
             type: "done";
+            verified_answer?: string | null;
         } | {
             message: string;
             /** @enum {string} */
@@ -980,6 +982,8 @@ export interface components {
             enabled: boolean;
             /** @default lexical */
             model: string;
+            /** @default true */
+            strict: boolean;
         };
     };
     responses: never;

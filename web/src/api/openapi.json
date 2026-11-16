@@ -592,7 +592,8 @@
         "enum": [
           "weak_retrieval",
           "unsupported_answer",
-          "no_evidence"
+          "no_evidence",
+          "unmentioned_term"
         ]
       },
       "Anchor": {
@@ -1871,7 +1872,8 @@
             "$ref": "#/components/schemas/VerifyConfig",
             "default": {
               "enabled": true,
-              "model": "lexical"
+              "model": "lexical",
+              "strict": true
             }
           }
         }
@@ -2157,6 +2159,12 @@
                 "type": "string",
                 "enum": [
                   "done"
+                ]
+              },
+              "verified_answer": {
+                "type": [
+                  "string",
+                  "null"
                 ]
               }
             }
@@ -2862,6 +2870,10 @@
           "model": {
             "type": "string",
             "default": "lexical"
+          },
+          "strict": {
+            "type": "boolean",
+            "default": true
           }
         }
       }
