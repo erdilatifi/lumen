@@ -1,32 +1,73 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Crosshair } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import type { EventOf } from "@/api/types";
+import { useMemo, useState } from "react";
+import type { Hit, Verdict } from "@/api/types";
+import { Figure } from "@/components/ui/misc";
+import { PHASE_LABEL, phaseOf, stagesOf, type Phase, type Stage } from "@/lib/pipeline";
 import { indexOfPk } from "@/lib/projection";
+import type { AskState } from "@/lib/use-ask";
 import { cn, formatScore } from "@/lib/utils";
 import { usePalette, useProjection } from "@/observatory/data";
-import { exploreStyle, locateHits, normalisePoint, queryAnchor, replayLinks, replayStyle } from "@/observatory/model";
+import { exploreStyle, locateHits, normalisePoint, queryAnchor, reach, replayLinks, replayStyle, sourceVerdicts, verdictTint } from "@/observatory/model";
 import { webglAvailable } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
-import { Scene } from "@/observatory/scene";
+import { Scene, type Core, type Scan } from "@/observatory/scene";
+import type { Flow } from "@/observatory/threads";
 
 const PACKED = 4;
 const CONTEXT_ALPHA = 0.2;
-const HOME: [number, number, number] = [0, 0.3, 2.15];
+const HOME: [number, number, number] = [0, 0.3, 2.3];
+const FLOW: Record<Phase, Flow> = { idle: "none", search: "none", generate: "in", verify: "out", answered: "none", abstained: "none" };
+
+function Ladder({ stages }: { stages: Stage[] }) {
+  return (
+    <ol className="relative grid gap-3" aria-label="Pipeline stages">
+      <span aria-hidden className="absolute bottom-2 left-[3px] top-2 w-px bg-line-strong" />
+      {stages.map((s, i) => (
+        <li key={s.key} className={cn("relative pl-5 transition-opacity", s.state === "pending" && "opacity-45", s.state === "skipped" && "opacity-45")}>
+          <span
+            aria-hidden
+            className={cn(
+              "absolute left-0 top-[3px] size-[7px] border border-fg bg-bg",
+              s.state === "done" && "bg-fg",
+              s.state === "active" && "animate-pulse-soft bg-fg shadow-[0_0_10px_var(--fg)]",
+              s.state === "skipped" && "border-faint",
+            )}
+          />
+          <div className={cn("label-mono flex items-baseline gap-2", s.state !== "pending" && "text-fg", s.state === "skipped" && "text-faint line-through")}>
+            <span className="text-[8px] text-faint">0{i + 1}</span>
+            {s.label}
+          </div>
+          <div className="mt-0.5 font-mono text-[10px] leading-4 text-muted">{s.state === "skipped" ? "skipped" : s.detail}</div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function RankBars({ hits }: { hits: Hit[] }) {
+  const top = Math.max(...hits.map((h) => h.fused_score), 1e-9);
+  return (
+    <div>
+      <div className="flex h-9 items-end justify-end gap-px" role="img" aria-label="Fused score of each hit by rank; bright bars were packed into the context">
+        {hits.map((h) => (
+          <span key={h.chunk.id} className={cn("w-[3px]", h.in_context ? "bg-fg" : "bg-faint/50")} style={{ height: `${(h.fused_score / top) * 100}%` }} />
+        ))}
+      </div>
+      <div className="label-mono mt-1.5">fused score by rank</div>
+    </div>
+  );
+}
 
 export function CorpusField({
   indexId,
-  retrieval,
-  retrieving,
+  state,
   activeTag,
-  traceId,
   onPickTag,
 }: {
   indexId: string | undefined;
-  retrieval: EventOf<"retrieval"> | null;
-  retrieving: boolean;
+  state: AskState;
   activeTag: string | null;
-  traceId: string | undefined;
   onPickTag: (tag: string | null) => void;
 }) {
   const navigate = useNavigate();
@@ -36,7 +77,10 @@ export function CorpusField({
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [quality, setQuality] = useState("");
-  const labelLayer = useRef<HTMLDivElement>(null);
+  const { retrieval, done, abstain } = state;
+  const phase = phaseOf(state);
+  const stages = stagesOf(state);
+  const traceId = done?.trace_id ?? retrieval?.trace_id;
 
   const pkIndex = useMemo(() => (buffer.data ? indexOfPk(buffer.data) : new Map<number, number>()), [buffer.data]);
   const located = useMemo(
@@ -48,6 +92,15 @@ export function CorpusField({
     retrieval?.sources.forEach((s) => s.chunk_ids.forEach((id) => map.set(id, s.tag)));
     return map;
   }, [retrieval]);
+  const verdictAt = useMemo(() => {
+    const byTag = sourceVerdicts(Object.values(state.claims));
+    const map = new Map<number, Verdict>();
+    for (const l of located) {
+      const verdict = byTag.get(tagOfChunk.get(l.hit.chunk.id) ?? "");
+      if (verdict) map.set(l.index, verdict);
+    }
+    return map;
+  }, [state.claims, located, tagOfChunk]);
 
   const rendered = useMemo(() => {
     const p = buffer.data;
@@ -56,14 +109,15 @@ export function CorpusField({
     if (located.length) {
       const styling = replayStyle(p, palette, located, PACKED);
       styling.alphas.forEach((a, i) => (styling.alphas[i] = Math.max(a, CONTEXT_ALPHA)));
-      return { styling, links: replayLinks(located, PACKED, palette), anchor: queryAnchor(p, located), labels: [] };
+      const links = verdictTint(styling, replayLinks(located, PACKED, palette), verdictAt, palette);
+      return { styling, links: abstain ? links.map((l) => ({ ...l, strength: l.strength * 0.3 })) : links, anchor: queryAnchor(p, located), labels: [] };
     }
     const labels = [...m.clusters]
       .sort((a, b) => b.size - a.size)
       .slice(0, 5)
       .map((c) => ({ position: normalisePoint(c.centroid, m.bounds), text: c.label }));
     return { styling: exploreStyle(p, palette), links: [], anchor: null, labels };
-  }, [buffer.data, meta.data, palette, located]);
+  }, [buffer.data, meta.data, palette, located, verdictAt, abstain]);
 
   const selected = useMemo(() => {
     if (!activeTag) return null;
@@ -71,15 +125,25 @@ export function CorpusField({
     return hit?.index ?? null;
   }, [activeTag, located, tagOfChunk]);
 
-  const reticle = useMemo(() => {
-    const l = selected === null ? undefined : located.find((x) => x.index === selected);
-    if (!l) return null;
-    const lines = [
-      `${tagOfChunk.get(l.hit.chunk.id) ?? ""} · rank ${l.hit.rank + 1}${l.hit.in_context ? " · packed" : ""}`,
-      l.hit.dense_score != null ? `cosine ${formatScore(l.hit.dense_score)}` : "keyword match only",
-    ];
-    return { title: l.hit.document_title || l.hit.document_uri, lines };
-  }, [selected, located, tagOfChunk]);
+  const confidence = done?.confidence ?? abstain?.confidence;
+  const core: Core | null = useMemo(() => {
+    if (!located.length || phase === "idle" || phase === "search") return null;
+    const settled = phase === "answered" || phase === "abstained";
+    return {
+      arcs: settled ? [confidence ?? 0, ...(done?.coverage != null ? [done.coverage] : [])] : [],
+      busy: !settled,
+      open: phase === "abstained",
+    };
+  }, [located.length, phase, confidence, done]);
+
+  const anchor = rendered?.anchor ?? null;
+  const positions = buffer.data?.positions;
+  const scan: Scan | null = useMemo(() => {
+    const radius = positions && anchor ? reach(positions, anchor, located) : 0;
+    return anchor && radius > 0 ? { origin: anchor, radius, key: traceId ?? "query" } : null;
+  }, [positions, anchor, located, traceId]);
+  const threads = useMemo(() => (buffer.data && !located.length ? { documents: buffer.data.documents, starts: buffer.data.starts } : null), [buffer.data, located.length]);
+  const home = useMemo<[number, number, number]>(() => (anchor ? [anchor[0], anchor[1] + 0.25, anchor[2] + 2.2] : HOME), [anchor]);
 
   const pick = (index: number | null) => {
     if (index === null) return onPickTag(null);
@@ -91,13 +155,8 @@ export function CorpusField({
   const hoverDoc = hover && buffer.data && meta.data ? meta.data.documents[buffer.data.documents[hover.index] ?? -1] : undefined;
   const hoverHit = hover ? located.find((l) => l.index === hover.index) : undefined;
   const packed = located.filter((l) => l.hit.in_context).length;
-  const status = retrieving
-    ? "retrieving"
-    : located.length
-      ? `${located.length} hits · ${packed} packed`
-      : retrieval
-        ? "hits outside this map"
-        : "idle";
+  const offMap = !!retrieval && !located.length;
+  const busy = phase === "search" || phase === "generate" || phase === "verify";
 
   if (!indexId) return null;
 
@@ -106,70 +165,89 @@ export function CorpusField({
     links: rendered.links,
     anchor: rendered.anchor,
     selected,
-    labels: rendered.labels,
     onHover: (index: number | null, x: number, y: number) => setHover(index === null ? null : { index, x, y }),
     onSelect: pick,
   };
 
   return (
-    <section
-      aria-label="Corpus field"
-      className="brackets relative h-72 overflow-hidden rounded-lg border border-line bg-bg/60 sm:h-80"
-    >
+    <section aria-label="Corpus field" className="brackets relative h-[clamp(360px,52vh,580px)] overflow-hidden border border-line bg-bg">
       <div aria-hidden className="vignette pointer-events-none absolute inset-0 z-[1]" />
-      {retrieving && <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-px overflow-hidden"><div className="animate-scan h-full w-1/3 bg-gradient-to-r from-transparent via-fg to-transparent" /></div>}
+      {busy && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-px overflow-hidden">
+          <div className="animate-scan h-full w-1/3 bg-gradient-to-r from-transparent via-fg to-transparent" />
+        </div>
+      )}
       {!shared || !buffer.data ? (
         <div className="grid size-full place-items-center">
           <span className="label-mono animate-pulse-soft">Loading field {meta.data ? `· ${meta.data.count.toLocaleString()} points` : ""}</span>
         </div>
       ) : gl ? (
-        <>
-          <Scene
-            {...shared}
-            positions={buffer.data.positions}
-            hovered={hover?.index ?? null}
-            dark={palette?.dark ?? true}
-            labelLayer={labelLayer}
-            autoRotate={!located.length && selected === null}
-            frame
-            neighbours={!located.length}
-            signals={!located.length}
-            reticle={reticle}
-            onQuality={setQuality}
-            home={HOME}
-            resetKey={resetKey}
-          />
-          <div ref={labelLayer} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-            {shared.labels.map((l) => (
-              <span key={l.text} className="label-mono absolute left-0 top-0 whitespace-nowrap text-muted">
-                {l.text}
-              </span>
-            ))}
-          </div>
-        </>
+        <Scene
+          {...shared}
+          positions={buffer.data.positions}
+          hovered={hover?.index ?? null}
+          dark={palette?.dark ?? true}
+          autoRotate={!located.length && selected === null}
+          envelope
+          threads={threads}
+          reticle={selected !== null}
+          scan={scan}
+          flow={FLOW[phase]}
+          core={core}
+          onQuality={setQuality}
+          home={home}
+          resetKey={resetKey}
+        />
       ) : (
-        <Plane positions={buffer.data.positions} {...shared} />
+        <Plane positions={buffer.data.positions} labels={rendered.labels} {...shared} />
       )}
 
-      <div className="pointer-events-none absolute inset-x-3 top-2.5 z-10 flex items-start justify-between gap-3">
+      <div className="pointer-events-none absolute inset-x-4 top-3 z-10 flex items-start justify-between gap-3">
         <span className="label-mono">
           field · {meta.data?.count.toLocaleString() ?? "–"} chunks · {meta.data?.method ?? ""}
           {quality && <span className="hidden md:inline"> · render {quality}</span>}
         </span>
-        <span className={cn("label-mono flex items-center gap-1.5", (retrieving || located.length > 0) && "text-fg")}>
-          <span className={cn("size-1 rounded-full bg-current", retrieving && "animate-pulse-soft")} /> {status}
+        <span className={cn("label-mono flex items-center gap-1.5", phase !== "idle" && "text-fg")} role="status">
+          <span className={cn("size-1 rounded-full bg-current", busy && "animate-pulse-soft")} /> {offMap ? "hits outside this map" : PHASE_LABEL[phase]}
         </span>
       </div>
-      <div className="absolute inset-x-3 bottom-2.5 z-10 flex items-end justify-between gap-3">
-        <span className="label-mono pointer-events-none hidden sm:inline">
-          {located.length ? "ring = query · lines = retrieved · click a lit point" : "drag · scroll · arrow keys"}
+
+      <div className="pointer-events-none absolute left-4 top-12 z-10 hidden w-48 sm:block">
+        <Ladder stages={stages} />
+      </div>
+
+      <dl className="pointer-events-none absolute right-4 top-12 z-10 hidden gap-4 text-right sm:grid">
+        {retrieval ? (
+          <>
+            <Figure label="hits" value={String(retrieval.hits.length)} />
+            <Figure label="packed" value={String(packed || retrieval.sources.length)} />
+            <Figure label="top score" value={formatScore(retrieval.signals.top_score, 2)} />
+            {confidence != null && <Figure label="confidence" value={formatScore(confidence, 2)} />}
+            <RankBars hits={retrieval.hits} />
+          </>
+        ) : (
+          <>
+            <Figure label="chunks" value={meta.data?.count.toLocaleString() ?? "–"} />
+            <Figure label="documents" value={meta.data?.documents.length.toLocaleString() ?? "–"} />
+            <Figure label="clusters" value={String(meta.data?.clusters.length ?? "–")} />
+          </>
+        )}
+      </dl>
+
+      <div className="absolute inset-x-4 bottom-3 z-10 flex items-end justify-between gap-3">
+        <span className="label-mono pointer-events-none hidden max-w-[60%] sm:inline">
+          {core
+            ? core.arcs.length
+              ? "inner arc = confidence · outer arc = evidence · colour = best verdict citing a source · ring = dense reach"
+              : phase === "generate"
+                ? "packed passages flow into the answer"
+                : "each sentence is checked back against its sources"
+            : located.length
+              ? "lines = retrieved passages · click a lit point"
+              : "each thread is one document in reading order · hover a point to trace it"}
         </span>
         <span className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setResetKey((k) => k + 1)}
-            className="label-mono flex items-center gap-1 rounded-sm px-1.5 py-1 hover:bg-raised hover:text-fg"
-          >
+          <button type="button" onClick={() => setResetKey((k) => k + 1)} className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg">
             <Crosshair className="size-3" /> recentre
           </button>
           <button
@@ -177,7 +255,7 @@ export function CorpusField({
             onClick={() =>
               navigate(traceId ? { to: "/observatory", search: { trace: traceId, mode: "replay" } } : { to: "/observatory", search: { mode: "explore" } })
             }
-            className="label-mono flex items-center gap-1 rounded-sm px-1.5 py-1 hover:bg-raised hover:text-fg"
+            className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg"
           >
             observatory <ArrowUpRight className="size-3" />
           </button>
@@ -186,7 +264,7 @@ export function CorpusField({
 
       {hover && (
         <div
-          className="pointer-events-none absolute z-20 max-w-xs rounded-sm border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs backdrop-blur"
+          className="pointer-events-none absolute z-20 max-w-xs border border-line-strong bg-bg/90 px-2.5 py-1.5 text-xs backdrop-blur"
           style={{ left: hover.x + 14, top: hover.y + 14 }}
         >
           <div className="truncate">{hoverDoc?.title || hoverDoc?.uri}</div>
