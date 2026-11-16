@@ -82,11 +82,18 @@ export function clusterColor(p: ProjectionBuffer, palette: Palette, i: number): 
   return palette.clusters[c % palette.clusters.length] ?? palette.faint;
 }
 
-export function exploreStyle(p: ProjectionBuffer, palette: Palette, focus: number | null = null): Styling {
+function baseColor(s: Styling, p: ProjectionBuffer, palette: Palette, i: number, tints: Float32Array | null) {
+  if (tints) s.colors.set(tints.subarray(i * 3, i * 3 + 3), i * 3);
+  else s.colors.set(clusterColor(p, palette, i), i * 3);
+}
+
+export function exploreStyle(p: ProjectionBuffer, palette: Palette, focus: number | null = null, tints: Float32Array | null = null): Styling {
   const s = blank(p.count);
   for (let i = 0; i < p.count; i++) {
     const inFocus = focus === null || p.clusters[i] === focus;
-    paint(s, i, clusterColor(p, palette, i), inFocus ? BASE_SIZE : BASE_SIZE * 0.7, inFocus ? 0.6 : 0.12);
+    s.sizes[i] = inFocus ? BASE_SIZE : BASE_SIZE * 0.7;
+    s.alphas[i] = inFocus ? 0.6 : 0.12;
+    baseColor(s, p, palette, i, tints);
   }
   return s;
 }
@@ -143,9 +150,13 @@ function stageShape(hit: Hit, stage: number): number {
   return hit.dense_rank == null ? SHAPE.keyword : SHAPE.both;
 }
 
-export function replayStyle(p: ProjectionBuffer, palette: Palette, located: Located[], stage: number): Styling {
+export function replayStyle(p: ProjectionBuffer, palette: Palette, located: Located[], stage: number, tints: Float32Array | null = null): Styling {
   const s = blank(p.count);
-  for (let i = 0; i < p.count; i++) paint(s, i, clusterColor(p, palette, i), BASE_SIZE * 0.7, stage === 0 ? 0.35 : 0.08);
+  for (let i = 0; i < p.count; i++) {
+    s.sizes[i] = BASE_SIZE * 0.7;
+    s.alphas[i] = stage === 0 ? 0.35 : 0.08;
+    baseColor(s, p, palette, i, tints);
+  }
   for (const { hit, index } of located) {
     if (!visibleAt(hit, stage)) continue;
     const rankBoost = stage >= 3 ? 2.6 - Math.min(hit.rank, 20) * 0.08 : 1.8;
