@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
-import { Empty, ErrorNote, Skeleton, Stat } from "@/components/ui/misc";
+import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { jobSummary } from "@/lib/upload";
 import { timeAgo } from "@/lib/utils";
@@ -106,19 +106,19 @@ function Ingest({ collection }: { collection: string }) {
       </form>
       </div>
       <div>
-        <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-faint">Jobs</h3>
+        <h3 className="label-mono mb-2">Jobs</h3>
         {recent.length === 0 ? (
           <p className="text-sm text-faint">No ingestion jobs yet. Unchanged documents are skipped by content hash.</p>
         ) : (
           <ul className="space-y-2">
             {recent.map((j) => (
-              <li key={j.id} className="rounded-md border border-line p-3 text-xs">
+              <li key={j.id} className="panel p-3 text-xs">
                 <div className="flex items-center gap-2">
                   <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" ? "unsupported" : "dense"}>{j.status}</Badge>
                   <span className="truncate text-muted" title={j.message ?? undefined}>{jobSummary(j.message)}</span>
                   <span className="ml-auto font-mono text-faint">{timeAgo(j.updated_at)}</span>
                 </div>
-                <div className="mt-2 h-1 overflow-hidden rounded-full bg-raised">
+                <div className="segments mt-2 h-1 overflow-hidden bg-raised">
                   <div className="h-full bg-dense transition-[width]" style={{ width: `${j.progress * 100}%` }} />
                 </div>
               </li>
@@ -141,8 +141,8 @@ function Indexes({ collectionId, defaultIndex }: { collectionId: string; default
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead className="text-left text-[11px] uppercase tracking-wider text-faint">
-          <tr className="border-b border-line">
+        <thead className="label-mono text-left">
+          <tr className="border-b border-line-strong">
             <th className="py-2 pr-4 font-medium">Pipeline</th>
             <th className="py-2 pr-4 font-medium">Chunker</th>
             <th className="py-2 pr-4 font-medium">Embedder</th>
@@ -154,7 +154,7 @@ function Indexes({ collectionId, defaultIndex }: { collectionId: string; default
         </thead>
         <tbody>
           {(indexes.data ?? []).map((i) => (
-            <tr key={i.id} className="border-b border-line/60">
+            <tr key={i.id} className="border-b border-line/60 transition-colors hover:bg-raised/40">
               <td className="py-2 pr-4 font-mono text-xs">{i.pipeline || "–"}</td>
               <td className="max-w-56 truncate py-2 pr-4 font-mono text-xs text-muted" title={i.chunker}>{i.chunker}</td>
               <td className="py-2 pr-4 font-mono text-xs">{i.embedder} <span className="text-faint">{i.dim}d</span></td>
@@ -195,13 +195,13 @@ function Documents({ collectionId, defaultIndex }: { collectionId: string; defau
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" />
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter documents" className="pl-8" aria-label="Filter documents" />
         </div>
-        <ul className="max-h-[65vh] overflow-y-auto rounded-md border border-line">
+        <ul className="brackets panel max-h-[65vh] overflow-y-auto">
           {list.map((d) => (
             <li key={d.id}>
               <button
                 type="button"
                 onClick={() => setSelected(d.id)}
-                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-raised ${selected === d.id ? "bg-raised text-fg" : "text-muted"}`}
+                className={`flex w-full items-center gap-2 border-l px-3 py-1.5 text-left text-xs transition-colors hover:bg-raised ${selected === d.id ? "border-fg bg-raised text-fg" : "border-transparent text-muted"}`}
               >
                 <FileText className="size-3.5 shrink-0 text-faint" />
                 <span className="truncate font-mono">{d.uri}</span>
@@ -210,7 +210,7 @@ function Documents({ collectionId, defaultIndex }: { collectionId: string; defau
             </li>
           ))}
         </ul>
-        <p className="text-[11px] text-faint">{list.length} of {docs.data?.length ?? 0} documents</p>
+        <p className="label-mono">{list.length} of {docs.data?.length ?? 0} documents</p>
       </div>
       <div className="min-w-0">
         {!selected ? (
@@ -271,15 +271,18 @@ export default function CorpusScreen() {
   const indexes = useIndexes(collection?.id);
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label-mono">04 · knowledge base</p>
-          <h1 className="mt-1 text-xl font-medium tracking-tight">Corpus</h1>
-          <p className="mt-1 text-sm text-muted">Collections, ingestion, index variants, chunk boundaries and the gap report.</p>
-        </div>
-        {backend().mode === "live" && <CreateCollection />}
-      </div>
+    <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
+      <ScreenHeader index="04" title="Corpus" caption="Collections, ingestion, index variants, chunk boundaries and the gap report.">
+        {collection && (
+          <>
+            <Stat label="Documents" value={collection.document_count.toLocaleString()} />
+            <Stat label="Chunks (default)" value={chunks.toLocaleString()} />
+            <Stat label="Index variants" value={indexes.data?.length ?? "–"} />
+            <Stat label="LLM policy" value={collection.llm_policy.replace("_", " ")} hint={collection.llm_policy === "local_only" ? "never sent to hosted models" : "hosted models allowed"} />
+          </>
+        )}
+      </ScreenHeader>
+      {backend().mode === "live" && <CreateCollection />}
       <ErrorNote error={error} />
       {isLoading ? (
         <Skeleton className="h-24" />
@@ -287,15 +290,6 @@ export default function CorpusScreen() {
         <Empty icon={<Database />} title="No collections yet">Create one above, then ingest a folder, a git repository or a list of URLs.</Empty>
       ) : (
         <>
-          <Card>
-            <CardBody className="grid grid-cols-2 gap-6 sm:grid-cols-5">
-              <Stat label="Collection" value={collection.name} />
-              <Stat label="Documents" value={collection.document_count.toLocaleString()} />
-              <Stat label="Chunks (default)" value={chunks.toLocaleString()} />
-              <Stat label="Index variants" value={indexes.data?.length ?? "–"} />
-              <Stat label="LLM policy" value={collection.llm_policy.replace("_", " ")} hint={collection.llm_policy === "local_only" ? "never sent to hosted models" : "hosted models allowed"} />
-            </CardBody>
-          </Card>
           <Tabs defaultValue="documents">
             <TabsList>
               <TabsTrigger value="documents">Documents</TabsTrigger>

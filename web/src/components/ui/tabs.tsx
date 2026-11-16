@@ -6,7 +6,7 @@ export const Tabs = TabsPrimitive.Root;
 
 export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
   return (
-    <TabsPrimitive.List className={cn("inline-flex items-center gap-1 border-b border-line", className)} {...props} />
+    <TabsPrimitive.List className={cn("flex flex-wrap items-center gap-1 border-b border-line [counter-reset:tab]", className)} {...props} />
   );
 }
 
@@ -14,7 +14,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-fg data-[state=active]:border-fg data-[state=active]:text-fg data-[state=active]:[text-shadow:0_0_12px_var(--fg)]",
+        "relative -mb-px flex shrink-0 items-baseline gap-2 border-b border-transparent px-3 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-faint transition-colors [counter-increment:tab] before:text-[9px] before:text-faint before:content-[counter(tab,decimal-leading-zero)] hover:text-fg data-[state=active]:border-fg data-[state=active]:text-fg",
         className,
       )}
       {...props}
@@ -23,5 +23,5 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
 }
 
 export function TabsContent({ className, ...props }: ComponentProps<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className={cn("pt-4 focus-visible:outline-none", className)} {...props} />;
+  return <TabsPrimitive.Content className={cn("pt-5 focus-visible:outline-none", className)} {...props} />;
 }

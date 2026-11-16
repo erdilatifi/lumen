@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
-import { Empty, ErrorNote, Skeleton, Stat } from "@/components/ui/misc";
+import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ const SOURCES: Record<string, { tone: "supported" | "partial" | "unsupported" | 
 function DataSource({ source }: { source: string }) {
   const s = SOURCES[source] ?? { tone: "neutral" as const, text: "Unknown data source." };
   return (
-    <div className="flex items-start gap-2 rounded-md border border-line bg-raised/40 px-3 py-2 text-xs text-muted">
+    <div className="flex items-start gap-2 border-l border-fg/60 bg-raised/40 px-3 py-2 text-xs leading-5 text-muted">
       <Info className="mt-0.5 size-3.5 shrink-0" />
       <span>
         Data source <Badge tone={s.tone}>{source}</Badge> {s.text}
@@ -50,8 +50,8 @@ function Leaderboard({ results, metric, setMetric }: { results: RunResult[]; met
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead className="text-left text-[11px] uppercase tracking-wider text-faint">
-          <tr className="border-b border-line">
+        <thead className="label-mono text-left">
+          <tr className="border-b border-line-strong">
             <th className="py-2 pr-4 font-medium">Config</th>
             {METRICS.map((m) => (
               <th key={m.key} className="py-2 pr-4 font-medium">
@@ -68,7 +68,7 @@ function Leaderboard({ results, metric, setMetric }: { results: RunResult[]; met
           {sorted.map((r) => {
             const overlapsBest = best && r !== best && (r.intervals[metric]?.high ?? 0) >= (best.intervals[metric]?.low ?? 1);
             return (
-              <tr key={r.id} className="border-b border-line/60">
+              <tr key={r.id} className="border-b border-line/60 transition-colors hover:bg-raised/40">
                 <td className="py-2 pr-4">
                   <div className="font-mono text-xs">{r.config_name}</div>
                   {r === best && <Badge tone="dense" className="mt-1">best</Badge>}
@@ -131,11 +131,11 @@ function Failures({ result, cases }: { result?: RunResult; cases: EvalCase[] }) 
       </p>
       {[...groups.entries()].map(([cause, items]) => (
         <section key={cause}>
-          <h3 className="flex items-center gap-2 text-sm font-medium">
+          <h3 className="hud-title flex items-center gap-3">
             {cause} <Badge>{items.length}</Badge>
           </h3>
           <p className="mb-2 text-xs text-faint">{causeHelp[cause]}</p>
-          <ul className="divide-y divide-line rounded-md border border-line">
+          <ul className="brackets panel divide-y divide-line">
             {items.slice(0, 25).map(({ row, c }) => (
               <li key={row.case_id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{c?.question ?? row.case_id}</span>
@@ -299,16 +299,14 @@ export default function LabScreen() {
   const failResult = results.find((r) => r.config_name === failConfig) ?? [...results].sort((a, b) => (b.metrics.recall_at_budget ?? 0) - (a.metrics.recall_at_budget ?? 0))[0];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-6 py-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label-mono">03 · measurement</p>
-          <h1 className="mt-1 text-xl font-medium tracking-tight">Lab</h1>
-          <p className="mt-1 text-sm text-muted">Test sets, experiments, the Pareto frontier, failures and calibration.</p>
-        </div>
-        <label className="grid gap-1 text-xs text-muted">
+    <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
+      <ScreenHeader index="03" title="Lab" caption="Test sets, experiments, the Pareto frontier, failures and calibration.">
+        <Stat label="Experiments" value={list.length} />
+        <Stat label="Configurations" value={results.length || "–"} />
+        <Stat label="Eval sets" value={sets.data?.length ?? "–"} />
+        <label className="label-mono grid gap-1.5">
           Experiment
-          <Select className="w-80" value={experimentId ?? ""} onChange={(e) => navigate({ search: (s) => ({ ...s, experiment: e.target.value }) })}>
+          <Select className="w-72 font-sans text-xs normal-case tracking-normal text-fg" value={experimentId ?? ""} onChange={(e) => navigate({ search: (s) => ({ ...s, experiment: e.target.value }) })}>
             {list.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.name} · {e.data_source} · {timeAgo(e.created_at)}
@@ -316,7 +314,7 @@ export default function LabScreen() {
             ))}
           </Select>
         </label>
-      </div>
+      </ScreenHeader>
 
       <Tabs value={search.tab ?? "leaderboard"} onValueChange={(tab) => navigate({ search: (s) => ({ ...s, tab }) })}>
         <TabsList>

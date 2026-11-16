@@ -8,14 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import { Empty, ErrorNote, Skeleton, Stat } from "@/components/ui/misc";
+import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-line/60 py-2 text-sm last:border-0">
-      <span className="text-muted">{label}</span>
+      <span className="label-mono">{label}</span>
       <span className="min-w-0 truncate text-right font-mono text-xs">{children}</span>
     </div>
   );
@@ -96,7 +96,7 @@ function ApiKeys() {
         )}
         <ErrorNote error={create.error ?? revoke.error} />
         {list.data?.length ? (
-          <ul className="divide-y divide-line rounded-md border border-line">
+          <ul className="divide-y divide-line border border-line">
             {list.data.map((k) => (
               <li key={k.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="flex-1">{k.name}</span>
@@ -149,24 +149,23 @@ export default function SettingsScreen() {
   const { theme, toggleTheme } = useApp();
   const s = settings.data;
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-6 py-8">
-      <div>
-        <p className="label-mono">05 · configuration</p>
-        <h1 className="mt-1 text-xl font-medium tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted">Server, providers, access and appearance.</p>
-      </div>
+    <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
+      <ScreenHeader index="05" title="Settings" caption="Server, providers, access and appearance.">
+        {s && (
+          <>
+            <Stat label="Version" value={s.version} />
+            <Stat label="Mode" value={backend().mode} hint={backend().mode === "replay" ? "recorded data, read-only" : "connected to the server"} />
+            <Stat label="Auth" value={s.auth_required ? "required" : "open"} hint={s.auth_required ? "API key needed" : "no keys yet"} />
+            <Stat label="Uptime" value={`${Math.round(s.uptime_s / 60)} min`} />
+          </>
+        )}
+      </ScreenHeader>
       {settings.isLoading ? (
         <Skeleton className="h-40" />
       ) : !s ? (
         <ErrorNote error={settings.error} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-4">
-            <Stat label="Version" value={s.version} />
-            <Stat label="Mode" value={backend().mode} hint={backend().mode === "replay" ? "recorded data, read-only" : "connected to the server"} />
-            <Stat label="Auth" value={s.auth_required ? "required" : "open"} hint={s.auth_required ? "API key needed" : "no keys yet"} />
-            <Stat label="Uptime" value={`${Math.round(s.uptime_s / 60)} min`} />
-          </div>
           <div className="grid gap-6 lg:grid-cols-2">
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
             <Card>

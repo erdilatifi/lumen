@@ -1,6 +1,6 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Moon, Radio, Search, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { backend, replayOnly, switchMode } from "@/api/backend-context";
 import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
@@ -22,36 +22,38 @@ function useActiveScreen() {
 function Rail() {
   const active = useActiveScreen();
   return (
-    <nav aria-label="Screens" className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-line bg-bg py-3">
-      <Link to="/" className="mb-5 grid size-9 place-items-center" aria-label="Lumen home">
-        <img src={`${import.meta.env.BASE_URL}lumen.svg`} alt="" className="size-7" />
+    <nav aria-label="Screens" className="relative flex w-14 shrink-0 flex-col items-center border-r border-line bg-bg pb-3">
+      <Link to="/" className="grid h-12 w-full place-items-center border-b border-line" aria-label="Lumen home">
+        <img src={`${import.meta.env.BASE_URL}lumen.svg`} alt="" className="size-6" />
       </Link>
-      {screens.map(({ to, label, icon: Icon, key }) => {
-        const on = active.to === to;
-        return (
-          <Tooltip key={to} side="right" content={<span>{label} <Kbd className="ml-1">g {key}</Kbd></span>}>
-            <Link
-              to={to}
-              aria-label={label}
-              aria-current={on ? "page" : undefined}
-              className={cn(
-                "group relative grid size-10 place-items-center rounded-md text-faint transition-colors hover:text-fg",
-                on && "text-fg",
-              )}
-            >
-              <span
-                aria-hidden
+      <div className="mt-3 flex flex-col items-center gap-1.5">
+        {screens.map(({ to, label, icon: Icon, key }) => {
+          const on = active.to === to;
+          return (
+            <Tooltip key={to} side="right" content={<span>{label} <Kbd className="ml-1">g {key}</Kbd></span>}>
+              <Link
+                to={to}
+                aria-label={label}
+                aria-current={on ? "page" : undefined}
                 className={cn(
-                  "absolute -left-2 h-5 w-px bg-fg transition-all duration-300",
-                  on ? "opacity-100 shadow-[0_0_10px_var(--fg)]" : "h-0 opacity-0",
+                  "group relative grid size-10 place-items-center text-faint transition-colors hover:text-fg",
+                  on && "brackets bg-raised/70 text-fg",
                 )}
-              />
-              <span aria-hidden className={cn("absolute inset-1 rounded-md border border-transparent transition-colors", on ? "border-line-strong bg-raised" : "group-hover:border-line")} />
-              <Icon className={cn("relative size-[18px]", on && "drop-shadow-[0_0_6px_var(--fg)]")} />
-            </Link>
-          </Tooltip>
-        );
-      })}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute -left-2 top-1/2 w-px -translate-y-1/2 bg-fg transition-all duration-300",
+                    on ? "h-6 opacity-100 shadow-[0_0_10px_var(--fg)]" : "h-0 opacity-0",
+                  )}
+                />
+                <Icon className={cn("size-[17px] stroke-[1.5]", on && "drop-shadow-[0_0_6px_var(--fg)]")} />
+                <span aria-hidden className={cn("absolute bottom-0.5 right-1 font-mono text-[7px] leading-none", on ? "text-muted" : "text-faint/70")}>0{key}</span>
+              </Link>
+            </Tooltip>
+          );
+        })}
+      </div>
       <span className="label-mono mt-auto [writing-mode:vertical-rl] rotate-180 tracking-[0.3em]">lumen</span>
     </nav>
   );
@@ -98,15 +100,15 @@ function TopBar() {
   const { theme, toggleTheme, setPaletteOpen } = useApp();
   const active = useActiveScreen();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 px-4 backdrop-blur-xl">
-      <span className="font-mono text-xs font-medium tracking-[0.32em]">LUMEN</span>
-      <span className="text-line-strong">/</span>
-      <span className="label-mono hidden sm:inline">{active.label}</span>
-      <span className="hidden text-line-strong sm:inline">/</span>
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 px-5 backdrop-blur-xl">
+      <span className="hud-title">Lumen</span>
+      <span aria-hidden className="h-3 w-px bg-line-strong" />
+      <span className="label-mono hidden whitespace-nowrap text-muted sm:inline">0{active.key} · {active.label}</span>
+      <span aria-hidden className="hidden h-3 w-px bg-line-strong sm:inline" />
       <label className="sr-only" htmlFor="collection">Collection</label>
       <Select
         id="collection"
-        className="h-7 w-44 border-line bg-transparent font-mono text-xs"
+        className="h-7 w-44 border-transparent bg-transparent px-1 font-mono text-xs hover:border-line"
         value={collection?.name ?? ""}
         onChange={(e) => setCollection(e.target.value)}
       >
@@ -120,7 +122,7 @@ function TopBar() {
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="hidden items-center gap-2 rounded-sm border border-line px-2.5 py-1 text-xs text-faint transition-colors hover:border-line-strong hover:text-fg sm:flex"
+          className="hidden items-center gap-2 whitespace-nowrap rounded-sm border border-line px-2.5 py-1 text-xs text-faint transition-colors hover:border-line-strong hover:text-fg md:flex"
         >
           <Search className="size-3.5" /> Search or jump <Kbd>Ctrl K</Kbd>
         </button>
@@ -168,31 +170,41 @@ function useClock() {
   return now;
 }
 
+function Cell({ className, ...props }: ComponentProps<"span">) {
+  return <span className={cn("flex h-full items-center gap-1.5 border-line px-3", className)} {...props} />;
+}
+
 function StatusBar() {
   const { collection } = useCollection();
   const ms = useFrameTime();
   const now = useClock();
   const mode = backend().mode;
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-line bg-bg px-4 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
-      <span className="flex items-center gap-1.5 text-muted">
-        <span className="size-1 rounded-full bg-fg shadow-[0_0_6px_var(--fg)]" /> {mode}
-      </span>
+    <footer className="flex h-7 shrink-0 items-center overflow-hidden border-t border-line bg-bg font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
+      <Cell className="w-14 justify-center border-r px-0 text-muted">
+        <span className="size-1 rounded-full bg-fg shadow-[0_0_6px_var(--fg)]" /> {mode === "replay" ? "rec" : "live"}
+      </Cell>
       {collection && (
-        <span className="hidden sm:inline">
-          {collection.name} · {collection.document_count.toLocaleString()} docs · policy {collection.llm_policy.replace("_", " ")}
-        </span>
+        <>
+          <Cell className="border-r text-muted">{collection.name}</Cell>
+          <Cell className="hidden border-r sm:flex"><span className="tabular text-muted">{collection.document_count.toLocaleString()}</span> docs</Cell>
+          <Cell className="hidden border-r md:flex">policy <span className="text-muted">{collection.llm_policy.replace("_", " ")}</span></Cell>
+        </>
       )}
-      <span className="ml-auto tabular" title="Measured frame time of this page">
-        frame {ms === null ? "–" : `${ms.toFixed(1)} ms · ${Math.round(1000 / ms)} fps`}
-      </span>
-      <span className="tabular hidden sm:inline">{now.toLocaleTimeString([], { hour12: false })}</span>
+      <Cell className="ml-auto border-l tabular" title="Measured frame time of this page">
+        frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
+      </Cell>
+      <Cell className="border-l tabular">
+        <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
+      </Cell>
+      <Cell className="tabular hidden border-l text-muted sm:flex">{now.toLocaleTimeString([], { hour12: false })}</Cell>
     </footer>
   );
 }
 
 export function Shell() {
   const theme = useApp((s) => s.theme);
+  const active = useActiveScreen();
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
@@ -202,9 +214,16 @@ export function Shell() {
         <Rail />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
-          <main className="grid-field relative min-h-0 flex-1 overflow-y-auto">
-            <Outlet />
-          </main>
+          <div className="relative min-h-0 flex-1">
+            <div aria-hidden className="grid-field pointer-events-none absolute inset-0" />
+            <div aria-hidden className="atmosphere pointer-events-none absolute inset-0" />
+            <main className="absolute inset-0 overflow-y-auto">
+              <div key={active.to} className="animate-rise h-full">
+                <Outlet />
+              </div>
+            </main>
+            <div aria-hidden className="brackets pointer-events-none absolute inset-1.5 z-30 opacity-60" />
+          </div>
         </div>
       </div>
       <StatusBar />
