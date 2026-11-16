@@ -65,6 +65,41 @@ export function hexToRgb(hex: string): Rgb {
   return Number.isNaN(n) ? [0.5, 0.5, 0.5] : [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
+const GRID = 24;
+const COLUMN_CALM = 30;
+const CROWD_FLOOR = 0.02;
+const FACES = [
+  [0, 1],
+  [1, 2],
+  [0, 2],
+] as const;
+
+export function crowding(positions: Float32Array): Float32Array {
+  const count = positions.length / 3;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3]!, positions[i]!);
+    hi[i % 3] = Math.max(hi[i % 3]!, positions[i]!);
+  }
+  const bin = (i: number, c: number) => Math.min(GRID - 1, Math.floor(((positions[i * 3 + c]! - lo[c]!) / (hi[c]! - lo[c]! || 1)) * GRID));
+  const columns = FACES.map(([u, v]) => {
+    const cells = new Uint32Array(count);
+    const occupancy = new Uint32Array(GRID * GRID);
+    for (let i = 0; i < count; i++) {
+      cells[i] = bin(i, u) * GRID + bin(i, v);
+      occupancy[cells[i]!]!++;
+    }
+    return { cells, occupancy };
+  });
+  const crowd = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const depth = columns.reduce((sum, { cells, occupancy }) => sum + occupancy[cells[i]!]!, 0) / FACES.length;
+    crowd[i] = Math.min(1, Math.max(CROWD_FLOOR, COLUMN_CALM / depth));
+  }
+  return crowd;
+}
+
 function blank(count: number): Styling {
   return { colors: new Float32Array(count * 3), sizes: new Float32Array(count), alphas: new Float32Array(count), shapes: new Float32Array(count) };
 }
@@ -89,10 +124,12 @@ function baseColor(s: Styling, p: ProjectionBuffer, palette: Palette, i: number,
 
 export function exploreStyle(p: ProjectionBuffer, palette: Palette, focus: number | null = null, tints: Float32Array | null = null): Styling {
   const s = blank(p.count);
+  const crowd = crowding(p.positions);
   for (let i = 0; i < p.count; i++) {
     const inFocus = focus === null || p.clusters[i] === focus;
-    s.sizes[i] = inFocus ? BASE_SIZE : BASE_SIZE * 0.7;
-    s.alphas[i] = inFocus ? 0.6 : 0.12;
+    const size = BASE_SIZE * Math.sqrt(crowd[i]!);
+    s.sizes[i] = inFocus ? size : size * 0.7;
+    s.alphas[i] = (inFocus ? 0.6 : 0.12) * crowd[i]!;
     baseColor(s, p, palette, i, tints);
   }
   return s;
@@ -152,9 +189,10 @@ function stageShape(hit: Hit, stage: number): number {
 
 export function replayStyle(p: ProjectionBuffer, palette: Palette, located: Located[], stage: number, tints: Float32Array | null = null): Styling {
   const s = blank(p.count);
+  const crowd = crowding(p.positions);
   for (let i = 0; i < p.count; i++) {
-    s.sizes[i] = BASE_SIZE * 0.7;
-    s.alphas[i] = stage === 0 ? 0.35 : 0.08;
+    s.sizes[i] = BASE_SIZE * 0.7 * Math.sqrt(crowd[i]!);
+    s.alphas[i] = (stage === 0 ? 0.35 : 0.08) * crowd[i]!;
     baseColor(s, p, palette, i, tints);
   }
   for (const { hit, index } of located) {
@@ -261,11 +299,12 @@ export function evalMap(p: ProjectionBuffer, meta: ProjectionMeta, cases: EvalCa
 
 export function evalStyle(p: ProjectionBuffer, palette: Palette, map: EvalMap): Styling {
   const s = blank(p.count);
+  const crowd = crowding(p.positions);
   const colour: Record<Outcome, Rgb> = { found: palette.supported, partial: palette.partial, missed: palette.unsupported };
   for (let i = 0; i < p.count; i++) {
     const o = map.outcomes.get(i);
     if (o) paint(s, i, colour[o], o === "missed" ? 2 : 1.6, 1);
-    else paint(s, i, palette.faint, BASE_SIZE * 0.7, palette.dark ? 0.16 : 0.22);
+    else paint(s, i, palette.faint, BASE_SIZE * 0.7 * Math.sqrt(crowd[i]!), (palette.dark ? 0.16 : 0.22) * crowd[i]!);
   }
   return s;
 }

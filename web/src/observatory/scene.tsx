@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { AdaptiveQuality, Bloom } from "./effects";
 import { cloudEnvelope, documentThreads, fibonacciSphere, type Pillar, type Vec3 } from "./geometry";
-import { inkBlend, inkFragment, shade } from "./ink";
+import { inkBlend, shade } from "./ink";
 import { NO_FOCUS, type Focus } from "./focus";
 import { QUALITY_LABEL, type Link, type Quality, type Rgb, type Styling } from "./model";
 import { prefersReducedMotion } from "./palette";
@@ -58,11 +58,9 @@ void main() {
 
 const fragmentShader = `
 uniform float uGlow;
-uniform float uPaper;
 varying vec3 vTint;
 varying float vAlpha;
 varying float vShape;
-${inkFragment}
 void main() {
   vec2 c = gl_PointCoord - 0.5;
   float round = length(c);
@@ -72,7 +70,7 @@ void main() {
   float halo = exp(-round * round * 26.0) * uGlow * (1.0 - body);
   float a = clamp(body + halo, 0.0, 1.0) * vAlpha;
   if (a < 0.004) discard;
-  gl_FragColor = ink(vTint, a, uPaper);
+  gl_FragColor = vec4(vTint, a);
 }`;
 
 export interface Scan {
@@ -252,7 +250,6 @@ function Cloud({ positions, morphTarget, morph, styling, dark, focus = NO_FOCUS,
     () => ({
       uScale: { value: 10 },
       uGlow: { value: dark ? 0.28 : 0 },
-      uPaper: { value: dark ? 0 : 1 },
       uScan: { value: -1 },
       uScanOrigin: { value: new THREE.Vector3() },
       uInk: { value: new THREE.Color(dark ? "#ffffff" : "#000000") },
@@ -266,7 +263,7 @@ function Cloud({ positions, morphTarget, morph, styling, dark, focus = NO_FOCUS,
 
   return (
     <points geometry={geometry} raycast={() => null}>
-      <shaderMaterial ref={material} vertexShader={vertexShader} fragmentShader={fragmentShader} uniforms={uniforms} transparent depthWrite={false} {...inkBlend(dark)} />
+      <shaderMaterial ref={material} vertexShader={vertexShader} fragmentShader={fragmentShader} uniforms={uniforms} transparent depthWrite={false} blending={dark ? THREE.AdditiveBlending : THREE.NormalBlending} />
     </points>
   );
 }
@@ -784,6 +781,7 @@ export function Scene(props: SceneProps) {
   return (
     <>
       <Canvas
+        flat={!props.dark}
         tabIndex={0}
         onKeyDown={onKeyDown}
         camera={{ position: start, fov: 50, near: 0.01, far: 50 }}

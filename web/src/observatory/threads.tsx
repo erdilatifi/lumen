@@ -11,6 +11,7 @@ import { prefersReducedMotion } from "./palette";
 export type Flow = "in" | "out" | "none";
 
 const TRAIL = 5;
+const INK_BUDGET = 300;
 const PULSE_ATTRIBUTES = ["position", "size", "alpha", "tint"] as const;
 
 export function FatLines({ points, colors, width, dark }: { points: Float32Array; colors: Float32Array; width: number; dark: boolean }) {
@@ -58,7 +59,9 @@ export function Threads({
     const strands = pairs.length / 2;
     const pos = new Float32Array(strands * 6);
     const col = new Float32Array(strands * 6);
-    const strength = dark ? 0.07 : 0.085;
+    let length = 0;
+    for (let e = 0; e < strands; e++) length += Math.hypot(...[0, 1, 2].map((c) => positions[pairs[e * 2]! * 3 + c]! - positions[pairs[e * 2 + 1]! * 3 + c]!));
+    const strength = (dark ? 0.07 : 0.085) * Math.min(1, INK_BUDGET / Math.max(length, 1e-6));
     for (let e = 0; e < strands; e++) {
       const a = pairs[e * 2]!;
       const b = pairs[e * 2 + 1]!;

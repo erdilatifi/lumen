@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CaseRow, EvalCase, Hit, ProjectionMeta } from "@/api/types";
 import { decodeProjection } from "@/lib/projection";
 import { encode } from "@/test/projection";
-import { alignByRange, alignPositions, evalMap, hexToRgb, locateHits, outcomeOf, provenance, replayLinks, replayStyle, type Palette } from "./model";
+import { alignByRange, alignPositions, crowding, evalMap, hexToRgb, locateHits, outcomeOf, provenance, replayLinks, replayStyle, type Palette } from "./model";
 
 const palette: Palette = {
   dark: true,
@@ -121,4 +121,14 @@ describe("morph", () => {
 it("parses theme colours", () => {
   expect(hexToRgb("#ff0000")).toEqual([1, 0, 0]);
   expect(hexToRgb(" #0f0")).toEqual([0, 1, 0]);
+});
+
+it("thins points where the field is crowded and keeps sparse ones at full strength", () => {
+  const positions = new Float32Array(3 * 2001);
+  for (let i = 1; i <= 2000; i++) positions.set([0.01 * (i % 7), 0.01 * (i % 5), 0.01 * (i % 3)], i * 3);
+  positions.set([1, 1, 1], 0);
+  const crowd = crowding(positions);
+  expect(crowd[0]).toBe(1);
+  expect(crowd[1]).toBeLessThan(0.05);
+  expect(Math.min(...crowd)).toBeGreaterThan(0);
 });
