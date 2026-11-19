@@ -22,33 +22,177 @@ pub trait VectorIndex: Send + Sync {
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodeBits {
+    Eight,
+    Four,
+}
+
+impl CodeBits {
+    pub fn from_env() -> Self {
+        match std::env::var("LUMEN_VECTOR_BITS").as_deref() {
+            Ok("4") => Self::Four,
+            _ => Self::Eight,
+        }
+    }
+
+    fn levels(self) -> f32 {
+        match self {
+            Self::Eight => 127.0,
+            Self::Four => 7.0,
+        }
+    }
+
+    pub fn row_bytes(self, dim: usize) -> usize {
+        match self {
+            Self::Eight => dim,
+            Self::Four => dim.div_ceil(2),
+        }
+    }
+}
+
+struct Rotation {
+    signs: Vec<f32>,
+    block: usize,
+}
+
+impl Rotation {
+    fn new(dim: usize) -> Self {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let signs = (0..dim)
+            .map(|_| {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                if state >> 63 == 0 { 1.0 } else { -1.0 }
+            })
+            .collect();
+        Self {
+            signs,
+            block: 1 << dim.trailing_zeros().min(7),
+        }
+    }
+
+    fn apply(&self, v: &[f32]) -> Vec<f32> {
+        let mut out: Vec<f32> = v.iter().zip(&self.signs).map(|(x, s)| x * s).collect();
+        let norm = (self.block as f32).sqrt().recip();
+        for block in out.chunks_mut(self.block) {
+            walsh_hadamard(block);
+            block.iter_mut().for_each(|x| *x *= norm);
+        }
+        out
+    }
+}
+
+fn walsh_hadamard(a: &mut [f32]) {
+    let mut h = 1;
+    while h < a.len() {
+        for i in (0..a.len()).step_by(2 * h) {
+            for j in i..i + h {
+                let (x, y) = (a[j], a[j + h]);
+                a[j] = x + y;
+                a[j + h] = x - y;
+            }
+        }
+        h *= 2;
+    }
+}
+
+struct Code {
+    bytes: Vec<u8>,
+    scale: f32,
+    slack: f32,
+}
+
+fn encode(v: &[f32], bits: CodeBits) -> Code {
+    let levels = bits.levels();
+    let max = v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    let scale = if max > 0.0 { max / levels } else { 1.0 };
+    let q: Vec<i8> = v
+        .iter()
+        .map(|x| (x / scale).round().clamp(-levels, levels) as i8)
+        .collect();
+    let slack = v
+        .iter()
+        .zip(&q)
+        .map(|(x, &c)| (x - c as f32 * scale).powi(2))
+        .sum::<f32>()
+        .sqrt();
+    let bytes = match bits {
+        CodeBits::Eight => q.iter().map(|&c| c as u8).collect(),
+        CodeBits::Four => q
+            .chunks(2)
+            .map(|pair| {
+                let lo = (pair[0] + 8) as u8;
+                let hi = pair.get(1).map_or(8, |&c| (c + 8) as u8);
+                lo | hi << 4
+            })
+            .collect(),
+    };
+    Code {
+        bytes,
+        scale,
+        slack,
+    }
+}
+
+fn estimate(bytes: &[u8], bits: CodeBits, q: &[f32]) -> f32 {
+    match bits {
+        CodeBits::Eight => bytes.iter().zip(q).map(|(&b, &x)| b as i8 as f32 * x).sum(),
+        CodeBits::Four => bytes
+            .iter()
+            .zip(q.chunks(2))
+            .map(|(&b, pair)| {
+                let lo = (b & 15) as f32 - 8.0;
+                let hi = (b >> 4) as f32 - 8.0;
+                lo * pair[0] + pair.get(1).map_or(0.0, |&x| hi * x)
+            })
+            .sum(),
+    }
+}
+
 struct Inner {
     ids: Vec<u64>,
-    codes: Vec<i8>,
+    codes: Vec<u8>,
     scales: Vec<f32>,
+    slacks: Vec<f32>,
     rows: HashMap<u64, usize>,
+}
+
+impl Inner {
+    fn set(&mut self, row: usize, width: usize, code: Code) {
+        self.codes[row * width..(row + 1) * width].copy_from_slice(&code.bytes);
+        self.scales[row] = code.scale;
+        self.slacks[row] = code.slack;
+    }
+
+    fn push(&mut self, id: u64, code: Code) {
+        self.rows.insert(id, self.ids.len());
+        self.ids.push(id);
+        self.codes.extend(code.bytes);
+        self.scales.push(code.scale);
+        self.slacks.push(code.slack);
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rescored {
+    pub searches: usize,
+    pub rows: usize,
 }
 
 pub struct FlatIndex {
     dim: usize,
+    bits: CodeBits,
+    rotation: Rotation,
     path: PathBuf,
     inner: RwLock<Inner>,
     file: Mutex<File>,
+    rescored: Mutex<Rescored>,
 }
 
 const PARALLEL_FROM: usize = 20_000;
-const RESCORE_FACTOR: usize = 4;
-
-fn quantize(v: &[f32]) -> (Vec<i8>, f32) {
-    let max = v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-    let scale = if max > 0.0 { max / 127.0 } else { 1.0 };
-    (
-        v.iter()
-            .map(|x| (x / scale).round().clamp(-127.0, 127.0) as i8)
-            .collect(),
-        scale,
-    )
-}
+const ROUNDING: f32 = 1e-4;
 
 fn io(e: std::io::Error) -> Error {
     Error::Storage(e.to_string())
@@ -64,6 +208,10 @@ fn decode(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
 
 impl FlatIndex {
     pub fn open(dir: &Path, dim: usize) -> Result<Self> {
+        Self::open_with(dir, dim, CodeBits::from_env())
+    }
+
+    pub fn open_with(dir: &Path, dim: usize, bits: CodeBits) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let path = dir.join("vectors.f32");
         let file = OpenOptions::new()
@@ -75,10 +223,12 @@ impl FlatIndex {
             .map_err(io)?;
         let row = 8 + dim * 4;
         let count = file.metadata().map_err(io)?.len() as usize / row;
+        let rotation = Rotation::new(dim);
         let mut inner = Inner {
             ids: Vec::with_capacity(count),
-            codes: Vec::with_capacity(count * dim),
+            codes: Vec::with_capacity(count * bits.row_bytes(dim)),
             scales: Vec::with_capacity(count),
+            slacks: Vec::with_capacity(count),
             rows: HashMap::with_capacity(count),
         };
         let mut reader = BufReader::with_capacity(1 << 20, &file);
@@ -89,18 +239,29 @@ impl FlatIndex {
             let id = u64::from_le_bytes(buf[..8].try_into().unwrap_or_default());
             v.clear();
             v.extend(decode(&buf[8..]));
-            let (codes, scale) = quantize(&v);
-            inner.rows.insert(id, inner.ids.len());
-            inner.ids.push(id);
-            inner.codes.extend(codes);
-            inner.scales.push(scale);
+            inner.push(id, encode(&rotation.apply(&v), bits));
         }
         Ok(Self {
             dim,
+            bits,
+            rotation,
             path,
             inner: RwLock::new(inner),
             file: Mutex::new(file),
+            rescored: Mutex::new(Rescored::default()),
         })
+    }
+
+    fn width(&self) -> usize {
+        self.bits.row_bytes(self.dim)
+    }
+
+    pub fn bits(&self) -> CodeBits {
+        self.bits
+    }
+
+    pub fn rescored(&self) -> Rescored {
+        *self.rescored.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn row_bytes(&self) -> usize {
@@ -141,20 +302,15 @@ impl FlatIndex {
                     self.dim
                 )));
             }
-            let (codes, scale) = quantize(v);
+            let code = encode(&self.rotation.apply(v), self.bits);
             let row = match inner.rows.get(id) {
                 Some(&row) => {
-                    inner.codes[row * self.dim..(row + 1) * self.dim].copy_from_slice(&codes);
-                    inner.scales[row] = scale;
+                    inner.set(row, self.width(), code);
                     row
                 }
                 None => {
-                    let row = inner.ids.len();
-                    inner.rows.insert(*id, row);
-                    inner.ids.push(*id);
-                    inner.codes.extend(codes);
-                    inner.scales.push(scale);
-                    row
+                    inner.push(*id, code);
+                    inner.ids.len() - 1
                 }
             };
             self.write_row(&mut file, row, *id, v)?;
@@ -176,20 +332,23 @@ impl FlatIndex {
                 continue;
             };
             let last = inner.ids.len() - 1;
+            let width = self.width();
             if row != last {
                 let moved = inner.ids[last];
                 let tail = self.read_row(&mut file, last)?;
                 inner.ids[row] = moved;
                 inner
                     .codes
-                    .copy_within(last * self.dim..(last + 1) * self.dim, row * self.dim);
+                    .copy_within(last * width..(last + 1) * width, row * width);
                 inner.scales[row] = inner.scales[last];
+                inner.slacks[row] = inner.slacks[last];
                 inner.rows.insert(moved, row);
                 self.write_row(&mut file, row, moved, &tail)?;
             }
             inner.ids.pop();
-            inner.codes.truncate(last * self.dim);
+            inner.codes.truncate(last * width);
             inner.scales.pop();
+            inner.slacks.pop();
         }
         file.set_len((inner.ids.len() * self.row_bytes()) as u64)
             .map_err(io)?;
@@ -205,24 +364,24 @@ impl FlatIndex {
         if n == 0 || k == 0 {
             return Ok(Vec::new());
         }
-        let shortlist = (k * RESCORE_FACTOR).max(k + 16).min(n);
-        let score_range = |from: usize, to: usize| -> Vec<(usize, f32)> {
-            let mut out: Vec<(usize, f32)> = (from..to)
+        let rotated = self.rotation.apply(query);
+        let query_norm = lumen_core::traits::dot(query, query).sqrt();
+        let width = self.width();
+        let bound = |from: usize, to: usize| -> Vec<(usize, f32)> {
+            (from..to)
                 .map(|row| {
-                    let codes = &inner.codes[row * self.dim..(row + 1) * self.dim];
-                    let s: f32 = codes.iter().zip(query).map(|(&c, &q)| c as f32 * q).sum();
-                    (row, s * inner.scales[row])
+                    let codes = &inner.codes[row * width..(row + 1) * width];
+                    let estimate = estimate(codes, self.bits, &rotated) * inner.scales[row];
+                    (row, estimate + query_norm * inner.slacks[row] + ROUNDING)
                 })
-                .collect();
-            top(&mut out, shortlist);
-            out
+                .collect()
         };
-        let mut candidates = if n >= PARALLEL_FROM {
+        let mut upper = if n >= PARALLEL_FROM {
             let parts = 4;
             let step = n.div_ceil(parts);
             std::thread::scope(|scope| {
                 let handles: Vec<_> = (0..parts)
-                    .map(|p| scope.spawn(move || score_range(p * step, ((p + 1) * step).min(n))))
+                    .map(|p| scope.spawn(move || bound(p * step, ((p + 1) * step).min(n))))
                     .collect();
                 handles
                     .into_iter()
@@ -230,20 +389,28 @@ impl FlatIndex {
                     .collect::<Vec<_>>()
             })
         } else {
-            score_range(0, n)
+            bound(0, n)
         };
-        top(&mut candidates, shortlist);
+        upper.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
         let mut file = self
             .file
             .lock()
             .map_err(|e| Error::Storage(e.to_string()))?;
-        let mut exact = Vec::with_capacity(candidates.len());
-        for (row, _) in candidates {
+        let mut exact: Vec<(u64, f32)> = Vec::with_capacity(k + 1);
+        let mut read = 0;
+        for (row, ceiling) in upper {
+            if exact.len() == k && ceiling < exact[k - 1].1 {
+                break;
+            }
             let v = self.read_row(&mut file, row)?;
+            read += 1;
             exact.push((inner.ids[row], lumen_core::traits::dot(&v, query)));
+            exact.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+            exact.truncate(k);
         }
-        exact.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        exact.truncate(k);
+        let mut rescored = self.rescored.lock().unwrap_or_else(|e| e.into_inner());
+        rescored.searches += 1;
+        rescored.rows += read;
         Ok(exact)
     }
 
@@ -266,13 +433,6 @@ impl FlatIndex {
 
     pub fn path(&self) -> &Path {
         &self.path
-    }
-}
-
-fn top<T>(items: &mut Vec<(T, f32)>, k: usize) {
-    if items.len() > k {
-        items.select_nth_unstable_by(k, |a, b| b.1.total_cmp(&a.1));
-        items.truncate(k);
     }
 }
 
@@ -379,6 +539,92 @@ pub mod conformance {
         let dir = tempfile::tempdir().unwrap();
         let index = FlatIndex::open(dir.path(), 64).unwrap();
         run(&index, 64).await;
+    }
+
+    #[tokio::test]
+    async fn four_bit_index_passes_conformance() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = FlatIndex::open_with(dir.path(), 64, CodeBits::Four).unwrap();
+        run(&index, 64).await;
+    }
+
+    #[test]
+    fn rotation_keeps_inner_products() {
+        let rotation = Rotation::new(384);
+        let (a, b) = (vector(1, 384), vector(2, 384));
+        let (ra, rb) = (rotation.apply(&a), rotation.apply(&b));
+        let before = lumen_core::traits::dot(&a, &b);
+        assert!((lumen_core::traits::dot(&ra, &rb) - before).abs() < 1e-5);
+    }
+
+    #[test]
+    fn slack_bounds_the_estimate_error() {
+        for bits in [CodeBits::Eight, CodeBits::Four] {
+            for seed in 1..50 {
+                let (v, q) = (vector(seed, 96), vector(seed + 1000, 96));
+                let code = encode(&v, bits);
+                let estimate = estimate(&code.bytes, bits, &q) * code.scale;
+                let error = (estimate - lumen_core::traits::dot(&v, &q)).abs();
+                assert!(
+                    error <= code.slack + 1e-5,
+                    "{bits:?} {error} > {}",
+                    code.slack
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn certified_search_returns_the_exact_top_k() {
+        for bits in [CodeBits::Eight, CodeBits::Four] {
+            let dir = tempfile::tempdir().unwrap();
+            let index = FlatIndex::open_with(dir.path(), 48, bits).unwrap();
+            let items: Vec<(u64, Vec<f32>)> = (1..=500).map(|i| (i, vector(i, 48))).collect();
+            index.upsert(&items).await.unwrap();
+            for probe in [3usize, 77, 250] {
+                let query = vector(probe as u64 + 5000, 48);
+                let mut truth: Vec<(u64, f32)> = items
+                    .iter()
+                    .map(|(i, v)| (*i, lumen_core::traits::dot(v, &query)))
+                    .collect();
+                truth.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+                let got: Vec<u64> = index
+                    .search(&query, 10)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|h| h.0)
+                    .collect();
+                let expected: Vec<u64> = truth[..10].iter().map(|t| t.0).collect();
+                assert_eq!(got, expected, "{bits:?}");
+            }
+            assert_eq!(index.rescored().searches, 3);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn codes_on_a_real_index() {
+        let dir = std::path::PathBuf::from(std::env::var("LUMEN_CODES_DIR").unwrap());
+        let dim: usize = std::env::var("LUMEN_CODES_DIM").unwrap().parse().unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        for bits in [CodeBits::Eight, CodeBits::Four] {
+            let index = FlatIndex::open_with(&dir, dim, bits).unwrap();
+            let rows = runtime.block_on(index.vectors(200)).unwrap();
+            let started = std::time::Instant::now();
+            for (_, v) in &rows {
+                runtime.block_on(index.search(v, 40)).unwrap();
+            }
+            let n = runtime.block_on(index.len()).unwrap();
+            let r = index.rescored();
+            println!(
+                "{bits:?} rows={n} code_bytes_per_row={} rescored_per_search={:.1} share={:.4} ms_per_search={:.3}",
+                bits.row_bytes(dim) + 8,
+                r.rows as f64 / r.searches as f64,
+                r.rows as f64 / r.searches as f64 / n as f64,
+                started.elapsed().as_secs_f64() * 1000.0 / rows.len() as f64
+            );
+        }
     }
 
     #[tokio::test]

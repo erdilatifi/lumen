@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use futures::StreamExt;
+use lumen_core::injection::strip_invisible;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_core::{Error, Result};
 use url::Url;
@@ -114,7 +115,7 @@ pub fn classify(path: &Path) -> Option<(DocKind, Option<&'static str>)> {
 }
 
 pub fn normalise(uri: String, kind: DocKind, language: Option<&str>, raw: &str) -> SourceDoc {
-    let raw = raw.replace("\r\n", "\n");
+    let raw = strip_invisible(&raw.replace("\r\n", "\n"));
     let fallback_title = uri.rsplit('/').next().unwrap_or(&uri).to_string();
     let (text, title) = match kind {
         DocKind::Html => {

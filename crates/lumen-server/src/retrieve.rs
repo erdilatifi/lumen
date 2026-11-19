@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -6,10 +6,11 @@ use lumen_core::abstain::Signals;
 use lumen_core::config::PipelineConfig;
 use lumen_core::events::StageTimings;
 use lumen_core::fusion::reciprocal_rank_fusion;
-use lumen_core::pack::{PackItem, Source, pack};
+use lumen_core::pack::{PackItem, Source, pack_with};
+use lumen_core::temporal::{Timeline, parse_time};
 use lumen_core::text::{mentions, question_parts, specific_terms};
 use lumen_core::types::{Chunk, Collection, Hit, IndexInfo};
-use lumen_core::{Error, Result};
+use lumen_core::{Error, Result, now_ms};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -33,6 +34,12 @@ pub struct RetrieveRequest {
     pub dense: Option<bool>,
     #[serde(default)]
     pub keyword: Option<bool>,
+    #[serde(default)]
+    pub symbols: Option<bool>,
+    #[serde(default)]
+    pub as_of: Option<String>,
+    #[serde(default)]
+    pub temporal: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -44,6 +51,8 @@ pub struct Retrieval {
     pub sources: Vec<Source>,
     pub signals: Signals,
     pub timings: StageTimings,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stale: Vec<String>,
     #[serde(skip)]
     pub chunks: HashMap<String, Chunk>,
 }
@@ -72,6 +81,9 @@ impl Engine {
         if let Some(k) = req.keyword {
             p.retrieval.keyword = k;
         }
+        if let Some(s) = req.symbols {
+            p.retrieval.symbols = s;
+        }
         p.validate()?;
         Ok(p)
     }
@@ -85,6 +97,12 @@ impl Engine {
             )));
         }
         let pipeline = self.effective_pipeline(req)?;
+        let as_of = match &req.as_of {
+            Some(text) => Some(parse_time(text).ok_or_else(|| {
+                Error::Invalid(format!("as_of `{text}` is not a date such as 2024-06-30"))
+            })?),
+            None => None,
+        };
         let collection = self.collection(&req.collection)?;
         let index_id = match &req.index_id {
             Some(id) => id.clone(),
@@ -103,7 +121,7 @@ impl Engine {
         }
         let dense_search = async {
             if !r.dense {
-                return Ok::<_, Error>((Vec::new(), 0.0, 0.0));
+                return Ok::<_, Error>((Vec::new(), 0.0, 0.0, 0.0));
             }
             let t = Instant::now();
             let embedder = self.embedder(&index.info.embedder).await?;
@@ -112,12 +130,13 @@ impl Engine {
             )
             .await?;
             let embed_ms = ms(t);
+            let queue_ms = vectors.iter().map(|v| v.1).fold(0.0, f64::max);
             let t = Instant::now();
             let mut lists = Vec::with_capacity(vectors.len());
-            for v in &vectors {
+            for (v, _) in &vectors {
                 lists.push(index.vector.search(v, r.dense_k).await?);
             }
-            Ok((lists, embed_ms, ms(t)))
+            Ok((lists, embed_ms, queue_ms, ms(t)))
         };
         let keyword_search = async {
             if !r.keyword {
@@ -135,9 +154,10 @@ impl Engine {
             Ok((lists, ms(t)))
         };
         let (dense_result, keyword_result) = tokio::join!(dense_search, keyword_search);
-        let (dense_lists, embed_ms, dense_ms) = dense_result?;
+        let (dense_lists, embed_ms, embed_queue_ms, dense_ms) = dense_result?;
         let (keyword_lists, keyword_ms) = keyword_result?;
         timings.embed_ms = embed_ms;
+        timings.embed_queue_ms = embed_queue_ms;
         timings.dense_ms = dense_ms;
         timings.keyword_ms = keyword_ms;
 
@@ -212,6 +232,15 @@ impl Engine {
                 chunk,
             });
         }
+        let timeline = if req.temporal.unwrap_or(true) {
+            Timeline::at(
+                &self.store.dated(&collection.id, as_of)?,
+                as_of.unwrap_or_else(now_ms),
+            )
+        } else {
+            Timeline::default()
+        };
+        hits.retain(|h| !timeline.absent.contains(&h.chunk.document_id));
         timings.fusion_ms = ms(t);
 
         if pipeline.rerank.enabled && !hits.is_empty() {
@@ -220,9 +249,16 @@ impl Engine {
             let n = pipeline.rerank.top_n.min(hits.len());
             let texts: Vec<String> = hits[..n].iter().map(|h| h.chunk.text.clone()).collect();
             let q = query.to_string();
-            let scores = tokio::task::spawn_blocking(move || reranker.score(&q, &texts))
-                .await
-                .map_err(|e| Error::Model(e.to_string()))??;
+            let spawned = Instant::now();
+            let (scores, queue_ms) = tokio::task::spawn_blocking(move || {
+                let waited = ms(spawned);
+                lumen_models::take_lock_wait_ms();
+                let scores = reranker.score(&q, &texts)?;
+                Ok::<_, Error>((scores, waited + lumen_models::take_lock_wait_ms()))
+            })
+            .await
+            .map_err(|e| Error::Model(e.to_string()))??;
+            timings.rerank_queue_ms = queue_ms;
             for (h, s) in hits.iter_mut().zip(scores) {
                 h.rerank_score = Some(s);
             }
@@ -235,6 +271,18 @@ impl Engine {
                 h.rank = i;
             }
             timings.rerank_ms = ms(t);
+        }
+
+        let stale: HashSet<String> = hits
+            .iter()
+            .filter(|h| timeline.stale(&h.chunk.document_id, &h.document_uri))
+            .map(|h| h.chunk.document_id.clone())
+            .collect();
+        if !stale.is_empty() {
+            hits.sort_by_key(|h| stale.contains(&h.chunk.document_id));
+            for (i, h) in hits.iter_mut().enumerate() {
+                h.rank = i;
+            }
         }
 
         let t = Instant::now();
@@ -252,8 +300,22 @@ impl Engine {
                 score: h.rerank_score.or(h.dense_score).unwrap_or(h.fused_score),
             })
             .collect();
-        let sources = pack(&items, pipeline.pack.budget_tokens);
-        let in_context: std::collections::HashSet<&str> = sources
+        let mut sources = pack_with(&items, &pipeline.pack, query);
+        let mut chunks: HashMap<String, Chunk> = hits
+            .iter()
+            .map(|h| (h.chunk.id.clone(), h.chunk.clone()))
+            .collect();
+        if r.symbols {
+            crate::symbols::expand(
+                &self.store,
+                &collection.id,
+                &index.info.id,
+                query,
+                &mut sources,
+                &mut chunks,
+            )?;
+        }
+        let in_context: HashSet<&str> = sources
             .iter()
             .flat_map(|s| s.chunk_ids.iter().map(String::as_str))
             .collect();
@@ -266,20 +328,18 @@ impl Engine {
         timings.total_ms = ms(total);
         for (stage, value) in [
             ("embed", timings.embed_ms),
+            ("embed_queue", timings.embed_queue_ms),
             ("dense", timings.dense_ms),
             ("keyword", timings.keyword_ms),
             ("fusion", timings.fusion_ms),
             ("rerank", timings.rerank_ms),
+            ("rerank_queue", timings.rerank_queue_ms),
             ("retrieve_total", timings.total_ms),
         ] {
             if value > 0.0 {
                 self.metrics.observe(stage, value);
             }
         }
-        let chunks = hits
-            .iter()
-            .map(|h| (h.chunk.id.clone(), h.chunk.clone()))
-            .collect();
         Ok(Retrieval {
             collection,
             index: index.info.clone(),
@@ -288,6 +348,7 @@ impl Engine {
             sources,
             signals,
             timings,
+            stale: stale.into_iter().collect(),
             chunks,
         })
     }
@@ -343,5 +404,6 @@ pub fn signals(hits: &[Hit]) -> Signals {
         top_score: top,
         gap,
         coverage: None,
+        reader_margin: None,
     }
 }

@@ -13,7 +13,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::Stream;
 use lumen_core::abstain::Calibration;
 use lumen_core::events::QueryEvent;
-use lumen_core::span::{Anchor, Reanchor, Span, reanchor};
+use lumen_core::remap::{DiffMap, Remap, by_anchor, remap};
+use lumen_core::span::{Anchor, Span};
 use lumen_core::types::{
     Chunk, Collection, Document, DocumentRevision, IndexInfo, LlmPolicy, SourceDoc,
 };
@@ -29,7 +30,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult};
-use super::guard::{generate_key, hash_key};
+use super::guard::{admit, generate_key, hash_key};
 use crate::answer::AnswerRequest;
 use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
@@ -425,12 +426,14 @@ fn sse(
 }
 
 #[utoipa::path(post, path = "/v1/query", request_body = AnswerRequest,
-    responses((status = 200, description = "text/event-stream of QueryEvent, or a JSON array of QueryEvent when stream is false", body = Vec<QueryEvent>)))]
+    responses((status = 200, description = "text/event-stream of QueryEvent, or a JSON array of QueryEvent when stream is false", body = Vec<QueryEvent>),
+        (status = 503, description = "the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds", body = super::error::Problem)))]
 pub async fn query(State(e): S, Json(req): Json<AnswerRequest>) -> ApiResult<Response> {
     if req.retrieve.query.trim().is_empty() {
         return Err(ApiError::bad_request("query is empty"));
     }
     e.collection(&req.retrieve.collection)?;
+    admit(&e)?;
     let stream = req.stream.unwrap_or(true);
     let mut rx = e.answer(req, "api");
     if stream {
@@ -481,6 +484,38 @@ pub async fn get_trace(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Tr
         feedback: e.store.feedback(&id)?,
         trace,
     }))
+}
+
+#[utoipa::path(get, path = "/v1/traces/{id}/provenance", params(("id" = String, Path)), responses((status = 200, description = "W3C PROV-O record of the answer as JSON-LD", body = Object)))]
+pub async fn trace_provenance(State(e): S, Path(id): Path<String>) -> ApiResult<Response> {
+    let trace = e
+        .store
+        .trace(&id)?
+        .ok_or_else(|| ApiError::not_found("trace"))?;
+    let ids: std::collections::BTreeSet<&str> = trace
+        .sources
+        .iter()
+        .map(|s| s.document_id.as_str())
+        .chain(
+            trace
+                .claims
+                .iter()
+                .flat_map(|c| &c.evidence)
+                .map(|s| s.document_id.as_str()),
+        )
+        .collect();
+    let mut documents = Vec::new();
+    let mut revisions = Vec::new();
+    for id in ids {
+        documents.extend(e.store.document(id)?);
+        revisions.extend(e.store.document_revisions(id)?);
+    }
+    let index = match &trace.index_id {
+        Some(id) => e.store.index(id)?,
+        None => None,
+    };
+    let body = crate::provenance::record(&trace, &documents, &revisions, index.as_ref());
+    Ok(([(header::CONTENT_TYPE, "application/ld+json")], Json(body)).into_response())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -946,13 +981,35 @@ pub async fn patch_eval_case(
 pub struct ReanchorReport {
     pub current: usize,
     pub exact: usize,
-    pub fuzzy: usize,
+    pub moved: usize,
+    pub changed: usize,
     pub stale: usize,
+    pub survival: Option<f64>,
 }
+
+impl ReanchorReport {
+    fn count(&mut self, remap: Remap) {
+        match remap {
+            Remap::Exact { .. } => self.exact += 1,
+            Remap::Moved { .. } => self.moved += 1,
+            Remap::Changed { .. } => self.changed += 1,
+            Remap::Stale => self.stale += 1,
+        }
+    }
+
+    fn finish(mut self) -> Self {
+        let total = self.current + self.exact + self.moved + self.changed + self.stale;
+        self.survival = (total > 0).then(|| (total - self.stale) as f64 / total as f64);
+        self
+    }
+}
+
+type Current = Option<(u32, String)>;
 
 pub async fn reanchor_set(State(e): S, Path(id): Path<String>) -> ApiResult<Json<ReanchorReport>> {
     let mut report = ReanchorReport::default();
-    let mut documents: HashMap<String, Option<(u32, String)>> = HashMap::new();
+    let mut documents: HashMap<String, Current> = HashMap::new();
+    let mut diffs: HashMap<(String, u32), Option<DiffMap>> = HashMap::new();
     let mut cases = e.store.eval_cases(&id)?;
     for case in cases.iter_mut() {
         let mut stale = false;
@@ -973,19 +1030,24 @@ pub async fn reanchor_set(State(e): S, Path(id): Path<String>) -> ApiResult<Json
                 report.current += 1;
                 continue;
             }
-            match reanchor(text, anchor) {
-                Reanchor::Exact { start, end } => {
-                    report.exact += 1;
-                    (span.start, span.end, span.revision) = (start, end, Some(*revision));
+            let diff = match span.revision {
+                Some(old) => {
+                    let key = (span.document_id.clone(), old);
+                    if !diffs.contains_key(&key) {
+                        let found = e.store.document_text_at(&span.document_id, old)?;
+                        diffs.insert(key.clone(), found.and_then(|o| DiffMap::new(&o, text)));
+                    }
+                    diffs[&key].as_ref()
                 }
-                Reanchor::Fuzzy { start, end } => {
-                    report.fuzzy += 1;
-                    (span.start, span.end, span.revision) = (start, end, Some(*revision));
+                None => None,
+            };
+            let found = remap(diff, text, anchor, span.start, span.end);
+            report.count(found);
+            match found.range() {
+                Some((start, end)) => {
+                    (span.start, span.end, span.revision) = (start, end, Some(*revision))
                 }
-                Reanchor::Stale => {
-                    report.stale += 1;
-                    stale = true;
-                }
+                None => stale = true,
             }
         }
         case.stale = stale;
@@ -994,7 +1056,71 @@ pub async fn reanchor_set(State(e): S, Path(id): Path<String>) -> ApiResult<Json
         }
     }
     e.store.put_eval_cases(&cases)?;
-    Ok(Json(report))
+    Ok(Json(report.finish()))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct RemapBody {
+    pub old: String,
+    pub new: String,
+    pub spans: Vec<(usize, usize)>,
+    #[serde(default)]
+    pub method: RemapMethod,
+}
+
+#[derive(Deserialize, ToSchema, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RemapMethod {
+    Anchor,
+    Diff,
+    #[default]
+    Both,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct RemapResult {
+    pub spans: Vec<Remap>,
+    pub report: ReanchorReport,
+}
+
+#[utoipa::path(post, path = "/v1/remap", request_body = RemapBody, responses((status = 200, body = RemapResult)))]
+pub async fn remap_spans(Json(body): Json<RemapBody>) -> ApiResult<Json<RemapResult>> {
+    let chars = body.old.chars().count();
+    if let Some(&(s, e)) = body.spans.iter().find(|(s, e)| s > e || *e > chars) {
+        return Err(ApiError::bad_request(format!(
+            "span {s}..{e} is outside the old text"
+        )));
+    }
+    let diff = match body.method {
+        RemapMethod::Anchor => None,
+        _ => DiffMap::new(&body.old, &body.new),
+    };
+    let mut report = ReanchorReport::default();
+    let spans = body
+        .spans
+        .iter()
+        .map(|&(start, end)| {
+            let found = match body.method {
+                RemapMethod::Anchor => {
+                    by_anchor(&body.new, &Anchor::capture(&body.old, start, end), start)
+                }
+                RemapMethod::Diff => diff.as_ref().map_or(Remap::Stale, |d| d.span(start, end)),
+                RemapMethod::Both => remap(
+                    diff.as_ref(),
+                    &body.new,
+                    &Anchor::capture(&body.old, start, end),
+                    start,
+                    end,
+                ),
+            };
+            report.count(found);
+            found
+        })
+        .collect();
+    Ok(Json(RemapResult {
+        spans,
+        report: report.finish(),
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1197,6 +1323,11 @@ pub async fn put_calibration(
             "threshold and target_risk must be in [0, 1]",
         ));
     }
+    if c.contract.as_ref().is_some_and(|k| !k.governs(c.threshold)) {
+        return Err(ApiError::bad_request(
+            "a certified risk contract must hold at the calibration threshold",
+        ));
+    }
     match q.collection {
         Some(name) => e.set_collection_calibration(&e.collection(&name)?.id, c.clone())?,
         None => e.set_calibration(c.clone())?,
@@ -1310,6 +1441,10 @@ pub async fn metrics(State(e): S) -> Response {
             format!("llm_breaker_open{{provider=\"{}\"}}", p.name),
             f64::from(u8::from(p.breaker == lumen_llm::BreakerState::Open)),
         ));
+    }
+    if let Some(estimate) = e.admission.estimate() {
+        extra.push(("admission_service_ms".into(), estimate.service_ms));
+        extra.push(("admission_bottleneck_ms".into(), estimate.bottleneck_ms));
     }
     for (id, batches, items, pending) in e.batch_stats() {
         extra.push((

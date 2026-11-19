@@ -3,7 +3,11 @@ use std::time::Instant;
 
 use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
-use lumen_core::events::{ClaimCheck, QueryEvent};
+use lumen_core::events::{
+    ClaimCheck, Completeness, CompletenessStatus, QueryEvent, ReaderOutcome, SlotCheck,
+    SupportStatus,
+};
+use lumen_core::question::analyze;
 use lumen_core::types::Verdict;
 use lumen_core::{Error, now_ms};
 use lumen_llm::{ChatRequest, Message, TokenStream};
@@ -13,10 +17,16 @@ use tokio::sync::mpsc;
 use utoipa::ToSchema;
 
 use crate::engine::Engine;
+use crate::intervene::{EvidenceEdits, scrub, suspect_tags};
+use crate::plan::{answer_checks, completeness, evidence_checks, locate, support};
 use crate::retrieve::{Retrieval, RetrieveRequest};
+use crate::symbols::declared_body;
 use crate::verify::{
-    answer_sentences, check, citations, extractive_answer, strip_citations, verified_text,
+    Evidence, answer_sentences, check, citations, coverage, dropped, extractive_answer, judged,
+    mark_stale, strip_citations, verified_text,
 };
+
+type TimedRead = Option<(Option<ReaderOutcome>, f64)>;
 
 pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
@@ -30,6 +40,22 @@ pub struct AnswerRequest {
     pub provider: Option<String>,
     #[serde(default)]
     pub stream: Option<bool>,
+    #[serde(default)]
+    pub slots: Option<bool>,
+    #[serde(default)]
+    pub reader: Option<bool>,
+    #[serde(default)]
+    pub complete: Option<bool>,
+    #[serde(default)]
+    pub staged: Option<bool>,
+    #[serde(default)]
+    pub relevance: Option<bool>,
+    #[serde(default)]
+    pub partial: Option<bool>,
+    #[serde(default)]
+    pub evidence: Option<EvidenceEdits>,
+    #[serde(default)]
+    pub scrub: Option<bool>,
 }
 
 struct Finished {
@@ -40,6 +66,28 @@ struct Finished {
     coverage: Option<f32>,
     relevance: Option<f32>,
     generator: String,
+    support: Option<SupportStatus>,
+    completeness: Option<Completeness>,
+    reader: Option<ReaderOutcome>,
+    dropped: Vec<usize>,
+}
+
+fn missing_slot(completeness: &Completeness, complete: bool) -> Option<&SlotCheck> {
+    match (complete, completeness.status) {
+        (true, CompletenessStatus::Missing) => completeness.slots.first(),
+        (false, _) => completeness.slots.iter().find(|s| !s.in_answer),
+        _ => None,
+    }
+}
+
+fn partial_note(answer: &str, completeness: &Completeness) -> String {
+    let gaps: Vec<String> = completeness
+        .slots
+        .iter()
+        .filter(|s| !s.in_answer)
+        .map(|s| format!("No source gives {}.", s.slot.describe()))
+        .collect();
+    format!("{} {}", answer.trim_end(), gaps.join(" "))
 }
 
 fn ms(since: Instant) -> f64 {
@@ -113,8 +161,49 @@ impl Engine {
         let started = Instant::now();
         let trace_id = new_id();
         let pipeline = self.effective_pipeline(&req.retrieve)?;
-        let retrieval = self.retrieve(&req.retrieve).await?;
+        let mut retrieval = self.retrieve(&req.retrieve).await?;
+        if let Some(edits) = &req.evidence {
+            self.intervene(&mut retrieval, edits)?;
+        }
+        let suspect = suspect_tags(&retrieval.sources);
+        if req.scrub.unwrap_or(pipeline.generation.scrub_instructions) {
+            scrub(&mut retrieval.sources, &mut retrieval.chunks);
+        }
+        let verify = req.verify.unwrap_or(pipeline.verify.enabled);
+        let slots = verify && req.slots.unwrap_or(pipeline.verify.slots);
+        let complete = verify && req.complete.unwrap_or(pipeline.verify.complete);
+        let staged = req.staged.unwrap_or(pipeline.verify.staged);
+        let relevance_min = pipeline
+            .verify
+            .relevance_min
+            .filter(|_| req.relevance != Some(false));
+        let symbols = pipeline.retrieval.symbols;
+        let reader_id = match req.reader {
+            Some(true) => Some(
+                pipeline
+                    .verify
+                    .reader
+                    .clone()
+                    .unwrap_or_else(|| lumen_models::DEFAULT_READER.to_string()),
+            ),
+            Some(false) => None,
+            None => pipeline.verify.reader.clone(),
+        };
+        let question = analyze(&retrieval.query);
+        let mut slot_checks = if verify {
+            evidence_checks(&question, &retrieval.sources)
+        } else {
+            Vec::new()
+        };
+        let planned = Instant::now();
+        if complete {
+            self.plan_evidence(&req.retrieve, &mut retrieval, &mut slot_checks)
+                .await;
+        }
         let mut timings = retrieval.timings.clone();
+        if complete {
+            timings.plan_ms = ms(planned);
+        }
         let _ = tx
             .send(QueryEvent::Retrieval {
                 trace_id: trace_id.clone(),
@@ -124,6 +213,8 @@ impl Engine {
                 sources: retrieval.sources.clone(),
                 signals: retrieval.signals,
                 timings: timings.clone(),
+                question: Some(question),
+                suspect,
             })
             .await;
 
@@ -178,6 +269,7 @@ impl Engine {
                 })
                 .await;
             timings.total_ms = ms(started);
+            self.admission.record(&timings);
             trace.abstained = true;
             trace.timings = timings.clone();
             trace.abstain = Some(
@@ -194,6 +286,10 @@ impl Engine {
                     coverage: None,
                     relevance: None,
                     generator: "none".into(),
+                    support: None,
+                    completeness: None,
+                    reader: None,
+                    dropped: Vec::new(),
                 },
             )
             .await;
@@ -235,29 +331,47 @@ impl Engine {
                 }
             };
 
-        let verify = req.verify.unwrap_or(pipeline.verify.enabled);
+        let reader_task = reader_id.map(|id| {
+            let engine = self.clone();
+            let (query, sources) = (retrieval.query.clone(), retrieval.sources.clone());
+            tokio::spawn(async move {
+                let t = Instant::now();
+                let read = engine.read_evidence(&id, &query, &sources).await;
+                (read, ms(t))
+            })
+        });
+        let read: Arc<Mutex<TimedRead>> = Arc::default();
         let verifier = if verify {
             Some(self.verifier(&pipeline.verify.model).await?)
         } else {
             None
         };
-        let judge = match pipeline.verify.relevance_min {
+        let judge = match relevance_min {
             Some(min) if verify => Some((self.reranker(&pipeline.rerank.model).await?, min)),
             _ => None,
         };
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
         let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
-        let verify_ms: Arc<Mutex<f64>> = Arc::default();
+        let verify_ms: Arc<Mutex<(f64, f64)>> = Arc::default();
         let (vtx, mut vrx) = mpsc::unbounded_channel::<(usize, String, (usize, usize))>();
         let verify_task = {
             let tx = tx.clone();
             let claims = claims.clone();
             let relevance = relevance.clone();
             let verify_ms = verify_ms.clone();
+            let read = read.clone();
             let question = Arc::new(retrieval.query.clone());
             let sources = Arc::new(retrieval.sources.clone());
             let chunks = Arc::new(retrieval.chunks.clone());
+            let stale = Arc::new(retrieval.stale.clone());
+            let store = self.store.clone();
             tokio::spawn(async move {
+                let outcome = match reader_task {
+                    Some(task) => task.await.ok(),
+                    None => None,
+                };
+                let found = outcome.as_ref().and_then(|(r, _)| r.clone());
+                *read.lock().unwrap_or_else(|e| e.into_inner()) = outcome;
                 let Some(verifier) = verifier else {
                     while vrx.recv().await.is_some() {}
                     return;
@@ -273,19 +387,46 @@ impl Engine {
                     };
                     let j = judge.clone().filter(|_| !settled).map(|(j, _)| j);
                     let q = question.clone();
-                    let Ok((result, score)) = tokio::task::spawn_blocking(move || {
-                        let result = check(v.as_ref(), index, &sentence, offsets, &s, &c);
+                    let store = store.clone();
+                    let spawned = Instant::now();
+                    let Ok((result, score, queue_ms)) = tokio::task::spawn_blocking(move || {
+                        let waited = ms(spawned);
+                        lumen_models::take_lock_wait_ms();
+                        let evidence = Evidence {
+                            question: &q,
+                            sources: &s,
+                            chunks: &c,
+                        };
+                        let result = check(v.as_ref(), index, &sentence, offsets, evidence, staged);
                         let score = j
                             .filter(|_| result.verdict == Verdict::Supported)
-                            .and_then(|j| j.score(&q, &[strip_citations(&sentence)]).ok())
+                            .and_then(|j| {
+                                let claim = strip_citations(&sentence);
+                                let claim = match symbols
+                                    .then(|| declared_body(&store, &result.evidence))
+                                    .flatten()
+                                {
+                                    Some(body) => format!(
+                                        "{claim}
+{body}"
+                                    ),
+                                    None => claim,
+                                };
+                                j.score(&q, &[claim]).ok()
+                            })
                             .and_then(|s| s.first().copied());
-                        (result, score)
+                        (result, score, waited + lumen_models::take_lock_wait_ms())
                     })
                     .await
                     else {
                         continue;
                     };
-                    *verify_ms.lock().unwrap_or_else(|e| e.into_inner()) += ms(t);
+                    let result = mark_stale(locate(result, found.as_ref()), &stale);
+                    {
+                        let mut spent = verify_ms.lock().unwrap_or_else(|e| e.into_inner());
+                        spent.0 += ms(t);
+                        spent.1 += queue_ms;
+                    }
                     if let Some(score) = score {
                         let mut best = relevance.lock().unwrap_or_else(|e| e.into_inner());
                         *best = Some(best.map_or(score, |b| b.max(score)));
@@ -325,26 +466,42 @@ impl Engine {
         timings.first_token_ms = first_token.unwrap_or_default();
         timings.generate_ms = ms(generation_started);
         let _ = verify_task.await;
-        timings.verify_ms = *verify_ms.lock().unwrap_or_else(|e| e.into_inner());
+        (timings.verify_ms, timings.verify_queue_ms) =
+            *verify_ms.lock().unwrap_or_else(|e| e.into_inner());
         if !generator.starts_with("extractive") {
             self.llm.remember(&provider, policy, &request, &answer);
         }
 
         let claims = std::mem::take(&mut *claims.lock().unwrap_or_else(|e| e.into_inner()));
+        let (mut reader, reader_ms) = read
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .unwrap_or_default();
+        timings.reader_ms = reader_ms;
+        if let Some(r) = reader.as_mut() {
+            r.in_answer = claims.iter().any(|c| c.answer_span.is_some());
+        }
+        answer_checks(&mut slot_checks, &claims, reader.as_ref());
+        let completeness = completeness(slot_checks);
+        let support = verify.then(|| support(&claims)).flatten();
+        let missing = completeness
+            .as_ref()
+            .filter(|_| slots || complete)
+            .and_then(|c| missing_slot(c, complete));
         let refused = answer.trim().starts_with(REFUSAL.trim_end_matches('.'));
-        let coverage = (!claims.is_empty())
-            .then(|| claims.iter().map(|c| c.verdict.weight()).sum::<f32>() / claims.len() as f32);
+        let strict = verify && pipeline.verify.strict;
+        let partial = strict && req.partial.unwrap_or(pipeline.verify.partial);
+        let coverage = coverage(&judged(&claims, partial));
         let signals = Signals {
             coverage: coverage.or(verify.then_some(0.0)),
+            reader_margin: reader.as_ref().map(|r| r.margin),
             ..retrieval.signals
         };
         let post = calibration.after_generation(&signals);
-        let strict = verify && pipeline.verify.strict;
         let none_supported = !claims.iter().any(|c| c.verdict == Verdict::Supported);
         let relevance = *relevance.lock().unwrap_or_else(|e| e.into_inner());
-        let off_topic = pipeline
-            .verify
-            .relevance_min
+        let off_topic = relevance_min
             .zip(relevance)
             .is_some_and(|(min, best)| best < min);
         let (abstained, confidence) = if refused {
@@ -402,14 +559,47 @@ impl Engine {
                 serde_json::json!({ "reason": AbstainReason::OffTopic, "stage": "verification", "message": message, "relevance": relevance }),
             );
             (true, post.confidence)
+        } else if let Some(gap) = missing {
+            let message = format!(
+                "The question asks for {}; the evidence has none.",
+                gap.slot.describe()
+            );
+            let _ = tx
+                .send(QueryEvent::Abstain {
+                    reason: AbstainReason::MissingSlot,
+                    confidence: post.confidence,
+                    message: message.clone(),
+                })
+                .await;
+            trace.abstain = Some(
+                serde_json::json!({ "reason": AbstainReason::MissingSlot, "stage": "completeness", "message": message, "slot": gap.slot }),
+            );
+            (true, post.confidence)
         } else {
             (false, post.confidence)
         };
         let verified_answer = (strict && !abstained).then(|| verified_text(&answer, &claims));
+        let dropped = if verified_answer.is_some() {
+            dropped(&claims)
+        } else {
+            Vec::new()
+        };
+        let verified_answer = match &completeness {
+            Some(c) if complete && !abstained && c.status == CompletenessStatus::Partial => Some(
+                partial_note(verified_answer.as_deref().unwrap_or(&answer), c),
+            ),
+            _ => verified_answer,
+        };
         timings.total_ms = ms(started);
+        self.admission.record(&timings);
         self.metrics.observe("answer_total", timings.total_ms);
         if timings.first_token_ms > 0.0 {
             self.metrics.observe("first_token", timings.first_token_ms);
+        }
+        if timings.verify_ms > 0.0 {
+            self.metrics.observe("verify", timings.verify_ms);
+            self.metrics
+                .observe("verify_queue", timings.verify_queue_ms);
         }
         trace.timings = timings;
         trace.claims = claims;
@@ -426,6 +616,10 @@ impl Engine {
                 coverage,
                 relevance,
                 generator,
+                support,
+                completeness,
+                reader,
+                dropped,
             },
         )
         .await;
@@ -482,6 +676,10 @@ impl Engine {
             coverage,
             relevance,
             generator,
+            support,
+            completeness,
+            reader,
+            dropped,
         } = done;
         trace.answer = Some(answer.clone());
         trace.confidence = Some(confidence);
@@ -499,6 +697,10 @@ impl Engine {
                 relevance,
                 generator,
                 timings: trace.timings.clone(),
+                support,
+                completeness,
+                reader,
+                dropped,
             })
             .await;
         let store = self.store.clone();

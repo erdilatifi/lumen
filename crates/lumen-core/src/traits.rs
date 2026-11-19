@@ -28,6 +28,18 @@ pub trait Verifier: Send + Sync {
     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReadSpan {
+    pub start: usize,
+    pub end: usize,
+    pub margin: f32,
+}
+
+pub trait Reader: Send + Sync {
+    fn id(&self) -> &str;
+    fn read(&self, question: &str, passages: &[String]) -> Result<Vec<Option<ReadSpan>>>;
+}
+
 pub fn normalize(v: &mut [f32]) {
     let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
     if norm > 0.0 {

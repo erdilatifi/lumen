@@ -69,6 +69,7 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
         qdrant_url: None,
         require_auth: false,
         rate_per_minute: 6000,
+        latency_budget_ms: 20_000,
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();
@@ -192,6 +193,27 @@ async fn query_streams_cited_and_checked_answer() {
     let (status, trace) = call_json(&engine, "GET", &format!("/v1/traces/{trace_id}"), None).await;
     assert_eq!(status, StatusCode::OK, "{trace}");
     assert!(!trace["claims"].as_array().unwrap().is_empty());
+    let (status, prov) = call_json(
+        &engine,
+        "GET",
+        &format!("/v1/traces/{trace_id}/provenance"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{prov}");
+    let graph = prov["@graph"].as_array().unwrap();
+    let answer = format!("lumen:trace/{trace_id}/answer");
+    assert!(
+        graph
+            .iter()
+            .any(|n| n["@id"] == answer.as_str() && n["prov:wasGeneratedBy"].is_object())
+    );
+    assert!(
+        graph
+            .iter()
+            .any(|n| n["@id"].as_str().unwrap().contains("/revision/")
+                && n["lumen:contentHash"].is_string())
+    );
 }
 
 #[tokio::test]
@@ -519,6 +541,43 @@ async fn rate_limit_answers_429_with_retry_after() {
 }
 
 #[tokio::test]
+async fn overload_is_shed_with_503_and_retry_after() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| c.latency_budget_ms = 2_000).await;
+    engine.admission.record(&lumen_core::events::StageTimings {
+        verify_ms: 400.0,
+        total_ms: 500.0,
+        ..Default::default()
+    });
+    let body = json!({ "collection": "docs", "query": "What is ownership?", "stream": false });
+    let (status, _) = call(&engine, "POST", "/v1/query", Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    engine
+        .metrics
+        .in_flight
+        .store(8, std::sync::atomic::Ordering::Relaxed);
+    let request = Request::post("/v1/query")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        response.headers()["content-type"],
+        "application/problem+json"
+    );
+    let seconds: u64 = response.headers()["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(seconds >= 1);
+}
+
+#[tokio::test]
 async fn unreachable_provider_falls_back_to_a_checked_extractive_answer() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine_with(dir.path(), |c| {
@@ -635,4 +694,137 @@ async fn collections_fall_back_to_the_global_calibration_until_given_their_own()
     let reloaded = Engine::new(engine.config.clone()).unwrap();
     let docs = reloaded.collection("docs").unwrap();
     assert_eq!(reloaded.calibration_for(&docs.id).threshold, 0.25);
+}
+
+#[tokio::test]
+async fn a_calibration_carries_its_risk_contract_and_refuses_one_for_another_threshold() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (_, mut calibration) = call_json(&engine, "GET", "/v1/calibration", None).await;
+    calibration["threshold"] = json!(0.9);
+    calibration["contract"] = json!({
+        "target_risk": 0.1,
+        "confidence": 0.95,
+        "cost_ratio": 5.0,
+        "threshold": 0.9,
+        "bound": 0.08,
+        "guarantee": "With 95% confidence, at most 10% of the answers given are wrong.",
+        "assumption": "same corpus, same kinds of question",
+        "failure": "a wrong answer among the answers given",
+        "calibration_run": "m11-b",
+        "questions": 126,
+        "created_at": "2026-11-16T19:44:12Z",
+        "recalibrate_after_days": 30,
+        "recalibrate_corpus_change": 0.1
+    });
+    let (status, _) = call_json(
+        &engine,
+        "PUT",
+        "/v1/calibration?collection=docs",
+        Some(calibration.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, scoped) = call_json(&engine, "GET", "/v1/calibration?collection=docs", None).await;
+    assert_eq!(
+        scoped["contract"]["guarantee"],
+        calibration["contract"]["guarantee"]
+    );
+
+    calibration["threshold"] = json!(0.8);
+    let (status, _) = call_json(
+        &engine,
+        "PUT",
+        "/v1/calibration?collection=docs",
+        Some(calibration),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn as_of_replays_the_corpus_and_superseded_evidence_is_stale() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.collection("docs").unwrap();
+    let docs: Vec<SourceDoc> = [
+        (
+            "kettles-v1.md",
+            "# Kettle limit
+
+The kettle fill limit is two litres of water.",
+        ),
+        (
+            "kettles-v2.md",
+            "---
+valid_from: 2099-01-01
+supersedes: kettles-v1.md
+---
+# Kettle limit
+
+The kettle fill limit is three litres of water.",
+        ),
+    ]
+    .iter()
+    .map(|(uri, text)| SourceDoc {
+        uri: (*uri).into(),
+        title: (*uri).into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: (*text).into(),
+    })
+    .collect();
+    let pipeline = engine.pipeline(None).unwrap();
+    engine
+        .ingest(&collection, docs.into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    let retrieve = |as_of: Option<&str>| {
+        let engine = engine.clone();
+        let body =
+            json!({ "collection": "docs", "query": "kettle fill limit litres", "as_of": as_of });
+        async move { call_json(&engine, "POST", "/v1/retrieve", Some(body)).await }
+    };
+    let uris = |body: &Value| -> Vec<String> {
+        body["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["document_uri"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let (status, now) = retrieve(None).await;
+    assert_eq!(status, StatusCode::OK, "{now}");
+    assert!(!uris(&now).contains(&"kettles-v2.md".to_string()), "{now}");
+    assert!(now.get("stale").is_none(), "{now}");
+    let (_, later) = retrieve(Some("2100-01-01")).await;
+    assert_eq!(uris(&later)[0], "kettles-v2.md", "{later}");
+    assert_eq!(later["stale"].as_array().unwrap().len(), 1, "{later}");
+    let (_, before) = retrieve(Some("2000-01-01")).await;
+    assert!(uris(&before).is_empty(), "{before}");
+    let (status, _) = retrieve(Some("someday")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn remap_follows_spans_through_an_edit_and_reports_survival() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let old = "# Limits\n\nThe timeout is thirty seconds.\nCaches expire hourly.\n";
+    let new = "# Limits\n\nA new opening line.\n\nThe timeout is thirty seconds.\n";
+    let body = |method: &str| json!({ "old": old, "new": new, "spans": [[10, 40], [41, 62]], "method": method });
+    let (status, both) = call_json(&engine, "POST", "/v1/remap", Some(body("both"))).await;
+    assert_eq!(status, StatusCode::OK, "{both}");
+    assert_eq!(both["spans"][0]["kind"], "moved", "{both}");
+    assert_eq!(both["spans"][0]["start"], 31, "{both}");
+    assert_eq!(both["spans"][1]["kind"], "stale", "{both}");
+    assert_eq!(both["report"]["survival"], 0.5, "{both}");
+    let (status, _) = call_json(
+        &engine,
+        "POST",
+        "/v1/remap",
+        Some(json!({ "old": old, "new": new, "spans": [[10, 999]] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

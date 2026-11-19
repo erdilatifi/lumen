@@ -4,13 +4,14 @@ use std::time::Duration;
 
 use lumen_core::abstain::Calibration;
 use lumen_core::config::PipelineConfig;
-use lumen_core::traits::{Embedder, Reranker, Verifier};
+use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::EmbedBatcher;
 use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, VectorIndex};
 
+use crate::admission::Admission;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 
@@ -30,9 +31,11 @@ pub struct Engine {
     pub store: Arc<Store>,
     pub llm: LlmClient,
     pub metrics: Metrics,
+    pub admission: Admission,
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
+    readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     calibration: RwLock<Calibration>,
     collection_calibrations: RwLock<HashMap<String, Calibration>>,
@@ -52,14 +55,17 @@ impl Engine {
         let collection_calibrations =
             read_json(&config.collection_calibrations_path()).unwrap_or_default();
         store.save_prompt("answer", &config.prompt("answer"))?;
+        let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
             llm: LlmClient::new(config.providers.clone()),
             store,
             config,
             metrics: Metrics::default(),
+            admission: Admission::new(budget),
             embedders: Default::default(),
             rerankers: Default::default(),
             verifiers: Default::default(),
+            readers: Default::default(),
             indexes: Default::default(),
             calibration: RwLock::new(calibration),
             collection_calibrations: RwLock::new(collection_calibrations),
@@ -174,6 +180,33 @@ impl Engine {
         Ok(v)
     }
 
+    pub async fn reader(&self, id: &str) -> Option<Arc<dyn Reader>> {
+        let mut map = self.readers.lock().await;
+        if let Some(r) = map.get(id) {
+            return Some(r.clone());
+        }
+        let root = self.config.models_dir.clone();
+        let model = id.to_string();
+        let loaded = tokio::task::spawn_blocking(move || lumen_models::load_reader(&model, &root))
+            .await
+            .map_err(|e| Error::Model(e.to_string()))
+            .and_then(|r| r);
+        match loaded {
+            Ok(Some(r)) => {
+                map.insert(id.to_string(), r.clone());
+                Some(r)
+            }
+            Ok(None) => {
+                tracing::info!(reader = id, "reader not downloaded; run `lumen pull {id}`");
+                None
+            }
+            Err(e) => {
+                tracing::warn!(reader = id, error = %e, "reader unavailable");
+                None
+            }
+        }
+    }
+
     pub async fn index(&self, id: &str) -> Result<Arc<IndexHandle>> {
         if let Some(h) = self.indexes.lock().await.get(id) {
             return Ok(h.clone());
@@ -249,7 +282,11 @@ impl Engine {
             })
     }
 
-    pub async fn query_vector(&self, embedder: &EmbedderHandle, query: &str) -> Result<Vec<f32>> {
+    pub async fn query_vector(
+        &self,
+        embedder: &EmbedderHandle,
+        query: &str,
+    ) -> Result<(Vec<f32>, f64)> {
         let key = format!("{}\u{0}{query}", embedder.model.id());
         if let Some(v) = self
             .query_vectors
@@ -259,11 +296,12 @@ impl Engine {
         {
             self.metrics
                 .inc("query_embedding_cache_total", "result=\"hit\"");
-            return Ok(v);
+            return Ok((v, 0.0));
         }
         self.metrics
             .inc("query_embedding_cache_total", "result=\"miss\"");
-        let v = embedder.batcher.embed(query.to_string()).await?;
+        let queued = embedder.batcher.embed(query.to_string()).await?;
+        let v = queued.vector;
         if let Ok(mut cache) = self.query_vectors.lock() {
             if cache.0.insert(key.clone(), v.clone()).is_none() {
                 cache.1.push_back(key);
@@ -274,7 +312,7 @@ impl Engine {
                 }
             }
         }
-        Ok(v)
+        Ok((v, queued.queue_ms))
     }
 
     pub fn batch_stats(&self) -> Vec<(String, u64, u64, u64)> {

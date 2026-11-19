@@ -40,6 +40,8 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         query,
         list_traces,
         get_trace,
+        trace_provenance,
+        remap_spans,
         feedback,
         gaps,
         projection,
@@ -59,12 +61,19 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         lumen_core::types::Collection,
         lumen_core::types::IndexInfo,
         lumen_core::types::Document,
+        lumen_core::temporal::Validity,
+        lumen_core::remap::Remap,
+        routes::RemapBody,
+        routes::RemapMethod,
+        routes::RemapResult,
+        routes::ReanchorReport,
         lumen_core::types::DocumentRevision,
         lumen_core::pack::Source,
         lumen_core::abstain::Signals,
         lumen_core::abstain::AbstainReason,
         lumen_core::abstain::Calibration,
         lumen_core::abstain::CurvePoint,
+        lumen_core::abstain::RiskContract,
         lumen_core::span::Span,
         error::Problem,
         lumen_store::TraceRecord,
@@ -151,6 +160,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/query", post(query))
         .route("/v1/traces", get(list_traces))
         .route("/v1/traces/{id}", get(get_trace))
+        .route("/v1/traces/{id}/provenance", get(trace_provenance))
         .route("/v1/traces/{id}/promote", post(promote))
         .route("/v1/feedback", post(feedback))
         .route(
@@ -167,6 +177,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
             get(list_eval_cases).put(put_eval_cases),
         )
         .route("/v1/eval-sets/{id}/reanchor", post(reanchor_set))
+        .route("/v1/remap", post(remap_spans))
         .route("/v1/eval-cases/{id}", axum::routing::patch(patch_eval_case))
         .route("/v1/experiments", get(list_experiments).put(put_experiment))
         .route("/v1/experiments/{id}", get(get_experiment))
@@ -196,7 +207,14 @@ pub fn router(engine: Arc<Engine>) -> Router {
 
 pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!(%addr, web = ?engine.config.web_dir, "lumen listening");
+    tracing::info!(
+        %addr,
+        web = ?engine.config.web_dir,
+        cpu = ?lumen_models::cpu_budget(),
+        ort_pool = ?lumen_models::ort_pool(),
+        latency_budget_ms = engine.config.latency_budget_ms,
+        "lumen listening"
+    );
     axum::serve(
         listener,
         router(engine).into_make_service_with_connect_info::<SocketAddr>(),

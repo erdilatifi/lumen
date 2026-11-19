@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use lumen_core::events::{ClaimCheck, EvidenceSpan};
+use lumen_core::events::{ClaimCheck, ClaimStatus, EvidenceSpan};
 use lumen_core::pack::Source;
 use lumen_core::text::{
     CharMap, code_block_ranges, content_words, lexical_overlap, prose_sentence_ranges, prose_text,
@@ -13,11 +13,17 @@ use regex::Regex;
 
 static CITATION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[(S\d+)\]").expect("citation regex"));
+static CITATION_GAP: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s*\[S\d+\]").expect("citation gap regex"));
+static ENUMERATOR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*(\d{1,2}|[a-z])[.)]\s*$").expect("enumerator regex"));
+static LIST_MARK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\d{1,2}|[a-z])[.)]\s+").expect("list mark regex"));
 static LEADING_TAGS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\s*\[S\d+\])+").expect("leading tags regex"));
 
 static NUMBER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\d+(?:[.,]\d+)*").expect("number regex"));
+    LazyLock::new(|| Regex::new(r"\d+(?:[.,_]\d+)*").expect("number regex"));
 static WORD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*").expect("word regex")
 });
@@ -26,6 +32,9 @@ static FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z_][a-z0-9_]*: \S.*,$").expect("field regex"));
 
 const PREMISES: usize = 3;
+const WINDOWS: usize = 2;
+const WINDOW_CHARS: usize = 600;
+const WINDOW_BELOW: f32 = 0.75;
 const PROSE_MIN: f32 = 0.25;
 const CODE_MIN: f32 = 0.4;
 const MIN_CODE_LINE: usize = 8;
@@ -40,6 +49,9 @@ const ABBREVIATIONS: [(&str, &str); 7] = [
     ("req", "request"),
     ("cfg", "config"),
 ];
+const CONSISTENCY_OVERLAP: f32 = 0.6;
+const NEGATION_OVERLAP: f32 = 0.8;
+const NEGATIONS: [&str; 7] = ["not", "no", "never", "cannot", "without", "none", "nothing"];
 const NUMBER_WORDS: [&str; 13] = [
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "eleven", "twelve",
@@ -56,10 +68,22 @@ pub fn citations(sentence: &str) -> Vec<String> {
 
 pub fn answer_sentences(answer: &str) -> Vec<(usize, usize)> {
     let mut out: Vec<(usize, usize)> = Vec::new();
+    let mut item: Option<usize> = None;
     for (s, e) in sentence_ranges(answer) {
         let lead = LEADING_TAGS.find(&answer[s..e]).map_or(0, |m| m.end());
+        if ENUMERATOR.is_match(&answer[s..e]) {
+            item = Some(item.unwrap_or(s));
+            continue;
+        }
         match out.last_mut() {
-            Some(prev) if lead > 0 => {
+            Some(prev)
+                if item.is_none()
+                    && (open_quote(&answer[prev.0..prev.1])
+                        || !has_words(&answer[s + lead..e])) =>
+            {
+                prev.1 = e;
+            }
+            Some(prev) if item.is_none() && lead > 0 => {
                 prev.1 = s + lead;
                 let rest =
                     s + lead + answer[s + lead..e].len() - answer[s + lead..e].trim_start().len();
@@ -67,15 +91,27 @@ pub fn answer_sentences(answer: &str) -> Vec<(usize, usize)> {
                     out.push((rest, e));
                 }
             }
-            _ => out.push((s, e)),
+            _ => out.push((item.take().unwrap_or(s), e)),
         }
+    }
+    if let Some(start) = item {
+        out.push((start, answer.trim_end().len()));
     }
     out
 }
 
+fn open_quote(text: &str) -> bool {
+    text.matches('"').count() % 2 == 1
+}
+
+fn has_words(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
 pub fn strip_citations(sentence: &str) -> String {
-    CITATION
-        .replace_all(sentence, "")
+    let text = CITATION_GAP.replace_all(sentence, "");
+    LIST_MARK
+        .replace(text.trim_start(), "")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -100,6 +136,7 @@ pub fn thresholds(verifier_id: &str) -> Thresholds {
     }
 }
 
+#[derive(Clone)]
 struct Premise {
     tag: String,
     document_id: String,
@@ -139,29 +176,169 @@ fn premises(sources: &[Source], chunks: &HashMap<String, Chunk>, tags: &[String]
     out
 }
 
+fn windows(premises: &[Premise]) -> Vec<Premise> {
+    let mut out = Vec::new();
+    for (i, first) in premises.iter().enumerate() {
+        let mut window = first.clone();
+        for next in &premises[i + 1..] {
+            let adjacent = next.tag == first.tag
+                && next.document_id == first.document_id
+                && next.start >= window.end;
+            if !adjacent || window.text.len() + next.text.len() >= WINDOW_CHARS {
+                break;
+            }
+            window.text = format!("{} {}", window.text, next.text);
+            window.end = next.end;
+            out.push(window.clone());
+        }
+    }
+    out
+}
+
+fn closest(claim: &str, premises: Vec<Premise>, n: usize) -> Vec<Premise> {
+    let mut ranked: Vec<(f32, Premise)> = premises
+        .into_iter()
+        .map(|p| (lexical_overlap(claim, &p.text), p))
+        .collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    ranked.into_iter().take(n).map(|(_, p)| p).collect()
+}
+
+fn entail(verifier: &dyn Verifier, claim: &str, premises: &[Premise]) -> Vec<f32> {
+    if premises.is_empty() {
+        return Vec::new();
+    }
+    let texts: Vec<String> = premises.iter().map(|p| p.text.clone()).collect();
+    let mut scores = verifier.entailment(claim, &texts).unwrap_or_default();
+    scores.resize(premises.len(), 0.0);
+    scores
+}
+
+#[derive(Clone, Copy)]
+pub struct Evidence<'a> {
+    pub question: &'a str,
+    pub sources: &'a [Source],
+    pub chunks: &'a HashMap<String, Chunk>,
+}
+
 pub fn check(
     verifier: &dyn Verifier,
     sentence_index: usize,
     sentence: &str,
     offsets: (usize, usize),
-    sources: &[Source],
-    chunks: &HashMap<String, Chunk>,
+    evidence: Evidence,
+    staged: bool,
 ) -> ClaimCheck {
-    guard(assess(
-        verifier,
-        sentence_index,
-        sentence,
-        offsets,
-        sources,
-        chunks,
-    ))
+    let conflict = staged
+        .then(|| {
+            contradiction(
+                sentence_index,
+                sentence,
+                offsets,
+                evidence.sources,
+                evidence.chunks,
+            )
+        })
+        .flatten();
+    conflict.unwrap_or_else(|| {
+        guard(assess(
+            verifier,
+            sentence_index,
+            sentence,
+            offsets,
+            evidence,
+        ))
+    })
 }
 
 pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
     if !check.unmatched.is_empty() && check.verdict == Verdict::Supported {
         check.verdict = Verdict::Partial;
     }
+    check.status = Some(match (check.verdict, check.status) {
+        (Verdict::Supported, Some(ClaimStatus::Quoted)) => ClaimStatus::Quoted,
+        (Verdict::Supported, _) => ClaimStatus::Entailed,
+        (Verdict::Partial, _) => ClaimStatus::Partial,
+        (Verdict::Unsupported, _) => ClaimStatus::Unsupported,
+    });
     check
+}
+
+pub fn mark_stale(mut check: ClaimCheck, stale: &[String]) -> ClaimCheck {
+    let settled = matches!(
+        check.status,
+        Some(ClaimStatus::Unsupported | ClaimStatus::Contradicted)
+    );
+    if !settled
+        && check
+            .evidence
+            .iter()
+            .any(|e| stale.contains(&e.document_id))
+    {
+        check.status = Some(ClaimStatus::Stale);
+    }
+    check
+}
+
+fn negated(text: &str) -> bool {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .any(|w| NEGATIONS.contains(&w) || w.ends_with("n't"))
+}
+
+pub fn contradiction(
+    sentence_index: usize,
+    sentence: &str,
+    offsets: (usize, usize),
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+) -> Option<ClaimCheck> {
+    let cited = citations(sentence);
+    let claim = strip_citations(sentence);
+    let premise = premises(sources, chunks, &cited)
+        .into_iter()
+        .max_by(|a, b| {
+            lexical_overlap(&claim, &a.text).total_cmp(&lexical_overlap(&claim, &b.text))
+        })?;
+    let overlap = lexical_overlap(&claim, &premise.text);
+    let claimed = numbers(&claim);
+    let stated = numbers(&premise.text);
+    let in_scope = numbers(&cited_text(sources, chunks, &cited));
+    let shape = |n: &String| n.matches('.').count();
+    let mut conflicts: Vec<String> = claimed
+        .iter()
+        .filter(|n| {
+            !in_scope.contains(*n)
+                && stated
+                    .iter()
+                    .any(|s| !claimed.contains(s) && shape(s) == shape(n))
+        })
+        .cloned()
+        .collect();
+    conflicts.sort();
+    let values = overlap >= CONSISTENCY_OVERLAP && !conflicts.is_empty();
+    let negation = overlap >= NEGATION_OVERLAP && negated(&claim) != negated(&premise.text);
+    (values || negation).then(|| ClaimCheck {
+        sentence_index,
+        sentence: claim,
+        start: offsets.0,
+        end: offsets.1,
+        cited,
+        verdict: Verdict::Unsupported,
+        score: 0.0,
+        evidence: vec![EvidenceSpan {
+            source_tag: premise.tag,
+            document_id: premise.document_id,
+            revision: premise.revision,
+            start: premise.start,
+            end: premise.end,
+            text: premise.text,
+            score: 0.0,
+        }],
+        unmatched: conflicts,
+        status: Some(ClaimStatus::Contradicted),
+        answer_span: None,
+    })
 }
 
 pub fn assess(
@@ -169,44 +346,60 @@ pub fn assess(
     sentence_index: usize,
     sentence: &str,
     offsets: (usize, usize),
-    sources: &[Source],
-    chunks: &HashMap<String, Chunk>,
+    evidence: Evidence,
 ) -> ClaimCheck {
-    let cited = citations(sentence);
+    let Evidence {
+        question,
+        sources,
+        chunks,
+    } = evidence;
+    let mut cited = citations(sentence);
     let claim = strip_citations(sentence);
     let exact = match quoted_code(&claim) {
         Some(code) => code_line(code, sources, chunks, &cited),
         None => verbatim(&claim, sources, chunks, &cited),
     };
     if let Some(evidence) = exact {
+        if cited.is_empty() {
+            cited.push(evidence.source_tag.clone());
+        }
         return ClaimCheck {
             sentence_index,
             sentence: claim,
             start: offsets.0,
             end: offsets.1,
-            verdict: if cited.is_empty() {
-                Verdict::Partial
-            } else {
-                Verdict::Supported
-            },
+            verdict: Verdict::Supported,
             cited,
             score: 1.0,
             evidence: vec![evidence],
             unmatched: Vec::new(),
+            status: Some(ClaimStatus::Quoted),
+            answer_span: None,
         };
     }
-    let mut candidates = premises(sources, chunks, &cited);
-    candidates.sort_by(|a, b| {
-        lexical_overlap(&claim, &b.text).total_cmp(&lexical_overlap(&claim, &a.text))
-    });
-    candidates.truncate(PREMISES);
-    let texts: Vec<String> = candidates.iter().map(|p| p.text.clone()).collect();
-    let scores = if texts.is_empty() {
-        Vec::new()
-    } else {
-        verifier.entailment(&claim, &texts).unwrap_or_default()
-    };
     let t = thresholds(verifier.id());
+    let all = premises(sources, chunks, &cited);
+    let mut candidates = closest(&claim, all.clone(), PREMISES);
+    let mut scores = entail(verifier, &claim, &candidates);
+    let spread = candidates
+        .first()
+        .is_some_and(|p| lexical_overlap(&claim, &p.text) < WINDOW_BELOW);
+    if spread && scores.iter().all(|s| *s < t.supported) {
+        let joined = closest(&claim, windows(&all), WINDOWS);
+        scores.extend(entail(verifier, &claim, &joined));
+        candidates.extend(joined);
+    }
+    if scores.iter().all(|s| *s < t.supported) {
+        in_context(
+            verifier,
+            question,
+            &claim,
+            &candidates,
+            &mut scores,
+            t.partial,
+        );
+    }
+    let texts: Vec<String> = candidates.iter().map(|p| p.text.clone()).collect();
     let mut ranked: Vec<(f32, &Premise)> = scores.iter().copied().zip(candidates.iter()).collect();
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
     let best = ranked.first().map_or(0.0, |r| r.0);
@@ -242,11 +435,11 @@ pub fn assess(
         .filter(|(s, _)| *s >= t.partial)
         .map(|(_, p)| p.text.as_str())
         .collect();
-    let scope = cited_text(sources, chunks, &cited);
-    let unmatched = unmatched(&claim, &support.join("\n"), &scope);
     if cited.is_empty() && verdict == Verdict::Supported {
-        verdict = Verdict::Partial;
+        cited.extend(ranked.first().map(|(_, p)| p.tag.clone()));
     }
+    let scope = cited_text(sources, chunks, &cited);
+    let unmatched = unmatched(&claim, &support.join("\n"), &scope, question);
     let evidence = ranked
         .iter()
         .filter(|(s, _)| *s >= t.partial)
@@ -271,6 +464,36 @@ pub fn assess(
         score: best,
         evidence,
         unmatched,
+        status: None,
+        answer_span: None,
+    }
+}
+
+fn in_context(
+    verifier: &dyn Verifier,
+    question: &str,
+    claim: &str,
+    premises: &[Premise],
+    scores: &mut [f32],
+    floor: f32,
+) {
+    let question = collapse(question);
+    if question.is_empty() || premises.is_empty() {
+        return;
+    }
+    let alone = verifier
+        .entailment(claim, std::slice::from_ref(&question))
+        .unwrap_or_default();
+    if alone.first().is_none_or(|s| *s >= floor) {
+        return;
+    }
+    let texts: Vec<String> = premises
+        .iter()
+        .map(|p| format!("{question} {}", p.text))
+        .collect();
+    let lifted = verifier.entailment(claim, &texts).unwrap_or_default();
+    for (score, with_question) in scores.iter_mut().zip(lifted) {
+        *score = score.max(with_question);
     }
 }
 
@@ -422,7 +645,7 @@ fn numbers(text: &str) -> HashSet<String> {
     let mut out: HashSet<String> = NUMBER
         .find_iter(text)
         .filter(|m| !glued(text, m.start(), m.end()) && !enumerator(text, m.start(), m.end()))
-        .map(|m| m.as_str().replace(',', ""))
+        .map(|m| m.as_str().replace([',', '_'], ""))
         .collect();
     out.extend(WORD.find_iter(text).filter_map(|w| {
         NUMBER_WORDS
@@ -455,15 +678,39 @@ fn names(claim: &str) -> Vec<&str> {
         .collect()
 }
 
-pub fn unmatched(claim: &str, support: &str, scope: &str) -> Vec<String> {
+fn mentioned(name: &str, text: &str) -> bool {
+    let name = name.to_lowercase();
+    if text.contains(&name) {
+        return true;
+    }
+    let words: HashSet<&str> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .collect();
+    name.contains("::") && name.split("::").all(|part| words.contains(part))
+}
+
+pub fn unmatched(claim: &str, support: &str, scope: &str, question: &str) -> Vec<String> {
     let known = numbers(support);
-    let mut missing: Vec<String> = numbers(claim)
+    let claimed = numbers(claim);
+    let lower = claim.to_lowercase();
+    let nothing_else = known.iter().all(|n| claimed.contains(n))
+        && names(support)
+            .iter()
+            .all(|n| lower.contains(&n.to_lowercase()));
+    let asked = if nothing_else {
+        question.to_lowercase()
+    } else {
+        String::new()
+    };
+    let asked_numbers = numbers(&asked);
+    let mut missing: Vec<String> = claimed
         .into_iter()
-        .filter(|n| !known.contains(n))
+        .filter(|n| !known.contains(n) && !asked_numbers.contains(n))
         .collect();
     missing.sort();
     for name in names(claim) {
-        if !scope.contains(&name.to_lowercase()) && !missing.iter().any(|m| m == name) {
+        let matched = mentioned(name, scope) || mentioned(name, &asked);
+        if !matched && !missing.iter().any(|m| m == name) {
             missing.push(name.to_string());
         }
     }
@@ -729,6 +976,30 @@ pub fn verified_text(answer: &str, claims: &[ClaimCheck]) -> String {
     out
 }
 
+pub fn judged(claims: &[ClaimCheck], partial: bool) -> Vec<&ClaimCheck> {
+    let supported = |c: &&ClaimCheck| c.verdict == Verdict::Supported;
+    if partial && claims.iter().any(|c| supported(&c)) {
+        claims.iter().filter(supported).collect()
+    } else {
+        claims.iter().collect()
+    }
+}
+
+pub fn coverage(claims: &[&ClaimCheck]) -> Option<f32> {
+    (!claims.is_empty())
+        .then(|| claims.iter().map(|c| c.verdict.weight()).sum::<f32>() / claims.len() as f32)
+}
+
+pub fn dropped(claims: &[ClaimCheck]) -> Vec<usize> {
+    let mut out: Vec<usize> = claims
+        .iter()
+        .filter(|c| c.verdict != Verdict::Supported)
+        .map(|c| c.sentence_index)
+        .collect();
+    out.sort_unstable();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -744,7 +1015,76 @@ mod tests {
             score: 0.0,
             evidence: vec![],
             unmatched: vec![],
+            status: None,
+            answer_span: None,
         }
+    }
+
+    #[test]
+    fn a_claim_resting_on_a_stale_document_is_marked_stale() {
+        let claim = |status| ClaimCheck {
+            sentence_index: 0,
+            sentence: "Timeouts are 30 s.".into(),
+            start: 0,
+            end: 18,
+            cited: vec!["S1".into()],
+            verdict: Verdict::Supported,
+            score: 0.9,
+            evidence: vec![EvidenceSpan {
+                source_tag: "S1".into(),
+                document_id: "old".into(),
+                revision: 1,
+                start: 0,
+                end: 18,
+                text: "Timeouts are 30 s.".into(),
+                score: 0.9,
+            }],
+            unmatched: vec![],
+            status: Some(status),
+            answer_span: None,
+        };
+        let stale = ["old".to_string()];
+        assert_eq!(
+            mark_stale(claim(ClaimStatus::Quoted), &stale).status,
+            Some(ClaimStatus::Stale)
+        );
+        assert_eq!(
+            mark_stale(claim(ClaimStatus::Quoted), &[]).status,
+            Some(ClaimStatus::Quoted)
+        );
+        assert_eq!(
+            mark_stale(claim(ClaimStatus::Contradicted), &stale).status,
+            Some(ClaimStatus::Contradicted)
+        );
+    }
+
+    #[test]
+    fn partial_judges_only_the_supported_sentences() {
+        let claims = vec![
+            claim(0, 10, Verdict::Supported),
+            ClaimCheck {
+                sentence_index: 1,
+                ..claim(11, 20, Verdict::Unsupported)
+            },
+            ClaimCheck {
+                sentence_index: 2,
+                ..claim(21, 30, Verdict::Partial)
+            },
+        ];
+        assert_eq!(coverage(&judged(&claims, false)), Some(0.5));
+        assert_eq!(coverage(&judged(&claims, true)), Some(1.0));
+        assert_eq!(dropped(&claims), [1, 2]);
+    }
+
+    #[test]
+    fn partial_keeps_every_sentence_when_none_is_supported() {
+        let claims = vec![
+            claim(0, 10, Verdict::Unsupported),
+            claim(11, 20, Verdict::Partial),
+        ];
+        assert_eq!(judged(&claims, true).len(), 2);
+        assert_eq!(coverage(&judged(&claims, true)), Some(0.25));
+        assert_eq!(coverage(&[]), None);
     }
 
     #[test]
@@ -781,7 +1121,66 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn quoted_sentences_and_bare_trailing_tags_stay_in_one_claim() {
+        let answer = "It prints \"Connected. You are signed in.\" [S6]. Then it exits [S1].";
+        let sentences: Vec<&str> = answer_sentences(answer)
+            .into_iter()
+            .map(|(s, e)| &answer[s..e])
+            .collect();
+        assert_eq!(
+            sentences,
+            [
+                "It prints \"Connected. You are signed in.\" [S6].",
+                "Then it exits [S1]."
+            ]
+        );
+    }
+
+    #[test]
+    fn list_numbers_join_the_item_they_open() {
+        let answer = "The two modes are:\n1. Borrow by reference [S1].\n2. Move by value [S1].\nBoth apply to closures [S2].";
+        let sentences: Vec<&str> = answer_sentences(answer)
+            .into_iter()
+            .map(|(s, e)| &answer[s..e])
+            .collect();
+        assert_eq!(
+            sentences,
+            [
+                "The two modes are:",
+                "1. Borrow by reference [S1].",
+                "2. Move by value [S1].",
+                "Both apply to closures [S2]."
+            ]
+        );
+        assert_eq!(strip_citations(sentences[2]), "Move by value.");
+        assert_eq!(strip_citations("3 threads run [S1]."), "3 threads run.");
+    }
     use lumen_models::LexicalVerifier;
+
+    fn ev<'a>(sources: &'a [Source], chunks: &'a HashMap<String, Chunk>) -> Evidence<'a> {
+        Evidence {
+            question: "",
+            sources,
+            chunks,
+        }
+    }
+
+    struct JoinedOnly;
+
+    impl Verifier for JoinedOnly {
+        fn id(&self) -> &str {
+            "joined-only"
+        }
+
+        fn entailment(&self, _claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+            Ok(premises
+                .iter()
+                .map(|p| if p.contains(". ") { 1.0 } else { 0.0 })
+                .collect())
+        }
+    }
 
     fn source(tag: &str, chunk_id: &str, text: &str) -> (Source, Chunk) {
         let chunk = Chunk {
@@ -819,9 +1218,39 @@ mod tests {
         );
         let chunks = HashMap::from([("c1".to_string(), c)]);
         let claim = "By default the connection pool keeps 8 idle connections open per host [S1].";
-        let check = check(&LexicalVerifier, 0, claim, (0, 10), &[s], &chunks);
+        let check = check(
+            &LexicalVerifier,
+            0,
+            claim,
+            (0, 10),
+            ev(&[s], &chunks),
+            false,
+        );
         assert_eq!(check.verdict, Verdict::Partial);
         assert_eq!(check.unmatched, ["8"]);
+    }
+
+    #[test]
+    fn underscore_digit_separators_match_written_numbers() {
+        let support = "pub const DEFAULT_TTL_MS: u64 = 300_000;";
+        assert!(
+            unmatched(
+                "The default TTL is 300,000 ms.",
+                support,
+                &support.to_lowercase(),
+                ""
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            unmatched(
+                "The default TTL is 30,000 ms.",
+                support,
+                &support.to_lowercase(),
+                ""
+            ),
+            ["30000"]
+        );
     }
 
     #[test]
@@ -833,7 +1262,14 @@ mod tests {
         );
         let chunks = HashMap::from([("c1".to_string(), c)]);
         let claim = "The scheduler in Rayon runs each spawned task on a worker thread pool [S1].";
-        let check = check(&LexicalVerifier, 0, claim, (0, 10), &[s], &chunks);
+        let check = check(
+            &LexicalVerifier,
+            0,
+            claim,
+            (0, 10),
+            ev(&[s], &chunks),
+            false,
+        );
         assert_eq!(check.verdict, Verdict::Partial);
         assert_eq!(check.unmatched, ["Rayon"]);
     }
@@ -846,7 +1282,8 @@ mod tests {
             unmatched(
                 "Tokio keeps 2 idle connections.",
                 support,
-                &support.to_lowercase()
+                &support.to_lowercase(),
+                ""
             )
             .is_empty()
         );
@@ -854,17 +1291,26 @@ mod tests {
             unmatched(
                 "It uses HashMap::new with max_idle set.",
                 support,
-                &support.to_lowercase()
+                &support.to_lowercase(),
+                ""
             )
             .is_empty()
         );
-        assert!(unmatched("Each value has an owner.", "Every value has one owner.", "").is_empty());
+        assert!(
+            unmatched(
+                "Each value has an owner.",
+                "Every value has one owner.",
+                "",
+                ""
+            )
+            .is_empty()
+        );
         assert_eq!(
-            unmatched("It costs 1,000 credits.", "It costs 1000 credits.", ""),
+            unmatched("It costs 1,000 credits.", "It costs 1000 credits.", "", ""),
             Vec::<String>::new()
         );
         assert_eq!(
-            unmatched("Use u64 here.", "Use u32 here.", "use u32 here."),
+            unmatched("Use u64 here.", "Use u32 here.", "use u32 here.", ""),
             ["u64"]
         );
     }
@@ -881,6 +1327,8 @@ mod tests {
             score: 0.9,
             evidence: Vec::new(),
             unmatched: unmatched.iter().map(|s| s.to_string()).collect(),
+            status: None,
+            answer_span: None,
         };
         assert_eq!(
             guard(claim(Verdict::Supported, &["12"])).verdict,
@@ -899,10 +1347,18 @@ mod tests {
     #[test]
     fn paths_and_list_markers_are_not_quantities() {
         let scope = "see listings/ch12-an-io-project/listing-12-03/poem.txt";
-        assert!(unmatched("Run listing-12-03 first.", "Run it first.", scope).is_empty());
-        assert!(unmatched("A review is requested. 1.", "A review is requested.", "").is_empty());
+        assert!(unmatched("Run listing-12-03 first.", "Run it first.", scope, "").is_empty());
+        assert!(
+            unmatched(
+                "A review is requested. 1.",
+                "A review is requested.",
+                "",
+                ""
+            )
+            .is_empty()
+        );
         assert_eq!(
-            unmatched("The cap is -5 and 12.", "The cap is -5 and 8.", ""),
+            unmatched("The cap is -5 and 12.", "The cap is -5 and 8.", "", ""),
             ["12"]
         );
     }
@@ -912,7 +1368,11 @@ mod tests {
         assert_eq!(citations("Rust has owners [S1][S3]."), ["S1", "S3"]);
         assert_eq!(
             strip_citations("Rust has owners [S1][S3]."),
-            "Rust has owners ."
+            "Rust has owners."
+        );
+        assert_eq!(
+            strip_citations("[S2] Rust [S1] has owners"),
+            "Rust has owners"
         );
     }
 
@@ -929,8 +1389,8 @@ mod tests {
             0,
             "Each value in Rust has an owner [S1].",
             (0, 10),
-            &[s],
-            &chunks,
+            ev(&[s], &chunks),
+            false,
         );
         assert_eq!(check.verdict, Verdict::Supported);
         let ev = &check.evidence[0];
@@ -947,8 +1407,8 @@ mod tests {
             0,
             "Bananas grow in tropical climates [S1].",
             (0, 10),
-            &[s],
-            &chunks,
+            ev(&[s], &chunks),
+            false,
         );
         assert_eq!(check.verdict, Verdict::Unsupported);
         assert!(check.evidence.is_empty());
@@ -967,6 +1427,56 @@ mod tests {
     }
 
     #[test]
+    fn claim_spanning_adjacent_sentences_is_checked_against_them_together() {
+        let (s, c) = source(
+            "S1",
+            "c1",
+            "Tokio spawns tasks on worker threads. Rayon splits loops across cores. Unrelated words follow here.",
+        );
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let check = check(
+            &LexicalVerifier,
+            0,
+            "Tokio spawns tasks on worker threads while Rayon splits loops across cores [S1].",
+            (0, 10),
+            ev(&[s], &chunks),
+            false,
+        );
+        assert_eq!(check.verdict, Verdict::Supported);
+        assert_eq!(
+            check.evidence[0].text,
+            "Tokio spawns tasks on worker threads. Rayon splits loops across cores."
+        );
+        assert_eq!(check.evidence[0].start, 100);
+    }
+
+    #[test]
+    fn windows_are_tried_only_when_no_sentence_covers_the_claim() {
+        let text = "Tokio spawns tasks on worker threads inside its runtime. Rayon splits loops across cores.";
+        let (s, c) = source("S1", "c1", text);
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let verdict = |claim: &str| {
+            check(
+                &JoinedOnly,
+                0,
+                claim,
+                (0, 10),
+                ev(std::slice::from_ref(&s), &chunks),
+                false,
+            )
+            .verdict
+        };
+        assert_eq!(
+            verdict("Tokio spawns tasks on worker threads while Rayon splits loops [S1]."),
+            Verdict::Supported
+        );
+        assert_eq!(
+            verdict("Rayon spawns tasks on worker threads inside its runtime [S1]."),
+            Verdict::Unsupported
+        );
+    }
+
+    #[test]
     fn half_supported_conjunction_is_partial() {
         let (s, c) = source(
             "S1",
@@ -979,8 +1489,8 @@ mod tests {
             0,
             "Each value in Rust has an owner variable, and bananas grow in tropical climates [S1].",
             (0, 10),
-            &[s],
-            &chunks,
+            ev(&[s], &chunks),
+            false,
         );
         assert_eq!(check.verdict, Verdict::Partial);
     }
@@ -1098,8 +1608,7 @@ mod tests {
             0,
             "`max_entries:  512,` [S1]",
             (0, 25),
-            &[s],
-            &chunks,
+            ev(&[s], &chunks),
         );
         assert_eq!(check.verdict, Verdict::Supported);
         let span = &check.evidence[0];
@@ -1117,8 +1626,7 @@ mod tests {
             0,
             "`max_entries: 1024,` [S1]",
             (0, 25),
-            &[s],
-            &chunks,
+            ev(&[s], &chunks),
         );
         assert_ne!(check.score, 1.0);
     }
@@ -1133,7 +1641,7 @@ It is false that the cache is shared across threads.";
     fn exact(sentence: &str) -> ClaimCheck {
         let (s, c) = source("S1", "c1", WRAPPED);
         let chunks = HashMap::from([(c.id.clone(), c)]);
-        assess(&LexicalVerifier, 0, sentence, (0, 0), &[s], &chunks)
+        assess(&LexicalVerifier, 0, sentence, (0, 0), ev(&[s], &chunks))
     }
 
     #[test]
@@ -1141,6 +1649,7 @@ It is false that the cache is shared across threads.";
         let check =
             exact("Lines longer than this are dropped and logged rather than buffered. [S1]");
         assert_eq!(check.verdict, Verdict::Supported);
+        assert_eq!(check.status, Some(ClaimStatus::Quoted));
         assert_eq!(check.score, 1.0);
         let span = &check.evidence[0];
         let at = WRAPPED.find("Lines").unwrap();
@@ -1169,14 +1678,197 @@ It is false that the cache is shared across threads.";
     }
 
     #[test]
-    fn uncited_verbatim_sentence_is_never_supported() {
+    fn uncited_supported_sentence_cites_its_evidence() {
         let check = exact("Lines longer than this are dropped and logged rather than buffered.");
-        assert_ne!(check.verdict, Verdict::Supported);
+        assert_eq!(check.verdict, Verdict::Supported);
+        assert_eq!(check.cited, ["S1"]);
+    }
+
+    #[test]
+    fn uncited_sentence_cites_only_the_source_that_supports_it() {
+        let (s1, c1) = source("S1", "c1", "The pool keeps idle connections open.");
+        let (s2, c2) = source("S2", "c2", "Each value in Rust has an owner.");
+        let chunks = HashMap::from([(c1.id.clone(), c1), (c2.id.clone(), c2)]);
+        let check = assess(
+            &LexicalVerifier,
+            0,
+            "Each value in Rust has an owner.",
+            (0, 0),
+            ev(&[s1, s2], &chunks),
+        );
+        assert_eq!(check.verdict, Verdict::Supported);
+        assert_eq!(check.cited, ["S2"]);
+    }
+
+    #[test]
+    fn uncited_unsupported_sentence_stays_uncited() {
+        let check = exact("The scheduler pins every task to one core.");
+        assert_eq!(check.verdict, Verdict::Unsupported);
+        assert!(check.cited.is_empty());
+    }
+
+    struct AllWords;
+
+    impl Verifier for AllWords {
+        fn id(&self) -> &str {
+            "all-words"
+        }
+
+        fn entailment(&self, claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+            let words = |t: &str| -> HashSet<String> {
+                t.to_lowercase()
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| !w.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            };
+            let wanted = words(claim);
+            Ok(premises
+                .iter()
+                .map(|p| f32::from(u8::from(wanted.is_subset(&words(p)))))
+                .collect())
+        }
+    }
+
+    fn asked(question: &str, sentence: &str, evidence: &str) -> ClaimCheck {
+        let (s, c) = source("S1", "c1", evidence);
+        let chunks = HashMap::from([(c.id.clone(), c)]);
+        let context = Evidence {
+            question,
+            sources: &[s],
+            chunks: &chunks,
+        };
+        check(&AllWords, 0, sentence, (0, 0), context, false)
+    }
+
+    #[test]
+    fn context_taken_from_the_question_does_not_block_support() {
+        let result = asked(
+            "What are the two kinds of statements in Rust?",
+            "The two kinds of statements in Rust are declaration statements and expression statements [S1].",
+            "Declaration statements and expression statements are the kinds of statements.",
+        );
+        assert_eq!(result.verdict, Verdict::Supported);
+        assert!(result.unmatched.is_empty());
+    }
+
+    #[test]
+    fn a_question_restated_as_a_claim_is_not_support() {
+        let result = asked(
+            "Is the cache shared across threads?",
+            "The cache is shared across threads [S1].",
+            "The cache is local to each thread and never leaves it.",
+        );
+        assert_eq!(result.verdict, Verdict::Unsupported);
+    }
+
+    #[test]
+    fn values_named_in_the_question_do_not_hide_a_swap() {
+        let number = asked(
+            "Does the pool keep 8 idle connections per host?",
+            "By default the pool keeps 8 idle connections open per host [S1].",
+            "By default the pool keeps 16 idle connections open per host.",
+        );
+        assert_eq!(number.unmatched, ["8"]);
+        assert_ne!(number.verdict, Verdict::Supported);
+        let name = asked(
+            "How does Rayon run each spawned task?",
+            "The scheduler in Rayon runs each spawned task on a worker thread pool [S1].",
+            "The scheduler in Tokio runs each spawned task on a worker thread pool.",
+        );
+        assert_eq!(name.unmatched, ["Rayon"]);
+        assert_ne!(name.verdict, Verdict::Supported);
+    }
+
+    #[test]
+    fn paths_match_when_each_segment_is_in_the_evidence() {
+        let scope = "the subscriptionsink type has a send method.";
+        assert!(unmatched("Call SubscriptionSink::send to push.", "", scope, "").is_empty());
+        assert_eq!(
+            unmatched("Call SubscriptionSink::close to stop.", "", scope, ""),
+            ["SubscriptionSink::close"]
+        );
     }
 
     #[test]
     fn plural_ies_matches_singular_y() {
         assert_eq!(stem("libraries".into()), "library");
         assert_eq!(stem("entries".into()), "entry");
+    }
+
+    fn staged(sentence: &str, evidence: &str, staged: bool) -> ClaimCheck {
+        let (s, c) = source("S1", "c1", evidence);
+        let chunks = HashMap::from([(c.id.clone(), c)]);
+        check(
+            &LexicalVerifier,
+            0,
+            sentence,
+            (0, 0),
+            ev(&[s], &chunks),
+            staged,
+        )
+    }
+
+    #[test]
+    fn staged_check_marks_a_changed_value_as_contradicted() {
+        let result = staged(
+            "The idle timeout is 60 seconds [S1].",
+            "The idle timeout is 30 seconds.",
+            true,
+        );
+        assert_eq!(result.status, Some(ClaimStatus::Contradicted));
+        assert_eq!(result.verdict, Verdict::Unsupported);
+        assert_eq!(result.unmatched, ["60"]);
+        let unstaged = staged(
+            "The idle timeout is 60 seconds [S1].",
+            "The idle timeout is 30 seconds.",
+            false,
+        );
+        assert_ne!(unstaged.status, Some(ClaimStatus::Contradicted));
+    }
+
+    #[test]
+    fn staged_check_marks_a_flipped_negation_as_contradicted() {
+        let result = staged(
+            "The runtime does not use worker threads [S1].",
+            "The runtime does use worker threads.",
+            true,
+        );
+        assert_eq!(result.status, Some(ClaimStatus::Contradicted));
+    }
+
+    #[test]
+    fn staged_check_passes_agreeing_claims_to_the_verifier() {
+        let result = staged(
+            "The idle timeout is 30 seconds [S1].",
+            "The idle timeout is 30 seconds.",
+            true,
+        );
+        assert_eq!(result.verdict, Verdict::Supported);
+        assert_eq!(result.status, Some(ClaimStatus::Quoted));
+        let other = staged(
+            "Retries wait 30 seconds and the pool holds 8 connections [S1].",
+            "The idle timeout is 30 seconds.",
+            true,
+        );
+        assert_ne!(other.status, Some(ClaimStatus::Contradicted));
+    }
+
+    #[test]
+    fn guard_names_the_status_of_each_verdict() {
+        let (s, c) = source("S1", "c1", "Each value in Rust has an owner.");
+        let chunks = HashMap::from([(c.id.clone(), c)]);
+        let result = check(
+            &LexicalVerifier,
+            0,
+            "Each value in Rust has an owner [S1].",
+            (0, 10),
+            ev(&[s], &chunks),
+            false,
+        );
+        assert!(matches!(
+            result.status,
+            Some(ClaimStatus::Quoted | ClaimStatus::Entailed)
+        ));
     }
 }

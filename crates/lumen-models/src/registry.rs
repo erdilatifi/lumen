@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use lumen_core::traits::{Embedder, Reranker, Verifier};
+use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::{Error, Result};
 
 use crate::hash::HashEmbedder;
@@ -12,6 +12,7 @@ pub enum ModelKind {
     Embedder,
     Reranker,
     Nli,
+    Reader,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -22,9 +23,12 @@ pub struct Spec {
     pub kind: ModelKind,
     pub dim: usize,
     pub query_prefix: &'static str,
+    pub weights: &'static str,
 }
 
 const BGE_PREFIX: &str = "Represent this sentence for searching relevant passages: ";
+const INT8: &str = "onnx/model_quantized.onnx";
+const FP32: &str = "onnx/model.onnx";
 
 pub const SPECS: &[Spec] = &[
     Spec {
@@ -34,6 +38,7 @@ pub const SPECS: &[Spec] = &[
         kind: ModelKind::Embedder,
         dim: 384,
         query_prefix: BGE_PREFIX,
+        weights: INT8,
     },
     Spec {
         id: "bge-base-en-v1.5",
@@ -42,6 +47,7 @@ pub const SPECS: &[Spec] = &[
         kind: ModelKind::Embedder,
         dim: 768,
         query_prefix: BGE_PREFIX,
+        weights: INT8,
     },
     Spec {
         id: "ms-marco-minilm-l6",
@@ -50,6 +56,7 @@ pub const SPECS: &[Spec] = &[
         kind: ModelKind::Reranker,
         dim: 1,
         query_prefix: "",
+        weights: INT8,
     },
     Spec {
         id: "nli-deberta-v3-xsmall",
@@ -58,6 +65,7 @@ pub const SPECS: &[Spec] = &[
         kind: ModelKind::Nli,
         dim: 3,
         query_prefix: "",
+        weights: INT8,
     },
     Spec {
         id: "nli-deberta-v3-small",
@@ -66,8 +74,38 @@ pub const SPECS: &[Spec] = &[
         kind: ModelKind::Nli,
         dim: 3,
         query_prefix: "",
+        weights: INT8,
+    },
+    Spec {
+        id: "nli-deberta-v3-xsmall-fp32",
+        repo: "Xenova/nli-deberta-v3-xsmall",
+        revision: "2a4f614a701367a02d51389039afc998faeda637",
+        kind: ModelKind::Nli,
+        dim: 3,
+        query_prefix: "",
+        weights: FP32,
+    },
+    Spec {
+        id: "nli-deberta-v3-small-fp32",
+        repo: "Xenova/nli-deberta-v3-small",
+        revision: "6bc2a55c7c0f7e2bc68de60bb248e523e2612abb",
+        kind: ModelKind::Nli,
+        dim: 3,
+        query_prefix: "",
+        weights: FP32,
+    },
+    Spec {
+        id: "tinyroberta-squad2",
+        repo: "onnx-community/tinyroberta-squad2-ONNX",
+        revision: "7c9f69b7e6228375169a4553bcfa6639152e3a69",
+        kind: ModelKind::Reader,
+        dim: 2,
+        query_prefix: "",
+        weights: INT8,
     },
 ];
+
+pub const DEFAULT_READER: &str = "tinyroberta-squad2";
 
 pub fn spec(id: &str) -> Option<&'static Spec> {
     SPECS.iter().find(|s| s.id == id)
@@ -151,6 +189,29 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
     #[cfg(not(feature = "onnx"))]
     {
         let _ = root;
+        Err(onnx_disabled(id))
+    }
+}
+
+pub async fn pull(id: &str, root: &Path) -> Result<std::path::PathBuf> {
+    let s = spec(id).ok_or_else(|| unknown("model", id))?;
+    crate::download::ensure(s, root).await
+}
+
+pub fn load_reader(id: &str, root: &Path) -> Result<Option<Arc<dyn Reader>>> {
+    let s = spec(id)
+        .filter(|s| s.kind == ModelKind::Reader)
+        .ok_or_else(|| unknown("reader", id))?;
+    let Some(dir) = crate::download::present(s, root) else {
+        return Ok(None);
+    };
+    #[cfg(feature = "onnx")]
+    {
+        Ok(Some(Arc::new(crate::onnx::OnnxReader::load(s.id, &dir)?)))
+    }
+    #[cfg(not(feature = "onnx"))]
+    {
+        let _ = dir;
         Err(onnx_disabled(id))
     }
 }

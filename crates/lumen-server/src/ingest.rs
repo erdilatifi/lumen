@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::traits::EmbedKind;
-use lumen_core::types::{Chunk, Collection, IndexStatus};
+use lumen_core::types::{Chunk, Collection, DocKind, IndexStatus};
 use lumen_core::{Result, content_hash};
 use lumen_ingest::{Loaded, build_chunker};
 use lumen_store::{DocumentChange, Job};
@@ -171,6 +171,14 @@ impl Engine {
                 DocumentChange::Inserted => report.inserted += 1,
                 DocumentChange::Updated => report.updated += 1,
                 DocumentChange::Unchanged => report.unchanged += 1,
+            }
+            if doc.kind == DocKind::Code
+                && doc.language.as_deref() == Some("rust")
+                && !self.store.has_symbols(&document.id, document.revision)?
+            {
+                let symbols = lumen_ingest::symbols::rust_symbols(&doc.text);
+                self.store
+                    .put_symbols(&document.id, document.revision, &symbols)?;
             }
             if change == DocumentChange::Unchanged
                 && self.store.has_chunks(&info.id, &document.id)?

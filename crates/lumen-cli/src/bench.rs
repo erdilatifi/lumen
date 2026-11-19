@@ -22,6 +22,67 @@ struct Claim {
     premise: Premise,
 }
 
+#[derive(Deserialize)]
+struct Answer {
+    id: String,
+    answer: String,
+    sources: Vec<Source>,
+    chunks: Vec<Chunk>,
+    #[serde(default)]
+    question: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Row {
+    Answer(Answer),
+    Claim(Claim),
+}
+
+struct Case {
+    id: String,
+    question: String,
+    sentence: String,
+    offsets: (usize, usize),
+    sources: Vec<Source>,
+    chunks: HashMap<String, Chunk>,
+}
+
+impl Row {
+    fn cases(self) -> Vec<Case> {
+        match self {
+            Row::Claim(claim) => {
+                let (source, chunks) = evidence(&claim);
+                let sentence = format!("{} [S1]", claim.claim);
+                vec![Case {
+                    id: claim.id,
+                    question: String::new(),
+                    offsets: (0, sentence.len()),
+                    sentence,
+                    sources: vec![source],
+                    chunks,
+                }]
+            }
+            Row::Answer(a) => {
+                let chunks: HashMap<String, Chunk> =
+                    a.chunks.into_iter().map(|c| (c.id.clone(), c)).collect();
+                lumen_server::verify::answer_sentences(&a.answer)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (s, e))| Case {
+                        id: format!("{}#{i}", a.id),
+                        question: a.question.clone(),
+                        sentence: a.answer[s..e].to_string(),
+                        offsets: (s, e),
+                        sources: a.sources.clone(),
+                        chunks: chunks.clone(),
+                    })
+                    .collect()
+            }
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Scored<'a> {
     id: &'a str,
@@ -33,13 +94,14 @@ struct Scored<'a> {
     ms: f64,
 }
 
-fn read_claims(path: &Path) -> Result<Vec<Claim>> {
+fn read_cases(path: &Path) -> Result<Vec<Case>> {
     let file = std::fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
     std::io::BufReader::new(file)
         .lines()
         .filter(|l| l.as_ref().map_or(true, |l| !l.trim().is_empty()))
-        .map(|l| Ok(serde_json::from_str(&l?)?))
-        .collect()
+        .map(|l| Ok(serde_json::from_str::<Row>(&l?)?.cases()))
+        .collect::<Result<Vec<_>>>()
+        .map(|cases| cases.into_iter().flatten().collect())
 }
 
 fn evidence(claim: &Claim) -> (Source, HashMap<String, Chunk>) {
@@ -77,23 +139,24 @@ pub async fn verify_bench(
     models: &Path,
     out: &mut dyn Write,
 ) -> Result<()> {
-    let claims = read_claims(claims)?;
+    let cases = read_cases(claims)?;
     for id in verifiers {
         let verifier = lumen_models::load_verifier(id, models)
             .await
             .with_context(|| format!("loading verifier {id}"))?;
         let mut total = 0.0;
-        for claim in &claims {
-            let (source, chunks) = evidence(claim);
-            let sentence = format!("{} [S1]", claim.claim);
+        for case in &cases {
             let started = Instant::now();
             let unguarded = lumen_server::verify::assess(
                 verifier.as_ref(),
                 0,
-                &sentence,
-                (0, sentence.len()),
-                std::slice::from_ref(&source),
-                &chunks,
+                &case.sentence,
+                case.offsets,
+                lumen_server::verify::Evidence {
+                    question: &case.question,
+                    sources: &case.sources,
+                    chunks: &case.chunks,
+                },
             );
             let check = lumen_server::verify::guard(unguarded.clone());
             let ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -103,7 +166,7 @@ pub async fn verify_bench(
                 (format!("{id} unguarded"), &unguarded),
             ] {
                 let row = Scored {
-                    id: &claim.id,
+                    id: &case.id,
                     verifier: &name,
                     verdict: c.verdict,
                     score: c.score,
@@ -115,8 +178,8 @@ pub async fn verify_bench(
         }
         eprintln!(
             "{id}: {} claims, mean {:.1} ms per claim",
-            claims.len(),
-            total / claims.len().max(1) as f64
+            cases.len(),
+            total / cases.len().max(1) as f64
         );
     }
     Ok(())
@@ -155,4 +218,26 @@ pub async fn embed_file(
     }
     eprintln!("{} texts embedded with {model} ({dim} dims)", vectors.len());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claim_rows_cite_their_premise_and_answer_rows_split_into_sentences() {
+        let claim = r#"{"id":"c1","claim":"Rust has owners.","premise":{"document_id":"d","start":0,"text":"Rust has owners."}}"#;
+        let cases = serde_json::from_str::<Row>(claim).unwrap().cases();
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].sentence, "Rust has owners. [S1]");
+
+        let answer = r#"{"id":"a1","answer":"Rust has owners [S1]. Values drop at scope end [S1].",
+            "sources":[{"tag":"S1","document_id":"d","chunk_ids":["k"],"start":0,"end":5,"text":"t","tokens":1,"score":1.0}],
+            "chunks":[{"id":"k","index_id":"i","document_id":"d","ordinal":0,"start":0,"end":5,"heading_path":[],"text":"t","tokens":1}]}"#;
+        let cases = serde_json::from_str::<Row>(answer).unwrap().cases();
+        let ids: Vec<&str> = cases.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["a1#0", "a1#1"]);
+        assert_eq!(cases[1].sentence, "Values drop at scope end [S1].");
+        assert!(cases[1].chunks.contains_key("k"));
+    }
 }

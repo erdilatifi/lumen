@@ -1,7 +1,9 @@
 #![cfg(feature = "onnx")]
 
 use lumen_core::traits::{EmbedKind, dot};
-use lumen_models::{load_embedder, load_reranker, load_verifier, models_dir};
+use lumen_models::{
+    DEFAULT_READER, load_embedder, load_reader, load_reranker, load_verifier, models_dir, pull,
+};
 
 #[tokio::test]
 #[ignore = "downloads models from Hugging Face"]
@@ -59,4 +61,21 @@ async fn reranker_and_nli_agree_with_obvious_cases() {
         .unwrap();
     assert!(e[0] > 0.7, "entailment {e:?}");
     assert!(e[1] < 0.3, "entailment {e:?}");
+}
+
+#[tokio::test]
+#[ignore = "downloads models from Hugging Face"]
+async fn reader_finds_the_answer_span_and_abstains_on_unrelated_text() {
+    pull(DEFAULT_READER, &models_dir()).await.unwrap();
+    let r = load_reader(DEFAULT_READER, &models_dir()).unwrap().unwrap();
+    let passages = [
+        "The default request timeout is 30 seconds, after which the client gives up.".to_string(),
+        "Bananas are yellow and grow in bunches.".to_string(),
+    ];
+    let spans = r
+        .read("What is the default request timeout?", &passages)
+        .unwrap();
+    let hit = spans[0].unwrap();
+    assert!(passages[0][hit.start..hit.end].contains("30 seconds"));
+    assert!(spans[1].is_none_or(|s| s.margin < hit.margin));
 }

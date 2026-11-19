@@ -56,6 +56,7 @@ pub struct RetrievalConfig {
     pub dense: bool,
     pub keyword: bool,
     pub decompose: bool,
+    pub symbols: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -70,6 +71,18 @@ pub struct RerankConfig {
 #[serde(default)]
 pub struct PackConfig {
     pub budget_tokens: usize,
+    pub objective: PackObjective,
+    pub lambda: f32,
+    pub cap: usize,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PackObjective {
+    #[default]
+    Rank,
+    Mmr,
+    Submodular,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -80,6 +93,7 @@ pub struct GenerationConfig {
     pub max_tokens: u32,
     pub temperature: f32,
     pub prompt: String,
+    pub scrub_instructions: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -90,6 +104,12 @@ pub struct VerifyConfig {
     pub strict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relevance_min: Option<f32>,
+    pub slots: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reader: Option<String>,
+    pub complete: bool,
+    pub staged: bool,
+    pub partial: bool,
 }
 
 impl Default for PipelineConfig {
@@ -129,6 +149,7 @@ impl Default for RetrievalConfig {
             dense: true,
             keyword: true,
             decompose: true,
+            symbols: false,
         }
     }
 }
@@ -147,6 +168,9 @@ impl Default for PackConfig {
     fn default() -> Self {
         Self {
             budget_tokens: 2000,
+            objective: PackObjective::Rank,
+            lambda: 0.7,
+            cap: 2,
         }
     }
 }
@@ -159,6 +183,7 @@ impl Default for GenerationConfig {
             max_tokens: 512,
             temperature: 0.1,
             prompt: "answer".into(),
+            scrub_instructions: false,
         }
     }
 }
@@ -170,6 +195,11 @@ impl Default for VerifyConfig {
             model: "lexical".into(),
             strict: true,
             relevance_min: None,
+            slots: false,
+            reader: None,
+            complete: false,
+            staged: false,
+            partial: false,
         }
     }
 }
@@ -205,6 +235,11 @@ impl PipelineConfig {
         }
         if self.pack.budget_tokens == 0 {
             return Err(Error::Config("pack.budget_tokens must be positive".into()));
+        }
+        if !(0.0..=1.0).contains(&self.pack.lambda) || self.pack.cap == 0 {
+            return Err(Error::Config(
+                "pack.lambda must be within 0..=1 and pack.cap positive".into(),
+            ));
         }
         Ok(())
     }

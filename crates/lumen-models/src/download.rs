@@ -17,23 +17,33 @@ pub fn models_dir() -> PathBuf {
         .join("models")
 }
 
-pub const FILES: [(&str, &str); 3] = [
-    ("onnx/model_quantized.onnx", "model.onnx"),
-    ("tokenizer.json", "tokenizer.json"),
-    ("config.json", "config.json"),
-];
+fn files(spec: &Spec) -> [(&'static str, &'static str); 3] {
+    [
+        (spec.weights, "model.onnx"),
+        ("tokenizer.json", "tokenizer.json"),
+        ("config.json", "config.json"),
+    ]
+}
+
+pub fn present(spec: &Spec, root: &Path) -> Option<PathBuf> {
+    let dir = root.join(spec.id);
+    files(spec)
+        .iter()
+        .all(|(_, local)| dir.join(local).exists())
+        .then_some(dir)
+}
 
 pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
-    let dir = root.join(spec.id);
-    if FILES.iter().all(|(_, local)| dir.join(local).exists()) {
+    if let Some(dir) = present(spec, root) {
         return Ok(dir);
     }
+    let dir = root.join(spec.id);
     tokio::fs::create_dir_all(&dir).await?;
     let client = reqwest::Client::builder()
         .user_agent("lumen")
         .build()
         .map_err(|e| Error::Model(e.to_string()))?;
-    for (remote, local) in FILES {
+    for (remote, local) in files(spec) {
         let target = dir.join(local);
         if target.exists() {
             continue;

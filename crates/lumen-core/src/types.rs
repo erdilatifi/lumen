@@ -84,6 +84,8 @@ pub struct Document {
     pub revision: u32,
     pub char_len: usize,
     pub updated_at: i64,
+    #[serde(flatten)]
+    pub validity: crate::temporal::Validity,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -145,6 +147,47 @@ pub struct IndexInfo {
     pub outdated: bool,
     pub chunk_count: i64,
     pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SymbolKind {
+    Item,
+    Stub,
+    Use,
+}
+
+impl SymbolKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Item => "item",
+            Self::Stub => "stub",
+            Self::Use => "use",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "stub" => Self::Stub,
+            "use" => Self::Use,
+            _ => Self::Item,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Symbol {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub start: usize,
+    pub head_end: usize,
+    pub end: usize,
+}
+
+impl Symbol {
+    pub fn declares_only(&self, (start, end): (usize, usize)) -> bool {
+        self.kind != SymbolKind::Item || (start >= self.start && end <= self.head_end)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

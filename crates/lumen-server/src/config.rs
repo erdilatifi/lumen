@@ -17,6 +17,7 @@ pub struct ServerConfig {
     pub qdrant_url: Option<String>,
     pub require_auth: bool,
     pub rate_per_minute: u32,
+    pub latency_budget_ms: u64,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +99,9 @@ impl ServerConfig {
             rate_per_minute: env("LUMEN_RATE_PER_MINUTE")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(600),
+            latency_budget_ms: env("LUMEN_LATENCY_BUDGET_MS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(20_000),
         })
     }
 

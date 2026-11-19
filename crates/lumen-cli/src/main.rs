@@ -47,6 +47,8 @@ enum Command {
         k: usize,
         #[arg(long)]
         rerank: bool,
+        #[arg(long, value_name = "DATE")]
+        as_of: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -58,6 +60,8 @@ enum Command {
         provider: Option<String>,
         #[arg(long)]
         rerank: bool,
+        #[arg(long, value_name = "DATE")]
+        as_of: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -85,6 +89,10 @@ enum Command {
         action: LabAction,
     },
     Openapi,
+    Pull {
+        #[arg(default_value = lumen_models::DEFAULT_READER)]
+        model: String,
+    },
     Gc {
         #[arg(long, default_value_t = 30)]
         days: i64,
@@ -162,7 +170,12 @@ fn load_dotenv() {
 
 fn main() -> Result<()> {
     load_dotenv();
+    let budget = lumen_models::cpu_budget();
+    if std::env::var_os("RAYON_NUM_THREADS").is_none() {
+        unsafe { std::env::set_var("RAYON_NUM_THREADS", budget.rayon.to_string()) };
+    }
     tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(budget.tokio)
         .enable_all()
         .build()?
         .block_on(run())
@@ -190,6 +203,7 @@ async fn run() -> Result<()> {
             collection,
             k,
             rerank,
+            as_of,
             json,
         } => {
             let engine = Engine::new(config)?;
@@ -198,6 +212,7 @@ async fn run() -> Result<()> {
                 query,
                 k: Some(k),
                 rerank: rerank.then_some(true),
+                as_of,
                 ..Default::default()
             };
             let r = engine.retrieve(&req).await?;
@@ -233,6 +248,7 @@ async fn run() -> Result<()> {
             collection,
             provider,
             rerank,
+            as_of,
             json,
         } => {
             let engine = Engine::new(config)?;
@@ -241,6 +257,7 @@ async fn run() -> Result<()> {
                     collection,
                     query,
                     rerank: rerank.then_some(true),
+                    as_of,
                     ..Default::default()
                 },
                 provider,
@@ -359,6 +376,11 @@ async fn run() -> Result<()> {
         }
         Command::Openapi => {
             println!("{}", lumen_server::api::openapi_json());
+            Ok(())
+        }
+        Command::Pull { model } => {
+            let dir = lumen_models::pull(&model, &config.models_dir).await?;
+            println!("{model} is in {}", dir.display());
             Ok(())
         }
         Command::Gc { days } => {

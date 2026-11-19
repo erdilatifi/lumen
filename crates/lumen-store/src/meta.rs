@@ -3,9 +3,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
+use lumen_core::temporal::{Dated, Validity, front_matter};
 use lumen_core::types::{
     Chunk, ChunkDraft, Collection, DocKind, Document, DocumentRevision, IndexInfo, IndexStatus,
-    LlmPolicy, SourceDoc,
+    LlmPolicy, SourceDoc, Symbol, SymbolKind,
 };
 use lumen_core::{Error, Result, content_hash, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -14,10 +15,20 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 1] = [(
-    2,
-    include_str!("../../../migrations/sqlite/0002_revisions.sql"),
-)];
+const MIGRATIONS: [(i64, &str); 3] = [
+    (
+        2,
+        include_str!("../../../migrations/sqlite/0002_revisions.sql"),
+    ),
+    (
+        3,
+        include_str!("../../../migrations/sqlite/0003_symbols.sql"),
+    ),
+    (
+        4,
+        include_str!("../../../migrations/sqlite/0004_validity.sql"),
+    ),
+];
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
@@ -69,7 +80,8 @@ fn migrate(conn: &Connection) -> Result<()> {
 
 const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id) FROM collections c";
-const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision FROM documents";
+const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision,
+    valid_from, valid_until, supersedes FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
     i.created_at, (SELECT COUNT(*) FROM chunks c WHERE c.index_id = i.id), COALESCE(json_extract(i.config, '$.name'), '') FROM indexes i";
 const CHUNK_SQL: &str = "SELECT pk, index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens, revision FROM chunks";
@@ -103,6 +115,11 @@ fn document_row(r: &Row) -> rusqlite::Result<Document> {
         char_len: r.get::<_, i64>(7)? as usize,
         updated_at: r.get(8)?,
         revision: r.get(9)?,
+        validity: Validity {
+            valid_from: r.get(10)?,
+            valid_until: r.get(11)?,
+            supersedes: r.get(12)?,
+        },
     })
 }
 
@@ -221,6 +238,18 @@ fn run_row(r: &Row) -> rusqlite::Result<RunResult> {
     })
 }
 
+const SYMBOL_SQL: &str = "SELECT name, kind, start, head_end, end FROM symbols";
+
+fn symbol_row(r: &Row) -> rusqlite::Result<Symbol> {
+    Ok(Symbol {
+        name: r.get(0)?,
+        kind: SymbolKind::parse(&r.get::<_, String>(1)?),
+        start: r.get::<_, i64>(2)? as usize,
+        head_end: r.get::<_, i64>(3)? as usize,
+        end: r.get::<_, i64>(4)? as usize,
+    })
+}
+
 fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<T>>) -> Result<Vec<T>> {
     rows.collect::<rusqlite::Result<Vec<T>>>().map_err(db)
 }
@@ -318,6 +347,7 @@ impl Store {
     ) -> Result<(Document, DocumentChange)> {
         let hash = content_hash(&doc.text);
         let char_len = doc.text.chars().count() as i64;
+        let validity = front_matter(&doc.text);
         let now = now_ms();
         let (id, change) = {
             let mut conn = self.write();
@@ -335,7 +365,8 @@ impl Store {
                 Some((id, _, revision)) => {
                     tx.execute(
                         "UPDATE documents SET title = ?2, kind = ?3, language = ?4, content_hash = ?5, text = ?6,
-                         char_len = ?7, updated_at = ?8, revision = ?9 WHERE id = ?1",
+                         char_len = ?7, updated_at = ?8, revision = ?9, valid_from = ?10, valid_until = ?11,
+                         supersedes = ?12 WHERE id = ?1",
                         params![
                             id,
                             doc.title,
@@ -345,7 +376,10 @@ impl Store {
                             doc.text,
                             char_len,
                             now,
-                            revision + 1
+                            revision + 1,
+                            validity.valid_from,
+                            validity.valid_until,
+                            validity.supersedes
                         ],
                     )
                     .map_err(db)?;
@@ -354,8 +388,9 @@ impl Store {
                 None => {
                     let id = new_id();
                     tx.execute(
-                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at, revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1)",
+                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at,
+                         revision, valid_from, valid_until, supersedes)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13)",
                         params![
                             id,
                             collection_id,
@@ -366,7 +401,10 @@ impl Store {
                             hash,
                             doc.text,
                             char_len,
-                            now
+                            now,
+                            validity.valid_from,
+                            validity.valid_until,
+                            validity.supersedes
                         ],
                     )
                     .map_err(db)?;
@@ -415,6 +453,34 @@ impl Store {
             )
             .optional()
             .map_err(db)
+    }
+
+    pub fn dated(&self, collection_id: &str, as_of: Option<i64>) -> Result<Vec<Dated>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT d.id, d.uri, d.valid_from, d.valid_until, d.supersedes,
+                 COALESCE((SELECT MIN(r.created_at) FROM document_revisions r WHERE r.document_id = d.id), d.updated_at) AS seen
+                 FROM documents d WHERE d.collection_id = ?1
+                 AND (d.valid_from IS NOT NULL OR d.valid_until IS NOT NULL OR d.supersedes IS NOT NULL
+                      OR (?2 IS NOT NULL AND seen > ?2))",
+            )
+            .map_err(db)?;
+        stmt.query_map(params![collection_id, as_of], |r| {
+            Ok(Dated {
+                document_id: r.get(0)?,
+                uri: r.get(1)?,
+                validity: Validity {
+                    valid_from: r.get(2)?,
+                    valid_until: r.get(3)?,
+                    supersedes: r.get(4)?,
+                },
+                first_seen: r.get(5)?,
+            })
+        })
+        .map_err(db)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db)
     }
 
     pub fn document_revisions(&self, id: &str) -> Result<Vec<DocumentRevision>> {
@@ -636,6 +702,96 @@ impl Store {
                 |r| r.get(0),
             )
             .map_err(db)
+    }
+
+    pub fn has_symbols(&self, document_id: &str, revision: u32) -> Result<bool> {
+        self.read()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM symbol_scans WHERE document_id = ?1 AND revision = ?2)",
+                params![document_id, revision],
+                |r| r.get(0),
+            )
+            .map_err(db)
+    }
+
+    pub fn put_symbols(&self, document_id: &str, revision: u32, symbols: &[Symbol]) -> Result<()> {
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        tx.execute(
+            "DELETE FROM symbols WHERE document_id = ?1 AND revision = ?2",
+            params![document_id, revision],
+        )
+        .map_err(db)?;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO symbols (document_id, revision, name, kind, start, head_end, end)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                )
+                .map_err(db)?;
+            for s in symbols {
+                stmt.execute(params![
+                    document_id,
+                    revision,
+                    s.name,
+                    s.kind.as_str(),
+                    s.start as i64,
+                    s.head_end as i64,
+                    s.end as i64
+                ])
+                .map_err(db)?;
+            }
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO symbol_scans (document_id, revision) VALUES (?1, ?2)",
+            params![document_id, revision],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
+    }
+
+    pub fn symbols_within(
+        &self,
+        document_id: &str,
+        revision: u32,
+        (start, end): (usize, usize),
+    ) -> Result<Vec<Symbol>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{SYMBOL_SQL} WHERE document_id = ?1 AND revision = ?2 AND start < ?4 AND end > ?3 ORDER BY start"
+            ))
+            .map_err(db)?;
+        collect(
+            stmt.query_map(
+                params![document_id, revision, start as i64, end as i64],
+                symbol_row,
+            )
+            .map_err(db)?,
+        )
+    }
+
+    pub fn symbol_bodies(
+        &self,
+        collection_id: &str,
+        name: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, u32, Symbol)>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT s.name, s.kind, s.start, s.head_end, s.end, s.document_id, s.revision
+                 FROM symbols s JOIN documents d ON d.id = s.document_id AND d.revision = s.revision
+                 WHERE d.collection_id = ?1 AND s.name = ?2 AND s.kind = 'item' AND s.head_end < s.end
+                 ORDER BY s.end - s.start LIMIT ?3",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![collection_id, name, limit as i64], |r| {
+                Ok((r.get(5)?, r.get(6)?, symbol_row(r)?))
+            })
+            .map_err(db)?,
+        )
     }
 
     pub fn chunks_by_pks(&self, pks: &[u64]) -> Result<HashMap<u64, Chunk>> {
@@ -1412,6 +1568,33 @@ mod tests {
         assert_eq!(s.save_prompt("answer", "v1").unwrap().version, 1);
         assert_eq!(s.save_prompt("answer", "v1").unwrap().version, 1);
         assert_eq!(s.save_prompt("answer", "v2").unwrap().version, 2);
+    }
+
+    #[test]
+    fn validity_comes_from_front_matter_and_dated_lists_only_what_matters() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        s.upsert_document(&c.id, &src("plain.md", "no dates"))
+            .unwrap();
+        let (doc, _) = s
+            .upsert_document(
+                &c.id,
+                &src(
+                    "v2.md",
+                    "---
+valid_from: 2024-01-01
+supersedes: v1.md
+---
+new",
+                ),
+            )
+            .unwrap();
+        assert_eq!(doc.validity.supersedes.as_deref(), Some("v1.md"));
+        assert_eq!(s.document(&doc.id).unwrap().unwrap().validity, doc.validity);
+        let dated = s.dated(&c.id, None).unwrap();
+        assert_eq!(dated.len(), 1);
+        assert_eq!(dated[0].uri, "v2.md");
+        assert_eq!(s.dated(&c.id, Some(0)).unwrap().len(), 2);
     }
 
     #[test]

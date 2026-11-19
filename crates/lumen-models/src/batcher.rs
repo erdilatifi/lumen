@@ -9,7 +9,13 @@ use tokio::sync::oneshot;
 
 struct Job {
     text: String,
-    reply: oneshot::Sender<Result<Vec<f32>>>,
+    queued: Instant,
+    reply: oneshot::Sender<Result<Queued>>,
+}
+
+pub struct Queued {
+    pub vector: Vec<f32>,
+    pub queue_ms: f64,
 }
 
 #[derive(Default)]
@@ -36,11 +42,15 @@ impl EmbedBatcher {
         Self { tx, stats }
     }
 
-    pub async fn embed(&self, text: String) -> Result<Vec<f32>> {
+    pub async fn embed(&self, text: String) -> Result<Queued> {
         let (reply, rx) = oneshot::channel();
         self.stats.pending.fetch_add(1, Ordering::Relaxed);
         self.tx
-            .send(Job { text, reply })
+            .send(Job {
+                text,
+                queued: Instant::now(),
+                reply,
+            })
             .map_err(|_| Error::Model("embed batcher stopped".into()))?;
         rx.await
             .map_err(|_| Error::Model("embed batcher dropped request".into()))?
@@ -77,10 +87,16 @@ fn run(
         stats
             .pending
             .fetch_sub(jobs.len() as u64, Ordering::Relaxed);
-        match embedder.embed(&texts, EmbedKind::Query) {
+        let started = Instant::now();
+        crate::take_lock_wait_ms();
+        let embedded = embedder.embed(&texts, EmbedKind::Query);
+        let lock_wait = crate::take_lock_wait_ms();
+        match embedded {
             Ok(vectors) => {
-                for (job, v) in jobs.into_iter().zip(vectors) {
-                    let _ = job.reply.send(Ok(v));
+                for (job, vector) in jobs.into_iter().zip(vectors) {
+                    let waited = started.saturating_duration_since(job.queued);
+                    let queue_ms = waited.as_secs_f64() * 1000.0 + lock_wait;
+                    let _ = job.reply.send(Ok(Queued { vector, queue_ms }));
                 }
             }
             Err(e) => {
@@ -129,7 +145,7 @@ mod tests {
             })
             .collect();
         for h in handles {
-            assert_eq!(h.await.unwrap().unwrap().len(), 64);
+            assert_eq!(h.await.unwrap().unwrap().vector.len(), 64);
         }
         assert!(batcher.stats.batches.load(Ordering::Relaxed) < 16);
         assert_eq!(batcher.stats.items.load(Ordering::Relaxed), 16);
@@ -140,7 +156,26 @@ mod tests {
         let batcher =
             EmbedBatcher::new(Arc::new(HashEmbedder::new(64)), Duration::from_secs(5), 32);
         let started = Instant::now();
-        assert_eq!(batcher.embed("query".into()).await.unwrap().len(), 64);
+        let lone = batcher.embed("query".into()).await.unwrap();
+        assert_eq!(lone.vector.len(), 64);
+        assert!(lone.queue_ms < 1000.0);
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn a_request_behind_a_running_batch_reports_its_wait() {
+        let batcher = Arc::new(EmbedBatcher::new(
+            Arc::new(Slow(HashEmbedder::new(64))),
+            Duration::from_millis(1),
+            32,
+        ));
+        let first = {
+            let b = batcher.clone();
+            tokio::spawn(async move { b.embed("first".into()).await })
+        };
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let second = batcher.embed("second".into()).await.unwrap();
+        first.await.unwrap().unwrap();
+        assert!(second.queue_ms >= 25.0, "{}", second.queue_ms);
     }
 }

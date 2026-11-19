@@ -93,6 +93,7 @@ pub async fn chat(State(e): State<Arc<Engine>>, Json(body): Json<ChatBody>) -> A
         .unwrap_or("docs")
         .to_string();
     e.collection(&collection)?;
+    super::guard::admit(&e)?;
     let req = AnswerRequest {
         retrieve: RetrieveRequest {
             collection,

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -52,6 +53,19 @@ impl RateLimiter {
             Err(((1.0 - *tokens) / rate).ceil() as u64)
         }
     }
+}
+
+pub fn admit(engine: &Engine) -> Result<(), ApiError> {
+    let in_flight = engine.metrics.in_flight.load(Ordering::Relaxed);
+    engine.admission.admit(in_flight).map_err(|retry| {
+        engine.metrics.inc("shed_total", "");
+        let mut e = ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the predicted latency exceeds the latency budget",
+        );
+        e.retry_after = Some(retry);
+        e
+    })
 }
 
 pub struct GuardState {

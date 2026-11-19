@@ -1,10 +1,13 @@
 use std::borrow::Cow;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
-use lumen_core::traits::{EmbedKind, Embedder, Reranker, Verifier, normalize};
+use lumen_core::traits::{EmbedKind, Embedder, ReadSpan, Reader, Reranker, Verifier, normalize};
 use lumen_core::{Error, Result};
-use ort::environment::Environment;
+
+use crate::cpu::{OrtPool, cpu_budget, ort_pool};
+use ort::environment::{Environment, GlobalThreadPoolOptions};
 use ort::session::{Session, SessionInputValue};
 use ort::value::Tensor;
 use tokenizers::{EncodeInput, Encoding, PaddingParams, Tokenizer, TruncationParams};
@@ -12,7 +15,7 @@ use tokenizers::{EncodeInput, Encoding, PaddingParams, Tokenizer, TruncationPara
 const MAX_LEN: usize = 512;
 const BATCH_TOKENS: usize = 4096;
 
-fn threads() -> usize {
+fn session_threads() -> usize {
     std::env::var("LUMEN_ONNX_THREADS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -29,7 +32,20 @@ fn environment() -> Result<&'static Environment> {
     if let Some(env) = ENV.get() {
         return Ok(env);
     }
-    let env = ort::init().with_name("lumen").build().map_err(err)?;
+    let init = ort::init().with_name("lumen");
+    let env = match ort_pool() {
+        OrtPool::Session => init.build(),
+        OrtPool::Global => init
+            .with_global_thread_pool(
+                GlobalThreadPoolOptions::default()
+                    .with_intra_threads(cpu_budget().ort)
+                    .and_then(|o| o.with_inter_threads(1))
+                    .and_then(|o| o.with_spin_control(false))
+                    .map_err(err)?,
+            )
+            .build(),
+    }
+    .map_err(err)?;
     Ok(ENV.get_or_init(|| env))
 }
 
@@ -41,12 +57,15 @@ struct Encoder {
 
 impl Encoder {
     fn load(dir: &Path) -> Result<Self> {
-        let mut builder = Session::builder(environment()?)
-            .map_err(err)?
-            .with_intra_threads(threads())
-            .map_err(err)?
-            .with_inter_threads(1)
-            .map_err(err)?;
+        let builder = Session::builder(environment()?).map_err(err)?;
+        let mut builder = match ort_pool() {
+            OrtPool::Global => builder,
+            OrtPool::Session => builder
+                .with_intra_threads(session_threads())
+                .map_err(err)?
+                .with_inter_threads(1)
+                .map_err(err)?,
+        };
         let session = builder
             .commit_from_file(dir.join("model.onnx"))
             .map_err(err)?;
@@ -71,10 +90,11 @@ impl Encoder {
 
     fn run<'s>(&self, inputs: Vec<EncodeInput<'s>>) -> Result<(Vec<usize>, Vec<f32>)> {
         let encodings = self.tokenizer.encode_batch(inputs, true).map_err(err)?;
-        self.forward(&encodings)
+        let mut outputs = self.forward(&encodings, 1)?;
+        Ok(outputs.remove(0))
     }
 
-    fn forward(&self, encodings: &[Encoding]) -> Result<(Vec<usize>, Vec<f32>)> {
+    fn forward(&self, encodings: &[Encoding], count: usize) -> Result<Vec<(Vec<usize>, Vec<f32>)>> {
         let batch = encodings.len();
         let len = encodings.first().map_or(0, |e| e.get_ids().len());
         let flat = |f: fn(&Encoding) -> &[u32]| -> Vec<i64> {
@@ -105,10 +125,16 @@ impl Encoder {
                     .into(),
             ));
         }
+        let waited = Instant::now();
         let mut session = self.session.lock().map_err(err)?;
+        crate::add_lock_wait_ms(waited.elapsed().as_secs_f64() * 1000.0);
         let outputs = session.run(inputs).map_err(err)?;
-        let (shape, data) = outputs[0].try_extract_tensor::<f32>().map_err(err)?;
-        Ok((shape.iter().map(|&d| d as usize).collect(), data.to_vec()))
+        (0..count)
+            .map(|i| {
+                let (shape, data) = outputs[i].try_extract_tensor::<f32>().map_err(err)?;
+                Ok((shape.iter().map(|&d| d as usize).collect(), data.to_vec()))
+            })
+            .collect()
     }
 }
 
@@ -282,6 +308,80 @@ impl Verifier for OnnxNli {
     }
 }
 
+const MAX_ANSWER_TOKENS: usize = 30;
+
+pub struct OnnxReader {
+    id: String,
+    encoder: Encoder,
+}
+
+impl OnnxReader {
+    pub fn load(id: &str, dir: &Path) -> Result<Self> {
+        Ok(Self {
+            id: id.into(),
+            encoder: Encoder::load(dir)?,
+        })
+    }
+}
+
+fn best_span(start: &[f32], end: &[f32], context: &[bool]) -> Option<(usize, usize, f32)> {
+    let null = start.first()? + end.first()?;
+    let mut best: Option<(usize, usize, f32)> = None;
+    for i in (0..start.len()).filter(|&i| context[i]) {
+        for j in (i..(i + MAX_ANSWER_TOKENS).min(end.len())).take_while(|&j| context[j]) {
+            let score = start[i] + end[j];
+            if best.is_none_or(|(_, _, b)| score > b) {
+                best = Some((i, j, score));
+            }
+        }
+    }
+    best.map(|(i, j, score)| (i, j, score - null))
+}
+
+impl Reader for OnnxReader {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn read(&self, question: &str, passages: &[String]) -> Result<Vec<Option<ReadSpan>>> {
+        if passages.is_empty() {
+            return Ok(Vec::new());
+        }
+        let inputs: Vec<EncodeInput> = passages
+            .iter()
+            .map(|p| EncodeInput::from((question, p.as_str())))
+            .collect();
+        let encodings = self
+            .encoder
+            .tokenizer
+            .encode_batch(inputs, true)
+            .map_err(err)?;
+        let outputs = self.encoder.forward(&encodings, 2)?;
+        let (shape, starts) = &outputs[0];
+        let (_, ends) = &outputs[1];
+        let len = shape.get(1).copied().unwrap_or(0);
+        Ok(encodings
+            .iter()
+            .enumerate()
+            .map(|(row, encoding)| {
+                let context: Vec<bool> = encoding
+                    .get_sequence_ids()
+                    .iter()
+                    .map(|s| *s == Some(1))
+                    .collect();
+                let rows = row * len..(row + 1) * len;
+                let (i, j, margin) = best_span(&starts[rows.clone()], &ends[rows], &context)?;
+                let offsets = encoding.get_offsets();
+                Some(ReadSpan {
+                    start: offsets[i].0,
+                    end: offsets[j].1,
+                    margin,
+                })
+            })
+            .collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,6 +391,17 @@ mod tests {
         let config =
             r#"{"id2label": {"0": "contradiction", "1": "entailment", "2": "neutral"}, "x": 1}"#;
         assert_eq!(entailment_index(config), Some(1));
+    }
+
+    #[test]
+    fn best_span_stays_in_context_and_reports_margin_over_null() {
+        let start = [1.0, 9.0, 0.5, 3.0, 0.1];
+        let end = [1.0, 9.0, 0.2, 0.3, 4.0];
+        let context = [false, false, true, true, true];
+        let (i, j, margin) = best_span(&start, &end, &context).unwrap();
+        assert_eq!((i, j), (3, 4));
+        assert!((margin - 5.0).abs() < 1e-6);
+        assert!(best_span(&start, &end, &[false; 5]).is_none());
     }
 
     #[test]
