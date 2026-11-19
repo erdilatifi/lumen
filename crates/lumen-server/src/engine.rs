@@ -249,6 +249,40 @@ impl Engine {
         Ok(handle)
     }
 
+    pub async fn remove_index(&self, id: &str) -> Result<IndexInfo> {
+        let info = self
+            .store
+            .index(id)?
+            .ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
+        let qdrant = match (info.backend.as_str(), &self.config.qdrant_url) {
+            ("qdrant", None) => {
+                return Err(Error::Config(
+                    "QDRANT_URL is not set; the index lives in Qdrant".into(),
+                ));
+            }
+            ("qdrant", Some(url)) => Some(url.clone()),
+            _ => None,
+        };
+        let info = self.store.remove_index(id)?;
+        self.indexes.lock().await.remove(id);
+        let dir = self.config.index_dir(id);
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir)?;
+        }
+        if let Some(url) = qdrant {
+            QdrantIndex::create(
+                &url,
+                &format!("lumen_{id}"),
+                info.dim,
+                QdrantParams::default(),
+            )
+            .await?
+            .drop_collection()
+            .await?;
+        }
+        Ok(info)
+    }
+
     pub async fn refresh_index(&self, id: &str) -> Result<()> {
         let Some(info) = self.store.index(id)? else {
             return Ok(());

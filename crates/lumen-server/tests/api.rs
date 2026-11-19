@@ -958,3 +958,33 @@ async fn remap_follows_spans_through_an_edit_and_reports_survival() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn a_stray_index_is_removed_with_its_files_but_the_default_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.collection("docs").unwrap();
+    let default = engine.default_index(&collection).unwrap();
+    let (stray, _) = engine
+        .store
+        .find_or_create_index(
+            &collection.id,
+            "stray-chunker",
+            "hash-256",
+            "flat",
+            256,
+            &json!({}),
+        )
+        .unwrap();
+    engine.index(&stray.id).await.unwrap();
+    let files = dir.path().join("indexes").join(&stray.id);
+    assert!(files.exists());
+    let refused = engine.remove_index(&default).await.unwrap_err();
+    assert!(refused.to_string().contains("default index"));
+    assert!(engine.store.index(&default).unwrap().is_some());
+    assert_eq!(engine.remove_index(&stray.id).await.unwrap().id, stray.id);
+    assert!(!files.exists());
+    assert!(engine.store.index(&stray.id).unwrap().is_none());
+    assert!(engine.remove_index(&stray.id).await.is_err());
+    assert_eq!(engine.store.indexes(&collection.id).unwrap().len(), 1);
+}

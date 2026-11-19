@@ -707,6 +707,31 @@ impl Store {
         Ok(indexes)
     }
 
+    pub fn remove_index(&self, id: &str) -> Result<IndexInfo> {
+        let info = self
+            .index(id)?
+            .ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let default_of: Option<String> = tx
+            .query_row(
+                "SELECT name FROM collections WHERE default_index_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        if let Some(name) = default_of {
+            return Err(Error::Invalid(format!(
+                "index '{id}' is the default index of collection '{name}'"
+            )));
+        }
+        tx.execute("DELETE FROM indexes WHERE id = ?1", [id])
+            .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(info)
+    }
+
     pub fn set_index_status(&self, id: &str, status: IndexStatus) -> Result<()> {
         self.write()
             .execute(
@@ -1661,6 +1686,56 @@ mod tests {
         assert_eq!(
             rest.iter().map(|(pk, _)| *pk).collect::<Vec<_>>(),
             [three[2].0]
+        );
+    }
+
+    #[test]
+    fn only_a_non_default_index_can_be_removed() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let (doc, _) = s
+            .upsert_document(&c.id, &src("a.md", "one two three"))
+            .unwrap();
+        let index = |chunker: &str| {
+            s.find_or_create_index(
+                &c.id,
+                chunker,
+                "hash-384",
+                "flat",
+                384,
+                &serde_json::json!({}),
+            )
+            .unwrap()
+            .0
+        };
+        let (kept, stray) = (index("fixed-64-0"), index("fixed-128-0"));
+        s.set_default_index(&c.id, &kept.id).unwrap();
+        let drafts = vec![ChunkDraft {
+            start: 0,
+            end: 3,
+            heading_path: vec![],
+            text: "one".into(),
+        }];
+        s.replace_chunks(&stray.id, &doc.id, &drafts).unwrap();
+        assert!(matches!(
+            s.remove_index(&kept.id),
+            Err(Error::Invalid(m)) if m.contains("'docs'")
+        ));
+        assert!(matches!(s.remove_index("missing"), Err(Error::NotFound(_))));
+        assert_eq!(s.remove_index(&stray.id).unwrap().chunk_count, 1);
+        assert!(s.index(&stray.id).unwrap().is_none());
+        assert!(
+            s.chunks_for_document(&stray.id, &doc.id)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            s.indexes(&c.id)
+                .unwrap()
+                .iter()
+                .map(|i| &i.id)
+                .collect::<Vec<_>>(),
+            [&kept.id]
         );
     }
 

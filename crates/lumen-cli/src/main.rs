@@ -89,6 +89,10 @@ enum Command {
         #[command(subcommand)]
         action: KeyAction,
     },
+    Index {
+        #[command(subcommand)]
+        action: IndexAction,
+    },
     Lab {
         #[command(subcommand)]
         action: LabAction,
@@ -109,6 +113,12 @@ enum KeyAction {
     Create { name: String },
     List,
     Revoke { id: String },
+}
+
+#[derive(Subcommand)]
+enum IndexAction {
+    List,
+    Rm { id: String },
 }
 
 #[derive(Subcommand)]
@@ -345,6 +355,21 @@ async fn run() -> Result<()> {
             }
             Ok(())
         }
+        Command::Index { action } => {
+            let engine = Engine::new(config)?;
+            match action {
+                IndexAction::List => {
+                    for row in index_rows(&engine.store)? {
+                        println!("{row}");
+                    }
+                }
+                IndexAction::Rm { id } => {
+                    let info = engine.remove_index(&id).await?;
+                    println!("removed index {} ({} chunks)", info.id, info.chunk_count);
+                }
+            }
+            Ok(())
+        }
         Command::Lab {
             action: LabAction::Promote { trace_id, eval_set },
         } => {
@@ -411,6 +436,25 @@ async fn run() -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn index_rows(store: &lumen_store::Store) -> Result<Vec<String>> {
+    let mut rows = Vec::new();
+    for collection in store.collections()? {
+        for index in store.indexes(&collection.id)? {
+            let default = collection.default_index_id.as_deref() == Some(index.id.as_str());
+            rows.push(format!(
+                "{}  {}  {}  {}  {} chunks{}",
+                index.id,
+                collection.name,
+                index.pipeline,
+                index.embedder,
+                index.chunk_count,
+                if default { "  default" } else { "" }
+            ));
+        }
+    }
+    Ok(rows)
 }
 
 fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
@@ -552,10 +596,43 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
 
 #[cfg(test)]
 mod tests {
-    use super::{Cli, Command, dotenv_pairs, web_build_is_stale};
+    use super::{Cli, Command, IndexAction, dotenv_pairs, index_rows, web_build_is_stale};
     use clap::Parser;
     use lumen_core::temporal::parse_time;
     use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn index_list_marks_the_default_and_rm_takes_an_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap();
+        let collection = store
+            .create_collection("docs", lumen_core::types::LlmPolicy::LocalOnly)
+            .unwrap();
+        let index = |chunker: &str| {
+            store
+                .find_or_create_index(
+                    &collection.id,
+                    chunker,
+                    "hash-256",
+                    "flat",
+                    256,
+                    &serde_json::json!({"name": "default"}),
+                )
+                .unwrap()
+                .0
+        };
+        let (kept, stray) = (index("fixed-64-0"), index("fixed-128-0"));
+        store.set_default_index(&collection.id, &kept.id).unwrap();
+        let rows = index_rows(&store).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0].starts_with(&kept.id) && rows[0].ends_with("  default"));
+        assert!(rows[1].starts_with(&stray.id) && rows[1].ends_with("0 chunks"));
+        let cli = Cli::try_parse_from(["lumen", "index", "rm", &stray.id]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Index { action: IndexAction::Rm { id } } if id == stray.id
+        ));
+    }
 
     #[test]
     fn ingest_reads_validity_flags_and_rejects_bad_dates() {
