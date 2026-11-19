@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use lumen_core::Result;
 use lumen_core::events::EvidenceSpan;
@@ -6,6 +7,7 @@ use lumen_core::pack::Source;
 use lumen_core::text::{CharMap, char_slice, mentions, token_count};
 use lumen_core::types::{Chunk, Symbol, SymbolKind};
 use lumen_store::Store;
+use regex::Regex;
 
 pub const BODY_CHARS: usize = 1200;
 const MAX_RESOLVED: usize = 2;
@@ -57,6 +59,52 @@ fn module(declaration: &str, name: &str) -> Option<String> {
 fn in_module(uri: &str, module: &str) -> bool {
     uri.split(['/', '\\'])
         .any(|part| part.split('.').next() == Some(module))
+}
+
+static PATH_MOD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"#\[path\s*=\s*"([^"]+)"\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;"#)
+        .expect("path attribute regex")
+});
+
+fn path_target(declaring: &str, relative: &str) -> String {
+    let mut parts: Vec<&str> = declaring.split(['/', '\\']).collect();
+    parts.pop();
+    for part in relative.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+fn path_modules(files: &[(String, String)], module: &str) -> Vec<String> {
+    files
+        .iter()
+        .flat_map(|(uri, text)| {
+            PATH_MOD
+                .captures_iter(text)
+                .filter(|c| &c[2] == module)
+                .map(|c| path_target(uri, &c[1]))
+        })
+        .collect()
+}
+
+fn reexported(files: &[(String, String)], alias: &str) -> Option<(String, Option<String>)> {
+    let pattern = format!(
+        r"\bpub(?:\([^)]*\))?\s+use\s+[^;]*?\b(\w+)\s+as\s+{}\b[^;]*;",
+        regex::escape(alias)
+    );
+    let statement = Regex::new(&pattern).ok()?;
+    files.iter().find_map(|(_, text)| {
+        let c = statement.captures(text)?;
+        let original = c[1].to_string();
+        let module = module(&c[0], &original);
+        Some((original, module))
+    })
 }
 
 fn owner(symbol: &Symbol, symbols: &[Symbol]) -> Option<String> {
@@ -162,16 +210,48 @@ fn resolve(
     reference: &Reference,
     sources: &[Source],
 ) -> Result<Option<Resolved>> {
+    if let Some(found) = resolve_named(store, collection_id, reference, sources)? {
+        return Ok(Some(found));
+    }
+    let files = store.documents_containing(collection_id, &format!(" as {}", reference.name))?;
+    let Some((name, module)) = reexported(&files, &reference.name) else {
+        return Ok(None);
+    };
+    let original = Reference {
+        name,
+        owner: reference.owner.clone(),
+        module,
+    };
+    resolve_named(store, collection_id, &original, sources)
+}
+
+fn resolve_named(
+    store: &Store,
+    collection_id: &str,
+    reference: &Reference,
+    sources: &[Source],
+) -> Result<Option<Resolved>> {
+    let mut mapped: Option<Vec<String>> = None;
     for (document_id, revision, symbol) in store.symbol_bodies(collection_id, &reference.name, 8)? {
         if covered(sources, &document_id, &symbol) {
             continue;
         }
-        if let Some(module) = &reference.module
-            && !store
-                .document(&document_id)?
-                .is_some_and(|d| in_module(&d.uri, module))
-        {
-            continue;
+        if let Some(module) = &reference.module {
+            let Some(uri) = store.document(&document_id)?.map(|d| d.uri) else {
+                continue;
+            };
+            if !in_module(&uri, module) {
+                if mapped.is_none() {
+                    let files = store.documents_containing(collection_id, "#[path")?;
+                    mapped = Some(path_modules(&files, module));
+                }
+                if !mapped
+                    .as_ref()
+                    .is_some_and(|m| m.contains(&uri.replace('\\', "/")))
+                {
+                    continue;
+                }
+            }
         }
         let Some(text) = store.document_text_at(&document_id, revision)? else {
             continue;
@@ -381,72 +461,132 @@ mod tests {
         assert!(!in_module("src/other.rs", "model"));
     }
 
-    #[test]
-    fn an_import_resolves_only_inside_its_module() {
+    fn indexed(files: &[(&str, &str)]) -> (tempfile::TempDir, Store, String, Vec<Source>) {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("lumen.db")).unwrap();
         let collection = store
             .create_collection("code", LlmPolicy::LocalOnly)
             .unwrap();
-        let mut ids = Vec::new();
-        for (uri, text) in [
+        let sources = files
+            .iter()
+            .map(|(uri, text)| {
+                let doc = SourceDoc {
+                    uri: (*uri).into(),
+                    title: (*uri).into(),
+                    kind: DocKind::Code,
+                    language: Some("rust".into()),
+                    text: (*text).into(),
+                };
+                let (document, _) = store.upsert_document(&collection.id, &doc).unwrap();
+                store
+                    .put_symbols(
+                        &document.id,
+                        document.revision,
+                        &lumen_ingest::symbols::rust_symbols(text),
+                    )
+                    .unwrap();
+                Source {
+                    tag: "S1".into(),
+                    document_id: document.id,
+                    revision: 1,
+                    chunk_ids: vec!["c1".into()],
+                    start: 0,
+                    end: text.chars().count(),
+                    text: (*text).into(),
+                    tokens: 1,
+                    score: 1.0,
+                }
+            })
+            .collect();
+        (dir, store, collection.id, sources)
+    }
+
+    fn expanded(store: &Store, collection_id: &str, question: &str, from: &Source) -> Vec<Source> {
+        let mut sources = vec![from.clone()];
+        expand(
+            store,
+            collection_id,
+            "i",
+            question,
+            &mut sources,
+            &mut HashMap::new(),
+        )
+        .unwrap();
+        sources
+    }
+
+    #[test]
+    fn an_import_resolves_only_inside_its_module() {
+        let (_dir, store, collection, files) = indexed(&[
             ("src/other.rs", "fn helper() {\n    0\n}\n"),
             ("src/model.rs", "fn helper() {\n    let x = 1;\n    x\n}\n"),
             ("src/main.rs", "use crate::model::helper;\n"),
             ("src/io.rs", "use tokio::sync::helper;\n"),
-        ] {
-            let doc = SourceDoc {
-                uri: uri.into(),
-                title: uri.into(),
-                kind: DocKind::Code,
-                language: Some("rust".into()),
-                text: text.into(),
-            };
-            let (document, _) = store.upsert_document(&collection.id, &doc).unwrap();
-            store
-                .put_symbols(
-                    &document.id,
-                    document.revision,
-                    &lumen_ingest::symbols::rust_symbols(text),
-                )
-                .unwrap();
-            ids.push((document.id, text));
-        }
-        let user = |(id, text): &(String, &str)| Source {
-            tag: "S1".into(),
-            document_id: id.clone(),
-            revision: 1,
-            chunk_ids: vec!["c1".into()],
-            start: 0,
-            end: text.chars().count(),
-            text: (*text).into(),
-            tokens: 1,
-            score: 1.0,
-        };
-        let mut sources = vec![user(&ids[2])];
-        let mut chunks = HashMap::new();
-        expand(
-            &store,
-            &collection.id,
-            "i",
-            "what does helper do",
-            &mut sources,
-            &mut chunks,
-        )
-        .unwrap();
+        ]);
+        let sources = expanded(&store, &collection, "what does helper do", &files[2]);
         assert_eq!(sources.len(), 2);
-        assert_eq!(sources[1].document_id, ids[1].0);
-        let mut sources = vec![user(&ids[3])];
-        expand(
-            &store,
-            &collection.id,
-            "i",
-            "what does helper do",
-            &mut sources,
-            &mut chunks,
-        )
-        .unwrap();
-        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[1].document_id, files[1].document_id);
+        assert_eq!(
+            expanded(&store, &collection, "what does helper do", &files[3]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn path_attributes_and_renamed_reexports_resolve() {
+        let (_dir, store, collection, files) = indexed(&[
+            (
+                "src/lib.rs",
+                "#[path = \"impls/real_model.rs\"]\nmod model;\npub use model::start as launch;\n",
+            ),
+            (
+                "src/impls/real_model.rs",
+                "pub fn helper() {\n    let x = 1;\n    x\n}\n\npub fn start() {\n    let y = 2;\n    y\n}\n",
+            ),
+            ("src/other.rs", "fn helper() {\n    0\n}\n"),
+            ("src/main.rs", "use crate::model::helper;\n"),
+            ("src/app.rs", "use crate::launch;\n"),
+            (
+                "src/net.rs",
+                "pub use sse_stream::Error as SseError;\nuse crate::SseError;\n",
+            ),
+        ]);
+        let helper = expanded(&store, &collection, "what does helper do", &files[3]);
+        assert_eq!(helper.len(), 2);
+        assert_eq!(helper[1].document_id, files[1].document_id);
+        assert!(helper[1].text.contains("let x = 1"));
+        let launch = expanded(&store, &collection, "what does launch do", &files[4]);
+        assert_eq!(launch.len(), 2);
+        assert!(launch[1].text.contains("pub fn start"));
+        assert_eq!(
+            expanded(&store, &collection, "what is SseError", &files[5]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn path_targets_join_the_declaring_directory() {
+        assert_eq!(path_target("src/lib.rs", "impls/m.rs"), "src/impls/m.rs");
+        assert_eq!(path_target("src/a/mod.rs", "../b.rs"), "src/b.rs");
+        assert_eq!(path_target("src\\x.rs", "./y.rs"), "src/y.rs");
+        let files = vec![(
+            "crates/t/src/auth.rs".to_string(),
+            "#[cfg(test)]\n#[path = \"auth_tests.rs\"]\nmod tests;\n".to_string(),
+        )];
+        assert_eq!(
+            path_modules(&files, "tests"),
+            ["crates/t/src/auth_tests.rs"]
+        );
+        assert!(path_modules(&files, "auth").is_empty());
+        let reexports = vec![(
+            "src/lib.rs".to_string(),
+            "pub(crate) use self::inner::{Real as Alias, Other};\n".to_string(),
+        )];
+        assert_eq!(
+            reexported(&reexports, "Alias"),
+            Some(("Real".to_string(), Some("inner".to_string())))
+        );
+        assert_eq!(reexported(&reexports, "Other"), None);
     }
 
     #[test]

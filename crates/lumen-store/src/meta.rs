@@ -481,6 +481,25 @@ impl Store {
             .map_err(db)
     }
 
+    pub fn documents_containing(
+        &self,
+        collection_id: &str,
+        needle: &str,
+    ) -> Result<Vec<(String, String)>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT uri, text FROM documents WHERE collection_id = ?1 AND instr(text, ?2) > 0",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![collection_id, needle], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .map_err(db)?,
+        )
+    }
+
     pub fn release_notes(&self, collection_id: &str) -> Result<Vec<String>> {
         let conn = self.read();
         let mut stmt = conn
