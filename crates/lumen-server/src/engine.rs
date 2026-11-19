@@ -144,10 +144,11 @@ impl Engine {
             return Ok(h.clone());
         }
         let model = lumen_models::load_embedder(id, &self.config.models_dir).await?;
+        let settings = lumen_models::system().settings;
         let batcher = Arc::new(EmbedBatcher::new(
             model.clone(),
-            Duration::from_millis(2),
-            32,
+            Duration::from_millis(settings.embed_window_ms),
+            settings.embed_batch,
         ));
         let handle = Arc::new(EmbedderHandle { model, batcher });
         map.insert(id.to_string(), handle.clone());

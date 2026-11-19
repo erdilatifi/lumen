@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2 } from "lucide-react";
+import { Copy, Cpu, KeyRound, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
-import { keys, useCollection, useKeys, useSettings } from "@/api/queries";
-import type { ProviderStatus } from "@/api/types";
+import { keys, useCollection, useKeys, useSettings, useSystem } from "@/api/queries";
+import type { ProviderStatus, SystemInfo } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +18,86 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <span className="label-mono">{label}</span>
       <span className="min-w-0 truncate text-right font-mono text-xs">{children}</span>
     </div>
+  );
+}
+
+const tiers = ["lite", "standard", "workstation", "server"] as const;
+
+const gb = (mb: number | null | undefined) => (mb == null ? "?" : (mb / 1024).toFixed(1));
+
+function TierLadder({ active, auto }: { active: string; auto: string }) {
+  return (
+    <div className="grid grid-cols-4 border border-line" role="list" aria-label="Hardware profiles">
+      {tiers.map((t) => (
+        <div
+          key={t}
+          role="listitem"
+          aria-current={t === active ? "true" : undefined}
+          className={`border-r border-line px-2 py-2 text-center last:border-0 ${t === active ? "bg-fg text-bg" : "text-faint"}`}
+        >
+          <div className="font-mono text-[11px] uppercase tracking-wider">{t}</div>
+          <div className="mt-0.5 font-mono text-[10px]">{t === auto ? "detected" : "\u00a0"}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Gauge({ label, used, total }: { label: string; used: number; total: number }) {
+  const share = total > 0 ? Math.min(1, Math.max(0, used / total)) : 0;
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between font-mono text-[11px] text-muted">
+        <span className="label-mono">{label}</span>
+        <span>{Math.round(share * 100)}%</span>
+      </div>
+      <div className="h-1.5 border border-line-strong" aria-hidden>
+        <div className="h-full bg-fg" style={{ width: `${share * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function SystemCard({ system }: { system: SystemInfo }) {
+  const { hardware: hw, profile, runtime, quality } = system;
+  const usedRam = hw.total_ram_mb != null && hw.available_ram_mb != null ? hw.total_ram_mb - hw.available_ram_mb : null;
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><Cpu className="size-4" /> Hardware profile</CardTitle>
+        <span className="text-xs text-faint">
+          {profile.name} from {profile.source}
+          {profile.overrides.length ? ` · overridden by ${profile.overrides.join(", ")}` : ""}
+        </span>
+      </CardHeader>
+      <CardBody className="space-y-4">
+        <TierLadder active={profile.name} auto={profile.auto} />
+        <div className="grid gap-6 md:grid-cols-2">
+          <div>
+            <Row label="Memory">{gb(hw.total_ram_mb)} GB · {gb(hw.available_ram_mb)} GB free</Row>
+            <Row label="Cores">{hw.physical_cores} physical · {hw.logical_cores} logical</Row>
+            <Row label="Platform">{hw.os} · {hw.arch}</Row>
+            <Row label="Execution providers">{hw.execution_providers.length ? hw.execution_providers.join(", ") : "none reported"}</Row>
+            <div className="mt-3 space-y-3">
+              {usedRam != null && hw.total_ram_mb ? <Gauge label="RAM in use" used={usedRam} total={hw.total_ram_mb} /> : null}
+              <Gauge label="CPU budget" used={runtime.cpu_budget} total={hw.logical_cores} />
+            </div>
+          </div>
+          <div>
+            <Row label="Threads">budget {runtime.cpu_budget} · onnx {runtime.ort_threads} · tokio {runtime.tokio_threads} · rayon {runtime.rayon_threads}</Row>
+            <Row label="ONNX pool">{runtime.ort_pool}</Row>
+            <Row label="Query embed batch">{runtime.embed_batch} per {runtime.embed_window_ms} ms</Row>
+            <Row label="Latency budget">{runtime.latency_budget_ms ? `${(runtime.latency_budget_ms / 1000).toFixed(0)} s` : "off"}</Row>
+            <Row label="Vector codes">int{runtime.vector_bits}</Row>
+            <Row label="Verifier">{quality.verifier}</Row>
+            <Row label="Rerank · reader">{quality.rerank ? `top ${quality.rerank_top_n}` : "off"} · {quality.reader ?? "off"}</Row>
+          </div>
+        </div>
+        <p className="text-xs text-faint">
+          Bigger profiles add threads and batch size only. Quality arms stay as the pipeline sets them on every tier until a measurement shows a gain.
+        </p>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -146,6 +226,7 @@ function CollectionPolicy() {
 
 export default function SettingsScreen() {
   const settings = useSettings();
+  const system = useSystem();
   const { theme, toggleTheme } = useApp();
   const s = settings.data;
   return (
@@ -167,6 +248,7 @@ export default function SettingsScreen() {
       ) : (
         <>
           <div className="grid gap-6 lg:grid-cols-2">
+            {system.data ? <SystemCard system={system.data} /> : null}
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Server className="size-4" /> Default pipeline</CardTitle></CardHeader>

@@ -101,7 +101,7 @@ impl ServerConfig {
                 .unwrap_or(600),
             latency_budget_ms: env("LUMEN_LATENCY_BUDGET_MS")
                 .and_then(|v| v.parse().ok())
-                .unwrap_or(20_000),
+                .unwrap_or(lumen_models::system().settings.latency_budget_ms),
         })
     }
 

@@ -574,6 +574,23 @@
         }
       }
     },
+    "/v1/system": {
+      "get": {
+        "tags": [],
+        "operationId": "system",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/traces": {
       "get": {
         "tags": [],
@@ -1772,6 +1789,54 @@
           }
         }
       },
+      "HardwareInfo": {
+        "type": "object",
+        "required": [
+          "physical_cores",
+          "logical_cores",
+          "execution_providers",
+          "os",
+          "arch"
+        ],
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "available_ram_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "execution_providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "logical_cores": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "os": {
+            "type": "string"
+          },
+          "physical_cores": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_ram_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Hit": {
         "type": "object",
         "required": [
@@ -2173,6 +2238,32 @@
           }
         }
       },
+      "ProfileInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "source",
+          "auto",
+          "overrides"
+        ],
+        "properties": {
+          "auto": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
       "ProjectionDocument": {
         "type": "object",
         "required": [
@@ -2242,6 +2333,32 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "QualityInfo": {
+        "type": "object",
+        "required": [
+          "verifier",
+          "rerank",
+          "rerank_top_n"
+        ],
+        "properties": {
+          "reader": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rerank": {
+            "type": "boolean"
+          },
+          "rerank_top_n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verifier": {
+            "type": "string"
           }
         }
       },
@@ -3093,6 +3210,60 @@
           "per_case": {}
         }
       },
+      "RuntimeInfo": {
+        "type": "object",
+        "required": [
+          "cpu_budget",
+          "tokio_threads",
+          "rayon_threads",
+          "ort_threads",
+          "ort_pool",
+          "embed_batch",
+          "embed_window_ms",
+          "latency_budget_ms",
+          "vector_bits"
+        ],
+        "properties": {
+          "cpu_budget": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "embed_batch": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "embed_window_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "latency_budget_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ort_pool": {
+            "type": "string"
+          },
+          "ort_threads": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rayon_threads": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tokio_threads": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "vector_bits": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Settings": {
         "type": "object",
         "required": [
@@ -3392,6 +3563,29 @@
           "unsupported",
           "contradicted"
         ]
+      },
+      "SystemInfo": {
+        "type": "object",
+        "required": [
+          "hardware",
+          "profile",
+          "runtime",
+          "quality"
+        ],
+        "properties": {
+          "hardware": {
+            "$ref": "#/components/schemas/HardwareInfo"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileInfo"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualityInfo"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/RuntimeInfo"
+          }
+        }
       },
       "TextEdit": {
         "type": "object",

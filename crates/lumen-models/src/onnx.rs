@@ -23,6 +23,36 @@ fn session_threads() -> usize {
         .clamp(1, 16)
 }
 
+pub fn execution_providers() -> Vec<String> {
+    let api = ort::api();
+    let mut names: *mut *mut std::ffi::c_char = std::ptr::null_mut();
+    let mut count: std::ffi::c_int = 0;
+    let status = unsafe { (api.GetAvailableProviders)(&mut names, &mut count) };
+    if !status.0.is_null() {
+        unsafe { (api.ReleaseStatus)(status.0) };
+        return Vec::new();
+    }
+    if names.is_null() {
+        return Vec::new();
+    }
+    let len = usize::try_from(count).unwrap_or(0);
+    let list = (0..len)
+        .filter_map(|i| {
+            let ptr = unsafe { *names.add(i) };
+            (!ptr.is_null()).then(|| {
+                unsafe { std::ffi::CStr::from_ptr(ptr) }
+                    .to_string_lossy()
+                    .into_owned()
+            })
+        })
+        .collect();
+    let released = unsafe { (api.ReleaseAvailableProviders)(names, count) };
+    if !released.0.is_null() {
+        unsafe { (api.ReleaseStatus)(released.0) };
+    }
+    list
+}
+
 fn err(e: impl std::fmt::Display) -> Error {
     Error::Model(e.to_string())
 }

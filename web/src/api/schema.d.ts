@@ -308,6 +308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["system"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/traces": {
         parameters: {
             query?: never;
@@ -653,6 +669,17 @@ export interface components {
              */
             temperature: number;
         };
+        HardwareInfo: {
+            arch: string;
+            /** Format: int64 */
+            available_ram_mb?: number | null;
+            execution_providers: string[];
+            logical_cores: number;
+            os: string;
+            physical_cores: number;
+            /** Format: int64 */
+            total_ram_mb?: number | null;
+        };
         Hit: {
             chunk: components["schemas"]["Chunk"];
             dense_rank?: number | null;
@@ -815,6 +842,12 @@ export interface components {
             title: string;
             type: string;
         };
+        ProfileInfo: {
+            auto: string;
+            name: string;
+            overrides: string[];
+            source: string;
+        };
         ProjectionDocument: {
             id: string;
             title: string;
@@ -829,6 +862,12 @@ export interface components {
             index_id: string;
             method: string;
             methods: string[];
+        };
+        QualityInfo: {
+            reader?: string | null;
+            rerank: boolean;
+            rerank_top_n: number;
+            verifier: string;
         };
         QueryEvent: {
             hits: components["schemas"]["Hit"][];
@@ -1037,6 +1076,20 @@ export interface components {
             metrics: unknown;
             per_case?: unknown;
         };
+        RuntimeInfo: {
+            cpu_budget: number;
+            embed_batch: number;
+            /** Format: int64 */
+            embed_window_ms: number;
+            /** Format: int64 */
+            latency_budget_ms: number;
+            ort_pool: string;
+            ort_threads: number;
+            rayon_threads: number;
+            tokio_threads: number;
+            /** Format: int32 */
+            vector_bits: number;
+        };
         Settings: {
             auth_required: boolean;
             calibration: components["schemas"]["Calibration"];
@@ -1125,6 +1178,12 @@ export interface components {
         };
         /** @enum {string} */
         SupportStatus: "supported" | "partial" | "unsupported" | "contradicted";
+        SystemInfo: {
+            hardware: components["schemas"]["HardwareInfo"];
+            profile: components["schemas"]["ProfileInfo"];
+            quality: components["schemas"]["QualityInfo"];
+            runtime: components["schemas"]["RuntimeInfo"];
+        };
         TextEdit: {
             find: string;
             replace: string;
@@ -1666,6 +1725,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Settings"];
+                };
+            };
+        };
+    };
+    system: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemInfo"];
                 };
             };
         };

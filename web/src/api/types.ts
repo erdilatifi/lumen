@@ -26,6 +26,7 @@ export type GapReport = Schemas["GapReport"];
 export type ProjectionMeta = Schemas["ProjectionMeta"];
 export type Cluster = Schemas["Cluster"];
 export type Settings = Schemas["Settings"];
+export type SystemInfo = Schemas["SystemInfo"];
 export type Span = Schemas["Span"];
 export type EvalSet = Schemas["EvalSet"];
 export type EvalCase = Schemas["EvalCase"];

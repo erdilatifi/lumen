@@ -48,7 +48,8 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         projection_meta,
         list_chunks,
         frontier,
-        settings
+        settings,
+        system
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -90,7 +91,12 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         Passage,
         ProjectionMeta,
         FrontierPoint,
-        Settings
+        Settings,
+        SystemInfo,
+        HardwareInfo,
+        ProfileInfo,
+        RuntimeInfo,
+        QualityInfo
     ))
 )]
 pub struct ApiDoc;
@@ -184,6 +190,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/experiments/{id}/frontier", get(frontier))
         .route("/v1/calibration", get(get_calibration).put(put_calibration))
         .route("/v1/settings", get(settings))
+        .route("/v1/system", get(system))
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
         .route("/v1/prompts", get(list_prompts))
@@ -207,11 +214,25 @@ pub fn router(engine: Arc<Engine>) -> Router {
 
 pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    let sys = lumen_models::system();
+    let hw = &sys.hardware;
+    tracing::info!(
+        profile = sys.profile.name(),
+        source = sys.source.name(),
+        ram_mb = ?hw.total_ram_mb,
+        available_mb = ?hw.available_ram_mb,
+        physical_cores = hw.physical_cores,
+        logical_cores = hw.logical_cores,
+        providers = ?hw.execution_providers,
+        overrides = ?sys.overrides,
+        "hardware profile"
+    );
     tracing::info!(
         %addr,
         web = ?engine.config.web_dir,
         cpu = ?lumen_models::cpu_budget(),
         ort_pool = ?lumen_models::ort_pool(),
+        embed_batch = sys.settings.embed_batch,
         latency_budget_ms = engine.config.latency_budget_ms,
         "lumen listening"
     );
