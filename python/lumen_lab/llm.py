@@ -68,7 +68,8 @@ class Llm:
         cached = self._key(messages, temperature)
         if cached.exists():
             content: str = json.loads(cached.read_text(encoding="utf-8"))["content"]
-            return content
+            if content.strip():
+                return content
         body: dict[str, Any] = {
             "model": self.provider.model,
             "messages": messages,
@@ -84,9 +85,11 @@ class Llm:
                 continue
             response.raise_for_status()
             self.calls += 1
-            content = response.json()["choices"][0]["message"]["content"] or ""
-            cached.parent.mkdir(parents=True, exist_ok=True)
-            cached.write_text(json.dumps({"content": content}), encoding="utf-8")
+            choice = response.json()["choices"][0]
+            content = choice["message"]["content"] or ""
+            if content.strip() and choice.get("finish_reason") != "length":
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                cached.write_text(json.dumps({"content": content}), encoding="utf-8")
             return content
         raise RuntimeError(f"{self.provider.name}: gave up after retries")
 

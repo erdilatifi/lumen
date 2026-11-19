@@ -55,6 +55,7 @@ from lumen_lab.paths import ROOT, RUNS
 
 LABEL_NOTES = {
     "human": "Labels written by hand.",
+    "human-adjudicated": "Hand labels adjudicated against the written rules; originals and reasons kept per claim.",
     "llm": "Labels written by an LLM without seeing the construction labels; not human labels.",
     "construction": "Labels by construction (exact, trimmed, joined, negated, swapped, foreign), not human labels.",
 }
@@ -438,10 +439,10 @@ def cmd_judge_claims(args: argparse.Namespace) -> None:
     done = {r["id"]: r for r in read_jsonl(out)} if out.exists() else {}
 
     def chat(prompt: str) -> str:
-        return llm.chat([{"role": "user", "content": prompt}], temperature=0.0, max_tokens=400)
+        return llm.chat([{"role": "user", "content": prompt}], temperature=0.0, max_tokens=2000)
 
     for item in items:
-        if item["id"] not in done:
+        if not done.get(item["id"], {}).get("valid"):
             done[item["id"]] = {**claims.judge(chat, template, item), "labeller": f"judge:{provider.model}"}
             write_jsonl(out, list(done.values()))
     rows = [done[i["id"]] for i in items]
