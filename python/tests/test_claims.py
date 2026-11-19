@@ -1,4 +1,5 @@
 import random
+from typing import Any
 
 from lumen_lab import claims
 
@@ -94,3 +95,29 @@ def test_disagreement_counts_flipped_supported_decisions() -> None:
     assert flips.rate.mean == 0.1 and flips.rate.n == 10
     assert flips.speedup == 4.0
     assert "int8" in claims.flips_table("fp32", [flips])
+
+
+def judged(reply: str) -> dict[str, Any]:
+    item = {"id": "c1", "claim": "Cargo is capped at 8 jobs.", "premise": {"text": "Cargo is capped\nat 4 jobs."}}
+    template = claims.JUDGE_PROMPT.read_text(encoding="utf-8")
+    return claims.judge(lambda prompt: reply, template, item)
+
+
+def test_judge_prompt_numbers_passages_and_fills_the_claim() -> None:
+    template = claims.JUDGE_PROMPT.read_text(encoding="utf-8")
+    prompt = claims.judge_prompt(template, ["first", "second"], "a claim")
+    assert "[S1] first\n\n[S2] second" in prompt
+    assert "<claim>\na claim\n</claim>" in prompt
+    assert "{{" not in prompt
+
+
+def test_judge_reads_label_and_checks_evidence_against_the_passage() -> None:
+    row = judged('Thinking... {"reason": "4 not 8", "evidence": "capped at 4 jobs", "label": "Unsupported"}')
+    assert (row["label"], row["valid"], row["evidence_found"]) == ("unsupported", True, True)
+    assert not judged('{"evidence": "capped at 8 jobs", "label": "supported"}')["evidence_found"]
+
+
+def test_judge_marks_malformed_replies() -> None:
+    for reply in ("no json here", '{"label": "maybe"}'):
+        row = judged(reply)
+        assert (row["label"], row["valid"]) == ("unsupported", False)

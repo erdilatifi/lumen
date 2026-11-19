@@ -428,6 +428,40 @@ def cmd_bakeoff(args: argparse.Namespace) -> None:
     print(f"{report}\n\nwritten to {out}")
 
 
+def cmd_judge_claims(args: argparse.Namespace) -> None:
+    items = read_jsonl(Path(args.claims))
+    provider = providers()[args.provider]
+    llm = Llm(provider, rpm=args.rpm)
+    template = claims.JUDGE_PROMPT.read_text(encoding="utf-8")
+    stem = Path(args.claims).stem
+    out = RUNS / "judge" / f"{stem}-{provider.name}.jsonl"
+    done = {r["id"]: r for r in read_jsonl(out)} if out.exists() else {}
+
+    def chat(prompt: str) -> str:
+        return llm.chat([{"role": "user", "content": prompt}], temperature=0.0, max_tokens=400)
+
+    for item in items:
+        if item["id"] not in done:
+            done[item["id"]] = {**claims.judge(chat, template, item), "labeller": f"judge:{provider.model}"}
+            write_jsonl(out, list(done.values()))
+    rows = [done[i["id"]] for i in items]
+    truth = [i["label"] for i in items]
+    predicted = [r["label"] for r in rows]
+    source = {i.get("labeller", "construction") for i in items}
+    reference = source.pop() if len(source) == 1 else "mixed"
+    name = f"judge-{stem}-{provider.name}"
+    report = (
+        f"# {name}\n\n{len(items)} claims judged by {provider.model} with `configs/prompts/judge.md`, "
+        f"compared with labels from {reference}.\n\n"
+        f"| κ 3-class | κ supported vs not | Malformed replies | Evidence not in passage |\n| --- | --- | --- | --- |\n"
+        f"| {claims.kappa_interval(truth, predicted)} | {claims.kappa_interval(truth, predicted, two_class=True)} "
+        f"| {sum(not r['valid'] for r in rows)} | {sum(not r['evidence_found'] for r in rows)} |\n"
+    )
+    path = ROOT / "benchmarks" / "results" / f"{name}.md"
+    path.write_text(report, encoding="utf-8")
+    print(f"{report}\nverdicts in {out}, {llm.calls} new calls; written to {path}")
+
+
 def cmd_umap(args: argparse.Namespace) -> None:
     client = Lumen(args.url, timeout=600)
     started = time.time()
@@ -1295,6 +1329,12 @@ def main() -> None:
     p.add_argument("--binary", action="store_true", help="per-construction accuracy as supported vs not")
     p.add_argument("--reference", help="verifier whose decisions the others are compared with, e.g. an fp32 model")
     p.set_defaults(func=cmd_bakeoff)
+
+    p = sub.add_parser("judge-claims", help="label claims with the hosted judge prompt and report kappa (resumable)")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
+    p.add_argument("--provider", default="groq-oss", help="hosted judge from configs/providers.yaml")
+    p.add_argument("--rpm", type=float, default=20.0)
+    p.set_defaults(func=cmd_judge_claims)
 
     p = sub.add_parser("umap", help="project an index to 3D with UMAP and upload it as a second Observatory layout")
     p.add_argument("--index", required=True)

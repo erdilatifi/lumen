@@ -1,15 +1,18 @@
 import random
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
 
 from lumen_lab import stats
+from lumen_lab.llm import parse_json
+from lumen_lab.paths import ROOT
 from lumen_lab.stats import Estimate
 
 LABELS = ("supported", "partial", "unsupported")
+JUDGE_PROMPT = ROOT / "configs" / "prompts" / "judge.md"
 MIX = {"exact": 20, "trimmed": 15, "partial": 20, "negated": 20, "swapped": 15, "foreign": 10}
 LABEL_OF = {
     "exact": "supported",
@@ -402,3 +405,26 @@ def flips_table(reference: str, rows: Sequence[Flips]) -> str:
             f"| {r.speedup:.2f}x |"
         )
     return "\n".join(lines)
+
+
+def judge_prompt(template: str, passages: Sequence[str], claim: str) -> str:
+    numbered = "\n\n".join(f"[S{i}] {p}" for i, p in enumerate(passages, 1))
+    return template.replace("{{PASSAGES}}", numbered).replace("{{CLAIM}}", claim)
+
+
+def judge(chat: Callable[[str], str], template: str, item: dict[str, Any]) -> dict[str, Any]:
+    passages = [item["premise"]["text"]]
+    try:
+        reply = parse_json(chat(judge_prompt(template, passages, item["claim"])))
+    except ValueError:
+        reply = {}
+    label = str(reply.get("label", "")).strip().lower()
+    evidence = " ".join(str(reply.get("evidence", "")).split())
+    return {
+        "id": item["id"],
+        "label": label if label in LABELS else "unsupported",
+        "valid": label in LABELS,
+        "evidence": evidence,
+        "evidence_found": not evidence or any(evidence in " ".join(p.split()) for p in passages),
+        "reason": str(reply.get("reason", "")),
+    }

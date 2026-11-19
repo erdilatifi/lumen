@@ -108,6 +108,14 @@ Each claim is judged only against its passage, with the rules of the hosted judg
 - `p` partial: one part is in the passage, another part is not mentioned.
 - `u` unsupported: nothing is in the passage, or any part contradicts it. A changed number, date, name, version or organization is a contradiction, and so is "all", "always" or "never" where the passage says "some", "many" or "usually".
 
+The hosted judge labels the same claims with that prompt and reports κ against the labels in the file, so on `claims-human.jsonl` it measures judge–human agreement:
+
+```
+uv run lumen-lab judge-claims --claims ../benchmarks/labels/claims-human.jsonl --provider groq-oss
+```
+
+Verdicts are cached and resumable (`python/runs/judge/`), and the report goes to `benchmarks/results/judge-claims-human-<provider>.md`. It also counts malformed replies and quoted evidence that does not appear in the passage.
+
 `label` is resumable (`q` or end of input stops). If κ for every small model falls below 0.6 on your labels, ADR 0012 says the hosted judge takes the offline role; update the ADR with the result.
 
 ## 5. Fine-tune the embedder on Kaggle (about an hour, mostly waiting)
