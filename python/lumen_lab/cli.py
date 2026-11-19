@@ -45,6 +45,7 @@ from lumen_lab import (
     temporal,
     testset,
     tiers,
+    traffic,
     training,
     trust,
 )
@@ -762,8 +763,9 @@ def drift_signals(
     live: Sequence[Mapping[str, Any]],
     corpus_share: float | None = None,
     corpus_limit: float | None = None,
+    arrival_order: bool = False,
 ) -> list[drift.Signal]:
-    live = drift.mixed(live)
+    live = live if arrival_order else drift.mixed(live)
     vectors = embed_questions(client, collection, [r["question"] for r in [*reference, *live]])
     return drift.detect(
         reference, live, vectors[: len(reference)], vectors[len(reference) :], corpus_share, corpus_limit
@@ -804,6 +806,85 @@ def cmd_drift(args: argparse.Namespace) -> None:
     report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
     print(f"{table}\n\nwritten to {report}")
+
+
+def tier_questions(
+    args: argparse.Namespace, source: Lumen, specs: list[str], generation: int, purpose: str
+) -> list[str]:
+    tiered = argparse.Namespace(**{**vars(args), "generation": generation})
+    out = []
+    for spec in specs:
+        collection, name = spec.split(":", 1)
+        listed = runner.scored(source.get(f"/v1/eval-sets/{find_eval_set(source, collection, name)['id']}/cases"))
+        out += [c["question"] for c in open_tier(tiered, name, tiers.DEV, listed, purpose)]
+    return out
+
+
+def cmd_drift_replay(args: argparse.Namespace) -> None:
+    source, target = Lumen(args.source_url), Lumen(args.url, timeout=600)
+    purpose = f"drift-replay {args.name}"
+    calibration, held = traffic.halves(tier_questions(args, source, args.sets, args.generation, purpose))
+    intruders = tier_questions(args, source, args.intruders, args.intruder_generation, purpose)
+    collection = args.sets[0].split(":", 1)[0]
+    target_id = collection_id(target, collection)
+    stream = traffic.creep(held, intruders, args.creep, args.top_share, args.seed)
+    phases = {"calibration": calibration, "negative": held, "creep": [q for q, _ in stream]}
+    rows: dict[str, list[dict[str, Any]]] = {}
+    lags: dict[str, list[float]] = {}
+    for n, (phase, questions) in enumerate(phases.items()):
+        since = traffic.now_ms()
+        lags[phase] = traffic.replay(target, collection, questions, args.rate, args.seed + n)
+        rows[phase] = traffic.served(target, target_id, since)
+        if [r["question"] for r in rows[phase]] != questions:
+            sys.exit(f"{phase}: traces do not match the replayed questions in arrival order")
+        print(f"{phase}: {len(questions)} questions replayed and read back", file=sys.stderr)
+    for r, (_, intruder) in zip(rows["creep"], stream, strict=True):
+        r["intruder"] = intruder
+    groups = {
+        "negative: held-out half of the same questions": drift_signals(
+            target, collection, rows["calibration"], rows["negative"], arrival_order=True
+        ),
+        f"positive: {' '.join(args.intruders)} questions creep in": drift_signals(
+            target, collection, rows["calibration"], rows["creep"], arrival_order=True
+        ),
+    }
+    table = drift.table(groups)
+    every = [r for phase in rows.values() for r in phase]
+    mismatched = sum(
+        abs(r["signals"]["top_score"] - r["stored_top_score"]) > 1e-4
+        for r in every
+        if r["stored_top_score"] is not None
+    )
+    out = ROOT / "benchmarks" / "drift" / f"{args.name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        json.dumps(
+            {
+                "rate": args.rate,
+                "seed": args.seed,
+                "top_share": args.top_share,
+                "lag_s": {p: {"mean": float(np.mean(v)), "max": float(np.max(v))} for p, v in lags.items()},
+                "top_score_mismatches": mismatched,
+                "rows": rows,
+            },
+            ensure_ascii=False,
+            indent=1,
+        ),
+        encoding="utf-8",
+    )
+    print(f"{table}\n\ntop_score recomputed from trace hits differs from the stored value in {mismatched} traces")
+    print(f"written to {out}")
+
+
+def cmd_drift_traces(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    collection = args.sets[0].split(":", 1)[0]
+    live = traffic.served(client, collection_id(client, collection), args.since)
+    reference = run_rows(args.reference, args.sets)
+    signals = drift_signals(client, collection, reference, live, arrival_order=True)
+    print(drift.table({f"{len(live)} served answers since {args.since}": signals}))
+    for line in drift.reasons(signals):
+        print(line)
 
 
 def split_name(set_name: str, generation: int) -> str:
@@ -1367,6 +1448,27 @@ def main() -> None:
     p.add_argument("--live-sets", nargs="+", help="collection:eval-set pairs of the live run, default --sets")
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_drift)
+
+    p = sub.add_parser(
+        "drift-replay", help="replay dev questions through a server in Poisson order, chart drift from its traces"
+    )
+    p.add_argument("--name", required=True)
+    p.add_argument("--source-url", default="http://127.0.0.1:7700", help="server holding the eval sets")
+    p.add_argument("--intruders", nargs="+", required=True, help="collection:eval-set pairs whose questions creep in")
+    p.add_argument("--intruder-generation", type=int, default=1)
+    p.add_argument("--creep", type=int, default=120, help="questions in the creeping stream")
+    p.add_argument("--top-share", type=float, default=0.8, help="intruder share reached at the end of the stream")
+    p.add_argument("--rate", type=float, default=1.0, help="mean arrivals per second")
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("sets", nargs="+", help="collection:eval-set pairs of the served collection")
+    split_arguments(p)
+    p.set_defaults(func=cmd_drift_replay)
+
+    p = sub.add_parser("drift-traces", help="drift of served answers read from traces against a reference trust run")
+    p.add_argument("--reference", required=True, help="trust run the calibration was fit on")
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs of the reference run")
+    p.add_argument("--since", type=int, default=0, help="epoch milliseconds of the first served answer to read")
+    p.set_defaults(func=cmd_drift_traces)
 
     p = sub.add_parser("error-correlation", help="2x2 error tables and phi between predictor votes against hand labels")
     p.add_argument("--run", required=True, help="trust run whose dev rows hold the predictor votes")

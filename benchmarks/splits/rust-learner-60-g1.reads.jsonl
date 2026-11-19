@@ -24,3 +24,4 @@
 {"at": 1795096497, "tier": "dev", "purpose": "trust m19-lite", "candidate": null, "milestone": null}
 {"at": 1795097037, "tier": "dev", "purpose": "trust m19-standard", "candidate": null, "milestone": null}
 {"at": 1795113865, "tier": "dev", "purpose": "htmlclean m21-htmlclean", "candidate": null, "milestone": null}
+{"at": 1795115016, "tier": "dev", "purpose": "drift-replay m21-drift-replay", "candidate": null, "milestone": null}

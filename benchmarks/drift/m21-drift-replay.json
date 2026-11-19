@@ -1,0 +1,2740 @@
+{
+ "rate": 1.0,
+ "seed": 7,
+ "top_share": 0.8,
+ "lag_s": {
+  "calibration": {
+   "mean": 16.20737695986948,
+   "max": 30.915520328911953
+  },
+  "negative": {
+   "mean": 15.778084911660699,
+   "max": 28.92831970716361
+  },
+  "creep": {
+   "mean": 0.13921284482445723,
+   "max": 2.080457608331926
+  }
+ },
+ "top_score_mismatches": 0,
+ "rows": {
+  "calibration": [
+   {
+    "case_id": "01a1f531631575d4811d828616980d41",
+    "question": "How does the newtype pattern bypass the orphan rule when implementing an external trait on an external type like Vec<T>, and what defines a trait implementation syntactically?",
+    "answered": true,
+    "confidence": 0.97731453,
+    "signals": {
+     "top_score": 0.8750707,
+     "gap": 0.01700210000000002
+    },
+    "stored_top_score": 0.8750707,
+    "created_at": 1795115018021
+   },
+   {
+    "case_id": "01a1f5316fc375b79fb55d5caeeffbcf",
+    "question": "What are the performance implications of using trait objects compared to static dispatch?",
+    "answered": true,
+    "confidence": 0.9748003,
+    "signals": {
+     "top_score": 0.8364854,
+     "gap": 0.000993860000000013
+    },
+    "stored_top_score": 0.8364854,
+    "created_at": 1795115020265
+   },
+   {
+    "case_id": "01a1f531743e7260a326f7d617054392",
+    "question": "How do I make my test check that a function panics?",
+    "answered": true,
+    "confidence": 0.9711258,
+    "signals": {
+     "top_score": 0.7784375,
+     "gap": 0.002867500000000023
+    },
+    "stored_top_score": 0.7784375,
+    "created_at": 1795115021417
+   },
+   {
+    "case_id": "01a1f5317b507623a626f4f590daa26f",
+    "question": "What is the exact syntax for creating a Box containing a custom struct in Rust?",
+    "answered": true,
+    "confidence": 0.9733849,
+    "signals": {
+     "top_score": 0.8115847,
+     "gap": 0.006386800000000026
+    },
+    "stored_top_score": 0.8115847,
+    "created_at": 1795115023279
+   },
+   {
+    "case_id": "01a1f53181207294826763609c643b62",
+    "question": "What should the `timeout` function return if the future completes successfully versus if the timeout elapses?",
+    "answered": true,
+    "confidence": 0.97153777,
+    "signals": {
+     "top_score": 0.77162796,
+     "gap": 0.03972505999999998
+    },
+    "stored_top_score": 0.77162796,
+    "created_at": 1795115024706
+   },
+   {
+    "case_id": "01a1f531868c722b964c4ae48225e788",
+    "question": "How can I run multiple tests at once using cargo test?",
+    "answered": true,
+    "confidence": 0.97373044,
+    "signals": {
+     "top_score": 0.81452554,
+     "gap": 0.013731480000000018
+    },
+    "stored_top_score": 0.81452554,
+    "created_at": 1795115026096
+   },
+   {
+    "case_id": "01a1f5318c5b7204a613e26b88fc334a",
+    "question": "What is the primary benefit of using the check command over the build command during development?",
+    "answered": false,
+    "confidence": 0.9689002,
+    "signals": {
+     "top_score": 0.7424961,
+     "gap": 0.015845149999999975
+    },
+    "stored_top_score": 0.7424961,
+    "created_at": 1795115027590
+   },
+   {
+    "case_id": "01a1f531937d773683a4c8d7e948d78f",
+    "question": "How do I connect to a PostgreSQL database with sqlx?",
+    "answered": false,
+    "confidence": 0.75062436,
+    "signals": {
+     "top_score": 0.6057383,
+     "gap": 0.011527999999999983
+    },
+    "stored_top_score": 0.6057383,
+    "created_at": 1795115029417
+   },
+   {
+    "case_id": "01a1f53193b0724e8198fac7b83eb7ed",
+    "question": "Which standard library function is used to read command line arguments in Rust?",
+    "answered": true,
+    "confidence": 0.9752917,
+    "signals": {
+     "top_score": 0.8383448,
+     "gap": 0.01938616000000004
+    },
+    "stored_top_score": 0.8383448,
+    "created_at": 1795115029472
+   },
+   {
+    "case_id": "01a1f5319a677457905bff0b14507d3a",
+    "question": "How are array and slice indexing expressions written in Rust, and what type must the indexing expression be?",
+    "answered": true,
+    "confidence": 0.9783124,
+    "signals": {
+     "top_score": 0.8955133,
+     "gap": 0.01251287000000001
+    },
+    "stored_top_score": 0.8955133,
+    "created_at": 1795115031250
+   },
+   {
+    "case_id": "01a1f531a0e47703aa90bdf2e7d7d6ff",
+    "question": "How do I return an error from main?",
+    "answered": true,
+    "confidence": 0.97202355,
+    "signals": {
+     "top_score": 0.786742,
+     "gap": 0.017268270000000085
+    },
+    "stored_top_score": 0.786742,
+    "created_at": 1795115032856
+   },
+   {
+    "case_id": "01a1f531aa3077fbb0003fa2febeef06",
+    "question": "How does match handle Option values?",
+    "answered": true,
+    "confidence": 0.97453123,
+    "signals": {
+     "top_score": 0.8138706,
+     "gap": 0.05291489999999999
+    },
+    "stored_top_score": 0.8138706,
+    "created_at": 1795115035226
+   },
+   {
+    "case_id": "01a1f531b37c755aa9d925ad040d9a4b",
+    "question": "What does async fn return?",
+    "answered": true,
+    "confidence": 0.97243565,
+    "signals": {
+     "top_score": 0.79146576,
+     "gap": 0.02167171000000001
+    },
+    "stored_top_score": 0.79146576,
+    "created_at": 1795115037627
+   },
+   {
+    "case_id": "01a1f531ba1f7485be43d554e054f7f1",
+    "question": "What happens if the method resolution process identifies more than one valid target?",
+    "answered": false,
+    "confidence": 0.9634311,
+    "signals": {
+     "top_score": 0.6783064,
+     "gap": 0.002699000000000007
+    },
+    "stored_top_score": 0.6783064,
+    "created_at": 1795115039306
+   },
+   {
+    "case_id": "01a1f531bd427499ba049cbea0e8d7bc",
+    "question": "What is the specific GitHub URL or identifier for RFC 132 referenced in the documentation?",
+    "answered": false,
+    "confidence": 0.32373664,
+    "signals": {
+     "top_score": 0.67223424,
+     "gap": 0.010734200000000027
+    },
+    "stored_top_score": 0.67223424,
+    "created_at": 1795115040144
+   },
+   {
+    "case_id": "01a1f531c2ac72719a32b98e5dda9e02",
+    "question": "How do I share data between threads safely?",
+    "answered": true,
+    "confidence": 0.9689562,
+    "signals": {
+     "top_score": 0.747135,
+     "gap": 0.004752239999999963
+    },
+    "stored_top_score": 0.747135,
+    "created_at": 1795115041502
+   },
+   {
+    "case_id": "01a1f531c80e73d2b33514bea34a3efd",
+    "question": "What are the two kinds of declaration statements in Rust?",
+    "answered": true,
+    "confidence": 0.9790014,
+    "signals": {
+     "top_score": 0.89887136,
+     "gap": 0.04163316000000006
+    },
+    "stored_top_score": 0.89887136,
+    "created_at": 1795115042869
+   },
+   {
+    "case_id": "01a1f531cbca72349bc792d005034c7f",
+    "question": "How do I add an external crate like rand to my project?",
+    "answered": true,
+    "confidence": 0.9718127,
+    "signals": {
+     "top_score": 0.7888886,
+     "gap": 0.0020564500000000985
+    },
+    "stored_top_score": 0.7888886,
+    "created_at": 1795115043826
+   },
+   {
+    "case_id": "01a1f531d48e71dfb7f7e432828c530e",
+    "question": "What is the canonical name for the base case of a cons list's recursion?",
+    "answered": true,
+    "confidence": 0.9710678,
+    "signals": {
+     "top_score": 0.77300256,
+     "gap": 0.015992560000000045
+    },
+    "stored_top_score": 0.77300256,
+    "created_at": 1795115046099
+   },
+   {
+    "case_id": "01a1f531dbc577bfbd86aa05d1497bb9",
+    "question": "Why does Rust require boxes to define recursive types?",
+    "answered": true,
+    "confidence": 0.97839946,
+    "signals": {
+     "top_score": 0.8916538,
+     "gap": 0.02838430000000003
+    },
+    "stored_top_score": 0.8916538,
+    "created_at": 1795115047918
+   },
+   {
+    "case_id": "01a1f531e3c172fcaf98c69e082677cc",
+    "question": "What do all packages within a single workspace share?",
+    "answered": true,
+    "confidence": 0.9721429,
+    "signals": {
+     "top_score": 0.7868547,
+     "gap": 0.02210553000000004
+    },
+    "stored_top_score": 0.7868547,
+    "created_at": 1795115049956
+   },
+   {
+    "case_id": "01a1f531e9a572e5b54c5eb73a7a574c",
+    "question": "Can I delete a crate version from crates.io after publishing it?",
+    "answered": true,
+    "confidence": 0.9762763,
+    "signals": {
+     "top_score": 0.85573894,
+     "gap": 0.018533139999999948
+    },
+    "stored_top_score": 0.85573894,
+    "created_at": 1795115051485
+   },
+   {
+    "case_id": "01a1f531efac766581a3e8abe5db4931",
+    "question": "How does the resolution of `use` paths differ between the 2015 and 2018 editions of Rust?",
+    "answered": true,
+    "confidence": 0.9723756,
+    "signals": {
+     "top_score": 0.7960759,
+     "gap": 0.005846759999999951
+    },
+    "stored_top_score": 0.7960759,
+    "created_at": 1795115053027
+   },
+   {
+    "case_id": "01a1f531f77a76f1a23693e810c3610d",
+    "question": "How do I configure tokio's number of worker threads?",
+    "answered": false,
+    "confidence": 0.9658184,
+    "signals": {
+     "top_score": 0.70613265,
+     "gap": 0.0052357900000000734
+    },
+    "stored_top_score": 0.70613265,
+    "created_at": 1795115055011
+   },
+   {
+    "case_id": "01a1f531fd397773976fc715033eb017",
+    "question": "What are the specific workflow steps for a blog post when using the state pattern?",
+    "answered": true,
+    "confidence": 0.9711946,
+    "signals": {
+     "top_score": 0.77173203,
+     "gap": 0.024936489999999978
+    },
+    "stored_top_score": 0.77173203,
+    "created_at": 1795115056489
+   },
+   {
+    "case_id": "01a1f532030876c0bd96d18a0b7a1c2e",
+    "question": "What does the question mark operator do with errors?",
+    "answered": true,
+    "confidence": 0.96891606,
+    "signals": {
+     "top_score": 0.7457621,
+     "gap": 0.0071181999999999634
+    },
+    "stored_top_score": 0.7457621,
+    "created_at": 1795115058015
+   },
+   {
+    "case_id": "01a1f5320be6744f9059de42b78b8202",
+    "question": "What are the two categories of statements that introduce new identifiers into a block?",
+    "answered": true,
+    "confidence": 0.9687024,
+    "signals": {
+     "top_score": 0.7374631,
+     "gap": 0.022564600000000046
+    },
+    "stored_top_score": 0.7374631,
+    "created_at": 1795115060236
+   },
+   {
+    "case_id": "01a1f532107470889f11bda4097337fc",
+    "question": "Where does the compiler look for the code of a submodule declared in a file other than the crate root?",
+    "answered": true,
+    "confidence": 0.9726679,
+    "signals": {
+     "top_score": 0.7911762,
+     "gap": 0.03271210000000002
+    },
+    "stored_top_score": 0.7911762,
+    "created_at": 1795115061403
+   },
+   {
+    "case_id": "01a1f5321a1e739589836e1b92312647",
+    "question": "Does yanking a crate version delete the code or secrets that were uploaded?",
+    "answered": true,
+    "confidence": 0.976097,
+    "signals": {
+     "top_score": 0.85041916,
+     "gap": 0.02470671999999996
+    },
+    "stored_top_score": 0.85041916,
+    "created_at": 1795115063871
+   },
+   {
+    "case_id": "01a1f5321e747631bb7587596a811a60",
+    "question": "What is the grammar for a meta item in Rust attributes?",
+    "answered": true,
+    "confidence": 0.97940433,
+    "signals": {
+     "top_score": 0.9049545,
+     "gap": 0.047456399999999954
+    },
+    "stored_top_score": 0.9049545,
+    "created_at": 1795115065033
+   },
+   {
+    "case_id": "01a1f53222807546a2c89f1f23bcee24",
+    "question": "How does a single CPU core perform multiple operations conceptually similarly to how a tuple type has multiple fields or how task execution works?",
+    "answered": true,
+    "confidence": 0.9678514,
+    "signals": {
+     "top_score": 0.73387265,
+     "gap": 0.0003098799999999846
+    },
+    "stored_top_score": 0.73387265,
+    "created_at": 1795115066036
+   },
+   {
+    "case_id": "01a1f5322945710f9123a91aed4c5baf",
+    "question": "Which specific external tools does the Rust compiler currently acknowledge?",
+    "answered": true,
+    "confidence": 0.9714196,
+    "signals": {
+     "top_score": 0.78125614,
+     "gap": 0.007161439999999963
+    },
+    "stored_top_score": 0.78125614,
+    "created_at": 1795115067760
+   },
+   {
+    "case_id": "01a1f532300977cc8059498f9ec9aec6",
+    "question": "How can I mutate data behind a shared reference?",
+    "answered": true,
+    "confidence": 0.9699239,
+    "signals": {
+     "top_score": 0.75925946,
+     "gap": 0.008413059999999972
+    },
+    "stored_top_score": 0.75925946,
+    "created_at": 1795115069492
+   },
+   {
+    "case_id": "01a1f532396d749cadd474f0f056413d",
+    "question": "Where do integration tests go in a Cargo project?",
+    "answered": true,
+    "confidence": 0.97282016,
+    "signals": {
+     "top_score": 0.7991729,
+     "gap": 0.016571699999999967
+    },
+    "stored_top_score": 0.7991729,
+    "created_at": 1795115071890
+   },
+   {
+    "case_id": "01a1f532414b74d2858bab5eae69261a",
+    "question": "What determines the resulting data type of a match construct?",
+    "answered": true,
+    "confidence": 0.97075796,
+    "signals": {
+     "top_score": 0.7657277,
+     "gap": 0.023929199999999984
+    },
+    "stored_top_score": 0.7657277,
+    "created_at": 1795115073910
+   },
+   {
+    "case_id": "01a1f5324a7d727ead76d7d5587718ea",
+    "question": "How does a machine with a single CPU core handle concurrency?",
+    "answered": true,
+    "confidence": 0.97361743,
+    "signals": {
+     "top_score": 0.80370194,
+     "gap": 0.03952747999999995
+    },
+    "stored_top_score": 0.80370194,
+    "created_at": 1795115076256
+   },
+   {
+    "case_id": "01a1f532514c73058f8cd369f63c2cfb",
+    "question": "How are attributes used in Rust block expressions compared to the derive attribute on structs or enums?",
+    "answered": true,
+    "confidence": 0.9750093,
+    "signals": {
+     "top_score": 0.8363094,
+     "gap": 0.011532199999999992
+    },
+    "stored_top_score": 0.8363094,
+    "created_at": 1795115078001
+   },
+   {
+    "case_id": "01a1f53256c6707eb4581072f3d435f3",
+    "question": "Why is a fixed set of types insufficient for the GUI library example?",
+    "answered": true,
+    "confidence": 0.96901613,
+    "signals": {
+     "top_score": 0.7361373,
+     "gap": 0.03856936
+    },
+    "stored_top_score": 0.7361373,
+    "created_at": 1795115079403
+   },
+   {
+    "case_id": "01a1f5325dd57338ab660400b32473a8",
+    "question": "What is unsafe Rust allowed to do that safe Rust isn't?",
+    "answered": true,
+    "confidence": 0.9764946,
+    "signals": {
+     "top_score": 0.86407816,
+     "gap": 0.005788459999999995
+    },
+    "stored_top_score": 0.86407816,
+    "created_at": 1795115081210
+   },
+   {
+    "case_id": "01a1f532635e73daadb87207718bc921",
+    "question": "Can you use the `break` keyword to exit an async block from within a loop?",
+    "answered": true,
+    "confidence": 0.9727796,
+    "signals": {
+     "top_score": 0.7967629,
+     "gap": 0.021667199999999998
+    },
+    "stored_top_score": 0.7967629,
+    "created_at": 1795115082639
+   },
+   {
+    "case_id": "01a1f532690d75cf9d6e0719b7953e9e",
+    "question": "Which tools does rustc currently recognize for tool attributes?",
+    "answered": true,
+    "confidence": 0.9745962,
+    "signals": {
+     "top_score": 0.8266417,
+     "gap": 0.019446040000000053
+    },
+    "stored_top_score": 0.8266417,
+    "created_at": 1795115084076
+   },
+   {
+    "case_id": "01a1f5326cd67055b69a3fd9d8e91cb3",
+    "question": "What is a Mutex and how do I lock it?",
+    "answered": true,
+    "confidence": 0.970437,
+    "signals": {
+     "top_score": 0.7687507,
+     "gap": 0.002074149999999997
+    },
+    "stored_top_score": 0.7687507,
+    "created_at": 1795115085047
+   },
+   {
+    "case_id": "01a1f532725d7490bf6faf2652d106f7",
+    "question": "How can a field expression be utilized within a function call to avoid parsing errors?",
+    "answered": true,
+    "confidence": 0.9746796,
+    "signals": {
+     "top_score": 0.8289476,
+     "gap": 0.01680826999999996
+    },
+    "stored_top_score": 0.8289476,
+    "created_at": 1795115086467
+   },
+   {
+    "case_id": "01a1f53279f1758b958c48e18bf2bc7a",
+    "question": "Where can someone looking for the Rust Book in Ukrainian find its documentation, and where does the Rust compiler look for a declared module like 'garden' in a crate root file?",
+    "answered": false,
+    "confidence": 0.9763848,
+    "signals": {
+     "top_score": 0.8488075,
+     "gap": 0.04388563000000001
+    },
+    "stored_top_score": 0.8488075,
+    "created_at": 1795115088463
+   },
+   {
+    "case_id": "01a1f5327e0575acb66f5b23a090ad78",
+    "question": "What is the required expansion outcome for expressions found inside meta items?",
+    "answered": true,
+    "confidence": 0.9714475,
+    "signals": {
+     "top_score": 0.76986974,
+     "gap": 0.04092728999999995
+    },
+    "stored_top_score": 0.76986974,
+    "created_at": 1795115089447
+   },
+   {
+    "case_id": "01a1f5328345702a9fa6c4f2713dd71b",
+    "question": "What is the canonical path for an associated item defined in a trait implementation?",
+    "answered": true,
+    "confidence": 0.97628015,
+    "signals": {
+     "top_score": 0.8562386,
+     "gap": 0.017303199999999963
+    },
+    "stored_top_score": 0.8562386,
+    "created_at": 1795115090794
+   },
+   {
+    "case_id": "01a1f5328d1777b19a1f9472b94958f1",
+    "question": "How does the `enumerate` method affect the data structure yielded by an iterator?",
+    "answered": true,
+    "confidence": 0.9746797,
+    "signals": {
+     "top_score": 0.8186548,
+     "gap": 0.04626783000000001
+    },
+    "stored_top_score": 0.8186548,
+    "created_at": 1795115093307
+   },
+   {
+    "case_id": "01a1f53293a77007975e40bd81ef5574",
+    "question": "What specific iterator methods are used to refactor the search function in Chapter 13?",
+    "answered": true,
+    "confidence": 0.97090787,
+    "signals": {
+     "top_score": 0.7732773,
+     "gap": 0.008541899999999991
+    },
+    "stored_top_score": 0.7732773,
+    "created_at": 1795115094983
+   }
+  ],
+  "negative": [
+   {
+    "case_id": "01a1f5329fcd773994bb0c9256fda645",
+    "question": "Why is the operation of transferring ownership between variables referred to as a move rather than a shallow copy?",
+    "answered": true,
+    "confidence": 0.9732492,
+    "signals": {
+     "top_score": 0.8029988,
+     "gap": 0.024821800000000005
+    },
+    "stored_top_score": 0.8029988,
+    "created_at": 1795115098098
+   },
+   {
+    "case_id": "01a1f532a6f274d18c4d980eb1609506",
+    "question": "How should I organize code into modules across files?",
+    "answered": true,
+    "confidence": 0.9733603,
+    "signals": {
+     "top_score": 0.8084039,
+     "gap": 0.014376869999999986
+    },
+    "stored_top_score": 0.8084039,
+    "created_at": 1795115099923
+   },
+   {
+    "case_id": "01a1f532addd7495997109ecace801dd",
+    "question": "Do iterators and closures in Rust impose a runtime performance penalty?",
+    "answered": true,
+    "confidence": 0.9803695,
+    "signals": {
+     "top_score": 0.9231981,
+     "gap": 0.05275945999999998
+    },
+    "stored_top_score": 0.9231981,
+    "created_at": 1795115101698
+   },
+   {
+    "case_id": "01a1f532b3b8758b8351bd99cccd3056",
+    "question": "What integer type does Rust use by default?",
+    "answered": true,
+    "confidence": 0.9773146,
+    "signals": {
+     "top_score": 0.8693693,
+     "gap": 0.033323300000000056
+    },
+    "stored_top_score": 0.8693693,
+    "created_at": 1795115103198
+   },
+   {
+    "case_id": "01a1f532b88370a982d13264e8e45ad4",
+    "question": "What happens if a non-constant index value is used to access an array element and the bounds check fails?",
+    "answered": true,
+    "confidence": 0.9724654,
+    "signals": {
+     "top_score": 0.79613984,
+     "gap": 0.00959689000000008
+    },
+    "stored_top_score": 0.79613984,
+    "created_at": 1795115104422
+   },
+   {
+    "case_id": "01a1f532bf4b7519870a29f21ce5d480",
+    "question": "How is the syntax for accessing associated items through a specific trait implementation structured?",
+    "answered": true,
+    "confidence": 0.975053,
+    "signals": {
+     "top_score": 0.83768487,
+     "gap": 0.009697440000000057
+    },
+    "stored_top_score": 0.83768487,
+    "created_at": 1795115106153
+   },
+   {
+    "case_id": "01a1f532c51571958ca2fde6053ac0e0",
+    "question": "How do I cross-compile a Rust binary for a Raspberry Pi?",
+    "answered": false,
+    "confidence": 0.80340445,
+    "signals": {
+     "top_score": 0.7347822,
+     "gap": 0.0012318300000000448
+    },
+    "stored_top_score": 0.7347822,
+    "created_at": 1795115107641
+   },
+   {
+    "case_id": "01a1f532c540757bb28f3c5fb1d223cf",
+    "question": "How do I set up a web server with actix-web?",
+    "answered": false,
+    "confidence": 0.95812196,
+    "signals": {
+     "top_score": 0.61788046,
+     "gap": 0.009969159999999921
+    },
+    "stored_top_score": 0.61788046,
+    "created_at": 1795115107679
+   },
+   {
+    "case_id": "01a1f532ca9777d58cc87abed3b04ba3",
+    "question": "How do I read a line of input from the user?",
+    "answered": true,
+    "confidence": 0.96994877,
+    "signals": {
+     "top_score": 0.7487115,
+     "gap": 0.03959859999999993
+    },
+    "stored_top_score": 0.7487115,
+    "created_at": 1795115109053
+   },
+   {
+    "case_id": "01a1f532cfe572bcb23b8730d7872f99",
+    "question": "What are the five components that make up a pattern in Rust?",
+    "answered": true,
+    "confidence": 0.97188187,
+    "signals": {
+     "top_score": 0.79020315,
+     "gap": 0.0012618899999999877
+    },
+    "stored_top_score": 0.79020315,
+    "created_at": 1795115110412
+   },
+   {
+    "case_id": "01a1f532d5c074bc94d735611819ae23",
+    "question": "When should I use Rc<T> instead of Box<T>?",
+    "answered": true,
+    "confidence": 0.97005874,
+    "signals": {
+     "top_score": 0.7592614,
+     "gap": 0.013846099999999972
+    },
+    "stored_top_score": 0.7592614,
+    "created_at": 1795115111908
+   },
+   {
+    "case_id": "01a1f532dc81723992c6ed9aa6a1c1d6",
+    "question": "How do you assert that the obligations for an unsafe attribute have been met?",
+    "answered": true,
+    "confidence": 0.9694353,
+    "signals": {
+     "top_score": 0.7433203,
+     "gap": 0.0345133700000001
+    },
+    "stored_top_score": 0.7433203,
+    "created_at": 1795115113634
+   },
+   {
+    "case_id": "01a1f532e14e7541b53f553477c42c2c",
+    "question": "How can you hand back control to the runtime without actually sleeping?",
+    "answered": true,
+    "confidence": 0.9674076,
+    "signals": {
+     "top_score": 0.727024,
+     "gap": 0.0032775999999999916
+    },
+    "stored_top_score": 0.727024,
+    "created_at": 1795115114864
+   },
+   {
+    "case_id": "01a1f532e8e676d885313e9608a18a82",
+    "question": "What happens on integer overflow in debug builds versus release builds?",
+    "answered": true,
+    "confidence": 0.969398,
+    "signals": {
+     "top_score": 0.7528169,
+     "gap": 0.005858800000000053
+    },
+    "stored_top_score": 0.7528169,
+    "created_at": 1795115116809
+   },
+   {
+    "case_id": "01a1f532ec047209ac2141b41a6a898a",
+    "question": "How does monomorphization impact the overall binary size of a compiled Rust application?",
+    "answered": true,
+    "confidence": 0.97141165,
+    "signals": {
+     "top_score": 0.77142966,
+     "gap": 0.03494806000000006
+    },
+    "stored_top_score": 0.77142966,
+    "created_at": 1795115117665
+   },
+   {
+    "case_id": "01a1f532efd4773dbe26c13bab1639c7",
+    "question": "Why are string literals considered immutable?",
+    "answered": true,
+    "confidence": 0.9721901,
+    "signals": {
+     "top_score": 0.790759,
+     "gap": 0.012984839999999997
+    },
+    "stored_top_score": 0.790759,
+    "created_at": 1795115118582
+   },
+   {
+    "case_id": "01a1f532f5ad7771af37b7fe4df5ace9",
+    "question": "How do I call a C function from Rust?",
+    "answered": true,
+    "confidence": 0.97339094,
+    "signals": {
+     "top_score": 0.8127183,
+     "gap": 0.0034176399999999996
+    },
+    "stored_top_score": 0.8127183,
+    "created_at": 1795115120077
+   },
+   {
+    "case_id": "01a1f532fcd177b190306d26c1d379ba",
+    "question": "What happens if a trait method parameter has an anonymous parameter like fn foo(u8) in the 2018 edition, and can associated types be defined in inherent implementations?",
+    "answered": true,
+    "confidence": 0.9740598,
+    "signals": {
+     "top_score": 0.8186173,
+     "gap": 0.017229629999999996
+    },
+    "stored_top_score": 0.8186173,
+    "created_at": 1795115122019
+   },
+   {
+    "case_id": "01a1f533037774aa852ea25948873505",
+    "question": "What specific optimizations are allowed or disallowed by the Rust compiler?",
+    "answered": true,
+    "confidence": 0.97561884,
+    "signals": {
+     "top_score": 0.8476866,
+     "gap": 0.008692159999999949
+    },
+    "stored_top_score": 0.8476866,
+    "created_at": 1795115123630
+   },
+   {
+    "case_id": "01a1f533082877e997e82bf590ee1762",
+    "question": "What is shadowing and how is it different from making a variable mut?",
+    "answered": true,
+    "confidence": 0.97505784,
+    "signals": {
+     "top_score": 0.8112811,
+     "gap": 0.08549119999999999
+    },
+    "stored_top_score": 0.8112811,
+    "created_at": 1795115124811
+   },
+   {
+    "case_id": "01a1f53312ab7215abaf0e0a08966f32",
+    "question": "What does if let save me compared to match?",
+    "answered": true,
+    "confidence": 0.9658717,
+    "signals": {
+     "top_score": 0.70138645,
+     "gap": 0.020712449999999993
+    },
+    "stored_top_score": 0.70138645,
+    "created_at": 1795115127553
+   },
+   {
+    "case_id": "01a1f5331be87330b5cb653982c28b1e",
+    "question": "How do I profile CPU usage of a Rust program with perf?",
+    "answered": false,
+    "confidence": 0.96694916,
+    "signals": {
+     "top_score": 0.7221051,
+     "gap": 0.0003974000000001032
+    },
+    "stored_top_score": 0.7221051,
+    "created_at": 1795115129926
+   },
+   {
+    "case_id": "01a1f53320ff77b48244f7cecd3d73b7",
+    "question": "Which chapter discusses iterators in more detail while mentioning that Chapter 13 covers them, and which chapter covers how to use the async model to solve challenges similar to those in Chapter 16?",
+    "answered": true,
+    "confidence": 0.9708148,
+    "signals": {
+     "top_score": 0.77131784,
+     "gap": 0.010287140000000083
+    },
+    "stored_top_score": 0.77131784,
+    "created_at": 1795115131313
+   },
+   {
+    "case_id": "01a1f533242074a8ba3925841738ac16",
+    "question": "What types of entities can serve as the parent for `self` when it appears as the last segment of a path?",
+    "answered": true,
+    "confidence": 0.97086716,
+    "signals": {
+     "top_score": 0.76704144,
+     "gap": 0.02469508999999992
+    },
+    "stored_top_score": 0.76704144,
+    "created_at": 1795115131989
+   },
+   {
+    "case_id": "01a1f5332a24763f9141b1fde7f033d8",
+    "question": "What kind of language construct can accept outer attributes, and what can happen during a method call when multiple candidates are found for it?",
+    "answered": true,
+    "confidence": 0.9707464,
+    "signals": {
+     "top_score": 0.77331793,
+     "gap": 0.0017313899999999993
+    },
+    "stored_top_score": 0.77331793,
+    "created_at": 1795115133612
+   },
+   {
+    "case_id": "01a1f5332db2700a9d7f6793d6e5cf0d",
+    "question": "What does the never type ! mean?",
+    "answered": true,
+    "confidence": 0.9746975,
+    "signals": {
+     "top_score": 0.8293546,
+     "gap": 0.016494770000000103
+    },
+    "stored_top_score": 0.8293546,
+    "created_at": 1795115134429
+   },
+   {
+    "case_id": "01a1f53334d2712c9d18164897297d1f",
+    "question": "How do I break out of nested loops?",
+    "answered": true,
+    "confidence": 0.9709456,
+    "signals": {
+     "top_score": 0.7705894,
+     "gap": 0.0178045
+    },
+    "stored_top_score": 0.7705894,
+    "created_at": 1795115136249
+   },
+   {
+    "case_id": "01a1f5333b8a755aa337987a2dc64fc0",
+    "question": "How do I publish my crate to crates.io?",
+    "answered": true,
+    "confidence": 0.97773325,
+    "signals": {
+     "top_score": 0.88410646,
+     "gap": 0.013516730000000088
+    },
+    "stored_top_score": 0.88410646,
+    "created_at": 1795115137967
+   },
+   {
+    "case_id": "01a1f5334103771dab0123f1a331f67c",
+    "question": "Under what conditions does a closure implement an auto trait?",
+    "answered": true,
+    "confidence": 0.9776474,
+    "signals": {
+     "top_score": 0.8642934,
+     "gap": 0.0656002
+    },
+    "stored_top_score": 0.8642934,
+    "created_at": 1795115139373
+   },
+   {
+    "case_id": "01a1f5334727734899e2197d4a01d061",
+    "question": "How do I count how many times each word appears using a HashMap?",
+    "answered": true,
+    "confidence": 0.9678333,
+    "signals": {
+     "top_score": 0.7217614,
+     "gap": 0.034286200000000044
+    },
+    "stored_top_score": 0.7217614,
+    "created_at": 1795115140949
+   },
+   {
+    "case_id": "01a1f5334ce87307a47f141eb2d3e945",
+    "question": "Which attributes are considered unsafe to apply in Rust?",
+    "answered": true,
+    "confidence": 0.97578305,
+    "signals": {
+     "top_score": 0.8515568,
+     "gap": 0.005750000000000033
+    },
+    "stored_top_score": 0.8515568,
+    "created_at": 1795115142415
+   },
+   {
+    "case_id": "01a1f5334ff277a0971c9aefb5e92dd8",
+    "question": "Why does the compiler allow passing a reference to a String where a string slice is expected?",
+    "answered": true,
+    "confidence": 0.9731802,
+    "signals": {
+     "top_score": 0.8082148,
+     "gap": 0.006789600000000062
+    },
+    "stored_top_score": 0.8082148,
+    "created_at": 1795115143194
+   },
+   {
+    "case_id": "01a1f53356d67084bb5163534b4ab112",
+    "question": "How can I check if Cargo is installed on my system?",
+    "answered": true,
+    "confidence": 0.9701847,
+    "signals": {
+     "top_score": 0.7589992,
+     "gap": 0.019699400000000034
+    },
+    "stored_top_score": 0.7589992,
+    "created_at": 1795115144952
+   },
+   {
+    "case_id": "01a1f5335c277114923e441000bd3661",
+    "question": "How are raw pointers evaluated when determining equality?",
+    "answered": true,
+    "confidence": 0.97131246,
+    "signals": {
+     "top_score": 0.7743449,
+     "gap": 0.022416300000000056
+    },
+    "stored_top_score": 0.7743449,
+    "created_at": 1795115146319
+   },
+   {
+    "case_id": "01a1f5335fae700d9d6ff181a4531131",
+    "question": "What happens to the value of a matched variable if the condition following the pattern evaluates to false?",
+    "answered": true,
+    "confidence": 0.97046006,
+    "signals": {
+     "top_score": 0.7691811,
+     "gap": 0.0017843999999999083
+    },
+    "stored_top_score": 0.7691811,
+    "created_at": 1795115147219
+   },
+   {
+    "case_id": "01a1f53368107477a3c1329991e950fa",
+    "question": "Why do we not need to annotate types when using associated types in a trait implementation?",
+    "answered": true,
+    "confidence": 0.97468454,
+    "signals": {
+     "top_score": 0.8302262,
+     "gap": 0.013387640000000034
+    },
+    "stored_top_score": 0.8302262,
+    "created_at": 1795115149387
+   },
+   {
+    "case_id": "01a1f53370e97119ac1eebc97d9d35d2",
+    "question": "How are the fields of a tuple type named?",
+    "answered": true,
+    "confidence": 0.9786713,
+    "signals": {
+     "top_score": 0.8918611,
+     "gap": 0.04299063999999997
+    },
+    "stored_top_score": 0.8918611,
+    "created_at": 1795115151643
+   },
+   {
+    "case_id": "01a1f533783071b4a0ff08ee8e89d044",
+    "question": "What is the definition of a workspace in the context of Cargo?",
+    "answered": true,
+    "confidence": 0.9695584,
+    "signals": {
+     "top_score": 0.75612384,
+     "gap": 0.002761440000000004
+    },
+    "stored_top_score": 0.75612384,
+    "created_at": 1795115153494
+   },
+   {
+    "case_id": "01a1f5337e69768bada9bfb266efbb6b",
+    "question": "What happens to other tasks if an asynchronous block performs extensive processing without yielding?",
+    "answered": false,
+    "confidence": 0.9714337,
+    "signals": {
+     "top_score": 0.7787598,
+     "gap": 0.014900950000000024
+    },
+    "stored_top_score": 0.7787598,
+    "created_at": 1795115155091
+   },
+   {
+    "case_id": "01a1f533812c74e18b56d9a9bb1c127b",
+    "question": "How are bounds determined when a generic associated type is utilized by several methods within a single trait?",
+    "answered": true,
+    "confidence": 0.9744839,
+    "signals": {
+     "top_score": 0.8296249,
+     "gap": 0.005596799999999957
+    },
+    "stored_top_score": 0.8296249,
+    "created_at": 1795115155790
+   },
+   {
+    "case_id": "01a1f5338aef741da1fd95206738d0fc",
+    "question": "What are the specific memory size and alignment requirements for a boolean value?",
+    "answered": true,
+    "confidence": 0.96804285,
+    "signals": {
+     "top_score": 0.7320634,
+     "gap": 0.012732399999999977
+    },
+    "stored_top_score": 0.7320634,
+    "created_at": 1795115158295
+   },
+   {
+    "case_id": "01a1f5338ec9730893939c3b8b9cdea6",
+    "question": "Which specific items in Rust accept inner attributes?",
+    "answered": true,
+    "confidence": 0.9753863,
+    "signals": {
+     "top_score": 0.83825713,
+     "gap": 0.02425242999999999
+    },
+    "stored_top_score": 0.83825713,
+    "created_at": 1795115159302
+   },
+   {
+    "case_id": "01a1f53393e0773eb7118a18c4fcf17a",
+    "question": "Why is duplicating code to find the largest number in multiple lists considered a problem?",
+    "answered": true,
+    "confidence": 0.97016656,
+    "signals": {
+     "top_score": 0.7635295,
+     "gap": 0.005993699999999991
+    },
+    "stored_top_score": 0.7635295,
+    "created_at": 1795115160597
+   },
+   {
+    "case_id": "01a1f5339a3470b19aadcb1968495538",
+    "question": "How can you override the default behavior of `cargo new` to force the initialization of a Git repository even if you are already inside an existing Git repository?",
+    "answered": true,
+    "confidence": 0.97226185,
+    "signals": {
+     "top_score": 0.78078306,
+     "gap": 0.04465085999999996
+    },
+    "stored_top_score": 0.78078306,
+    "created_at": 1795115162214
+   },
+   {
+    "case_id": "01a1f5339ca276bba1ad6e0e73a6613a",
+    "question": "How are custom error types implemented using the From trait when using the ? operator?",
+    "answered": true,
+    "confidence": 0.9723312,
+    "signals": {
+     "top_score": 0.7949246,
+     "gap": 0.007208299999999945
+    },
+    "stored_top_score": 0.7949246,
+    "created_at": 1795115162843
+   },
+   {
+    "case_id": "01a1f533a60a734bbd87b711a22b2369",
+    "question": "What are the three conditions that must be present for a data race to occur?",
+    "answered": true,
+    "confidence": 0.9637029,
+    "signals": {
+     "top_score": 0.67049885,
+     "gap": 0.03413254999999993
+    },
+    "stored_top_score": 0.67049885,
+    "created_at": 1795115165239
+   },
+   {
+    "case_id": "01a1f533aaf4726ab0f7086b74a439db",
+    "question": "In what context is the `$crate` identifier permitted to appear as the initial segment of a path?",
+    "answered": true,
+    "confidence": 0.9738895,
+    "signals": {
+     "top_score": 0.82171077,
+     "gap": 0.0004904300000000417
+    },
+    "stored_top_score": 0.82171077,
+    "created_at": 1795115166493
+   },
+   {
+    "case_id": "01a1f533aec776a29ccea238e3eebe6d",
+    "question": "Which specific term was used to verify that the search function returns no results when a word is absent from the text?",
+    "answered": true,
+    "confidence": 0.96373636,
+    "signals": {
+     "top_score": 0.6782906,
+     "gap": 0.012955539999999988
+    },
+    "stored_top_score": 0.6782906,
+    "created_at": 1795115167471
+   }
+  ],
+  "creep": [
+   {
+    "case_id": "01a1f533c4c277459b86dfe52289041a",
+    "question": "How can I check if Cargo is installed on my system?",
+    "answered": true,
+    "confidence": 0.9701847,
+    "signals": {
+     "top_score": 0.7589992,
+     "gap": 0.019699400000000034
+    },
+    "stored_top_score": 0.7589992,
+    "created_at": 1795115173093,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533c6b070f6b72ef5c0b668f65a",
+    "question": "How can you override the default behavior of `cargo new` to force the initialization of a Git repository even if you are already inside an existing Git repository?",
+    "answered": true,
+    "confidence": 0.97226185,
+    "signals": {
+     "top_score": 0.78078306,
+     "gap": 0.04465085999999996
+    },
+    "stored_top_score": 0.78078306,
+    "created_at": 1795115173579,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533ca5c74e18771bde56211c7b4",
+    "question": "Do iterators and closures in Rust impose a runtime performance penalty?",
+    "answered": true,
+    "confidence": 0.9803695,
+    "signals": {
+     "top_score": 0.9231981,
+     "gap": 0.05275945999999998
+    },
+    "stored_top_score": 0.9231981,
+    "created_at": 1795115174527,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533ce43713f9b153a0ca9084d65",
+    "question": "How does monomorphization impact the overall binary size of a compiled Rust application?",
+    "answered": true,
+    "confidence": 0.97141165,
+    "signals": {
+     "top_score": 0.77142966,
+     "gap": 0.03494806000000006
+    },
+    "stored_top_score": 0.77142966,
+    "created_at": 1795115175532,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533d16670858fd6ab31b3b0cd82",
+    "question": "What trait governs the way sessions are managed, stored, and routed in the Streamable HTTP server?",
+    "answered": false,
+    "confidence": 0.7744002,
+    "signals": {
+     "top_score": 0.6621053,
+     "gap": 0.004472950000000031
+    },
+    "stored_top_score": 0.6621053,
+    "created_at": 1795115176339,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f533d68e702fb5540f35946ca23c",
+    "question": "How are bounds determined when a generic associated type is utilized by several methods within a single trait?",
+    "answered": true,
+    "confidence": 0.9744839,
+    "signals": {
+     "top_score": 0.8296249,
+     "gap": 0.005596799999999957
+    },
+    "stored_top_score": 0.8296249,
+    "created_at": 1795115177649,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533d9c97116a2deedfe95a75183",
+    "question": "How are bounds determined when a generic associated type is utilized by several methods within a single trait?",
+    "answered": true,
+    "confidence": 0.9744839,
+    "signals": {
+     "top_score": 0.8296249,
+     "gap": 0.005596799999999957
+    },
+    "stored_top_score": 0.8296249,
+    "created_at": 1795115178463,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533dd4574bda09eafc256dab697",
+    "question": "How does monomorphization impact the overall binary size of a compiled Rust application?",
+    "answered": true,
+    "confidence": 0.97141165,
+    "signals": {
+     "top_score": 0.77142966,
+     "gap": 0.03494806000000006
+    },
+    "stored_top_score": 0.77142966,
+    "created_at": 1795115179354,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533dd687340a7c2662ffa70921f",
+    "question": "Which specific term was used to verify that the search function returns no results when a word is absent from the text?",
+    "answered": true,
+    "confidence": 0.96373636,
+    "signals": {
+     "top_score": 0.6782906,
+     "gap": 0.012955539999999988
+    },
+    "stored_top_score": 0.6782906,
+    "created_at": 1795115179390,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533debd77d2921bf9c9e58f71fb",
+    "question": "How do I profile CPU usage of a Rust program with perf?",
+    "answered": false,
+    "confidence": 0.96694916,
+    "signals": {
+     "top_score": 0.7221051,
+     "gap": 0.0003974000000001032
+    },
+    "stored_top_score": 0.7221051,
+    "created_at": 1795115179740,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533e9e2768d9e6ff4021432afb4",
+    "question": "What kind of language construct can accept outer attributes, and what can happen during a method call when multiple candidates are found for it?",
+    "answered": true,
+    "confidence": 0.9707464,
+    "signals": {
+     "top_score": 0.77331793,
+     "gap": 0.0017313899999999993
+    },
+    "stored_top_score": 0.77331793,
+    "created_at": 1795115182649,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533ea69772a83d086ced8744c9e",
+    "question": "Which specific term was used to verify that the search function returns no results when a word is absent from the text?",
+    "answered": true,
+    "confidence": 0.96373636,
+    "signals": {
+     "top_score": 0.6782906,
+     "gap": 0.012955539999999988
+    },
+    "stored_top_score": 0.6782906,
+    "created_at": 1795115182725,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f533ea9670fd894f08984d3a66cd",
+    "question": "How do I call a C function from Rust?",
+    "answered": true,
+    "confidence": 0.97339094,
+    "signals": {
+     "top_score": 0.8127183,
+     "gap": 0.0034176399999999996
+    },
+    "stored_top_score": 0.8127183,
+    "created_at": 1795115182781,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53406d6768c9e01418c3d7797ab",
+    "question": "Which specific term was used to verify that the search function returns no results when a word is absent from the text?",
+    "answered": true,
+    "confidence": 0.96373636,
+    "signals": {
+     "top_score": 0.6782906,
+     "gap": 0.012955539999999988
+    },
+    "stored_top_score": 0.6782906,
+    "created_at": 1795115190006,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534078f717082e96042247ad868",
+    "question": "Which specific items in Rust accept inner attributes?",
+    "answered": true,
+    "confidence": 0.9753863,
+    "signals": {
+     "top_score": 0.83825713,
+     "gap": 0.02425242999999999
+    },
+    "stored_top_score": 0.83825713,
+    "created_at": 1795115190187,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53410ca75d2b6f72e53d74ffc37",
+    "question": "Which file implements a minimal server example utilizing standard input and output transport?",
+    "answered": false,
+    "confidence": 0.964406,
+    "signals": {
+     "top_score": 0.6885556,
+     "gap": 0.0062787000000000814
+    },
+    "stored_top_score": 0.6885556,
+    "created_at": 1795115192591,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53417cf756f9bc143f6bf14b644",
+    "question": "What is the maximum server-provided cache TTL honoured by the client response cache?",
+    "answered": false,
+    "confidence": 0.7738457,
+    "signals": {
+     "top_score": 0.6556964,
+     "gap": 0.01908994999999991
+    },
+    "stored_top_score": 0.6556964,
+    "created_at": 1795115194357,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53417fa75fe9f07b4b69f97a678",
+    "question": "What kind of language construct can accept outer attributes, and what can happen during a method call when multiple candidates are found for it?",
+    "answered": true,
+    "confidence": 0.9707464,
+    "signals": {
+     "top_score": 0.77331793,
+     "gap": 0.0017313899999999993
+    },
+    "stored_top_score": 0.77331793,
+    "created_at": 1795115194417,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534184373c2a37f8375c657d987",
+    "question": "How are bounds determined when a generic associated type is utilized by several methods within a single trait?",
+    "answered": true,
+    "confidence": 0.9744839,
+    "signals": {
+     "top_score": 0.8296249,
+     "gap": 0.005596799999999957
+    },
+    "stored_top_score": 0.8296249,
+    "created_at": 1795115194458,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5341b78739ab524443cee2e43b6",
+    "question": "Which attributes are considered unsafe to apply in Rust?",
+    "answered": true,
+    "confidence": 0.97578305,
+    "signals": {
+     "top_score": 0.8515568,
+     "gap": 0.005750000000000033
+    },
+    "stored_top_score": 0.8515568,
+    "created_at": 1795115195283,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5341e1d7546a037b176f20ddecd",
+    "question": "What specific optimizations are allowed or disallowed by the Rust compiler?",
+    "answered": true,
+    "confidence": 0.97561884,
+    "signals": {
+     "top_score": 0.8476866,
+     "gap": 0.008692159999999949
+    },
+    "stored_top_score": 0.8476866,
+    "created_at": 1795115195959,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53420b07491b794701b02ab546d",
+    "question": "What is NumberOrString used for?",
+    "answered": false,
+    "confidence": 0.7714282,
+    "signals": {
+     "top_score": 0.65594304,
+     "gap": 0.0022271900000000455
+    },
+    "stored_top_score": 0.65594304,
+    "created_at": 1795115196628,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53425aa72f5b31fb82ae55f7a5c",
+    "question": "In what context is the `$crate` identifier permitted to appear as the initial segment of a path?",
+    "answered": true,
+    "confidence": 0.9738895,
+    "signals": {
+     "top_score": 0.82171077,
+     "gap": 0.0004904300000000417
+    },
+    "stored_top_score": 0.82171077,
+    "created_at": 1795115197890,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5342b2372c5923aa952b2f0f158",
+    "question": "How are raw pointers evaluated when determining equality?",
+    "answered": true,
+    "confidence": 0.97131246,
+    "signals": {
+     "top_score": 0.7743449,
+     "gap": 0.022416300000000056
+    },
+    "stored_top_score": 0.7743449,
+    "created_at": 1795115199325,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5342f73763d80110b0d56323246",
+    "question": "What types of entities can serve as the parent for `self` when it appears as the last segment of a path?",
+    "answered": true,
+    "confidence": 0.97086716,
+    "signals": {
+     "top_score": 0.76704144,
+     "gap": 0.02469508999999992
+    },
+    "stored_top_score": 0.76704144,
+    "created_at": 1795115200401,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5342ff876a38d23453bcfe89bf8",
+    "question": "Why is the operation of transferring ownership between variables referred to as a move rather than a shallow copy?",
+    "answered": true,
+    "confidence": 0.9732492,
+    "signals": {
+     "top_score": 0.8029988,
+     "gap": 0.024821800000000005
+    },
+    "stored_top_score": 0.8029988,
+    "created_at": 1795115200539,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53433e4728eab8a9cbfa846d932",
+    "question": "What is the name of the prompt function designed to create a custom educational journey using stored data?",
+    "answered": false,
+    "confidence": 0.30544215,
+    "signals": {
+     "top_score": 0.63541466,
+     "gap": 0.016466160000000007
+    },
+    "stored_top_score": 0.63541466,
+    "created_at": 1795115201554,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5343d8f73f0a0e0059bf78c3dc9",
+    "question": "How can you hand back control to the runtime without actually sleeping?",
+    "answered": true,
+    "confidence": 0.9674076,
+    "signals": {
+     "top_score": 0.727024,
+     "gap": 0.0032775999999999916
+    },
+    "stored_top_score": 0.727024,
+    "created_at": 1795115204019,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5343f3671dc911f0e3a3363d18f",
+    "question": "What are the three conditions that must be present for a data race to occur?",
+    "answered": true,
+    "confidence": 0.9637029,
+    "signals": {
+     "top_score": 0.67049885,
+     "gap": 0.03413254999999993
+    },
+    "stored_top_score": 0.67049885,
+    "created_at": 1795115204431,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53446be7350a079f45cd128ebc5",
+    "question": "What are the specific memory size and alignment requirements for a boolean value?",
+    "answered": true,
+    "confidence": 0.96804285,
+    "signals": {
+     "top_score": 0.7320634,
+     "gap": 0.012732399999999977
+    },
+    "stored_top_score": 0.7320634,
+    "created_at": 1795115206371,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5344baf77fd9367ccb786382540",
+    "question": "Which chapter discusses iterators in more detail while mentioning that Chapter 13 covers them, and which chapter covers how to use the async model to solve challenges similar to those in Chapter 16?",
+    "answered": true,
+    "confidence": 0.9708148,
+    "signals": {
+     "top_score": 0.77131784,
+     "gap": 0.010287140000000083
+    },
+    "stored_top_score": 0.77131784,
+    "created_at": 1795115207686,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5344c2677f38af3aa937e70f4f3",
+    "question": "What happens if a non-constant index value is used to access an array element and the bounds check fails?",
+    "answered": true,
+    "confidence": 0.9724654,
+    "signals": {
+     "top_score": 0.79613984,
+     "gap": 0.00959689000000008
+    },
+    "stored_top_score": 0.79613984,
+    "created_at": 1795115207757,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5344ce37365b89839a1e201ac84",
+    "question": "How do I count how many times each word appears using a HashMap?",
+    "answered": true,
+    "confidence": 0.9678333,
+    "signals": {
+     "top_score": 0.7217614,
+     "gap": 0.034286200000000044
+    },
+    "stored_top_score": 0.7217614,
+    "created_at": 1795115207939,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534508970faa1623cba760a65a6",
+    "question": "Which specific items in Rust accept inner attributes?",
+    "answered": true,
+    "confidence": 0.9753863,
+    "signals": {
+     "top_score": 0.83825713,
+     "gap": 0.02425242999999999
+    },
+    "stored_top_score": 0.83825713,
+    "created_at": 1795115208866,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534511b760295150851307d896a",
+    "question": "How is the syntax for accessing associated items through a specific trait implementation structured?",
+    "answered": true,
+    "confidence": 0.975053,
+    "signals": {
+     "top_score": 0.83768487,
+     "gap": 0.009697440000000057
+    },
+    "stored_top_score": 0.83768487,
+    "created_at": 1795115209016,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53452f97541a1b794e6869b26fa",
+    "question": "Do iterators and closures in Rust impose a runtime performance penalty?",
+    "answered": true,
+    "confidence": 0.9803695,
+    "signals": {
+     "top_score": 0.9231981,
+     "gap": 0.05275945999999998
+    },
+    "stored_top_score": 0.9231981,
+    "created_at": 1795115209493,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53454ab735eb9f28f4f7d5cb1f3",
+    "question": "When should I use Rc<T> instead of Box<T>?",
+    "answered": true,
+    "confidence": 0.97005874,
+    "signals": {
+     "top_score": 0.7592614,
+     "gap": 0.013846099999999972
+    },
+    "stored_top_score": 0.7592614,
+    "created_at": 1795115209932,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534553e74fba716392a40199779",
+    "question": "How do I set up a web server with actix-web?",
+    "answered": false,
+    "confidence": 0.95812196,
+    "signals": {
+     "top_score": 0.61788046,
+     "gap": 0.009969159999999921
+    },
+    "stored_top_score": 0.61788046,
+    "created_at": 1795115210073,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5345944767a91ad82ce0f12880a",
+    "question": "How do I publish my crate to crates.io?",
+    "answered": true,
+    "confidence": 0.97773325,
+    "signals": {
+     "top_score": 0.88410646,
+     "gap": 0.013516730000000088
+    },
+    "stored_top_score": 0.88410646,
+    "created_at": 1795115211103,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5345a1d776a98d9983ae2318869",
+    "question": "In what context is the `$crate` identifier permitted to appear as the initial segment of a path?",
+    "answered": true,
+    "confidence": 0.9738895,
+    "signals": {
+     "top_score": 0.82171077,
+     "gap": 0.0004904300000000417
+    },
+    "stored_top_score": 0.82171077,
+    "created_at": 1795115211320,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5345cab7576a9fa7a525963399a",
+    "question": "How do I profile CPU usage of a Rust program with perf?",
+    "answered": false,
+    "confidence": 0.96694916,
+    "signals": {
+     "top_score": 0.7221051,
+     "gap": 0.0003974000000001032
+    },
+    "stored_top_score": 0.7221051,
+    "created_at": 1795115211972,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534644070b78a5a0dce0e1c0bb2",
+    "question": "Which attributes are considered unsafe to apply in Rust?",
+    "answered": true,
+    "confidence": 0.97578305,
+    "signals": {
+     "top_score": 0.8515568,
+     "gap": 0.005750000000000033
+    },
+    "stored_top_score": 0.8515568,
+    "created_at": 1795115213911,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534652b746591d6050755937015",
+    "question": "What function is used by spawn_session_worker to handle sessions?",
+    "answered": false,
+    "confidence": 0.7947543,
+    "signals": {
+     "top_score": 0.7085223,
+     "gap": 0.013115150000000075
+    },
+    "stored_top_score": 0.7085223,
+    "created_at": 1795115214165,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53467cf72d099067d3a7b6dd52c",
+    "question": "What is the default limit for ordinary HTTP POST requests operating simultaneously?",
+    "answered": false,
+    "confidence": 0.96272045,
+    "signals": {
+     "top_score": 0.66869247,
+     "gap": 0.006747669999999983
+    },
+    "stored_top_score": 0.66869247,
+    "created_at": 1795115214846,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5346f5771b8bfda210799f6695c",
+    "question": "How are bounds determined when a generic associated type is utilized by several methods within a single trait?",
+    "answered": true,
+    "confidence": 0.9744839,
+    "signals": {
+     "top_score": 0.8296249,
+     "gap": 0.005596799999999957
+    },
+    "stored_top_score": 0.8296249,
+    "created_at": 1795115216754,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534755177d294ca93c3876267a8",
+    "question": "What happens if a non-constant index value is used to access an array element and the bounds check fails?",
+    "answered": true,
+    "confidence": 0.9724654,
+    "signals": {
+     "top_score": 0.79613984,
+     "gap": 0.00959689000000008
+    },
+    "stored_top_score": 0.79613984,
+    "created_at": 1795115218283,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53477ff712bb07d457296f00e3f",
+    "question": "How do you run the Modern Subscription Server example?",
+    "answered": false,
+    "confidence": 0.76960963,
+    "signals": {
+     "top_score": 0.6497045,
+     "gap": 0.008004600000000028
+    },
+    "stored_top_score": 0.6497045,
+    "created_at": 1795115218989,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5347a2173c082dc7d627360c2ab",
+    "question": "Which method serves as a wrapper to fetch resource URI argument suggestions when context is unnecessary?",
+    "answered": false,
+    "confidence": 0.3294332,
+    "signals": {
+     "top_score": 0.68393856,
+     "gap": 0.007651329999999956
+    },
+    "stored_top_score": 0.68393856,
+    "created_at": 1795115219535,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5348a1175398288541795ea2820",
+    "question": "What happens if a non-constant index value is used to access an array element and the bounds check fails?",
+    "answered": true,
+    "confidence": 0.9724654,
+    "signals": {
+     "top_score": 0.79613984,
+     "gap": 0.00959689000000008
+    },
+    "stored_top_score": 0.79613984,
+    "created_at": 1795115223595,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53490ea75709c299f1312f5952d",
+    "question": "Which port does an origin serialization assume according to RFC 6454 Section 4 when none is explicitly provided?",
+    "answered": false,
+    "confidence": 0.32262668,
+    "signals": {
+     "top_score": 0.66373533,
+     "gap": 0.029097629999999985
+    },
+    "stored_top_score": 0.66373533,
+    "created_at": 1795115225367,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5349606774a962cfaf468be0fea",
+    "question": "What types of entities can serve as the parent for `self` when it appears as the last segment of a path?",
+    "answered": true,
+    "confidence": 0.97086716,
+    "signals": {
+     "top_score": 0.76704144,
+     "gap": 0.02469508999999992
+    },
+    "stored_top_score": 0.76704144,
+    "created_at": 1795115226657,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53497997505a9d7c102c5053c9e",
+    "question": "What are the three conditions that must be present for a data race to occur?",
+    "answered": true,
+    "confidence": 0.9637029,
+    "signals": {
+     "top_score": 0.67049885,
+     "gap": 0.03413254999999993
+    },
+    "stored_top_score": 0.67049885,
+    "created_at": 1795115227061,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534986f723ea714911d07a0aa0a",
+    "question": "What happens on integer overflow in debug builds versus release builds?",
+    "answered": true,
+    "confidence": 0.969398,
+    "signals": {
+     "top_score": 0.7528169,
+     "gap": 0.005858800000000053
+    },
+    "stored_top_score": 0.7528169,
+    "created_at": 1795115227280,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534991e76cfa3f76450a00eab96",
+    "question": "What is the maximum server-provided cache TTL honoured by the client response cache?",
+    "answered": false,
+    "confidence": 0.7738457,
+    "signals": {
+     "top_score": 0.6556964,
+     "gap": 0.01908994999999991
+    },
+    "stored_top_score": 0.6556964,
+    "created_at": 1795115227453,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534994376afa0d31abc0e510e7f",
+    "question": "How do you assert that the obligations for an unsafe attribute have been met?",
+    "answered": true,
+    "confidence": 0.9694353,
+    "signals": {
+     "top_score": 0.7433203,
+     "gap": 0.0345133700000001
+    },
+    "stored_top_score": 0.7433203,
+    "created_at": 1795115227489,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5349ad1750697faa2ecace0ba25",
+    "question": "Which method constructs a new CompleteRequestParams instance using only the necessary parameters?",
+    "answered": false,
+    "confidence": 0.7728145,
+    "signals": {
+     "top_score": 0.6539263,
+     "gap": 0.017248700000000006
+    },
+    "stored_top_score": 0.6539263,
+    "created_at": 1795115227900,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5349bc272d9a5538c789e08f23f",
+    "question": "In what context is the `$crate` identifier permitted to appear as the initial segment of a path?",
+    "answered": true,
+    "confidence": 0.9738895,
+    "signals": {
+     "top_score": 0.82171077,
+     "gap": 0.0004904300000000417
+    },
+    "stored_top_score": 0.82171077,
+    "created_at": 1795115228124,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5349dfc71998ef77bca1aecbece",
+    "question": "Which attributes are considered unsafe to apply in Rust?",
+    "answered": true,
+    "confidence": 0.97578305,
+    "signals": {
+     "top_score": 0.8515568,
+     "gap": 0.005750000000000033
+    },
+    "stored_top_score": 0.8515568,
+    "created_at": 1795115228693,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5349fdb75f58b1e9e7a06330598",
+    "question": "Which module contains the implementation of serde serialization and deserialization tests (such as `test_custom_request_no_duplicate_meta`), and how is this module declared in `model.rs`?",
+    "answered": false,
+    "confidence": 0.8042764,
+    "signals": {
+     "top_score": 0.73669696,
+     "gap": 0.0022447099999999276
+    },
+    "stored_top_score": 0.73669696,
+    "created_at": 1795115229288,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534a81e72a29af345139d3ced08",
+    "question": "Does the task-local association defined by OriginatingRequestId cross tokio::spawn?",
+    "answered": false,
+    "confidence": 0.7904549,
+    "signals": {
+     "top_score": 0.69710773,
+     "gap": 0.015072330000000078
+    },
+    "stored_top_score": 0.69710773,
+    "created_at": 1795115231301,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534a96373aea0b106a2355fa086",
+    "question": "Which Cargo feature enables the worker/in-process transport used for embedding or testing without real I/O, which defines structures like `WorkerSendRequest` in `rmcp/crates/rmcp/src/transport/worker.rs`?",
+    "answered": false,
+    "confidence": 0.8024118,
+    "signals": {
+     "top_score": 0.7324018,
+     "gap": 0.0006788500000000086
+    },
+    "stored_top_score": 0.7324018,
+    "created_at": 1795115231648,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534ab1270448cb4782d45c9d38f",
+    "question": "Why is duplicating code to find the largest number in multiple lists considered a problem?",
+    "answered": true,
+    "confidence": 0.97016656,
+    "signals": {
+     "top_score": 0.7635295,
+     "gap": 0.005993699999999991
+    },
+    "stored_top_score": 0.7635295,
+    "created_at": 1795115232049,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534b66a759d9537f6b50da47016",
+    "question": "Which chapter discusses iterators in more detail while mentioning that Chapter 13 covers them, and which chapter covers how to use the async model to solve challenges similar to those in Chapter 16?",
+    "answered": true,
+    "confidence": 0.9708148,
+    "signals": {
+     "top_score": 0.77131784,
+     "gap": 0.010287140000000083
+    },
+    "stored_top_score": 0.77131784,
+    "created_at": 1795115234988,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534b6c173b4b45717bc2139d26b",
+    "question": "Why are string literals considered immutable?",
+    "answered": true,
+    "confidence": 0.9721901,
+    "signals": {
+     "top_score": 0.790759,
+     "gap": 0.012984839999999997
+    },
+    "stored_top_score": 0.790759,
+    "created_at": 1795115235040,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534bb437202bd5f7ebbeb92dafd",
+    "question": "Which protocol version eliminated the elicitation identifier field for URL elicitations?",
+    "answered": false,
+    "confidence": 0.96139085,
+    "signals": {
+     "top_score": 0.6528,
+     "gap": 0.009456250000000055
+    },
+    "stored_top_score": 0.6528,
+    "created_at": 1795115236210,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534bd0c7109ae08ace436acf2dd",
+    "question": "What does the `NeverRetry` retry policy return when the `retry` method is called?",
+    "answered": false,
+    "confidence": 0.7841733,
+    "signals": {
+     "top_score": 0.6847073,
+     "gap": 0.006513100000000049
+    },
+    "stored_top_score": 0.6847073,
+    "created_at": 1795115236664,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534bd4170ccbc67f1d763203766",
+    "question": "Which method is used on ClientCacheConfig to set the maximum TTL the client will honour?",
+    "answered": false,
+    "confidence": 0.749716,
+    "signals": {
+     "top_score": 0.6075735,
+     "gap": 0.0005856699999999826
+    },
+    "stored_top_score": 0.6075735,
+    "created_at": 1795115236722,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534c3067758aa0123869ee2eace",
+    "question": "In what context is the `$crate` identifier permitted to appear as the initial segment of a path?",
+    "answered": true,
+    "confidence": 0.9738895,
+    "signals": {
+     "top_score": 0.82171077,
+     "gap": 0.0004904300000000417
+    },
+    "stored_top_score": 0.82171077,
+    "created_at": 1795115238177,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534c50874d1a8dace4928c747cc",
+    "question": "What happens to a task that is parked on an input request when it is cancelled?",
+    "answered": false,
+    "confidence": 0.31560776,
+    "signals": {
+     "top_score": 0.6601807,
+     "gap": 0.0013427999999999773
+    },
+    "stored_top_score": 0.6601807,
+    "created_at": 1795115238715,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534ca0071c08ebaf6e50fb2ccd1",
+    "question": "What does the never type ! mean?",
+    "answered": true,
+    "confidence": 0.9746975,
+    "signals": {
+     "top_score": 0.8293546,
+     "gap": 0.016494770000000103
+    },
+    "stored_top_score": 0.8293546,
+    "created_at": 1795115239965,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534d388736099f5b1d54a223df9",
+    "question": "What rationale does the clippy expect attribute provide for the Event enum variant in streamable_http_client.rs?",
+    "answered": false,
+    "confidence": 0.7953799,
+    "signals": {
+     "top_score": 0.7122483,
+     "gap": 0.006960199999999972
+    },
+    "stored_top_score": 0.7122483,
+    "created_at": 1795115242422,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534d5a871bfa87dbe93cbf6e646",
+    "question": "Under what conditions does a closure implement an auto trait?",
+    "answered": true,
+    "confidence": 0.9776474,
+    "signals": {
+     "top_score": 0.8642934,
+     "gap": 0.0656002
+    },
+    "stored_top_score": 0.8642934,
+    "created_at": 1795115242949,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534d69c744883705da35f86f28f",
+    "question": "What type alias represents the server's own configuration returned by `ServerHandler::get_info`, and which options struct can be used when sending requests through a peer?",
+    "answered": false,
+    "confidence": 0.80616534,
+    "signals": {
+     "top_score": 0.7371533,
+     "gap": 0.015078499999999995
+    },
+    "stored_top_score": 0.7371533,
+    "created_at": 1795115243290,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534da2e712b8230bbb3eb409009",
+    "question": "What kind of language construct can accept outer attributes, and what can happen during a method call when multiple candidates are found for it?",
+    "answered": true,
+    "confidence": 0.9707464,
+    "signals": {
+     "top_score": 0.77331793,
+     "gap": 0.0017313899999999993
+    },
+    "stored_top_score": 0.77331793,
+    "created_at": 1795115244142,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534dd4f717ca2d51e819c86b2e5",
+    "question": "Which specific term was used to verify that the search function returns no results when a word is absent from the text?",
+    "answered": true,
+    "confidence": 0.96373636,
+    "signals": {
+     "top_score": 0.6782906,
+     "gap": 0.012955539999999988
+    },
+    "stored_top_score": 0.6782906,
+    "created_at": 1795115244905,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534e16d75a68988e5db9937c34d",
+    "question": "How do I set up a web server with actix-web?",
+    "answered": false,
+    "confidence": 0.95812196,
+    "signals": {
+     "top_score": 0.61788046,
+     "gap": 0.009969159999999921
+    },
+    "stored_top_score": 0.61788046,
+    "created_at": 1795115245958,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534e86572ba96320853f83288dc",
+    "question": "What error type is expected when checking the subscription request receiver after cancellation?",
+    "answered": false,
+    "confidence": 0.32920247,
+    "signals": {
+     "top_score": 0.68184733,
+     "gap": 0.012409429999999944
+    },
+    "stored_top_score": 0.68184733,
+    "created_at": 1795115247757,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534ec757537b1039003462b9ca4",
+    "question": "How are the fields of a tuple type named?",
+    "answered": true,
+    "confidence": 0.9786713,
+    "signals": {
+     "top_score": 0.8918611,
+     "gap": 0.04299063999999997
+    },
+    "stored_top_score": 0.8918611,
+    "created_at": 1795115248802,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534ee87761ab72c8f91585168bd",
+    "question": "What MCP specification version is referenced by both the transport layer for standard methods and the authorization flow for client identity material priority order?",
+    "answered": false,
+    "confidence": 0.76439583,
+    "signals": {
+     "top_score": 0.6366163,
+     "gap": 0.011204729999999996
+    },
+    "stored_top_score": 0.6366163,
+    "created_at": 1795115249335,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534f16e749b820a1e6a2420e5aa",
+    "question": "What does if let save me compared to match?",
+    "answered": true,
+    "confidence": 0.9658717,
+    "signals": {
+     "top_score": 0.70138645,
+     "gap": 0.020712449999999993
+    },
+    "stored_top_score": 0.70138645,
+    "created_at": 1795115250074,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534f38e729c9776efe301f9908b",
+    "question": "Which specific SEP deprecates logging and sampling in the codebase according to their deprecation notes?",
+    "answered": false,
+    "confidence": 0.31369117,
+    "signals": {
+     "top_score": 0.6518443,
+     "gap": 0.014763900000000052
+    },
+    "stored_top_score": 0.6518443,
+    "created_at": 1795115250619,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534f9bc75d0939be46ff44af9f3",
+    "question": "Which attributes are considered unsafe to apply in Rust?",
+    "answered": true,
+    "confidence": 0.97578305,
+    "signals": {
+     "top_score": 0.8515568,
+     "gap": 0.005750000000000033
+    },
+    "stored_top_score": 0.8515568,
+    "created_at": 1795115252182,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f534fdee70a390d9937fa4a6fa05",
+    "question": "What is the purpose of the UTF8_BOM constant according to the documentation?",
+    "answered": false,
+    "confidence": 0.80301094,
+    "signals": {
+     "top_score": 0.7324901,
+     "gap": 0.0048679999999999835
+    },
+    "stored_top_score": 0.7324901,
+    "created_at": 1795115253292,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534ff9275a1bc644b7d4c29a866",
+    "question": "What is the standard starting duration for the ExponentialBackoff retry policy?",
+    "answered": false,
+    "confidence": 0.76156706,
+    "signals": {
+     "top_score": 0.63178605,
+     "gap": 0.006662489999999965
+    },
+    "stored_top_score": 0.63178605,
+    "created_at": 1795115253692,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f534ffc3755f92f222e969f61772",
+    "question": "What configuration options or components are available in rmcp transport modules for handling OAuth2 credentials and configuring a Streamable HTTP server?",
+    "answered": false,
+    "confidence": 0.75698936,
+    "signals": {
+     "top_score": 0.6230895,
+     "gap": 0.0021432000000000118
+    },
+    "stored_top_score": 0.6230895,
+    "created_at": 1795115253745,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f535050a76329e5e4b069113479e",
+    "question": "Under what condition will the `object` function panic in debug mode?",
+    "answered": true,
+    "confidence": 0.9685184,
+    "signals": {
+     "top_score": 0.7418927,
+     "gap": 0.0027836599999999656
+    },
+    "stored_top_score": 0.7418927,
+    "created_at": 1795115255091,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5350cc5768189496953ee115d7d",
+    "question": "What actions can a user take in response to an elicitation request?",
+    "answered": false,
+    "confidence": 0.9580142,
+    "signals": {
+     "top_score": 0.6160444,
+     "gap": 0.012073900000000082
+    },
+    "stored_top_score": 0.6160444,
+    "created_at": 1795115257075,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5351457717d9df664dc5d2e75d7",
+    "question": "What is the maximum JSON response body size limit configured for streamable HTTP client requests, and how is it related to authenticating and decoding request state bodies?",
+    "answered": false,
+    "confidence": 0.79081285,
+    "signals": {
+     "top_score": 0.69390637,
+     "gap": 0.026771769999999973
+    },
+    "stored_top_score": 0.69390637,
+    "created_at": 1795115259093,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53514db73c0ae3224e8437df92d",
+    "question": "What should a client do if the result_type field is absent on the wire?",
+    "answered": false,
+    "confidence": 0.79717606,
+    "signals": {
+     "top_score": 0.71912086,
+     "gap": 0.00029336000000002027
+    },
+    "stored_top_score": 0.71912086,
+    "created_at": 1795115259139,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5351a1e719293bd666573286c1f",
+    "question": "What happens on integer overflow in debug builds versus release builds?",
+    "answered": true,
+    "confidence": 0.969398,
+    "signals": {
+     "top_score": 0.7528169,
+     "gap": 0.005858800000000053
+    },
+    "stored_top_score": 0.7528169,
+    "created_at": 1795115260470,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5351d84778bac0aab9d2080cdcd",
+    "question": "What is the deprecated alias for ClientConfig?",
+    "answered": false,
+    "confidence": 0.7624374,
+    "signals": {
+     "top_score": 0.63275445,
+     "gap": 0.009525779999999928
+    },
+    "stored_top_score": 0.63275445,
+    "created_at": 1795115261354,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5351ebc736b9bf569f4c939e0c9",
+    "question": "Which module contains the implementation of serde serialization and deserialization tests (such as `test_custom_request_no_duplicate_meta`), and how is this module declared in `model.rs`?",
+    "answered": false,
+    "confidence": 0.8042764,
+    "signals": {
+     "top_score": 0.73669696,
+     "gap": 0.0022447099999999276
+    },
+    "stored_top_score": 0.73669696,
+    "created_at": 1795115261695,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53520d4729a81ae66a6ced03b76",
+    "question": "How are request cancellations tested alongside the handling of request ID registrations and origin parsing?",
+    "answered": false,
+    "confidence": 0.96304023,
+    "signals": {
+     "top_score": 0.67447054,
+     "gap": 0.0007163799999999609
+    },
+    "stored_top_score": 0.67447054,
+    "created_at": 1795115262205,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f535232b70f48c358913fdf53989",
+    "question": "How can you override the default behavior of `cargo new` to force the initialization of a Git repository even if you are already inside an existing Git repository?",
+    "answered": true,
+    "confidence": 0.97226185,
+    "signals": {
+     "top_score": 0.78078306,
+     "gap": 0.04465085999999996
+    },
+    "stored_top_score": 0.78078306,
+    "created_at": 1795115262794,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53528e4734a97e1d7bb74456188",
+    "question": "What are the mechanisms provided in the codebase for managing keys securely without leaking them in debug output and for securely holding credentials in memory?",
+    "answered": false,
+    "confidence": 0.3454959,
+    "signals": {
+     "top_score": 0.7067254,
+     "gap": 0.026801899999999934
+    },
+    "stored_top_score": 0.7067254,
+    "created_at": 1795115264276,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5352cd677bc8c887818b6765e64",
+    "question": "What does if let save me compared to match?",
+    "answered": true,
+    "confidence": 0.9658717,
+    "signals": {
+     "top_score": 0.70138645,
+     "gap": 0.020712449999999993
+    },
+    "stored_top_score": 0.70138645,
+    "created_at": 1795115265265,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f535308c7096a7eba195869aa5d7",
+    "question": "What HTTP status code and JSON-RPC error are returned when a stateless request lacks the required protocol version in its metadata?",
+    "answered": false,
+    "confidence": 0.80257565,
+    "signals": {
+     "top_score": 0.72225624,
+     "gap": 0.030925690000000006
+    },
+    "stored_top_score": 0.72225624,
+    "created_at": 1795115266241,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f535317070ee8bc6bfaed0e0d764",
+    "question": "What features must be enabled or implemented for the HTTP transport versus the async read/write transport according to the test and usage documentation?",
+    "answered": false,
+    "confidence": 0.3527539,
+    "signals": {
+     "top_score": 0.72580034,
+     "gap": 0.009716539999999996
+    },
+    "stored_top_score": 0.72580034,
+    "created_at": 1795115266464,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53534cc77b988b907dcb0b1f8ac",
+    "question": "What error variant is returned when a non-streaming HTTP response exceeds the client's byte limit?",
+    "answered": false,
+    "confidence": 0.96407384,
+    "signals": {
+     "top_score": 0.68459684,
+     "gap": 0.006298739999999969
+    },
+    "stored_top_score": 0.68459684,
+    "created_at": 1795115267323,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5353782718bb49cc4b55811c672",
+    "question": "What kind of language construct can accept outer attributes, and what can happen during a method call when multiple candidates are found for it?",
+    "answered": true,
+    "confidence": 0.9707464,
+    "signals": {
+     "top_score": 0.77331793,
+     "gap": 0.0017313899999999993
+    },
+    "stored_top_score": 0.77331793,
+    "created_at": 1795115268039,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53537dd7465a15d9fef825c8526",
+    "question": "Which constant in CreateMessageResult represents the stop reason for reaching a maximum token limit, and in which file is a StreamableHttpService initialized?",
+    "answered": false,
+    "confidence": 0.7797776,
+    "signals": {
+     "top_score": 0.6726245,
+     "gap": 0.010818499999999953
+    },
+    "stored_top_score": 0.6726245,
+    "created_at": 1795115268183,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53539ef705c8a59e657ea91057b",
+    "question": "What are the struct definitions provided for handling the result of an elicitation request and for specifying notification categories opted into on a subscriptions/listen stream?",
+    "answered": false,
+    "confidence": 0.31834364,
+    "signals": {
+     "top_score": 0.6646941,
+     "gap": 0.0032634400000000063
+    },
+    "stored_top_score": 0.6646941,
+    "created_at": 1795115268637,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5353dce70debd4ce9d7d76d6082",
+    "question": "How do I cross-compile a Rust binary for a Raspberry Pi?",
+    "answered": false,
+    "confidence": 0.80340445,
+    "signals": {
+     "top_score": 0.7347822,
+     "gap": 0.0012318300000000448
+    },
+    "stored_top_score": 0.7347822,
+    "created_at": 1795115269613,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5353e6d705e982fc0897eaba488",
+    "question": "Which attributes are considered unsafe to apply in Rust?",
+    "answered": true,
+    "confidence": 0.97578305,
+    "signals": {
+     "top_score": 0.8515568,
+     "gap": 0.005750000000000033
+    },
+    "stored_top_score": 0.8515568,
+    "created_at": 1795115269766,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f5353f4475c1820b64a8a16e48ea",
+    "question": "What function is used to create a customized educational journey based on individual choices?",
+    "answered": false,
+    "confidence": 0.2699056,
+    "signals": {
+     "top_score": 0.569381,
+     "gap": 0.0016323999999999783
+    },
+    "stored_top_score": 0.569381,
+    "created_at": 1795115270001,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f535424d707c9a28d9220fb44cea",
+    "question": "What Cargo feature must be enabled in order to use the elicit method for requesting typed data from a user?",
+    "answered": false,
+    "confidence": 0.34394684,
+    "signals": {
+     "top_score": 0.7089048,
+     "gap": 0.012514099999999972
+    },
+    "stored_top_score": 0.7089048,
+    "created_at": 1795115270775,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f53546f8734b814c9ce3307eebbd",
+    "question": "What does the constructor default the result type to when creating a ReadResourceResult?",
+    "answered": false,
+    "confidence": 0.7887929,
+    "signals": {
+     "top_score": 0.69624686,
+     "gap": 0.0057890999999999915
+    },
+    "stored_top_score": 0.69624686,
+    "created_at": 1795115271970,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5354977769eb0a3330040f3a3bc",
+    "question": "When should I use Rc<T> instead of Box<T>?",
+    "answered": true,
+    "confidence": 0.97005874,
+    "signals": {
+     "top_score": 0.7592614,
+     "gap": 0.013846099999999972
+    },
+    "stored_top_score": 0.7592614,
+    "created_at": 1795115272595,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53550847443bd6b3637b729e385",
+    "question": "Under what conditions does a closure implement an auto trait?",
+    "answered": true,
+    "confidence": 0.9776474,
+    "signals": {
+     "top_score": 0.8642934,
+     "gap": 0.0656002
+    },
+    "stored_top_score": 0.8642934,
+    "created_at": 1795115274396,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53554f27610842f88808a2a71ac",
+    "question": "What is the purpose of counting bytes before retaining them in read_bounded_body?",
+    "answered": false,
+    "confidence": 0.79761916,
+    "signals": {
+     "top_score": 0.7134125,
+     "gap": 0.01984920000000001
+    },
+    "stored_top_score": 0.7134125,
+    "created_at": 1795115275554,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f535589977a7ae97b2d1798b26d5",
+    "question": "What is the test name that checks if resolve_metadata tries the next well-known candidate past an unusable document?",
+    "answered": false,
+    "confidence": 0.7852441,
+    "signals": {
+     "top_score": 0.6871514,
+     "gap": 0.006960099999999914
+    },
+    "stored_top_score": 0.6871514,
+    "created_at": 1795115276483,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5356f1977129f20af7554d44f0a",
+    "question": "What method is used to instantiate ReadResourceRequestParams containing a specified URI?",
+    "answered": false,
+    "confidence": 0.7931319,
+    "signals": {
+     "top_score": 0.70302016,
+     "gap": 0.01721782000000005
+    },
+    "stored_top_score": 0.70302016,
+    "created_at": 1795115282247,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5357a0273f390524087a196c314",
+    "question": "What happens when MCP error responses are received without an ID?",
+    "answered": false,
+    "confidence": 0.7729016,
+    "signals": {
+     "top_score": 0.65931195,
+     "gap": 0.0024193499999999313
+    },
+    "stored_top_score": 0.65931195,
+    "created_at": 1795115285031,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5357cb2721d883983d23c89731e",
+    "question": "What two distinct error handling or capability structures are defined for managing client authentication token refreshes and client-side form mode elicitation validation?",
+    "answered": false,
+    "confidence": 0.31308636,
+    "signals": {
+     "top_score": 0.65155596,
+     "gap": 0.012289290000000008
+    },
+    "stored_top_score": 0.65155596,
+    "created_at": 1795115285727,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f535862f7176beef21eab81d5e64",
+    "question": "Which method is used on ClientCacheConfig to set the maximum TTL the client will honour?",
+    "answered": false,
+    "confidence": 0.749716,
+    "signals": {
+     "top_score": 0.6075735,
+     "gap": 0.0005856699999999826
+    },
+    "stored_top_score": 0.6075735,
+    "created_at": 1795115288142,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5358656766abc7bdc8a60db441f",
+    "question": "What is the specific integer value assigned to the error code representing an unsupported protocol version?",
+    "answered": false,
+    "confidence": 0.33279085,
+    "signals": {
+     "top_score": 0.69176847,
+     "gap": 0.0030440699999999543
+    },
+    "stored_top_score": 0.69176847,
+    "created_at": 1795115288191,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5358be17724b580cf8170b62323",
+    "question": "What fallback polling interval is applied if none is specified by the task creation response?",
+    "answered": false,
+    "confidence": 0.33648208,
+    "signals": {
+     "top_score": 0.6989295,
+     "gap": 0.0020152399999999737
+    },
+    "stored_top_score": 0.6989295,
+    "created_at": 1795115289612,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5358e73774a9b77a303549476e1",
+    "question": "Does the task-local association defined by OriginatingRequestId cross tokio::spawn?",
+    "answered": false,
+    "confidence": 0.7904549,
+    "signals": {
+     "top_score": 0.69710773,
+     "gap": 0.015072330000000078
+    },
+    "stored_top_score": 0.69710773,
+    "created_at": 1795115290256,
+    "intruder": true
+   },
+   {
+    "case_id": "01a1f5358e9775df9ac40e8f1466e43a",
+    "question": "Why is duplicating code to find the largest number in multiple lists considered a problem?",
+    "answered": true,
+    "confidence": 0.97016656,
+    "signals": {
+     "top_score": 0.7635295,
+     "gap": 0.005993699999999991
+    },
+    "stored_top_score": 0.7635295,
+    "created_at": 1795115290292,
+    "intruder": false
+   },
+   {
+    "case_id": "01a1f53591d576e385b60812bcfa07b0",
+    "question": "How is client identity communicated when exchanging client credentials with a JWT assertion according to RFC 7523?",
+    "answered": false,
+    "confidence": 0.7580106,
+    "signals": {
+     "top_score": 0.62454057,
+     "gap": 0.00451806999999993
+    },
+    "stored_top_score": 0.62454057,
+    "created_at": 1795115291134,
+    "intruder": true
+   }
+  ]
+ }
+}
