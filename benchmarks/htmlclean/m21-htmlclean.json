@@ -1,0 +1,2778 @@
+{
+ "documents": 55,
+ "cases": 85,
+ "corpora": {
+  "markdown": {
+   "placed": 85,
+   "reanchor": {
+    "current": 106,
+    "exact": 0,
+    "moved": 0,
+    "changed": 0,
+    "stale": 0,
+    "survival": 1.0
+   },
+   "rows": [
+    {
+     "case_id": "01a1da7089ed74478212ca037631b788",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8c76ff4dc28",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1876798d6d23afe08d4433",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fe7707b28fb453c7a00a5e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a06728ebabb3671b8799abd",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3221279afac3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f07446873faad888b843b1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0a72b8b3ac5c7353021eb4",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089de725b97a072e5a160f53d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e873ce9e3499b6833255c9",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1972478f43b01832438b3a",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a20759c8b71b73862713472",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3220ec7889a4",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0c7434a8838abce64f834a",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fa7562bc1ee84356125ec3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e5737795a37be38ccd2362",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e9749888b42da2867ebe37",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b7efc4b2dd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1da708a0b7617ad9492b0caaf8acd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24a023a66c2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9e68539f8e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089e07660a51de27bbdef4e79",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da708a1375c9a8a0ee4a72d5c38d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a037757b9371fd9e54c8e34",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a237162943c9f8f17ee758e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0972a4ab86fabd95627a69",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089d671e9b7f1cda65c0e5749",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089d1747698bf4f45666c154d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1f71cc833596979cdec54c",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.2
+    },
+    {
+     "case_id": "01a1da7089fd720186ab39916bfb6c4f",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9ffa4635ff",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ec7553b68329420371ff21",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f27462a491b276d3b65dbc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f970d8b8e9aaf51c450c97",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f5763a9b2d55e0b42951a1",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a06728ebabb36726f704cdc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089cc7115bc7f585f5a430a90",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089d870c2ac1c5c300d76cb03",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089e17756b5fc08f44bf97613",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089eb71d189f53ffae3902073",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089ee74c48370e6dae0018b24",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf248d9699728",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24c7957e7a6",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a04722e9a83d93c2a1acef1",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a17720d9cae75497d5cce73",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81dd511aa212",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f37409b29ea7f01e60ecdb",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e375e98c07bf9196b8a739",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f874ca8f32d80a47a6d5ab",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0773859c275ad0fbee37a2",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e47061abe8c73e98def699",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81de2d547ed5",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8cace20741d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b548b75b3b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e675e994551af6d9d7c31d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f27462a491b278bf398950",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ea77f1a32148886098f9b9",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f07446873faada97922982",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fb7462856cc68a9756de41",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da7089d475418b2b07c41e6b903b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0176d5b6632078c7c352ba",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1670758a4a6fca4d5f81f9",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1dc177f8573fc868bea06911267d8",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f987754a4d3225b0af23425",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.1111111111111111
+    },
+    {
+     "case_id": "01a1dc177f9a70f0b2d6c3912179078b",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f8b77879d355d1bb6dc4d7f",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6c7177962bc5cfcd921f91",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177fa47582ab5d69372628c5a3",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b72f8089f4e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b7403a6896d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.2
+    },
+    {
+     "case_id": "01a1dc177f8276529e713731c13a4a13",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f577773a2b67160d261d658",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6872d08a9653ec9e8860dd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f7870789f4687ba8df21dd2",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f5c750cb619cd892ffd25fe",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f8475bd966002e59cb367a8",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f8677d9926d2100c65208ed",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f8771e2ae9ff33504e1877d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f62714293209199023e6225",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b73338384ad",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f9075b9b6e13b6b1b5055cd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.125
+    },
+    {
+     "case_id": "01a1dc177fa0700d94cb25d5d8c62604",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f5e720c80bf206df84a9d4d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca43b44c155",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca61dcac52d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    }
+   ]
+  },
+  "html-main": {
+   "placed": 85,
+   "reanchor": {
+    "current": 105,
+    "exact": 0,
+    "moved": 0,
+    "changed": 0,
+    "stale": 0,
+    "survival": 1.0
+   },
+   "rows": [
+    {
+     "case_id": "01a1da7089ed74478212ca037631b788",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8c76ff4dc28",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a1876798d6d23afe08d4433",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fe7707b28fb453c7a00a5e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a06728ebabb3671b8799abd",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3221279afac3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f07446873faad888b843b1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0a72b8b3ac5c7353021eb4",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089de725b97a072e5a160f53d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e873ce9e3499b6833255c9",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1972478f43b01832438b3a",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a20759c8b71b73862713472",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3220ec7889a4",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0c7434a8838abce64f834a",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fa7562bc1ee84356125ec3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e5737795a37be38ccd2362",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e9749888b42da2867ebe37",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b7efc4b2dd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a0b7617ad9492b0caaf8acd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24a023a66c2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9e68539f8e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089e07660a51de27bbdef4e79",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1375c9a8a0ee4a72d5c38d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a037757b9371fd9e54c8e34",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a237162943c9f8f17ee758e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0972a4ab86fabd95627a69",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089d671e9b7f1cda65c0e5749",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d1747698bf4f45666c154d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1f71cc833596979cdec54c",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.14285714285714285
+    },
+    {
+     "case_id": "01a1da7089fd720186ab39916bfb6c4f",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9ffa4635ff",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ec7553b68329420371ff21",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f27462a491b276d3b65dbc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f970d8b8e9aaf51c450c97",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f5763a9b2d55e0b42951a1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a06728ebabb36726f704cdc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089cc7115bc7f585f5a430a90",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089d870c2ac1c5c300d76cb03",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e17756b5fc08f44bf97613",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089eb71d189f53ffae3902073",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ee74c48370e6dae0018b24",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf248d9699728",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24c7957e7a6",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a04722e9a83d93c2a1acef1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a17720d9cae75497d5cce73",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81dd511aa212",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f37409b29ea7f01e60ecdb",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e375e98c07bf9196b8a739",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f874ca8f32d80a47a6d5ab",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0773859c275ad0fbee37a2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089e47061abe8c73e98def699",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81de2d547ed5",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8cace20741d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b548b75b3b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e675e994551af6d9d7c31d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f27462a491b278bf398950",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ea77f1a32148886098f9b9",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da7089f07446873faada97922982",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fb7462856cc68a9756de41",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.125
+    },
+    {
+     "case_id": "01a1da7089d475418b2b07c41e6b903b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0176d5b6632078c7c352ba",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1670758a4a6fca4d5f81f9",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1dc177f8573fc868bea06911267d8",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f987754a4d3225b0af23425",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f9a70f0b2d6c3912179078b",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f8b77879d355d1bb6dc4d7f",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6c7177962bc5cfcd921f91",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1dc177fa47582ab5d69372628c5a3",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b72f8089f4e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b7403a6896d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f8276529e713731c13a4a13",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f577773a2b67160d261d658",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6872d08a9653ec9e8860dd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1dc177f7870789f4687ba8df21dd2",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f5c750cb619cd892ffd25fe",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f8475bd966002e59cb367a8",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f8677d9926d2100c65208ed",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f8771e2ae9ff33504e1877d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f62714293209199023e6225",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b73338384ad",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1dc177f9075b9b6e13b6b1b5055cd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.14285714285714285
+    },
+    {
+     "case_id": "01a1dc177fa0700d94cb25d5d8c62604",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f5e720c80bf206df84a9d4d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.125
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca43b44c155",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca61dcac52d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    }
+   ]
+  },
+  "html-body": {
+   "placed": 85,
+   "reanchor": {
+    "current": 105,
+    "exact": 0,
+    "moved": 0,
+    "changed": 0,
+    "stale": 0,
+    "survival": 1.0
+   },
+   "rows": [
+    {
+     "case_id": "01a1da7089ed74478212ca037631b788",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8c76ff4dc28",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a1876798d6d23afe08d4433",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fe7707b28fb453c7a00a5e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a06728ebabb3671b8799abd",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3221279afac3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f07446873faad888b843b1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0a72b8b3ac5c7353021eb4",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089de725b97a072e5a160f53d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e873ce9e3499b6833255c9",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1972478f43b01832438b3a",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a20759c8b71b73862713472",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3220ec7889a4",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0c7434a8838abce64f834a",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fa7562bc1ee84356125ec3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e5737795a37be38ccd2362",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e9749888b42da2867ebe37",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b7efc4b2dd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a0b7617ad9492b0caaf8acd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24a023a66c2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9e68539f8e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089e07660a51de27bbdef4e79",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1375c9a8a0ee4a72d5c38d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a037757b9371fd9e54c8e34",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a237162943c9f8f17ee758e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0972a4ab86fabd95627a69",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089d671e9b7f1cda65c0e5749",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089d1747698bf4f45666c154d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1f71cc833596979cdec54c",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.2
+    },
+    {
+     "case_id": "01a1da7089fd720186ab39916bfb6c4f",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9ffa4635ff",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ec7553b68329420371ff21",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f27462a491b276d3b65dbc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f970d8b8e9aaf51c450c97",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f5763a9b2d55e0b42951a1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a06728ebabb36726f704cdc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089cc7115bc7f585f5a430a90",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d870c2ac1c5c300d76cb03",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e17756b5fc08f44bf97613",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089eb71d189f53ffae3902073",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ee74c48370e6dae0018b24",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf248d9699728",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24c7957e7a6",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a04722e9a83d93c2a1acef1",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a17720d9cae75497d5cce73",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81dd511aa212",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f37409b29ea7f01e60ecdb",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e375e98c07bf9196b8a739",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f874ca8f32d80a47a6d5ab",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0773859c275ad0fbee37a2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089e47061abe8c73e98def699",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81de2d547ed5",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8cace20741d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b548b75b3b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e675e994551af6d9d7c31d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f27462a491b278bf398950",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ea77f1a32148886098f9b9",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f07446873faada97922982",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fb7462856cc68a9756de41",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089d475418b2b07c41e6b903b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0176d5b6632078c7c352ba",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a1670758a4a6fca4d5f81f9",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1dc177f8573fc868bea06911267d8",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f987754a4d3225b0af23425",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f9a70f0b2d6c3912179078b",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f8b77879d355d1bb6dc4d7f",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6c7177962bc5cfcd921f91",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1dc177fa47582ab5d69372628c5a3",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b72f8089f4e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b7403a6896d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f8276529e713731c13a4a13",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f577773a2b67160d261d658",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6872d08a9653ec9e8860dd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1dc177f7870789f4687ba8df21dd2",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f5c750cb619cd892ffd25fe",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f8475bd966002e59cb367a8",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f8677d9926d2100c65208ed",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f8771e2ae9ff33504e1877d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f62714293209199023e6225",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b73338384ad",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f9075b9b6e13b6b1b5055cd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.125
+    },
+    {
+     "case_id": "01a1dc177fa0700d94cb25d5d8c62604",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f5e720c80bf206df84a9d4d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.1111111111111111
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca43b44c155",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca61dcac52d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    }
+   ]
+  },
+  "raw": {
+   "placed": 85,
+   "reanchor": {
+    "current": 106,
+    "exact": 0,
+    "moved": 0,
+    "changed": 0,
+    "stale": 0,
+    "survival": 1.0
+   },
+   "rows": [
+    {
+     "case_id": "01a1da7089ed74478212ca037631b788",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8c76ff4dc28",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1876798d6d23afe08d4433",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fe7707b28fb453c7a00a5e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a06728ebabb3671b8799abd",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3221279afac3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f07446873faad888b843b1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0a72b8b3ac5c7353021eb4",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da7089de725b97a072e5a160f53d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e873ce9e3499b6833255c9",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1972478f43b01832438b3a",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a20759c8b71b73862713472",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d376028e3e3220ec7889a4",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a0c7434a8838abce64f834a",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fa7562bc1ee84356125ec3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e5737795a37be38ccd2362",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e9749888b42da2867ebe37",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b7efc4b2dd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a0b7617ad9492b0caaf8acd",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24a023a66c2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9e68539f8e",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.25
+    },
+    {
+     "case_id": "01a1da7089e07660a51de27bbdef4e79",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a1375c9a8a0ee4a72d5c38d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da708a037757b9371fd9e54c8e34",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a237162943c9f8f17ee758e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0972a4ab86fabd95627a69",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1da7089d671e9b7f1cda65c0e5749",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da7089d1747698bf4f45666c154d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da708a1f71cc833596979cdec54c",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fd720186ab39916bfb6c4f",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0e73d5b4d03b9ffa4635ff",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ec7553b68329420371ff21",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f27462a491b276d3b65dbc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f970d8b8e9aaf51c450c97",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f5763a9b2d55e0b42951a1",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a06728ebabb36726f704cdc",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089cc7115bc7f585f5a430a90",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089d870c2ac1c5c300d76cb03",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da7089e17756b5fc08f44bf97613",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089eb71d189f53ffae3902073",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ee74c48370e6dae0018b24",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf248d9699728",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a027255b02cf24c7957e7a6",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a04722e9a83d93c2a1acef1",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": true,
+     "rr": 0.125
+    },
+    {
+     "case_id": "01a1da708a17720d9cae75497d5cce73",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81dd511aa212",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f37409b29ea7f01e60ecdb",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e375e98c07bf9196b8a739",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1da7089f874ca8f32d80a47a6d5ab",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0773859c275ad0fbee37a2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1da7089e47061abe8c73e98def699",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089db761ab64f81de2d547ed5",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0073aba576a8cace20741d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ff7109a63ea6b548b75b3b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089e675e994551af6d9d7c31d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f27462a491b278bf398950",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089ea77f1a32148886098f9b9",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089f07446873faada97922982",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da7089fb7462856cc68a9756de41",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.2
+    },
+    {
+     "case_id": "01a1da7089d475418b2b07c41e6b903b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a0176d5b6632078c7c352ba",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1da708a1670758a4a6fca4d5f81f9",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1dc177f8573fc868bea06911267d8",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f987754a4d3225b0af23425",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f9a70f0b2d6c3912179078b",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f8b77879d355d1bb6dc4d7f",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6c7177962bc5cfcd921f91",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.2
+    },
+    {
+     "case_id": "01a1dc177fa47582ab5d69372628c5a3",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b72f8089f4e",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b7403a6896d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.3333333333333333
+    },
+    {
+     "case_id": "01a1dc177f8276529e713731c13a4a13",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f577773a2b67160d261d658",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f6872d08a9653ec9e8860dd",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f7870789f4687ba8df21dd2",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f5c750cb619cd892ffd25fe",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f8475bd966002e59cb367a8",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 0.5
+    },
+    {
+     "case_id": "01a1dc177f8677d9926d2100c65208ed",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f8771e2ae9ff33504e1877d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f62714293209199023e6225",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f7a746f81c19b73338384ad",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f9075b9b6e13b6b1b5055cd",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177fa0700d94cb25d5d8c62604",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f5e720c80bf206df84a9d4d",
+     "placed": true,
+     "recall@1": false,
+     "recall@5": false,
+     "recall@10": false,
+     "rr": 0.0
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca43b44c155",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    },
+    {
+     "case_id": "01a1dc177f94734faa645ca61dcac52d",
+     "placed": true,
+     "recall@1": true,
+     "recall@5": true,
+     "recall@10": true,
+     "rr": 1.0
+    }
+   ]
+  }
+ }
+}

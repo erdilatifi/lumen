@@ -26,6 +26,7 @@ from lumen_lab import (
     encoders,
     external,
     gate,
+    htmlclean,
     labels,
     latency,
     load,
@@ -1011,13 +1012,65 @@ def cmd_temporal(args: argparse.Namespace) -> None:
     releases_id = collection_id(client, f"{args.name}-releases")
     temporal.wait(client, client.post(f"/v1/collections/{releases_id}/ingest", {"source": str(folder)}))
     asked = temporal.ask(client, releases_id, found)
-    replayed = temporal.replay(client, collection_id(client, f"{args.name}-latest"), found, work / "latest", progress("replay"))
+    replayed = temporal.replay(
+        client, collection_id(client, f"{args.name}-latest"), found, work / "latest", progress("replay")
+    )
     out = ROOT / "benchmarks" / "temporal" / f"{args.name}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"releases": len(found), "asked": asked, "replayed": replayed}, indent=1), encoding="utf-8")
+    out.write_text(
+        json.dumps({"releases": len(found), "asked": asked, "replayed": replayed}, indent=1), encoding="utf-8"
+    )
     shown = sum(r["replayed"] for r in replayed)
     print(f"\n{temporal.table(asked)}\n\nrevision replay: {shown}/{len(replayed)} as-of answers show the release then")
     print(f"written to {out}")
+
+
+def cmd_htmlclean(args: argparse.Namespace) -> None:
+    source, target = Lumen(args.source_url), Lumen(args.url)
+    cases = []
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        listed = runner.scored(source.get(f"/v1/eval-sets/{find_eval_set(source, collection, name)['id']}/cases"))
+        cases += [c for c in open_tier(args, name, tiers.DEV, listed, f"htmlclean {args.name}") if c["gold_spans"]]
+    texts = {d: source.get(f"/v1/documents/{d}") for d in {s["document_id"] for c in cases for s in c["gold_spans"]}}
+    names = {d: htmlclean.stem(t["document"]["uri"]) for d, t in texts.items()}
+    sources = sorted((names[d], htmlclean.title(t["text"], names[d]), t["text"]) for d, t in texts.items())
+    fragments = {
+        c["id"]: [
+            (names[s["document_id"]], texts[s["document_id"]]["text"][s["start"] : s["end"]]) for s in c["gold_spans"]
+        ]
+        for c in cases
+    }
+    folders = htmlclean.write_site(sources, Path(args.work))
+    groups: dict[str, list[dict[str, Any]]] = {}
+    report: dict[str, Any] = {"documents": len(sources), "cases": len(cases), "corpora": {}}
+    for corpus in htmlclean.CORPORA:
+        collection = collection_id(target, f"{args.name}-{corpus.key}")
+        temporal.wait(target, target.post(f"/v1/collections/{collection}/ingest", {"source": str(folders[corpus.key])}))
+        docs = htmlclean.indexed(target, collection, corpus)
+        placed = {c["id"]: htmlclean.place(fragments[c["id"]], corpus, docs) for c in cases}
+        eval_set = target.post("/v1/eval-sets", {"collection": collection, "name": f"{args.name}-{corpus.key}"})
+        target.put(
+            f"/v1/eval-sets/{eval_set['id']}/cases",
+            [
+                {"question": c["question"], "gold_spans": placed[c["id"]], "kind": c["kind"]}
+                for c in cases
+                if placed[c["id"]]
+            ],
+        )
+        pinned = target.post(f"/v1/eval-sets/{eval_set['id']}/reanchor", {})
+        rows = []
+        for i, c in enumerate(cases):
+            hits = target.retrieve(collection, c["question"], k=10)["hits"] if placed[c["id"]] else []
+            rows.append({"case_id": c["id"], "placed": bool(placed[c["id"]]), **htmlclean.judge(hits, placed[c["id"]])})
+            progress(corpus.key)(i + 1, len(cases))
+        groups[corpus.label] = rows
+        report["corpora"][corpus.key] = {"placed": sum(r["placed"] for r in rows), "reanchor": pinned, "rows": rows}
+    out = ROOT / "benchmarks" / "htmlclean" / f"{args.name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    placed_line = ", ".join(f"{k}: {v['placed']}/{len(cases)}" for k, v in report["corpora"].items())
+    print(f"\n{htmlclean.table(groups)}\n\ngold spans placed: {placed_line}\nwritten to {out}")
 
 
 def progress(name: str) -> Callable[[int, int], None]:
@@ -1278,7 +1331,9 @@ def main() -> None:
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_autolab)
 
-    p = sub.add_parser("slot-report", help="typed-slot and crude type-check trade-off, and outcomes and calibration per question class")
+    p = sub.add_parser(
+        "slot-report", help="typed-slot and crude type-check trade-off, and outcomes and calibration per question class"
+    )
     p.add_argument("--run", required=True, help="trust run with verification on")
     p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
     p.set_defaults(func=cmd_slot_report)
@@ -1361,6 +1416,14 @@ def main() -> None:
     p.add_argument("--changelog", required=True, help="a CHANGELOG.md with '## [x.y.z](link) - yyyy-mm-dd' headings")
     p.add_argument("--work", required=True, help="folder for the generated release files and the replayed page")
     p.set_defaults(func=cmd_temporal)
+
+    p = sub.add_parser("htmlclean", help="recall on the same chapters as markdown, cleaned HTML and raw markup")
+    p.add_argument("--name", required=True)
+    p.add_argument("--source-url", default="http://127.0.0.1:7700", help="server holding the markdown eval sets")
+    p.add_argument("--work", required=True, help="folder for the generated markdown, HTML and raw files")
+    p.add_argument("sets", nargs="+", help="collection:eval-set pairs on the source server; dev tier only")
+    split_arguments(p)
+    p.set_defaults(func=cmd_htmlclean)
 
     p = sub.add_parser("compare", help="paired comparison of two runs that differ only in the factor under test")
     p.add_argument("baseline")
