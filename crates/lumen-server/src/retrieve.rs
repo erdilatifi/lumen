@@ -219,7 +219,37 @@ impl Engine {
                 .collect();
             reciprocal_rank_fusion(&per_query, r.rrf_k)
         };
-        let fused: Vec<(String, f32)> = fused.into_iter().take(r.fused_k).collect();
+        let timeline = match (temporal, valid_at) {
+            (false, _) => Timeline::default(),
+            (true, Some(at)) => Timeline::valid_at(&self.store.dated(&collection.id, None)?, at),
+            (true, None) => Timeline::at(
+                &self.store.dated(&collection.id, as_of)?,
+                as_of.unwrap_or_else(now_ms),
+            ),
+        };
+        let wide = if timeline.absent.is_empty() {
+            r.fused_k
+        } else {
+            fused.len()
+        };
+        let pks: Vec<u64> = fused
+            .iter()
+            .take(wide)
+            .filter_map(|(id, _)| id.parse().ok())
+            .collect();
+        let mut chunk_map = self.store.chunks_by_pks(&pks)?;
+        chunk_map.extend(replay.chunks);
+        let present = |id: &str| {
+            id.parse::<u64>()
+                .ok()
+                .and_then(|pk| chunk_map.get(&pk))
+                .is_some_and(|c| !timeline.absent.contains(&c.document_id))
+        };
+        let fused: Vec<(String, f32)> = fused
+            .into_iter()
+            .filter(|(id, _)| present(id))
+            .take(r.fused_k)
+            .collect();
         let best_rank = |lists: &[Vec<(u64, f32)>]| {
             let mut out: HashMap<u64, (usize, f32)> = HashMap::new();
             for list in lists {
@@ -235,9 +265,6 @@ impl Engine {
             }
             out
         };
-        let pks: Vec<u64> = fused.iter().filter_map(|(id, _)| id.parse().ok()).collect();
-        let mut chunk_map = self.store.chunks_by_pks(&pks)?;
-        chunk_map.extend(replay.chunks);
         let dense_rank = best_rank(&dense_lists);
         let keyword_rank = best_rank(&keyword_lists);
         let mut titles: HashMap<String, (String, String)> = HashMap::new();
@@ -269,15 +296,6 @@ impl Engine {
                 chunk,
             });
         }
-        let timeline = match (temporal, valid_at) {
-            (false, _) => Timeline::default(),
-            (true, Some(at)) => Timeline::valid_at(&self.store.dated(&collection.id, None)?, at),
-            (true, None) => Timeline::at(
-                &self.store.dated(&collection.id, as_of)?,
-                as_of.unwrap_or_else(now_ms),
-            ),
-        };
-        hits.retain(|h| !timeline.absent.contains(&h.chunk.document_id));
         timings.fusion_ms = ms(t);
 
         if pipeline.rerank.enabled && !hits.is_empty() {

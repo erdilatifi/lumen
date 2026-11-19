@@ -937,6 +937,41 @@ async fn time_words_in_the_question_pick_the_valid_documents() {
 }
 
 #[tokio::test]
+async fn documents_not_yet_valid_do_not_crowd_out_the_valid_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.collection("docs").unwrap();
+    let pipeline = engine.pipeline(None).unwrap();
+    let mut docs = vec![SourceDoc {
+        uri: "limit-2023.md".into(),
+        title: "limit-2023.md".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: "---\nvalid_until: 2024-01-01\n---\n# Notes\n\nThe upload limit is ten megabytes."
+            .into(),
+    }];
+    for year in 2024..2030 {
+        docs.push(SourceDoc {
+            uri: format!("limit-{year}.md"),
+            title: format!("limit-{year}.md"),
+            kind: DocKind::Markdown,
+            language: None,
+            text: format!(
+                "---\nvalid_from: {year}-01-01\n---\n# Upload limit\n\nThe upload limit for every upload is a larger upload limit in {year}."
+            ),
+        });
+    }
+    engine
+        .ingest(&collection, docs.into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    let body = json!({ "collection": "docs", "query": "upload limit in 2023", "k": 1 });
+    let (status, body) = call_json(&engine, "POST", "/v1/retrieve", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["hits"][0]["document_uri"], "limit-2023.md", "{body}");
+}
+
+#[tokio::test]
 async fn remap_follows_spans_through_an_edit_and_reports_survival() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
