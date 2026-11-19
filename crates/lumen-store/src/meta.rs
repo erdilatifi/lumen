@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -15,7 +15,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 3] = [
+const MIGRATIONS: [(i64, &str); 4] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -28,10 +28,20 @@ const MIGRATIONS: [(i64, &str); 3] = [
         4,
         include_str!("../../../migrations/sqlite/0004_validity.sql"),
     ),
+    (
+        5,
+        include_str!("../../../migrations/sqlite/0005_chunk_revisions.sql"),
+    ),
 ];
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
+
+#[derive(Debug, Default)]
+pub struct Replay {
+    pub hidden: HashSet<u64>,
+    pub chunks: Vec<(u64, Chunk)>,
+}
 
 pub struct Store {
     conns: Vec<Mutex<Connection>>,
@@ -506,7 +516,9 @@ impl Store {
     }
 
     pub fn prune_revisions(&self, superseded_before: i64) -> Result<usize> {
-        self.write()
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let pruned = tx
             .execute(
                 "DELETE FROM document_revisions AS r
                  WHERE r.revision < (SELECT d.revision FROM documents d WHERE d.id = r.document_id)
@@ -520,7 +532,47 @@ impl Store {
                       AND COALESCE(json_extract(s.value, '$.revision'), 1) = r.revision)",
                 [superseded_before],
             )
-            .map_err(db)
+            .map_err(db)?;
+        tx.execute(
+            "DELETE FROM chunk_revisions AS c WHERE NOT EXISTS (SELECT 1 FROM document_revisions r
+             WHERE r.document_id = c.document_id AND r.revision = c.revision)",
+            [],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(pruned)
+    }
+
+    pub fn replay(&self, index_id: &str, collection_id: &str, as_of: i64) -> Result<Replay> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare_cached(
+                "WITH live AS (SELECT d.id AS document_id,
+                     (SELECT MAX(r.revision) FROM document_revisions r WHERE r.document_id = d.id AND r.created_at <= ?3) AS revision
+                     FROM documents d WHERE d.collection_id = ?2)
+                 SELECT c.pk, c.index_id, c.document_id, c.ordinal, c.start, c.\"end\", c.heading_path, c.text, c.tokens, c.revision
+                 FROM chunk_revisions c JOIN live l ON l.document_id = c.document_id AND l.revision = c.revision
+                 WHERE c.index_id = ?1 ORDER BY c.pk",
+            )
+            .map_err(db)?;
+        let chunks = collect(
+            stmt.query_map(params![index_id, collection_id, as_of], chunk_row)
+                .map_err(db)?,
+        )?;
+        let documents: HashSet<&str> = chunks.iter().map(|(_, c)| c.document_id.as_str()).collect();
+        let mut hidden = HashSet::new();
+        let mut stmt = conn
+            .prepare_cached("SELECT pk FROM chunks WHERE index_id = ?1 AND document_id = ?2")
+            .map_err(db)?;
+        for document_id in documents {
+            hidden.extend(collect(
+                stmt.query_map(params![index_id, document_id], |r| {
+                    r.get::<_, i64>(0).map(|v| v as u64)
+                })
+                .map_err(db)?,
+            )?);
+        }
+        Ok(Replay { hidden, chunks })
     }
 
     pub fn documents(&self, collection_id: &str) -> Result<Vec<Document>> {
@@ -637,6 +689,13 @@ impl Store {
                 .map_err(db)?,
             )?
         };
+        tx.execute(
+            "INSERT OR IGNORE INTO chunk_revisions (pk, index_id, document_id, revision, ordinal, start, \"end\", heading_path, text, tokens)
+             SELECT pk, index_id, document_id, revision, ordinal, start, \"end\", heading_path, text, tokens FROM chunks
+             WHERE index_id = ?1 AND document_id = ?2 AND revision < (SELECT revision FROM documents WHERE id = ?2)",
+            params![index_id, document_id],
+        )
+        .map_err(db)?;
         tx.execute(
             "DELETE FROM chunks WHERE index_id = ?1 AND document_id = ?2",
             params![index_id, document_id],
@@ -1649,6 +1708,60 @@ new",
         assert_eq!(chunks[0].1.revision, 2);
         assert!(!s.indexes(&c.id).unwrap()[0].outdated);
         assert_eq!(s.document_revisions(&doc.id).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn replaced_chunks_are_archived_and_replayed_at_their_time() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let (index, _) = s
+            .find_or_create_index(
+                &c.id,
+                "fixed",
+                "hash-384",
+                "flat",
+                384,
+                &serde_json::json!({}),
+            )
+            .unwrap();
+        let draft = |text: &str| ChunkDraft {
+            start: 0,
+            end: text.len(),
+            heading_path: vec![],
+            text: text.into(),
+        };
+        let (doc, _) = s.upsert_document(&c.id, &src("a.md", "old rule")).unwrap();
+        s.replace_chunks(&index.id, &doc.id, &[draft("old rule")])
+            .unwrap();
+        s.replace_chunks(&index.id, &doc.id, &[draft("old rule")])
+            .unwrap();
+        s.upsert_document(&c.id, &src("a.md", "new rule")).unwrap();
+        let (_, second) = s
+            .replace_chunks(&index.id, &doc.id, &[draft("new rule")])
+            .unwrap();
+        s.write()
+            .execute(
+                "UPDATE document_revisions SET created_at = revision * 1000 WHERE document_id = ?1",
+                [&doc.id],
+            )
+            .unwrap();
+        assert!(s.replay(&index.id, &c.id, 500).unwrap().chunks.is_empty());
+        let past = s.replay(&index.id, &c.id, 1500).unwrap();
+        assert_eq!(past.chunks.len(), 1);
+        assert_eq!(past.chunks[0].1.text, "old rule");
+        assert_eq!(past.chunks[0].1.revision, 1);
+        assert_eq!(past.hidden, HashSet::from([second[0].0]));
+        assert!(s.replay(&index.id, &c.id, 2500).unwrap().chunks.is_empty());
+        s.upsert_document(&c.id, &src("a.md", "third rule"))
+            .unwrap();
+        s.write()
+            .execute(
+                "UPDATE document_revisions SET created_at = revision * 1000 WHERE document_id = ?1",
+                [&doc.id],
+            )
+            .unwrap();
+        assert_eq!(s.prune_revisions(i64::MAX).unwrap(), 2);
+        assert!(s.replay(&index.id, &c.id, 1500).unwrap().chunks.is_empty());
     }
 
     #[test]

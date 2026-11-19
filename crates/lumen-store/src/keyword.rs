@@ -5,7 +5,8 @@ use lumen_core::{Error, Result};
 use regex::Regex;
 use std::sync::LazyLock;
 use tantivy::collector::TopDocs;
-use tantivy::query::{BooleanQuery, Occur, Query, TermQuery};
+use tantivy::fieldnorm::FieldNormReader;
+use tantivy::query::{Bm25Weight, BooleanQuery, Occur, Query, TermQuery};
 use tantivy::schema::{
     Field, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions,
     Value,
@@ -48,6 +49,13 @@ pub fn code_tokens(text: &str) -> Vec<(usize, usize, String)> {
         }
     }
     out
+}
+
+fn query_terms(query: &str) -> Vec<String> {
+    let mut terms: Vec<String> = code_tokens(query).into_iter().map(|(_, _, t)| t).collect();
+    terms.sort();
+    terms.dedup();
+    terms
 }
 
 impl Tokenizer for CodeTokenizer {
@@ -170,9 +178,7 @@ impl KeywordIndex {
     }
 
     pub fn search(&self, query: &str, k: usize) -> Result<Vec<(u64, f32)>> {
-        let mut terms: Vec<String> = code_tokens(query).into_iter().map(|(_, _, t)| t).collect();
-        terms.sort();
-        terms.dedup();
+        let terms = query_terms(query);
         if terms.is_empty() || k == 0 {
             return Ok(Vec::new());
         }
@@ -201,6 +207,36 @@ impl KeywordIndex {
             }
         }
         Ok(out)
+    }
+
+    pub fn score_texts(&self, query: &str, texts: &[&str]) -> Result<Vec<f32>> {
+        let terms = query_terms(query);
+        let searcher = self.reader.searcher();
+        if terms.is_empty() || searcher.num_docs() == 0 {
+            return Ok(vec![0.0; texts.len()]);
+        }
+        let weights = terms
+            .iter()
+            .map(|t| {
+                let term = Term::from_field_text(self.text, t);
+                Bm25Weight::for_terms(&searcher, &[term]).map_err(err)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(texts
+            .iter()
+            .map(|text| {
+                let tokens: Vec<String> = code_tokens(text).into_iter().map(|t| t.2).collect();
+                let norm = FieldNormReader::fieldnorm_to_id(tokens.len() as u32);
+                terms
+                    .iter()
+                    .zip(&weights)
+                    .map(|(term, weight)| {
+                        let tf = tokens.iter().filter(|t| *t == term).count() as u32;
+                        if tf == 0 { 0.0 } else { weight.score(norm, tf) }
+                    })
+                    .sum()
+            })
+            .collect())
     }
 
     pub fn has_document(&self, document_id: &str) -> Result<bool> {
@@ -270,6 +306,18 @@ mod tests {
         assert!(!index.has_document("d2").unwrap());
         assert_eq!(index.search("what is E0499", 3).unwrap()[0].0, 1);
         assert_eq!(index.search("parseConfig", 3).unwrap()[0].0, 2);
+        let live = index.search("cannot borrow", 3).unwrap()[0].1;
+        let scored = index
+            .score_texts(
+                "cannot borrow",
+                &[
+                    "error E0499 cannot borrow as mutable more than once",
+                    "nothing here",
+                ],
+            )
+            .unwrap();
+        assert!((scored[0] - live).abs() < 1e-4, "{scored:?} vs {live}");
+        assert_eq!(scored[1], 0.0);
         index
             .replace_document("d1", &[(4, "only this remains".into())])
             .unwrap();

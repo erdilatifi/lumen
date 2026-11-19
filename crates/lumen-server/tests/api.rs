@@ -807,6 +807,63 @@ The kettle fill limit is three litres of water.",
 }
 
 #[tokio::test]
+async fn as_of_searches_the_revision_that_was_live_at_that_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.collection("docs").unwrap();
+    let pipeline = engine.pipeline(None).unwrap();
+    let ingest = |text: &str| {
+        let doc = SourceDoc {
+            uri: "retention.md".into(),
+            title: "Retention".into(),
+            kind: DocKind::Markdown,
+            language: None,
+            text: text.into(),
+        };
+        let (engine, collection, pipeline) = (engine.clone(), collection.clone(), pipeline.clone());
+        async move {
+            engine
+                .ingest(&collection, vec![doc].into(), &pipeline, |_, _| {})
+                .await
+                .unwrap()
+        }
+    };
+    ingest("# Retention\n\nAudit logs are retained for thirty days before deletion.").await;
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    let between = lumen_core::temporal::iso_time(lumen_core::now_ms());
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    ingest("# Retention\n\nAudit logs are retained for ninety days before deletion.").await;
+    let retention = |as_of: Option<String>| {
+        let engine = engine.clone();
+        let body = json!({ "collection": "docs", "query": "how long are audit logs retained", "as_of": as_of });
+        async move {
+            let (status, body) = call_json(&engine, "POST", "/v1/retrieve", Some(body)).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            body["hits"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|h| h["document_uri"] == "retention.md")
+                .map(|h| {
+                    (
+                        h["chunk"]["text"].as_str().unwrap().to_string(),
+                        h["chunk"]["revision"].as_u64().unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        }
+    };
+    let now = retention(None).await;
+    assert_eq!(now.len(), 1, "{now:?}");
+    assert!(now[0].0.contains("ninety") && now[0].1 == 2, "{now:?}");
+    let past = retention(Some(between)).await;
+    assert_eq!(past.len(), 1, "{past:?}");
+    assert!(past[0].0.contains("thirty") && past[0].1 == 1, "{past:?}");
+    let later = retention(Some("2999-01-01".into())).await;
+    assert!(later[0].0.contains("ninety"), "{later:?}");
+}
+
+#[tokio::test]
 async fn remap_follows_spans_through_an_edit_and_reports_survival() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;

@@ -9,12 +9,15 @@ use lumen_core::fusion::reciprocal_rank_fusion;
 use lumen_core::pack::{PackItem, Source, pack_with};
 use lumen_core::temporal::{Timeline, parse_time};
 use lumen_core::text::{mentions, question_parts, specific_terms};
+use lumen_core::traits::{EmbedKind, dot};
 use lumen_core::types::{Chunk, Collection, Hit, IndexInfo};
-use lumen_core::{Error, Result, now_ms};
+use lumen_core::{Error, Result, content_hash, now_ms};
+use lumen_store::Replay;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::engine::Engine;
+use crate::ingest::indexed_text;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct RetrieveRequest {
@@ -121,7 +124,7 @@ impl Engine {
         }
         let dense_search = async {
             if !r.dense {
-                return Ok::<_, Error>((Vec::new(), 0.0, 0.0, 0.0));
+                return Ok::<_, Error>((Vec::new(), Vec::new(), 0.0, 0.0, 0.0));
             }
             let t = Instant::now();
             let embedder = self.embedder(&index.info.embedder).await?;
@@ -136,7 +139,8 @@ impl Engine {
             for (v, _) in &vectors {
                 lists.push(index.vector.search(v, r.dense_k).await?);
             }
-            Ok((lists, embed_ms, queue_ms, ms(t)))
+            let vectors = vectors.into_iter().map(|(v, _)| v).collect();
+            Ok((lists, vectors, embed_ms, queue_ms, ms(t)))
         };
         let keyword_search = async {
             if !r.keyword {
@@ -154,14 +158,39 @@ impl Engine {
             Ok((lists, ms(t)))
         };
         let (dense_result, keyword_result) = tokio::join!(dense_search, keyword_search);
-        let (dense_lists, embed_ms, embed_queue_ms, dense_ms) = dense_result?;
-        let (keyword_lists, keyword_ms) = keyword_result?;
+        let (mut dense_lists, query_vectors, embed_ms, embed_queue_ms, dense_ms) = dense_result?;
+        let (mut keyword_lists, keyword_ms) = keyword_result?;
         timings.embed_ms = embed_ms;
         timings.embed_queue_ms = embed_queue_ms;
         timings.dense_ms = dense_ms;
         timings.keyword_ms = keyword_ms;
 
         let t = Instant::now();
+        let replay = match as_of {
+            Some(at) => self.store.replay(&index.info.id, &collection.id, at)?,
+            None => Replay::default(),
+        };
+        if !replay.chunks.is_empty() {
+            let texts = self.indexed_texts(&index.info, &replay.chunks)?;
+            let pks = || replay.chunks.iter().map(|(pk, _)| *pk);
+            if !dense_lists.is_empty() {
+                let vectors = self.passage_vectors(&index.info.embedder, &texts).await?;
+                for (list, q) in dense_lists.iter_mut().zip(&query_vectors) {
+                    let scored = pks().zip(vectors.iter().map(|v| dot(v, q)));
+                    merge(list, &replay.hidden, scored, r.dense_k);
+                }
+            }
+            let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+            for (list, q) in keyword_lists.iter_mut().zip(&queries) {
+                let scored = pks().zip(index.keyword.score_texts(q, &texts)?);
+                merge(
+                    list,
+                    &replay.hidden,
+                    scored.filter(|s| s.1 > 0.0),
+                    r.keyword_k,
+                );
+            }
+        }
         let lists_for = |i: usize| -> Vec<Vec<String>> {
             [dense_lists.get(i), keyword_lists.get(i)]
                 .into_iter()
@@ -200,7 +229,8 @@ impl Engine {
             out
         };
         let pks: Vec<u64> = fused.iter().filter_map(|(id, _)| id.parse().ok()).collect();
-        let chunk_map = self.store.chunks_by_pks(&pks)?;
+        let mut chunk_map = self.store.chunks_by_pks(&pks)?;
+        chunk_map.extend(replay.chunks);
         let dense_rank = best_rank(&dense_lists);
         let keyword_rank = best_rank(&keyword_lists);
         let mut titles: HashMap<String, (String, String)> = HashMap::new();
@@ -351,6 +381,67 @@ impl Engine {
             stale: stale.into_iter().collect(),
             chunks,
         })
+    }
+}
+
+fn merge(
+    list: &mut Vec<(u64, f32)>,
+    hidden: &HashSet<u64>,
+    replayed: impl Iterator<Item = (u64, f32)>,
+    k: usize,
+) {
+    list.retain(|(pk, _)| !hidden.contains(pk));
+    list.extend(replayed);
+    list.sort_by(|a, b| b.1.total_cmp(&a.1));
+    list.truncate(k);
+}
+
+impl Engine {
+    fn indexed_texts(&self, index: &IndexInfo, chunks: &[(u64, Chunk)]) -> Result<Vec<String>> {
+        let context = index.chunker.ends_with("+context");
+        let mut uris: HashMap<&str, String> = HashMap::new();
+        let mut texts = Vec::with_capacity(chunks.len());
+        for (_, chunk) in chunks {
+            if !uris.contains_key(chunk.document_id.as_str()) {
+                let uri = self.store.document(&chunk.document_id)?.map(|d| d.uri);
+                uris.insert(&chunk.document_id, uri.unwrap_or_default());
+            }
+            texts.push(indexed_text(
+                context,
+                &uris[chunk.document_id.as_str()],
+                chunk,
+            ));
+        }
+        Ok(texts)
+    }
+
+    async fn passage_vectors(&self, embedder: &str, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        let embedder = self.embedder(embedder).await?;
+        let model_id = embedder.model.id().to_string();
+        let hashes: Vec<String> = texts.iter().map(|t| content_hash(t)).collect();
+        let mut known = self.store.cached_vectors(&model_id, &hashes)?;
+        let missing: Vec<usize> = (0..texts.len())
+            .filter(|&i| !known.contains_key(&hashes[i]))
+            .collect();
+        if !missing.is_empty() {
+            let batch: Vec<String> = missing.iter().map(|&i| texts[i].clone()).collect();
+            let model = embedder.model.clone();
+            let vectors =
+                tokio::task::spawn_blocking(move || model.embed(&batch, EmbedKind::Passage))
+                    .await
+                    .map_err(|e| Error::Model(e.to_string()))??;
+            let fresh: Vec<(String, Vec<f32>)> = missing
+                .iter()
+                .map(|&i| hashes[i].clone())
+                .zip(vectors)
+                .collect();
+            self.store.cache_vectors(&model_id, &fresh)?;
+            known.extend(fresh);
+        }
+        Ok(hashes
+            .iter()
+            .map(|h| known.get(h).cloned().unwrap_or_default())
+            .collect())
     }
 }
 

@@ -300,7 +300,7 @@ impl Engine {
     }
 }
 
-fn indexed_text(context: bool, uri: &str, chunk: &Chunk) -> String {
+pub(crate) fn indexed_text(context: bool, uri: &str, chunk: &Chunk) -> String {
     match context {
         true => format!(
             "{uri}\n{}\n\n{}",
