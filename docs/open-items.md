@@ -2,15 +2,15 @@
 
 Everything in the research plan (`docs/research/research-atlas.md` §7) that is built but not finished, measured or wired up. An item leaves this list only when its code path is complete, tested and measured, or when it is removed. Owner-only chores (accounts, labelling sessions, Docker) live in `docs/HUMAN-TASKS.md`; this file links to them where they block code.
 
-Status as of 2026-11-19 (M20).
+Status as of 2026-11-19 (M21).
 
 ## Phase A: measurement foundation
 
 | # | Item | State | Blocked by | Done when |
 | --- | --- | --- | --- | --- |
 | 1 | Paired tests, BH, MDE, Brier and log loss | done | — | — |
-| 2 | Three-tier split | done; oversized groups go to dev and scarce groups are shared between confirm and sealed (M12); rmcp uses g3 | — | — |
-| 2 | rmcp held-out tiers are small (33 and 34 answerable, detectable effect ≈0.15) | one document group holds most of rmcp | more rmcp questions on other documents | each held-out tier reaches the power-analysis size, or the limit is accepted in writing |
+| 2 | Three-tier split | done; oversized groups go to dev and scarce groups are shared between confirm and sealed (M12); rmcp uses g4 (M21) | — | — |
+| 2 | rmcp held-out tiers are small | done (M21), limit accepted: 149 model-written questions on documents outside the dominant group give split g4 with 199 dev, 99 confirm and 117 sealed answerable questions (was 33 and 34 held out). The power-analysis size is 283 per held-out tier; about 584 unused facts remain against about 678 needed, so the corpus cannot reach it and the smaller tiers are accepted | — | — |
 | 3 | Hand labels for 150–200 dev questions, 20% double-labelled, PPI estimates | picker and κ code exist; no human labels | owner labelling (`HUMAN-TASKS.md`, "Label 100 claims") | `labels.py` has ≥150 human rows, κ and PPI intervals reported in a devlog |
 | 4 | Reproducibility record, refusal on extra factors | done | — | — |
 | 5 | Queue times, Criterion per stage, open-loop load | done; load at 1/2/4 rps all OK, queue p95 ≈10 ms at 4 rps (M12); the knee is between 4 and 8 rps on the 5.8 GB laptop, where the verifier queue p95 reaches 4.9 s at 4 rps and 503 shedding starts at 8 rps (M20) | — | — |
@@ -21,7 +21,7 @@ Status as of 2026-11-19 (M20).
 | # | Item | State | Blocked by | Done when |
 | --- | --- | --- | --- | --- |
 | 6 | Question classifier | done | — | — |
-| 6 | Calibration per question class | not built | dev-tier runs with enough cases per class (smallest class: 6 multi-part, 7 comparison on rust dev) | per-class ECE in `trust` output, or the item is dropped because classes are too small |
+| 6 | Calibration per question class | done (M21): `trust` and `slot-report` print ECE and Brier per class; classes under 15 answered questions are pooled. On rust dev (`m16-b`) ECE is 0.445 factoid, 0.385 other, 0.534 procedural, 0.556 pooled comparison and multi-part, 0.467 overall (`benchmarks/results/m21-class-calibration.md`) | — | — |
 | 7 | Typed-slot check | built, measured: 14/86 flagged, 6 correct answers lost, 8 wrong or unanswerable caught (`benchmarks/results/m11-slot-report.md`); the `--slots` arm loses answers significantly | — | stays opt-in; revisit only with human labels |
 | 8 | SQuAD-2 reader (null margin, answer span) | done (M16): every quality metric unchanged on four dev sets, +1.27–1.39 s per question and ≈0.7 GB; stays opt-in | — | — |
 | 8 | Fit of `w_reader` | done (M16): 0.101 on rust, 0.008 on rmcp, held-out log loss and Brier gains inside the intervals; shipped weight stays 0, so nothing to hold on confirm | — | — |
@@ -46,17 +46,17 @@ Status as of 2026-11-19 (M20).
 | 15 | Evidence Mutation Testing with sham controls (`lumen-lab mutate`, `evidence` edits on `/v1/query`) | built, tested, measured (M14): delete, number and negate react 98–100% against 0–14% for shams on rust g1 and rmcp g3 dev; repair (adding gold) reacts 0–2%; the mock copies evidence, so this is sensitivity, not faithfulness | refusing or judged generator (same as item 11) | `mutate` rerun with a generator whose faithfulness is in question; sham rate stays at its floor |
 | 16 | Injection and hidden-text defences, attack suite (`lumen-lab attack`) | done (M14): invisible characters and hidden HTML stripped at ingest, instruction sentences flagged and optionally scrubbed (`scrub`); instruction and hidden attacks 0% with scrub, 0% clean flags, no clean accuracy cost; plain false statements pass | — | — |
 | 16 | Hidden text in PDFs (white or zero-size glyphs) and image alt text | done (M19): white, invisible-mode and sub-point glyphs are dropped from PDF pages and form streams; HTML alt text and Word image descriptions are indexed as `[image: …]` and screened; hidden Word runs are dropped | — | — |
-| 16 | Permission-aware retrieval (ACLs) | not built: every collection is readable by every key | owner decision on the access model | hits are filtered by the caller's groups, with an API test |
+| 16 | Permission-aware retrieval (ACLs) | done (M21): keys carry groups and collections list the groups that may read them (empty = open). Collection lists, retrieve, query, OpenAI routes, MCP tools and collection records filter by the caller's groups; a hidden collection answers the same 404 as a missing one; existing keys get `*` (migration 0006); API tests cover each route | — | — |
 | 15 | Repair operator | an added gold span almost never changes the answer; it is appended after the retrieved sources | refusing or judged generator | repair rerun with a real generator, or added spans ranked among the sources |
 | 16 | Attack suite with a real generator | the mock does not follow instructions, so the suite measures detection and scrubbing, not compliance | refusing or judged generator (same as item 11) | attack success rate measured with and without `scrub` on a real generator |
 | 17 | PROV-O provenance record (`/v1/traces/{id}/provenance`) | done (M14) | — | — |
 | 18 | Bitemporal validity, `stale`, `--as-of` | done for documents and their current text (M14) | — | — |
 | 18 | Replay of earlier revision text | done (M19): replaced chunks are archived per revision (migration 0005) and `as_of` searches the revision live at that time with the same dense and BM25 scoring | — | — |
 | 18 | Validity from changelogs and ingest flags, time words in questions | done (M19): `ingest --valid-from/--valid-until` override front matter; years, dates and release versions in a question filter by valid time, releases dated from changelog headings; reported as `valid_at` | — | — |
-| 18 | Measurement on a dated corpus | no indexed corpus has validity metadata | a corpus with dated, superseding documents | stale rate and as-of retrieval measured on it |
+| 18 | Measurement on a dated corpus | done (M21): 61 dated rmcp releases from its changelog (`lumen-lab temporal`). Temporal on vs off: recall@1 62.3% vs 24.6% on named-release questions and 44.8% vs 5.2% on dated ones, stale@1 down about 40 points; as-of replay of one rewritten page 62 of 62. The run found and fixed not-yet-valid documents crowding the candidate list (`benchmarks/results/m21-temporal.md`) | — | — |
 | 19 | Diff-based span remapping, survival rate (`/v1/remap`, `lumen-lab survival`) | done (M14): combined method 96.4–100% correct under six edits on rust g1 and rmcp g3 dev; deletes always stale | — | — |
 | 20 | Drift by kind wired to `contract-check` (`lumen-lab drift`) | done (M14): both negative controls quiet, the rmcp-on-rust positive control raises the query alarm | — | — |
-| 20 | Drift on live traffic | lab rows are put in case-id hash order because lab runs have no arrival order | a deployment with real query traffic | charts run on traces in arrival order |
+| 20 | Drift on live traffic | done on replayed traffic (M21): `lumen-lab drift-replay` sends dev questions to a server in Poisson arrival order and runs the charts on its stored traces in arrival order. The negative control raised no alarm; with rmcp questions creeping in, every signal alarmed and the charts first crossed at creep question 56 (12 intruders). `lumen-lab drift-traces` runs the same charts on any server's served answers against a trust run (`benchmarks/results/m21-drift-replay.md`). This is a replay, not live traffic | a deployment with real query traffic | `lumen-lab drift-traces` on real traffic against the trust run used for its calibration |
 | — | Correct answers held back by the verifier | window premises, claim splitting and digit separators (M16 §5), then citation gaps, uncited inference and list numbers (M17) with no new false accepts on the labelled benches; stage 2 dev shown-correct 13 → 19 → 24 of 44, none incorrect, held-correct 17 → 12, v4 vs v3 p 0.23; NLI still scores code identifiers and `::` paths low, number words stay demoted, the off-topic gate holds some short correct answers and shown answers log no relevance score to retune it | human labels (item 3) to tell verifier misses from reference errors | held-correct rate falls significantly on dev with no rise in shown-incorrect |
 
 ## Phase D: speed, retrieval and ingestion
@@ -69,7 +69,7 @@ Status as of 2026-11-19 (M20).
 | 23 | Channel novelty (`lumen-lab novelty`) for BM25 and dense | done (M15): each channel finds gold the other misses (dense 6.6–13.1%, BM25 0–8.9% of gold characters); hybrid stays | — | — |
 | 23 | Inference-free sparse and colbert-small MaxSim arms | done (M16): sparse adds 0–0.3% unique gold, ColBERT 0–2.5% (at most 3.5% of questions) on rust g1 and rmcp g3 dev; neither wired in, hybrid stays | — | — |
 | 24 | HTML tables with headers, named boilerplate, link-list removal | done in code and tests (M15) | — | — |
-| 24 | HTML cleaning measured | no dev corpus contains HTML | an HTML corpus with gold spans (re-ingest plus `reanchor`) | recall on an HTML corpus before and after the cleaner |
+| 24 | HTML cleaning measured | done (M21): 55 rust book chapters rendered to HTML with synthetic page chrome, 85 dev questions with gold spans placed in every corpus and confirmed by `reanchor`; recall@10 92.9% Markdown, 95.3% cleaned, 94.1% raw markup, no difference beyond chance; the cleaner cuts chunks from 1934 to 899 (`benchmarks/results/m21-htmlclean.md`) | heavier real-site boilerplate is not covered | `lumen-lab htmlclean` on a crawled site with gold spans |
 | 24 | Parser-trouble flags and Docling arbitration | dropped (M19): owner declined Docling (torch is too heavy for a 6 GB laptop) | — | — |
 | 25 | Rotated int8/int4 codes with a certified exact top-k (`LUMEN_VECTOR_BITS`) | done (M15): int8 rescores 0.6% of rows (3.0 ms), int4 25.7% (13.3 ms) on the 9,029-row rust index; int8 stays default | — | — |
 | 26 | AutoLab (`lumen-lab autolab`): successive halving, Pareto front, BH winners | done (M15): no BH winner over eight query-time pipelines on either corpus; confirm tier not read | — | — |
