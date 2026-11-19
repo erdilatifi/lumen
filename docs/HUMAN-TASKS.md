@@ -38,9 +38,9 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
 
 - [x] **Describe the public repository** — description and topics set with `gh repo edit` on 2026-11-17.
 
-- [ ] **Decide on Docling** (5 minutes). The SkillSpector scan was clean (all 21 HIGH findings are false positives, `docs/devlog/M16.md`). It is not installed: the arbitration code it would feed is not built, and the full install pulls torch (several GB). Install only if PDF arbitration is wanted.
+- [x] **Decide on Docling**: declined 2026-11-19. The SkillSpector scan was clean (all 21 HIGH findings are false positives, `docs/devlog/M16.md`). Not installed: the full install pulls torch (several GB), too heavy for a 6 GB laptop; open item 24 is dropped.
 
-- [ ] **Decide on the stray rmcp index** `01a1e533c3ad76f4b9e43ef2e3c47cb2` (1 minute): a 5.7 MB `recursive-256-32+context` index on the `rmcp` collection, not its default. Keep it, or ask for a delete command; the app has no index deletion yet.
+- [ ] **Decide on the stray rmcp index** `01a1e533c3ad76f4b9e43ef2e3c47cb2` (1 minute): a 5.7 MB `recursive-256-32+context` index on the `rmcp` collection, not its default. Keep it, or delete it with `cargo run -p lumen-cli -- index rm 01a1e533c3ad76f4b9e43ef2e3c47cb2` (stop the server on port 7700 first); `index list` shows every index and marks the defaults.
 
 - [ ] **Record the demo video** (about 1 hour). Two minutes: ask → evidence-linked answer → Observatory replay → leaderboard.
   ```

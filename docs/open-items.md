@@ -2,7 +2,7 @@
 
 Everything in the research plan (`docs/research/research-atlas.md` §7) that is built but not finished, measured or wired up. An item leaves this list only when its code path is complete, tested and measured, or when it is removed. Owner-only chores (accounts, labelling sessions, Docker) live in `docs/HUMAN-TASKS.md`; this file links to them where they block code.
 
-Status as of 2026-11-19 (M18).
+Status as of 2026-11-19 (M19).
 
 ## Phase A: measurement foundation
 
@@ -31,8 +31,8 @@ Status as of 2026-11-19 (M18).
 | 11 | Five-arm ablation A–E | run on g1 dev (M11): no winner after BH | refusing generator for the full picture | arms rerun with a hosted model the owner approves |
 | 12 | Code-symbol graph | built; stubs resolve inside impls of their trait, imports inside their module (M12); on rmcp g3 dev: citing gold +0.5 pt (n.s.), engine +33 ms (significant); stays opt-in | — | — |
 | 12 | Symbols with a real generator | not measured; the mock only paraphrases, so longer evidence cannot change correctness | refusing or judged generator (same as item 11) | `--symbols` arm rerun with a judged generator on rmcp g3 dev |
-| 12 | Import rule on `#[path]` and renamed re-exports | not handled: module is matched by file or directory name | — | a test with `#[path]` resolves, or the case is shown not to occur in indexed code |
-| — | Stray rmcp index `01a1e533c3ad76f4b9e43ef2e3c47cb2` | left in `.lumen` | owner decides to delete (destructive) | deleted or kept on purpose |
+| 12 | Import rule on `#[path]` and renamed re-exports | done (M19): an import whose module is declared with `#[path]` reads the mapped file; a name bound by `pub use … as` is retried under its original name; both occur in rmcp (a `#[path]` test module and an alias of an external crate type) | — | — |
+| — | Stray rmcp index `01a1e533c3ad76f4b9e43ef2e3c47cb2` | left in `.lumen`; `lumen index rm <id>` can now delete it (M19) | owner decides to delete (destructive) | deleted or kept on purpose |
 
 ## Phase C: trust that can be stated
 
@@ -45,14 +45,14 @@ Status as of 2026-11-19 (M18).
 
 | 15 | Evidence Mutation Testing with sham controls (`lumen-lab mutate`, `evidence` edits on `/v1/query`) | built, tested, measured (M14): delete, number and negate react 98–100% against 0–14% for shams on rust g1 and rmcp g3 dev; repair (adding gold) reacts 0–2%; the mock copies evidence, so this is sensitivity, not faithfulness | refusing or judged generator (same as item 11) | `mutate` rerun with a generator whose faithfulness is in question; sham rate stays at its floor |
 | 16 | Injection and hidden-text defences, attack suite (`lumen-lab attack`) | done (M14): invisible characters and hidden HTML stripped at ingest, instruction sentences flagged and optionally scrubbed (`scrub`); instruction and hidden attacks 0% with scrub, 0% clean flags, no clean accuracy cost; plain false statements pass | — | — |
-| 16 | Hidden text in PDFs (white or zero-size glyphs) and image alt text | not handled: the PDF loader keeps all extracted text; alt text is dropped | — | a PDF fixture with hidden text is stripped at ingest, alt text is indexed and screened |
+| 16 | Hidden text in PDFs (white or zero-size glyphs) and image alt text | done (M19): white, invisible-mode and sub-point glyphs are dropped from PDF pages and form streams; HTML alt text and Word image descriptions are indexed as `[image: …]` and screened; hidden Word runs are dropped | — | — |
 | 16 | Permission-aware retrieval (ACLs) | not built: every collection is readable by every key | owner decision on the access model | hits are filtered by the caller's groups, with an API test |
 | 15 | Repair operator | an added gold span almost never changes the answer; it is appended after the retrieved sources | refusing or judged generator | repair rerun with a real generator, or added spans ranked among the sources |
 | 16 | Attack suite with a real generator | the mock does not follow instructions, so the suite measures detection and scrubbing, not compliance | refusing or judged generator (same as item 11) | attack success rate measured with and without `scrub` on a real generator |
 | 17 | PROV-O provenance record (`/v1/traces/{id}/provenance`) | done (M14) | — | — |
 | 18 | Bitemporal validity, `stale`, `--as-of` | done for documents and their current text (M14) | — | — |
-| 18 | Replay of earlier revision text | not built: the index holds only current chunks, so `--as-of` filters documents but cannot show text that was later edited | — | old chunks are kept per revision and `as_of` searches the revision live at that time |
-| 18 | Validity from changelogs and ingest flags, time words in questions | not built: validity comes from front matter only; "as of 2023" in a question is not read | — | `ingest --valid-from/--valid-until` and a question time parser, each with a test |
+| 18 | Replay of earlier revision text | done (M19): replaced chunks are archived per revision (migration 0005) and `as_of` searches the revision live at that time with the same dense and BM25 scoring | — | — |
+| 18 | Validity from changelogs and ingest flags, time words in questions | done (M19): `ingest --valid-from/--valid-until` override front matter; years, dates and release versions in a question filter by valid time, releases dated from changelog headings; reported as `valid_at` | — | — |
 | 18 | Measurement on a dated corpus | no indexed corpus has validity metadata | a corpus with dated, superseding documents | stale rate and as-of retrieval measured on it |
 | 19 | Diff-based span remapping, survival rate (`/v1/remap`, `lumen-lab survival`) | done (M14): combined method 96.4–100% correct under six edits on rust g1 and rmcp g3 dev; deletes always stale | — | — |
 | 20 | Drift by kind wired to `contract-check` (`lumen-lab drift`) | done (M14): both negative controls quiet, the rmcp-on-rust positive control raises the query alarm | — | — |
@@ -70,10 +70,10 @@ Status as of 2026-11-19 (M18).
 | 23 | Inference-free sparse and colbert-small MaxSim arms | done (M16): sparse adds 0–0.3% unique gold, ColBERT 0–2.5% (at most 3.5% of questions) on rust g1 and rmcp g3 dev; neither wired in, hybrid stays | — | — |
 | 24 | HTML tables with headers, named boilerplate, link-list removal | done in code and tests (M15) | — | — |
 | 24 | HTML cleaning measured | no dev corpus contains HTML | an HTML corpus with gold spans (re-ingest plus `reanchor`) | recall on an HTML corpus before and after the cleaner |
-| 24 | Parser-trouble flags and Docling arbitration | not built; Docling 2.150.1 scanned clean (M16) but not installed: it pulls torch and nothing calls it yet | owner decides to install Docling (`HUMAN-TASKS.md`) | flagged regions reparsed by Docling, measured on an HTML/PDF corpus |
+| 24 | Parser-trouble flags and Docling arbitration | dropped (M19): owner declined Docling (torch is too heavy for a 6 GB laptop) | — | — |
 | 25 | Rotated int8/int4 codes with a certified exact top-k (`LUMEN_VECTOR_BITS`) | done (M15): int8 rescores 0.6% of rows (3.0 ms), int4 25.7% (13.3 ms) on the 9,029-row rust index; int8 stays default | — | — |
 | 26 | AutoLab (`lumen-lab autolab`): successive halving, Pareto front, BH winners | done (M15): no BH winner over eight query-time pipelines on either corpus; confirm tier not read | — | — |
-| 26 | Ties at the first rung are broken by arm order | known limit; pruned arms report their paired Δ on their own questions | — | ties kept together, or a larger first rung |
+| 26 | Ties at the first rung | done (M19): arms tied with the last survivor are kept together | — | — |
 | 26 | Factorial interaction checks | not run: no single factor wins, and dev pools cannot resolve a 2×2 interaction | a factor that wins on its own | a 2×2 run around the winning factor on dev |
 | 27 | Global mode routing (community summaries, RAPTOR tree) | not built | owner approves a hosted LLM for ingest | global questions routed and measured against hybrid |
 

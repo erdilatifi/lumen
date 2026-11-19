@@ -8,15 +8,17 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 
 | Command | What it does |
 | --- | --- |
-| `lumen ingest <source> -c <collection>` | Load a file, folder, git repository or web page into a collection. `--pipeline <name>` picks a pipeline from `configs/pipelines/`; `--policy local_only\|remote_allowed` sets the collection's LLM policy when it is created (default `local_only`). |
-| `lumen query "<question>" -c <collection>` | Retrieval only: ranked passages with scores. `-k` sets how many (default 5), `--rerank` turns the cross-encoder on, `--json` prints machine-readable output. |
-| `lumen ask "<question>" -c <collection>` | A cited answer. `--provider <name>` forces an LLM provider, `--rerank` and `--json` as above. Without a usable provider the answer is extractive. |
+| `lumen ingest <source> -c <collection>` | Load a file, folder, git repository or web page into a collection. `--pipeline <name>` picks a pipeline from `configs/pipelines/`; `--policy local_only\|remote_allowed` sets the collection's LLM policy when it is created (default `local_only`). `--valid-from <date>` and `--valid-until <date>` set the validity of every document in this ingest; they override `valid_from` and `valid_until` in front matter. |
+| `lumen query "<question>" -c <collection>` | Retrieval only: ranked passages with scores. `-k` sets how many (default 5), `--rerank` turns the cross-encoder on, `--json` prints machine-readable output. `--as-of <date>` searches the collection as it was indexed at that time, including text that was edited later. |
+| `lumen ask "<question>" -c <collection>` | A cited answer. `--provider <name>` forces an LLM provider, `--rerank`, `--json` and `--as-of` as above. Without a usable provider the answer is extractive. |
 | `lumen serve` | HTTP API, web app and MCP endpoint. `--host` (default `127.0.0.1`) and `--port` (default `7700`). Prints the data, config, model and web directories it uses. |
 | `lumen mcp` | MCP over stdio, for clients that start the server themselves. |
 | `lumen mock-llm` | An offline OpenAI-compatible stand-in on port 7701. `--delay-ms` sets the per-token delay, `--fail-every <n>` fails every n-th request for testing fallbacks. |
 | `lumen key create <name>` | Create an API key. The key is printed once; only its hash is stored. Creating the first key turns authentication on. |
 | `lumen key list` / `lumen key revoke <id>` | List keys or revoke one. |
 | `lumen openapi` | Print the OpenAPI document. |
+| `lumen index list` | List every index with its collection, pipeline, embedder and chunk count; the collection's default index is marked `default`. |
+| `lumen index rm <id>` | Delete an index: its chunks, archived chunk revisions and files under `indexes/<id>`. A collection's default index is refused. |
 | `lumen gc --days 30` | Delete document revisions superseded more than `--days` ago that no test set or trace cites. |
 | `lumen lab promote <trace-id>` | Turn a recorded answer into an eval case (`--eval-set`, default `promoted`). |
 | `lumen lab verify-bench <claims.jsonl>` | Run the verifier bake-off over labelled claims. `--verifiers` takes a comma-separated list, `--out` writes the report. |
@@ -33,6 +35,13 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 Files are read as text, Markdown, code, PDF or Word (`.docx`). Text is decoded as UTF-8, as UTF-16 when it starts with a byte order mark, and otherwise as Windows-1252, which covers Latin-1 files such as older e-books; a file with NUL bytes is skipped as binary. A PDF without a text layer is passed to the command in `LUMEN_OCR_COMMAND` when it is set, with `{input}` and `{output}` replaced by the PDF and a text file to write, for example `ocrmypdf --sidecar {output} {input} -`; without it the file is skipped. Folders are read one file at a time, so a large folder does not have to fit in memory. Files that are too large or cannot be read are listed under `skipped` in the ingest report instead of being dropped silently.
 
 An interrupted ingest can be run again with the same source: unchanged documents that are already in both indexes are skipped, and the keyword index is committed every 50,000 chunks.
+
+### Time
+
+Two kinds of time are kept apart:
+
+- `--as-of <date>` (and `as_of` on `/v1/query`) is transaction time: documents first seen after the date are dropped, and chunks of text that was edited later are replayed from the revision live at that date.
+- A time word in the question is valid time: "as of 2023", "in 2021", "by 2024-03-01", "before 1.70" or "until v2.0". It filters on `valid_from` and `valid_until` from front matter or the ingest flags, so only documents with validity metadata are affected. A release version is dated from changelog-like documents in the collection (a URI containing `changelog`, `releases`, `history` or `news`) with headings such as `## [2.0.0] - 2024-01-01`. The resolved time is reported as `valid_at`. It is not applied when `as_of` is given or `temporal` is false.
 
 ## lumen-lab
 
