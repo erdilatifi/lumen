@@ -8,11 +8,12 @@ use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde_json::Value;
 use tower_http::services::{ServeDir, ServeFile};
 use utoipa::OpenApi;
 
+use crate::access::Caller;
 use crate::engine::Engine;
 use guard::{GuardState, RateLimiter};
 use routes::*;
@@ -111,6 +112,7 @@ async fn openapi() -> Json<Value> {
 
 async fn mcp_http(
     State(e): State<Arc<Engine>>,
+    Extension(caller): Extension<Caller>,
     Json(body): Json<Value>,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
@@ -118,11 +120,11 @@ async fn mcp_http(
         Value::Array(batch) => {
             let mut out = Vec::new();
             for r in batch {
-                out.extend(crate::mcp::handle(&e, r).await);
+                out.extend(crate::mcp::handle(&e, &caller, r).await);
             }
             Value::Array(out)
         }
-        single => match crate::mcp::handle(&e, single).await {
+        single => match crate::mcp::handle(&e, &caller, single).await {
             Some(r) => r,
             None => return axum::http::StatusCode::ACCEPTED.into_response(),
         },

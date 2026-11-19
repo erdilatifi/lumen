@@ -11,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
 
 use super::error::ApiError;
+use crate::access::Caller;
 use crate::engine::Engine;
 
 pub fn hash_key(key: &str) -> String {
@@ -120,7 +121,11 @@ fn browser_refusal(headers: &HeaderMap, uri: &Uri, auth_required: bool) -> Optio
     }
 }
 
-pub async fn guard(State(state): State<Arc<GuardState>>, request: Request, next: Next) -> Response {
+pub async fn guard(
+    State(state): State<Arc<GuardState>>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let path = request.uri().path().to_string();
     if !protected(&path) {
         return next.run(request).await;
@@ -170,6 +175,10 @@ pub async fn guard(State(state): State<Arc<GuardState>>, request: Request, next:
         e.retry_after = Some(retry);
         return e.into_response();
     }
+    request.extensions_mut().insert(
+        key.as_ref()
+            .map_or(Caller::Owner, |k| Caller::Key(k.groups.clone())),
+    );
     if let Some(k) = key {
         let store = engine.store.clone();
         tokio::task::spawn_blocking(move || store.touch_api_key(&k.id));

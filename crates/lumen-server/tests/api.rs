@@ -988,3 +988,297 @@ async fn a_stray_index_is_removed_with_its_files_but_the_default_stays() {
     assert!(engine.remove_index(&stray.id).await.is_err());
     assert_eq!(engine.store.indexes(&collection.id).unwrap().len(), 1);
 }
+
+async fn call_as(
+    engine: &Arc<Engine>,
+    key: &str,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let app = lumen_server::api::router(engine.clone());
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {key}"))
+        .body(
+            body.map(|b| Body::from(b.to_string()))
+                .unwrap_or_else(Body::empty),
+        )
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+fn key_in(engine: &Engine, name: &str, groups: &[&str]) -> String {
+    let key = lumen_server::api::guard::generate_key();
+    let groups: Vec<String> = groups.iter().map(|g| g.to_string()).collect();
+    engine
+        .store
+        .insert_api_key(
+            name,
+            &key[..12],
+            &lumen_server::api::guard::hash_key(&key),
+            &groups,
+        )
+        .unwrap();
+    key
+}
+
+fn names(list: &Value, field: &str) -> Vec<String> {
+    let mut out: Vec<String> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c[field].as_str().unwrap().to_string())
+        .collect();
+    out.sort();
+    out
+}
+
+fn tool(name: &str, arguments: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } })
+}
+
+#[tokio::test]
+async fn collection_groups_decide_who_can_read_on_every_route() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let hr = engine
+        .store
+        .create_collection("hr", LlmPolicy::LocalOnly)
+        .unwrap();
+    let pipeline = engine.pipeline(None).unwrap();
+    let doc = SourceDoc {
+        uri: "salaries.md".into(),
+        title: "salaries.md".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: "# Salaries\n\nThe salary review for engineers happens every March. Bonus payments are approved by the people team.".into(),
+    };
+    engine
+        .ingest(&hr, vec![doc].into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    engine
+        .store
+        .set_read_groups(&hr.id, &["hr".into()])
+        .unwrap();
+    let reader = key_in(&engine, "reader", &["hr"]);
+    let outsider = key_in(&engine, "outsider", &["eng"]);
+    let admin = key_in(&engine, "admin", &["*"]);
+
+    let (_, listed) = call_as(&engine, &outsider, "GET", "/v1/collections", None).await;
+    assert_eq!(names(&listed, "name"), ["docs"]);
+    let (_, listed) = call_as(&engine, &reader, "GET", "/v1/collections", None).await;
+    assert_eq!(names(&listed, "name"), ["docs", "hr"]);
+    let (_, listed) = call_as(&engine, &admin, "GET", "/v1/collections", None).await;
+    assert_eq!(names(&listed, "name"), ["docs", "hr"]);
+
+    let (status, missing) = call_as(&engine, &outsider, "GET", "/v1/collections/nope", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, hidden) = call_as(&engine, &outsider, "GET", "/v1/collections/hr", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(hidden["title"], missing["title"]);
+    assert_eq!(hidden["status"], 404);
+
+    for uri in [
+        "/v1/collections/hr",
+        "/v1/collections/hr/documents",
+        "/v1/collections/hr/indexes",
+    ] {
+        let (status, _) = call_as(&engine, &outsider, "GET", uri, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+        let (status, body) = call_as(&engine, &reader, "GET", uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri} {body}");
+    }
+
+    let search = json!({ "collection": "hr", "query": "salary review", "k": 3 });
+    let (status, _) = call_as(
+        &engine,
+        &outsider,
+        "POST",
+        "/v1/retrieve",
+        Some(search.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, found) = call_as(&engine, &reader, "POST", "/v1/retrieve", Some(search)).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    let doc_id = found["hits"][0]["chunk"]["document_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let open = json!({ "collection": "docs", "query": "ownership", "k": 1 });
+    let (status, _) = call_as(&engine, &outsider, "POST", "/v1/retrieve", Some(open)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let ask = json!({ "collection": "hr", "query": "When is the salary review?", "stream": false });
+    let (status, _) = call_as(&engine, &outsider, "POST", "/v1/query", Some(ask.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, events) = call_as(&engine, &reader, "POST", "/v1/query", Some(ask)).await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    let trace_id = events.as_array().unwrap().last().unwrap()["trace_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+    for uri in [
+        format!("/v1/documents/{doc_id}"),
+        format!("/v1/documents/{doc_id}/source?start=0&end=10&context=0"),
+        format!("/v1/documents/{doc_id}/revisions"),
+        format!("/v1/traces/{trace_id}"),
+        format!("/v1/traces/{trace_id}/provenance"),
+    ] {
+        let (status, _) = call_as(&engine, &outsider, "GET", &uri, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+        let (status, body) = call_as(&engine, &reader, "GET", &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri} {body}");
+    }
+    let (_, traces) = call_as(&engine, &outsider, "GET", "/v1/traces", None).await;
+    assert!(
+        traces
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["id"] != trace_id.as_str())
+    );
+    let (_, traces) = call_as(&engine, &reader, "GET", "/v1/traces", None).await;
+    assert!(
+        traces
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == trace_id.as_str())
+    );
+
+    let (_, models) = call_as(&engine, &outsider, "GET", "/v1/models", None).await;
+    assert_eq!(names(&models["data"], "id"), ["lumen/docs"]);
+    let (_, models) = call_as(&engine, &reader, "GET", "/v1/models", None).await;
+    assert_eq!(names(&models["data"], "id"), ["lumen/docs", "lumen/hr"]);
+    let chat = json!({ "model": "lumen/hr", "messages": [{ "role": "user", "content": "When is the salary review?" }] });
+    let (status, _) = call_as(
+        &engine,
+        &outsider,
+        "POST",
+        "/v1/chat/completions",
+        Some(chat.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) =
+        call_as(&engine, &reader, "POST", "/v1/chat/completions", Some(chat)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let list = tool("list_collections", json!({}));
+    let (_, listed) = call_as(&engine, &outsider, "POST", "/mcp", Some(list.clone())).await;
+    assert_eq!(
+        names(
+            &listed["result"]["structuredContent"]["collections"],
+            "name"
+        ),
+        ["docs"]
+    );
+    let (_, listed) = call_as(&engine, &reader, "POST", "/mcp", Some(list)).await;
+    assert_eq!(
+        names(
+            &listed["result"]["structuredContent"]["collections"],
+            "name"
+        ),
+        ["docs", "hr"]
+    );
+    for (name, arguments) in [
+        (
+            "search_knowledge",
+            json!({ "query": "salary review", "collection": "hr" }),
+        ),
+        (
+            "ask_knowledge",
+            json!({ "question": "When is the salary review?", "collection": "hr" }),
+        ),
+        (
+            "get_source",
+            json!({ "document_id": doc_id, "start": 0, "end": 10, "context": 0 }),
+        ),
+    ] {
+        let (_, denied) = call_as(
+            &engine,
+            &outsider,
+            "POST",
+            "/mcp",
+            Some(tool(name, arguments.clone())),
+        )
+        .await;
+        assert_eq!(denied["result"]["isError"], true, "{name} {denied}");
+        let message = denied["result"]["structuredContent"]["error"]
+            .as_str()
+            .unwrap();
+        assert!(message.contains("not found"), "{message}");
+        assert!(!message.contains("Salaries"), "{message}");
+        let (_, allowed) = call_as(
+            &engine,
+            &reader,
+            "POST",
+            "/mcp",
+            Some(tool(name, arguments)),
+        )
+        .await;
+        assert_eq!(allowed["result"]["isError"], false, "{name} {allowed}");
+    }
+
+    let (status, body) = call_as(&engine, &reader, "GET", "/v1/keys", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "x" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, keys) = call_as(&engine, &admin, "GET", "/v1/keys", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(keys.as_array().unwrap().len(), 3);
+    let (status, created) = call_as(
+        &engine,
+        &admin,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "api", "groups": ["hr"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["groups"], json!(["hr"]));
+    let (_, listed) = call_as(
+        &engine,
+        created["key"].as_str().unwrap(),
+        "GET",
+        "/v1/collections",
+        None,
+    )
+    .await;
+    assert_eq!(names(&listed, "name"), ["docs", "hr"]);
+    let (status, _) = call_as(
+        &engine,
+        &outsider,
+        "POST",
+        "/v1/collections",
+        Some(json!({ "name": "hr" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    engine.store.set_read_groups(&hr.id, &[]).unwrap();
+    let (status, _) = call_as(&engine, &outsider, "GET", "/v1/collections/hr", None).await;
+    assert_eq!(status, StatusCode::OK);
+}

@@ -405,6 +405,7 @@ export interface components {
         ApiKey: {
             /** Format: int64 */
             created_at: number;
+            groups?: string[];
             id: string;
             /** Format: int64 */
             last_used_at?: number | null;
@@ -502,6 +503,7 @@ export interface components {
             id: string;
             llm_policy: components["schemas"]["LlmPolicy"];
             name: string;
+            read_groups?: string[];
         };
         Completeness: {
             slots: components["schemas"]["SlotCheck"][];

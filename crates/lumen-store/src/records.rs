@@ -126,6 +126,8 @@ pub struct ApiKey {
     pub revoked: bool,
     pub last_used_at: Option<i64>,
     pub created_at: i64,
+    #[serde(default)]
+    pub groups: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

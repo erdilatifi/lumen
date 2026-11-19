@@ -9,6 +9,7 @@ use lumen_store::Job;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
+use crate::access::Caller;
 use crate::answer::AnswerRequest;
 use crate::engine::Engine;
 use crate::ingest::IngestReport;
@@ -107,7 +108,7 @@ fn known(name: &str) -> bool {
         .is_some_and(|all| all.iter().any(|t| t["name"] == name))
 }
 
-pub async fn handle(engine: &Arc<Engine>, request: Value) -> Option<Value> {
+pub async fn handle(engine: &Arc<Engine>, caller: &Caller, request: Value) -> Option<Value> {
     let id = request.get("id").cloned()?;
     let method = request["method"].as_str().unwrap_or_default();
     let response = match method {
@@ -127,7 +128,7 @@ pub async fn handle(engine: &Arc<Engine>, request: Value) -> Option<Value> {
             if known(name) {
                 ok(
                     &id,
-                    call(engine, name, &request["params"]["arguments"]).await,
+                    call(engine, caller, name, &request["params"]["arguments"]).await,
                 )
             } else {
                 fail(&id, -32602, &format!("unknown tool: {name}"))
@@ -138,28 +139,27 @@ pub async fn handle(engine: &Arc<Engine>, request: Value) -> Option<Value> {
     Some(response)
 }
 
-async fn call(engine: &Arc<Engine>, name: &str, args: &Value) -> Value {
+async fn call(engine: &Arc<Engine>, caller: &Caller, name: &str, args: &Value) -> Value {
     let outcome = match name {
-        "list_collections" => list_collections(engine),
-        "search_knowledge" => search(engine, args).await,
-        "ask_knowledge" => ask(engine, args).await,
-        "get_source" => source(engine, args),
-        "index_source" => index_source(engine, args).await,
-        _ => job_status(engine, args).await,
+        "list_collections" => list_collections(engine, caller),
+        "search_knowledge" => search(engine, caller, args).await,
+        "ask_knowledge" => ask(engine, caller, args).await,
+        "get_source" => source(engine, caller, args),
+        "index_source" => index_source(engine, caller, args).await,
+        _ => job_status(engine, caller, args).await,
     };
     match outcome {
         Ok((structured, text)) => tool_result(structured, text, false),
         Err(e) => {
-            let message = explain(engine, &e);
+            let message = explain(engine, caller, &e);
             tool_result(json!({ "error": message }), message, true)
         }
     }
 }
 
-fn collection_names(engine: &Engine) -> String {
+fn collection_names(engine: &Engine, caller: &Caller) -> String {
     let names: Vec<String> = engine
-        .store
-        .collections()
+        .readable_collections(caller)
         .unwrap_or_default()
         .into_iter()
         .map(|c| c.name)
@@ -170,10 +170,13 @@ fn collection_names(engine: &Engine) -> String {
     }
 }
 
-fn explain(engine: &Engine, e: &Error) -> String {
+fn explain(engine: &Engine, caller: &Caller, e: &Error) -> String {
     match e {
         Error::NotFound(what) if what.starts_with("collection") => {
-            format!("{e}. Available collections: {}", collection_names(engine))
+            format!(
+                "{e}. Available collections: {}",
+                collection_names(engine, caller)
+            )
         }
         _ => e.to_string(),
     }
@@ -188,11 +191,11 @@ fn text_arg(args: &Value, key: &str) -> Result<String> {
         .ok_or_else(|| Error::Invalid(format!("`{key}` is required")))
 }
 
-fn collection_arg(engine: &Engine, args: &Value) -> Result<String> {
+fn collection_arg(engine: &Engine, caller: &Caller, args: &Value) -> Result<String> {
     if let Ok(name) = text_arg(args, "collection") {
-        return Ok(name);
+        return Ok(engine.readable(caller, &name)?.name);
     }
-    let all = engine.store.collections()?;
+    let all = engine.readable_collections(caller)?;
     let fallback = all
         .iter()
         .find(|c| c.name == DEFAULT_COLLECTION)
@@ -200,15 +203,14 @@ fn collection_arg(engine: &Engine, args: &Value) -> Result<String> {
     fallback.map(|c| c.name.clone()).ok_or_else(|| {
         Error::Invalid(format!(
             "pass `collection`; available collections: {}",
-            collection_names(engine)
+            collection_names(engine, caller)
         ))
     })
 }
 
-fn list_collections(engine: &Engine) -> Outcome {
+fn list_collections(engine: &Engine, caller: &Caller) -> Outcome {
     let collections: Vec<Value> = engine
-        .store
-        .collections()?
+        .readable_collections(caller)?
         .into_iter()
         .map(|c| {
             json!({
@@ -242,10 +244,10 @@ fn list_collections(engine: &Engine) -> Outcome {
     Ok((json!({ "collections": collections }), text))
 }
 
-async fn search(engine: &Arc<Engine>, args: &Value) -> Outcome {
+async fn search(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     let k = args["k"].as_u64().unwrap_or(5).clamp(1, 20) as usize;
     let req = RetrieveRequest {
-        collection: collection_arg(engine, args)?,
+        collection: collection_arg(engine, caller, args)?,
         query: text_arg(args, "query")?,
         ..Default::default()
     };
@@ -293,10 +295,10 @@ async fn search(engine: &Arc<Engine>, args: &Value) -> Outcome {
     ))
 }
 
-async fn ask(engine: &Arc<Engine>, args: &Value) -> Outcome {
+async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     let req = AnswerRequest {
         retrieve: RetrieveRequest {
-            collection: collection_arg(engine, args)?,
+            collection: collection_arg(engine, caller, args)?,
             query: text_arg(args, "question")?,
             ..Default::default()
         },
@@ -387,13 +389,14 @@ async fn ask(engine: &Arc<Engine>, args: &Value) -> Outcome {
     Ok((summary, text))
 }
 
-fn source(engine: &Arc<Engine>, args: &Value) -> Outcome {
+fn source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     let document_id = text_arg(args, "document_id")?;
     let start = args["start"].as_u64().unwrap_or(0) as usize;
     let end = args["end"].as_u64().unwrap_or(0) as usize;
     let context = args["context"].as_u64().unwrap_or(400).min(4000) as usize;
     let revision = args["revision"].as_u64().map(|r| r as u32);
-    let p = crate::api::routes::passage(engine, &document_id, revision, start, end, context)?;
+    let p =
+        crate::api::routes::passage(engine, caller, &document_id, revision, start, end, context)?;
     let text = format!(
         "{} r{} [{}..{}]\n…{}>>>{}<<<{}…",
         p.uri, p.revision, p.start, p.end, p.before, p.text, p.after
@@ -405,7 +408,7 @@ fn wait_arg(args: &Value, default: u64) -> Duration {
     Duration::from_secs(args["wait_seconds"].as_u64().unwrap_or(default).min(600))
 }
 
-async fn index_source(engine: &Arc<Engine>, args: &Value) -> Outcome {
+async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     let urls: Vec<String> = args["urls"]
         .as_array()
         .map(|a| {
@@ -433,26 +436,39 @@ async fn index_source(engine: &Arc<Engine>, args: &Value) -> Outcome {
             )));
         }
     }
-    let collection = engine.collection_or_create(&text_arg(args, "collection")?)?;
+    let name = text_arg(args, "collection")?;
+    let collection = match engine.store.collection(&name)? {
+        Some(_) => engine.readable(caller, &name)?,
+        None => engine.collection_or_create(&name)?,
+    };
     let pipeline = engine.pipeline(None)?;
     let scratch = engine.config.data_dir.join("scratch");
     let (job, _) = engine.start_ingest(collection, pipeline, None, |fetched| async move {
         lumen_ingest::load(&source, &scratch, &*fetched).await
     })?;
-    wait_for(engine, &job.id, wait_arg(args, DEFAULT_WAIT_SECONDS)).await
+    wait_for(
+        engine,
+        caller,
+        &job.id,
+        wait_arg(args, DEFAULT_WAIT_SECONDS),
+    )
+    .await
 }
 
-async fn job_status(engine: &Arc<Engine>, args: &Value) -> Outcome {
-    wait_for(engine, &text_arg(args, "job_id")?, wait_arg(args, 0)).await
+async fn job_status(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
+    wait_for(
+        engine,
+        caller,
+        &text_arg(args, "job_id")?,
+        wait_arg(args, 0),
+    )
+    .await
 }
 
-async fn wait_for(engine: &Engine, job_id: &str, wait: Duration) -> Outcome {
+async fn wait_for(engine: &Engine, caller: &Caller, job_id: &str, wait: Duration) -> Outcome {
     let deadline = Instant::now() + wait;
     loop {
-        let job = engine
-            .store
-            .job(job_id)?
-            .ok_or_else(|| Error::NotFound(format!("job '{job_id}'")))?;
+        let job = engine.readable_job(caller, job_id)?;
         let finished = matches!(job.status.as_str(), "succeeded" | "failed");
         if finished || Instant::now() >= deadline {
             return describe_job(job);
@@ -505,7 +521,8 @@ pub async fn serve_stdio(engine: Arc<Engine>) -> std::io::Result<()> {
             continue;
         }
         let response = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => handle(&engine, request).await,
+            Ok(request) => handle(&engine, &Caller::Owner, request).await,
+
             Err(e) => Some(fail(&Value::Null, -32700, &format!("parse error: {e}"))),
         };
         if let Some(r) = response {

@@ -1,10 +1,10 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use axum::Json;
 use axum::extract::State;
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use lumen_core::events::QueryEvent;
 use lumen_core::now_ms;
 use serde::Deserialize;
@@ -13,6 +13,7 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
 
 use super::error::{ApiError, ApiResult};
+use crate::access::Caller;
 use crate::answer::AnswerRequest;
 use crate::engine::Engine;
 use crate::retrieve::RetrieveRequest;
@@ -44,10 +45,12 @@ fn text_of(content: &Value) -> String {
     }
 }
 
-pub async fn models(State(e): State<Arc<Engine>>) -> ApiResult<Json<Value>> {
+pub async fn models(
+    State(e): State<Arc<Engine>>,
+    Extension(caller): Extension<Caller>,
+) -> ApiResult<Json<Value>> {
     let data: Vec<Value> = e
-        .store
-        .collections()?
+        .readable_collections(&caller)?
         .into_iter()
         .map(|c| json!({ "id": format!("lumen/{}", c.name), "object": "model", "created": c.created_at / 1000, "owned_by": "lumen" }))
         .collect();
@@ -75,7 +78,11 @@ fn sources_footer(events: &[QueryEvent]) -> String {
     }
 }
 
-pub async fn chat(State(e): State<Arc<Engine>>, Json(body): Json<ChatBody>) -> ApiResult<Response> {
+pub async fn chat(
+    State(e): State<Arc<Engine>>,
+    Extension(caller): Extension<Caller>,
+    Json(body): Json<ChatBody>,
+) -> ApiResult<Response> {
     let query = body
         .messages
         .iter()
@@ -92,7 +99,7 @@ pub async fn chat(State(e): State<Arc<Engine>>, Json(body): Json<ChatBody>) -> A
         .filter(|c| !c.is_empty())
         .unwrap_or("docs")
         .to_string();
-    e.collection(&collection)?;
+    e.readable(&caller, &collection)?;
     super::guard::admit(&e)?;
     let req = AnswerRequest {
         retrieve: RetrieveRequest {

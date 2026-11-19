@@ -15,7 +15,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 4] = [
+const MIGRATIONS: [(i64, &str); 5] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -31,6 +31,10 @@ const MIGRATIONS: [(i64, &str); 4] = [
     (
         5,
         include_str!("../../../migrations/sqlite/0005_chunk_revisions.sql"),
+    ),
+    (
+        6,
+        include_str!("../../../migrations/sqlite/0006_access.sql"),
     ),
 ];
 const READERS: usize = 4;
@@ -89,7 +93,9 @@ fn migrate(conn: &Connection) -> Result<()> {
 }
 
 const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
-    (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id) FROM collections c";
+    (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id), c.read_groups FROM collections c";
+const KEY_SQL: &str =
+    "SELECT id, name, prefix, revoked, last_used_at, created_at, groups FROM api_keys";
 const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision,
     valid_from, valid_until, supersedes FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
@@ -110,7 +116,42 @@ fn collection_row(r: &Row) -> rusqlite::Result<Collection> {
         default_index_id: r.get(3)?,
         created_at: r.get(4)?,
         document_count: r.get(5)?,
+        read_groups: parse(&r.get::<_, String>(6)?),
     })
+}
+
+fn key_row(r: &Row) -> rusqlite::Result<ApiKey> {
+    Ok(ApiKey {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        prefix: r.get(2)?,
+        revoked: r.get(3)?,
+        last_used_at: r.get(4)?,
+        created_at: r.get(5)?,
+        groups: parse(&r.get::<_, String>(6)?),
+    })
+}
+
+pub fn normalize_groups(groups: &[String]) -> Result<Vec<String>> {
+    let mut out: Vec<String> = groups
+        .iter()
+        .flat_map(|g| g.split(','))
+        .map(|g| g.trim().to_string())
+        .filter(|g| !g.is_empty())
+        .collect();
+    if let Some(bad) = out.iter().find(|g| {
+        g.len() > 64
+            || !(g.as_str() == "*"
+                || g.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+    }) {
+        return Err(Error::Invalid(format!(
+            "group `{bad}` must be `*` or 1-64 characters of letters, digits, '-', '_' or '.'"
+        )));
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 fn document_row(r: &Row) -> rusqlite::Result<Document> {
@@ -1456,13 +1497,20 @@ impl Store {
         collect(stmt.query_map([experiment_id], run_row).map_err(db)?)
     }
 
-    pub fn insert_api_key(&self, name: &str, prefix: &str, hash: &str) -> Result<ApiKey> {
+    pub fn insert_api_key(
+        &self,
+        name: &str,
+        prefix: &str,
+        hash: &str,
+        groups: &[String],
+    ) -> Result<ApiKey> {
         let id = new_id();
         let created_at = now_ms();
+        let groups = normalize_groups(groups)?;
         self.write()
             .execute(
-                "INSERT INTO api_keys (id, name, prefix, hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![id, name, prefix, hash, created_at],
+                "INSERT INTO api_keys (id, name, prefix, hash, created_at, groups) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![id, name, prefix, hash, created_at, json(&groups)],
             )
             .map_err(db)?;
         Ok(ApiKey {
@@ -1472,24 +1520,16 @@ impl Store {
             revoked: false,
             last_used_at: None,
             created_at,
+            groups,
         })
     }
 
     pub fn api_key_by_hash(&self, hash: &str) -> Result<Option<ApiKey>> {
         self.read()
             .query_row(
-                "SELECT id, name, prefix, revoked, last_used_at, created_at FROM api_keys WHERE hash = ?1 AND revoked = 0",
+                &format!("{KEY_SQL} WHERE hash = ?1 AND revoked = 0"),
                 [hash],
-                |r| {
-                    Ok(ApiKey {
-                        id: r.get(0)?,
-                        name: r.get(1)?,
-                        prefix: r.get(2)?,
-                        revoked: r.get(3)?,
-                        last_used_at: r.get(4)?,
-                        created_at: r.get(5)?,
-                    })
-                },
+                key_row,
             )
             .optional()
             .map_err(db)
@@ -1498,21 +1538,46 @@ impl Store {
     pub fn api_keys(&self) -> Result<Vec<ApiKey>> {
         let conn = self.read();
         let mut stmt = conn
-            .prepare("SELECT id, name, prefix, revoked, last_used_at, created_at FROM api_keys ORDER BY created_at DESC")
+            .prepare(&format!("{KEY_SQL} ORDER BY created_at DESC"))
             .map_err(db)?;
-        collect(
-            stmt.query_map([], |r| {
-                Ok(ApiKey {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    prefix: r.get(2)?,
-                    revoked: r.get(3)?,
-                    last_used_at: r.get(4)?,
-                    created_at: r.get(5)?,
-                })
-            })
-            .map_err(db)?,
-        )
+        collect(stmt.query_map([], key_row).map_err(db)?)
+    }
+
+    pub fn set_key_groups(&self, id_or_prefix: &str, groups: &[String]) -> Result<ApiKey> {
+        let groups = normalize_groups(groups)?;
+        let mut matches: Vec<ApiKey> = self
+            .api_keys()?
+            .into_iter()
+            .filter(|k| k.id == id_or_prefix || k.prefix == id_or_prefix)
+            .collect();
+        let mut key = match matches.len() {
+            0 => return Err(Error::NotFound(format!("key {id_or_prefix}"))),
+            1 => matches.remove(0),
+            _ => {
+                return Err(Error::Invalid(format!(
+                    "`{id_or_prefix}` matches more than one key; pass the id"
+                )));
+            }
+        };
+        self.write()
+            .execute(
+                "UPDATE api_keys SET groups = ?2 WHERE id = ?1",
+                params![key.id, json(&groups)],
+            )
+            .map_err(db)?;
+        key.groups = groups;
+        Ok(key)
+    }
+
+    pub fn set_read_groups(&self, collection_id: &str, groups: &[String]) -> Result<()> {
+        let groups = normalize_groups(groups)?;
+        self.write()
+            .execute(
+                "UPDATE collections SET read_groups = ?2 WHERE id = ?1",
+                params![collection_id, json(&groups)],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 
     pub fn active_key_count(&self) -> Result<i64> {
@@ -1979,5 +2044,39 @@ new",
         );
         let case = s.eval_case("k").unwrap().unwrap();
         assert_eq!(case.gold_spans[0].revision, Some(1));
+    }
+
+    #[test]
+    fn existing_keys_keep_full_access_and_groups_are_normalized() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lumen.db");
+        let s = Store::open(&path).unwrap();
+        let key = s.insert_api_key("old", "lm_old", "h", &[]).unwrap();
+        drop(s);
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; PRAGMA user_version = 5;",
+        )
+        .unwrap();
+        drop(conn);
+        let s = Store::open(&path).unwrap();
+        assert_eq!(s.api_keys().unwrap()[0].groups, vec!["*".to_string()]);
+        let fresh = s.insert_api_key("new", "lm_new", "h2", &[]).unwrap();
+        assert!(fresh.groups.is_empty());
+        let set = s
+            .set_key_groups(&key.id, &[" hr , legal".into(), "hr".into()])
+            .unwrap();
+        assert_eq!(set.groups, vec!["hr".to_string(), "legal".to_string()]);
+        assert!(s.set_key_groups(&key.id, &["bad group".into()]).is_err());
+        assert!(s.set_key_groups("missing", &[]).is_err());
+        let c = s.create_collection("hr", LlmPolicy::LocalOnly).unwrap();
+        assert!(c.read_groups.is_empty());
+        s.set_read_groups(&c.id, &["hr".into()]).unwrap();
+        assert_eq!(
+            s.collection("hr").unwrap().unwrap().read_groups,
+            vec!["hr".to_string()]
+        );
+        s.set_read_groups(&c.id, &[String::new()]).unwrap();
+        assert!(s.collection("hr").unwrap().unwrap().read_groups.is_empty());
     }
 }

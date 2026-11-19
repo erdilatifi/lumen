@@ -36,6 +36,25 @@ The startup banner prints the choice (`profile   lite (auto) ...`), and `GET /v1
 
 A single setting can still be pinned on top of any profile with `LUMEN_CPU_BUDGET`, `LUMEN_ONNX_THREADS`, `LUMEN_ORT_POOL`, `LUMEN_LATENCY_BUDGET_MS` or `LUMEN_VECTOR_BITS`; the pinned names are listed under `profile.overrides` in `/v1/system`. Inside a container with a memory limit, detection reads the cgroup limit, not the host's RAM. Force `lite` when other heavy processes share the machine, since the tiers look at total RAM, not free RAM.
 
+### Access groups
+
+API keys belong to groups, and each collection lists the groups that may read it. A collection with no groups is open to every key. That is the default, so a server upgraded from before groups existed behaves as it did: each collection starts open and each existing key is given the group `*`, which reads everything and may manage keys. Requests without a key (loopback with no keys yet), the CLI and MCP over stdio act as the owner and see everything.
+
+```
+./target/release/lumen key create hr-bot --groups hr
+./target/release/lumen key create eng-bot --groups eng,docs
+./target/release/lumen key groups <key id or prefix> hr,legal
+./target/release/lumen collection groups handbook hr
+./target/release/lumen collection list
+./target/release/lumen collection groups handbook ""
+```
+
+The last line clears the list and opens the collection again. `POST /v1/keys` takes the same groups (`{"name": "hr-bot", "groups": ["hr"]}`); a key made without groups reads only open collections.
+
+A key outside a collection's groups gets the same RFC 7807 `404` for that collection as for one that does not exist, so a name cannot be probed. The filter covers the collection list, search (`/v1/retrieve`), ask (`/v1/query`), the OpenAI-compatible `/v1/models` and `/v1/chat/completions`, every MCP tool, and the documents, indexes, traces, jobs, eval sets and experiments that belong to a hidden collection. The key routes and the global calibration need the owner or a `*` key and answer `403` otherwise.
+
+Groups decide which collections a key can read. They do not hide single documents inside a collection: put documents with different readers in different collections.
+
 ## 1. Provider keys (10 minutes)
 
 1. `cp .env.example .env`

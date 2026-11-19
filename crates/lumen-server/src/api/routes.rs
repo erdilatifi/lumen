@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::Stream;
@@ -31,12 +31,14 @@ use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult};
 use super::guard::{admit, generate_key, hash_key};
+use crate::access::Caller;
 use crate::answer::AnswerRequest;
 use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
 use crate::retrieve::{Retrieval, RetrieveRequest};
 
 type S = State<Arc<Engine>>;
+type C = Extension<Caller>;
 
 #[derive(Deserialize, ToSchema)]
 pub struct CreateCollection {
@@ -52,13 +54,17 @@ pub struct UpdateCollection {
 }
 
 #[utoipa::path(get, path = "/v1/collections", responses((status = 200, body = Vec<Collection>)))]
-pub async fn list_collections(State(e): S) -> ApiResult<Json<Vec<Collection>>> {
-    Ok(Json(e.store.collections()?))
+pub async fn list_collections(
+    State(e): S,
+    Extension(caller): C,
+) -> ApiResult<Json<Vec<Collection>>> {
+    Ok(Json(e.readable_collections(&caller)?))
 }
 
 #[utoipa::path(post, path = "/v1/collections", request_body = CreateCollection, responses((status = 201, body = Collection)))]
 pub async fn create_collection(
     State(e): S,
+    Extension(caller): C,
     Json(body): Json<CreateCollection>,
 ) -> ApiResult<(StatusCode, Json<Collection>)> {
     let name = body.name.trim();
@@ -67,6 +73,9 @@ pub async fn create_collection(
             "name must be 1-64 characters of letters, digits, '-' or '_'",
         ));
     }
+    if let Some(existing) = e.store.collection(name)? {
+        e.readable(&caller, &existing.id)?;
+    }
     Ok((
         StatusCode::CREATED,
         Json(e.store.create_collection(name, body.llm_policy)?),
@@ -74,16 +83,21 @@ pub async fn create_collection(
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}", params(("id" = String, Path)), responses((status = 200, body = Collection)))]
-pub async fn get_collection(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Collection>> {
-    Ok(Json(e.collection(&id)?))
+pub async fn get_collection(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Collection>> {
+    Ok(Json(e.readable(&caller, &id)?))
 }
 
 pub async fn update_collection(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Json(body): Json<UpdateCollection>,
 ) -> ApiResult<Json<Collection>> {
-    let c = e.collection(&id)?;
+    let c = e.readable(&caller, &id)?;
     if let Some(p) = body.llm_policy {
         e.store.set_policy(&c.id, p)?;
     }
@@ -101,14 +115,22 @@ pub async fn update_collection(
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}/indexes", params(("id" = String, Path)), responses((status = 200, body = Vec<IndexInfo>)))]
-pub async fn list_indexes(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Vec<IndexInfo>>> {
-    let c = e.collection(&id)?;
+pub async fn list_indexes(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<IndexInfo>>> {
+    let c = e.readable(&caller, &id)?;
     Ok(Json(e.store.indexes(&c.id)?))
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}/documents", params(("id" = String, Path)), responses((status = 200, body = Vec<Document>)))]
-pub async fn list_documents(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Vec<Document>>> {
-    let c = e.collection(&id)?;
+pub async fn list_documents(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<Document>>> {
+    let c = e.readable(&caller, &id)?;
     Ok(Json(e.store.documents(&c.id)?))
 }
 
@@ -128,13 +150,11 @@ pub struct DocumentDetail {
 #[utoipa::path(get, path = "/v1/documents/{id}", params(("id" = String, Path)), responses((status = 200, body = DocumentDetail)))]
 pub async fn get_document(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Query(q): Query<DocumentQuery>,
 ) -> ApiResult<Json<DocumentDetail>> {
-    let document = e
-        .store
-        .document(&id)?
-        .ok_or_else(|| ApiError::not_found("document"))?;
+    let document = e.readable_document(&caller, &id)?;
     let (revision, text) = revision_text(&e, &document, q.revision)?;
     let index_id = match q.index_id {
         Some(i) => Some(i),
@@ -159,11 +179,10 @@ pub async fn get_document(
 #[utoipa::path(get, path = "/v1/documents/{id}/revisions", params(("id" = String, Path)), responses((status = 200, body = Vec<DocumentRevision>)))]
 pub async fn list_revisions(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<DocumentRevision>>> {
-    e.store
-        .document(&id)?
-        .ok_or_else(|| ApiError::not_found("document"))?;
+    e.readable_document(&caller, &id)?;
     Ok(Json(e.store.document_revisions(&id)?))
 }
 
@@ -209,16 +228,14 @@ pub struct Passage {
 
 pub fn passage(
     e: &Engine,
+    caller: &Caller,
     document_id: &str,
     revision: Option<u32>,
     start: usize,
     end: usize,
     context: usize,
 ) -> lumen_core::Result<Passage> {
-    let document = e
-        .store
-        .document(document_id)?
-        .ok_or_else(|| Error::NotFound("document".into()))?;
+    let document = e.readable_document(caller, document_id)?;
     let (revision, text) = revision_text(e, &document, revision)?;
     let chars: Vec<char> = text.chars().collect();
     let end = end.min(chars.len());
@@ -240,11 +257,13 @@ pub fn passage(
 
 pub async fn get_source(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Query(q): Query<SourceQuery>,
 ) -> ApiResult<Json<Passage>> {
     Ok(Json(passage(
         &e,
+        &caller,
         &id,
         q.revision,
         q.start,
@@ -264,6 +283,7 @@ pub struct IngestBody {
 #[utoipa::path(post, path = "/v1/collections/{id}/ingest", params(("id" = String, Path)), request_body = IngestBody, responses((status = 202, body = Job)))]
 pub async fn ingest(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     headers: HeaderMap,
     Json(body): Json<IngestBody>,
@@ -276,6 +296,7 @@ pub async fn ingest(
     let scratch = e.config.data_dir.join("scratch");
     start_ingest(
         &e,
+        &caller,
         &id,
         body.pipeline.as_deref(),
         &headers,
@@ -299,6 +320,7 @@ pub struct UploadBody {
 #[utoipa::path(post, path = "/v1/collections/{id}/upload", params(("id" = String, Path)), request_body = UploadBody, responses((status = 202, body = Job)))]
 pub async fn upload(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     headers: HeaderMap,
     Json(body): Json<UploadBody>,
@@ -329,6 +351,7 @@ pub async fn upload(
     }
     start_ingest(
         &e,
+        &caller,
         &id,
         body.pipeline.as_deref(),
         &headers,
@@ -359,6 +382,7 @@ fn read_uploads(files: Vec<(String, Vec<u8>)>) -> lumen_core::Result<Vec<SourceD
 
 fn start_ingest<F>(
     e: &Arc<Engine>,
+    caller: &Caller,
     id: &str,
     pipeline: Option<&str>,
     headers: &HeaderMap,
@@ -367,7 +391,7 @@ fn start_ingest<F>(
 where
     F: Future<Output = lumen_core::Result<lumen_ingest::Loaded>> + Send + 'static,
 {
-    let c = e.collection(id)?;
+    let c = e.readable(caller, id)?;
     let pipeline = e.pipeline(pipeline)?;
     let key = headers.get("idempotency-key").and_then(|v| v.to_str().ok());
     let (job, created) = e.start_ingest(c, pipeline, key, sources)?;
@@ -382,16 +406,22 @@ where
 }
 
 #[utoipa::path(get, path = "/v1/jobs/{id}", params(("id" = String, Path)), responses((status = 200, body = Job)))]
-pub async fn get_job(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Job>> {
-    Ok(Json(
-        e.store
-            .job(&id)?
-            .ok_or_else(|| ApiError::not_found("job"))?,
-    ))
+pub async fn get_job(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Job>> {
+    Ok(Json(e.readable_job(&caller, &id)?))
 }
 
-pub async fn list_jobs(State(e): S) -> ApiResult<Json<Vec<Job>>> {
-    Ok(Json(e.store.jobs(50)?))
+pub async fn list_jobs(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<Job>>> {
+    Ok(Json(
+        e.store
+            .jobs(50)?
+            .into_iter()
+            .filter(|j| e.sees(&caller, j.collection_id.as_deref()))
+            .collect(),
+    ))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -404,8 +434,10 @@ pub struct RetrieveResponse {
 #[utoipa::path(post, path = "/v1/retrieve", request_body = RetrieveRequest, responses((status = 200, body = RetrieveResponse)))]
 pub async fn retrieve(
     State(e): S,
+    Extension(caller): C,
     Json(req): Json<RetrieveRequest>,
 ) -> ApiResult<Json<RetrieveResponse>> {
+    e.readable(&caller, &req.collection)?;
     let retrieval = e.retrieve(&req).await?;
     let trace_id = e.record_retrieval(&retrieval, "api");
     Ok(Json(RetrieveResponse {
@@ -428,11 +460,15 @@ fn sse(
 #[utoipa::path(post, path = "/v1/query", request_body = AnswerRequest,
     responses((status = 200, description = "text/event-stream of QueryEvent, or a JSON array of QueryEvent when stream is false", body = Vec<QueryEvent>),
         (status = 503, description = "the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds", body = super::error::Problem)))]
-pub async fn query(State(e): S, Json(req): Json<AnswerRequest>) -> ApiResult<Response> {
+pub async fn query(
+    State(e): S,
+    Extension(caller): C,
+    Json(req): Json<AnswerRequest>,
+) -> ApiResult<Response> {
     if req.retrieve.query.trim().is_empty() {
         return Err(ApiError::bad_request("query is empty"));
     }
-    e.collection(&req.retrieve.collection)?;
+    e.readable(&caller, &req.retrieve.collection)?;
     admit(&e)?;
     let stream = req.stream.unwrap_or(true);
     let mut rx = e.answer(req, "api");
@@ -455,16 +491,22 @@ pub struct TraceQuery {
 #[utoipa::path(get, path = "/v1/traces", responses((status = 200, body = Vec<TraceSummary>)))]
 pub async fn list_traces(
     State(e): S,
+    Extension(caller): C,
     Query(q): Query<TraceQuery>,
 ) -> ApiResult<Json<Vec<TraceSummary>>> {
     let collection = match q.collection {
-        Some(c) => Some(e.collection(&c)?.id),
+        Some(c) => Some(e.readable(&caller, &c)?.id),
         None => None,
     };
-    Ok(Json(e.store.traces(
-        collection.as_deref(),
-        q.limit.unwrap_or(50).min(500),
-    )?))
+    let traces = e
+        .store
+        .traces(collection.as_deref(), q.limit.unwrap_or(50).min(500))?;
+    Ok(Json(
+        traces
+            .into_iter()
+            .filter(|t| e.sees(&caller, t.collection_id.as_deref()))
+            .collect(),
+    ))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -475,11 +517,12 @@ pub struct TraceDetail {
 }
 
 #[utoipa::path(get, path = "/v1/traces/{id}", params(("id" = String, Path)), responses((status = 200, body = TraceDetail)))]
-pub async fn get_trace(State(e): S, Path(id): Path<String>) -> ApiResult<Json<TraceDetail>> {
-    let trace = e
-        .store
-        .trace(&id)?
-        .ok_or_else(|| ApiError::not_found("trace"))?;
+pub async fn get_trace(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<TraceDetail>> {
+    let trace = e.readable_trace(&caller, &id)?;
     Ok(Json(TraceDetail {
         feedback: e.store.feedback(&id)?,
         trace,
@@ -487,11 +530,12 @@ pub async fn get_trace(State(e): S, Path(id): Path<String>) -> ApiResult<Json<Tr
 }
 
 #[utoipa::path(get, path = "/v1/traces/{id}/provenance", params(("id" = String, Path)), responses((status = 200, description = "W3C PROV-O record of the answer as JSON-LD", body = Object)))]
-pub async fn trace_provenance(State(e): S, Path(id): Path<String>) -> ApiResult<Response> {
-    let trace = e
-        .store
-        .trace(&id)?
-        .ok_or_else(|| ApiError::not_found("trace"))?;
+pub async fn trace_provenance(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let trace = e.readable_trace(&caller, &id)?;
     let ids: std::collections::BTreeSet<&str> = trace
         .sources
         .iter()
@@ -528,6 +572,7 @@ pub struct FeedbackBody {
 #[utoipa::path(post, path = "/v1/feedback", request_body = FeedbackBody, responses((status = 201, body = Feedback)))]
 pub async fn feedback(
     State(e): S,
+    Extension(caller): C,
     Json(body): Json<FeedbackBody>,
 ) -> ApiResult<(StatusCode, Json<Feedback>)> {
     if !["helpful", "wrong", "wrong_source"].contains(&body.verdict.as_str()) {
@@ -535,9 +580,7 @@ pub async fn feedback(
             "verdict must be helpful, wrong or wrong_source",
         ));
     }
-    e.store
-        .trace(&body.trace_id)?
-        .ok_or_else(|| ApiError::not_found("trace"))?;
+    e.readable_trace(&caller, &body.trace_id)?;
     let note = body
         .note
         .as_deref()
@@ -552,8 +595,13 @@ pub async fn feedback(
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}/gaps", params(("id" = String, Path)), responses((status = 200, body = GapReport)))]
-pub async fn gaps(State(e): S, Path(id): Path<String>) -> ApiResult<Json<GapReport>> {
-    Ok(Json(e.gaps(&id).await?))
+pub async fn gaps(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<GapReport>> {
+    let c = e.readable(&caller, &id)?;
+    Ok(Json(e.gaps(&c.id).await?))
 }
 
 #[derive(Deserialize)]
@@ -582,14 +630,12 @@ pub struct ProjectionDocument {
 
 async fn load_projection(
     e: &Arc<Engine>,
+    caller: &Caller,
     index_id: &str,
     method: Option<&str>,
 ) -> ApiResult<(lumen_store::Projection, Vec<Document>, Vec<PointRef>)> {
+    let info = e.readable_index(caller, index_id)?;
     let p = e.projection(index_id, method).await?;
-    let info = e
-        .store
-        .index(index_id)?
-        .ok_or_else(|| ApiError::not_found("index"))?;
     let sampled = e.store.chunk_spans(&p.chunk_pks)?;
     let referenced: std::collections::HashSet<&str> =
         sampled.values().map(|(doc, _, _)| doc.as_str()).collect();
@@ -647,10 +693,11 @@ pub const PROJECTION_FORMAT: &str = "LMN2";
     responses((status = 200, description = "LMN2 buffer, little endian: magic, u32 count, u32 chunk pk[n], u16 xyz[3n] quantised within meta bounds, u16 document[n], u16 cluster[n], u32 start[n], u32 end[n] (code points)", content_type = "application/octet-stream")))]
 pub async fn projection(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Query(q): Query<ProjectionQuery>,
 ) -> ApiResult<Response> {
-    let (p, _, refs) = load_projection(&e, &id, q.method.as_deref()).await?;
+    let (p, _, refs) = load_projection(&e, &caller, &id, q.method.as_deref()).await?;
     let n = p.chunk_pks.len();
     let mut buf = Vec::with_capacity(8 + n * 22);
     buf.extend(PROJECTION_FORMAT.as_bytes());
@@ -676,10 +723,11 @@ pub async fn projection(
 #[utoipa::path(get, path = "/v1/indexes/{id}/projection/meta", params(("id" = String, Path)), responses((status = 200, body = ProjectionMeta)))]
 pub async fn projection_meta(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Query(q): Query<ProjectionQuery>,
 ) -> ApiResult<Json<ProjectionMeta>> {
-    let (p, docs, _) = load_projection(&e, &id, q.method.as_deref()).await?;
+    let (p, docs, _) = load_projection(&e, &caller, &id, q.method.as_deref()).await?;
     let mut methods = e.store.projection_methods(&id)?;
     if !methods.contains(&p.method) {
         methods.push(p.method.clone());
@@ -714,12 +762,11 @@ pub struct ProjectionUpload {
 
 pub async fn put_projection(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Json(body): Json<ProjectionUpload>,
 ) -> ApiResult<StatusCode> {
-    e.store
-        .index(&id)?
-        .ok_or_else(|| ApiError::not_found("index"))?;
+    e.readable_index(&caller, &id)?;
     let n = body.chunk_pks.len();
     if body.positions.len() != n
         || body.assignment.len() != n
@@ -761,9 +808,11 @@ pub struct ChunkPage {
 #[utoipa::path(get, path = "/v1/indexes/{id}/chunks", params(("id" = String, Path)), responses((status = 200, body = ChunkPage)))]
 pub async fn list_chunks(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Query(page): Query<Page>,
 ) -> ApiResult<Json<ChunkPage>> {
+    e.readable_index(&caller, &id)?;
     let limit = page.limit.unwrap_or(500).clamp(1, 2000);
     let after = page.after.unwrap_or(0);
     let items = e.store.chunks_after(&id, after, limit + 1)?;
@@ -774,7 +823,12 @@ pub async fn list_chunks(
     }))
 }
 
-pub async fn export_vectors(State(e): S, Path(id): Path<String>) -> ApiResult<Response> {
+pub async fn export_vectors(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    e.readable_index(&caller, &id)?;
     let index = e.index(&id).await?;
     let vectors = index.vector.vectors(usize::MAX).await?;
     let dim = index.info.dim;
@@ -803,16 +857,14 @@ pub struct EmbedBody {
 
 pub async fn embed(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Json(body): Json<EmbedBody>,
 ) -> ApiResult<Json<Vec<Vec<f32>>>> {
     if body.texts.len() > 256 {
         return Err(ApiError::bad_request("at most 256 texts per call"));
     }
-    let info = e
-        .store
-        .index(&id)?
-        .ok_or_else(|| ApiError::not_found("index"))?;
+    let info = e.readable_index(&caller, &id)?;
     let embedder = e.embedder(&info.embedder).await?;
     let kind = if body.query {
         lumen_core::traits::EmbedKind::Query
@@ -840,20 +892,28 @@ pub struct CreateEvalSet {
 
 pub async fn list_eval_sets(
     State(e): S,
+    Extension(caller): C,
     Query(q): Query<EvalSetQuery>,
 ) -> ApiResult<Json<Vec<EvalSet>>> {
     let collection = match q.collection {
-        Some(c) => Some(e.collection(&c)?.id),
+        Some(c) => Some(e.readable(&caller, &c)?.id),
         None => None,
     };
-    Ok(Json(e.store.eval_sets(collection.as_deref())?))
+    Ok(Json(
+        e.store
+            .eval_sets(collection.as_deref())?
+            .into_iter()
+            .filter(|s| e.sees(&caller, Some(&s.collection_id)))
+            .collect(),
+    ))
 }
 
 pub async fn create_eval_set(
     State(e): S,
+    Extension(caller): C,
     Json(body): Json<CreateEvalSet>,
 ) -> ApiResult<(StatusCode, Json<EvalSet>)> {
-    let c = e.collection(&body.collection)?;
+    let c = e.readable(&caller, &body.collection)?;
     Ok((
         StatusCode::CREATED,
         Json(
@@ -865,8 +925,10 @@ pub async fn create_eval_set(
 
 pub async fn list_eval_cases(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<EvalCase>>> {
+    e.readable_eval_set(&caller, &id)?;
     Ok(Json(e.store.eval_cases(&id)?))
 }
 
@@ -899,14 +961,15 @@ fn default_review() -> String {
     "pending".into()
 }
 
-fn pin(e: &Engine, spans: Vec<Span>) -> lumen_core::Result<(Vec<Span>, Vec<Anchor>)> {
+fn pin(
+    e: &Engine,
+    caller: &Caller,
+    spans: Vec<Span>,
+) -> lumen_core::Result<(Vec<Span>, Vec<Anchor>)> {
     let mut anchors = Vec::with_capacity(spans.len());
     let mut pinned = Vec::with_capacity(spans.len());
     for mut span in spans {
-        let document = e
-            .store
-            .document(&span.document_id)?
-            .ok_or_else(|| Error::NotFound(format!("document {}", span.document_id)))?;
+        let document = e.readable_document(caller, &span.document_id)?;
         let (revision, text) = revision_text(e, &document, span.revision)?;
         anchors.push(Anchor::capture(&text, span.start, span.end));
         span.revision = Some(revision);
@@ -917,12 +980,14 @@ fn pin(e: &Engine, spans: Vec<Span>) -> lumen_core::Result<(Vec<Span>, Vec<Ancho
 
 pub async fn put_eval_cases(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Json(cases): Json<Vec<CaseInput>>,
 ) -> ApiResult<Json<Vec<EvalCase>>> {
+    e.readable_eval_set(&caller, &id)?;
     let mut out = Vec::with_capacity(cases.len());
     for c in cases {
-        let (gold_spans, anchors) = pin(&e, c.gold_spans)?;
+        let (gold_spans, anchors) = pin(&e, &caller, c.gold_spans)?;
         out.push(EvalCase {
             id: c.id.unwrap_or_else(new_id),
             eval_set_id: id.clone(),
@@ -953,18 +1018,20 @@ pub struct CasePatch {
 
 pub async fn patch_eval_case(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Json(p): Json<CasePatch>,
 ) -> ApiResult<Json<EvalCase>> {
     let mut case = e
         .store
         .eval_case(&id)?
+        .filter(|c| e.readable_eval_set(&caller, &c.eval_set_id).is_ok())
         .ok_or_else(|| ApiError::not_found("eval case"))?;
     if let Some(q) = p.question {
         case.question = q;
     }
     if let Some(spans) = p.gold_spans {
-        (case.gold_spans, case.anchors) = pin(&e, spans)?;
+        (case.gold_spans, case.anchors) = pin(&e, &caller, spans)?;
         case.stale = false;
     }
     if let Some(r) = p.review {
@@ -1006,7 +1073,12 @@ impl ReanchorReport {
 
 type Current = Option<(u32, String)>;
 
-pub async fn reanchor_set(State(e): S, Path(id): Path<String>) -> ApiResult<Json<ReanchorReport>> {
+pub async fn reanchor_set(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ReanchorReport>> {
+    e.readable_eval_set(&caller, &id)?;
     let mut report = ReanchorReport::default();
     let mut documents: HashMap<String, Current> = HashMap::new();
     let mut diffs: HashMap<(String, u32), Option<DiffMap>> = HashMap::new();
@@ -1130,13 +1202,11 @@ pub struct PromoteBody {
 
 pub async fn promote(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Json(body): Json<PromoteBody>,
 ) -> ApiResult<(StatusCode, Json<EvalCase>)> {
-    let trace = e
-        .store
-        .trace(&id)?
-        .ok_or_else(|| ApiError::not_found("trace"))?;
+    let trace = e.readable_trace(&caller, &id)?;
     let collection = trace
         .collection_id
         .clone()
@@ -1167,7 +1237,7 @@ pub async fn promote(
         });
     }
     spans.dedup();
-    let (spans, anchors) = pin(&e, spans)?;
+    let (spans, anchors) = pin(&e, &caller, spans)?;
     let case = EvalCase {
         id: new_id(),
         eval_set_id: set.id,
@@ -1203,14 +1273,48 @@ pub struct ExperimentDetail {
     pub results: Vec<RunResult>,
 }
 
-pub async fn list_experiments(State(e): S) -> ApiResult<Json<Vec<Experiment>>> {
-    Ok(Json(e.store.experiments()?))
+fn readable_experiment(e: &Engine, caller: &Caller, id: &str) -> ApiResult<Experiment> {
+    e.store
+        .experiments()?
+        .into_iter()
+        .find(|x| x.id == id && e.sees(caller, x.collection_id.as_deref()))
+        .ok_or_else(|| ApiError::not_found("experiment"))
+}
+
+fn owner_only(caller: &Caller) -> ApiResult<()> {
+    match caller.sees_everything() {
+        true => Ok(()),
+        false => Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "this route needs the owner or a key in group '*'",
+        )),
+    }
+}
+
+pub async fn list_experiments(
+    State(e): S,
+    Extension(caller): C,
+) -> ApiResult<Json<Vec<Experiment>>> {
+    Ok(Json(
+        e.store
+            .experiments()?
+            .into_iter()
+            .filter(|x| e.sees(&caller, x.collection_id.as_deref()))
+            .collect(),
+    ))
 }
 
 pub async fn put_experiment(
     State(e): S,
+    Extension(caller): C,
     Json(body): Json<ExperimentUpload>,
 ) -> ApiResult<(StatusCode, Json<ExperimentDetail>)> {
+    if !e.sees(&caller, body.experiment.collection_id.as_deref()) {
+        return Err(ApiError::not_found("collection"));
+    }
+    if readable_experiment(&e, &Caller::Owner, &body.experiment.id).is_ok() {
+        readable_experiment(&e, &caller, &body.experiment.id)?;
+    }
     e.store.create_experiment(&body.experiment)?;
     for r in &body.results {
         e.store.put_run_result(r)?;
@@ -1227,14 +1331,10 @@ pub async fn put_experiment(
 
 pub async fn get_experiment(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
 ) -> ApiResult<Json<ExperimentDetail>> {
-    let experiment = e
-        .store
-        .experiments()?
-        .into_iter()
-        .find(|x| x.id == id)
-        .ok_or_else(|| ApiError::not_found("experiment"))?;
+    let experiment = readable_experiment(&e, &caller, &id)?;
     Ok(Json(ExperimentDetail {
         results: e.store.run_results(&id)?,
         experiment,
@@ -1260,9 +1360,11 @@ pub struct FrontierQuery {
 #[utoipa::path(get, path = "/v1/experiments/{id}/frontier", params(("id" = String, Path)), responses((status = 200, body = Vec<FrontierPoint>)))]
 pub async fn frontier(
     State(e): S,
+    Extension(caller): C,
     Path(id): Path<String>,
     Query(q): Query<FrontierQuery>,
 ) -> ApiResult<Json<Vec<FrontierPoint>>> {
+    readable_experiment(&e, &caller, &id)?;
     let metric = q.metric.unwrap_or_else(|| "recall_at_budget".into());
     let results = e.store.run_results(&id)?;
     let mut points: Vec<FrontierPoint> = results
@@ -1305,16 +1407,18 @@ pub struct CalibrationQuery {
 
 pub async fn get_calibration(
     State(e): S,
+    Extension(caller): C,
     Query(q): Query<CalibrationQuery>,
 ) -> ApiResult<Json<Calibration>> {
     Ok(Json(match q.collection {
-        Some(c) => e.calibration_for(&e.collection(&c)?.id),
+        Some(c) => e.calibration_for(&e.readable(&caller, &c)?.id),
         None => e.calibration(),
     }))
 }
 
 pub async fn put_calibration(
     State(e): S,
+    Extension(caller): C,
     Query(q): Query<CalibrationQuery>,
     Json(c): Json<Calibration>,
 ) -> ApiResult<Json<Calibration>> {
@@ -1329,8 +1433,11 @@ pub async fn put_calibration(
         ));
     }
     match q.collection {
-        Some(name) => e.set_collection_calibration(&e.collection(&name)?.id, c.clone())?,
-        None => e.set_calibration(c.clone())?,
+        Some(name) => e.set_collection_calibration(&e.readable(&caller, &name)?.id, c.clone())?,
+        None => {
+            owner_only(&caller)?;
+            e.set_calibration(c.clone())?
+        }
     }
     Ok(Json(c))
 }
@@ -1460,6 +1567,8 @@ pub async fn system(State(e): S) -> ApiResult<Json<SystemInfo>> {
 #[derive(Deserialize, ToSchema)]
 pub struct CreateKey {
     pub name: String,
+    #[serde(default)]
+    pub groups: Vec<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -1469,22 +1578,30 @@ pub struct CreatedKey {
     pub record: ApiKey,
 }
 
-pub async fn list_keys(State(e): S) -> ApiResult<Json<Vec<ApiKey>>> {
+pub async fn list_keys(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<ApiKey>>> {
+    owner_only(&caller)?;
     Ok(Json(e.store.api_keys()?))
 }
 
 pub async fn create_key(
     State(e): S,
+    Extension(caller): C,
     Json(body): Json<CreateKey>,
 ) -> ApiResult<(StatusCode, Json<CreatedKey>)> {
+    owner_only(&caller)?;
     let key = generate_key();
-    let record = e
-        .store
-        .insert_api_key(body.name.trim(), &key[..12], &hash_key(&key))?;
+    let record =
+        e.store
+            .insert_api_key(body.name.trim(), &key[..12], &hash_key(&key), &body.groups)?;
     Ok((StatusCode::CREATED, Json(CreatedKey { key, record })))
 }
 
-pub async fn revoke_key(State(e): S, Path(id): Path<String>) -> ApiResult<StatusCode> {
+pub async fn revoke_key(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    owner_only(&caller)?;
     if e.store.revoke_api_key(&id)? {
         Ok(StatusCode::NO_CONTENT)
     } else {

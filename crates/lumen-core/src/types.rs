@@ -34,6 +34,8 @@ pub struct Collection {
     pub default_index_id: Option<String>,
     pub document_count: i64,
     pub created_at: i64,
+    #[serde(default)]
+    pub read_groups: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

@@ -13,6 +13,8 @@ curl -H "Authorization: Bearer $LUMEN_KEY" http://127.0.0.1:7700/v1/collections
 
 `/health`, `/ready`, `/metrics` and `/openapi.json` are open.
 
+Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in `POST /v1/keys`), and collections list the groups that may read them (`lumen collection groups <name> hr`). A collection with no groups is open to every key. A key outside a collection's groups gets `404` for it on every route below, as if it did not exist.
+
 ## Routes
 
 | Route | What |
@@ -31,7 +33,7 @@ curl -H "Authorization: Bearer $LUMEN_KEY" http://127.0.0.1:7700/v1/collections
 | `/v1/eval-sets`, `/v1/eval-cases/{id}`, `/v1/eval-sets/{id}/reanchor` | Test sets, case edits, re-anchoring after documents change. |
 | `/v1/experiments`, `/v1/calibration` | Lab results and the abstention threshold. |
 | `/v1/indexes/{id}/chunks`, `/vectors`, `/projection`, `/embed` | Index contents for the Observatory and the lab. |
-| `/v1/keys` | Create, list and revoke API keys. |
+| `/v1/keys` | Create, list and revoke API keys. Needs the owner or a key in group `*`. |
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
 

@@ -820,6 +820,12 @@
             "type": "integer",
             "format": "int64"
           },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -1182,6 +1188,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "read_groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

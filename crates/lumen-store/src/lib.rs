@@ -5,7 +5,7 @@ mod records;
 mod vector;
 
 pub use keyword::KeywordIndex;
-pub use meta::{DocumentChange, Replay, Store};
+pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};

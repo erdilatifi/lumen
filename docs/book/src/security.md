@@ -1,6 +1,6 @@
 # Security model
 
-Lumen is built for one person or one team on a machine they control. It has API keys and rate limits, not user accounts. This page lists what it defends against, what it does not, and how to check a release.
+Lumen is built for one person or one team on a machine they control. It has API keys with read groups and rate limits, not user accounts. This page lists what it defends against, what it does not, and how to check a release.
 
 Report vulnerabilities as described in `SECURITY.md`.
 
@@ -9,6 +9,7 @@ Report vulnerabilities as described in `SECURITY.md`.
 - **Documents and answers.** The database holds the full text of every ingested document, its old revisions, and every recorded query.
 - **Provider keys.** They live in `.env` or the environment, never in `configs/` or the database.
 - **API keys.** Stored as SHA-256 hashes; the key itself is printed once by `lumen key create`.
+- **Collections per group.** A key reads only collections that are open (no read groups) or that list one of its groups. A hidden collection answers `404`, the same as a missing one, on every route, MCP tool and OpenAI-compatible model list. The group `*` reads everything; the migration gives it to keys that existed before groups, so nothing they could read disappears. See the runbook's "Access groups".
 
 ## Who is in scope
 
@@ -30,6 +31,7 @@ Every collection has a policy. `local_only`, the default, only uses providers ma
 
 - **Anyone who holds a key is trusted with the server's files.** `POST /v1/collections/{id}/ingest` accepts a path on the server and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
 - **Git URLs are not checked against private addresses.** A key holder can make the server clone from an internal git host.
+- **Groups are per collection, not per document.** A key that can read a collection reads every document in it.
 - **Other users and processes on the same machine** can reach a keyless server on loopback. Create a key on shared machines.
 - **TLS.** Lumen speaks plain HTTP. Put a reverse proxy in front for anything beyond loopback.
 - `/health`, `/ready`, `/metrics` and `/openapi.json` are open. Metrics hold counts and latencies, no document text.

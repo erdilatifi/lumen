@@ -95,6 +95,10 @@ enum Command {
         #[command(subcommand)]
         action: IndexAction,
     },
+    Collection {
+        #[command(subcommand)]
+        action: CollectionAction,
+    },
     Lab {
         #[command(subcommand)]
         action: LabAction,
@@ -112,9 +116,30 @@ enum Command {
 
 #[derive(Subcommand)]
 enum KeyAction {
-    Create { name: String },
+    Create {
+        name: String,
+        #[arg(long, value_delimiter = ',')]
+        groups: Vec<String>,
+    },
     List,
-    Revoke { id: String },
+    Revoke {
+        id: String,
+    },
+    Groups {
+        id: String,
+        #[arg(value_delimiter = ',')]
+        groups: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum CollectionAction {
+    List,
+    Groups {
+        collection: String,
+        #[arg(value_delimiter = ',')]
+        groups: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -154,6 +179,14 @@ enum LabAction {
 
 fn date(text: &str) -> std::result::Result<i64, String> {
     parse_time(text).ok_or_else(|| format!("`{text}` is not a date such as 2024-06-30"))
+}
+
+fn open_or(groups: &[String]) -> String {
+    if groups.is_empty() {
+        "open".into()
+    } else {
+        groups.join(",")
+    }
 }
 
 fn dotenv_pairs(text: &str) -> Vec<(&str, &str)> {
@@ -344,33 +377,64 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Key { action } => {
             let engine = Engine::new(config)?;
             match action {
-                KeyAction::Create { name } => {
+                KeyAction::Create { name, groups } => {
                     let key = lumen_server::api::guard::generate_key();
                     let record = engine.store.insert_api_key(
                         &name,
                         &key[..12],
                         &lumen_server::api::guard::hash_key(&key),
+                        &groups,
                     )?;
                     eprintln!(
-                        "created key {} ({}); it is shown once:",
-                        record.id, record.name
+                        "created key {} ({}) in groups [{}]; it is shown once:",
+                        record.id,
+                        record.name,
+                        record.groups.join(",")
                     );
                     println!("{key}");
                 }
                 KeyAction::List => {
                     for k in engine.store.api_keys()? {
                         println!(
-                            "{}  {}  {}…  {}",
+                            "{}  {}  {}…  {}  [{}]",
                             k.id,
                             k.name,
                             k.prefix,
-                            if k.revoked { "revoked" } else { "active" }
+                            if k.revoked { "revoked" } else { "active" },
+                            k.groups.join(",")
                         );
                     }
                 }
                 KeyAction::Revoke { id } => {
                     anyhow::ensure!(engine.store.revoke_api_key(&id)?, "no key {id}");
                     println!("revoked {id}");
+                }
+                KeyAction::Groups { id, groups } => {
+                    let key = engine.store.set_key_groups(&id, &groups)?;
+                    println!("{}  [{}]", key.id, key.groups.join(","));
+                }
+            }
+            Ok(())
+        }
+        Command::Collection { action } => {
+            let engine = Engine::new(config)?;
+            match action {
+                CollectionAction::List => {
+                    for c in engine.store.collections()? {
+                        println!(
+                            "{}  {}  {} documents  [{}]",
+                            c.id,
+                            c.name,
+                            c.document_count,
+                            open_or(&c.read_groups)
+                        );
+                    }
+                }
+                CollectionAction::Groups { collection, groups } => {
+                    let c = engine.collection(&collection)?;
+                    engine.store.set_read_groups(&c.id, &groups)?;
+                    let c = engine.collection(&c.id)?;
+                    println!("{}  [{}]", c.name, open_or(&c.read_groups));
                 }
             }
             Ok(())
