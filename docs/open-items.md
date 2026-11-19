@@ -2,7 +2,7 @@
 
 Everything in the research plan (`docs/research/research-atlas.md` §7) that is built but not finished, measured or wired up. An item leaves this list only when its code path is complete, tested and measured, or when it is removed. Owner-only chores (accounts, labelling sessions, Docker) live in `docs/HUMAN-TASKS.md`; this file links to them where they block code.
 
-Status as of 2026-11-19 (M18).
+Status as of 2026-11-19 (M19).
 
 ## Phase A: measurement foundation
 
@@ -13,7 +13,7 @@ Status as of 2026-11-19 (M18).
 | 2 | rmcp held-out tiers are small (33 and 34 answerable, detectable effect ≈0.15) | one document group holds most of rmcp | more rmcp questions on other documents | each held-out tier reaches the power-analysis size, or the limit is accepted in writing |
 | 3 | Hand labels for 150–200 dev questions, 20% double-labelled, PPI estimates | picker and κ code exist; no human labels | owner labelling (`HUMAN-TASKS.md`, "Label 100 claims") | `labels.py` has ≥150 human rows, κ and PPI intervals reported in a devlog |
 | 4 | Reproducibility record, refusal on extra factors | done | — | — |
-| 5 | Queue times, Criterion per stage, open-loop load | done; load at 1/2/4 rps all OK, queue p95 ≈10 ms at 4 rps (M12) | — | — |
+| 5 | Queue times, Criterion per stage, open-loop load | done; load at 1/2/4 rps all OK, queue p95 ≈10 ms at 4 rps (M12); the knee is between 4 and 8 rps on the 5.8 GB laptop, where the verifier queue p95 reaches 4.9 s at 4 rps and 503 shedding starts at 8 rps (M19) | — | — |
 | — | Confirm-tier rerun of the M8 relevance gate | not run | a candidate that wins on dev | a dev winner is read once on confirm and logged in `benchmarks/splits/*.reads.jsonl` |
 
 ## Phase B: answer what was asked
@@ -76,6 +76,12 @@ Status as of 2026-11-19 (M18).
 | 26 | Ties at the first rung are broken by arm order | known limit; pruned arms report their paired Δ on their own questions | — | ties kept together, or a larger first rung |
 | 26 | Factorial interaction checks | not run: no single factor wins, and dev pools cannot resolve a 2×2 interaction | a factor that wins on its own | a 2×2 run around the winning factor on dev |
 | 27 | Global mode routing (community summaries, RAPTOR tree) | not built | owner approves a hosted LLM for ingest | global questions routed and measured against hybrid |
+| 28 | Hardware detection and named profiles (`--profile`, `LUMEN_PROFILE`, `GET /v1/system`) | done (M19): `lite` is picked on the 5.8 GB laptop and equals the M15–M18 defaults | — | — |
+| 28 | Thread and batch settings of `standard`, `workstation` and `server` | forced `standard` on the 5.8 GB laptop had the same quality, a higher p95 at every load rate, and 235 vs 397 OK at 8 rps (M19); never run on a machine that meets the tiers | a machine of each tier | trust and load on that machine, each tier against `lite`'s split, interleaved |
+| 28 | Quality arms for big tiers: reranker on, verifier small or FP32, a reader, FP32 instead of int8 vector codes, a larger embedder | not in any profile; each is unmeasured on big hardware, or measured as no gain (M15, M16) | a machine of each tier, and the latency budget each arm costs there | a paired gain on rust g1 and rmcp g3 dev within the tier's latency budget |
+| 28 | ORT session replicas for the verifier | not built; the verifier queue is the bottleneck under load (M19) | — | verify throughput at 4 and 8 rps with 1 and 2 replicas |
+| 28 | Linux and macOS detection on real machines | parsers unit-tested (meminfo, cgroup limit, two-socket cpuinfo); never run on Linux or macOS | a Linux host or container with a memory limit, and a Mac | `/v1/system` on each matches `free`/`nproc` or `sysctl` |
+| 28 | GPU execution providers (DirectML, CUDA, CoreML) | detected and reported by `/v1/system`; sessions always use the CPU provider | a GPU machine | a profile that uses a GPU provider, measured against CPU |
 
 ## Found in end-to-end testing (M18)
 
