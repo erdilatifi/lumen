@@ -82,10 +82,14 @@ fn starts_block(line: &str) -> bool {
 
 fn is_marker(line: &str) -> bool {
     let mut chars = line.chars();
-    chars.next().is_some_and(|c| "-*+".contains(c))
-        && chars
-            .next()
-            .is_none_or(|c| c.is_whitespace() || "-*_".contains(c))
+    let bullet = chars.next().is_some_and(|c| "-*+".contains(c))
+        && chars.next().is_none_or(char::is_whitespace);
+    bullet || is_rule(line)
+}
+
+fn is_rule(line: &str) -> bool {
+    let marks: Vec<char> = line.chars().filter(|c| !c.is_whitespace()).collect();
+    marks.len() >= 3 && marks.iter().all(|&c| c == marks[0] && "-*_".contains(c))
 }
 
 fn is_label(line: &str) -> bool {
@@ -428,6 +432,25 @@ mod tests {
             .map(|(s, e)| &text[s..e])
             .collect();
         assert_eq!(got, ["First one.", "Second one!", "Third?"]);
+    }
+
+    #[test]
+    fn bold_lines_wrap_into_the_sentence_they_continue() {
+        let text = "It is a\n**deliberate non-goal** for `rmcp`. It was [replaced in the\n`2025-03-26` revision](https://example.com/spec),\nso it ships nothing.\n\n- a list item\n---\n* another";
+        let got: Vec<String> = prose_sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| text[s..e].replace('\n', " "))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "It is a **deliberate non-goal** for `rmcp`.",
+                "It was [replaced in the `2025-03-26` revision](https://example.com/spec), so it ships nothing.",
+                "- a list item",
+                "---",
+                "* another",
+            ]
+        );
     }
 
     #[test]
