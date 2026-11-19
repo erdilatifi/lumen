@@ -1,4 +1,4 @@
-from lumen_lab.trust import complete, row, strata, summary
+from lumen_lab.trust import calibration, complete, row, strata, summary
 
 
 def test_complete_sentences() -> None:
@@ -75,3 +75,17 @@ def test_row_derives_paired_arm_metrics() -> None:
     assert (r["dropped"], off["dropped"]) == (0, 0)
     trimmed = row("s", {"id": "c3", "question": "q"}, [{**done[0], "dropped": [1, 2]}])
     assert trimmed["dropped"] == 2
+
+
+def test_calibration_reports_each_large_class_and_pools_small_ones() -> None:
+    def answered(cls: str, confidence: float, correct: bool) -> dict[str, object]:
+        return {"class": cls, "answered": True, "answerable": True, "confidence": confidence, "correct": correct}
+
+    rows = [answered("factoid", 0.9, i % 10 != 0) for i in range(20)]
+    rows += [answered("comparison", 0.9, False) for _ in range(3)]
+    rows += [answered("multi_part", 0.5, True) for _ in range(2)]
+    rows.append({"class": "factoid", "answered": False, "answerable": True, "confidence": None, "correct": False})
+    lines = calibration(rows, min_class=15).splitlines()
+    assert lines[2] == "| factoid | 20 | 90.0% | 0.900 | 0.000 | 0.090 |"
+    assert lines[3].startswith("| pooled (comparison, multi_part) | 5 | 40.0% | 0.740 |")
+    assert lines[4].startswith("| all | 25 |")

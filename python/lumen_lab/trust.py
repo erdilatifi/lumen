@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from lumen_lab import correctness
+from lumen_lab import correctness, stats
 from lumen_lab.client import Lumen
 
 STAGES = (
@@ -28,6 +28,7 @@ STAGES = (
     "engine_ms",
 )
 OPTIONS = {"stream": False, "verify": True, "provider": "mock"}
+MIN_CLASS = 15
 ARMS = ("slots", "reader", "complete", "staged", "symbols", "partial")
 
 
@@ -214,3 +215,21 @@ def strata(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     for r in rows:
         out.setdefault(r.get("class") or "unclassified", []).append(r)
     return dict(sorted(out.items()))
+
+
+def calibration(rows: list[dict[str, Any]], min_class: int = MIN_CLASS) -> str:
+    answered = [r for r in rows if r["answered"] and r["answerable"] and r.get("confidence") is not None]
+    classes = strata(answered)
+    small = [name for name, members in classes.items() if len(members) < min_class]
+    groups = {name: members for name, members in classes.items() if name not in small}
+    if small:
+        groups[f"pooled ({', '.join(small)})"] = [r for name in small for r in classes[name]]
+    groups["all"] = answered
+    head = ("Class", "Answered", "Correct", "Mean confidence", "ECE", "Brier")
+    lines = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
+    for name, members in groups.items():
+        s = stats.scores([r["confidence"] for r in members], [bool(r["correct"]) for r in members])
+        correct = sum(bool(r["correct"]) for r in members) / len(members) if members else float("nan")
+        mean = float(np.mean([r["confidence"] for r in members])) if members else float("nan")
+        lines.append(f"| {name} | {s.n} | {correct:.1%} | {mean:.3f} | {s.ece:.3f} | {s.brier:.3f} |")
+    return "\n".join(lines)

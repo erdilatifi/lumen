@@ -597,7 +597,10 @@ def cmd_trust(args: argparse.Namespace) -> None:
     out_of_scope = record.file_hash(Path(args.out_of_scope)) if args.out_of_scope else None
     options = {**options, "out_of_scope": out_of_scope}
     save_record(client, "trust", args.name, sets, {}, split_record(args, list(sets), args.tiers), options)
+    dev = [r for name, rows in groups.items() if name.endswith(f" {tiers.DEV}") for r in rows]
     table = trust.table(groups)
+    if dev:
+        table += f"\n\nCalibration per question class, dev tier\n\n{trust.calibration(dev)}"
     report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
     print(f"\n{table}\n\nwritten to {report}")
@@ -686,6 +689,8 @@ def cmd_slot_report(args: argparse.Namespace) -> None:
     print(slots.table(slots.tradeoff(rows)))
     print()
     print(trust.table(trust.strata(rows)))
+    print()
+    print(trust.calibration(rows))
 
 
 def cmd_error_correlation(args: argparse.Namespace) -> None:
@@ -1249,7 +1254,7 @@ def main() -> None:
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_autolab)
 
-    p = sub.add_parser("slot-report", help="typed-slot and crude type-check trade-off, and outcomes per question class")
+    p = sub.add_parser("slot-report", help="typed-slot and crude type-check trade-off, and outcomes and calibration per question class")
     p.add_argument("--run", required=True, help="trust run with verification on")
     p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
     p.set_defaults(func=cmd_slot_report)
