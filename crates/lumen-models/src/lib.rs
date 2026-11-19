@@ -1,18 +1,24 @@
 mod batcher;
 mod cpu;
 mod download;
+mod hardware;
 mod hash;
 mod lexical;
 #[cfg(feature = "onnx")]
 mod onnx;
+mod profile;
 mod registry;
 mod wait;
 
 pub use batcher::{EmbedBatcher, Queued};
 pub use cpu::{CpuBudget, OrtPool, cpu_budget, ort_pool};
 pub use download::models_dir;
+pub use hardware::Hardware;
 pub use hash::HashEmbedder;
 pub use lexical::{LexicalReranker, LexicalVerifier};
+pub use profile::{
+    OVERRIDES, Profile, ProfileSettings, ProfileSource, System, init_system, resolve, system,
+};
 pub use registry::{
     DEFAULT_READER, ModelKind, SPECS, Spec, load_embedder, load_reader, load_reranker,
     load_verifier, pull, spec,

@@ -32,6 +32,7 @@ def export(client: Lumen, names: Sequence[str], out: Path, answers: int = 30, re
         "experiments": [],
         "eval_sets": [],
         "settings": client.get("/v1/settings"),
+        "system": client.get("/v1/system"),
         "projections": {},
         "prompts": client.get("/v1/prompts"),
     }

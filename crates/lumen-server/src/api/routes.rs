@@ -1360,6 +1360,103 @@ pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
     }))
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct HardwareInfo {
+    pub total_ram_mb: Option<u64>,
+    pub available_ram_mb: Option<u64>,
+    pub physical_cores: usize,
+    pub logical_cores: usize,
+    pub execution_providers: Vec<String>,
+    pub os: String,
+    pub arch: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProfileInfo {
+    pub name: String,
+    pub source: String,
+    pub auto: String,
+    pub overrides: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct RuntimeInfo {
+    pub cpu_budget: usize,
+    pub tokio_threads: usize,
+    pub rayon_threads: usize,
+    pub ort_threads: usize,
+    pub ort_pool: String,
+    pub embed_batch: usize,
+    pub embed_window_ms: u64,
+    pub latency_budget_ms: u64,
+    pub vector_bits: u8,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct QualityInfo {
+    pub verifier: String,
+    pub rerank: bool,
+    pub rerank_top_n: usize,
+    pub reader: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SystemInfo {
+    pub hardware: HardwareInfo,
+    pub profile: ProfileInfo,
+    pub runtime: RuntimeInfo,
+    pub quality: QualityInfo,
+}
+
+#[utoipa::path(get, path = "/v1/system", responses((status = 200, body = SystemInfo)))]
+pub async fn system(State(e): S) -> ApiResult<Json<SystemInfo>> {
+    let sys = lumen_models::system();
+    let hw = &sys.hardware;
+    let cpu = lumen_models::cpu_budget();
+    let pipeline = &e.config.pipeline;
+    let vector_bits = match lumen_store::CodeBits::from_env() {
+        lumen_store::CodeBits::Four => 4,
+        lumen_store::CodeBits::Eight => 8,
+    };
+    Ok(Json(SystemInfo {
+        hardware: HardwareInfo {
+            total_ram_mb: hw.total_ram_mb,
+            available_ram_mb: hw.available_ram_mb,
+            physical_cores: hw.physical_cores,
+            logical_cores: hw.logical_cores,
+            execution_providers: hw.execution_providers.clone(),
+            os: hw.os.clone(),
+            arch: hw.arch.clone(),
+        },
+        profile: ProfileInfo {
+            name: sys.profile.name().into(),
+            source: sys.source.name().into(),
+            auto: lumen_models::Profile::select(hw).name().into(),
+            overrides: sys.overrides.iter().map(|s| s.to_string()).collect(),
+        },
+        runtime: RuntimeInfo {
+            cpu_budget: cpu.total,
+            tokio_threads: cpu.tokio,
+            rayon_threads: cpu.rayon,
+            ort_threads: cpu.ort,
+            ort_pool: match lumen_models::ort_pool() {
+                lumen_models::OrtPool::Global => "global".into(),
+                lumen_models::OrtPool::Session => "session".into(),
+            },
+            embed_batch: sys.settings.embed_batch,
+            embed_window_ms: sys.settings.embed_window_ms,
+            latency_budget_ms: e.config.latency_budget_ms,
+            vector_bits,
+        },
+        quality: QualityInfo {
+            verifier: pipeline.verify.model.clone(),
+            rerank: pipeline.rerank.enabled,
+            rerank_top_n: pipeline.rerank.top_n,
+            reader: pipeline.verify.reader.clone(),
+        },
+    }))
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct CreateKey {
     pub name: String,

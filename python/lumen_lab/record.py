@@ -105,6 +105,14 @@ def hardware() -> dict[str, Any]:
     }
 
 
+def server_profile(client: Lumen) -> dict[str, Any] | None:
+    try:
+        system = client.get("/v1/system")
+    except RuntimeError:
+        return None
+    return {"profile": system["profile"]["name"], "runtime": system["runtime"]}
+
+
 def models_of(pipeline: Mapping[str, Any]) -> list[str]:
     found = [pipeline.get("embedder"), (pipeline.get("rerank") or {}).get("model")]
     found.append((pipeline.get("verify") or {}).get("model"))
@@ -152,7 +160,7 @@ def build(
             "options": dict(options),
         },
         "commit": commit(),
-        "hardware": hardware(),
+        "hardware": {**hardware(), "server": server_profile(client)},
         "seeds": dict(seeds),
         "split": dict(split),
     }

@@ -14,6 +14,28 @@ Start the server and the local mock LLM when a step needs them:
 ./target/release/lumen serve --port 7700
 ```
 
+### Hardware profile
+
+At startup `lumen` reads the RAM, the physical and logical cores and the ONNX Runtime execution providers, and picks a profile. Each profile needs both its RAM and its physical cores:
+
+| Profile | RAM | Physical cores | CPU budget | Tokio threads at most | Query embed batch |
+| --- | --- | --- | --- | --- | --- |
+| lite | below standard | — | half the logical cores | 2 | 32 |
+| standard | 11 GiB | 4 | three quarters of the logical cores | 2 | 64 |
+| workstation | 24 GiB | 8 | logical cores − 2 | 4 | 64 |
+| server | 48 GiB | 16 | logical cores − 1 | 4 | 64 |
+
+Profiles change only threads and batching. Models, reranking, the reader and the verifier come from the pipeline file on every tier (`docs/devlog/M20.md`).
+
+The startup banner prints the choice (`profile   lite (auto) ...`), and `GET /v1/system` and the Settings screen show it in full. To pick one yourself, the first of these wins:
+
+1. `lumen --profile standard serve ...`
+2. `LUMEN_PROFILE=standard` in the environment
+3. `LUMEN_PROFILE=standard` in `.env`
+4. detection
+
+A single setting can still be pinned on top of any profile with `LUMEN_CPU_BUDGET`, `LUMEN_ONNX_THREADS`, `LUMEN_ORT_POOL`, `LUMEN_LATENCY_BUDGET_MS` or `LUMEN_VECTOR_BITS`; the pinned names are listed under `profile.overrides` in `/v1/system`. Inside a container with a memory limit, detection reads the cgroup limit, not the host's RAM. Force `lite` when other heavy processes share the machine, since the tiers look at total RAM, not free RAM.
+
 ## 1. Provider keys (10 minutes)
 
 1. `cp .env.example .env`

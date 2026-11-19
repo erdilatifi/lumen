@@ -20,3 +20,5 @@
 {"at": 1794877143, "tier": "dev", "purpose": "trust m16-b", "candidate": null, "milestone": null}
 {"at": 1794877439, "tier": "dev", "purpose": "trust m16-r", "candidate": null, "milestone": null}
 {"at": 1794884651, "tier": "dev", "purpose": "novelty m16-novelty-rust", "candidate": null, "milestone": null}
+{"at": 1795096575, "tier": "dev", "purpose": "trust m19-lite", "candidate": null, "milestone": null}
+{"at": 1795097084, "tier": "dev", "purpose": "trust m19-standard", "candidate": null, "milestone": null}

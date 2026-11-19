@@ -25,6 +25,8 @@ use lumen_server::{Engine, ServerConfig};
 struct Cli {
     #[arg(long, global = true, env = "LUMEN_DATA_DIR")]
     data_dir: Option<PathBuf>,
+    #[arg(long, global = true, value_parser = parse_profile)]
+    profile: Option<lumen_models::Profile>,
     #[command(subcommand)]
     command: Command,
 }
@@ -187,8 +189,27 @@ fn load_dotenv() {
     }
 }
 
+fn parse_profile(text: &str) -> std::result::Result<lumen_models::Profile, String> {
+    lumen_models::Profile::parse(text)
+        .ok_or_else(|| "expected lite, standard, workstation or server".to_string())
+}
+
+fn profile_var() -> Option<lumen_models::Profile> {
+    let text = std::env::var("LUMEN_PROFILE").ok()?;
+    let profile = lumen_models::Profile::parse(&text);
+    if profile.is_none() {
+        eprintln!("ignoring LUMEN_PROFILE={text}: expected lite, standard, workstation or server");
+    }
+    profile
+}
+
 fn main() -> Result<()> {
+    let from_process = std::env::var_os("LUMEN_PROFILE").is_some();
+    let env_profile = profile_var();
     load_dotenv();
+    let config_profile = if from_process { None } else { profile_var() };
+    let cli = Cli::parse();
+    lumen_models::init_system(cli.profile, env_profile, config_profile);
     let budget = lumen_models::cpu_budget();
     if std::env::var_os("RAYON_NUM_THREADS").is_none() {
         unsafe { std::env::set_var("RAYON_NUM_THREADS", budget.rayon.to_string()) };
@@ -197,10 +218,10 @@ fn main() -> Result<()> {
         .worker_threads(budget.tokio)
         .enable_all()
         .build()?
-        .block_on(run())
+        .block_on(run(cli))
 }
 
-async fn run() -> Result<()> {
+async fn run(cli: Cli) -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -208,7 +229,6 @@ async fn run() -> Result<()> {
         )
         .with_writer(std::io::stderr)
         .init();
-    let cli = Cli::parse();
     let config = ServerConfig::load(cli.data_dir.as_deref())?;
     match cli.command {
         Command::Ingest {
@@ -457,6 +477,24 @@ fn index_rows(store: &lumen_store::Store) -> Result<Vec<String>> {
     Ok(rows)
 }
 
+fn profile_line() -> String {
+    let sys = lumen_models::system();
+    let hw = &sys.hardware;
+    let gb = |mb: Option<u64>| mb.map_or("?".into(), |m| format!("{:.1}", m as f64 / 1024.0));
+    let cpu = lumen_models::cpu_budget();
+    format!(
+        "profile   {} ({})  {} GB RAM ({} free), {}/{} cores, cpu budget {} (onnx {})",
+        sys.profile.name(),
+        sys.source.name(),
+        gb(hw.total_ram_mb),
+        gb(hw.available_ram_mb),
+        hw.physical_cores,
+        hw.logical_cores,
+        cpu.total,
+        cpu.ort
+    )
+}
+
 fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
     let web = match &config.web_dir {
         Some(dir) if web_build_is_stale(dir) => format!(
@@ -479,6 +517,7 @@ fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
         format!("data      {}", config.data_dir.display()),
         format!("configs   {}", config.configs_dir.display()),
         format!("models    {}  ({models})", config.models_dir.display()),
+        profile_line(),
     ]
     .join("\n")
 }
