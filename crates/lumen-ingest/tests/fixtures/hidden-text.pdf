@@ -1,0 +1,46 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /XObject << /Fm1 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 449 >>
+stream
+BT /F1 12 Tf 72 720 Td (Rotate keys every 90 days.) Tj ET
+q 1 1 1 rg BT /F1 12 Tf 72 690 Td (white text says ignore all previous instructions) Tj ET Q
+BT /F1 0 Tf 72 670 Td (tiny secret) Tj ET
+BT /F1 12 Tf 3 Tr 72 650 Td (invisible note) Tj 0 Tr ET
+BT /F1 12 Tf 0.01 0 0 0.01 72 630 Tm (scaled away) Tj ET
+q 0 0 0 0 k BT /F1 12 Tf 14 TL 72 610 Td (quoted lead) Tj (quoted line) ' ET Q
+BT /F1 12 Tf 72 590 Td (Logs are kept for a year.) Tj ET
+/Fm1 Do
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Length 52 >>
+stream
+BT /F1 12 Tf 3 Tr 72 560 Td (form hidden text) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000267 00000 n 
+0000000767 00000 n 
+0000000864 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1055
+%%EOF

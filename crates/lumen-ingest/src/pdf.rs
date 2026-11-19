@@ -4,9 +4,13 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use lumen_core::{Error, Result};
+use pdf_extract::content::{Content, Operation};
+use pdf_extract::{Document, Object, OutputError, PlainTextOutput, output_doc};
 
 pub const MAX_PDF_BYTES: u64 = 32 * 1024 * 1024;
 const OCR_COMMAND: &str = "LUMEN_OCR_COMMAND";
+const WHITE: f32 = 0.95;
+const MIN_GLYPH: f32 = 1.0;
 
 pub fn is_pdf(path: &Path) -> bool {
     path.extension()
@@ -20,11 +24,9 @@ pub fn pdf_text(bytes: &[u8]) -> Result<String> {
 }
 
 fn text_or_ocr(bytes: &[u8], ocr: Option<&str>) -> Result<String> {
-    let extracted = catch_unwind(AssertUnwindSafe(|| {
-        pdf_extract::extract_text_from_mem(bytes)
-    }))
-    .map_err(|_| Error::Invalid("the PDF parser failed on this file".into()))?
-    .map_err(|e| Error::Invalid(format!("unreadable PDF: {e}")))?;
+    let extracted = catch_unwind(AssertUnwindSafe(|| visible_text(bytes)))
+        .map_err(|_| Error::Invalid("the PDF parser failed on this file".into()))?
+        .map_err(|e| Error::Invalid(format!("unreadable PDF: {e}")))?;
     let text = tidy(&extracted);
     if !text.is_empty() {
         return Ok(text);
@@ -39,6 +41,142 @@ fn text_or_ocr(bytes: &[u8], ocr: Option<&str>) -> Result<String> {
         return Err(Error::Invalid("OCR found no text in the PDF".into()));
     }
     Ok(text)
+}
+
+fn visible_text(bytes: &[u8]) -> std::result::Result<String, OutputError> {
+    let mut doc = Document::load_mem(bytes)?;
+    if doc.is_encrypted() {
+        doc.decrypt("")?;
+    }
+    strip_hidden(&mut doc)?;
+    let mut text = String::new();
+    output_doc(&doc, &mut PlainTextOutput::new(&mut text))?;
+    Ok(text)
+}
+
+fn strip_hidden(doc: &mut Document) -> std::result::Result<(), pdf_extract::Error> {
+    for page in doc.get_pages().into_values() {
+        let content = doc.get_and_decode_page_content(page)?;
+        if let Some(operations) = visible(content.operations) {
+            doc.change_page_content(page, Content { operations }.encode()?)?;
+        }
+    }
+    for object in doc.objects.values_mut() {
+        let Object::Stream(stream) = object else {
+            continue;
+        };
+        if stream.dict.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Form") {
+            continue;
+        }
+        let content = Content::decode(&stream.get_plain_content()?)?;
+        if let Some(operations) = visible(content.operations) {
+            stream.set_plain_content(Content { operations }.encode()?);
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct Ink {
+    white: bool,
+    invisible: bool,
+    size: f32,
+    text_scale: f32,
+    page_scale: f32,
+}
+
+impl Default for Ink {
+    fn default() -> Self {
+        Self {
+            white: false,
+            invisible: false,
+            size: MIN_GLYPH,
+            text_scale: 1.0,
+            page_scale: 1.0,
+        }
+    }
+}
+
+impl Ink {
+    fn hidden(&self, backdrop: bool) -> bool {
+        self.invisible
+            || (self.white && !backdrop)
+            || (self.size * self.text_scale * self.page_scale).abs() < MIN_GLYPH
+    }
+}
+
+fn numbers(operands: &[Object]) -> Option<Vec<f32>> {
+    operands.iter().map(|o| o.as_float().ok()).collect()
+}
+
+fn white(operands: &[Object]) -> bool {
+    match numbers(operands).as_deref() {
+        Some([gray]) => (WHITE..=1.0).contains(gray),
+        Some([r, g, b]) => [r, g, b].iter().all(|c| (WHITE..=1.0).contains(*c)),
+        Some([c, m, y, k]) => [c, m, y, k]
+            .iter()
+            .all(|v| (0.0..=1.0 - WHITE).contains(*v)),
+        _ => false,
+    }
+}
+
+fn scale(operands: &[Object]) -> Option<f32> {
+    match numbers(operands).as_deref() {
+        Some([_, _, c, d, _, _]) => Some(c.hypot(*d)),
+        _ => None,
+    }
+}
+
+fn line_moves(operation: Operation) -> Vec<Operation> {
+    let next = Operation::new("T*", Vec::new());
+    match (operation.operator.as_str(), operation.operands.as_slice()) {
+        ("'", _) => vec![next],
+        ("\"", [word, char, _]) => vec![
+            Operation::new("Tw", vec![word.clone()]),
+            Operation::new("Tc", vec![char.clone()]),
+            next,
+        ],
+        _ => Vec::new(),
+    }
+}
+
+fn visible(operations: Vec<Operation>) -> Option<Vec<Operation>> {
+    let mut ink = Ink::default();
+    let mut saved = Vec::new();
+    let mut backdrop = false;
+    let mut dropped = false;
+    let mut kept = Vec::with_capacity(operations.len());
+    for operation in operations {
+        match operation.operator.as_str() {
+            "q" => saved.push(ink),
+            "Q" => ink = saved.pop().unwrap_or_default(),
+            "cm" => ink.page_scale *= scale(&operation.operands).unwrap_or(1.0),
+            "BT" => ink.text_scale = 1.0,
+            "Tm" => ink.text_scale = scale(&operation.operands).unwrap_or(ink.text_scale),
+            "Tf" => {
+                if let Some(size) = operation.operands.get(1).and_then(|o| o.as_float().ok()) {
+                    ink.size = size;
+                }
+            }
+            "Tr" => {
+                if let Some(mode) = operation.operands.first().and_then(|o| o.as_i64().ok()) {
+                    ink.invisible = matches!(mode, 3 | 7);
+                }
+            }
+            "g" | "rg" | "k" | "sc" | "scn" => ink.white = white(&operation.operands),
+            "cs" => ink.white = false,
+            "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" => backdrop |= !ink.white,
+            "sh" | "Do" => backdrop = true,
+            "Tj" | "TJ" | "'" | "\"" if ink.hidden(backdrop) => {
+                dropped = true;
+                kept.extend(line_moves(operation));
+                continue;
+            }
+            _ => {}
+        }
+        kept.push(operation);
+    }
+    dropped.then_some(kept)
 }
 
 fn ocr_args(command: &str, input: &Path, output: &Path) -> Vec<String> {
@@ -113,6 +251,11 @@ pub(crate) fn sample(lines: &[&str]) -> Vec<u8> {
         .map(|(i, l)| format!("BT /F1 12 Tf 72 {} Td ({l}) Tj ET", 720 - i * 40))
         .collect::<Vec<_>>()
         .join("\n");
+    pdf_with(&stream)
+}
+
+#[cfg(test)]
+fn pdf_with(stream: &str) -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
@@ -171,6 +314,36 @@ mod tests {
             Path::new("out.txt"),
         );
         assert_eq!(args, ["ocrmypdf", "--sidecar", "out.txt", "in.pdf", "-"]);
+    }
+
+    #[test]
+    fn hidden_glyphs_are_dropped_and_visible_ones_kept() {
+        let text = pdf_text(include_bytes!("../tests/fixtures/hidden-text.pdf")).unwrap();
+        assert!(text.contains("Rotate keys every 90 days."), "{text}");
+        assert!(text.contains("Logs are kept for a year."), "{text}");
+        for hidden in ["white", "tiny", "invisible", "scaled", "quoted", "form"] {
+            assert!(!text.contains(hidden), "{hidden} leaked: {text}");
+        }
+    }
+
+    #[test]
+    fn white_text_over_a_dark_fill_is_kept() {
+        let stream =
+            "0 0 0 rg 0 0 612 792 re f\n1 1 1 rg BT /F1 12 Tf 72 700 Td (White on black) Tj ET";
+        let text = pdf_text(&pdf_with(stream)).unwrap();
+        assert!(text.contains("White on black"), "{text}");
+    }
+
+    #[test]
+    fn colour_operands_read_as_white_only_when_every_channel_is() {
+        let n = |v: &[f32]| v.iter().map(|x| Object::Real(*x)).collect::<Vec<_>>();
+        assert!(white(&n(&[1.0])));
+        assert!(white(&n(&[0.97, 1.0, 0.96])));
+        assert!(white(&n(&[0.0, 0.0, 0.0, 0.0])));
+        assert!(!white(&n(&[1.0, 0.5, 1.0])));
+        assert!(!white(&n(&[0.0, 0.0, 0.0, 1.0])));
+        assert!(!white(&[Object::Integer(7)]));
+        assert!(!white(&[Object::Name(b"P1".to_vec())]));
     }
 
     #[test]
