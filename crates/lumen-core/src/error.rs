@@ -14,8 +14,26 @@ pub enum Error {
     Policy(String),
     #[error("upstream: {0}")]
     Upstream(String),
-    #[error("io: {0}")]
+    #[error(transparent)]
     Io(#[from] std::io::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+    use std::error::Error as _;
+
+    #[test]
+    fn io_errors_name_their_cause_once() {
+        let error = Error::from(std::io::Error::other("path does/not/exist is missing"));
+        let mut chain = vec![error.to_string()];
+        let mut source = error.source();
+        while let Some(cause) = source {
+            chain.push(cause.to_string());
+            source = cause.source();
+        }
+        assert_eq!(chain, ["path does/not/exist is missing"]);
+    }
+}

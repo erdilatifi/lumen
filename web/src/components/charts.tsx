@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { CurvePoint, FrontierPoint } from "@/api/types";
+import { placeLabels } from "@/lib/labels";
 import { formatMs } from "@/lib/utils";
 
 export function IntervalBar({ value, low, high, max = 1 }: { value: number; low: number; high: number; max?: number }) {
@@ -30,6 +31,10 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
   const frontier = points.filter((p) => p.on_frontier).sort((a, b) => a.latency_ms - b.latency_ms);
   const ticks = Array.from({ length: 5 }, (_, i) => minY + ((maxY - minY) * i) / 4);
   const xticks = [1, 3, 10, 30, 100, 300, 1000, 3000].filter((t) => Math.log10(t) >= minX && Math.log10(t) <= maxX);
+  const anchor = (p: FrontierPoint) => ({ id: p.config_name, x: sx(p.latency_ms), y: sy(p.quality), text: p.config_name });
+  const labels = placeLabels([...frontier].sort((a, b) => b.quality - a.quality).map(anchor), w, h - pad.b);
+  const active = points.find((p) => p.config_name === hover);
+  const activeLabel = active && (labels.find((l) => l.id === active.config_name) ?? placeLabels([anchor(active)], w, h - pad.b)[0]);
 
   return (
     <figure>
@@ -48,21 +53,26 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
         {frontier.length > 1 && (
           <path d={frontier.map((p, i) => `${i ? "L" : "M"}${sx(p.latency_ms)},${sy(p.quality)}`).join(" ")} fill="none" stroke="var(--dense)" strokeOpacity={0.6} strokeDasharray="4 3" />
         )}
-        {points.map((p) => {
-          const active = hover === p.config_name;
-          return (
-            <g key={p.config_name} onMouseEnter={() => setHover(p.config_name)} onMouseLeave={() => setHover(null)}>
-              {p.quality_low != null && p.quality_high != null && (
-                <line x1={sx(p.latency_ms)} x2={sx(p.latency_ms)} y1={sy(p.quality_low)} y2={sy(p.quality_high)} stroke={p.on_frontier ? "var(--dense)" : "var(--line-strong)"} />
-              )}
-              <circle cx={sx(p.latency_ms)} cy={sy(p.quality)} r={active ? 6 : 4.5} fill={p.on_frontier ? "var(--dense)" : "var(--surface)"} stroke={p.on_frontier ? "var(--dense)" : "var(--muted)"} />
-              {(active || p.on_frontier) && (
-                <text x={sx(p.latency_ms) + 8} y={sy(p.quality) - 8} className="fill-[var(--fg)] font-mono text-[10px]">{p.config_name}</text>
-              )}
-              <title>{`${p.config_name}: ${p.quality.toFixed(3)} at ${formatMs(p.latency_ms)}`}</title>
-            </g>
-          );
-        })}
+        {points.map((p) => (
+          <g key={p.config_name} onMouseEnter={() => setHover(p.config_name)} onMouseLeave={() => setHover(null)}>
+            {p.quality_low != null && p.quality_high != null && (
+              <line x1={sx(p.latency_ms)} x2={sx(p.latency_ms)} y1={sy(p.quality_low)} y2={sy(p.quality_high)} stroke={p.on_frontier ? "var(--dense)" : "var(--line-strong)"} />
+            )}
+            <circle cx={sx(p.latency_ms)} cy={sy(p.quality)} r={hover === p.config_name ? 6 : 4.5} fill={p.on_frontier ? "var(--dense)" : "var(--surface)"} stroke={p.on_frontier ? "var(--dense)" : "var(--muted)"} />
+            <title>{`${p.config_name}: ${p.quality.toFixed(3)} at ${formatMs(p.latency_ms)}`}</title>
+          </g>
+        ))}
+        {labels
+          .filter((l) => l.id !== activeLabel?.id)
+          .map((l) => (
+            <text key={l.id} x={l.x} y={l.y} textAnchor={l.anchor} className="pointer-events-none fill-[var(--fg)] font-mono text-[10px]">{l.id}</text>
+          ))}
+        {activeLabel && (
+          <g className="pointer-events-none">
+            <rect x={activeLabel.box.x0 - 3} y={activeLabel.box.y0 - 2} width={activeLabel.box.x1 - activeLabel.box.x0 + 6} height={activeLabel.box.y1 - activeLabel.box.y0 + 4} fill="var(--surface)" stroke="var(--line-strong)" />
+            <text x={activeLabel.x} y={activeLabel.y} textAnchor={activeLabel.anchor} className="fill-[var(--fg)] font-mono text-[10px]">{activeLabel.id}</text>
+          </g>
+        )}
       </svg>
       <figcaption className="mt-1 text-xs text-muted">
         Filled points are on the Pareto frontier: no other configuration is both better and faster. Vertical bars are bootstrap 95% intervals.

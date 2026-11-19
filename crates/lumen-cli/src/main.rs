@@ -2,9 +2,9 @@ mod bench;
 
 use std::cell::Cell;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -397,6 +397,10 @@ async fn run() -> Result<()> {
 
 fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
     let web = match &config.web_dir {
+        Some(dir) if web_build_is_stale(dir) => format!(
+            "web app   http://{host}:{port}  ({})\n          STALE: web/src changed after this build; run `pnpm --dir web build`",
+            dir.display()
+        ),
         Some(dir) => format!("web app   http://{host}:{port}  ({})", dir.display()),
         None => "web app   not found: API only (download a release archive, or run `pnpm --dir web build`)".into(),
     };
@@ -415,6 +419,27 @@ fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
         format!("models    {}  ({models})", config.models_dir.display()),
     ]
     .join("\n")
+}
+
+fn web_build_is_stale(dist: &Path) -> bool {
+    let Some(built) = newest_change(&dist.join("index.html")) else {
+        return false;
+    };
+    dist.parent()
+        .and_then(|web| newest_change(&web.join("src")))
+        .is_some_and(|changed| changed > built)
+}
+
+fn newest_change(path: &Path) -> Option<SystemTime> {
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.is_file() {
+        return meta.modified().ok();
+    }
+    std::fs::read_dir(path)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| newest_change(&entry.path()))
+        .max()
 }
 
 async fn ingest(
@@ -507,7 +532,28 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
 
 #[cfg(test)]
 mod tests {
-    use super::dotenv_pairs;
+    use super::{dotenv_pairs, web_build_is_stale};
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn a_web_build_older_than_its_sources_is_stale() {
+        let web = std::env::temp_dir().join(format!("lumen-web-{}", std::process::id()));
+        let (dist, src) = (web.join("dist"), web.join("src").join("lib"));
+        std::fs::create_dir_all(&dist).unwrap();
+        std::fs::create_dir_all(&src).unwrap();
+        let touch = |path: std::path::PathBuf, age: u64| {
+            let file = std::fs::File::create(path).unwrap();
+            file.set_modified(SystemTime::now() - Duration::from_secs(age))
+                .unwrap();
+        };
+        touch(dist.join("index.html"), 60);
+        touch(src.join("labels.ts"), 120);
+        assert!(!web_build_is_stale(&dist));
+        touch(src.join("labels.ts"), 0);
+        assert!(web_build_is_stale(&dist));
+        std::fs::remove_dir_all(&web).unwrap();
+        assert!(!web_build_is_stale(&dist));
+    }
 
     #[test]
     fn dotenv_skips_comments_and_empty_values_and_unquotes() {

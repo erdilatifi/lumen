@@ -81,9 +81,9 @@ Status as of 2026-11-19 (M18).
 
 | # | Item | State | Blocked by | Done when |
 | --- | --- | --- | --- | --- |
-| — | IO error message repeated on `ingest` of a missing path | cosmetic: `Error::Io` prefixes a message whose cause is printed again | — | a CLI test shows the cause once |
-| — | Pareto labels overlap in Lab | labels of nearby configurations draw over each other | — | labels are offset or shown on hover |
-| — | Served web app can be stale | `LUMEN_WEB_DIR` serves the last `pnpm build`; nothing checks it against the source | — | the demo and deploy steps rebuild `web/dist`, or the server reports the build time |
+| — | IO error message repeated on `ingest` of a missing path | done (M18): `Error::Io` is transparent, tested by `io_errors_name_their_cause_once` | — | — |
+| — | Pareto labels overlap in Lab | done (M18): labels are placed around their point without overlapping a label or a point; ones with no free spot appear on hover | — | — |
+| — | Served web app can be stale | done (M18): `lumen serve` prints a STALE line when `web/src` is newer than `web/dist/index.html` | — | — |
 
 ## Rule for new work
 
