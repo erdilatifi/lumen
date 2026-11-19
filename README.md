@@ -33,7 +33,7 @@ Lumen is also a self-hosted question-answering engine: one Rust binary with SQLi
 | Admission control: one CPU budget, requests over `LUMEN_LATENCY_BUDGET_MS` get 503 with `Retry-After` | shipped |
 | Hardware profiles: `lite`, `standard`, `workstation`, `server`, picked at startup or forced with `--profile`; shown at `GET /v1/system`, in Settings and in the serve banner | shipped; only thread and batch settings change, never a quality setting, and only `lite` is measured (M20) |
 | Index management: `lumen index list`, `lumen index rm <id>` | shipped |
-| Accounts, teams, more than one user per server | planned, not started |
+| Access groups: API keys belong to groups, each collection lists the groups that may read it; the collection list, search, ask, the OpenAI-compatible routes and MCP all filter by them, and a hidden collection answers 404 like a missing one | shipped (M21); groups work per collection, not per document; no user accounts or sign-in |
 
 ## Score your own retrieval in five minutes
 
@@ -104,7 +104,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up --build` builds the imag
 - **The benchmark questions are synthetic.** The 300 questions per corpus were written by an LLM and 10% of them reviewed by another LLM (22% rejected). On 60 learner-style questions that do not reuse the book's wording, recall@2k falls from 0.86 to 0.78. Questions and labels from people are still to come.
 - Context precision results in `benchmarks/results/` before 2026-11-14 use an older definition that could not separate configurations; see `docs/devlog/M2.md`.
 - PDFs are read for their text layer; scanned PDFs need an OCR tool named in `LUMEN_OCR_COMMAND`, and tables or multi-column layouts can come out in an odd order. Word is read as `.docx`; older `.doc` and other Office files are not.
-- One user per server: there are API keys and rate limits, but no accounts.
+- No user accounts: access is by API key, rate limit and read groups per collection (`lumen key create --groups`, `lumen collection groups`; `docs/RUNBOOK.md`). Documents with different readers must go in different collections.
 - Measured up to one million chunks on one 5.8 GB laptop (p95 search 163 ms, 428 MB server memory, 8.5 GB on disk) with a fast test embedder; with the default embedder on a CPU, ingest is the limit, not search. Beyond a few million chunks, use Qdrant (`LUMEN_VECTOR_BACKEND=qdrant`). Numbers and assumptions in `docs/scaling.md`.
 
 ## Results
