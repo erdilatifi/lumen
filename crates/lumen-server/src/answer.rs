@@ -27,6 +27,10 @@ use crate::verify::{
 };
 
 type TimedRead = Option<(Option<ReaderOutcome>, f64)>;
+type VerifyModels = (
+    Arc<dyn lumen_core::traits::Verifier>,
+    Option<(Arc<dyn lumen_core::traits::Reranker>, f32)>,
+);
 
 pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
@@ -341,15 +345,10 @@ impl Engine {
             })
         });
         let read: Arc<Mutex<TimedRead>> = Arc::default();
-        let verifier = if verify {
-            Some(self.verifier(&pipeline.verify.model).await?)
-        } else {
-            None
-        };
-        let judge = match relevance_min {
-            Some(min) if verify => Some((self.reranker(&pipeline.rerank.model).await?, min)),
-            _ => None,
-        };
+        let verify_model = verify.then(|| pipeline.verify.model.clone());
+        let judge_model = relevance_min
+            .filter(|_| verify)
+            .map(|min| (pipeline.rerank.model.clone(), min));
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
         let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
         let verify_ms: Arc<Mutex<(f64, f64)>> = Arc::default();
@@ -365,16 +364,27 @@ impl Engine {
             let chunks = Arc::new(retrieval.chunks.clone());
             let stale = Arc::new(retrieval.stale.clone());
             let store = self.store.clone();
+            let engine = self.clone();
             tokio::spawn(async move {
+                let models = engine.verify_models(verify_model, judge_model).await;
                 let outcome = match reader_task {
                     Some(task) => task.await.ok(),
                     None => None,
                 };
                 let found = outcome.as_ref().and_then(|(r, _)| r.clone());
                 *read.lock().unwrap_or_else(|e| e.into_inner()) = outcome;
-                let Some(verifier) = verifier else {
-                    while vrx.recv().await.is_some() {}
-                    return;
+                let (verifier, judge) = match models {
+                    Ok(Some(models)) => models,
+                    Ok(None) => {
+                        while vrx.recv().await.is_some() {}
+                        return;
+                    }
+                    Err(e) => {
+                        let message = e.to_string();
+                        let _ = tx.send(QueryEvent::Error { message }).await;
+                        while vrx.recv().await.is_some() {}
+                        return;
+                    }
                 };
                 while let Some((index, sentence, offsets)) = vrx.recv().await {
                     let t = Instant::now();
@@ -624,6 +634,22 @@ impl Engine {
         )
         .await;
         Ok(())
+    }
+
+    async fn verify_models(
+        &self,
+        verify_model: Option<String>,
+        judge_model: Option<(String, f32)>,
+    ) -> lumen_core::Result<Option<VerifyModels>> {
+        let Some(id) = verify_model else {
+            return Ok(None);
+        };
+        let verifier = self.verifier(&id).await?;
+        let judge = match judge_model {
+            Some((id, min)) => Some((self.reranker(&id).await?, min)),
+            None => None,
+        };
+        Ok(Some((verifier, judge)))
     }
 
     async fn flush_sentences(
