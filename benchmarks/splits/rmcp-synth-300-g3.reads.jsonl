@@ -1,0 +1,17 @@
+{"at": 1794855428, "tier": "dev", "purpose": "trust m12-b", "candidate": null, "milestone": null}
+{"at": 1794855433, "tier": "dev", "purpose": "trust m12-h", "candidate": null, "milestone": null}
+{"at": 1794858724, "tier": "dev", "purpose": "trust m13-rb", "candidate": null, "milestone": null}
+{"at": 1794858858, "tier": "dev", "purpose": "trust m13-rp", "candidate": null, "milestone": null}
+{"at": 1794865932, "tier": "dev", "purpose": "survival m14-survival-rmcp", "candidate": null, "milestone": null}
+{"at": 1794866961, "tier": "dev", "purpose": "mutate m14-mutate-rmcp", "candidate": null, "milestone": null}
+{"at": 1794868406, "tier": "dev", "purpose": "attack m14-attack-rmcp", "candidate": null, "milestone": null}
+{"at": 1794869444, "tier": "dev", "purpose": "attack m14-attack-rmcp", "candidate": null, "milestone": null}
+{"at": 1794869981, "tier": "dev", "purpose": "survival m14-survival-rmcp", "candidate": null, "milestone": null}
+{"at": 1794874534, "tier": "dev", "purpose": "novelty m15-novelty-rmcp", "candidate": null, "milestone": null}
+{"at": 1794874572, "tier": "dev", "purpose": "autolab m15-pack-rmcp", "candidate": null, "milestone": null}
+{"at": 1794874707, "tier": "dev", "purpose": "autolab m15-autolab-rmcp", "candidate": null, "milestone": null}
+{"at": 1794874848, "tier": "dev", "purpose": "autolab m15-pack-rmcp", "candidate": null, "milestone": null}
+{"at": 1794874853, "tier": "dev", "purpose": "autolab m15-autolab-rmcp", "candidate": null, "milestone": null}
+{"at": 1794877257, "tier": "dev", "purpose": "trust m16-rb", "candidate": null, "milestone": null}
+{"at": 1794877543, "tier": "dev", "purpose": "trust m16-rr", "candidate": null, "milestone": null}
+{"at": 1794886322, "tier": "dev", "purpose": "novelty m16-novelty-rmcp", "candidate": null, "milestone": null}
