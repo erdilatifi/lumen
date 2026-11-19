@@ -61,7 +61,9 @@ def order(ids: Sequence[str], seed: int = 7) -> list[str]:
 
 def survivors(scores: Mapping[str, float], baseline: str, keep: float = KEEP) -> list[str]:
     candidates = sorted((a for a in scores if a != baseline), key=lambda a: -scores[a])
-    kept = candidates[: math.ceil(len(candidates) * keep)]
+    slots = math.ceil(len(candidates) * keep)
+    cut = scores[candidates[slots - 1]] if slots else math.inf
+    kept = [a for a in candidates if scores[a] >= cut]
     return [baseline, *kept] if baseline in scores else kept
 
 

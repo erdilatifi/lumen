@@ -42,6 +42,13 @@ def test_the_baseline_does_not_take_a_survivor_slot() -> None:
     assert autolab.survivors(scores, "base") == ["base", "a"]
 
 
+def test_arms_tied_at_the_cut_line_survive_together() -> None:
+    scores = {"base": 0.9, "a": 0.5, "b": 0.4, "c": 0.4, "d": 0.4, "e": 0.3, "f": 0.2}
+    assert autolab.survivors(scores, "base") == ["base", "a", "b", "c", "d"]
+    assert autolab.survivors({"base": 0.1, "x": 0.2, "y": 0.2, "z": 0.2}, "base") == ["base", "x", "y", "z"]
+    assert autolab.survivors({"base": 0.1}, "base") == ["base"]
+
+
 def test_front_keeps_only_undominated_points() -> None:
     fast = autolab.Point("fast", 10, 0.5, 50.0)
     good = autolab.Point("good", 10, 0.7, 100.0)
