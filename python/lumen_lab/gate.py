@@ -28,10 +28,11 @@ class Verdict:
         lines = [
             f"### Retrieval quality gate: {status}",
             "",
-            "| Recall@2k | Baseline | This change | Paired delta [95% CI] | P(not worse) |",
-            "| --- | --- | --- | --- | --- |",
+            "| Recall@2k | Baseline | This change | Paired delta [95% CI] | P(not worse) | Permutation p | MDE |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
             f"| {self.shared} questions | {self.baseline:.3f} | {self.candidate:.3f} "
-            f"| {d.mean:+.3f} [{d.low:+.3f}, {d.high:+.3f}] | {self.comparison.p_not_worse:.3f} |",
+            f"| {d.mean:+.3f} [{d.low:+.3f}, {d.high:+.3f}] | {self.comparison.p_not_worse:.3f} "
+            f"| {self.comparison.p_value:.3f} | {self.comparison.mde:.3f} |",
         ]
         if self.missing:
             lines.append(f"\n{self.missing} baseline questions were not in this run.")

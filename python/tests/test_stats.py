@@ -1,4 +1,8 @@
-from lumen_lab.stats import bootstrap, paired
+import math
+
+import numpy as np
+
+from lumen_lab.stats import benjamini_hochberg, bootstrap, detectable, needed, paired, scores, sweep
 
 
 def test_bootstrap_interval_contains_mean() -> None:
@@ -9,7 +13,51 @@ def test_bootstrap_interval_contains_mean() -> None:
 
 def test_paired_detects_consistent_drop() -> None:
     base = [0.8, 0.7, 0.9, 0.6, 0.75] * 20
-    worse = [b - 0.05 for b in base]
+    worse = [b - 0.05 + 0.01 * (i % 3) for i, b in enumerate(base)]
     c = paired(worse, base)
     assert c.delta.high < 0
     assert c.p_not_worse == 0.0
+    assert c.p_value < 0.001
+    assert c.mde > 0
+
+
+def test_permutation_does_not_reject_noise() -> None:
+    rng = np.random.default_rng(1)
+    base = rng.random(200)
+    noisy = base + rng.normal(0, 0.1, 200)
+    assert paired(noisy.tolist(), base.tolist()).p_value > 0.05
+
+
+def test_power_analysis_round_trips() -> None:
+    n = needed(0.3, 0.05)
+    assert 280 <= n <= 285
+    assert detectable(0.3, n) <= 0.05
+    assert math.isinf(detectable(0.3, 0))
+
+
+def test_benjamini_hochberg_step_up() -> None:
+    assert benjamini_hochberg([0.001, 0.02, 0.03, 0.5], q=0.10) == [True, True, True, False]
+    assert benjamini_hochberg([0.2, 0.3], q=0.10) == [False, False]
+    assert benjamini_hochberg([]) == []
+
+
+def test_benjamini_hochberg_ignores_untestable() -> None:
+    nan = float("nan")
+    assert benjamini_hochberg([nan, 0.001, nan, 1.0, nan], q=0.10) == [False, True, False, False, False]
+
+
+def test_sweep_labels_rows() -> None:
+    base = [0.5] * 50 + [0.6] * 50
+    rows = sweep(base, {"same": list(base), "better": [b + 0.2 for b in base]})
+    verdicts = {r.name: r.verdict for r in rows}
+    assert verdicts == {"same": "not distinguishable", "better": "higher"}
+
+
+def test_scores_for_perfect_and_constant_forecasts() -> None:
+    perfect = scores([1.0, 0.0, 1.0, 0.0], [True, False, True, False])
+    assert perfect.brier == 0.0
+    assert perfect.ece == 0.0
+    constant = scores([0.5] * 4, [True, False, True, False])
+    assert constant.brier == 0.25
+    assert math.isclose(constant.log_loss, math.log(2))
+    assert math.isclose(constant.brier, constant.reliability - constant.resolution + constant.uncertainty)

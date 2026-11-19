@@ -209,14 +209,20 @@ def compare(baseline: dict[str, Any], candidate: dict[str, Any], baseline_name: 
         "",
         f"## Against {baseline_name}",
         "",
-        "Paired bootstrap on the same questions and gold spans.",
+        "Paired bootstrap interval and sign-flip permutation test on the same questions and gold spans; "
+        f"Benjamini-Hochberg at q={stats.FDR:.2f} across metrics.",
         "",
-        "| Metric | Change [95%] | P(not worse) |",
-        "| --- | --- | --- |",
+        "| Metric | Change [95%] | Permutation p | MDE | Verdict |",
+        "| --- | --- | --- | --- | --- |",
     ]
-    for key in METRICS:
-        c = stats.paired([cand[i][key] for i in ids], [base[i][key] for i in ids])
-        lines.append(f"| {key} | {c.delta.mean:+.3f} [{c.delta.low:+.3f}, {c.delta.high:+.3f}] | {c.p_not_worse:.2f} |")
+    comparisons = {key: stats.paired([cand[i][key] for i in ids], [base[i][key] for i in ids]) for key in METRICS}
+    flags = stats.benjamini_hochberg([c.p_value for c in comparisons.values()])
+    for (key, c), flag in zip(comparisons.items(), flags, strict=True):
+        row = stats.SweepRow(key, c, flag)
+        lines.append(
+            f"| {key} | {c.delta.mean:+.3f} [{c.delta.low:+.3f}, {c.delta.high:+.3f}] | {c.p_value:.3f} "
+            f"| {c.mde:.3f} | {row.verdict} |"
+        )
     change = {i: cand[i]["recall_at_budget"] - base[i]["recall_at_budget"] for i in ids}
     for label, sign in (("lost", -1), ("gained", 1)):
         moved = [i for i in ids if change[i] * sign > 0]

@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from lumen_lab import stats
 from lumen_lab.stats import Estimate
 
 LABELS = ("supported", "partial", "unsupported")
@@ -359,5 +360,45 @@ def table(rows: Sequence[Row]) -> str:
             f"| {r.verifier} | {r.kappa3.mean:.2f} [{r.kappa3.low:.2f}, {r.kappa3.high:.2f}] "
             f"| {r.kappa2.mean:.2f} [{r.kappa2.low:.2f}, {r.kappa2.high:.2f}] "
             f"| {r.p50_ms:.0f} | {r.p95_ms:.0f} | {accuracy} |"
+        )
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Flips:
+    verifier: str
+    rate: Estimate
+    speedup: float
+
+
+def disagreement(scores: Sequence[dict[str, Any]], reference: str) -> list[Flips]:
+    by: dict[str, dict[str, dict[str, Any]]] = {}
+    for s in scores:
+        by.setdefault(s["verifier"], {})[s["id"]] = s
+    ref = by[reference]
+    guarded = reference.endswith(" unguarded")
+    out = []
+    for verifier, mine in by.items():
+        if verifier == reference or verifier.endswith(" unguarded") != guarded:
+            continue
+        ids = sorted(set(mine) & set(ref))
+        flips = [float((mine[i]["verdict"] == "supported") != (ref[i]["verdict"] == "supported")) for i in ids]
+        ref_ms = float(np.median([ref[i]["ms"] for i in ids]))
+        my_ms = float(np.median([mine[i]["ms"] for i in ids]))
+        out.append(Flips(verifier, stats.bootstrap(flips), ref_ms / my_ms if my_ms else float("nan")))
+    return out
+
+
+def flips_table(reference: str, rows: Sequence[Flips]) -> str:
+    lines = [
+        f"Supported-vs-not decisions that differ from `{reference}` on the same claims; bootstrap 95%.",
+        "",
+        "| Verifier | Decisions flipped | Claims | Median speed-up |",
+        "| --- | --- | --- | --- |",
+    ]
+    for r in rows:
+        lines.append(
+            f"| {r.verifier} | {r.rate.mean:.3f} [{r.rate.low:.3f}, {r.rate.high:.3f}] | {r.rate.n} "
+            f"| {r.speedup:.2f}x |"
         )
     return "\n".join(lines)

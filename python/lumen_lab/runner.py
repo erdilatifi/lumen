@@ -188,6 +188,31 @@ def leaderboard(detail: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def sweep_table(results: list[dict[str, Any]], baseline: str, metric: str = "recall_at_budget") -> str:
+    values = {
+        r["config_name"]: {row["case_id"]: row[metric] for row in r["per_case"] if metric in row} for r in results
+    }
+    if baseline not in values:
+        return ""
+    ids = sorted(set.intersection(*(set(v) for v in values.values())))
+    candidates = {name: [v[i] for i in ids] for name, v in values.items() if name != baseline}
+    rows = stats.sweep([values[baseline][i] for i in ids], candidates)
+    lines = [
+        f"Paired against `{baseline}` on {len(ids)} shared questions ({metric}); "
+        f"sign-flip permutation p, Benjamini-Hochberg at q={stats.FDR:.2f}.",
+        "",
+        "| Config | Delta [95%] | p | MDE | Verdict |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for row in rows:
+        d, c = row.comparison.delta, row.comparison
+        lines.append(
+            f"| {row.name} | {d.mean:+.3f} [{d.low:+.3f}, {d.high:+.3f}] | {c.p_value:.3f} | {c.mde:.3f} "
+            f"| {row.verdict} |"
+        )
+    return "\n".join(lines)
+
+
 def cell(result: dict[str, Any], key: str) -> str:
     interval = result["intervals"][key]
     return f"{result['metrics'][key]:.3f} [{interval['low']:.3f}, {interval['high']:.3f}]"

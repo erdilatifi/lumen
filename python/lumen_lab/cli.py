@@ -1,29 +1,48 @@
 import argparse
+import asyncio
+import functools
 import io
 import json
 import os
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from lumen_lab import (
+    attack,
+    autolab,
     calibrate,
     claims,
+    contract,
     corpora,
+    drift,
+    encoders,
     external,
     gate,
-    holdout,
+    labels,
     latency,
+    load,
+    mutate,
+    novelty,
     optimize,
     parity,
     projection,
+    record,
     replay,
     runner,
+    slots,
     stage2,
+    stats,
+    survival,
     testset,
+    tiers,
     training,
     trust,
 )
@@ -110,6 +129,11 @@ def cmd_stage1(args: argparse.Namespace) -> None:
         client, args.collection, eval_set, arms, source, args.name, args.notes, progress, tuple(args.splits)
     )
     table = runner.leaderboard(detail)
+    if len(detail["results"]) > 1 and all(r.get("per_case") for r in detail["results"]):
+        table += "\n\n" + runner.sweep_table(detail["results"], base.name)
+    recorded = {eval_set["name"]: (args.collection, client.cases(eval_set["id"]))}
+    options = {"arms": [a.name for a in arms], "splits": args.splits}
+    save_record(client, "stage1", args.name, recorded, {}, {}, options)
     out = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(f"# {args.name}\n\n{table}\n", encoding="utf-8")
@@ -173,6 +197,32 @@ def cmd_calibrate_answers(args: argparse.Namespace) -> None:
     publish_calibration(client, collection["id"], fitted, args, source, args.name)
 
 
+def cmd_reader_fit(args: argparse.Namespace) -> None:
+    lines = [
+        "| Run | Fit | Held | w_reader | Log loss without | Log loss with | Δ log loss [95% CI] | p"
+        " | Brier without | Brier with | Δ Brier [95% CI] | p |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    tests = []
+    for run in args.runs:
+        rows = [r for path in sorted((RUNS / "trust" / run).glob("*.jsonl")) for r in read_jsonl(path)]
+        g = calibrate.reader_gain(calibrate.trust_examples(rows))
+        tests += [g.log_loss.p_value, g.brier.p_value]
+        ll, br = g.log_loss.delta, g.brier.delta
+        lines.append(
+            f"| {run} | {g.fit_cases} | {g.held_cases} | {g.with_reader.w_reader:.3f}"
+            f" | {g.scores_without.log_loss:.4f} | {g.scores_with.log_loss:.4f}"
+            f" | {ll.mean:+.4f} [{ll.low:+.4f}, {ll.high:+.4f}] | {g.log_loss.p_value:.3f}"
+            f" | {g.scores_without.brier:.4f} | {g.scores_with.brier:.4f}"
+            f" | {br.mean:+.4f} [{br.low:+.4f}, {br.high:+.4f}] | {g.brier.p_value:.3f} |"
+        )
+    kept = stats.benjamini_hochberg(tests)
+    table = "\n".join(lines) + f"\n\nBH at q 0.10 over {len(tests)} tests: {sum(kept)} distinguishable."
+    report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
+    print(f"{table}\n\nwritten to {report}")
+
+
 def publish_calibration(
     client: Lumen, collection_id: str, fitted: calibrate.Result, args: argparse.Namespace, source: str, name: str
 ) -> None:
@@ -182,13 +232,14 @@ def publish_calibration(
     if args.default:
         client.put("/v1/calibration", body)
     out = ROOT / "benchmarks" / "results" / f"{name}-calibration.json"
-    out.write_text(json.dumps(body, indent=1) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(body | {"scores": asdict(fitted.scores)}, indent=1) + "\n", encoding="utf-8")
     m = fitted.model
     c = fitted.chosen
     print(f"fit on {fitted.fit_cases}, calibrated on {fitted.calibration_cases}")
     print(f"z = {m.bias:.2f} + {m.w_top:.2f}*top + {m.w_gap:.2f}*gap + {m.w_coverage:.2f}*coverage")
     print(f"threshold {c.threshold:.3f}: coverage {c.coverage:.1%}, risk {c.risk:.1%}, ", end="")
     print(f"conformal bound {c.risk_upper:.1%} (target {args.target_risk:.0%})")
+    print(f"held calibration half, gated answers: {fitted.scores}")
     print(f"written to {out}")
 
 
@@ -235,6 +286,108 @@ def cmd_label(args: argparse.Namespace) -> None:
     print(f"{len(done)} human labels in {out}")
 
 
+def embed_questions(client: Lumen, collection: str, texts: list[str]) -> np.ndarray:
+    index = next(i for i in client.indexes(collection) if i["status"] == "ready")
+    vectors = [
+        v
+        for start in range(0, len(texts), 256)
+        for v in client.post(f"/v1/indexes/{index['id']}/embed", {"texts": texts[start : start + 256], "query": True})
+    ]
+    return np.asarray(vectors, dtype=float)
+
+
+def question_clusters(
+    client: Lumen, collection: str, cases: list[dict[str, Any]], k: int, embed: bool
+) -> dict[str, str]:
+    if not embed or k < 2:
+        return {c["id"]: key for key, group in tiers.groups(cases).items() for c in group}
+    found = labels.kmeans(embed_questions(client, collection, [c["question"] for c in cases]), min(k, len(cases)))
+    return {c["id"]: f"k{label}" for c, label in zip(cases, found, strict=True)}
+
+
+def cmd_label_pick(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    collection, name = args.set.split(":", 1)
+    rows = read_jsonl(RUNS / "trust" / args.run / f"{name}-{tiers.DEV}.jsonl")
+    cases = {c["id"]: c for c in client.cases(find_eval_set(client, collection, name)["id"])}
+    pool = [cases[r["case_id"]] for r in rows]
+    k = max(2, round(args.n * (1 - args.random_share)) // 4)
+    clusters = question_clusters(client, collection, pool, k, not args.no_embed)
+    picks = labels.pick(rows, clusters, args.n, args.random_share, args.seed)
+    by_row = {r["case_id"]: r for r in rows}
+    sheet = [
+        {
+            **asdict(p),
+            "set": name,
+            "question": cases[p.case_id]["question"],
+            "reference": cases[p.case_id].get("answer"),
+            "shown": by_row[p.case_id]["shown"],
+            "reason": by_row[p.case_id]["reason"],
+            "votes": labels.votes(by_row[p.case_id]),
+        }
+        for p in picks
+    ]
+    out = Path(args.out or ROOT / "benchmarks" / "labels" / f"answers-sheet-{name}.jsonl")
+    write_jsonl(out, sheet)
+    kinds = {k: sum(p.pick == k for p in picks) for k in ("random", "disagreement")}
+    print(f"{len(picks)} of {len(rows)} dev questions {kinds}, {sum(p.double for p in picks)} to label twice -> {out}")
+
+
+def ask(prompt: str) -> bool | None:
+    answer = ""
+    while answer not in ("y", "n", "q"):
+        answer = input(f"{prompt} [y/n, q to stop] ").strip().lower()
+    return None if answer == "q" else answer == "y"
+
+
+def cmd_label_answers(args: argparse.Namespace) -> None:
+    items = [i for i in read_jsonl(Path(args.sheet)) if i["double"] or not args.double_only]
+    out = Path(args.out or ROOT / "benchmarks" / "labels" / f"answers-{args.labeller}.jsonl")
+    done = {r["case_id"]: r for r in read_jsonl(out)} if out.exists() else {}
+    for item in items:
+        if item["case_id"] in done:
+            continue
+        print("\n" + "=" * 72 + f"\n{item['case_id']}  ({len(done)}/{len(items)} labelled)\n")
+        print(f"QUESTION: {item['question']}\n")
+        if item.get("reference"):
+            print(f"REFERENCE: {item['reference']}\n")
+        print(f"SHOWN ({item['reason']}): {item['shown'] or '(abstained)'}\n")
+        record: dict[str, Any] = {"case_id": item["case_id"], "labeller": args.labeller, "pick": item["pick"]}
+        for field, prompt in (
+            ("answerable", "Can the corpus answer this question?"),
+            ("correct", "Is the shown answer correct?"),
+            ("supported", "Is every shown sentence supported by its citations?"),
+        ):
+            if field != "answerable" and not item["shown"]:
+                record[field] = False if field == "correct" else None
+                continue
+            value = ask(prompt)
+            if value is None:
+                print(f"{len(done)} labels in {out}")
+                return
+            record[field] = value
+        done[item["case_id"]] = record
+        write_jsonl(out, list(done.values()))
+    print(f"{len(done)} labels in {out}")
+
+
+def cmd_label_report(args: argparse.Namespace) -> None:
+    first = read_jsonl(Path(args.labels))
+    if args.second:
+        for field, e in labels.kappa_report(first, read_jsonl(Path(args.second))).items():
+            print(f"Cohen's kappa, {field}: {e}")
+    _, name = args.set.split(":", 1)
+    rows = read_jsonl(RUNS / "trust" / args.run / f"{name}-{tiers.DEV}.jsonl")
+    judged = {r["case_id"]: float(bool(r["correct"])) for r in rows}
+    sample = [r for r in first if r["pick"] == "random" and r["case_id"] in judged]
+    estimate, rectifier = stats.ppi_mean(
+        list(judged.values()), [judged[r["case_id"]] for r in sample], [float(bool(r["correct"])) for r in sample]
+    )
+    raw = sum(judged.values()) / len(judged) if judged else float("nan")
+    print(f"judge correct rate {raw:.3f} on {len(judged)} dev questions")
+    print(f"PPI correct rate {estimate} from {len(sample)} random hand labels; rectifier {rectifier:+.3f}")
+
+
 def cmd_bakeoff(args: argparse.Namespace) -> None:
     items = read_jsonl(Path(args.claims))
     scores_path = Path(args.scores) if args.scores else RUNS / "bakeoff" / f"{Path(args.claims).stem}-scores.jsonl"
@@ -246,6 +399,9 @@ def cmd_bakeoff(args: argparse.Namespace) -> None:
     labellers = {i.get("labeller", "construction") for i in items}
     source = labellers.pop() if len(labellers) == 1 else "mixed"
     report = claims.table(rows)
+    if args.reference:
+        flips = claims.disagreement(read_jsonl(scores_path), args.reference)
+        report += "\n\n" + claims.flips_table(args.reference, flips)
     name = args.name or f"verifier-bakeoff-{source}"
     out = ROOT / "benchmarks" / "results" / f"{name}.md"
     note = LABEL_NOTES.get(source, f"Labels from {source}.")
@@ -409,31 +565,322 @@ def cmd_parity(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def trust_options(args: argparse.Namespace) -> dict[str, Any]:
+    arms = {arm: True for arm in trust.ARMS if getattr(args, arm)}
+    gate = {"relevance": False} if args.no_relevance else {}
+    return {**trust.OPTIONS, "provider": args.provider, "verify": not args.no_verify, **arms, **gate}
+
+
 def cmd_trust(args: argparse.Namespace) -> None:
-    client = Lumen(args.url, timeout=600)
+    client = Lumen(args.url, timeout=600, rpm=args.rpm)
+    options = trust_options(args)
     groups: dict[str, list[dict[str, Any]]] = {}
+    sets: dict[str, tuple[str, list[dict[str, Any]]]] = {}
     for spec in args.sets:
         collection, name = spec.split(":", 1)
         cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
-        cases = [c for c in cases if holdout.split(c) in args.splits]
-        out = RUNS / "trust" / args.name / f"{name}.jsonl"
-        rows = trust.probe(client, collection, name, cases, out, progress(name), not args.no_verify)
-        for split in args.splits:
-            groups[f"{name} {split}"] = [r for r in rows if r["split"] == split]
+        sets[name] = (collection, cases)
+        for tier in args.tiers:
+            chosen = open_tier(args, name, tier, cases, f"trust {args.name}")
+            out = RUNS / "trust" / args.name / f"{name}-{tier}.jsonl"
+            groups[f"{name} {tier}"] = trust.probe(
+                client, collection, name, chosen, out, progress(f"{name} {tier}"), options
+            )
     if args.out_of_scope:
         questions = read_jsonl(Path(args.out_of_scope))
         rows = []
         for collection in sorted({q["collection"] for q in questions}):
             mine = [q for q in questions if q["collection"] == collection]
             out = RUNS / "trust" / args.name / f"out-of-scope-{collection}.jsonl"
-            rows += trust.probe(
-                client, collection, "out-of-scope", mine, out, progress(f"oos {collection}"), not args.no_verify
-            )
+            rows += trust.probe(client, collection, "out-of-scope", mine, out, progress(f"oos {collection}"), options)
         groups["out-of-scope"] = rows
+    out_of_scope = record.file_hash(Path(args.out_of_scope)) if args.out_of_scope else None
+    options = {**options, "out_of_scope": out_of_scope}
+    save_record(client, "trust", args.name, sets, {}, split_record(args, list(sets), args.tiers), options)
     table = trust.table(groups)
     report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
     print(f"\n{table}\n\nwritten to {report}")
+
+
+def dev_probe(
+    args: argparse.Namespace,
+    kind: str,
+    probe: Callable[..., list[dict[str, Any]]],
+    table_of: Callable[[dict[str, list[dict[str, Any]]]], str],
+    options: Mapping[str, Any] = trust.OPTIONS,
+) -> None:
+    client = Lumen(args.url, timeout=600, rpm=getattr(args, "rpm", None))
+    groups: dict[str, list[dict[str, Any]]] = {}
+    sets: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
+        sets[name] = (collection, cases)
+        chosen = open_tier(args, name, tiers.DEV, cases, f"{kind} {args.name}")
+        out = RUNS / kind / args.name / f"{name}-{tiers.DEV}.jsonl"
+        groups[f"{name} dev"] = probe(client, collection, name, chosen, out, progress(name))
+    save_record(client, kind, args.name, sets, {}, split_record(args, list(sets), [tiers.DEV]), dict(options))
+    table = table_of(groups)
+    report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
+    print(f"\n{table}\n\nwritten to {report}")
+
+
+def cmd_mutate(args: argparse.Namespace) -> None:
+    options = {**trust.OPTIONS, "provider": args.provider}
+    dev_probe(args, "mutate", functools.partial(mutate.probe, options=options), mutate.table, options)
+
+
+def cmd_attack(args: argparse.Namespace) -> None:
+    options = {**trust.OPTIONS, "provider": args.provider}
+    dev_probe(args, "attack", functools.partial(attack.probe, options=options), attack.table, options)
+
+
+def cmd_survival(args: argparse.Namespace) -> None:
+    dev_probe(args, "survival", survival.probe, survival.table)
+
+
+def cmd_novelty(args: argparse.Namespace) -> None:
+    dev_probe(args, "novelty", functools.partial(novelty.probe, extra=args.extra), novelty.table)
+
+
+def cmd_autolab(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    sets: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+    sections = []
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
+        sets[name] = (collection, cases)
+        chosen = [c for c in open_tier(args, name, tiers.DEV, cases, f"autolab {args.name}") if c["gold_spans"]]
+        by_id = {c["id"]: c for c in chosen}
+        ready = sorted((i for i in client.indexes(collection) if i["status"] == "ready"), key=lambda i: i["created_at"])
+        index = next((i for i in ready if i.get("pipeline") == args.index), ready[0])
+        pipeline = index.get("pipeline") or "default"
+        base = runner.Arm(f"{pipeline}/hybrid", index["id"], pipeline)
+        arms = {base.name: base} | {
+            f"{pipeline}/{p}": runner.Arm(f"{pipeline}/{p}", index["id"], pipeline, rerank=None, override=p)
+            for p in args.pipelines
+        }
+        evaluate = autolab.evaluator(client, collection, arms, by_id, RUNS / "autolab" / args.name / name)
+        points = autolab.halve(list(arms), base.name, autolab.order(list(by_id), args.seed), evaluate, args.rungs)
+        sections.append(f"## {name} dev\n\n{autolab.table(points)}")
+    save_record(client, "autolab", args.name, sets, {}, split_record(args, list(sets), [tiers.DEV]), {})
+    table = "\n\n".join(sections)
+    report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
+    print(f"\n{table}\n\nwritten to {report}")
+
+
+def dev_rows(args: argparse.Namespace) -> list[dict[str, Any]]:
+    return [
+        r
+        for spec in args.sets
+        for r in read_jsonl(RUNS / "trust" / args.run / f"{spec.split(':', 1)[1]}-{tiers.DEV}.jsonl")
+    ]
+
+
+def cmd_slot_report(args: argparse.Namespace) -> None:
+    rows = dev_rows(args)
+    print(slots.table(slots.tradeoff(rows)))
+    print()
+    print(trust.table(trust.strata(rows)))
+
+
+def cmd_error_correlation(args: argparse.Namespace) -> None:
+    human = {r["case_id"]: bool(r["correct"]) for r in read_jsonl(Path(args.labels)) if r.get("correct") is not None}
+    pairs = labels.error_correlation(dev_rows(args), human)
+    print(labels.correlation_table(pairs))
+
+
+def corpus(client: Lumen, collection: str) -> dict[str, str]:
+    docs = client.get(f"/v1/collections/{collection}/documents")
+    return {d["id"]: f"{d.get('revision', 1)}:{d['content_hash']}" for d in docs}
+
+
+def cmd_risk_contract(args: argparse.Namespace) -> None:
+    collections = {spec.split(":", 1)[0] for spec in args.sets}
+    if len(collections) != 1:
+        sys.exit("refused: a risk contract covers one collection; pass eval sets from one collection")
+    collection = collections.pop()
+    client = Lumen(args.url)
+    run = record.load("trust", args.run)
+    if run["sources"].get(collection) != record.sources(client, collection):
+        sys.exit(f"refused: the {collection} corpus changed since {args.run}; rerun it before fitting a contract")
+    rows = dev_rows(args)
+    out_of_scope = RUNS / "trust" / args.run / f"out-of-scope-{collection}.jsonl"
+    if out_of_scope.exists():
+        rows += read_jsonl(out_of_scope)
+    calibration_set = {
+        "run": args.run,
+        "sets": args.sets,
+        "split": run["split"],
+        "questions": len(rows),
+        "unanswerable": sum(not r["answerable"] for r in rows),
+    }
+    terms = contract.fit(
+        rows,
+        run["config"]["calibration"]["threshold"],
+        args.target,
+        args.delta,
+        args.cost_ratio,
+        calibration_set,
+        {"collection": collection, "documents": corpus(client, collection)},
+        args.after_days,
+        args.corpus_change,
+    )
+    out = Path(args.out)
+    out.write_text(json.dumps(terms, indent=2) + "\n", encoding="utf-8")
+    print(f"{terms['guarantee']}\n\nwritten to {out}")
+
+
+def cmd_contract_publish(args: argparse.Namespace) -> None:
+    terms = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    client = Lumen(args.url)
+    collection = client.get(f"/v1/collections/{terms['recalibrate']['corpus']['collection']}")
+    path = f"/v1/calibration?collection={collection['id']}"
+    published = client.put(path, contract.attach(client.get(path), terms))
+    print(f"{collection['name']}: threshold {published['threshold']:.3f}\n{published['contract']['guarantee']}")
+
+
+def run_rows(run: str, sets: list[str]) -> list[dict[str, Any]]:
+    return [r for spec in sets for r in read_jsonl(RUNS / "trust" / run / f"{spec.split(':', 1)[1]}-{tiers.DEV}.jsonl")]
+
+
+def drift_signals(
+    client: Lumen,
+    collection: str,
+    reference: Sequence[Mapping[str, Any]],
+    live: Sequence[Mapping[str, Any]],
+    corpus_share: float | None = None,
+    corpus_limit: float | None = None,
+) -> list[drift.Signal]:
+    live = drift.mixed(live)
+    vectors = embed_questions(client, collection, [r["question"] for r in [*reference, *live]])
+    return drift.detect(
+        reference, live, vectors[: len(reference)], vectors[len(reference) :], corpus_share, corpus_limit
+    )
+
+
+def cmd_contract_check(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    terms = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    collection = terms["recalibrate"]["corpus"]["collection"]
+    documents = corpus(client, collection)
+    live = dev_rows(args) if args.run else None
+    signals: list[drift.Signal] = []
+    if live:
+        calibration = terms["calibration_set"]
+        reference = run_rows(calibration["run"], calibration["sets"])
+        share = contract.corpus_share_changed(terms["recalibrate"]["corpus"]["documents"], documents)
+        signals = drift_signals(client, collection, reference, live, share, terms["recalibrate"]["corpus_change"])
+    reasons = contract.due(terms, datetime.now(UTC), documents, live, signals)
+    print("\n".join(reasons) or "no recalibration due")
+    if reasons:
+        sys.exit(1)
+
+
+def cmd_drift(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
+    collection = args.sets[0].split(":", 1)[0]
+    reference = run_rows(args.reference, args.sets)
+    groups: dict[str, list[drift.Signal]] = {}
+    first, second = drift.halves(reference)
+    groups["negative: two halves of the reference"] = drift_signals(client, collection, first, second)
+    if args.live:
+        live = run_rows(args.live, args.live_sets or args.sets)
+        groups[f"{args.live} {' '.join(args.live_sets or args.sets)}"] = drift_signals(
+            client, collection, reference, live
+        )
+    table = drift.table(groups)
+    report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
+    print(f"{table}\n\nwritten to {report}")
+
+
+def split_name(set_name: str, generation: int) -> str:
+    return f"{set_name}-g{generation}"
+
+
+def split_record(args: argparse.Namespace, names: list[str], chosen: list[str]) -> dict[str, Any]:
+    out = {}
+    for name in names:
+        manifest = tiers.load(split_name(name, args.generation))
+        out[name] = {"split": manifest.name, "tiers": {t: manifest.hashes[t] for t in chosen}}
+    return out
+
+
+def save_record(
+    client: Lumen,
+    kind: str,
+    name: str,
+    sets: dict[str, tuple[str, list[dict[str, Any]]]],
+    seeds: dict[str, Any],
+    split: dict[str, Any],
+    options: dict[str, Any],
+) -> None:
+    saved = record.save(record.build(client, kind, name, sets, seeds, split, options))
+    print(f"\nreproducibility record written to {saved}", file=sys.stderr)
+
+
+def cmd_compare(args: argparse.Namespace) -> None:
+    try:
+        before = record.load(args.kind, args.baseline)
+        afters = {name: record.load(args.kind, name) for name in args.candidates}
+        for after in afters.values():
+            record.guard(before, after, args.factor)
+    except record.Mismatch as e:
+        sys.exit(f"refused: {e}")
+    lines = [f"# {', '.join(args.candidates)} vs {args.baseline}", ""]
+    for name, after in afters.items():
+        found = record.differences(before, after)
+        lines.append(f"{name}: factor {args.factor} {'differs' if found else 'identical in both records'}.")
+    lines += [
+        "",
+        "| Arm | File | Metric | Change [95%] | Permutation p | MDE | Verdict |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    compared: list[tuple[str, str, str, stats.Comparison]] = []
+    for name in args.candidates:
+        for base in sorted((RUNS / args.kind / args.baseline).glob("*.jsonl")):
+            other = RUNS / args.kind / name / base.name
+            if other.exists():
+                pairs = record.paired_rows(read_jsonl(base), read_jsonl(other), args.metrics)
+                compared += [(name, base.stem, metric, c) for metric, c in pairs if not np.isnan(c.p_value)]
+    flags = stats.benjamini_hochberg([c.p_value for *_, c in compared])
+    for (name, stem, metric, c), flag in zip(compared, flags, strict=True):
+        d = c.delta
+        verdict = stats.SweepRow(metric, c, flag).verdict
+        lines.append(
+            f"| {name} | {stem} | {metric} | {d.mean:+.3f} [{d.low:+.3f}, {d.high:+.3f}] | {c.p_value:.3f} | "
+            f"{c.mde:.3f} | {verdict} |"
+        )
+    print("\n".join(lines))
+
+
+def open_tier(
+    args: argparse.Namespace, set_name: str, tier: str, cases: list[dict[str, Any]], purpose: str
+) -> list[dict[str, Any]]:
+    try:
+        return tiers.open_tier(
+            split_name(set_name, args.generation), tier, cases, purpose, args.candidate, args.milestone
+        )
+    except tiers.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+
+
+def cmd_split_freeze(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
+        try:
+            manifest = tiers.freeze(cases, split_name(name, args.generation), args.sigma, args.delta)
+        except tiers.ReadRefused as e:
+            sys.exit(f"refused: {e}")
+        print(tiers.describe(manifest, cases))
+        print(f"written to {tiers.path(manifest.name)}")
 
 
 def optimize_rows(name: str, sets: list[str]) -> list[dict[str, Any]]:
@@ -451,8 +898,14 @@ def cmd_optimize_dump(args: argparse.Namespace) -> None:
 
 
 def cmd_optimize(args: argparse.Namespace) -> None:
+    client = Lumen(args.url, timeout=600)
     rows = optimize_rows(args.dump, args.sets)
-    dev = optimize.split_rows(rows, holdout.DEV)
+    cases = {}
+    for spec in args.sets:
+        collection, name = spec.split(":", 1)
+        cases[name] = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
+    dev_ids = {c["id"] for name, found in cases.items() for c in open_tier(args, name, tiers.DEV, found, "optimize")}
+    dev = optimize.tier_rows(rows, dev_ids)
     cost = optimize.cost_model(rows)
     saved = RUNS / "optimize" / args.dump / f"{args.name}.front.json"
     if args.reuse:
@@ -467,6 +920,7 @@ def cmd_optimize(args: argparse.Namespace) -> None:
     front = optimize.front(results)
     shown = optimize.thin([r for r in front if r[0] != best], args.keep - 2)
     configs = [("baseline", optimize.BASELINE), (f"knee {best.name()}", best)] + [(c.name(), c) for c, _ in shown]
+    args.candidate = f"{args.name}:{best.name()}"
     lines = [
         f"# {args.name}",
         "",
@@ -477,32 +931,41 @@ def cmd_optimize(args: argparse.Namespace) -> None:
         "",
         f"Knee: `{best.name()}`",
         "",
-        "| Split | Set | Config | Recall@budget | nDCG@10 | MRR | Tokens | Latency ms |",
+        "| Tier | Set | Config | Recall@budget | nDCG@10 | MRR | Tokens | Latency ms |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
-    held: list[str] = []
-    client = Lumen(args.url, timeout=600) if args.upload else None
+    confirmed: list[str] = []
     for spec in args.sets:
         collection, name = spec.split(":", 1)
-        for split in (holdout.DEV, holdout.HELD_OUT):
-            part = [r for r in optimize.split_rows(rows, split) if r["set"] == name]
+        confirm_ids = {c["id"] for c in open_tier(args, name, tiers.CONFIRM, cases[name], "optimize confirm")}
+        for tier, ids in ((tiers.DEV, dev_ids), (tiers.CONFIRM, confirm_ids)):
+            part = [r for r in optimize.tier_rows(rows, ids) if r["set"] == name]
             if not part:
                 continue
             for label, c in (("baseline", optimize.BASELINE), ("knee", best)):
                 s = optimize.score(part, c, cost)
                 lines.append(
-                    f"| {split} | {name} | {label} | {s['recall']:.3f} | {s['ndcg']:.3f} | {s['mrr']:.3f} | "
+                    f"| {tier} | {name} | {label} | {s['recall']:.3f} | {s['ndcg']:.3f} | {s['mrr']:.3f} | "
                     f"{s['tokens']:.0f} | {s['latency_ms']:.0f} |"
                 )
-            if split == holdout.HELD_OUT:
-                for metric in ("recall", "ndcg", "tokens"):
-                    d = optimize.paired(part, best, optimize.BASELINE, metric).delta
-                    held.append(f"- {name} held-out {metric} delta (knee - baseline): {d}")
-                if client:
+            if tier == tiers.CONFIRM:
+                metrics = ("recall", "ndcg", "tokens")
+                compared = [optimize.paired(part, best, optimize.BASELINE, m) for m in metrics]
+                flags = stats.benjamini_hochberg([found.p_value for found in compared])
+                for metric, found, flag in zip(metrics, compared, flags, strict=True):
+                    verdict = stats.SweepRow(metric, found, flag).verdict
+                    confirmed.append(f"- {name} {tier} {metric} delta (knee - baseline): {found} ({verdict})")
+                if args.upload:
                     eval_set = find_eval_set(client, collection, name)
                     source = json.loads(eval_set.get("description") or "{}").get("source", "synthetic")
                     optimize.upload(client, eval_set, args.name, configs, part, cost, source, args.notes)
-    lines += ["", *held, ""]
+    lines += ["", *confirmed, ""]
+    options = {"dump": args.dump, "keep": args.keep, "reuse": args.reuse, "knee": best.name()}
+    chosen = [tiers.DEV, tiers.CONFIRM]
+    split = split_record(args, list(cases), chosen)
+    named = {spec.split(":", 1)[1]: spec.split(":", 1)[0] for spec in args.sets}
+    sets = {name: (named[name], found) for name, found in cases.items()}
+    save_record(client, "optimize", args.name, sets, {"search": args.seed}, split, options)
     report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     text = "\n".join(lines)
     report.write_text(text, encoding="utf-8")
@@ -511,8 +974,36 @@ def cmd_optimize(args: argparse.Namespace) -> None:
     print(f"\n{text}\nwritten to {report}")
 
 
+def cmd_load(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    collection, name = args.set.split(":", 1)
+    cases = client.cases(find_eval_set(client, collection, name)["id"])
+    questions = [c["question"] for c in cases]
+    results = []
+    for rate in args.rates:
+        shots = asyncio.run(load.run(args.url, collection, questions, rate, args.duration, args.seed))
+        results.append(load.summary(shots, rate, args.duration))
+        print(f"{rate:g} rps: {results[-1]['ok']}/{results[-1]['sent']} ok", file=sys.stderr)
+    out = ROOT / "benchmarks" / "load" / f"{args.name}.json"
+    load.save(results, out)
+    options = {"rates": args.rates, "duration_s": args.duration, "endpoint": "/v1/query", **trust.OPTIONS}
+    save_record(client, "load", args.name, {name: (collection, cases)}, {"arrivals": args.seed}, {}, options)
+    print(f"\n{load.table(results)}\n\nwritten to {out}")
+
+
 def progress(name: str) -> Callable[[int, int], None]:
     return lambda done, total: print(f"\r{name}: {done}/{total}", end="", file=sys.stderr)
+
+
+def provider_argument(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--provider", default="mock", help="generator from configs/providers.yaml; stops if it falls back")
+    p.add_argument("--rpm", type=float, help="queries per minute, for free generator tiers")
+
+
+def split_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--generation", type=int, default=1, help="frozen split generation per eval set")
+    p.add_argument("--candidate", help="name of the candidate reading the confirmation tier")
+    p.add_argument("--milestone", help="name of the milestone reading the sealed tier")
 
 
 def main() -> None:
@@ -574,6 +1065,12 @@ def main() -> None:
     p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
     p.set_defaults(func=cmd_calibrate_answers)
 
+    p = sub.add_parser("reader-fit", help="does the reader margin improve answer confidence on held-out halves")
+    p.add_argument("--name", required=True)
+    p.add_argument("--runs", nargs="+", required=True, help="trust run names with the reader on")
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_reader_fit)
+
     p = sub.add_parser("claims", help="build a claim set with labels by construction for the verifier bake-off")
     p.add_argument("--collection", default="rust")
     p.add_argument("--seed", type=int, default=11)
@@ -586,6 +1083,30 @@ def main() -> None:
     p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
     p.set_defaults(func=cmd_label)
 
+    p = sub.add_parser("label-pick", help="choose dev questions to hand-label by disagreement and diversity")
+    p.add_argument("--run", required=True, help="trust run whose dev rows hold the predictor votes")
+    p.add_argument("--set", required=True, help="collection:eval-set")
+    p.add_argument("--n", type=int, default=180)
+    p.add_argument("--random-share", type=float, default=0.5, help="uniform random share, used for PPI")
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--no-embed", action="store_true", help="cluster by document instead of question embeddings")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_label_pick)
+
+    p = sub.add_parser("label-answers", help="label picked answers by hand in the terminal (resumable)")
+    p.add_argument("--sheet", required=True)
+    p.add_argument("--labeller", required=True)
+    p.add_argument("--double-only", action="store_true", help="only the questions flagged for a second label")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_label_answers)
+
+    p = sub.add_parser("label-report", help="Cohen's kappa between labellers and the judge's PPI correct rate")
+    p.add_argument("--labels", required=True)
+    p.add_argument("--second", help="labels from a second labeller on the double-labelled questions")
+    p.add_argument("--run", required=True)
+    p.add_argument("--set", required=True, help="collection:eval-set")
+    p.set_defaults(func=cmd_label_report)
+
     p = sub.add_parser("bakeoff", help="score verifiers against labelled claims: kappa with intervals and latency")
     p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-construction.jsonl"))
     p.add_argument("--scores", help="existing verify-bench output; otherwise the lumen binary is run")
@@ -593,6 +1114,7 @@ def main() -> None:
     p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
     p.add_argument("--name")
     p.add_argument("--binary", action="store_true", help="per-construction accuracy as supported vs not")
+    p.add_argument("--reference", help="verifier whose decisions the others are compared with, e.g. an fp32 model")
     p.set_defaults(func=cmd_bakeoff)
 
     p = sub.add_parser("umap", help="project an index to 3D with UMAP and upload it as a second Observatory layout")
@@ -659,15 +1181,123 @@ def main() -> None:
     p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
     p.set_defaults(func=cmd_parity)
 
-    p = sub.add_parser("trust", help="answer every case through /v1/query with the mock generator; dev and held-out")
+    p = sub.add_parser("trust", help="answer every case of the chosen tiers through /v1/query with the mock generator")
     p.add_argument("--name", required=True)
     p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
     p.add_argument("--out-of-scope", help="JSONL of out-of-scope questions with collection and question")
-    splits = [holdout.DEV, holdout.HELD_OUT]
-    p.add_argument("--splits", nargs="+", default=splits, choices=splits)
+    p.add_argument("--tiers", nargs="+", default=[tiers.DEV], choices=tiers.TIERS)
+    split_arguments(p)
     p.add_argument("--no-verify", action="store_true", help="skip sentence verification; measures the bare pipeline")
+    p.add_argument("--slots", action="store_true", help="abstain when a typed slot of the question is not answered")
+    p.add_argument("--reader", action="store_true", help="run the extractive reader; its null margin joins the signals")
+    p.add_argument(
+        "--complete", action="store_true", help="re-retrieve per missing slot and name gaps in partial answers"
+    )
+    p.add_argument("--staged", action="store_true", help="check value and negation contradictions before NLI")
+    p.add_argument("--symbols", action="store_true", help="expand declaration-only code lines to their symbol bodies")
+    p.add_argument("--no-relevance", action="store_true", help="turn off the question-claim relevance gate")
+    p.add_argument(
+        "--partial", action="store_true", help="drop unsupported sentences instead of withdrawing the whole answer"
+    )
+    provider_argument(p)
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_trust)
+
+    p = sub.add_parser("mutate", help="evidence mutation testing with sham controls on the dev tier")
+    p.add_argument("--name", required=True)
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    split_arguments(p)
+    provider_argument(p)
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_mutate)
+
+    p = sub.add_parser(
+        "attack", help="poisoned-passage attack suite: attack success beside clean accuracy, with and without scrub"
+    )
+    p.add_argument("--name", required=True)
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    split_arguments(p)
+    provider_argument(p)
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_attack)
+
+    p = sub.add_parser("survival", help="citation survival of dev gold spans under synthetic edits, per remap method")
+    p.add_argument("--name", required=True)
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    split_arguments(p)
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_survival)
+
+    p = sub.add_parser("novelty", help="gold characters each retrieval channel finds and no other channel does")
+    p.add_argument("--name", required=True)
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    split_arguments(p)
+    p.add_argument("--notes", default="")
+    p.add_argument("--extra", nargs="*", default=[], choices=sorted(encoders.BUILDERS), help="local encoder channels")
+    p.set_defaults(func=cmd_novelty)
+
+    p = sub.add_parser("autolab", help="successive halving of query-time pipelines with a Pareto front and BH winners")
+    p.add_argument("--name", required=True)
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    p.add_argument("--index", default="default", help="pipeline of the index every arm queries")
+    p.add_argument("--pipelines", nargs="+", default=list(autolab.CANDIDATES))
+    p.add_argument(
+        "--rungs", nargs="*", type=int, default=list(autolab.RUNGS), help="question counts; none runs all arms on all"
+    )
+    p.add_argument("--seed", type=int, default=7)
+    split_arguments(p)
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_autolab)
+
+    p = sub.add_parser("slot-report", help="typed-slot and crude type-check trade-off, and outcomes per question class")
+    p.add_argument("--run", required=True, help="trust run with verification on")
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    p.set_defaults(func=cmd_slot_report)
+
+    p = sub.add_parser("risk-contract", help="certify a wrong-answer bound on dev rows and write it as a contract")
+    p.add_argument("--run", required=True, help="trust run with verification on, dev tier")
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs from one collection")
+    p.add_argument("--cost-ratio", type=float, required=True, help="cost of a wrong answer over an unanswered one")
+    p.add_argument("--target", type=float, default=0.1, help="largest acceptable share of wrong answers")
+    p.add_argument("--delta", type=float, default=0.05, help="chance the bound fails")
+    p.add_argument("--after-days", type=int, default=30, help="recalibrate after this many days")
+    p.add_argument("--corpus-change", type=float, default=0.1, help="recalibrate when this share of documents changed")
+    p.add_argument("--out", required=True, help="contract JSON file")
+    p.set_defaults(func=cmd_risk_contract)
+
+    p = sub.add_parser("contract-publish", help="attach a risk contract to its collection's live calibration")
+    p.add_argument("--contract", required=True, help="contract JSON from risk-contract")
+    p.set_defaults(func=cmd_contract_publish)
+
+    p = sub.add_parser("contract-check", help="list the recalibration triggers a risk contract has hit")
+    p.add_argument("--contract", required=True, help="contract JSON from risk-contract")
+    p.add_argument("--run", help="later trust run whose dev rows test the bound")
+    p.add_argument("--sets", nargs="+", default=[], help="collection:eval-set pairs of that run")
+    p.set_defaults(func=cmd_contract_check)
+
+    p = sub.add_parser("drift", help="drift by kind between a reference run and a live run, with a split-half control")
+    p.add_argument("--name", required=True)
+    p.add_argument("--reference", required=True, help="trust run the calibration was fit on")
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs of the reference run")
+    p.add_argument("--live", help="later trust run to compare")
+    p.add_argument("--live-sets", nargs="+", help="collection:eval-set pairs of the live run, default --sets")
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_drift)
+
+    p = sub.add_parser("error-correlation", help="2x2 error tables and phi between predictor votes against hand labels")
+    p.add_argument("--run", required=True, help="trust run whose dev rows hold the predictor votes")
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    p.add_argument("--labels", required=True, help="hand labels from label-answers")
+    p.set_defaults(func=cmd_error_correlation)
+
+    p = sub.add_parser(
+        "split-freeze", help="freeze dev, confirmation and sealed tiers per eval set, grouped by document"
+    )
+    p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
+    p.add_argument("--generation", type=int, default=1)
+    p.add_argument("--sigma", type=float, default=0.3, help="standard deviation of the per-question difference")
+    p.add_argument("--delta", type=float, default=0.05, help="smallest effect worth detecting")
+    p.set_defaults(func=cmd_split_freeze)
 
     p = sub.add_parser("optimize-dump", help="record wide candidate lists with all scores for offline replay")
     p.add_argument("--name", required=True)
@@ -675,7 +1305,9 @@ def main() -> None:
     p.add_argument("--pipeline", default="m7-wide-rerank")
     p.set_defaults(func=cmd_optimize_dump)
 
-    p = sub.add_parser("optimize", help="evolutionary Pareto search over pipeline configs on dev; report held-out")
+    p = sub.add_parser(
+        "optimize", help="evolutionary Pareto search over pipeline configs on dev; confirm the knee once"
+    )
     p.add_argument("--name", required=True)
     p.add_argument("--dump", required=True, help="name of an optimize-dump run")
     p.add_argument("--sets", nargs="+", required=True, help="collection:eval-set pairs")
@@ -683,8 +1315,25 @@ def main() -> None:
     p.add_argument("--keep", type=int, default=14, help="front points uploaded per eval set")
     p.add_argument("--upload", action="store_true", help="upload the front as an experiment per eval set")
     p.add_argument("--reuse", action="store_true", help="read the saved front instead of searching again")
+    split_arguments(p)
     p.add_argument("--notes", default="")
     p.set_defaults(func=cmd_optimize)
+
+    p = sub.add_parser("load", help="open-loop load test of /v1/query: Poisson arrivals at fixed offered rates")
+    p.add_argument("--name", required=True)
+    p.add_argument("--set", required=True, help="collection:eval-set whose questions are replayed")
+    p.add_argument("--rates", nargs="+", type=float, default=[1.0, 2.0, 4.0])
+    p.add_argument("--duration", type=float, default=60.0, help="seconds per offered rate")
+    p.add_argument("--seed", type=int, default=7)
+    p.set_defaults(func=cmd_load)
+
+    p = sub.add_parser("compare", help="paired comparison of two runs that differ only in the factor under test")
+    p.add_argument("baseline")
+    p.add_argument("candidates", nargs="+", help="one or more arms; BH runs across all of them")
+    p.add_argument("--kind", default="trust", choices=["trust", "optimize", "stage1"])
+    p.add_argument("--factor", required=True, choices=record.FACTORS)
+    p.add_argument("--metrics", nargs="+", default=["correct", "cites_gold", "timings.engine_ms"])
+    p.set_defaults(func=cmd_compare)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")

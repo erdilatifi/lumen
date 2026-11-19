@@ -1,18 +1,4 @@
-from lumen_lab import holdout
-from lumen_lab.trust import complete, summary
-
-
-def test_answerable_cases_keep_the_document_split() -> None:
-    assert holdout.split({"id": "a", "gold_spans": [{}], "split": "test"}) == holdout.HELD_OUT
-    assert holdout.split({"id": "a", "gold_spans": [{}], "split": "dev"}) == holdout.DEV
-    assert holdout.split({"id": "a", "gold_spans": [{}], "split": "train"}) == holdout.DEV
-
-
-def test_unanswerable_cases_split_by_id_and_stay_put() -> None:
-    cases = [{"id": f"case-{i}", "gold_spans": [], "split": "test"} for i in range(200)]
-    first = [holdout.split(c) for c in cases]
-    assert first == [holdout.split(c) for c in cases]
-    assert 60 < first.count(holdout.DEV) < 140
+from lumen_lab.trust import complete, row, strata, summary
 
 
 def test_complete_sentences() -> None:
@@ -41,3 +27,51 @@ def test_summary_counts_false_abstains_and_gold() -> None:
     assert s["cites_gold"] == 1.0
     assert s["unanswerable_answered"] == 1
     assert s["total_ms_p50"] == 20
+
+
+def test_row_records_class_slots_reader_and_statuses() -> None:
+    gold = [{"document_id": "d", "start": 0, "end": 50}]
+    span = {"source_tag": "S1", "document_id": "d", "start": 20, "end": 30, "text": "30 seconds", "score": 2.0}
+    slot = {"kind": "duration", "attribute": "timeout"}
+    events = [
+        {"type": "retrieval", "signals": {}, "question": {"class": "factoid", "slots": [slot]}},
+        {
+            "type": "claim_check",
+            "verdict": "supported",
+            "status": "entailed",
+            "score": 0.9,
+            "sentence": "The timeout is 30 seconds.",
+            "evidence": [span],
+        },
+        {
+            "type": "done",
+            "answer": "The timeout is 30 seconds.",
+            "support": "supported",
+            "completeness": {
+                "status": "complete",
+                "slots": [{"slot": slot, "in_evidence": True, "in_answer": True}],
+            },
+            "reader": {"model": "r", "margin": 2.0, "span": span, "in_answer": True},
+            "timings": {"total_ms": 5.0, "generate_ms": 1.0, "reader_ms": 2.0},
+        },
+    ]
+    r = row("s", {"id": "c1", "question": "What is the default timeout?", "gold_spans": gold}, events)
+    assert r["class"] == "factoid"
+    assert r["completeness"] == "complete" and r["missing_slots"] == []
+    assert r["slots"][0]["by_reader"] is False
+    assert r["support"] == "supported" and r["claims"][0]["status"] == "entailed"
+    assert r["reader_margin"] == 2.0 and r["reader_cites_gold"]
+    assert set(strata([r, {**r, "class": None}])) == {"factoid", "unclassified"}
+
+
+def test_row_derives_paired_arm_metrics() -> None:
+    gold = [{"document_id": "d", "start": 0, "end": 50}]
+    abstained = [{"type": "abstain", "reason": "off_topic"}]
+    r = row("s", {"id": "c1", "question": "q", "gold_spans": gold}, abstained)
+    assert (r["answered"], r["wrong"], r["false_abstain"], r["complete"]) == (False, False, True, None)
+    done = [{"type": "done", "answer": "Something.", "completeness": {"status": "missing"}}]
+    off = row("s", {"id": "c2", "question": "q"}, done)
+    assert (off["answered"], off["wrong"], off["false_abstain"], off["complete"]) == (True, True, None, False)
+    assert (r["dropped"], off["dropped"]) == (0, 0)
+    trimmed = row("s", {"id": "c3", "question": "q"}, [{**done[0], "dropped": [1, 2]}])
+    assert trimmed["dropped"] == 2

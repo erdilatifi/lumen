@@ -1,28 +1,46 @@
 import json
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from lumen_lab import correctness, holdout
+from lumen_lab import correctness
 from lumen_lab.client import Lumen
 
 STAGES = (
     "embed_ms",
+    "embed_queue_ms",
     "dense_ms",
     "keyword_ms",
     "fusion_ms",
     "rerank_ms",
+    "rerank_queue_ms",
     "pack_ms",
     "first_token_ms",
     "generate_ms",
     "verify_ms",
+    "verify_queue_ms",
+    "plan_ms",
+    "reader_ms",
     "total_ms",
     "engine_ms",
 )
 OPTIONS = {"stream": False, "verify": True, "provider": "mock"}
+ARMS = ("slots", "reader", "complete", "staged", "symbols", "partial")
+
+
+class FellBack(Exception):
+    pass
+
+
+def guarded(events: list[dict[str, Any]], options: Mapping[str, Any]) -> list[dict[str, Any]]:
+    done = next((e for e in events if e["type"] == "done"), {})
+    generator = str(done.get("generator", ""))
+    if options.get("provider", "mock") != "mock" and generator.startswith("extractive"):
+        raise FellBack(f"{options['provider']} fell back to {generator}; resume when its quota resets")
+    return events
 
 
 def complete(sentence: str) -> bool:
@@ -36,14 +54,28 @@ def complete(sentence: str) -> bool:
     return bool(s) and s.endswith((".", "!", "?")) and s.count("`") % 2 == 0
 
 
-def cites_gold(claims: list[dict[str, Any]], gold: list[dict[str, Any]]) -> bool:
+def overlaps(span: Mapping[str, Any], gold: list[dict[str, Any]]) -> bool:
     return any(
-        ev["document_id"] == g["document_id"] and ev["start"] < g["end"] and ev["end"] > g["start"]
-        for c in claims
-        if c["verdict"] == "supported"
-        for ev in c["evidence"]
-        for g in gold
+        span["document_id"] == g["document_id"] and span["start"] < g["end"] and span["end"] > g["start"] for g in gold
     )
+
+
+def cites_gold(claims: list[dict[str, Any]], gold: list[dict[str, Any]]) -> bool:
+    return any(overlaps(ev, gold) for c in claims if c["verdict"] == "supported" for ev in c["evidence"])
+
+
+def slot_rows(completeness: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "kind": s["slot"]["kind"],
+            "attribute": s["slot"]["attribute"],
+            "in_evidence": s["in_evidence"],
+            "in_answer": s["in_answer"],
+            "by_reader": s.get("by_reader", False),
+            "retried": s.get("retried", False),
+        }
+        for s in completeness.get("slots", [])
+    ]
 
 
 def row(set_name: str, case: dict[str, Any], events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -56,6 +88,11 @@ def row(set_name: str, case: dict[str, Any], events: list[dict[str, Any]]) -> di
     answered = abstain is None and bool(done)
     shown = (done.get("verified_answer") or done.get("answer", "")) if answered else ""
     gold_cited = answered and bool(gold) and cites_gold(claims, gold)
+    question = retrieval.get("question") or {}
+    slots = slot_rows(done.get("completeness") or {})
+    reader = done.get("reader")
+    status = (done.get("completeness") or {}).get("status")
+    correct = answered and bool(gold) and correctness.correct(case, shown, gold_cited)
     timings = done.get("timings", {})
     if timings:
         timings = {**timings, "engine_ms": timings.get("total_ms", 0.0) - timings.get("generate_ms", 0.0)}
@@ -64,17 +101,34 @@ def row(set_name: str, case: dict[str, Any], events: list[dict[str, Any]]) -> di
         "set": set_name,
         "kind": case.get("kind", "unanswerable"),
         "answerable": bool(gold),
-        "split": holdout.split(case),
+        "split": case.get("tier", ""),
+        "question": case["question"],
+        "class": question.get("class"),
         "reason": "answered" if answered else (abstain["reason"] if abstain else "error"),
         "shown": shown,
-        "claims": [{"verdict": c["verdict"], "score": c["score"], "sentence": c["sentence"]} for c in claims],
+        "claims": [
+            {"verdict": c["verdict"], "status": c.get("status"), "score": c["score"], "sentence": c["sentence"]}
+            for c in claims
+        ],
         "cites_gold": gold_cited,
-        "correct": answered and bool(gold) and correctness.correct(case, shown, gold_cited),
+        "correct": correct,
+        "answered": answered,
+        "wrong": answered and not correct,
+        "false_abstain": not answered if gold else None,
+        "complete": status == "complete" if answered and status else None,
         "broken": answered and any(not complete(c["sentence"]) for c in supported),
+        "dropped": len(done.get("dropped") or []) if answered else 0,
         "signals": retrieval.get("signals"),
         "confidence": done.get("confidence"),
         "coverage": done.get("coverage"),
         "relevance": done.get("relevance"),
+        "support": done.get("support"),
+        "completeness": status,
+        "slots": slots,
+        "missing_slots": [s["attribute"] for s in slots if not s["in_answer"]],
+        "reader_margin": reader["margin"] if reader else None,
+        "reader_span": reader["span"]["text"] if reader else None,
+        "reader_cites_gold": reader is not None and bool(gold) and overlaps(reader["span"], gold),
         "timings": timings,
     }
 
@@ -86,7 +140,7 @@ def probe(
     cases: list[dict[str, Any]],
     out: Path,
     progress: Callable[[int, int], None] = lambda done, total: None,
-    verify: bool = True,
+    options: Mapping[str, Any] = OPTIONS,
 ) -> list[dict[str, Any]]:
     done: dict[str, dict[str, Any]] = {}
     if out.exists():
@@ -98,9 +152,8 @@ def probe(
         for i, case in enumerate(cases):
             if case["id"] in done:
                 continue
-            events = client.post(
-                "/v1/query", {"collection": collection, "query": case["question"], **OPTIONS, "verify": verify}
-            )
+            body = {"collection": collection, "query": case["question"], **options}
+            events = guarded(client.post("/v1/query", body), options)
             done[case["id"]] = row(set_name, case, events)
             sink.write(json.dumps(done[case["id"]], ensure_ascii=False) + "\n")
             progress(i + 1, len(cases))
@@ -154,3 +207,10 @@ def table(groups: dict[str, list[dict[str, Any]]]) -> str:
             f"{s.get('total_ms_p50', 0):.0f}/{s.get('total_ms_p95', 0):.0f} |"
         )
     return "\n".join(lines)
+
+
+def strata(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        out.setdefault(r.get("class") or "unclassified", []).append(r)
+    return dict(sorted(out.items()))

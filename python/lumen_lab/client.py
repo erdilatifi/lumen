@@ -11,10 +11,16 @@ RATE_LIMIT_RETRIES = 30
 
 class Lumen:
     def __init__(
-        self, base_url: str = "http://127.0.0.1:7700", api_key: str | None = None, timeout: float = 60.0
+        self,
+        base_url: str = "http://127.0.0.1:7700",
+        api_key: str | None = None,
+        timeout: float = 60.0,
+        rpm: float | None = None,
     ) -> None:
         headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
         self.http = httpx.Client(base_url=base_url, headers=headers, timeout=timeout)
+        self.interval = 60.0 / rpm if rpm else 0.0
+        self.last_post = 0.0
 
     def _json(self, method: str, path: str, **kwargs: Any) -> Any:
         response = self.http.request(method, path, **kwargs)
@@ -37,6 +43,8 @@ class Lumen:
         return response.content
 
     def post(self, path: str, body: Any) -> Any:
+        time.sleep(max(0.0, self.last_post + self.interval - time.monotonic()))
+        self.last_post = time.monotonic()
         return self._json("POST", path, json=body)
 
     def put(self, path: str, body: Any) -> Any:
@@ -56,10 +64,10 @@ class Lumen:
 
     def cases(self, eval_set_id: str) -> list[dict[str, Any]]:
         moved = self.post(f"/v1/eval-sets/{eval_set_id}/reanchor", {})
-        if moved["exact"] or moved["fuzzy"] or moved["stale"]:
+        if moved["exact"] or moved["moved"] or moved["changed"] or moved["stale"]:
             print(
-                f"gold spans re-anchored to current text: {moved['exact']} exact, "
-                f"{moved['fuzzy']} fuzzy, {moved['stale']} stale",
+                f"gold spans re-anchored to current text: {moved['exact']} exact, {moved['moved']} moved, "
+                f"{moved['changed']} changed, {moved['stale']} stale",
                 file=sys.stderr,
             )
         result: list[dict[str, Any]] = self.get(f"/v1/eval-sets/{eval_set_id}/cases")

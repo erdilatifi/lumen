@@ -80,3 +80,17 @@ def test_binary_accuracy_counts_partial_as_not_supported() -> None:
     scores = [{"id": "a", "verifier": "v", "verdict": "partial", "score": 0.5, "ms": 1.0}]
     assert claims.evaluate(items, scores)[0].per_construction["name-far"] == 0.0
     assert claims.evaluate(items, scores, two_class=True)[0].per_construction["name-far"] == 1.0
+
+
+def test_disagreement_counts_flipped_supported_decisions() -> None:
+    def row(verifier: str, i: int, verdict: str, ms: float) -> dict[str, object]:
+        return {"id": str(i), "verifier": verifier, "verdict": verdict, "ms": ms}
+
+    scores = [row("fp32", i, "supported" if i < 5 else "unsupported", 40.0) for i in range(10)]
+    scores += [row("int8", i, "supported" if i < 4 else "partial", 10.0) for i in range(10)]
+    scores += [row("int8 unguarded", i, "supported", 10.0) for i in range(10)]
+    [flips] = claims.disagreement(scores, "fp32")
+    assert flips.verifier == "int8"
+    assert flips.rate.mean == 0.1 and flips.rate.n == 10
+    assert flips.speedup == 4.0
+    assert "int8" in claims.flips_table("fp32", [flips])

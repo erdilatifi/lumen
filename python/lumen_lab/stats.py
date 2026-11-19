@@ -1,7 +1,14 @@
-from collections.abc import Sequence
+import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from statistics import NormalDist
 
 import numpy as np
+
+ALPHA = 0.05
+POWER = 0.8
+FDR = 0.10
+CHUNK = 2_000
 
 
 @dataclass(frozen=True)
@@ -19,6 +26,42 @@ class Estimate:
 class Comparison:
     delta: Estimate
     p_not_worse: float
+    p_value: float
+    mde: float
+
+    def __str__(self) -> str:
+        d = self.delta
+        return f"{d.mean:+.3f} [{d.low:+.3f}, {d.high:+.3f}] p={self.p_value:.3f} MDE {self.mde:.3f} n={d.n}"
+
+
+@dataclass(frozen=True)
+class SweepRow:
+    name: str
+    comparison: Comparison
+    distinguishable: bool
+
+    @property
+    def verdict(self) -> str:
+        if not self.distinguishable:
+            return "not distinguishable"
+        return "higher" if self.comparison.delta.mean > 0 else "lower"
+
+
+@dataclass(frozen=True)
+class Scores:
+    brier: float
+    log_loss: float
+    ece: float
+    reliability: float
+    resolution: float
+    uncertainty: float
+    n: int
+
+    def __str__(self) -> str:
+        return (
+            f"Brier {self.brier:.4f} (reliability {self.reliability:.4f}, resolution {self.resolution:.4f}, "
+            f"uncertainty {self.uncertainty:.4f}), log loss {self.log_loss:.4f}, ECE {self.ece:.4f}, n={self.n}"
+        )
 
 
 def bootstrap(values: Sequence[float], resamples: int = 10_000, seed: int = 7) -> Estimate:
@@ -31,13 +74,110 @@ def bootstrap(values: Sequence[float], resamples: int = 10_000, seed: int = 7) -
     return Estimate(float(x.mean()), float(low), float(high), int(x.size))
 
 
+def permutation(diff: np.ndarray, resamples: int = 10_000, seed: int = 7) -> float:
+    if diff.size == 0:
+        return float("nan")
+    rng = np.random.default_rng(seed)
+    observed = abs(diff.mean()) - 1e-12
+    extreme = 0
+    for start in range(0, resamples, CHUNK):
+        rows = min(CHUNK, resamples - start)
+        signs = rng.choice((-1.0, 1.0), size=(rows, diff.size))
+        extreme += int((np.abs((signs * diff).mean(axis=1)) >= observed).sum())
+    return (extreme + 1) / (resamples + 1)
+
+
+def z(alpha: float, power: float) -> float:
+    normal = NormalDist()
+    return normal.inv_cdf(1 - alpha / 2) + normal.inv_cdf(power)
+
+
+def mde(diff: Sequence[float], alpha: float = ALPHA, power: float = POWER) -> float:
+    d = np.asarray(diff, dtype=float)
+    if d.size < 2:
+        return float("nan")
+    return z(alpha, power) * float(d.std(ddof=1)) / math.sqrt(d.size)
+
+
+def needed(sigma: float, delta: float, alpha: float = ALPHA, power: float = POWER) -> int:
+    return math.ceil((z(alpha, power) * sigma / delta) ** 2)
+
+
+def detectable(sigma: float, n: int, alpha: float = ALPHA, power: float = POWER) -> float:
+    return z(alpha, power) * sigma / math.sqrt(n) if n else float("inf")
+
+
 def paired(candidate: Sequence[float], baseline: Sequence[float], resamples: int = 10_000, seed: int = 7) -> Comparison:
     a, b = np.asarray(candidate, dtype=float), np.asarray(baseline, dtype=float)
     if a.shape != b.shape:
-        raise ValueError("paired bootstrap needs the same cases in the same order")
+        raise ValueError("paired comparison needs the same cases in the same order")
     diff = a - b
+    if diff.size == 0:
+        nan = float("nan")
+        return Comparison(Estimate(nan, nan, nan, 0), nan, nan, nan)
     rng = np.random.default_rng(seed)
     means = diff[rng.integers(0, diff.size, size=(resamples, diff.size))].mean(axis=1)
     low, high = np.percentile(means, [2.5, 97.5])
     delta = Estimate(float(diff.mean()), float(low), float(high), int(diff.size))
-    return Comparison(delta, float((means >= 0).mean()))
+    return Comparison(delta, float((means >= 0).mean()), permutation(diff, resamples, seed), mde(diff))
+
+
+def benjamini_hochberg(p_values: Sequence[float], q: float = FDR) -> list[bool]:
+    tested = [i for i, p in enumerate(p_values) if not math.isnan(p)]
+    m = len(tested)
+    order = sorted(tested, key=lambda i: p_values[i])
+    passed = [rank for rank, i in enumerate(order, 1) if p_values[i] <= rank / m * q]
+    cut = max(passed, default=0)
+    keep = set(order[:cut])
+    return [i in keep for i in range(len(p_values))]
+
+
+def sweep(baseline: Sequence[float], candidates: Mapping[str, Sequence[float]], q: float = FDR) -> list[SweepRow]:
+    comparisons = {name: paired(values, baseline) for name, values in candidates.items()}
+    flags = benjamini_hochberg([c.p_value for c in comparisons.values()], q)
+    return [SweepRow(name, c, flag) for (name, c), flag in zip(comparisons.items(), flags, strict=True)]
+
+
+def ppi_mean(
+    predicted: Sequence[float], labelled_predicted: Sequence[float], labelled_truth: Sequence[float]
+) -> tuple[Estimate, float]:
+    f = np.asarray(predicted, dtype=float)
+    fl, y = np.asarray(labelled_predicted, dtype=float), np.asarray(labelled_truth, dtype=float)
+    if f.size < 2 or y.size < 2:
+        nan = float("nan")
+        return Estimate(nan, nan, nan, int(y.size)), nan
+    rectifier = float((y - fl).mean())
+    theta = float(f.mean()) + rectifier
+    half = NormalDist().inv_cdf(1 - ALPHA / 2) * math.sqrt(f.var(ddof=1) / f.size + (y - fl).var(ddof=1) / y.size)
+    return Estimate(theta, theta - half, theta + half, int(y.size)), rectifier
+
+
+def scores(p: Sequence[float], y: Sequence[bool], bins: int = 10) -> Scores:
+    prob = np.clip(np.asarray(p, dtype=float), 0.0, 1.0)
+    truth = np.asarray(y, dtype=float)
+    n = prob.size
+    if n == 0:
+        nan = float("nan")
+        return Scores(nan, nan, nan, nan, nan, nan, 0)
+    clipped = np.clip(prob, 1e-12, 1 - 1e-12)
+    base = truth.mean()
+    bucket = np.minimum((prob * bins).astype(int), bins - 1)
+    ece = reliability = resolution = 0.0
+    for k in range(bins):
+        inside = bucket == k
+        share = inside.sum() / n
+        if not share:
+            continue
+        confidence, observed = prob[inside].mean(), truth[inside].mean()
+        ece += share * abs(confidence - observed)
+        reliability += share * (confidence - observed) ** 2
+        resolution += share * (observed - base) ** 2
+    return Scores(
+        float(((prob - truth) ** 2).mean()),
+        float(-(truth * np.log(clipped) + (1 - truth) * np.log(1 - clipped)).mean()),
+        float(ece),
+        float(reliability),
+        float(resolution),
+        float(base * (1 - base)),
+        int(n),
+    )

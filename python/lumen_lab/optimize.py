@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from lumen_lab import holdout, spans, stats
+from lumen_lab import spans, stats
 from lumen_lab.client import Lumen
 
 KEPT = ("id", "document_id", "start", "end", "ordinal", "tokens", "text")
@@ -84,7 +84,6 @@ def dump(
             row = {
                 "case_id": case["id"],
                 "set": set_name,
-                "split": holdout.split(case),
                 "gold": case["gold_spans"],
                 "hits": hits,
                 "timings": result["timings"],
@@ -275,8 +274,8 @@ def paired(rows: list[dict[str, Any]], a: Config, b: Config, metric: str = "reca
     return stats.paired([evaluate_case(r, a)[metric] for r in rows], [evaluate_case(r, b)[metric] for r in rows])
 
 
-def split_rows(rows: list[dict[str, Any]], split: str) -> list[dict[str, Any]]:
-    return [r for r in rows if r["split"] == split and r["gold"]]
+def tier_rows(rows: list[dict[str, Any]], ids: set[str]) -> list[dict[str, Any]]:
+    return [r for r in rows if r["case_id"] in ids and r["gold"]]
 
 
 def to_dict(c: Config) -> dict[str, Any]:

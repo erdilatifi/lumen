@@ -4,6 +4,8 @@ from typing import Any
 
 import numpy as np
 
+from lumen_lab import stats
+
 NEUTRAL_COVERAGE = 0.5
 DEFAULT_COVERAGE_WEIGHT = 4.0
 RECALL_OK = 0.5
@@ -18,6 +20,7 @@ class Example:
     case_id: str
     coverage: float = NEUTRAL_COVERAGE
     gated: bool = True
+    reader: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,7 @@ class Fit:
     w_top: float
     w_gap: float
     w_coverage: float = DEFAULT_COVERAGE_WEIGHT
+    w_reader: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -71,6 +75,31 @@ def answer_examples(rows: list[dict[str, Any]], answerable: set[str]) -> list[Ex
     return out
 
 
+def trust_examples(rows: list[dict[str, Any]]) -> list[Example]:
+    out = []
+    for row in rows:
+        signals = row.get("signals")
+        if row.get("error") or not signals:
+            continue
+        gated = row.get("reason") not in FORCED
+        answerable = row.get("false_abstain") is not None
+        if gated and answerable and not row["answered"]:
+            continue
+        coverage = row.get("coverage")
+        out.append(
+            Example(
+                float(signals["top_score"]),
+                float(signals["gap"]),
+                bool(row["answered"] and row["correct"]),
+                row["case_id"],
+                0.0 if coverage is None else float(coverage),
+                gated,
+                float(row.get("reader_margin") or 0.0),
+            )
+        )
+    return out
+
+
 def half(case_id: str) -> int:
     return hashlib.sha256(case_id.encode()).digest()[0] % 2
 
@@ -97,17 +126,18 @@ def fit(train: list[Example]) -> Fit:
     return Fit(float(w[0]), float(w[1]), float(w[2]))
 
 
-def fit_answers(train: list[Example]) -> Fit:
-    x = np.array([[e.top, e.gap, e.coverage] for e in train], dtype=float)
+def fit_answers(train: list[Example], reader: bool = False) -> Fit:
+    x = np.array([[e.top, e.gap, e.coverage, *([e.reader] if reader else [])] for e in train], dtype=float)
     y = np.array([e.good for e in train], dtype=float)
     w = fit_logistic(x, y, 0.0)
-    return Fit(float(w[0]), float(w[1]), float(w[2]), float(w[3]))
+    return Fit(float(w[0]), float(w[1]), float(w[2]), float(w[3]), float(w[4]) if reader else 0.0)
 
 
 def confidence(model: Fit, e: Example) -> float:
     if not e.gated:
         return float("-inf")
-    z = model.bias + model.w_top * e.top + model.w_gap * e.gap + model.w_coverage * e.coverage
+    z = model.bias + model.w_top * e.top + model.w_gap * e.gap
+    z += model.w_coverage * e.coverage + model.w_reader * e.reader
     return float(1 / (1 + np.exp(-z)))
 
 
@@ -137,6 +167,7 @@ class Result:
     calibration_cases: int
     held_out_risk: float
     held_out_coverage: float
+    scores: stats.Scores
 
 
 def calibrate(rows: list[Example], target: float, answers: bool = False) -> Result:
@@ -147,7 +178,9 @@ def calibrate(rows: list[Example], target: float, answers: bool = False) -> Resu
     wrong = np.array([not e.good for e in held])
     curve = risk_curve(scores, wrong)
     chosen = crc_threshold(curve, target)
-    return Result(model, chosen, curve, len(train), len(held), chosen.risk, chosen.coverage)
+    gated = np.isfinite(scores)
+    quality = stats.scores(scores[gated].tolist(), (~wrong[gated]).tolist())
+    return Result(model, chosen, curve, len(train), len(held), chosen.risk, chosen.coverage, quality)
 
 
 def thin(curve: list[Point], keep: int = 60) -> list[Point]:
@@ -163,6 +196,7 @@ def payload(result: Result, target: float, floor: float, source: str) -> dict[st
         "w_top": result.model.w_top,
         "w_gap": result.model.w_gap,
         "w_coverage": result.model.w_coverage,
+        "w_reader": result.model.w_reader,
         "threshold": result.chosen.threshold,
         "retrieval_floor": floor,
         "target_risk": target,
@@ -171,3 +205,41 @@ def payload(result: Result, target: float, floor: float, source: str) -> dict[st
         "source": source,
         "curve": [p.__dict__ for p in thin(result.curve)],
     }
+
+
+@dataclass(frozen=True)
+class ReaderGain:
+    without: Fit
+    with_reader: Fit
+    fit_cases: int
+    held_cases: int
+    scores_without: stats.Scores
+    scores_with: stats.Scores
+    log_loss: stats.Comparison
+    brier: stats.Comparison
+
+
+def losses(model: Fit, held: list[Example]) -> tuple[list[float], list[float], list[float]]:
+    p = np.clip([confidence(model, e) for e in held], 1e-6, 1 - 1e-6)
+    y = np.array([e.good for e in held], dtype=float)
+    log_loss = -(y * np.log(p) + (1 - y) * np.log(1 - p))
+    return p.tolist(), log_loss.tolist(), ((p - y) ** 2).tolist()
+
+
+def reader_gain(rows: list[Example]) -> ReaderGain:
+    train = [e for e in rows if half(e.case_id) == 0 and e.gated]
+    held = [e for e in rows if half(e.case_id) == 1 and e.gated]
+    without, with_reader = fit_answers(train), fit_answers(train, reader=True)
+    p0, ll0, b0 = losses(without, held)
+    p1, ll1, b1 = losses(with_reader, held)
+    y = [e.good for e in held]
+    return ReaderGain(
+        without,
+        with_reader,
+        len(train),
+        len(held),
+        stats.scores(p0, y),
+        stats.scores(p1, y),
+        stats.paired(ll1, ll0),
+        stats.paired(b1, b0),
+    )

@@ -96,6 +96,6 @@ def test_compare_lists_questions_that_lost_or_gained_evidence() -> None:
     after = score(CASES, DOCS, [{"id": "q1", "passages": [noise]}], budget=2000)
     text = compare(before, after, "before")
     assert "## Against before" in text
-    assert "| recall_at_budget | -1.000 [-1.000, -1.000] | 0.00 |" in text
+    assert "| recall_at_budget | -1.000 [-1.000, -1.000] | 1.000 | nan | not distinguishable |" in text
     assert "Evidence lost: 1 of 1 questions. q1 (1.00 → 0.00)" in text
     assert "Evidence gained: 0 of 1 questions." in text
