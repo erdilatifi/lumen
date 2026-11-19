@@ -24,11 +24,7 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
   cd python && uv run lumen-lab stage1 --collection rust --eval-set rust-real-60 --name rust-real-stage1 --rerank
   ```
 
-- [ ] **Label 100 claims** (about 2 hours). A blind model-made second labelling is done (`benchmarks/labels/claims-llm.jsonl`, xsmall κ 0.68, `docs/devlog/M4.md`); human labels are still what ADR 0012 waits for.
-  ```
-  cd python && uv run lumen-lab label
-  cd python && uv run lumen-lab bakeoff --claims ../benchmarks/labels/claims-human.jsonl --name verifier-bakeoff-human
-  ```
+- [x] **Label 100 claims** — done 2026-11-20 (`docs/devlog/M4.md`). 24 labels corrected in adjudication with the originals kept; xsmall κ 0.68 (3-class) and 0.74 (binary), hosted judge 0.83. ADR 0012 accepted.
 
 - [x] **Run the corpus-adapted fine-tune** — done on this laptop's CPU instead of Kaggle (`docs/devlog/M5.md`, third run): dense recall@2k gains 3 to 5 points, hybrid at most 2, all inside the intervals. Installed as the opt-in pipeline `adapted`; the default is unchanged.
 

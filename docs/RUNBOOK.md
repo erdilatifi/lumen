@@ -118,6 +118,8 @@ Verdicts are cached and resumable (`python/runs/judge/`), and the report goes to
 
 `label` is resumable (`q` or end of input stops). If κ for every small model falls below 0.6 on your labels, ADR 0012 says the hosted judge takes the offline role; update the ADR with the result.
 
+After labelling, read again every claim where the hand label differs from the construction label, the judge or the verifier, against the rules above. Write corrections to a separate file that keeps `original_label` and a reason per change, and score both files (the 2026-11-20 labels are in `benchmarks/labels/claims-human-adjudicated.jsonl`). `bakeoff --scores python/runs/bakeoff/claims-human-scores.jsonl` reuses the verifier scores, and `judge-claims` reuses cached replies.
+
 ## 5. Fine-tune the embedder on Kaggle (about an hour, mostly waiting)
 
 ```

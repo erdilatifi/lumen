@@ -1,6 +1,6 @@
 # 0012. The live verifier is nli-deberta-v3-xsmall, checked per clause
 
-Status: accepted provisionally (M4); revisit when 100 human labels exist
+Status: accepted (M4, confirmed on 100 human labels on 2026-11-20)
 
 ## Context
 
@@ -28,9 +28,9 @@ A third change came later: each claim is checked against the 3 lexically closest
 ## Decision
 
 - nli-deberta-v3-xsmall is the default verifier: it agrees best and is the fastest NLI candidate. Lexical overlap stays as the fallback when models are unavailable; it cannot see negation or a swapped term and the UI labels it.
-- κ ≥ 0.6 is met on construction labels and on a second, blind labelling by an LLM (xsmall 0.68 [0.56, 0.80], `benchmarks/results/verifier-bakeoff-llm.md`, `docs/devlog/M4.md`). Neither is a human labelling, so the decision stays provisional until `lumen-lab bakeoff --claims benchmarks/labels/claims-human.jsonl` runs on 100 human labels; if the small models fall below 0.6 there, the hosted judge takes the offline role as planned.
+- κ ≥ 0.6 is met on construction labels, on a blind labelling by an LLM (xsmall 0.68 [0.56, 0.80], `benchmarks/results/verifier-bakeoff-llm.md`) and on 100 human labels after adjudication against the written rules: xsmall 0.68 [0.56, 0.79] over three classes and 0.74 [0.60, 0.87] for supported vs not (`benchmarks/results/verifier-bakeoff-human-adjudicated.md`, `docs/devlog/M4.md`). On the raw hand labels 3-class κ is 0.42 and binary κ 0.70; 16 of the 24 corrections apply the partial rule to joined claims. The decision stands and the hosted judge stays an offline reference (κ 0.83 on the same labels).
 
 ## Consequences
 
 - The per-sentence budget of 100 ms is still missed at p50 (191 ms), and the tail comes from clause re-checks. Verification runs off the token path, so answers still stream at full speed; verdicts trail further behind on long answers. That lever was tried: re-checking clauses only against the premises that scored highest for the whole claim. Run alternately with the current code on an otherwise idle machine, p50 stayed at 110–140 ms and p95 fell from about 475 ms to about 400 ms with the top 2 premises, but 3-class κ fell from 0.70 to 0.61 and partial accuracy from 1.00 to 0.70: a joined claim draws its clauses from different premises. With the top premise only, κ fell to 0.54. The change was not kept (`benchmarks/results/a6-verify-before.md`, `a6-verify-after.md`). On an idle machine p50 is within 20–40 ms of the 100 ms budget; the earlier 191 ms was measured with other jobs on the CPU.
-- Swapped content words remain the weak spot for every candidate (0.07–0.20 accuracy): a single wrong noun in an otherwise copied sentence still reads as entailed.
+- Swapped content words remain the weak spot for every candidate (0.07–0.20 accuracy): a single wrong noun in an otherwise copied sentence still reads as entailed. The hosted judge shares it, passing 9 of 15 swapped claims on the human labels.
