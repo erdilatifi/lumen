@@ -23,6 +23,16 @@ Lumen is also a self-hosted question-answering engine: one Rust binary with SQLi
 | MCP server (`lumen mcp`, `/mcp`) and `/v1/chat/completions` | shipped |
 | Prebuilt archives for Linux x86-64, macOS arm64 and Windows x86-64 | experimental: the release workflow builds them; no release is published yet |
 | Source revisions: old text kept per content change, spans and citations name their revision, outdated indexes flagged, `lumen gc` | shipped (ADR 0014) |
+| Judged answer quality with hosted models | measured: 87% (Rust Book and Reference) and 84% (rmcp) of shown answers judged correct, 2.8% and 5.4% judged incorrect; references and verdicts are model-made (M16, M17) |
+| Risk Contract: a stated wrong-answer bound per collection, carried in the API and shown in the Lab | experimental: no collection is certified at a 10% target; the best bounds are 65.9% (rust) and 52.0% (rmcp) |
+| Provenance: a W3C PROV-O record for every trace at `/v1/traces/{id}/provenance` | shipped |
+| Validity and time: documents carry a validity interval and can supersede each other; `--as-of` replays the corpus and earlier revision text as it stood on a date; claims on expired documents are marked `stale` | shipped (M14, M19) |
+| Injection and hidden-text defences: zero-width and bidi characters, CSS-hidden HTML, hidden PDF text and image alt text are handled at ingest; instruction-like sentences are flagged and can be scrubbed | shipped: on 267 dev questions scrubbing takes injection success from 64–89% to 0% with no change in clean accuracy |
+| Span remapping through edits (`/v1/remap`) and drift by kind (query, corpus, retrieval, quality) | shipped |
+| Code-symbol graph for source code | experimental: opt-in; no significant gain measured with the mock generator |
+| Admission control: one CPU budget, requests over `LUMEN_LATENCY_BUDGET_MS` get 503 with `Retry-After` | shipped |
+| Hardware profiles: `lite`, `standard`, `workstation`, `server`, picked at startup or forced with `--profile`; shown at `GET /v1/system`, in Settings and in the serve banner | shipped; only thread and batch settings change, never a quality setting, and only `lite` is measured (M20) |
+| Index management: `lumen index list`, `lumen index rm <id>` | shipped |
 | Accounts, teams, more than one user per server | planned, not started |
 
 ## Score your own retrieval in five minutes
@@ -64,7 +74,7 @@ pnpm --dir web install && pnpm --dir web build
 ### First run
 
 - Models download on first use into `~/.cache/lumen/models` (`LUMEN_MODELS_DIR` overrides it): the embedder (34 MB) and the NLI verifier (92 MB). The optional reranker adds 23 MB. After that Lumen works offline.
-- Plan for about 1 GB of free RAM while ingesting and answering. A 6 GB laptop is enough.
+- Plan for about 1 GB of free RAM while ingesting and answering. A 6 GB laptop is enough. Lumen picks a hardware profile from the RAM and cores it finds and prints it in the `lumen serve` banner; `--profile lite|standard|workstation|server` or `LUMEN_PROFILE` overrides it (see `docs/RUNBOOK.md`).
 - Data lives in `./.lumen` (`--data-dir` or `LUMEN_DATA_DIR` changes it). `lumen serve` prints the data, config and model directories it uses.
 
 Then:
@@ -90,6 +100,7 @@ Docker: `docker compose -f deploy/docker-compose.yml up --build` builds the imag
 
 - **Abstention costs coverage.** With a 5% risk target, the calibrated rule answers 27.9% of questions on the Rust Book and Reference (risk 4.3%) and 14.6% on the rmcp code base (risk 4.0%). At about 70% coverage the risk is 15.0% and 18.5%. The labels are synthetic questions scored by retrieval (recall ≥ 0.5 counts as good); no answer was judged by a person or an LLM. Sources: `benchmarks/results/*-a3-context-calibration.json`, `docs/devlog/M4.md`.
 - **The verifier is not measured against people.** `nli-deberta-v3-xsmall` reaches κ 0.70 [0.58, 0.81] over three classes and 0.74 for supported vs not, on 100 claims labelled by construction (exact, trimmed, joined, negated, swapped, foreign), and κ 0.68 [0.56, 0.80] on a blind second labelling of the same claims by an LLM. It catches only 7% of swapped claims. A swap guard downgrades a supported claim whose numbers are missing from its premises or whose names and identifiers are missing from the cited chunks. On 106 claims built from number and name swaps it lifts κ for supported vs not from 0.76 to 0.86 and cuts the swaps passed as supported from 9 of 76 to 4, with no false downgrades on 30 exact claims; it still passes a name taken from elsewhere in the cited chunk, and it is not measured on paraphrased answers (`verifier-swap-guard-swaps.md`). It changes nothing on the common-word swaps above (`verifier-swap-guard-construction.md`). Checking a sentence takes 191 ms p50 and 707 ms p95, off the token path. Sources: `benchmarks/results/verifier-bakeoff-construction.md`, `verifier-bakeoff-llm.md`.
+- **Answer correctness is judged by models, not people.** The hosted-model stages compare answers with model-written references and model judges, so the numbers are agreement with them, not truth. On rust dev, 24 of 44 answers are shown and judged correct and none incorrect; the rest are held back, often on answers the judge calls correct (`docs/devlog/M17.md`).
 - **The benchmark questions are synthetic.** The 300 questions per corpus were written by an LLM and 10% of them reviewed by another LLM (22% rejected). On 60 learner-style questions that do not reuse the book's wording, recall@2k falls from 0.86 to 0.78. Questions and labels from people are still to come.
 - Context precision results in `benchmarks/results/` before 2026-11-14 use an older definition that could not separate configurations; see `docs/devlog/M2.md`.
 - PDFs are read for their text layer; scanned PDFs need an OCR tool named in `LUMEN_OCR_COMMAND`, and tables or multi-column layouts can come out in an odd order. Word is read as `.docx`; older `.doc` and other Office files are not.
@@ -109,6 +120,9 @@ All numbers live in `benchmarks/results/` and in the Lab. Read the data-source l
 | Verifier bake-off and swap guard | `verifier-bakeoff-construction.md`, `verifier-bakeoff-llm.md`, `verifier-swap-guard-swaps.md` | 100 claims labelled by construction, then blind by an LLM; 106 number and name swaps |
 | Latency per stage on a Ryzen 7 5700U | `benchmarks/latency/m1.json`, `docs/devlog/M1.md` | measured |
 | Load test, 100 concurrent users: retrieve p95 91 ms at 1,148 req/s; full answers 7/s | `docs/devlog/M6.md` | measured on a GitHub runner, mock LLM |
+| Judged answers with hosted models: 87% / 84% of shown answers correct, 2.8% / 5.4% incorrect | `docs/devlog/M16.md`, `docs/devlog/M17.md` | model-written references, model judges |
+| First token: cold 1805 → 626 ms after the verifier load moved off the token path | `docs/devlog/M18.md` | measured on the 5.8 GB laptop, mock LLM |
+| Hardware profiles: forced `standard` against detected `lite` on the same laptop, same quality, not faster | `m20-compare.md`, `docs/devlog/M20.md` | rust dev, open-loop load at 1–8 rps |
 
 ## Related tools
 
