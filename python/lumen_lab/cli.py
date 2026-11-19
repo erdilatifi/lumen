@@ -41,6 +41,7 @@ from lumen_lab import (
     stage2,
     stats,
     survival,
+    temporal,
     testset,
     tiers,
     training,
@@ -996,6 +997,29 @@ def cmd_load(args: argparse.Namespace) -> None:
     print(f"\n{load.table(results)}\n\nwritten to {out}")
 
 
+def collection_id(client: Lumen, name: str) -> str:
+    found = next((c for c in client.get("/v1/collections") if c["name"] == name), None)
+    created: dict[str, Any] = found or client.post("/v1/collections", {"name": name})
+    return str(created["id"])
+
+
+def cmd_temporal(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    found = temporal.releases(Path(args.changelog).read_text(encoding="utf-8"))
+    work = Path(args.work)
+    folder = temporal.write_corpus(found, work)
+    releases_id = collection_id(client, f"{args.name}-releases")
+    temporal.wait(client, client.post(f"/v1/collections/{releases_id}/ingest", {"source": str(folder)}))
+    asked = temporal.ask(client, releases_id, found)
+    replayed = temporal.replay(client, collection_id(client, f"{args.name}-latest"), found, work / "latest", progress("replay"))
+    out = ROOT / "benchmarks" / "temporal" / f"{args.name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"releases": len(found), "asked": asked, "replayed": replayed}, indent=1), encoding="utf-8")
+    shown = sum(r["replayed"] for r in replayed)
+    print(f"\n{temporal.table(asked)}\n\nrevision replay: {shown}/{len(replayed)} as-of answers show the release then")
+    print(f"written to {out}")
+
+
 def progress(name: str) -> Callable[[int, int], None]:
     return lambda done, total: print(f"\r{name}: {done}/{total}", end="", file=sys.stderr)
 
@@ -1331,6 +1355,12 @@ def main() -> None:
     p.add_argument("--duration", type=float, default=60.0, help="seconds per offered rate")
     p.add_argument("--seed", type=int, default=7)
     p.set_defaults(func=cmd_load)
+
+    p = sub.add_parser("temporal", help="dated release corpus: as-of recall, stale rate and revision replay")
+    p.add_argument("--name", required=True)
+    p.add_argument("--changelog", required=True, help="a CHANGELOG.md with '## [x.y.z](link) - yyyy-mm-dd' headings")
+    p.add_argument("--work", required=True, help="folder for the generated release files and the replayed page")
+    p.set_defaults(func=cmd_temporal)
 
     p = sub.add_parser("compare", help="paired comparison of two runs that differ only in the factor under test")
     p.add_argument("baseline")

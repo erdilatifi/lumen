@@ -1,0 +1,2935 @@
+{
+ "releases": 61,
+ "asked": [
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.2.0?",
+   "gold": "rmcp-0.2.0.md",
+   "hits": 1,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.2.0?",
+   "gold": "rmcp-0.2.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.2.1?",
+   "gold": "rmcp-0.2.1.md",
+   "hits": 0,
+   "recall@1": false,
+   "stale@1": 0.0,
+   "recall@5": false,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.2.1?",
+   "gold": "rmcp-0.2.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.3.0?",
+   "gold": "rmcp-0.3.0.md",
+   "hits": 0,
+   "recall@1": false,
+   "stale@1": 0.0,
+   "recall@5": false,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.3.0?",
+   "gold": "rmcp-0.3.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.3.1?",
+   "gold": "rmcp-0.3.1.md",
+   "hits": 1,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.3.1?",
+   "gold": "rmcp-0.3.1.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.3.2?",
+   "gold": "rmcp-0.3.2.md",
+   "hits": 1,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.3.2?",
+   "gold": "rmcp-0.3.2.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.4.0?",
+   "gold": "rmcp-0.4.0.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.4.0?",
+   "gold": "rmcp-0.4.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.4.1?",
+   "gold": "rmcp-0.4.1.md",
+   "hits": 1,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.4.1?",
+   "gold": "rmcp-0.4.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.5.0?",
+   "gold": "rmcp-0.5.0.md",
+   "hits": 1,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.5.0?",
+   "gold": "rmcp-0.5.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.0?",
+   "gold": "rmcp-0.6.0.md",
+   "hits": 0,
+   "recall@1": false,
+   "stale@1": 0.0,
+   "recall@5": false,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.0?",
+   "gold": "rmcp-0.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.1?",
+   "gold": "rmcp-0.6.1.md",
+   "hits": 1,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.1?",
+   "gold": "rmcp-0.6.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.2?",
+   "gold": "rmcp-0.6.2.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.2?",
+   "gold": "rmcp-0.6.2.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.3?",
+   "gold": "rmcp-0.6.3.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.3?",
+   "gold": "rmcp-0.6.3.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.4?",
+   "gold": "rmcp-0.6.4.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.6.4?",
+   "gold": "rmcp-0.6.4.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.7.0?",
+   "gold": "rmcp-0.7.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.7.0?",
+   "gold": "rmcp-0.7.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.0?",
+   "gold": "rmcp-0.8.0.md",
+   "hits": 1,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.0?",
+   "gold": "rmcp-0.8.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.1?",
+   "gold": "rmcp-0.8.1.md",
+   "hits": 1,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.1?",
+   "gold": "rmcp-0.8.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.2?",
+   "gold": "rmcp-0.8.2.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.2?",
+   "gold": "rmcp-0.8.2.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.3?",
+   "gold": "rmcp-0.8.3.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.3?",
+   "gold": "rmcp-0.8.3.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.4?",
+   "gold": "rmcp-0.8.4.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.4?",
+   "gold": "rmcp-0.8.4.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.5?",
+   "gold": "rmcp-0.8.5.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.8.5?",
+   "gold": "rmcp-0.8.5.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.9.0?",
+   "gold": "rmcp-0.9.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.9.0?",
+   "gold": "rmcp-0.9.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.9.1?",
+   "gold": "rmcp-0.9.1.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.9.1?",
+   "gold": "rmcp-0.9.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.10.0?",
+   "gold": "rmcp-0.10.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.10.0?",
+   "gold": "rmcp-0.10.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.11.0?",
+   "gold": "rmcp-0.11.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.11.0?",
+   "gold": "rmcp-0.11.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.12.0?",
+   "gold": "rmcp-0.12.0.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.12.0?",
+   "gold": "rmcp-0.12.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.13.0?",
+   "gold": "rmcp-0.13.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.3333333333333333,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.13.0?",
+   "gold": "rmcp-0.13.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.14.0?",
+   "gold": "rmcp-0.14.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.14.0?",
+   "gold": "rmcp-0.14.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.15.0?",
+   "gold": "rmcp-0.15.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.15.0?",
+   "gold": "rmcp-0.15.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.16.0?",
+   "gold": "rmcp-0.16.0.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.16.0?",
+   "gold": "rmcp-0.16.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.17.0?",
+   "gold": "rmcp-0.17.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 0.17.0?",
+   "gold": "rmcp-0.17.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.0.0?",
+   "gold": "rmcp-1.0.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.0.0?",
+   "gold": "rmcp-1.0.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.1.0?",
+   "gold": "rmcp-1.1.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.1.0?",
+   "gold": "rmcp-1.1.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.1.1?",
+   "gold": "rmcp-1.1.1.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.1.1?",
+   "gold": "rmcp-1.1.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.2.0?",
+   "gold": "rmcp-1.2.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.2.0?",
+   "gold": "rmcp-1.2.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.3.0?",
+   "gold": "rmcp-1.3.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.3.0?",
+   "gold": "rmcp-1.3.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.4.0?",
+   "gold": "rmcp-1.4.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.4.0?",
+   "gold": "rmcp-1.4.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.5.0?",
+   "gold": "rmcp-1.5.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.5.0?",
+   "gold": "rmcp-1.5.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.6.0?",
+   "gold": "rmcp-1.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.6.0?",
+   "gold": "rmcp-1.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.7.0?",
+   "gold": "rmcp-1.7.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.7.0?",
+   "gold": "rmcp-1.7.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.8.0?",
+   "gold": "rmcp-1.8.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 1.8.0?",
+   "gold": "rmcp-1.8.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 2.0.0?",
+   "gold": "rmcp-2.0.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 2.0.0?",
+   "gold": "rmcp-2.0.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 2.1.0?",
+   "gold": "rmcp-2.1.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 2.1.0?",
+   "gold": "rmcp-2.1.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 2.2.0?",
+   "gold": "rmcp-2.2.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 2.2.0?",
+   "gold": "rmcp-2.2.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.0.0?",
+   "gold": "rmcp-3.0.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.0.0?",
+   "gold": "rmcp-3.0.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.6,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.0.1?",
+   "gold": "rmcp-3.0.1.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.0.1?",
+   "gold": "rmcp-3.0.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.0?",
+   "gold": "rmcp-3.1.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.0?",
+   "gold": "rmcp-3.1.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.1?",
+   "gold": "rmcp-3.1.1.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.1?",
+   "gold": "rmcp-3.1.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.2?",
+   "gold": "rmcp-3.1.2.md",
+   "hits": 3,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.2?",
+   "gold": "rmcp-3.1.2.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.3?",
+   "gold": "rmcp-3.1.3.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.3?",
+   "gold": "rmcp-3.1.3.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.4?",
+   "gold": "rmcp-3.1.4.md",
+   "hits": 3,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.1.4?",
+   "gold": "rmcp-3.1.4.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.2.0?",
+   "gold": "rmcp-3.2.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.2.0?",
+   "gold": "rmcp-3.2.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.3.0?",
+   "gold": "rmcp-3.3.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.3.0?",
+   "gold": "rmcp-3.3.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.4.0?",
+   "gold": "rmcp-3.4.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.4.0?",
+   "gold": "rmcp-3.4.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.4.1?",
+   "gold": "rmcp-3.4.1.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.4.1?",
+   "gold": "rmcp-3.4.1.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.5.0?",
+   "gold": "rmcp-3.5.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.5.0?",
+   "gold": "rmcp-3.5.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.5.1?",
+   "gold": "rmcp-3.5.1.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.5.1?",
+   "gold": "rmcp-3.5.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.6.0?",
+   "gold": "rmcp-3.6.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.6.0?",
+   "gold": "rmcp-3.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.7.0?",
+   "gold": "rmcp-3.7.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.7.0?",
+   "gold": "rmcp-3.7.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.8.0?",
+   "gold": "rmcp-3.8.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.8.0?",
+   "gold": "rmcp-3.8.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.9.0?",
+   "gold": "rmcp-3.9.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.9.0?",
+   "gold": "rmcp-3.9.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.10.0?",
+   "gold": "rmcp-3.10.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "named",
+   "question": "What changed in rmcp 3.10.0?",
+   "gold": "rmcp-3.10.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-02?",
+   "gold": "rmcp-0.2.0.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-02?",
+   "gold": "rmcp-0.2.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-09?",
+   "gold": "rmcp-0.2.1.md",
+   "hits": 1,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-09?",
+   "gold": "rmcp-0.2.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-22?",
+   "gold": "rmcp-0.3.0.md",
+   "hits": 1,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-22?",
+   "gold": "rmcp-0.3.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-29?",
+   "gold": "rmcp-0.3.1.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-07-29?",
+   "gold": "rmcp-0.3.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-02?",
+   "gold": "rmcp-0.3.2.md",
+   "hits": 2,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.5,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-02?",
+   "gold": "rmcp-0.3.2.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-06?",
+   "gold": "rmcp-0.4.0.md",
+   "hits": 1,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-06?",
+   "gold": "rmcp-0.4.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-13?",
+   "gold": "rmcp-0.5.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-13?",
+   "gold": "rmcp-0.5.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-24?",
+   "gold": "rmcp-0.6.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-08-24?",
+   "gold": "rmcp-0.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-01?",
+   "gold": "rmcp-0.6.1.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-01?",
+   "gold": "rmcp-0.6.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-07?",
+   "gold": "rmcp-0.6.3.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-07?",
+   "gold": "rmcp-0.6.3.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-17?",
+   "gold": "rmcp-0.6.4.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-17?",
+   "gold": "rmcp-0.6.4.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-29?",
+   "gold": "rmcp-0.7.0.md",
+   "hits": 3,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-09-29?",
+   "gold": "rmcp-0.7.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-05?",
+   "gold": "rmcp-0.8.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-05?",
+   "gold": "rmcp-0.8.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-14?",
+   "gold": "rmcp-0.8.1.md",
+   "hits": 1,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-14?",
+   "gold": "rmcp-0.8.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-21?",
+   "gold": "rmcp-0.8.2.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-21?",
+   "gold": "rmcp-0.8.2.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-28?",
+   "gold": "rmcp-0.8.3.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-10-28?",
+   "gold": "rmcp-0.8.3.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-04?",
+   "gold": "rmcp-0.8.4.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-04?",
+   "gold": "rmcp-0.8.4.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-11?",
+   "gold": "rmcp-0.8.5.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-11?",
+   "gold": "rmcp-0.8.5.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-20?",
+   "gold": "rmcp-0.9.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-20?",
+   "gold": "rmcp-0.9.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-27?",
+   "gold": "rmcp-0.9.1.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-11-27?",
+   "gold": "rmcp-0.9.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-12-04?",
+   "gold": "rmcp-0.10.0.md",
+   "hits": 3,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-12-04?",
+   "gold": "rmcp-0.10.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-12-13?",
+   "gold": "rmcp-0.11.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2025-12-13?",
+   "gold": "rmcp-0.11.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-01-01?",
+   "gold": "rmcp-0.12.0.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-01-01?",
+   "gold": "rmcp-0.12.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-01-19?",
+   "gold": "rmcp-0.13.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-01-19?",
+   "gold": "rmcp-0.13.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-02-01?",
+   "gold": "rmcp-0.14.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-02-01?",
+   "gold": "rmcp-0.14.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-02-13?",
+   "gold": "rmcp-0.15.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-02-13?",
+   "gold": "rmcp-0.15.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-02-22?",
+   "gold": "rmcp-0.16.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-02-22?",
+   "gold": "rmcp-0.16.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-01?",
+   "gold": "rmcp-0.17.0.md",
+   "hits": 3,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-01?",
+   "gold": "rmcp-0.17.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-03?",
+   "gold": "rmcp-1.0.0.md",
+   "hits": 3,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.6666666666666666,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-03?",
+   "gold": "rmcp-1.0.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-06?",
+   "gold": "rmcp-1.1.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-06?",
+   "gold": "rmcp-1.1.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-10?",
+   "gold": "rmcp-1.1.1.md",
+   "hits": 2,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-10?",
+   "gold": "rmcp-1.1.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-17?",
+   "gold": "rmcp-1.2.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-03-17?",
+   "gold": "rmcp-1.2.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-04-01?",
+   "gold": "rmcp-1.3.0.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-04-01?",
+   "gold": "rmcp-1.3.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-04-12?",
+   "gold": "rmcp-1.4.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-04-12?",
+   "gold": "rmcp-1.4.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-04-23?",
+   "gold": "rmcp-1.5.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-04-23?",
+   "gold": "rmcp-1.5.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-05-07?",
+   "gold": "rmcp-1.6.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-05-07?",
+   "gold": "rmcp-1.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-06-02?",
+   "gold": "rmcp-1.7.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-06-02?",
+   "gold": "rmcp-1.7.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-06-24?",
+   "gold": "rmcp-1.8.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-06-24?",
+   "gold": "rmcp-1.8.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-06-29?",
+   "gold": "rmcp-2.0.0.md",
+   "hits": 3,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-06-29?",
+   "gold": "rmcp-2.0.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-05?",
+   "gold": "rmcp-2.1.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-05?",
+   "gold": "rmcp-2.1.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-18?",
+   "gold": "rmcp-2.2.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-18?",
+   "gold": "rmcp-2.2.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-28?",
+   "gold": "rmcp-3.0.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-28?",
+   "gold": "rmcp-3.0.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-30?",
+   "gold": "rmcp-3.0.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-07-30?",
+   "gold": "rmcp-3.0.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-02?",
+   "gold": "rmcp-3.1.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-02?",
+   "gold": "rmcp-3.1.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-06?",
+   "gold": "rmcp-3.1.1.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-06?",
+   "gold": "rmcp-3.1.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-12?",
+   "gold": "rmcp-3.1.2.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-12?",
+   "gold": "rmcp-3.1.2.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-17?",
+   "gold": "rmcp-3.1.3.md",
+   "hits": 4,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.75,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-17?",
+   "gold": "rmcp-3.1.3.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-24?",
+   "gold": "rmcp-3.1.4.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-08-24?",
+   "gold": "rmcp-3.1.4.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-05?",
+   "gold": "rmcp-3.2.0.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-05?",
+   "gold": "rmcp-3.2.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-12?",
+   "gold": "rmcp-3.3.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-12?",
+   "gold": "rmcp-3.3.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-19?",
+   "gold": "rmcp-3.4.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-19?",
+   "gold": "rmcp-3.4.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-25?",
+   "gold": "rmcp-3.4.1.md",
+   "hits": 4,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-09-25?",
+   "gold": "rmcp-3.4.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-01?",
+   "gold": "rmcp-3.5.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-01?",
+   "gold": "rmcp-3.5.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-12?",
+   "gold": "rmcp-3.5.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-12?",
+   "gold": "rmcp-3.5.1.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-20?",
+   "gold": "rmcp-3.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-20?",
+   "gold": "rmcp-3.6.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-22?",
+   "gold": "rmcp-3.7.0.md",
+   "hits": 5,
+   "recall@1": true,
+   "stale@1": 0.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-22?",
+   "gold": "rmcp-3.7.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": true,
+   "stale@5": 0.8,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-29?",
+   "gold": "rmcp-3.8.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-10-29?",
+   "gold": "rmcp-3.8.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-11-08?",
+   "gold": "rmcp-3.9.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": true
+  },
+  {
+   "family": "dated",
+   "question": "What changed in the latest rmcp release as of 2026-11-08?",
+   "gold": "rmcp-3.9.0.md",
+   "hits": 5,
+   "recall@1": false,
+   "stale@1": 1.0,
+   "recall@5": false,
+   "stale@5": 1.0,
+   "temporal": false
+  }
+ ],
+ "replayed": [
+  {
+   "version": "0.2.0",
+   "as_of": "2026-11-19T18:33:41.270Z",
+   "replayed": true
+  },
+  {
+   "version": "0.2.1",
+   "as_of": "2026-11-19T18:33:41.724Z",
+   "replayed": true
+  },
+  {
+   "version": "0.3.0",
+   "as_of": "2026-11-19T18:33:42.260Z",
+   "replayed": true
+  },
+  {
+   "version": "0.3.1",
+   "as_of": "2026-11-19T18:33:42.767Z",
+   "replayed": true
+  },
+  {
+   "version": "0.3.2",
+   "as_of": "2026-11-19T18:33:43.377Z",
+   "replayed": true
+  },
+  {
+   "version": "0.4.0",
+   "as_of": "2026-11-19T18:33:43.874Z",
+   "replayed": true
+  },
+  {
+   "version": "0.4.1",
+   "as_of": "2026-11-19T18:33:44.289Z",
+   "replayed": true
+  },
+  {
+   "version": "0.5.0",
+   "as_of": "2026-11-19T18:33:44.886Z",
+   "replayed": true
+  },
+  {
+   "version": "0.6.0",
+   "as_of": "2026-11-19T18:33:45.638Z",
+   "replayed": true
+  },
+  {
+   "version": "0.6.1",
+   "as_of": "2026-11-19T18:33:46.216Z",
+   "replayed": true
+  },
+  {
+   "version": "0.6.2",
+   "as_of": "2026-11-19T18:33:46.713Z",
+   "replayed": true
+  },
+  {
+   "version": "0.6.3",
+   "as_of": "2026-11-19T18:33:47.100Z",
+   "replayed": true
+  },
+  {
+   "version": "0.6.4",
+   "as_of": "2026-11-19T18:33:47.709Z",
+   "replayed": true
+  },
+  {
+   "version": "0.7.0",
+   "as_of": "2026-11-19T18:33:48.377Z",
+   "replayed": true
+  },
+  {
+   "version": "0.8.0",
+   "as_of": "2026-11-19T18:33:48.961Z",
+   "replayed": true
+  },
+  {
+   "version": "0.8.1",
+   "as_of": "2026-11-19T18:33:49.403Z",
+   "replayed": true
+  },
+  {
+   "version": "0.8.2",
+   "as_of": "2026-11-19T18:33:49.954Z",
+   "replayed": true
+  },
+  {
+   "version": "0.8.3",
+   "as_of": "2026-11-19T18:33:50.360Z",
+   "replayed": true
+  },
+  {
+   "version": "0.8.4",
+   "as_of": "2026-11-19T18:33:50.886Z",
+   "replayed": true
+  },
+  {
+   "version": "0.8.5",
+   "as_of": "2026-11-19T18:33:51.346Z",
+   "replayed": true
+  },
+  {
+   "version": "0.9.0",
+   "as_of": "2026-11-19T18:33:51.860Z",
+   "replayed": true
+  },
+  {
+   "version": "0.9.1",
+   "as_of": "2026-11-19T18:33:52.337Z",
+   "replayed": true
+  },
+  {
+   "version": "0.10.0",
+   "as_of": "2026-11-19T18:33:52.706Z",
+   "replayed": true
+  },
+  {
+   "version": "0.11.0",
+   "as_of": "2026-11-19T18:33:53.197Z",
+   "replayed": true
+  },
+  {
+   "version": "0.12.0",
+   "as_of": "2026-11-19T18:33:53.653Z",
+   "replayed": true
+  },
+  {
+   "version": "0.13.0",
+   "as_of": "2026-11-19T18:33:54.458Z",
+   "replayed": true
+  },
+  {
+   "version": "0.14.0",
+   "as_of": "2026-11-19T18:33:54.798Z",
+   "replayed": true
+  },
+  {
+   "version": "0.15.0",
+   "as_of": "2026-11-19T18:33:55.214Z",
+   "replayed": true
+  },
+  {
+   "version": "0.16.0",
+   "as_of": "2026-11-19T18:33:55.684Z",
+   "replayed": true
+  },
+  {
+   "version": "0.17.0",
+   "as_of": "2026-11-19T18:33:56.179Z",
+   "replayed": true
+  },
+  {
+   "version": "1.0.0",
+   "as_of": "2026-11-19T18:33:56.575Z",
+   "replayed": true
+  },
+  {
+   "version": "1.1.0",
+   "as_of": "2026-11-19T18:33:56.790Z",
+   "replayed": true
+  },
+  {
+   "version": "1.1.1",
+   "as_of": "2026-11-19T18:33:57.028Z",
+   "replayed": true
+  },
+  {
+   "version": "1.2.0",
+   "as_of": "2026-11-19T18:33:57.334Z",
+   "replayed": true
+  },
+  {
+   "version": "1.3.0",
+   "as_of": "2026-11-19T18:33:57.598Z",
+   "replayed": true
+  },
+  {
+   "version": "1.4.0",
+   "as_of": "2026-11-19T18:33:57.808Z",
+   "replayed": true
+  },
+  {
+   "version": "1.5.0",
+   "as_of": "2026-11-19T18:33:58.037Z",
+   "replayed": true
+  },
+  {
+   "version": "1.6.0",
+   "as_of": "2026-11-19T18:33:58.320Z",
+   "replayed": true
+  },
+  {
+   "version": "1.7.0",
+   "as_of": "2026-11-19T18:33:58.551Z",
+   "replayed": true
+  },
+  {
+   "version": "1.8.0",
+   "as_of": "2026-11-19T18:33:58.989Z",
+   "replayed": true
+  },
+  {
+   "version": "2.0.0",
+   "as_of": "2026-11-19T18:33:59.332Z",
+   "replayed": true
+  },
+  {
+   "version": "2.1.0",
+   "as_of": "2026-11-19T18:33:59.565Z",
+   "replayed": true
+  },
+  {
+   "version": "2.2.0",
+   "as_of": "2026-11-19T18:33:59.799Z",
+   "replayed": true
+  },
+  {
+   "version": "3.0.0",
+   "as_of": "2026-11-19T18:34:00.988Z",
+   "replayed": true
+  },
+  {
+   "version": "3.0.1",
+   "as_of": "2026-11-19T18:34:01.322Z",
+   "replayed": true
+  },
+  {
+   "version": "3.1.0",
+   "as_of": "2026-11-19T18:34:01.686Z",
+   "replayed": true
+  },
+  {
+   "version": "3.1.1",
+   "as_of": "2026-11-19T18:34:02.109Z",
+   "replayed": true
+  },
+  {
+   "version": "3.1.2",
+   "as_of": "2026-11-19T18:34:02.314Z",
+   "replayed": true
+  },
+  {
+   "version": "3.1.3",
+   "as_of": "2026-11-19T18:34:02.566Z",
+   "replayed": true
+  },
+  {
+   "version": "3.1.4",
+   "as_of": "2026-11-19T18:34:02.807Z",
+   "replayed": true
+  },
+  {
+   "version": "3.2.0",
+   "as_of": "2026-11-19T18:34:03.097Z",
+   "replayed": true
+  },
+  {
+   "version": "3.3.0",
+   "as_of": "2026-11-19T18:34:03.347Z",
+   "replayed": true
+  },
+  {
+   "version": "3.4.0",
+   "as_of": "2026-11-19T18:34:03.632Z",
+   "replayed": true
+  },
+  {
+   "version": "3.4.1",
+   "as_of": "2026-11-19T18:34:03.841Z",
+   "replayed": true
+  },
+  {
+   "version": "3.5.0",
+   "as_of": "2026-11-19T18:34:04.113Z",
+   "replayed": true
+  },
+  {
+   "version": "3.5.1",
+   "as_of": "2026-11-19T18:34:04.365Z",
+   "replayed": true
+  },
+  {
+   "version": "3.6.0",
+   "as_of": "2026-11-19T18:34:05.034Z",
+   "replayed": true
+  },
+  {
+   "version": "3.7.0",
+   "as_of": "2026-11-19T18:34:05.332Z",
+   "replayed": true
+  },
+  {
+   "version": "3.8.0",
+   "as_of": "2026-11-19T18:34:05.581Z",
+   "replayed": true
+  },
+  {
+   "version": "3.9.0",
+   "as_of": "2026-11-19T18:34:06.190Z",
+   "replayed": true
+  },
+  {
+   "version": "3.10.0",
+   "as_of": "2026-11-19T18:34:06.476Z",
+   "replayed": true
+  },
+  {
+   "version": "3.10.0",
+   "as_of": null,
+   "replayed": true
+  }
+ ]
+}
