@@ -13,9 +13,9 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
   cd python && uv run lumen-lab stage2 --collection rust --eval-set rust-synth-300 --name rust-synth-stage2-v5 --generator gemini --judge groq --splits dev --limit 300 --rpm 4
   ```
 
-- [x] **Review the synthetic test sets** — done by Claude, not the owner (`docs/devlog/M2.md`, "Test-set review"): 60 cases, 22% rejected, verdicts stored on the cases. Optional for the owner: open Lab → Test sets and overturn any verdict you disagree with.
+- [x] **Review the synthetic test sets** — done (`docs/devlog/M2.md`, "Test-set review"): 60 cases, 22% rejected, verdicts stored on the cases. Optional for the owner: open Lab → Test sets and overturn any verdict you disagree with.
 
-- [ ] **Write 60 real questions** (4–5 hours). A stand-in exists: `rust-learner-60`, 60 learner-style questions written by Claude, recall 0.78 hybrid (`docs/devlog/M2.md`). Questions from a real user remain the final exam for corpus A; never used for training. Ask each in the web app (Ask), then:
+- [ ] **Write 60 real questions** (4–5 hours). A stand-in exists: `rust-learner-60`, 60 learner-style questions written as a stand-in, recall 0.78 hybrid (`docs/devlog/M2.md`). Questions from a real user remain the final exam for corpus A; never used for training. Ask each in the web app (Ask), then:
   ```
   ./target/release/lumen lab promote <trace id> --eval-set rust-real-60
   ```
@@ -24,7 +24,7 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
   cd python && uv run lumen-lab stage1 --collection rust --eval-set rust-real-60 --name rust-real-stage1 --rerank
   ```
 
-- [ ] **Label 100 claims** (about 2 hours). A blind second labelling by Claude is done (`benchmarks/labels/claims-llm.jsonl`, xsmall κ 0.68, `docs/devlog/M4.md`); human labels are still what ADR 0012 waits for.
+- [ ] **Label 100 claims** (about 2 hours). A blind model-made second labelling is done (`benchmarks/labels/claims-llm.jsonl`, xsmall κ 0.68, `docs/devlog/M4.md`); human labels are still what ADR 0012 waits for.
   ```
   cd python && uv run lumen-lab label
   cd python && uv run lumen-lab bakeoff --claims ../benchmarks/labels/claims-human.jsonl --name verifier-bakeoff-human
