@@ -117,14 +117,29 @@ This writes 2,908 pairs (2,643 self-supervised from all documents, 184 synthetic
 1. In Settings → Actions → General, allow GitHub Actions to create and approve pull requests (release-please needs it).
 2. Add a description, topics and the demo link on the repository page.
 
-## 7. Docker (not built here)
+## 7. Docker
+
+Built and smoke-tested here on 2026-11-17: image `lumen:local`, 229 MB, release build in 12 min 23 s with WSL capped at 2 GB by `%UserProfile%\.wslconfig`.
 
 ```
 docker compose -f deploy/docker-compose.yml up --build
 docker compose -f deploy/docker-compose.yml exec lumen lumen ingest /corpora/rust-book --collection rust
 ```
 
-The image build and the compose stack have not been run on this machine.
+- The server and runtime stages use Debian trixie (`rust:1.92-trixie`, `debian:trixie-slim`). The prebuilt ONNX Runtime that `ort` links needs glibc 2.38 or newer and a recent libstdc++; on bookworm the link fails on `__isoc23_strtoll`. `ort` 2.0.0-rc.15 also needs rustc 1.92.
+- Compose reads `../.env`. Docker's env-file parser rejects a line holding only `;`, so keep `.env` to `KEY=value` lines or the stack does not start.
+- Stop `lumen serve` first, or map another host port: compose binds 7700.
+- In Git Bash, set `MSYS_NO_PATHCONV=1` before `docker run -v ...:/corpora`, or the container path is rewritten to a Windows path.
+
+Smoke test (`docker run` with the `lumen-data` and `lumen-models` volumes and `data/corpora` mounted read-only):
+
+| Step | Result |
+| --- | --- |
+| Ingest `rust-book` | 1,724 chunks in 227 s, including the first model download |
+| `lumen query "how do lifetimes work" --collection rust` | 5 hits in 542 ms |
+| Container memory after ingest | 12–41 MiB idle (`docker stats`) |
+
+The build cache (9.2 GB) was pruned afterwards; Docker's virtual disk does not shrink on its own.
 
 ## 8. Demo
 
