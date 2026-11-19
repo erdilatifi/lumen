@@ -355,9 +355,18 @@ impl Store {
         collection_id: &str,
         doc: &SourceDoc,
     ) -> Result<(Document, DocumentChange)> {
+        self.upsert_dated(collection_id, doc, &Validity::default())
+    }
+
+    pub fn upsert_dated(
+        &self,
+        collection_id: &str,
+        doc: &SourceDoc,
+        overrides: &Validity,
+    ) -> Result<(Document, DocumentChange)> {
         let hash = content_hash(&doc.text);
         let char_len = doc.text.chars().count() as i64;
-        let validity = front_matter(&doc.text);
+        let validity = overrides.clone().or(front_matter(&doc.text));
         let now = now_ms();
         let (id, change) = {
             let mut conn = self.write();
@@ -371,7 +380,14 @@ impl Store {
                 .optional()
                 .map_err(db)?;
             let (id, revision, change) = match existing {
-                Some((id, h, revision)) if h == hash => (id, revision, DocumentChange::Unchanged),
+                Some((id, h, revision)) if h == hash => {
+                    tx.execute(
+                        "UPDATE documents SET valid_from = ?2, valid_until = ?3, supersedes = ?4 WHERE id = ?1",
+                        params![id, validity.valid_from, validity.valid_until, validity.supersedes],
+                    )
+                    .map_err(db)?;
+                    (id, revision, DocumentChange::Unchanged)
+                }
                 Some((id, _, revision)) => {
                     tx.execute(
                         "UPDATE documents SET title = ?2, kind = ?3, language = ?4, content_hash = ?5, text = ?6,
@@ -463,6 +479,18 @@ impl Store {
             )
             .optional()
             .map_err(db)
+    }
+
+    pub fn release_notes(&self, collection_id: &str) -> Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT text FROM documents WHERE collection_id = ?1
+                 AND (lower(uri) LIKE '%changelog%' OR lower(uri) LIKE '%releases%'
+                      OR lower(uri) LIKE '%history%' OR lower(uri) LIKE '%news%')",
+            )
+            .map_err(db)?;
+        collect(stmt.query_map([collection_id], |r| r.get(0)).map_err(db)?)
     }
 
     pub fn dated(&self, collection_id: &str, as_of: Option<i64>) -> Result<Vec<Dated>> {
@@ -1528,6 +1556,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumen_core::temporal::parse_time;
 
     fn store() -> (tempfile::TempDir, Store) {
         let dir = tempfile::tempdir().unwrap();
@@ -1654,6 +1683,32 @@ new",
         assert_eq!(dated.len(), 1);
         assert_eq!(dated[0].uri, "v2.md");
         assert_eq!(s.dated(&c.id, Some(0)).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn ingest_flags_override_front_matter_and_reach_unchanged_documents() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let doc = src(
+            "v2.md",
+            "---\nvalid_from: 2024-01-01\nsupersedes: v1.md\n---\nnew",
+        );
+        let flags = Validity {
+            valid_until: parse_time("2025-01-01"),
+            ..Validity::default()
+        };
+        let (first, _) = s.upsert_dated(&c.id, &doc, &flags).unwrap();
+        assert_eq!(first.validity.valid_from, parse_time("2024-01-01"));
+        assert_eq!(first.validity.valid_until, parse_time("2025-01-01"));
+        assert_eq!(first.validity.supersedes.as_deref(), Some("v1.md"));
+        let flags = Validity {
+            valid_from: parse_time("2023-06-01"),
+            ..Validity::default()
+        };
+        let (again, change) = s.upsert_dated(&c.id, &doc, &flags).unwrap();
+        assert_eq!(change, DocumentChange::Unchanged);
+        assert_eq!(again.validity.valid_from, parse_time("2023-06-01"));
+        assert_eq!(again.validity.valid_until, None);
     }
 
     #[test]

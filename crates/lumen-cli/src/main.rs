@@ -9,8 +9,9 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use lumen_core::events::QueryEvent;
+use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{LlmPolicy, Verdict};
-use lumen_ingest::IngestSource;
+use lumen_ingest::{IngestSource, Loaded};
 use lumen_server::answer::AnswerRequest;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
@@ -38,6 +39,10 @@ enum Command {
         pipeline: Option<String>,
         #[arg(long, value_parser = ["local_only", "remote_allowed"], default_value = "local_only")]
         policy: String,
+        #[arg(long, value_parser = date)]
+        valid_from: Option<i64>,
+        #[arg(long, value_parser = date)]
+        valid_until: Option<i64>,
     },
     Query {
         query: String,
@@ -135,6 +140,10 @@ enum LabAction {
     },
 }
 
+fn date(text: &str) -> std::result::Result<i64, String> {
+    parse_time(text).ok_or_else(|| format!("`{text}` is not a date such as 2024-06-30"))
+}
+
 fn dotenv_pairs(text: &str) -> Vec<(&str, &str)> {
     text.lines()
         .map(str::trim)
@@ -197,7 +206,16 @@ async fn run() -> Result<()> {
             collection,
             pipeline,
             policy,
-        } => ingest(config, &source, &collection, pipeline, &policy).await,
+            valid_from,
+            valid_until,
+        } => {
+            let validity = Validity {
+                valid_from,
+                valid_until,
+                supersedes: None,
+            };
+            ingest(config, &source, &collection, pipeline, &policy, validity).await
+        }
         Command::Query {
             query,
             collection,
@@ -448,6 +466,7 @@ async fn ingest(
     collection: &str,
     pipeline: Option<String>,
     policy: &str,
+    validity: Validity,
 ) -> Result<()> {
     let engine = Engine::new(config)?;
     let pipeline = engine.pipeline(pipeline.as_deref())?;
@@ -462,6 +481,7 @@ async fn ingest(
     })
     .await
     .with_context(|| format!("loading {source}"))?;
+    let loaded = Loaded { validity, ..loaded };
     let total = loaded.total;
     eprintln!("found {total} documents in {source}");
     let printed = Cell::new(Instant::now());
@@ -532,8 +552,35 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
 
 #[cfg(test)]
 mod tests {
-    use super::{dotenv_pairs, web_build_is_stale};
+    use super::{Cli, Command, dotenv_pairs, web_build_is_stale};
+    use clap::Parser;
+    use lumen_core::temporal::parse_time;
     use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn ingest_reads_validity_flags_and_rejects_bad_dates() {
+        let cli = Cli::try_parse_from([
+            "lumen",
+            "ingest",
+            "docs/",
+            "--valid-from",
+            "2024-01-01",
+            "--valid-until",
+            "2025-06-30T12:00:00Z",
+        ])
+        .unwrap();
+        let Command::Ingest {
+            valid_from,
+            valid_until,
+            ..
+        } = cli.command
+        else {
+            panic!("not an ingest command");
+        };
+        assert_eq!(valid_from, parse_time("2024-01-01"));
+        assert_eq!(valid_until, parse_time("2025-06-30T12:00:00"));
+        assert!(Cli::try_parse_from(["lumen", "ingest", "docs/", "--valid-from", "soon"]).is_err());
+    }
 
     #[test]
     fn a_web_build_older_than_its_sources_is_stale() {

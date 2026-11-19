@@ -864,6 +864,79 @@ async fn as_of_searches_the_revision_that_was_live_at_that_time() {
 }
 
 #[tokio::test]
+async fn time_words_in_the_question_pick_the_valid_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.collection("docs").unwrap();
+    let pipeline = engine.pipeline(None).unwrap();
+    let doc = |uri: &str, text: &str| SourceDoc {
+        uri: uri.into(),
+        title: uri.into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: text.into(),
+    };
+    let old = lumen_ingest::Loaded {
+        validity: lumen_core::temporal::Validity {
+            valid_until: lumen_core::temporal::parse_time("2024-01-01"),
+            ..Default::default()
+        },
+        ..vec![doc(
+            "upload-v1.md",
+            "# Upload limit\n\nThe upload size limit is ten megabytes per file.",
+        )]
+        .into()
+    };
+    engine
+        .ingest(&collection, old, &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    let rest = vec![
+        doc(
+            "upload-v2.md",
+            "---\nvalid_from: 2024-01-01\nsupersedes: upload-v1.md\n---\n# Upload limit\n\nThe upload size limit is fifty megabytes per file.",
+        ),
+        doc(
+            "CHANGELOG.md",
+            "# Changelog\n\n## [2.0.0] - 2024-01-01\n\nRaised the upload limit.\n",
+        ),
+    ];
+    engine
+        .ingest(&collection, rest.into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    let ask = |query: &str| {
+        let engine = engine.clone();
+        let body = json!({ "collection": "docs", "query": query });
+        async move {
+            let (status, body) = call_json(&engine, "POST", "/v1/retrieve", Some(body)).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let uris: Vec<String> = body["hits"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| h["document_uri"].as_str().unwrap().to_string())
+                .collect();
+            (uris, body)
+        }
+    };
+    let (uris, now) = ask("what is the upload size limit").await;
+    assert!(uris.contains(&"upload-v2.md".to_string()), "{now}");
+    assert!(now.get("valid_at").is_none(), "{now}");
+    assert_eq!(now["stale"].as_array().map(Vec::len), Some(1), "{now}");
+    for query in [
+        "what was the upload size limit in 2023",
+        "upload size limit before 2.0",
+    ] {
+        let (uris, then) = ask(query).await;
+        assert_eq!(then["valid_at"], "2023-12-31T23:59:59.999Z", "{then}");
+        assert!(uris.contains(&"upload-v1.md".to_string()), "{then}");
+        assert!(!uris.contains(&"upload-v2.md".to_string()), "{then}");
+        assert!(then.get("stale").is_none(), "{then}");
+    }
+}
+
+#[tokio::test]
 async fn remap_follows_spans_through_an_edit_and_reports_survival() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;

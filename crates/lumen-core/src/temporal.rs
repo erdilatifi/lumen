@@ -1,5 +1,7 @@
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -26,6 +28,14 @@ impl Validity {
 
     pub fn expired(&self, at: i64) -> bool {
         self.valid_until.is_some_and(|until| until <= at)
+    }
+
+    pub fn or(self, fallback: Self) -> Self {
+        Self {
+            valid_from: self.valid_from.or(fallback.valid_from),
+            valid_until: self.valid_until.or(fallback.valid_until),
+            supersedes: self.supersedes.or(fallback.supersedes),
+        }
     }
 }
 
@@ -108,6 +118,83 @@ pub fn front_matter(text: &str) -> Validity {
     v
 }
 
+static TIME_WORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(as of|in|during|by|on|before|until|prior to)\s+(?:(?:[a-z][\w-]*\s+)?v?(\d+\.\d+(?:\.\d+)?)\b|(\d{4})(?:-(\d{2})-(\d{2}))?\b)",
+    )
+    .expect("time word regex")
+});
+static RELEASE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?im)^[#\s]*(?:version\s+|release\s+)?\[?v?(\d+\.\d+(?:\.\d+)?)\]?\s*(?:[-:\x{2013}\x{2014}]\s*)?\(?(\d{4}-\d{2}-\d{2})\)?",
+    )
+    .expect("release regex")
+});
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TimeWord {
+    At(i64),
+    Release { version: String, before: bool },
+}
+
+impl TimeWord {
+    pub fn resolve(&self, releases: &[(String, i64)]) -> Option<i64> {
+        match self {
+            Self::At(at) => Some(*at),
+            Self::Release { version, before } => {
+                let key = version_key(version);
+                let day = releases.iter().find(|(v, _)| version_key(v) == key)?.1;
+                Some(if *before { day - 1 } else { day + DAY_MS - 1 })
+            }
+        }
+    }
+}
+
+fn version_key(version: &str) -> Vec<u64> {
+    let mut parts: Vec<u64> = version.split('.').filter_map(|p| p.parse().ok()).collect();
+    while parts.len() > 1 && parts.last() == Some(&0) {
+        parts.pop();
+    }
+    parts
+}
+
+pub fn time_word(question: &str) -> Option<TimeWord> {
+    TIME_WORD.captures_iter(question).find_map(|c| {
+        let before = matches!(
+            c[1].to_lowercase().as_str(),
+            "before" | "until" | "prior to"
+        );
+        if let Some(version) = c.get(2) {
+            return Some(TimeWord::Release {
+                version: version.as_str().into(),
+                before,
+            });
+        }
+        let year: i64 = c[3].parse().ok()?;
+        if !(1970..=2100).contains(&year) {
+            return None;
+        }
+        let (start, end) = match (c.get(4), c.get(5)) {
+            (Some(m), Some(d)) => {
+                let day = parse_time(&format!("{year}-{}-{}", m.as_str(), d.as_str()))?;
+                (day, day + DAY_MS)
+            }
+            _ => (
+                days_from_civil(year, 1, 1) * DAY_MS,
+                days_from_civil(year + 1, 1, 1) * DAY_MS,
+            ),
+        };
+        Some(TimeWord::At(if before { start - 1 } else { end - 1 }))
+    })
+}
+
+pub fn release_dates(text: &str) -> Vec<(String, i64)> {
+    RELEASE
+        .captures_iter(text)
+        .filter_map(|c| Some((c[1].to_string(), parse_time(&c[2])?)))
+        .collect()
+}
+
 #[derive(Debug, Clone)]
 pub struct Dated {
     pub document_id: String,
@@ -130,9 +217,17 @@ fn names(uri: &str, target: &str) -> bool {
 
 impl Timeline {
     pub fn at(docs: &[Dated], at: i64) -> Self {
+        Self::build(docs, at, true)
+    }
+
+    pub fn valid_at(docs: &[Dated], at: i64) -> Self {
+        Self::build(docs, at, false)
+    }
+
+    fn build(docs: &[Dated], at: i64, seen: bool) -> Self {
         let mut t = Self::default();
         for d in docs {
-            if d.first_seen > at || !d.validity.started(at) {
+            if (seen && d.first_seen > at) || !d.validity.started(at) {
                 t.absent.insert(d.document_id.clone());
             } else {
                 if d.validity.expired(at) {
@@ -230,5 +325,66 @@ mod tests {
         assert!(!after.stale("new", "docs/limits-v2.md"));
         assert!(after.absent.contains("late") && !after.absent.contains("new"));
         assert!(!after.stale("x", "docs/other-limits-v1.md"));
+        let valid = Timeline::valid_at(&docs, 60);
+        assert!(!valid.absent.contains("late"));
+    }
+
+    #[test]
+    fn questions_name_years_dates_and_releases() {
+        let at = |q: &str| time_word(q);
+        let end_2023 = parse_time("2024-01-01").map(|t| TimeWord::At(t - 1));
+        assert_eq!(at("What was the retention policy as of 2023?"), end_2023);
+        assert_eq!(at("how did borrowing work in 2023"), end_2023);
+        assert_eq!(
+            at("limits before 2022"),
+            parse_time("2022-01-01").map(|t| TimeWord::At(t - 1))
+        );
+        assert_eq!(
+            at("rules on 2024-03-05"),
+            parse_time("2024-03-06").map(|t| TimeWord::At(t - 1))
+        );
+        assert_eq!(
+            at("what changed before Rust 1.70?"),
+            Some(TimeWord::Release {
+                version: "1.70".into(),
+                before: true
+            })
+        );
+        assert_eq!(at("how do lifetimes work"), None);
+        assert_eq!(at("store 4096 bytes in 1024 slots"), None);
+    }
+
+    #[test]
+    fn releases_come_from_changelog_headings() {
+        let text = "# Changelog\n\nVersion 1.70.0 (2023-06-01)\n==========\n\n## [1.69.0] - 2023-04-20\n- fixed 1.2 things on 2020-01-01\n";
+        let releases = release_dates(text);
+        assert_eq!(
+            releases,
+            [
+                ("1.70.0".to_string(), parse_time("2023-06-01").unwrap()),
+                ("1.69.0".to_string(), parse_time("2023-04-20").unwrap())
+            ]
+        );
+        let before = TimeWord::Release {
+            version: "1.70".into(),
+            before: true,
+        };
+        assert_eq!(
+            before.resolve(&releases),
+            parse_time("2023-06-01").map(|t| t - 1)
+        );
+        let during = TimeWord::Release {
+            version: "1.69".into(),
+            before: false,
+        };
+        assert_eq!(
+            during.resolve(&releases),
+            parse_time("2023-04-21").map(|t| t - 1)
+        );
+        let unknown = TimeWord::Release {
+            version: "3.2".into(),
+            before: true,
+        };
+        assert_eq!(unknown.resolve(&releases), None);
     }
 }

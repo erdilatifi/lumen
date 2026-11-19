@@ -959,6 +959,7 @@ export interface components {
             sources: components["schemas"]["Source"][];
             stale?: string[];
             timings: components["schemas"]["StageTimings"];
+            valid_at?: string | null;
         };
         RetrievalConfig: {
             /** @default true */

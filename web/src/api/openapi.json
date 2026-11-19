@@ -2830,6 +2830,12 @@
           },
           "timings": {
             "$ref": "#/components/schemas/StageTimings"
+          },
+          "valid_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

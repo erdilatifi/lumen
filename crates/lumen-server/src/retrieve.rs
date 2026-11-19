@@ -7,7 +7,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::events::StageTimings;
 use lumen_core::fusion::reciprocal_rank_fusion;
 use lumen_core::pack::{PackItem, Source, pack_with};
-use lumen_core::temporal::{Timeline, parse_time};
+use lumen_core::temporal::{TimeWord, Timeline, iso_time, parse_time, release_dates, time_word};
 use lumen_core::text::{mentions, question_parts, specific_terms};
 use lumen_core::traits::{EmbedKind, dot};
 use lumen_core::types::{Chunk, Collection, Hit, IndexInfo};
@@ -56,6 +56,8 @@ pub struct Retrieval {
     pub timings: StageTimings,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stale: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_at: Option<String>,
     #[serde(skip)]
     pub chunks: HashMap<String, Chunk>,
 }
@@ -107,6 +109,11 @@ impl Engine {
             None => None,
         };
         let collection = self.collection(&req.collection)?;
+        let temporal = req.temporal.unwrap_or(true);
+        let valid_at = match (as_of, temporal) {
+            (None, true) => self.question_time(&collection.id, query)?,
+            _ => None,
+        };
         let index_id = match &req.index_id {
             Some(id) => id.clone(),
             None => self.default_index(&collection)?,
@@ -262,13 +269,13 @@ impl Engine {
                 chunk,
             });
         }
-        let timeline = if req.temporal.unwrap_or(true) {
-            Timeline::at(
+        let timeline = match (temporal, valid_at) {
+            (false, _) => Timeline::default(),
+            (true, Some(at)) => Timeline::valid_at(&self.store.dated(&collection.id, None)?, at),
+            (true, None) => Timeline::at(
                 &self.store.dated(&collection.id, as_of)?,
                 as_of.unwrap_or_else(now_ms),
-            )
-        } else {
-            Timeline::default()
+            ),
         };
         hits.retain(|h| !timeline.absent.contains(&h.chunk.document_id));
         timings.fusion_ms = ms(t);
@@ -379,8 +386,25 @@ impl Engine {
             signals,
             timings,
             stale: stale.into_iter().collect(),
+            valid_at: valid_at.map(iso_time),
             chunks,
         })
+    }
+
+    fn question_time(&self, collection_id: &str, query: &str) -> Result<Option<i64>> {
+        let Some(word) = time_word(query) else {
+            return Ok(None);
+        };
+        let releases = match word {
+            TimeWord::At(_) => Vec::new(),
+            TimeWord::Release { .. } => self
+                .store
+                .release_notes(collection_id)?
+                .iter()
+                .flat_map(|text| release_dates(text))
+                .collect(),
+        };
+        Ok(word.resolve(&releases))
     }
 }
 

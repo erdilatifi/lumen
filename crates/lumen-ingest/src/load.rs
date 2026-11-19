@@ -4,6 +4,7 @@ use std::process::Command;
 
 use futures::StreamExt;
 use lumen_core::injection::strip_invisible;
+use lumen_core::temporal::Validity;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_core::{Error, Result};
 use url::Url;
@@ -31,6 +32,7 @@ pub struct Loaded {
     pub docs: Docs,
     pub total: usize,
     pub skipped: Vec<String>,
+    pub validity: Validity,
 }
 
 impl Default for Loaded {
@@ -45,6 +47,7 @@ impl From<Vec<SourceDoc>> for Loaded {
             total: docs.len(),
             docs: Box::new(docs.into_iter().map(Ok)),
             skipped: Vec::new(),
+            validity: Validity::default(),
         }
     }
 }
@@ -297,6 +300,7 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
         docs: Box::new(docs),
         total,
         skipped,
+        validity: Validity::default(),
     })
 }
 
