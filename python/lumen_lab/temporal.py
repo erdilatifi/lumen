@@ -149,7 +149,13 @@ def replay(
         as_of = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(at / 1000)) + f".{at % 1000:03d}Z"
         result = client.retrieve(collection, LATEST, k=1, as_of=as_of)
         rows.append({"version": r.version, "as_of": as_of, "replayed": shows(result, r)})
-    rows.append({"version": found[-1].version, "as_of": None, "replayed": shows(client.retrieve(collection, LATEST, k=1), found[-1])})
+    rows.append(
+        {
+            "version": found[-1].version,
+            "as_of": None,
+            "replayed": shows(client.retrieve(collection, LATEST, k=1), found[-1]),
+        }
+    )
     return rows
 
 
@@ -170,7 +176,9 @@ def table(rows: list[dict[str, Any]]) -> str:
         for temporal in (True, False):
             group = [r for r in rows if r["family"] == family and r["temporal"] == temporal]
             n = len(group)
-            mean = {key: mean_of([r[key] for r in group]) for key in ("recall@1", "recall@5", "stale@1", "stale@5", "hits")}
+            mean = {
+                key: mean_of([r[key] for r in group]) for key in ("recall@1", "recall@5", "stale@1", "stale@5", "hits")
+            }
             lines.append(
                 f"| {family} | {'on' if temporal else 'off'} | {n} | {mean['recall@1']:.1%} | {mean['recall@5']:.1%} | "
                 f"{mean['stale@1']:.1%} | {mean['stale@5']:.1%} | {mean['hits']:.1f} |"

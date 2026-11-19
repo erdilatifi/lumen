@@ -72,6 +72,9 @@ def blocks(markdown: str) -> Iterator[str]:
             i += 1
 
 
+COOKIE_NOTICE = "This site stores your theme choice in local storage. Accept"
+
+
 def page(title: str, markdown: str, chapters: list[tuple[str, str]], at: int, main: bool) -> str:
     toc = "".join(
         f'<li class="chapter-item"><a href="{href}"{" class=active" if n == at else ""}>{name}</a></li>'
@@ -90,7 +93,7 @@ def page(title: str, markdown: str, chapters: list[tuple[str, str]], at: int, ma
 <script>var pathToRoot = "./"; window.playgroundCopyable = true; document.documentElement.classList.add("js");</script>
 </head>
 <body>
-<div id="cookie-banner" class="banner" style="display:none">This site stores your theme choice in local storage. Accept</div>
+<div id="cookie-banner" class="banner" style="display:none">{COOKIE_NOTICE}</div>
 <nav id="sidebar" class="sidebar" aria-label="Table of contents"><ol class="chapter">{toc}</ol></nav>
 <div id="menu-bar" class="menu-bar" role="banner">
 <button aria-label="Toggle Table of Contents">Menu</button>
