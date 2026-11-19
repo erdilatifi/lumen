@@ -12,6 +12,7 @@ export type ClaimCheck = Schemas["ClaimCheck"];
 export type Verdict = Schemas["Verdict"];
 export type AbstainReason = Schemas["AbstainReason"];
 export type Calibration = Schemas["Calibration"];
+export type RiskContract = Schemas["RiskContract"];
 export type QueryEvent = Schemas["QueryEvent"];
 export type Problem = Schemas["Problem"];
 export type Collection = Schemas["Collection"];

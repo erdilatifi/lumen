@@ -4,7 +4,7 @@ import { Check, FlaskConical, Info, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useCalibration, useCollection, useDocument, useEvalCases, useEvalSets, useExperiment, useExperiments, useFrontier, usePrompts } from "@/api/queries";
-import type { EvalCase, RunResult } from "@/api/types";
+import type { EvalCase, RiskContract, RunResult } from "@/api/types";
 import { IntervalBar, ParetoChart, RiskCoverage } from "@/components/charts";
 import { SpanPicker } from "@/components/span-picker";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { contractHeadline, recalibrationDue } from "@/lib/contract";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 
 const METRICS = [
@@ -252,7 +253,44 @@ function Calibration() {
           </p>
         </CardBody>
       </Card>
+      <ContractCard contract={c.contract ?? undefined} />
     </div>
+  );
+}
+
+function ContractCard({ contract }: { contract?: RiskContract }) {
+  if (!contract) {
+    return (
+      <Card className="lg:col-span-2">
+        <CardHeader><CardTitle>Risk contract</CardTitle><Badge tone="neutral">none</Badge></CardHeader>
+        <CardBody>
+          <Empty title="No risk contract for this collection">
+            Fit one with <code className="font-mono">lumen-lab risk-contract</code> and attach it with <code className="font-mono">lumen-lab contract-publish</code>.
+          </Empty>
+        </CardBody>
+      </Card>
+    );
+  }
+  const { due, overdue } = recalibrationDue(contract);
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Risk contract</CardTitle>
+        {contract.threshold == null ? <Badge tone="unsupported">no guarantee</Badge> : <Badge tone="supported">certified</Badge>}
+        {overdue && <Badge tone="partial">recalibration due</Badge>}
+      </CardHeader>
+      <CardBody className="space-y-3">
+        <p className="text-sm font-medium">{contractHeadline(contract)}</p>
+        <p className="text-sm leading-6 text-muted">{contract.guarantee}</p>
+        <dl className="grid gap-x-6 gap-y-1 font-mono text-xs sm:grid-cols-2">
+          <div className="flex justify-between"><dt className="text-faint">counts as a failure</dt><dd className="text-right font-sans">{contract.failure}</dd></div>
+          <div className="flex justify-between"><dt className="text-faint">cost of a wrong answer</dt><dd>{formatScore(contract.cost_ratio, 1)}× an unanswered one</dd></div>
+          <div className="flex justify-between"><dt className="text-faint">calibrated on</dt><dd>{contract.calibration_run} · {contract.questions} questions</dd></div>
+          <div className="flex justify-between"><dt className="text-faint">recalibrate</dt><dd>by {due.toISOString().slice(0, 10)} or after {percent(contract.recalibrate_corpus_change)} of documents change</dd></div>
+        </dl>
+        <p className="text-[11px] leading-5 text-muted">Holds only if: {contract.assumption}</p>
+      </CardBody>
+    </Card>
   );
 }
 

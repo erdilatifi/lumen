@@ -53,6 +53,7 @@ export interface Backend {
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
   traces(collection?: string): Promise<TraceSummary[]>;
   trace(id: string): Promise<TraceRecord>;
+  provenance(id: string): Promise<unknown>;
   feedback(traceId: string, verdict: string, note?: string): Promise<void>;
   gaps(collection: string): Promise<GapReport>;
   projectionMeta(indexId: string, method?: string): Promise<ProjectionMeta>;
@@ -161,6 +162,7 @@ export class LiveBackend implements Backend {
 
   traces = (collection?: string) => this.request<TraceSummary[]>("GET", `/v1/traces${qs({ collection, limit: 200 })}`);
   trace = (id: string) => this.request<TraceRecord>("GET", `/v1/traces/${id}`);
+  provenance = (id: string) => this.request<unknown>("GET", `/v1/traces/${id}/provenance`);
   feedback = (trace_id: string, verdict: string, note?: string) =>
     this.request<undefined>("POST", "/v1/feedback", { trace_id, verdict, note });
   gaps = (c: string) => this.request<GapReport>("GET", `/v1/collections/${c}/gaps`);
@@ -380,6 +382,9 @@ export class ReplayBackend implements Backend {
     return m.traces.filter((t) => !id || t.collection_id === id);
   };
   trace = (id: string) => this.file<TraceRecord>(`traces/${id}.json`);
+  provenance = async (): Promise<unknown> => {
+    throw new ReadOnlyError();
+  };
   feedback = async () => {
     throw new ReadOnlyError();
   };

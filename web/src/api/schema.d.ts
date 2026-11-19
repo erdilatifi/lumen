@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/remap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remap_spans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/retrieve": {
         parameters: {
             query?: never;
@@ -324,12 +340,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/traces/{id}/provenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["trace_provenance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence" | "unmentioned_term";
+        AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence" | "unmentioned_term" | "off_topic" | "missing_slot";
+        AddedSpan: {
+            document_id: string;
+            end: number;
+            start: number;
+        };
         Anchor: {
             content_hash: string;
             prefix: string;
@@ -337,7 +374,15 @@ export interface components {
             text: string;
         };
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
+            complete?: boolean | null;
+            evidence?: components["schemas"]["EvidenceEdits"] | null;
+            partial?: boolean | null;
             provider?: string | null;
+            reader?: boolean | null;
+            relevance?: boolean | null;
+            scrub?: boolean | null;
+            slots?: boolean | null;
+            staged?: boolean | null;
             stream?: boolean | null;
             verify?: boolean | null;
         };
@@ -356,6 +401,7 @@ export interface components {
             bias: number;
             calibrated: boolean;
             calibration_cases: number;
+            contract?: components["schemas"]["RiskContract"] | null;
             curve?: components["schemas"]["CurvePoint"][];
             /** Format: float */
             retrieval_floor: number;
@@ -368,6 +414,8 @@ export interface components {
             w_coverage: number;
             /** Format: float */
             w_gap: number;
+            /** Format: float */
+            w_reader?: number;
             /** Format: float */
             w_top: number;
         };
@@ -407,6 +455,7 @@ export interface components {
         /** @enum {string} */
         ChunkerKind: "fixed" | "recursive" | "semantic" | "code";
         ClaimCheck: {
+            answer_span?: components["schemas"]["EvidenceSpan"] | null;
             cited: string[];
             end: number;
             evidence: components["schemas"]["EvidenceSpan"][];
@@ -415,9 +464,12 @@ export interface components {
             sentence: string;
             sentence_index: number;
             start: number;
+            status?: components["schemas"]["ClaimStatus"] | null;
             unmatched?: string[];
             verdict: components["schemas"]["Verdict"];
         };
+        /** @enum {string} */
+        ClaimStatus: "quoted" | "entailed" | "partial" | "unsupported" | "contradicted" | "stale";
         Cluster: {
             centroid: number[];
             id: number;
@@ -435,6 +487,12 @@ export interface components {
             llm_policy: components["schemas"]["LlmPolicy"];
             name: string;
         };
+        Completeness: {
+            slots: components["schemas"]["SlotCheck"][];
+            status: components["schemas"]["CompletenessStatus"];
+        };
+        /** @enum {string} */
+        CompletenessStatus: "complete" | "partial" | "missing";
         CreateCollection: {
             llm_policy?: components["schemas"]["LlmPolicy"];
             name: string;
@@ -451,7 +509,7 @@ export interface components {
         };
         /** @enum {string} */
         DocKind: "markdown" | "html" | "code" | "text";
-        Document: {
+        Document: components["schemas"]["Validity"] & {
             char_len: number;
             collection_id: string;
             content_hash: string;
@@ -504,6 +562,10 @@ export interface components {
             description?: string | null;
             id: string;
             name: string;
+        };
+        EvidenceEdits: {
+            add?: components["schemas"]["AddedSpan"][];
+            replace?: components["schemas"]["TextEdit"][];
         };
         EvidenceSpan: {
             document_id: string;
@@ -583,6 +645,8 @@ export interface components {
             prompt: string;
             /** @default default */
             provider: string;
+            /** @default false */
+            scrub_instructions: boolean;
             /**
              * Format: float
              * @default 0.10000000149011612
@@ -650,7 +714,18 @@ export interface components {
         PackConfig: {
             /** @default 2000 */
             budget_tokens: number;
+            /** @default 2 */
+            cap: number;
+            /**
+             * Format: float
+             * @default 0.699999988079071
+             */
+            lambda: number;
+            /** @default rank */
+            objective: components["schemas"]["PackObjective"];
         };
+        /** @enum {string} */
+        PackObjective: "rank" | "mmr" | "submodular";
         Passage: {
             after: string;
             before: string;
@@ -683,6 +758,7 @@ export interface components {
              *       "model": null,
              *       "prompt": "answer",
              *       "provider": "default",
+             *       "scrub_instructions": false,
              *       "temperature": 0.10000000149011612
              *     }
              */
@@ -691,7 +767,10 @@ export interface components {
             name: string;
             /**
              * @default {
-             *       "budget_tokens": 2000
+             *       "budget_tokens": 2000,
+             *       "cap": 2,
+             *       "lambda": 0.699999988079071,
+             *       "objective": "rank"
              *     }
              */
             pack: components["schemas"]["PackConfig"];
@@ -711,14 +790,19 @@ export interface components {
              *       "fused_k": 20,
              *       "keyword": true,
              *       "keyword_k": 40,
-             *       "rrf_k": 10
+             *       "rrf_k": 10,
+             *       "symbols": false
              *     }
              */
             retrieval: components["schemas"]["RetrievalConfig"];
             /**
              * @default {
+             *       "complete": false,
              *       "enabled": true,
              *       "model": "lexical",
+             *       "partial": false,
+             *       "slots": false,
+             *       "staged": false,
              *       "strict": true
              *     }
              */
@@ -750,8 +834,10 @@ export interface components {
             hits: components["schemas"]["Hit"][];
             index_id: string;
             query: string;
+            question?: components["schemas"]["Question"] | null;
             signals: components["schemas"]["Signals"];
             sources: components["schemas"]["Source"][];
+            suspect?: string[];
             timings: components["schemas"]["StageTimings"];
             trace_id: string;
             /** @enum {string} */
@@ -778,11 +864,17 @@ export interface components {
         } | {
             abstained: boolean;
             answer: string;
+            completeness?: components["schemas"]["Completeness"] | null;
             /** Format: float */
             confidence: number;
             /** Format: float */
             coverage?: number | null;
+            dropped?: number[];
             generator: string;
+            reader?: components["schemas"]["ReaderOutcome"] | null;
+            /** Format: float */
+            relevance?: number | null;
+            support?: components["schemas"]["SupportStatus"] | null;
             timings: components["schemas"]["StageTimings"];
             trace_id: string;
             /** @enum {string} */
@@ -792,6 +884,63 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
+        };
+        Question: {
+            class: components["schemas"]["QuestionClass"];
+            slots: components["schemas"]["Slot"][];
+        };
+        /** @enum {string} */
+        QuestionClass: "factoid" | "procedural" | "comparison" | "multi_part" | "global" | "other";
+        ReaderOutcome: {
+            in_answer: boolean;
+            /** Format: float */
+            margin: number;
+            model: string;
+            span: components["schemas"]["EvidenceSpan"];
+        };
+        ReanchorReport: {
+            changed: number;
+            current: number;
+            exact: number;
+            moved: number;
+            stale: number;
+            /** Format: double */
+            survival?: number | null;
+        };
+        Remap: {
+            end: number;
+            /** @enum {string} */
+            kind: "exact";
+            start: number;
+        } | {
+            end: number;
+            /** @enum {string} */
+            kind: "moved";
+            start: number;
+        } | {
+            changed: number;
+            end: number;
+            /** @enum {string} */
+            kind: "changed";
+            start: number;
+        } | {
+            /** @enum {string} */
+            kind: "stale";
+        };
+        RemapBody: {
+            method?: components["schemas"]["RemapMethod"];
+            new: string;
+            old: string;
+            spans: [
+                number,
+                number
+            ][];
+        };
+        /** @enum {string} */
+        RemapMethod: "anchor" | "diff" | "both";
+        RemapResult: {
+            report: components["schemas"]["ReanchorReport"];
+            spans: components["schemas"]["Remap"][];
         };
         RerankConfig: {
             /** @default false */
@@ -808,6 +957,7 @@ export interface components {
             query: string;
             signals: components["schemas"]["Signals"];
             sources: components["schemas"]["Source"][];
+            stale?: string[];
             timings: components["schemas"]["StageTimings"];
         };
         RetrievalConfig: {
@@ -828,8 +978,11 @@ export interface components {
              * @default 10
              */
             rrf_k: number;
+            /** @default false */
+            symbols: boolean;
         };
         RetrieveRequest: {
+            as_of?: string | null;
             budget_tokens?: number | null;
             collection: string;
             dense?: boolean | null;
@@ -839,9 +992,33 @@ export interface components {
             pipeline?: string | null;
             query: string;
             rerank?: boolean | null;
+            symbols?: boolean | null;
+            temporal?: boolean | null;
         };
         RetrieveResponse: components["schemas"]["Retrieval"] & {
             trace_id: string;
+        };
+        RiskContract: {
+            assumption: string;
+            /** Format: float */
+            bound?: number | null;
+            calibration_run: string;
+            /** Format: float */
+            confidence: number;
+            /** Format: float */
+            cost_ratio: number;
+            created_at: string;
+            failure: string;
+            guarantee: string;
+            questions: number;
+            /** Format: int32 */
+            recalibrate_after_days: number;
+            /** Format: float */
+            recalibrate_corpus_change: number;
+            /** Format: float */
+            target_risk: number;
+            /** Format: float */
+            threshold?: number | null;
         };
         RunResult: {
             config: unknown;
@@ -876,8 +1053,24 @@ export interface components {
             /** Format: float */
             gap: number;
             /** Format: float */
+            reader_margin?: number | null;
+            /** Format: float */
             top_score: number;
         };
+        Slot: {
+            attribute: string;
+            entity?: string | null;
+            kind: components["schemas"]["SlotKind"];
+        };
+        SlotCheck: {
+            by_reader?: boolean;
+            in_answer: boolean;
+            in_evidence: boolean;
+            retried?: boolean;
+            slot: components["schemas"]["Slot"];
+        };
+        /** @enum {string} */
+        SlotKind: "version" | "number" | "duration" | "size" | "date" | "url" | "path" | "identifier" | "platform" | "count" | "boolean" | "entity";
         Source: {
             chunk_ids: string[];
             document_id: string;
@@ -904,6 +1097,8 @@ export interface components {
             /** Format: double */
             embed_ms: number;
             /** Format: double */
+            embed_queue_ms?: number;
+            /** Format: double */
             first_token_ms: number;
             /** Format: double */
             fusion_ms: number;
@@ -914,11 +1109,25 @@ export interface components {
             /** Format: double */
             pack_ms: number;
             /** Format: double */
+            plan_ms?: number;
+            /** Format: double */
+            reader_ms?: number;
+            /** Format: double */
             rerank_ms: number;
+            /** Format: double */
+            rerank_queue_ms?: number;
             /** Format: double */
             total_ms: number;
             /** Format: double */
             verify_ms: number;
+            /** Format: double */
+            verify_queue_ms?: number;
+        };
+        /** @enum {string} */
+        SupportStatus: "supported" | "partial" | "unsupported" | "contradicted";
+        TextEdit: {
+            find: string;
+            replace: string;
         };
         TraceDetail: components["schemas"]["TraceRecord"] & {
             feedback: components["schemas"]["Feedback"][];
@@ -975,13 +1184,35 @@ export interface components {
             name: string;
             text?: string | null;
         };
+        Validity: {
+            supersedes?: string | null;
+            /** Format: int64 */
+            valid_from?: number | null;
+            /** Format: int64 */
+            valid_until?: number | null;
+        };
         /** @enum {string} */
         Verdict: "supported" | "partial" | "unsupported";
         VerifyConfig: {
+            /** @default false */
+            complete: boolean;
             /** @default true */
             enabled: boolean;
             /** @default lexical */
             model: string;
+            /** @default false */
+            partial: boolean;
+            /** @default null */
+            reader: string | null;
+            /**
+             * Format: float
+             * @default null
+             */
+            relevance_min: number | null;
+            /** @default false */
+            slots: boolean;
+            /** @default false */
+            staged: boolean;
             /** @default true */
             strict: boolean;
         };
@@ -1363,6 +1594,38 @@ export interface operations {
                     "application/json": components["schemas"]["QueryEvent"][];
                 };
             };
+            /** @description the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remap_spans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemapBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemapResult"];
+                };
+            };
         };
     };
     retrieve: {
@@ -1443,6 +1706,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TraceDetail"];
+                };
+            };
+        };
+    };
+    trace_provenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description W3C PROV-O record of the answer as JSON-LD */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

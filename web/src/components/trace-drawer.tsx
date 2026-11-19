@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Orbit } from "lucide-react";
+import { FileDown, Orbit } from "lucide-react";
 import { useState } from "react";
+import { backend } from "@/api/backend-context";
 import { useTrace } from "@/api/queries";
 import type { TraceRecord } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
@@ -104,6 +105,16 @@ export function TraceBody({ trace }: { trace: TraceRecord }) {
   );
 }
 
+async function saveProvenance(id: string) {
+  const record = await backend().provenance(id);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/ld+json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `lumen-${id.slice(0, 12)}.prov.jsonld`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function TraceDrawer() {
   const { traceId, openTrace } = useApp();
   const trace = useTrace(traceId);
@@ -130,6 +141,16 @@ export function TraceDrawer() {
             >
               <Orbit /> Replay in Observatory
             </Button>
+            {backend().mode === "live" && (
+              <Button
+                size="sm"
+                variant="outline"
+                title="W3C PROV-O record linking each claim to the span, revision and models it came from"
+                onClick={() => void saveProvenance(trace.data.id)}
+              >
+                <FileDown /> Provenance
+              </Button>
+            )}
           </span>
         ) : undefined
       }

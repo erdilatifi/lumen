@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import type { ClaimCheck } from "@/api/types";
+import { linkPieces, liveUrls } from "@/lib/links";
 import { cn } from "@/lib/utils";
 import { VerdictIcon } from "./verdict";
 
@@ -11,29 +12,51 @@ const underline: Record<string, string> = {
 
 const tagPattern = /\[(S\d+)\]/g;
 
-function withChips(text: string, onCite: (tag: string) => void, active?: string | null): ReactNode[] {
+type Cites = { onCite: (tag: string) => void; active?: string | null; suspect: Set<string>; live: Set<string> };
+
+function withLinks(text: string, live: Set<string>, key: string): ReactNode[] {
+  return linkPieces(text, live).map((p, i) =>
+    p.url && p.live ? (
+      <a key={`${key}-${i}`} href={p.url} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-dotted">
+        {p.text}
+      </a>
+    ) : p.url ? (
+      <span key={`${key}-${i}`} title="Not a link: this address is not in a cited source" className="text-muted">
+        {p.text}
+      </span>
+    ) : (
+      p.text
+    ),
+  );
+}
+
+function withChips(text: string, cites: Cites): ReactNode[] {
   const out: ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(tagPattern)) {
-    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m.index > last) out.push(...withLinks(text.slice(last, m.index), cites.live, `t${last}`));
     const tag = m[1]!;
+    const suspect = cites.suspect.has(tag);
     out.push(
       <button
         key={`${tag}-${m.index}`}
         type="button"
-        onClick={() => onCite(tag)}
-        aria-label={`Show source ${tag}`}
+        onClick={() => cites.onCite(tag)}
+        aria-label={suspect ? `Show source ${tag}, which contains text addressed to an assistant` : `Show source ${tag}`}
+        title={suspect ? "This source contains text addressed to an assistant" : undefined}
         className={cn(
           "mx-0.5 inline-flex -translate-y-px items-center rounded-sm border px-1 align-baseline font-mono text-[10px] leading-4 no-underline transition-colors",
-          active === tag ? "border-dense bg-dense/20 text-dense" : "border-line-strong text-muted hover:border-dense hover:text-dense",
+          cites.active === tag ? "border-dense bg-dense/20 text-dense" : "border-line-strong text-muted hover:border-dense hover:text-dense",
+          suspect && "border-dashed border-unsupported",
         )}
       >
         {tag}
+        {suspect && "!"}
       </button>,
     );
     last = m.index + m[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(...withLinks(text.slice(last), cites.live, `t${last}`));
   return out;
 }
 
@@ -45,6 +68,7 @@ export function AnswerText({
   activeTag,
   onFocusClaim,
   withheld = false,
+  suspect = [],
 }: {
   answer: string;
   claims: Record<number, ClaimCheck>;
@@ -53,15 +77,19 @@ export function AnswerText({
   activeTag?: string | null;
   onFocusClaim?: (claim: ClaimCheck | null) => void;
   withheld?: boolean;
+  suspect?: string[];
 }) {
   const chars = Array.from(answer);
   const ordered = Object.values(claims).sort((a, b) => a.start - b.start);
+  const cited = ordered.filter((c) => c.verdict === "supported").flatMap((c) => c.evidence.map((e) => e.text));
+  const cites: Cites = { onCite, active: activeTag, suspect: new Set(suspect), live: liveUrls(cited) };
   const parts: ReactNode[] = [];
   let cursor = 0;
   for (const c of ordered) {
-    if (c.start > cursor) parts.push(<Fragment key={`gap-${cursor}`}>{withChips(chars.slice(cursor, c.start).join(""), onCite, activeTag)}</Fragment>);
+    if (c.start > cursor) parts.push(<Fragment key={`gap-${cursor}`}>{withChips(chars.slice(cursor, c.start).join(""), cites)}</Fragment>);
     const text = chars.slice(Math.max(c.start, cursor), c.end).join("");
     const hidden = withheld && c.verdict !== "supported";
+    const stale = c.status === "stale";
     parts.push(
       <span
         key={`claim-${c.sentence_index}`}
@@ -70,11 +98,18 @@ export function AnswerText({
         onMouseLeave={() => onFocusClaim?.(null)}
         onFocus={() => onFocusClaim?.(c)}
         onBlur={() => onFocusClaim?.(null)}
-        title={hidden ? "Withheld: the sources do not fully support this sentence" : undefined}
+        title={
+          hidden
+            ? "Withheld: the sources do not fully support this sentence"
+            : stale
+              ? "Stale: the supporting document is superseded or past its validity date"
+              : undefined
+        }
+        data-stale={stale || undefined}
         data-withheld={hidden || undefined}
-        className={cn("underline decoration-2 underline-offset-[5px] outline-none", underline[c.verdict], hidden && "text-faint")}
+        className={cn("underline decoration-2 underline-offset-[5px] outline-none", underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
       >
-        {withChips(text, onCite, activeTag)}
+        {withChips(text, cites)}
         <VerdictIcon
           verdict={c.verdict}
           className={cn(
@@ -82,6 +117,7 @@ export function AnswerText({
             c.verdict === "supported" ? "text-supported" : c.verdict === "partial" ? "text-partial" : "text-unsupported",
           )}
         />
+        {stale && <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">stale</span>}
       </span>,
     );
     cursor = Math.max(cursor, c.end);
@@ -89,7 +125,7 @@ export function AnswerText({
   if (cursor < chars.length) {
     parts.push(
       <span key="tail" className={cn(streaming && "text-fg/80")}>
-        {withChips(chars.slice(cursor).join(""), onCite, activeTag)}
+        {withChips(chars.slice(cursor).join(""), cites)}
       </span>,
     );
   }

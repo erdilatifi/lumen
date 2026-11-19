@@ -177,6 +177,7 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
           activeTag={activeTag}
           onFocusClaim={setFocus}
           withheld={withheld > 0}
+          suspect={state.retrieval?.suspect ?? []}
         />
       )}
       {withheld > 0 && (

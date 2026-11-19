@@ -489,6 +489,43 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/remap": {
+      "post": {
+        "tags": [],
+        "operationId": "remap_spans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemapBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemapResult"
+                }
+              }
+            }
           }
         }
       }
@@ -583,6 +620,34 @@
           }
         }
       }
+    },
+    "/v1/traces/{id}/provenance": {
+      "get": {
+        "tags": [],
+        "operationId": "trace_provenance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "W3C PROV-O record of the answer as JSON-LD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -593,8 +658,31 @@
           "weak_retrieval",
           "unsupported_answer",
           "no_evidence",
-          "unmentioned_term"
+          "unmentioned_term",
+          "off_topic",
+          "missing_slot"
         ]
+      },
+      "AddedSpan": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "Anchor": {
         "type": "object",
@@ -627,9 +715,61 @@
           {
             "type": "object",
             "properties": {
+              "complete": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EvidenceEdits"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "partial": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "provider": {
                 "type": [
                   "string",
+                  "null"
+                ]
+              },
+              "reader": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "relevance": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "scrub": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "slots": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "staged": {
+                "type": [
+                  "boolean",
                   "null"
                 ]
               },
@@ -710,6 +850,16 @@
             "type": "integer",
             "minimum": 0
           },
+          "contract": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskContract"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "curve": {
             "type": "array",
             "items": {
@@ -736,6 +886,10 @@
             "format": "float"
           },
           "w_gap": {
+            "type": "number",
+            "format": "float"
+          },
+          "w_reader": {
             "type": "number",
             "format": "float"
           },
@@ -870,6 +1024,16 @@
           "evidence"
         ],
         "properties": {
+          "answer_span": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cited": {
             "type": "array",
             "items": {
@@ -901,6 +1065,16 @@
             "type": "integer",
             "minimum": 0
           },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClaimStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unmatched": {
             "type": "array",
             "items": {
@@ -911,6 +1085,17 @@
             "$ref": "#/components/schemas/Verdict"
           }
         }
+      },
+      "ClaimStatus": {
+        "type": "string",
+        "enum": [
+          "quoted",
+          "entailed",
+          "partial",
+          "unsupported",
+          "contradicted",
+          "stale"
+        ]
       },
       "Cluster": {
         "type": "object",
@@ -983,6 +1168,32 @@
           }
         }
       },
+      "Completeness": {
+        "type": "object",
+        "required": [
+          "status",
+          "slots"
+        ],
+        "properties": {
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotCheck"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/CompletenessStatus"
+          }
+        }
+      },
+      "CompletenessStatus": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "partial",
+          "missing"
+        ]
+      },
       "CreateCollection": {
         "type": "object",
         "required": [
@@ -1036,56 +1247,63 @@
         ]
       },
       "Document": {
-        "type": "object",
-        "required": [
-          "id",
-          "collection_id",
-          "uri",
-          "title",
-          "kind",
-          "content_hash",
-          "char_len",
-          "updated_at"
-        ],
-        "properties": {
-          "char_len": {
-            "type": "integer",
-            "minimum": 0
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Validity"
           },
-          "collection_id": {
-            "type": "string"
-          },
-          "content_hash": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/DocKind"
-          },
-          "language": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "revision": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "title": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "uri": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "collection_id",
+              "uri",
+              "title",
+              "kind",
+              "content_hash",
+              "char_len",
+              "updated_at"
+            ],
+            "properties": {
+              "char_len": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "collection_id": {
+                "type": "string"
+              },
+              "content_hash": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/components/schemas/DocKind"
+              },
+              "language": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "title": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "uri": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ]
       },
       "DocumentDetail": {
         "type": "object",
@@ -1242,6 +1460,23 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "EvidenceEdits": {
+        "type": "object",
+        "properties": {
+          "add": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddedSpan"
+            }
+          },
+          "replace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextEdit"
+            }
           }
         }
       },
@@ -1526,6 +1761,10 @@
             "type": "string",
             "default": "default"
           },
+          "scrub_instructions": {
+            "type": "boolean",
+            "default": false
+          },
           "temperature": {
             "type": "number",
             "format": "float",
@@ -1759,8 +1998,30 @@
             "type": "integer",
             "default": 2000,
             "minimum": 0
+          },
+          "cap": {
+            "type": "integer",
+            "default": 2,
+            "minimum": 0
+          },
+          "lambda": {
+            "type": "number",
+            "format": "float",
+            "default": 0.699999988079071
+          },
+          "objective": {
+            "$ref": "#/components/schemas/PackObjective",
+            "default": "rank"
           }
         }
+      },
+      "PackObjective": {
+        "type": "string",
+        "enum": [
+          "rank",
+          "mmr",
+          "submodular"
+        ]
       },
       "Passage": {
         "type": "object",
@@ -1835,6 +2096,7 @@
               "model": null,
               "prompt": "answer",
               "provider": "default",
+              "scrub_instructions": false,
               "temperature": 0.10000000149011612
             }
           },
@@ -1845,7 +2107,10 @@
           "pack": {
             "$ref": "#/components/schemas/PackConfig",
             "default": {
-              "budget_tokens": 2000
+              "budget_tokens": 2000,
+              "cap": 2,
+              "lambda": 0.699999988079071,
+              "objective": "rank"
             }
           },
           "rerank": {
@@ -1865,14 +2130,19 @@
               "fused_k": 20,
               "keyword": true,
               "keyword_k": 40,
-              "rrf_k": 10.0
+              "rrf_k": 10.0,
+              "symbols": false
             }
           },
           "verify": {
             "$ref": "#/components/schemas/VerifyConfig",
             "default": {
+              "complete": false,
               "enabled": true,
               "model": "lexical",
+              "partial": false,
+              "slots": false,
+              "staged": false,
               "strict": true
             }
           }
@@ -2002,6 +2272,16 @@
               "query": {
                 "type": "string"
               },
+              "question": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Question"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "signals": {
                 "$ref": "#/components/schemas/Signals"
               },
@@ -2009,6 +2289,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/Source"
+                }
+              },
+              "suspect": {
+                "type": "array",
+                "items": {
+                  "type": "string"
                 }
               },
               "timings": {
@@ -2135,6 +2421,16 @@
               "answer": {
                 "type": "string"
               },
+              "completeness": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Completeness"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "confidence": {
                 "type": "number",
                 "format": "float"
@@ -2146,8 +2442,42 @@
                 ],
                 "format": "float"
               },
+              "dropped": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
               "generator": {
                 "type": "string"
+              },
+              "reader": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ReaderOutcome"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "relevance": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "float"
+              },
+              "support": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SupportStatus"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "timings": {
                 "$ref": "#/components/schemas/StageTimings"
@@ -2188,6 +2518,255 @@
             }
           }
         ]
+      },
+      "Question": {
+        "type": "object",
+        "required": [
+          "class",
+          "slots"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/QuestionClass"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            }
+          }
+        }
+      },
+      "QuestionClass": {
+        "type": "string",
+        "enum": [
+          "factoid",
+          "procedural",
+          "comparison",
+          "multi_part",
+          "global",
+          "other"
+        ]
+      },
+      "ReaderOutcome": {
+        "type": "object",
+        "required": [
+          "model",
+          "margin",
+          "span",
+          "in_answer"
+        ],
+        "properties": {
+          "in_answer": {
+            "type": "boolean"
+          },
+          "margin": {
+            "type": "number",
+            "format": "float"
+          },
+          "model": {
+            "type": "string"
+          },
+          "span": {
+            "$ref": "#/components/schemas/EvidenceSpan"
+          }
+        }
+      },
+      "ReanchorReport": {
+        "type": "object",
+        "required": [
+          "current",
+          "exact",
+          "moved",
+          "changed",
+          "stale"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "current": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "exact": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "moved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stale": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "survival": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "Remap": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "start",
+              "end",
+              "kind"
+            ],
+            "properties": {
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "exact"
+                ]
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "start",
+              "end",
+              "kind"
+            ],
+            "properties": {
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "moved"
+                ]
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "start",
+              "end",
+              "changed",
+              "kind"
+            ],
+            "properties": {
+              "changed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "changed"
+                ]
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stale"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "RemapBody": {
+        "type": "object",
+        "required": [
+          "old",
+          "new",
+          "spans"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/RemapMethod"
+          },
+          "new": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              ]
+            }
+          }
+        }
+      },
+      "RemapMethod": {
+        "type": "string",
+        "enum": [
+          "anchor",
+          "diff",
+          "both"
+        ]
+      },
+      "RemapResult": {
+        "type": "object",
+        "required": [
+          "spans",
+          "report"
+        ],
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/ReanchorReport"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Remap"
+            }
+          }
+        }
       },
       "RerankConfig": {
         "type": "object",
@@ -2243,6 +2822,12 @@
               "$ref": "#/components/schemas/Source"
             }
           },
+          "stale": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "timings": {
             "$ref": "#/components/schemas/StageTimings"
           }
@@ -2282,6 +2867,10 @@
             "type": "number",
             "format": "float",
             "default": 10.0
+          },
+          "symbols": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -2292,6 +2881,12 @@
           "query"
         ],
         "properties": {
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "budget_tokens": {
             "type": [
               "integer",
@@ -2341,6 +2936,18 @@
               "boolean",
               "null"
             ]
+          },
+          "symbols": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "temporal": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -2361,6 +2968,78 @@
             }
           }
         ]
+      },
+      "RiskContract": {
+        "type": "object",
+        "required": [
+          "target_risk",
+          "confidence",
+          "cost_ratio",
+          "guarantee",
+          "assumption",
+          "failure",
+          "calibration_run",
+          "questions",
+          "created_at",
+          "recalibrate_after_days",
+          "recalibrate_corpus_change"
+        ],
+        "properties": {
+          "assumption": {
+            "type": "string"
+          },
+          "bound": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "calibration_run": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "format": "float"
+          },
+          "cost_ratio": {
+            "type": "number",
+            "format": "float"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "failure": {
+            "type": "string"
+          },
+          "guarantee": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recalibrate_after_days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "recalibrate_corpus_change": {
+            "type": "number",
+            "format": "float"
+          },
+          "target_risk": {
+            "type": "number",
+            "format": "float"
+          },
+          "threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          }
+        }
       },
       "RunResult": {
         "type": "object",
@@ -2472,11 +3151,81 @@
             "type": "number",
             "format": "float"
           },
+          "reader_margin": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
           "top_score": {
             "type": "number",
             "format": "float"
           }
         }
+      },
+      "Slot": {
+        "type": "object",
+        "required": [
+          "kind",
+          "attribute"
+        ],
+        "properties": {
+          "attribute": {
+            "type": "string"
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SlotKind"
+          }
+        }
+      },
+      "SlotCheck": {
+        "type": "object",
+        "required": [
+          "slot",
+          "in_evidence",
+          "in_answer"
+        ],
+        "properties": {
+          "by_reader": {
+            "type": "boolean"
+          },
+          "in_answer": {
+            "type": "boolean"
+          },
+          "in_evidence": {
+            "type": "boolean"
+          },
+          "retried": {
+            "type": "boolean"
+          },
+          "slot": {
+            "$ref": "#/components/schemas/Slot"
+          }
+        }
+      },
+      "SlotKind": {
+        "type": "string",
+        "enum": [
+          "version",
+          "number",
+          "duration",
+          "size",
+          "date",
+          "url",
+          "path",
+          "identifier",
+          "platform",
+          "count",
+          "boolean",
+          "entity"
+        ]
       },
       "Source": {
         "type": "object",
@@ -2581,6 +3330,10 @@
             "type": "number",
             "format": "double"
           },
+          "embed_queue_ms": {
+            "type": "number",
+            "format": "double"
+          },
           "first_token_ms": {
             "type": "number",
             "format": "double"
@@ -2601,7 +3354,19 @@
             "type": "number",
             "format": "double"
           },
+          "plan_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "reader_ms": {
+            "type": "number",
+            "format": "double"
+          },
           "rerank_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "rerank_queue_ms": {
             "type": "number",
             "format": "double"
           },
@@ -2612,6 +3377,34 @@
           "verify_ms": {
             "type": "number",
             "format": "double"
+          },
+          "verify_queue_ms": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SupportStatus": {
+        "type": "string",
+        "enum": [
+          "supported",
+          "partial",
+          "unsupported",
+          "contradicted"
+        ]
+      },
+      "TextEdit": {
+        "type": "object",
+        "required": [
+          "find",
+          "replace"
+        ],
+        "properties": {
+          "find": {
+            "type": "string"
+          },
+          "replace": {
+            "type": "string"
           }
         }
       },
@@ -2852,6 +3645,31 @@
           }
         }
       },
+      "Validity": {
+        "type": "object",
+        "properties": {
+          "supersedes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "valid_until": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "Verdict": {
         "type": "string",
         "enum": [
@@ -2863,6 +3681,10 @@
       "VerifyConfig": {
         "type": "object",
         "properties": {
+          "complete": {
+            "type": "boolean",
+            "default": false
+          },
           "enabled": {
             "type": "boolean",
             "default": true
@@ -2870,6 +3692,33 @@
           "model": {
             "type": "string",
             "default": "lexical"
+          },
+          "partial": {
+            "type": "boolean",
+            "default": false
+          },
+          "reader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "relevance_min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "default": null
+          },
+          "slots": {
+            "type": "boolean",
+            "default": false
+          },
+          "staged": {
+            "type": "boolean",
+            "default": false
           },
           "strict": {
             "type": "boolean",
