@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -268,20 +268,28 @@ def cmd_claims(args: argparse.Namespace) -> None:
     print(f"{len(built)} claims from {len(chunks)} chunks {mix} -> {out}")
 
 
+LABEL_RULES = """Judge each claim only against its passage, never against what you know.
+  s supported    every part is in the passage or follows directly from it; paraphrase counts
+  p partial      one part is in the passage, another part is not mentioned
+  u unsupported  nothing is in the passage, or any part contradicts it:
+                 a changed number, date, name, version or organization,
+                 or "all/always/never" where the passage says "some/many/usually"
+These are the rules of configs/prompts/judge.md, so human and judge labels are comparable."""
+
+
 def cmd_label(args: argparse.Namespace) -> None:
     items = read_jsonl(Path(args.claims))
     out = Path(args.out)
     done = {r["id"]: r for r in read_jsonl(out)} if out.exists() else {}
     keys = {"s": "supported", "p": "partial", "u": "unsupported"}
+    print(LABEL_RULES)
     for item in items:
         if item["id"] in done:
             continue
         print("\n" + "=" * 72 + f"\n{item['id']}  ({len(done)}/{len(items)} labelled)\n")
         print(item["premise"]["text"][:1800])
         print(f"\nCLAIM: {item['claim']}\n")
-        answer = ""
-        while answer not in keys and answer != "q":
-            answer = input("supported / partial / unsupported? [s/p/u, q to stop] ").strip().lower()
+        answer = choose("supported / partial / unsupported? [s/p/u, q to stop] ", keys)
         if answer == "q":
             break
         done[item["id"]] = {**item, "label": keys[answer], "labeller": "human"}
@@ -336,10 +344,18 @@ def cmd_label_pick(args: argparse.Namespace) -> None:
     print(f"{len(picks)} of {len(rows)} dev questions {kinds}, {sum(p.double for p in picks)} to label twice -> {out}")
 
 
-def ask(prompt: str) -> bool | None:
+def choose(prompt: str, keys: Iterable[str]) -> str:
     answer = ""
-    while answer not in ("y", "n", "q"):
-        answer = input(f"{prompt} [y/n, q to stop] ").strip().lower()
+    while answer not in keys and answer != "q":
+        try:
+            answer = input(prompt).strip().lstrip("﻿").lower()
+        except EOFError:
+            return "q"
+    return answer
+
+
+def ask(prompt: str) -> bool | None:
+    answer = choose(f"{prompt} [y/n, q to stop] ", ("y", "n"))
     return None if answer == "q" else answer == "y"
 
 

@@ -102,7 +102,13 @@ uv run lumen-lab label
 uv run lumen-lab bakeoff --claims ../benchmarks/labels/claims-human.jsonl --name verifier-bakeoff-human
 ```
 
-`label` is resumable (`q` stops). If κ for every small model falls below 0.6 on your labels, ADR 0012 says the hosted judge takes the offline role; update the ADR with the result.
+Each claim is judged only against its passage, with the rules of the hosted judge prompt (`configs/prompts/judge.md`), which `label` prints first:
+
+- `s` supported: every part is in the passage or follows directly from it. Paraphrase counts.
+- `p` partial: one part is in the passage, another part is not mentioned.
+- `u` unsupported: nothing is in the passage, or any part contradicts it. A changed number, date, name, version or organization is a contradiction, and so is "all", "always" or "never" where the passage says "some", "many" or "usually".
+
+`label` is resumable (`q` or end of input stops). If κ for every small model falls below 0.6 on your labels, ADR 0012 says the hosted judge takes the offline role; update the ADR with the result.
 
 ## 5. Fine-tune the embedder on Kaggle (about an hour, mostly waiting)
 
