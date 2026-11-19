@@ -2,7 +2,7 @@
 
 Everything in the research plan (`docs/research/research-atlas.md` §7) that is built but not finished, measured or wired up. An item leaves this list only when its code path is complete, tested and measured, or when it is removed. Owner-only chores (accounts, labelling sessions, Docker) live in `docs/HUMAN-TASKS.md`; this file links to them where they block code.
 
-Status as of 2026-11-17 (M16).
+Status as of 2026-11-19 (M18).
 
 ## Phase A: measurement foundation
 
@@ -76,6 +76,14 @@ Status as of 2026-11-17 (M16).
 | 26 | Ties at the first rung are broken by arm order | known limit; pruned arms report their paired Δ on their own questions | — | ties kept together, or a larger first rung |
 | 26 | Factorial interaction checks | not run: no single factor wins, and dev pools cannot resolve a 2×2 interaction | a factor that wins on its own | a 2×2 run around the winning factor on dev |
 | 27 | Global mode routing (community summaries, RAPTOR tree) | not built | owner approves a hosted LLM for ingest | global questions routed and measured against hybrid |
+
+## Found in end-to-end testing (M18)
+
+| # | Item | State | Blocked by | Done when |
+| --- | --- | --- | --- | --- |
+| — | IO error message repeated on `ingest` of a missing path | cosmetic: `Error::Io` prefixes a message whose cause is printed again | — | a CLI test shows the cause once |
+| — | Pareto labels overlap in Lab | labels of nearby configurations draw over each other | — | labels are offset or shown on hover |
+| — | Served web app can be stale | `LUMEN_WEB_DIR` serves the last `pnpm build`; nothing checks it against the source | — | the demo and deploy steps rebuild `web/dist`, or the server reports the build time |
 
 ## Rule for new work
 
