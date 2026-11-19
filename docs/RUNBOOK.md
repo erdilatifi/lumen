@@ -25,7 +25,7 @@ At startup `lumen` reads the RAM, the physical and logical cores and the ONNX Ru
 | workstation | 24 GiB | 8 | logical cores − 2 | 4 | 64 |
 | server | 48 GiB | 16 | logical cores − 1 | 4 | 64 |
 
-Profiles change only threads and batching. Models, reranking, the reader and the verifier come from the pipeline file on every tier (`docs/devlog/M19.md`).
+Profiles change only threads and batching. Models, reranking, the reader and the verifier come from the pipeline file on every tier (`docs/devlog/M20.md`).
 
 The startup banner prints the choice (`profile   lite (auto) ...`), and `GET /v1/system` and the Settings screen show it in full. To pick one yourself, the first of these wins:
 

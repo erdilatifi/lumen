@@ -1,6 +1,6 @@
-# m19-standard
+# m20-standard
 
-M19 standard profile (forced)
+M20 standard profile (forced)
 
 | Set | Answered | False abstains | Citing gold | Wrong answers | Unanswerable answered | Broken | Engine p50/p95 ms | Total p50/p95 ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

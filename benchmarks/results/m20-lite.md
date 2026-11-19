@@ -1,6 +1,6 @@
-# m19-lite
+# m20-lite
 
-M19 lite profile (auto)
+M20 lite profile (auto)
 
 | Set | Answered | False abstains | Citing gold | Wrong answers | Unanswerable answered | Broken | Engine p50/p95 ms | Total p50/p95 ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
