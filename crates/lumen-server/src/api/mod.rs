@@ -7,7 +7,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, State};
-use axum::routing::{get, post};
+use axum::http::Uri;
+use axum::routing::{any, get, post};
 use axum::{Extension, Json, Router};
 use serde_json::Value;
 use tower_http::services::{ServeDir, ServeFile};
@@ -15,6 +16,7 @@ use utoipa::OpenApi;
 
 use crate::access::Caller;
 use crate::engine::Engine;
+use error::ApiError;
 use guard::{GuardState, RateLimiter};
 use routes::*;
 
@@ -199,6 +201,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/pipelines", get(list_pipelines))
         .route("/v1/models", get(openai::models))
         .route("/v1/chat/completions", post(openai::chat))
+        .route("/v1/{*rest}", any(unknown_route))
         .with_state(engine.clone())
         .layer(axum::middleware::from_fn_with_state(
             guard_state,
@@ -212,6 +215,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         }
         None => api,
     }
+}
+
+async fn unknown_route(uri: Uri) -> ApiError {
+    ApiError::not_found(format!("no API route {}", uri.path()))
 }
 
 pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()> {

@@ -245,6 +245,22 @@ async fn a_specific_term_the_documents_never_mention_abstains() {
 }
 
 #[tokio::test]
+async fn unknown_api_paths_are_problem_details_not_the_web_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html>app</html>").unwrap();
+    let web_dir = web.path().to_path_buf();
+    let engine = engine_with(dir.path(), |c| c.web_dir = Some(web_dir)).await;
+    let (status, body) = call_json(&engine, "GET", "/v1/nope", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["status"], 404);
+    assert!(body["detail"].as_str().unwrap().contains("/v1/nope"));
+    let (status, body) = call(&engine, "GET", "/corpus", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(String::from_utf8(body).unwrap().contains("app"));
+}
+
+#[tokio::test]
 async fn errors_are_problem_details() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
