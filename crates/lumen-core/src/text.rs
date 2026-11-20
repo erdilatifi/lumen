@@ -30,10 +30,12 @@ pub fn words(text: &str) -> impl Iterator<Item = String> + '_ {
     WORD.find_iter(text).map(|m| m.as_str().to_lowercase())
 }
 
+pub fn is_content_word(word: &str) -> bool {
+    word.chars().count() > 2 && !STOPWORDS.contains(&word)
+}
+
 pub fn content_words(text: &str) -> Vec<String> {
-    words(text)
-        .filter(|w| w.chars().count() > 2 && !STOPWORDS.contains(&w.as_str()))
-        .collect()
+    words(text).filter(|w| is_content_word(w)).collect()
 }
 
 const MAX_CODE_SPAN_SENTENCE: usize = 600;

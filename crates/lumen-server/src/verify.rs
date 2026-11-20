@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 use lumen_core::events::{ClaimCheck, ClaimStatus, EvidenceSpan};
 use lumen_core::pack::Source;
 use lumen_core::text::{
-    CharMap, code_block_ranges, content_words, lexical_overlap, prose_sentence_ranges, prose_text,
+    CharMap, code_block_ranges, content_words, is_content_word, lexical_overlap, prose_sentence_ranges, prose_text,
     sentence_ranges,
 };
 use lumen_core::traits::Verifier;
@@ -51,6 +51,8 @@ const ABBREVIATIONS: [(&str, &str); 7] = [
 ];
 const CONSISTENCY_OVERLAP: f32 = 0.6;
 const NEGATION_OVERLAP: f32 = 0.8;
+const SWAP_MIN_WORDS: usize = 5;
+const NEGATION_MIN_WORDS: usize = 4;
 const NEGATIONS: [&str; 7] = ["not", "no", "never", "cannot", "without", "none", "nothing"];
 const NUMBER_WORDS: [&str; 13] = [
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -252,6 +254,23 @@ pub fn check(
 }
 
 pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
+    if check.status != Some(ClaimStatus::Quoted)
+        && let Some(evidence) = check.evidence.first()
+    {
+        let claim = tokens(&check.sentence);
+        let found = tokens(&evidence.text);
+        let swap = (check.verdict == Verdict::Supported)
+            .then(|| swapped(&claim, &found))
+            .flatten();
+        if swap.is_some() || flipped(&claim, &found) {
+            if let Some(word) = swap.filter(|w| !check.unmatched.iter().any(|u| u.eq_ignore_ascii_case(w))) {
+                check.unmatched.push(word);
+            }
+            check.verdict = Verdict::Unsupported;
+            check.status = Some(ClaimStatus::Contradicted);
+            return check;
+        }
+    }
     if !check.unmatched.is_empty() && check.verdict == Verdict::Supported {
         check.verdict = Verdict::Partial;
     }
@@ -280,10 +299,78 @@ pub fn mark_stale(mut check: ClaimCheck, stale: &[String]) -> ClaimCheck {
     check
 }
 
+fn tokens(text: &str) -> Vec<String> {
+    text.replace('\u{2019}', "'")
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '_')
+        .map(|w| w.trim_matches(['_', '\'']))
+        .filter(|w| !w.is_empty())
+        .flat_map(|w| match w {
+            "cannot" | "can't" => vec!["can", "not"],
+            "won't" => vec!["will", "not"],
+            _ => match w.strip_suffix("n't") {
+                Some(base) => vec![base, "not"],
+                None => vec![w],
+            },
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+fn is_negation(word: &str) -> bool {
+    NEGATIONS.contains(&word)
+}
+
 fn negated(text: &str) -> bool {
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .any(|w| NEGATIONS.contains(&w) || w.ends_with("n't"))
+    tokens(text).iter().any(|w| is_negation(w))
+}
+
+fn swappable(word: &str) -> bool {
+    is_content_word(word) && !is_negation(word)
+}
+
+fn swapped(claim: &[String], evidence: &[String]) -> Option<String> {
+    if claim.len() < SWAP_MIN_WORDS || evidence.windows(claim.len()).any(|span| span == claim) {
+        return None;
+    }
+    evidence.windows(claim.len()).find_map(|span| {
+        let mut diffs = claim
+            .iter()
+            .zip(span)
+            .enumerate()
+            .filter(|(_, (said, found))| said != found);
+        let (at, (said, found)) = diffs.next()?;
+        let replaced = at > 0
+            && diffs.next().is_none()
+            && swappable(said)
+            && swappable(found)
+            && stem(said.clone()) != stem(found.clone())
+            && !said.starts_with(found.as_str())
+            && !found.starts_with(said.as_str());
+        replaced.then(|| said.clone())
+    })
+}
+
+fn flipped(claim: &[String], evidence: &[String]) -> bool {
+    let claim = match claim.split_first() {
+        Some((first, rest)) if first == "yes" || first == "no" => rest,
+        _ => claim,
+    };
+    let bare: Vec<&String> = claim.iter().filter(|w| !is_negation(w)).collect();
+    if bare.len() < NEGATION_MIN_WORDS {
+        return false;
+    }
+    let negates = bare.len() != claim.len();
+    let kept: Vec<usize> = (0..evidence.len())
+        .filter(|&i| !is_negation(&evidence[i]))
+        .collect();
+    kept.windows(bare.len()).any(|at| {
+        at.iter().zip(&bare).all(|(&i, word)| evidence[i] == **word)
+            && evidence[at[0]..=at[at.len() - 1]]
+                .iter()
+                .any(|w| is_negation(w))
+                != negates
+    })
 }
 
 pub fn contradiction(
@@ -1270,7 +1357,8 @@ mod tests {
             ev(&[s], &chunks),
             false,
         );
-        assert_eq!(check.verdict, Verdict::Partial);
+        assert_eq!(check.verdict, Verdict::Unsupported);
+        assert_eq!(check.status, Some(ClaimStatus::Contradicted));
         assert_eq!(check.unmatched, ["Rayon"]);
     }
 
@@ -1342,6 +1430,102 @@ mod tests {
             guard(claim(Verdict::Unsupported, &["Rayon"])).verdict,
             Verdict::Unsupported
         );
+    }
+
+    fn guarded(sentence: &str, evidence: &str, verdict: Verdict) -> ClaimCheck {
+        guard(ClaimCheck {
+            sentence: sentence.into(),
+            evidence: vec![EvidenceSpan {
+                source_tag: "S1".into(),
+                document_id: "d".into(),
+                revision: 1,
+                start: 0,
+                end: evidence.chars().count(),
+                text: evidence.into(),
+                score: 0.9,
+            }],
+            ..claim(0, 0, verdict)
+        })
+    }
+
+    #[test]
+    fn a_one_word_swap_contradicts_the_evidence() {
+        let result = guarded(
+            "Ownership rules govern how a Rust program manages memory.",
+            "Ownership rules govern how a Rust program manages threads.",
+            Verdict::Supported,
+        );
+        assert_eq!(result.verdict, Verdict::Unsupported);
+        assert_eq!(result.status, Some(ClaimStatus::Contradicted));
+        assert_eq!(result.unmatched, ["memory"]);
+    }
+
+    #[test]
+    fn word_forms_openers_and_cut_tokens_are_not_swaps() {
+        let supported = |sentence: &str, evidence: &str| {
+            guarded(sentence, evidence, Verdict::Supported).status == Some(ClaimStatus::Entailed)
+        };
+        assert!(supported(
+            "Each value is dropped when its owner goes out of scope.",
+            "Each value is dropping when its owner goes out of scope."
+        ));
+        assert!(supported(
+            "Furthermore the value is dropped at the end of scope.",
+            "Instead the value is dropped at the end of scope."
+        ));
+        assert!(supported(
+            "Builds write artifacts into the target folder by default.",
+            "Builds write artifacts into the target_dir folder by default."
+        ));
+        assert!(supported(
+            "The value is dropped at the end of scope.",
+            "Then the value is dropped at the end of scope here."
+        ));
+    }
+
+    #[test]
+    fn a_dropped_or_added_negation_contradicts_the_evidence() {
+        let flipped = |sentence: &str, evidence: &str| {
+            guarded(sentence, evidence, Verdict::Partial).status == Some(ClaimStatus::Contradicted)
+        };
+        assert!(flipped(
+            "The cache is shared across threads.",
+            "The cache is not shared across threads."
+        ));
+        assert!(flipped(
+            "The cache is shared across threads.",
+            "The cache isn\u{2019}t shared across threads."
+        ));
+        assert!(flipped(
+            "The cache is never shared across threads.",
+            "The cache is shared across threads."
+        ));
+        assert!(!flipped(
+            "No, the cache is not shared across threads.",
+            "The cache is not shared across threads."
+        ));
+        assert!(!flipped(
+            "The cache is shared across threads.",
+            "The cache is shared across threads, not processes."
+        ));
+    }
+
+    #[test]
+    fn quoted_claims_are_not_rechecked() {
+        let mut quoted = guarded(
+            "The cache is shared across threads.",
+            "The cache is not shared across threads.",
+            Verdict::Supported,
+        );
+        quoted.status = Some(ClaimStatus::Quoted);
+        quoted.verdict = Verdict::Supported;
+        assert_eq!(guard(quoted).status, Some(ClaimStatus::Quoted));
+    }
+
+    #[test]
+    fn negation_words_with_curly_apostrophes_are_found() {
+        assert!(negated("It doesn\u{2019}t block."));
+        assert!(!negated("It blocks."));
     }
 
     #[test]
