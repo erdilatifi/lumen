@@ -1,0 +1,35 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ClaimCheck } from "@/api/types";
+import { AnswerText } from "./answer";
+
+const sentence = "The cache is shared across threads. [S1]";
+
+function claim(status: ClaimCheck["status"]): ClaimCheck {
+  return {
+    sentence_index: 0,
+    sentence,
+    start: 0,
+    end: sentence.length,
+    cited: ["S1"],
+    verdict: "unsupported",
+    score: 0,
+    evidence: [],
+    unmatched: [],
+    status,
+  } as ClaimCheck;
+}
+
+afterEach(cleanup);
+
+describe("AnswerText", () => {
+  it("marks a sentence the cited source contradicts", () => {
+    render(<AnswerText answer={sentence} claims={{ 0: claim("contradicted") }} streaming={false} onCite={() => {}} />);
+    expect(screen.getByText("contradicted")).toBeInTheDocument();
+  });
+
+  it("leaves an unsupported sentence unlabelled", () => {
+    render(<AnswerText answer={sentence} claims={{ 0: claim("unsupported") }} streaming={false} onCite={() => {}} />);
+    expect(screen.queryByText("contradicted")).not.toBeInTheDocument();
+  });
+});

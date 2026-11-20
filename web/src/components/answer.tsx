@@ -90,6 +90,7 @@ export function AnswerText({
     const text = chars.slice(Math.max(c.start, cursor), c.end).join("");
     const hidden = withheld && c.verdict !== "supported";
     const stale = c.status === "stale";
+    const contradicted = c.status === "contradicted";
     parts.push(
       <span
         key={`claim-${c.sentence_index}`}
@@ -103,9 +104,12 @@ export function AnswerText({
             ? "Withheld: the sources do not fully support this sentence"
             : stale
               ? "Stale: the supporting document is superseded or past its validity date"
-              : undefined
+              : contradicted
+                ? "Contradicted: the cited source says something different"
+                : undefined
         }
         data-stale={stale || undefined}
+        data-contradicted={contradicted || undefined}
         data-withheld={hidden || undefined}
         className={cn("underline decoration-2 underline-offset-[5px] outline-none", underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
       >
@@ -118,6 +122,9 @@ export function AnswerText({
           )}
         />
         {stale && <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">stale</span>}
+        {contradicted && !hidden && (
+          <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-unsupported">contradicted</span>
+        )}
       </span>,
     );
     cursor = Math.max(cursor, c.end);
