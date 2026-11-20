@@ -49,3 +49,34 @@ def test_cases_is_quiet_when_nothing_moved(capsys: pytest.CaptureFixture[str]) -
 
     assert lumen_with(httpx.MockTransport(handle)).cases("s1") == []
     assert capsys.readouterr().err == ""
+
+
+def flaky(failures: int, error: type[httpx.TransportError]) -> httpx.MockTransport:
+    calls = {"n": 0}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] <= failures:
+            raise error("connection aborted", request=request)
+        return httpx.Response(200, json={"hits": []})
+
+    return httpx.MockTransport(handle)
+
+
+def test_retrieve_survives_a_dropped_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(client.time, "sleep", sleeps.append)
+    assert lumen_with(flaky(2, httpx.ReadError)).retrieve("docs", "q") == {"hits": []}
+    assert sleeps[-2:] == [1, 2]
+
+
+def test_retrieve_gives_up_after_repeated_drops(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client.time, "sleep", lambda seconds: None)
+    with pytest.raises(httpx.ReadError):
+        lumen_with(flaky(3, httpx.ReadError)).retrieve("docs", "q")
+
+
+def test_plain_post_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client.time, "sleep", lambda seconds: None)
+    with pytest.raises(httpx.RemoteProtocolError):
+        lumen_with(flaky(1, httpx.RemoteProtocolError)).post("/v1/eval-sets", {})

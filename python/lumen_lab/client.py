@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 RATE_LIMIT_RETRIES = 30
+DROPPED_CONNECTION_RETRIES = 3
 
 
 class Lumen:
@@ -22,13 +23,22 @@ class Lumen:
         self.interval = 60.0 / rpm if rpm else 0.0
         self.last_post = 0.0
 
-    def _json(self, method: str, path: str, **kwargs: Any) -> Any:
-        response = self.http.request(method, path, **kwargs)
+    def _send(self, method: str, path: str, idempotent: bool, **kwargs: Any) -> httpx.Response:
+        for attempt in range(DROPPED_CONNECTION_RETRIES - 1 if idempotent else 0):
+            try:
+                return self.http.request(method, path, **kwargs)
+            except (httpx.ReadError, httpx.RemoteProtocolError):
+                time.sleep(2**attempt)
+        return self.http.request(method, path, **kwargs)
+
+    def _json(self, method: str, path: str, idempotent: bool = False, **kwargs: Any) -> Any:
+        idempotent = idempotent or method in ("GET", "PUT")
+        response = self._send(method, path, idempotent, **kwargs)
         for _ in range(RATE_LIMIT_RETRIES):
             if response.status_code != 429:
                 break
             time.sleep(float(response.headers.get("retry-after", 1)))
-            response = self.http.request(method, path, **kwargs)
+            response = self._send(method, path, idempotent, **kwargs)
         if response.is_error:
             raise RuntimeError(f"{method} {path} -> {response.status_code}: {response.text}")
         return response.json() if response.content else None
@@ -42,16 +52,18 @@ class Lumen:
             raise RuntimeError(f"GET {path} -> {response.status_code}: {response.text}")
         return response.content
 
-    def post(self, path: str, body: Any) -> Any:
+    def post(self, path: str, body: Any, idempotent: bool = False) -> Any:
         time.sleep(max(0.0, self.last_post + self.interval - time.monotonic()))
         self.last_post = time.monotonic()
-        return self._json("POST", path, json=body)
+        return self._json("POST", path, idempotent, json=body)
 
     def put(self, path: str, body: Any) -> Any:
         return self._json("PUT", path, json=body)
 
     def retrieve(self, collection: str, query: str, **options: Any) -> dict[str, Any]:
-        result: dict[str, Any] = self.post("/v1/retrieve", {"collection": collection, "query": query, **options})
+        result: dict[str, Any] = self.post(
+            "/v1/retrieve", {"collection": collection, "query": query, **options}, idempotent=True
+        )
         return result
 
     def query_events(self, collection: str, query: str, **options: Any) -> Iterator[dict[str, Any]]:
