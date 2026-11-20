@@ -3,6 +3,7 @@ import asyncio
 import csv
 import functools
 import hashlib
+import importlib.metadata
 import io
 import json
 import os
@@ -42,6 +43,8 @@ from lumen_lab import (
     projection,
     record,
     replay,
+    revbench,
+    revisions,
     runner,
     slots,
     stage2,
@@ -826,6 +829,93 @@ def cmd_audit_analyse(args: argparse.Namespace) -> None:
         sys.exit(f"adjudication: {e}")
     target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     target.write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+    print(f"-> {target}")
+
+
+def cmd_revisions(args: argparse.Namespace) -> None:
+    out = Path(args.out)
+    manifest = revisions.build(out, history=Path(args.history))
+    for p in manifest["pairs"]:
+        print(f"{p['pair']}: {p['strata']}, {p['renames']} renames")
+    print(f"-> {out}; next: cargo run -p lumen-cli -- lab remap {out / 'pairs.jsonl'} --out {out / 'remap.jsonl'}")
+
+
+def revision_inputs(data: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any], dict[str, Any]]:
+    spans = read_jsonl(data / "spans.jsonl")
+    documents = {d["id"]: d for d in read_jsonl(data / "pairs.jsonl")}
+    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    items_path = data / "items.jsonl"
+    if not items_path.exists():
+        remap_rows = read_jsonl(data / "remap.jsonl")
+        write_jsonl(items_path, revbench.run_methods(spans, list(documents.values()), remap_rows))
+    items = read_jsonl(items_path)
+    return items, {s["id"]: s for s in spans}, documents, manifest
+
+
+def revision_provenance(data: Path) -> dict[str, str]:
+    sha, dirty = git_state()
+    return {
+        "Date": datetime.now(UTC).date().isoformat(),
+        "Commit": sha + (" (working tree had changes)" if dirty else ""),
+        "Corpus manifest SHA-256": sha256(data / "manifest.json"),
+        "Method outputs SHA-256": sha256(data / "items.jsonl"),
+        "diff-match-patch": importlib.metadata.version("diff-match-patch"),
+    }
+
+
+def cmd_revision_sheet(args: argparse.Namespace) -> None:
+    data, out = Path(args.data), Path(args.out)
+    if out.exists():
+        sys.exit(f"refusing to overwrite {out}; sheets are generated once")
+    items, spans, documents, _ = revision_inputs(data)
+    text, template, key = revbench.sheet(revbench.human_sample(items), spans, documents)
+    out.mkdir(parents=True)
+    files = {
+        "sheet.md": text,
+        "labels.csv": template,
+        "labels-r2.csv": revbench.label_template(revbench.second_reviewer(list(key))),
+        "key.json": json.dumps(key, indent=1) + "\n",
+    }
+    for name, content in files.items():
+        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    provenance = {"items.jsonl": sha256(data / "items.jsonl"), **{n: sha256(out / n) for n in files}}
+    (out / "manifest.json").write_text(json.dumps(provenance, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(key)} items -> {out}")
+
+
+def second_labels(path: Path, key: Mapping[str, Any]) -> dict[str, dict[str, str]] | None:
+    rows = list(csv.DictReader(io.StringIO(path.read_text(encoding="utf-8")))) if path.exists() else []
+    if not any(r["class"].strip() for r in rows):
+        return None
+    return revbench.read_labels(path.read_text(encoding="utf-8"), {r["item"]: key[r["item"]] for r in rows})
+
+
+def cmd_revision_bench(args: argparse.Namespace) -> None:
+    data = Path(args.data)
+    items, spans, documents, manifest = revision_inputs(data)
+    human = args.labels is not None
+    extra: list[str] = []
+    if human:
+        folder = Path(args.labels)
+        recorded = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        if recorded["key.json"] != sha256(folder / "key.json") or recorded["items.jsonl"] != sha256(
+            data / "items.jsonl"
+        ):
+            sys.exit("key.json or items.jsonl changed since the sheet was generated")
+        key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+        try:
+            labels = revbench.read_labels((folder / "labels.csv").read_text(encoding="utf-8"), key)
+            second = second_labels(folder / "labels-r2.csv", key)
+            extra = revbench.human_lines(items, key, labels, second, documents)
+            items = revbench.apply_labels(items, key, labels, documents)
+        except ValueError as e:
+            sys.exit(f"labels: {e}")
+    body, summary = revbench.report(items, spans, documents, manifest, human)
+    text = revbench.document([*extra, *body], revision_provenance(data), human)
+    target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    target.write_text(text, encoding="utf-8", newline="\n")
+    (data / f"{args.name}.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     print(text)
     print(f"-> {target}")
 
@@ -1702,6 +1792,22 @@ def main() -> None:
     p.add_argument("--name", required=True)
     p.add_argument("--adjudication")
     p.set_defaults(func=cmd_audit_analyse)
+
+    p = sub.add_parser("revisions", help="revision pairs and sampled citation spans from pinned public history")
+    p.add_argument("--out", default=str(ROOT / "data" / "revisions"))
+    p.add_argument("--history", default=str(revisions.HISTORY))
+    p.set_defaults(func=cmd_revisions)
+
+    p = sub.add_parser("revision-sheet", help="blind sheet for the human re-anchoring labels")
+    p.add_argument("--data", default=str(ROOT / "data" / "revisions"))
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_revision_sheet)
+
+    p = sub.add_parser("revision-bench", help="baselines and the pre-registered re-anchoring analysis")
+    p.add_argument("--data", default=str(ROOT / "data" / "revisions"))
+    p.add_argument("--labels", help="sheet folder with filled labels.csv; omit for constructed strata only")
+    p.add_argument("--name", required=True)
+    p.set_defaults(func=cmd_revision_bench)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)

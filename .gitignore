@@ -20,5 +20,6 @@ python/runs
 .DS_Store
 /.models
 /data/training
+/data/revisions
 /docs/book/book
 /.lumen-demo

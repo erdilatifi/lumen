@@ -22,6 +22,7 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen gc --days 30` | Delete document revisions superseded more than `--days` ago that no test set or trace cites. |
 | `lumen lab promote <trace-id>` | Turn a recorded answer into an eval case (`--eval-set`, default `promoted`). |
 | `lumen lab verify-bench <claims.jsonl>` | Run the verifier bake-off over labelled claims. `--verifiers` takes a comma-separated list, `--out` writes the report. |
+| `lumen lab remap <pairs.jsonl> --out <file>` | Re-anchor spans from revision N to N+1 with the anchor, the diff and both together, one JSON line per span. Input rows hold `id`, `old`, `new` and `spans`; `lumen-lab revisions` writes them. |
 | `lumen lab embed <input> --out <file>` | Embed texts with a pinned model (`--model`, `--query` for query-side prefixes). Used by the Python lab. |
 
 ### Sources
@@ -63,6 +64,9 @@ Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`
 | `claims` | Build a claim set labelled by construction for the verifier bake-off. |
 | `label` | Label claims by hand in the terminal (resumable). |
 | `bakeoff` | Score verifiers against labelled claims: kappa with intervals, and latency. |
+| `revisions` | Build the re-anchoring corpus from pinned revisions of the Rust Book, the Rust Reference, rmcp and the Rust release notes: 150 blocks and 150 sentences per pair, each with a stratum and constructed truth where it exists. Writes `spans.jsonl`, `pairs.jsonl` and `manifest.json` to `--out` (default `data/revisions`). |
+| `revision-bench` | Score every method (`anchor`, `diff`, `both`, exact match, diff-match-patch) on the `remap` output: false anchors, stale misses, precision and recall with Wilson intervals, McNemar with Holm, and failure examples. `--labels <dir>` adds human truth and the population estimate; without it only constructed strata are reported. Writes `benchmarks/results/<name>.md`. |
+| `revision-sheet` | Blind sheet of the pre-registered human sample: the cited text in revision N and every place a method put it in N+1, lettered and shuffled, with no method names. Writes `sheet.md`, `labels.csv`, `labels-r2.csv` for a second reviewer, `key.json` and a hashed `manifest.json`; an existing `--out` is refused. |
 | `corpora` | Fetch the pinned benchmark corpora into `data/corpora`. |
 | `latency` | Measure per-stage retrieval latency against a running server. |
 | `umap` | Project an index to 3D and upload it as a second Observatory layout. |
