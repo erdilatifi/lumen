@@ -128,3 +128,8 @@ With about 1,000 constructed items and no false anchors, the upper 95% bound is 
 - Fix: `lumen_core::remap` now looks for the span's verbatim text inside a `Changed` range and lands on it when found (`Exact` or `Moved`). This is the production re-anchoring path used by the server, so the fix ships, with a regression test.
 - Effect on the analysis: only `both` changes (`diff` is the raw diff map and is untouched). The fixed `both` on T0 and T1 is post-hoc, because the fix was written after seeing those strata. Both runs are kept and reported. T2 and T3 had no labels and were not inspected, so they stay a clean test of the fixed code; the human sheet is generated from the fixed code, so its candidate landings include the fixed `both`.
 - Also changed: snapshot blobs are fetched in one bulk request instead of one lazy fetch per blob. Data is unchanged; the snapshot hashes in `manifest.json` are identical.
+
+### 2026-11-20: the double-labelled 20% is labelled twice by the owner
+
+- What: no second person is available, so the owner labels the seeded 20% a second time in `labels-r2.csv`. The second pass starts at least 7 days after the first pass ends, and `labels.csv` is not opened during it.
+- Effect on the analysis: κ on `class` is reported as intra-rater (test–retest) agreement, not inter-rater. Every T2/T3 number is tagged "one labeller". Disagreements between the owner's two passes are resolved by the owner with both revisions open, and recorded as `self`. Inter-rater reliability stays unknown.
