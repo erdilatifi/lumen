@@ -20,12 +20,14 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import yaml
 
 from lumen_lab import (
     attack,
     audit,
     autolab,
     calibrate,
+    chunkgold,
     citeaudit,
     claims,
     contract,
@@ -928,6 +930,35 @@ def write_audit(findings: Sequence[citeaudit.Finding], json_out: Path, md_out: P
     report = citeaudit.json_report(findings)
     json_out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     md_out.write_text(citeaudit.markdown_report(findings), encoding="utf-8", newline="\n")
+
+
+def cmd_chunk_gold(args: argparse.Namespace) -> None:
+    study = yaml.safe_load(Path(args.study).read_text(encoding="utf-8"))
+    db = sqlite3.connect(f"file:{Path(args.db).as_posix()}?mode=ro", uri=True)
+    client = None if args.offline else Lumen(args.url)
+    result = chunkgold.run(study, ROOT, db, client, Path(args.runs), args.resamples, progress=print)
+    sha, dirty = git_state()
+    provenance = {
+        "date": datetime.now(UTC).date().isoformat(),
+        "sha": sha + (" (working tree had changes)" if dirty else ""),
+        "study": Path(args.study).as_posix(),
+        "tiers read": "dev only; confirm and sealed not read",
+        "retrieval": "hybrid, k 20, budget 2000 tokens, no rerank",
+        "seed": 7,
+        "resamples": args.resamples,
+    }
+    out = Path(args.out_dir)
+    (out / f"{args.name}.json").write_text(
+        json.dumps(provenance | result, indent=1) + "\n", encoding="utf-8", newline="\n"
+    )
+    (out / f"{args.name}.md").write_text(chunkgold.markdown(result, provenance), encoding="utf-8", newline="\n")
+    for corpus, c in result["corpora"].items():
+        p = c["primary"]
+        print(
+            f"{corpus}: n {p['n']}, tau {chunkgold.tau_text(p)}, flips {len(p['flips'])}, "
+            f"significant {len(p['significant_flips'])} -> {c['verdict']}"
+        )
+    print(f"-> {out / args.name}.md")
 
 
 def cmd_audit_citations(args: argparse.Namespace) -> None:
@@ -1881,6 +1912,17 @@ def main() -> None:
     p.add_argument("--labels", help="sheet folder with filled labels.csv; omit for constructed strata only")
     p.add_argument("--name", required=True)
     p.set_defaults(func=cmd_revision_bench)
+
+    p = sub.add_parser("chunk-gold", help="does chunk-ID gold rank configurations like span gold does")
+    p.add_argument("--study", default=str(ROOT / "benchmarks" / "chunk-gold.yaml"))
+    p.add_argument("--url", default="http://127.0.0.1:7700")
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--runs", default=str(RUNS / "chunk-gold"))
+    p.add_argument("--offline", action="store_true", help="score saved retrievals only, send no request")
+    p.add_argument("--resamples", type=int, default=10_000)
+    p.add_argument("--name", default="chunk-gold")
+    p.add_argument("--out-dir", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_chunk_gold)
 
     p = sub.add_parser("audit-citations", help="check W3C Web Annotation citations against their source files")
     p.add_argument("citations", nargs="?", help="JSONL, one annotation per line")
