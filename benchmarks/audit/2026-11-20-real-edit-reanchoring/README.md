@@ -15,6 +15,14 @@ Protocol: `docs/prereg/2026-11-20-real-edit-reanchoring.md`. Generated at commit
 2. Fill in your own labels file: `class` is `exact`, `moved`, `edited` or `deleted`; `accept` lists every correct letter, separated by spaces; `quote` is the N+1 text where the evidence now is when no letter is right and the class is not `deleted`; `note` is optional.
 3. Do not open `key.json`, `data/revisions/` or `benchmarks/results/m24-*`, and do not discuss items, until both files are complete. The letters do not say which method produced a candidate.
 
+The same browser page as the answer audit works here; from `python/`:
+
+```
+uv run python -m lumen_lab.labelpage --sheet ../benchmarks/audit/2026-11-20-real-edit-reanchoring/sheet.md --labels ../benchmarks/audit/2026-11-20-real-edit-reanchoring/labels.csv
+```
+
+Number keys pick the class, `accept` takes the letters as typed, and an item labelled `deleted` counts as done.
+
 The 40 T1 items have a constructed answer; agreement with it is reported as a check on the labels, not used to correct them.
 
 ## Owner

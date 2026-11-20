@@ -15,6 +15,14 @@ Protocol: `docs/prereg/2026-11-20-blind-answer-audit.md`. Generated at commit 39
 2. Label all 286 items of your own sheet in your own labels file: `correct` is `correct`, `partial` or `wrong`; `supported` is `yes`, `partly` or `no`; `note` is optional.
 3. Do not open `key.json`, `python/runs/` or `benchmarks/labels/`, and do not discuss items, until both files are complete.
 
+A labels file can also be filled in a local browser page that shows one item at a time and writes each label to the CSV as it is saved. From `python/`:
+
+```
+uv run python -m lumen_lab.labelpage --sheet ../benchmarks/audit/2026-11-20-blind-answer-audit/sheet-r1.md --labels ../benchmarks/audit/2026-11-20-blind-answer-audit/labels-r1.csv
+```
+
+It opens `http://127.0.0.1:7790/` at the first unlabelled item. Number keys pick an option for the marked field, Enter saves and moves on, and the arrow keys move without saving. The page refuses `key.json` and accepts only values from the rubric.
+
 ## Owner
 
 From `python/`:
