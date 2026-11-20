@@ -68,7 +68,7 @@ Without an LLM, answers are extractive: Lumen copies the best sentences from the
 - **No LLM at all.** For sensitive documents, `--policy no_llm` on a collection or `LUMEN_NO_LLM=1` for the whole server keeps every LLM, local or hosted, away from the text; answers stay extractive. What this does and does not guarantee is in the [security model](docs/book/src/security.md#no-llm-mode).
 - **Offline stand-in.** `lumen mock-llm` streams the copied sentences through the LLM path, to see streaming, verdicts and traces end to end without a key.
 
-Lumen tries the providers in `configs/providers.yaml` in order (mock, Ollama, Groq, Gemini, OpenRouter), skips those the policy forbids or that have no key, and fails over when one does not answer. Each answer names the model that wrote it.
+Lumen tries the providers in `configs/providers.yaml` in order (mock, Ollama, Groq, Gemini, OpenRouter, Anthropic), skips those the policy forbids or that have no key, and fails over when one does not answer. Each answer names the model that wrote it. Besides OpenAI-compatible servers, native Anthropic, Gemini, Ollama and Azure OpenAI adapters are chosen with `kind` ([configuration](docs/book/src/configuration.md#provider-kinds)).
 
 ### Use it from anywhere
 

@@ -17,11 +17,11 @@ Lumen reads YAML from a `configs/` directory and settings from the environment. 
 | `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. |
 | `LUMEN_ONNX_THREADS` | half the cores | Threads per ONNX session. |
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
 
 ## Providers
 
-`configs/providers.yaml` lists OpenAI-compatible endpoints in fallback order. Each has a `name`, `base_url` and `model`, and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. Each answer names the provider and model that wrote it.
+`configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. Each answer names the provider and model that wrote it.
 
 ```yaml
 providers:
@@ -34,6 +34,45 @@ providers:
     model: qwen/qwen3.8-27b
     api_key_env: GROQ_API_KEY
 ```
+
+### Provider kinds
+
+`kind` picks the wire format. It defaults to `openai`, which covers any OpenAI-compatible server (Groq, OpenRouter, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Gemini's OpenAI endpoint). Keys are read only from the variable named in `api_key_env`; they never go in the file.
+
+| `kind` | Request | Key header | Notes |
+| --- | --- | --- | --- |
+| `openai` | `POST {base_url}/chat/completions` | `Authorization: Bearer` | Default. |
+| `anthropic` | `POST {base_url}/messages` | `x-api-key`, plus `anthropic-version: 2026-10-21` | System messages become the top-level `system` field. No `temperature` is sent. |
+| `gemini` | `POST {base_url}/models/{model}:streamGenerateContent?alt=sse` | `x-goog-api-key` | System messages become `systemInstruction`; `assistant` turns are sent as `model`. |
+| `ollama` | `POST {base_url}/api/chat` | none (bearer if a key is set) | Native NDJSON stream; `max_tokens` is sent as `options.num_predict`. |
+| `azure` | `POST {base_url}/openai/deployments/{model}/chat/completions?api-version={api_version}` | `api-key` | `model` is the deployment name; `api_version` defaults to `2024-10-21`. |
+
+```yaml
+providers:
+  - name: anthropic
+    kind: anthropic
+    base_url: https://api.anthropic.com/v1
+    model: claude-opus-5-5
+    api_key_env: ANTHROPIC_API_KEY
+  - name: gemini-native
+    kind: gemini
+    base_url: https://generativelanguage.googleapis.com/v1beta
+    model: gemini-3.5-flash-lite
+    api_key_env: GEMINI_API_KEY
+  - name: ollama-native
+    kind: ollama
+    base_url: http://127.0.0.1:11434
+    model: llama3.2:3b
+    local: true
+  - name: azure
+    kind: azure
+    base_url: https://my-resource.openai.azure.com
+    model: my-deployment
+    api_version: "2024-10-21"
+    api_key_env: AZURE_OPENAI_API_KEY
+```
+
+An error event inside a stream (Anthropic `error`, an `error` object from Gemini, Ollama or an OpenAI-compatible server) ends that generation with an upstream error, so the answer falls back like any other provider failure.
 
 A collection with the `local_only` policy only uses providers marked `local: true`. When none answers, Lumen falls back to an extractive answer: up to three whole prose sentences from the retrieved passages that best match the question, never lines of code, or an abstention when no sentence matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
 
