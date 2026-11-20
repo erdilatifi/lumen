@@ -11,6 +11,7 @@
     "test": "vitest run",
     "lint": "eslint . && tsc -b --noEmit",
     "e2e": "playwright test",
+    "shots": "node --experimental-strip-types e2e/shots.ts",
     "api:types": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {

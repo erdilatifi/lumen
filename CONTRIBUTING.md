@@ -14,7 +14,7 @@ Issues and pull requests are welcome. For a change larger than a bug fix, open a
 
 ## Build and test
 
-Rust 1.88+:
+Rust 1.92+:
 
 ```
 cargo build -p lumen-cli

@@ -178,6 +178,7 @@ This writes 2,908 pairs (2,643 self-supervised from all documents, 184 synthetic
 
 1. In Settings → Actions → General, allow GitHub Actions to create and approve pull requests (release-please needs it).
 2. Add a description, topics and the demo link on the repository page.
+3. Publish the user guide and the recorded demo: make the repository public (Settings → General → Danger Zone → Change visibility), then in Settings → Pages set Source to **GitHub Actions**, and run the `docs` workflow (Actions → docs → Run workflow). The guide is served at `https://<owner>.github.io/lumen/` and the demo at `/lumen/demo/`. GitHub Pages is not available for private repositories on a free plan; until both steps are done the `docs` workflow fails at `configure-pages` with "Resource not accessible by integration".
 
 ## 7. Docker
 

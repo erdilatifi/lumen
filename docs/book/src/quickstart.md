@@ -29,7 +29,7 @@ Open <http://127.0.0.1:7700>. The archive holds the binary, the web app, `config
 
 ### From source
 
-Rust 1.88 or later, and Node 20 or later with pnpm for the web app:
+Rust 1.92 or later, and Node 20 or later with pnpm for the web app:
 
 ```
 cargo build --release -p lumen-cli
