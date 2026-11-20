@@ -1,0 +1,2893 @@
+{
+ "R001": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#87",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R002": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#72",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5532,
+    5753
+   ]
+  }
+ },
+ "R003": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#145",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    29062,
+    29240
+   ]
+  }
+ },
+ "R004": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#161",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    436,
+    2394
+   ],
+   "B": [
+    4372,
+    4451
+   ]
+  }
+ },
+ "R005": {
+  "id": "rust-releases/1.95.0..1.100.0#186",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    283499,
+    283616
+   ],
+   "B": [
+    1569,
+    1686
+   ]
+  }
+ },
+ "R006": {
+  "id": "rust-releases/1.90.0..1.95.0#164",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    97095,
+    97139
+   ],
+   "B": [
+    193025,
+    193069
+   ]
+  }
+ },
+ "R007": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#197",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    2218,
+    2344
+   ]
+  }
+ },
+ "R008": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#257",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    43,
+    233
+   ]
+  }
+ },
+ "R009": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#143",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    38,
+    252
+   ]
+  }
+ },
+ "R010": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#266",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    12223,
+    12308
+   ],
+   "B": [
+    7264,
+    7349
+   ]
+  }
+ },
+ "R011": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#167",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4407,
+    4493
+   ]
+  }
+ },
+ "R012": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#173",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    40243,
+    40515
+   ]
+  }
+ },
+ "R013": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#217",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    7347,
+    7443
+   ],
+   "B": [
+    7347,
+    7493
+   ]
+  }
+ },
+ "R014": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#165",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    1558,
+    1608
+   ]
+  }
+ },
+ "R015": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#17",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    9443,
+    9545
+   ],
+   "B": [
+    9443,
+    9660
+   ]
+  }
+ },
+ "R016": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#1",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    13398,
+    13619
+   ]
+  }
+ },
+ "R017": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#167",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    789,
+    925
+   ]
+  }
+ },
+ "R018": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#27",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    51067,
+    52316
+   ]
+  }
+ },
+ "R019": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#132",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    12702,
+    12900
+   ]
+  }
+ },
+ "R020": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#46",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3936,
+    3946
+   ]
+  }
+ },
+ "R021": {
+  "id": "rust-book/44b246efd404..f660f341887c#260",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3298,
+    3504
+   ]
+  }
+ },
+ "R022": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#98",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    5804,
+    6135
+   ]
+  }
+ },
+ "R023": {
+  "id": "rust-releases/1.90.0..1.95.0#166",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    9834,
+    9996
+   ],
+   "B": [
+    246679,
+    246841
+   ]
+  }
+ },
+ "R024": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#246",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    23,
+    97
+   ]
+  }
+ },
+ "R025": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#70",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    8458,
+    13227
+   ]
+  }
+ },
+ "R026": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#214",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R027": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#213",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    19374,
+    19490
+   ]
+  }
+ },
+ "R028": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#222",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    12520,
+    13419
+   ]
+  }
+ },
+ "R029": {
+  "id": "rust-releases/1.90.0..1.95.0#5",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    9834,
+    9996
+   ],
+   "B": [
+    91729,
+    91891
+   ]
+  }
+ },
+ "R030": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#49",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    10238,
+    10436
+   ],
+   "B": [
+    10238,
+    10437
+   ]
+  }
+ },
+ "R031": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#13",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1725,
+    1995
+   ]
+  }
+ },
+ "R032": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#27",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    124350,
+    125006
+   ]
+  }
+ },
+ "R033": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#274",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3230,
+    3420
+   ]
+  }
+ },
+ "R034": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#31",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R035": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#52",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    285,
+    1112
+   ]
+  }
+ },
+ "R036": {
+  "id": "rust-releases/1.90.0..1.95.0#75",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    419179,
+    419607
+   ]
+  }
+ },
+ "R037": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#163",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4762,
+    5016
+   ]
+  }
+ },
+ "R038": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#236",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    155508,
+    155824
+   ]
+  }
+ },
+ "R039": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#52",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    10506,
+    10779
+   ],
+   "B": [
+    10781,
+    11244
+   ]
+  }
+ },
+ "R040": {
+  "id": "rust-book/44b246efd404..f660f341887c#210",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    15193,
+    15301
+   ]
+  }
+ },
+ "R041": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#22",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5394,
+    5565
+   ]
+  }
+ },
+ "R042": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#175",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4556,
+    4589
+   ]
+  }
+ },
+ "R043": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#126",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    42,
+    406
+   ]
+  }
+ },
+ "R044": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#156",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R045": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#101",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5517,
+    6017
+   ]
+  }
+ },
+ "R046": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#174",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    150027,
+    150359
+   ],
+   "B": [
+    149723,
+    150359
+   ]
+  }
+ },
+ "R047": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#12",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2986,
+    3843
+   ],
+   "B": [
+    2986,
+    3837
+   ]
+  }
+ },
+ "R048": {
+  "id": "rust-book/44b246efd404..f660f341887c#197",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    9645,
+    9842
+   ]
+  }
+ },
+ "R049": {
+  "id": "rust-book/44b246efd404..f660f341887c#132",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    15868,
+    16325
+   ]
+  }
+ },
+ "R050": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#44",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    13996,
+    14132
+   ],
+   "B": [
+    3742,
+    3878
+   ]
+  }
+ },
+ "R051": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#105",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    0,
+    130
+   ]
+  }
+ },
+ "R052": {
+  "id": "rust-book/44b246efd404..f660f341887c#202",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    8091,
+    8278
+   ]
+  }
+ },
+ "R053": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#6",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    14565,
+    15063
+   ]
+  }
+ },
+ "R054": {
+  "id": "rust-book/44b246efd404..f660f341887c#280",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3042,
+    3367
+   ]
+  }
+ },
+ "R055": {
+  "id": "rust-book/44b246efd404..f660f341887c#140",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2141,
+    2491
+   ],
+   "B": [
+    2141,
+    2355
+   ]
+  }
+ },
+ "R056": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#232",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4208,
+    4375
+   ]
+  }
+ },
+ "R057": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#264",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    440,
+    618
+   ]
+  }
+ },
+ "R058": {
+  "id": "rust-book/44b246efd404..f660f341887c#97",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1770,
+    1849
+   ]
+  }
+ },
+ "R059": {
+  "id": "rust-book/44b246efd404..f660f341887c#24",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7645,
+    7734
+   ]
+  }
+ },
+ "R060": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#74",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R061": {
+  "id": "rust-releases/1.90.0..1.95.0#57",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    346035,
+    346158
+   ],
+   "B": [
+    300888,
+    301011
+   ]
+  }
+ },
+ "R062": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#20",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R063": {
+  "id": "rust-book/44b246efd404..f660f341887c#101",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    6688,
+    6944
+   ]
+  }
+ },
+ "R064": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#155",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    34233,
+    34302
+   ],
+   "B": [
+    24170,
+    24239
+   ]
+  }
+ },
+ "R065": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#67",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R066": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#78",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    603,
+    655
+   ]
+  }
+ },
+ "R067": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#227",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R068": {
+  "id": "rust-book/44b246efd404..f660f341887c#186",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7804,
+    7901
+   ]
+  }
+ },
+ "R069": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#154",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    1419,
+    1586
+   ]
+  }
+ },
+ "R070": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#235",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3174,
+    3269
+   ]
+  }
+ },
+ "R071": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#98",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2431,
+    2522
+   ]
+  }
+ },
+ "R072": {
+  "id": "rust-book/44b246efd404..f660f341887c#93",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    616,
+    1186
+   ],
+   "B": [
+    616,
+    1185
+   ]
+  }
+ },
+ "R073": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#82",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    6969,
+    6979
+   ]
+  }
+ },
+ "R074": {
+  "id": "rust-book/44b246efd404..f660f341887c#167",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    6639,
+    6690
+   ]
+  }
+ },
+ "R075": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#129",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R076": {
+  "id": "rust-releases/1.95.0..1.100.0#174",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    144103,
+    144195
+   ]
+  }
+ },
+ "R077": {
+  "id": "rust-book/44b246efd404..f660f341887c#169",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    13661,
+    13755
+   ]
+  }
+ },
+ "R078": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#282",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    9165,
+    9350
+   ],
+   "B": [
+    18156,
+    18341
+   ]
+  }
+ },
+ "R079": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#179",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    105,
+    619
+   ],
+   "B": [
+    223,
+    618
+   ]
+  }
+ },
+ "R080": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#178",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7509,
+    7562
+   ]
+  }
+ },
+ "R081": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#294",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    12663,
+    12695
+   ]
+  }
+ },
+ "R082": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#152",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R083": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#225",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R084": {
+  "id": "rust-book/44b246efd404..f660f341887c#78",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1717,
+    1793
+   ],
+   "B": [
+    1717,
+    2345
+   ]
+  }
+ },
+ "R085": {
+  "id": "rust-book/44b246efd404..f660f341887c#203",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    9514,
+    9654
+   ]
+  }
+ },
+ "R086": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#196",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    2384,
+    2523
+   ]
+  }
+ },
+ "R087": {
+  "id": "rust-releases/1.90.0..1.95.0#16",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    9834,
+    9996
+   ],
+   "B": [
+    179352,
+    179514
+   ]
+  }
+ },
+ "R088": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#75",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R089": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#134",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1001,
+    1244
+   ]
+  }
+ },
+ "R090": {
+  "id": "rust-book/44b246efd404..f660f341887c#61",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    8857,
+    9147
+   ]
+  }
+ },
+ "R091": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#10",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R092": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#242",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    485,
+    572
+   ]
+  }
+ },
+ "R093": {
+  "id": "rust-book/44b246efd404..f660f341887c#159",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    6054,
+    6145
+   ]
+  }
+ },
+ "R094": {
+  "id": "rust-book/44b246efd404..f660f341887c#107",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    8904,
+    9013
+   ]
+  }
+ },
+ "R095": {
+  "id": "rust-book/44b246efd404..f660f341887c#255",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2960,
+    3164
+   ]
+  }
+ },
+ "R096": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#251",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1489,
+    1662
+   ]
+  }
+ },
+ "R097": {
+  "id": "rust-releases/1.90.0..1.95.0#72",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    405399,
+    405519
+   ],
+   "B": [
+    358749,
+    358869
+   ]
+  }
+ },
+ "R098": {
+  "id": "rust-releases/1.95.0..1.100.0#230",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    2151,
+    2182
+   ],
+   "B": [
+    670109,
+    670140
+   ]
+  }
+ },
+ "R099": {
+  "id": "rust-book/f660f341887c..2771df165f09#46",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    12158,
+    12214
+   ],
+   "B": [
+    9824,
+    9880
+   ]
+  }
+ },
+ "R100": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#126",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    6493,
+    6753
+   ]
+  }
+ },
+ "R101": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#283",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2536,
+    2843
+   ],
+   "B": [
+    3138,
+    3440
+   ]
+  }
+ },
+ "R102": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#207",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3033,
+    4761
+   ],
+   "B": [
+    3033,
+    3418
+   ]
+  }
+ },
+ "R103": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#2",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    22997,
+    23095
+   ]
+  }
+ },
+ "R104": {
+  "id": "rust-book/44b246efd404..f660f341887c#298",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7992,
+    8096
+   ]
+  }
+ },
+ "R105": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#286",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    1243,
+    1422
+   ]
+  }
+ },
+ "R106": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#10",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5135,
+    5954
+   ],
+   "B": [
+    3864,
+    4255
+   ]
+  }
+ },
+ "R107": {
+  "id": "rust-book/44b246efd404..f660f341887c#120",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    24463,
+    24695
+   ]
+  }
+ },
+ "R108": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#224",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1053,
+    1096
+   ]
+  }
+ },
+ "R109": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#161",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5787,
+    6107
+   ],
+   "B": [
+    5787,
+    5947
+   ]
+  }
+ },
+ "R110": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#204",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2288,
+    2570
+   ]
+  }
+ },
+ "R111": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#116",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    0,
+    231
+   ]
+  }
+ },
+ "R112": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#281",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    17615,
+    17751
+   ]
+  }
+ },
+ "R113": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#110",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1211,
+    1426
+   ]
+  }
+ },
+ "R114": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#159",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3188,
+    3359
+   ],
+   "B": [
+    3188,
+    3360
+   ]
+  }
+ },
+ "R115": {
+  "id": "rust-releases/1.90.0..1.95.0#237",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    713884,
+    713950
+   ]
+  }
+ },
+ "R116": {
+  "id": "rust-book/44b246efd404..f660f341887c#115",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7113,
+    7667
+   ]
+  }
+ },
+ "R117": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#14",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R118": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#108",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    46853,
+    47217
+   ]
+  }
+ },
+ "R119": {
+  "id": "rust-book/f660f341887c..2771df165f09#259",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    3739,
+    3924
+   ],
+   "B": [
+    2383,
+    2568
+   ]
+  }
+ },
+ "R120": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#28",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    88620,
+    90537
+   ]
+  }
+ },
+ "R121": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#210",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    43029,
+    43130
+   ]
+  }
+ },
+ "R122": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#296",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R123": {
+  "id": "rust-book/44b246efd404..f660f341887c#122",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    0,
+    39
+   ],
+   "B": [
+    0,
+    155
+   ]
+  }
+ },
+ "R124": {
+  "id": "rust-book/44b246efd404..f660f341887c#204",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    521,
+    622
+   ]
+  }
+ },
+ "R125": {
+  "id": "rust-releases/1.95.0..1.100.0#125",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    690777,
+    690884
+   ]
+  }
+ },
+ "R126": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#252",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    672,
+    899
+   ]
+  }
+ },
+ "R127": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#63",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    8959,
+    9077
+   ]
+  }
+ },
+ "R128": {
+  "id": "rust-releases/1.95.0..1.100.0#198",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    397343,
+    397567
+   ]
+  }
+ },
+ "R129": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#47",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    578,
+    926
+   ]
+  }
+ },
+ "R130": {
+  "id": "rust-releases/1.95.0..1.100.0#47",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    147140,
+    147184
+   ],
+   "B": [
+    335016,
+    335060
+   ]
+  }
+ },
+ "R131": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#129",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4367,
+    4505
+   ]
+  }
+ },
+ "R132": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#150",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3480,
+    3720
+   ]
+  }
+ },
+ "R133": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#153",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R134": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#186",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    18497,
+    18807
+   ]
+  }
+ },
+ "R135": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#227",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    14505,
+    14538
+   ],
+   "B": [
+    12553,
+    12586
+   ]
+  }
+ },
+ "R136": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#52",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    22184,
+    22961
+   ]
+  }
+ },
+ "R137": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#88",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R138": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#143",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    158,
+    467
+   ]
+  }
+ },
+ "R139": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#58",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5234,
+    5862
+   ]
+  }
+ },
+ "R140": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#247",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    3884,
+    3942
+   ]
+  }
+ },
+ "R141": {
+  "id": "rust-book/44b246efd404..f660f341887c#64",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    18128,
+    18268
+   ]
+  }
+ },
+ "R142": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#71",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    81791,
+    82085
+   ]
+  }
+ },
+ "R143": {
+  "id": "rust-book/44b246efd404..f660f341887c#264",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7984,
+    8118
+   ]
+  }
+ },
+ "R144": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#48",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    61,
+    339
+   ],
+   "B": [
+    61,
+    2090
+   ]
+  }
+ },
+ "R145": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#49",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4701,
+    5179
+   ]
+  }
+ },
+ "R146": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#193",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7079,
+    7162
+   ]
+  }
+ },
+ "R147": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#236",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    5427,
+    5668
+   ]
+  }
+ },
+ "R148": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#43",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1948,
+    2185
+   ]
+  }
+ },
+ "R149": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#163",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1477,
+    1639
+   ]
+  }
+ },
+ "R150": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#37",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5963,
+    7333
+   ],
+   "B": [
+    5963,
+    7657
+   ]
+  }
+ },
+ "R151": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#38",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1276,
+    1512
+   ]
+  }
+ },
+ "R152": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#274",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3626,
+    3627
+   ],
+   "B": [
+    3626,
+    3770
+   ]
+  }
+ },
+ "R153": {
+  "id": "rust-releases/1.90.0..1.95.0#221",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    632509,
+    632540
+   ],
+   "B": [
+    2592,
+    2623
+   ]
+  }
+ },
+ "R154": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#290",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    9959,
+    10100
+   ]
+  }
+ },
+ "R155": {
+  "id": "rust-book/44b246efd404..f660f341887c#49",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1940,
+    2194
+   ]
+  }
+ },
+ "R156": {
+  "id": "rust-book/44b246efd404..f660f341887c#25",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    10707,
+    11078
+   ]
+  }
+ },
+ "R157": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#224",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    16362,
+    16463
+   ]
+  }
+ },
+ "R158": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#154",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    7990,
+    8041
+   ]
+  }
+ },
+ "R159": {
+  "id": "rust-book/44b246efd404..f660f341887c#232",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    11605,
+    11730
+   ]
+  }
+ },
+ "R160": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#169",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5145,
+    5194
+   ],
+   "B": [
+    5093,
+    5194
+   ]
+  }
+ },
+ "R161": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#23",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    10483,
+    10983
+   ]
+  }
+ },
+ "R162": {
+  "id": "rust-releases/1.95.0..1.100.0#180",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    24777,
+    24810
+   ],
+   "B": [
+    207263,
+    207296
+   ]
+  }
+ },
+ "R163": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#259",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4343,
+    4488
+   ]
+  }
+ },
+ "R164": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#62",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    352,
+    461
+   ]
+  }
+ },
+ "R165": {
+  "id": "rust-book/44b246efd404..f660f341887c#236",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2805,
+    2902
+   ]
+  }
+ },
+ "R166": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#262",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    6257,
+    6432
+   ]
+  }
+ },
+ "R167": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#37",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    6533,
+    6797
+   ]
+  }
+ },
+ "R168": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#157",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R169": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#59",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    10692,
+    10814
+   ]
+  }
+ },
+ "R170": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#243",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1969,
+    2051
+   ]
+  }
+ },
+ "R171": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#257",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    378,
+    761
+   ]
+  }
+ },
+ "R172": {
+  "id": "rust-releases/1.90.0..1.95.0#224",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    644905,
+    644946
+   ]
+  }
+ },
+ "R173": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#46",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    44951,
+    45404
+   ]
+  }
+ },
+ "R174": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#95",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    13798,
+    14023
+   ]
+  }
+ },
+ "R175": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#157",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    1720,
+    1811
+   ]
+  }
+ },
+ "R176": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#132",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2526,
+    2698
+   ]
+  }
+ },
+ "R177": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#183",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    28509,
+    28879
+   ]
+  }
+ },
+ "R178": {
+  "id": "rust-book/44b246efd404..f660f341887c#291",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    19084,
+    19248
+   ]
+  }
+ },
+ "R179": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#15",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R180": {
+  "id": "rust-book/44b246efd404..f660f341887c#2",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    4067,
+    4118
+   ],
+   "B": [
+    3510,
+    3561
+   ]
+  }
+ },
+ "R181": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#227",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R182": {
+  "id": "rust-book/44b246efd404..f660f341887c#9",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    3648,
+    3870
+   ]
+  }
+ },
+ "R183": {
+  "id": "rust-releases/1.95.0..1.100.0#61",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    397297,
+    397341
+   ],
+   "B": [
+    345029,
+    345073
+   ]
+  }
+ },
+ "R184": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#107",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    1223,
+    1392
+   ]
+  }
+ },
+ "R185": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#287",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    13363,
+    13448
+   ]
+  }
+ },
+ "R186": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#162",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2669,
+    2783
+   ]
+  }
+ },
+ "R187": {
+  "id": "rust-releases/1.90.0..1.95.0#189",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    382753,
+    382942
+   ]
+  }
+ },
+ "R188": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#230",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    4690,
+    4740
+   ],
+   "B": [
+    973,
+    1109
+   ]
+  }
+ },
+ "R189": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#108",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R190": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#214",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    0,
+    44
+   ]
+  }
+ },
+ "R191": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#246",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    190565,
+    190604
+   ],
+   "B": [
+    388864,
+    388903
+   ]
+  }
+ },
+ "R192": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#162",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    86,
+    181
+   ],
+   "B": [
+    117,
+    181
+   ]
+  }
+ },
+ "R193": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#180",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    7975,
+    8162
+   ]
+  }
+ },
+ "R194": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#93",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    9812,
+    10070
+   ]
+  }
+ },
+ "R195": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#187",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    4870,
+    5043
+   ]
+  }
+ },
+ "R196": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#272",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R197": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#220",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2555,
+    2701
+   ]
+  }
+ },
+ "R198": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#80",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5114,
+    5464
+   ],
+   "B": [
+    5069,
+    5464
+   ]
+  }
+ },
+ "R199": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#139",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    16049,
+    16546
+   ]
+  }
+ },
+ "R200": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#120",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    3824,
+    3899
+   ]
+  }
+ },
+ "R201": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#60",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3714,
+    3724
+   ]
+  }
+ },
+ "R202": {
+  "id": "rust-book/44b246efd404..f660f341887c#268",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    13645,
+    13846
+   ]
+  }
+ },
+ "R203": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#210",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3554,
+    3610
+   ]
+  }
+ },
+ "R204": {
+  "id": "rust-book/44b246efd404..f660f341887c#148",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    13425,
+    13579
+   ]
+  }
+ },
+ "R205": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#209",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    17919,
+    18003
+   ]
+  }
+ },
+ "R206": {
+  "id": "rust-releases/1.95.0..1.100.0#235",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    746587,
+    746618
+   ],
+   "B": [
+    2151,
+    2182
+   ]
+  }
+ },
+ "R207": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#31",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3448,
+    3458
+   ]
+  }
+ },
+ "R208": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#217",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    2370,
+    2425
+   ]
+  }
+ },
+ "R209": {
+  "id": "rust-releases/1.90.0..1.95.0#98",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    510996,
+    511148
+   ]
+  }
+ },
+ "R210": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#268",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R211": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#243",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    26465,
+    26656
+   ]
+  }
+ },
+ "R212": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#285",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    62,
+    211
+   ]
+  }
+ },
+ "R213": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#155",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R214": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#60",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5542,
+    6121
+   ]
+  }
+ },
+ "R215": {
+  "id": "rust-book/44b246efd404..f660f341887c#189",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    8118,
+    8277
+   ]
+  }
+ },
+ "R216": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#279",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    0,
+    51
+   ]
+  }
+ },
+ "R217": {
+  "id": "rust-reference/8947db0c1ee3..604e6826fa01#195",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    2876,
+    3018
+   ]
+  }
+ },
+ "R218": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#171",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    12641,
+    12846
+   ],
+   "B": [
+    12675,
+    12846
+   ]
+  }
+ },
+ "R219": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#109",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R220": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#150",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R221": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#180",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    5676,
+    5853
+   ]
+  }
+ },
+ "R222": {
+  "id": "rust-releases/1.95.0..1.100.0#7",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    82882,
+    82944
+   ],
+   "B": [
+    37497,
+    37559
+   ]
+  }
+ },
+ "R223": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#61",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    16444,
+    16477
+   ]
+  }
+ },
+ "R224": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#153",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R225": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#244",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    42362,
+    42654
+   ]
+  }
+ },
+ "R226": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#236",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    1134,
+    1238
+   ]
+  }
+ },
+ "R227": {
+  "id": "rust-releases/1.90.0..1.95.0#259",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    817959,
+    818101
+   ]
+  }
+ },
+ "R228": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#286",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    462,
+    738
+   ]
+  }
+ },
+ "R229": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#252",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R230": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#220",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5007,
+    5259
+   ]
+  }
+ },
+ "R231": {
+  "id": "rust-releases/1.95.0..1.100.0#209",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    432798,
+    432987
+   ],
+   "B": [
+    500243,
+    500432
+   ]
+  }
+ },
+ "R232": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#71",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    11659,
+    12082
+   ]
+  }
+ },
+ "R233": {
+  "id": "rust-releases/1.90.0..1.95.0#59",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    303819,
+    303980
+   ],
+   "B": [
+    348936,
+    349097
+   ]
+  }
+ },
+ "R234": {
+  "id": "rust-book/44b246efd404..f660f341887c#199",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5875,
+    6005
+   ],
+   "B": [
+    5875,
+    6101
+   ]
+  }
+ },
+ "R235": {
+  "id": "rust-book/44b246efd404..f660f341887c#110",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3128,
+    3450
+   ]
+  }
+ },
+ "R236": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#123",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    11007,
+    11142
+   ]
+  }
+ },
+ "R237": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#102",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R238": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#75",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    2211,
+    2373
+   ]
+  }
+ },
+ "R239": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#152",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R240": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#96",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    300,
+    864
+   ]
+  }
+ },
+ "R241": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#19",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R242": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#14",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    15339,
+    16057
+   ],
+   "B": [
+    13766,
+    13783
+   ]
+  }
+ },
+ "R243": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#143",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R244": {
+  "id": "rust-book/44b246efd404..f660f341887c#66",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    27858,
+    28386
+   ],
+   "B": [
+    27858,
+    28518
+   ]
+  }
+ },
+ "R245": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#35",
+  "stratum": "T3",
+  "candidates": {}
+ },
+ "R246": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#30",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2509,
+    2880
+   ]
+  }
+ },
+ "R247": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#87",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    8981,
+    9374
+   ]
+  }
+ },
+ "R248": {
+  "id": "rust-book/44b246efd404..f660f341887c#181",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    14427,
+    14620
+   ]
+  }
+ },
+ "R249": {
+  "id": "rust-releases/1.90.0..1.95.0#26",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    2050,
+    2167
+   ],
+   "B": [
+    210519,
+    210636
+   ]
+  }
+ },
+ "R250": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#42",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    20288,
+    20306
+   ],
+   "B": [
+    20288,
+    21500
+   ]
+  }
+ },
+ "R251": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#135",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    15523,
+    15756
+   ]
+  }
+ },
+ "R252": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#97",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4143,
+    4224
+   ],
+   "B": [
+    4005,
+    4224
+   ]
+  }
+ },
+ "R253": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#140",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    22105,
+    22785
+   ]
+  }
+ },
+ "R254": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#191",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    12674,
+    12821
+   ],
+   "B": [
+    5585,
+    5732
+   ],
+   "C": [
+    9643,
+    9790
+   ]
+  }
+ },
+ "R255": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#106",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1144,
+    1423
+   ]
+  }
+ },
+ "R256": {
+  "id": "rust-releases/1.95.0..1.100.0#229",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    662306,
+    662656
+   ]
+  }
+ },
+ "R257": {
+  "id": "rust-releases/1.95.0..1.100.0#168",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    123269,
+    123572
+   ]
+  }
+ },
+ "R258": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#246",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    19052,
+    19181
+   ]
+  }
+ },
+ "R259": {
+  "id": "rust-releases/1.95.0..1.100.0#13",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    129475,
+    129592
+   ],
+   "B": [
+    1569,
+    1686
+   ]
+  }
+ },
+ "R260": {
+  "id": "rust-book/44b246efd404..f660f341887c#267",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    4259,
+    4415
+   ]
+  }
+ },
+ "R261": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#27",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    17122,
+    17527
+   ],
+   "B": [
+    16990,
+    17527
+   ]
+  }
+ },
+ "R262": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#104",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2048,
+    2112
+   ]
+  }
+ },
+ "R263": {
+  "id": "rmcp/afb8a905e54b..04e0590652d0#166",
+  "stratum": "T1",
+  "candidates": {
+   "A": [
+    3197,
+    3263
+   ]
+  }
+ },
+ "R264": {
+  "id": "rust-book/44b246efd404..f660f341887c#238",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5495,
+    5645
+   ]
+  }
+ },
+ "R265": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#75",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    9132,
+    9263
+   ]
+  }
+ },
+ "R266": {
+  "id": "rust-book/44b246efd404..f660f341887c#130",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    22213,
+    22501
+   ]
+  }
+ },
+ "R267": {
+  "id": "rust-book/44b246efd404..f660f341887c#92",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    1043,
+    1720
+   ],
+   "B": [
+    1043,
+    1719
+   ]
+  }
+ },
+ "R268": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#59",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    2702,
+    3218
+   ]
+  }
+ },
+ "R269": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#193",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    3185,
+    3261
+   ]
+  }
+ },
+ "R270": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#179",
+  "stratum": "T2",
+  "candidates": {
+   "A": [
+    7082,
+    7239
+   ],
+   "B": [
+    8273,
+    8430
+   ]
+  }
+ },
+ "R271": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#47",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5464,
+    5818
+   ]
+  }
+ },
+ "R272": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#24",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    8644,
+    8929
+   ]
+  }
+ },
+ "R273": {
+  "id": "rmcp/fffe138ec424..c644b75aafa0#53",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    38,
+    186
+   ]
+  }
+ },
+ "R274": {
+  "id": "rust-book/44b246efd404..f660f341887c#198",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    11248,
+    11387
+   ]
+  }
+ },
+ "R275": {
+  "id": "rmcp/04e0590652d0..fffe138ec424#34",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    130031,
+    131038
+   ]
+  }
+ },
+ "R276": {
+  "id": "rust-reference/e122eefff3fe..bcd62f35e8bf#227",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3095,
+    3284
+   ],
+   "B": [
+    3095,
+    3289
+   ]
+  }
+ },
+ "R277": {
+  "id": "rust-book/a786ec4a2b60..44b246efd404#132",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    5410,
+    5651
+   ],
+   "B": [
+    5410,
+    5652
+   ]
+  }
+ },
+ "R278": {
+  "id": "rust-book/44b246efd404..f660f341887c#289",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    13914,
+    14016
+   ]
+  }
+ },
+ "R279": {
+  "id": "rust-book/f660f341887c..2771df165f09#44",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    8039,
+    8255
+   ]
+  }
+ },
+ "R280": {
+  "id": "rust-reference/604e6826fa01..e122eefff3fe#46",
+  "stratum": "T3",
+  "candidates": {
+   "A": [
+    3787,
+    4102
+   ]
+  }
+ }
+}
