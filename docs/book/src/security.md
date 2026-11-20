@@ -25,7 +25,26 @@ Report vulnerabilities as described in `SECURITY.md`.
 
 ## LLM policy
 
-Every collection has a policy. `local_only`, the default, only uses providers marked `local: true` in `configs/providers.yaml` (Ollama, the mock); without one the answer is extractive and nothing leaves the machine. `remote_allowed` lets the collection send the question and the retrieved passages to hosted providers. Embedding, reranking and verification always run locally.
+Every collection has a policy. `local_only`, the default, only uses providers marked `local: true` in `configs/providers.yaml` (Ollama, the mock); without one the answer is extractive and nothing leaves the machine. `remote_allowed` lets the collection send the question and the retrieved passages to hosted providers. Embedding, reranking and verification always run locally. `no_llm` lets no LLM read the collection, not even a local one.
+
+## No-LLM mode
+
+For documents no language model may read, set the policy `no_llm` on a collection (`lumen ingest <path> -c <name> --policy no_llm`, `PATCH /v1/collections/{id}` or **Settings** → Data policy), or start Lumen with `--no-llm` or `LUMEN_NO_LLM=1` to apply it to every collection, whatever its own policy says.
+
+What it guarantees:
+
+- **No LLM request.** The LLM client refuses before it opens any connection: every generation call passes one check, and in this mode it returns an error instead of a provider. The answer is extractive (whole sentences copied from the retrieved passages, cited and checked by the local verifier) and says `extractive (no_llm)` where the model name would be.
+- **Every entry point.** This holds for `POST /v1/query`, the OpenAI-compatible `/v1/chat/completions`, the MCP `ask_knowledge` tool and `lumen ask`. Asking for a provider by name is refused: HTTP answers `403` with an `application/problem+json` body of type `/problems/forbidden`, and the CLI exits with an error.
+- **Tested.** Tests point the providers at a server that counts requests and check it receives none through HTTP, MCP, the OpenAI endpoint and the CLI binary, for a `no_llm` collection and for `LUMEN_NO_LLM` over a `remote_allowed` one; the same setup without the mode does reach it (`crates/lumen-llm/src/client.rs`, `crates/lumen-server/tests/api.rs`, `crates/lumen-cli/tests/no_llm.rs`).
+
+What it does not cover:
+
+- **Local models that are not LLMs.** The embedder, reranker and verifier are small ONNX models that run in the Lumen process and read the text; nothing they see leaves the machine. There is no remote embedder or reranker to switch off.
+- **Qdrant.** With `LUMEN_VECTOR_BACKEND=qdrant`, chunk text and vectors are stored at `QDRANT_URL`. Point it at a Qdrant you control, or keep the default `flat` backend.
+- **Model downloads.** The first run downloads model weights from Hugging Face. The request names the model file and carries no document text.
+- **Web and git ingest.** Ingesting a URL or a git repository fetches it from its host; that sends the address, not your documents.
+- **Other clients.** An MCP client or agent that receives Lumen's passages may send them to its own LLM. The mode governs Lumen, not what callers do with its answers.
+- **The lab.** `lumen-lab` commands that use a model judge are separate tools and do not read this setting.
 
 ## Out of scope
 

@@ -30,7 +30,7 @@ Most RAG tools return fluent text with a list of links. You still have to read t
 | **Honest refusals** | Lumen answers "not found" when retrieval is weak, when the question names something the documents never mention, or when the answer is not supported. | Each refusal carries its reason; the threshold comes from conformal risk control on a labelled set. |
 | **Measured pipeline** | Gold evidence is stored as character spans, so one ground truth scores any chunker, embedder, reranker, or a system Lumen did not build. | `lumen-lab score-external` gives recall, precision, MRR and nDCG with 95% intervals and the questions whose evidence was lost or gained. |
 | **Full trace** | Every query stores what was retrieved, packed, generated and checked, with timings. The Observatory replays it on a 3D map of the index. | `/v1/traces/{id}` and a W3C PROV-O record per trace. |
-| **Private by default** | Collections are `local_only`: nothing leaves the machine until you allow a hosted model for that collection. | Policy is enforced per collection in the LLM client; API keys carry read groups. |
+| **Private by default** | Collections are `local_only`: nothing leaves the machine until you allow a hosted model for that collection. For sensitive data, `no_llm` (or `LUMEN_NO_LLM=1`) lets no LLM read the text at all and answers by quoting sources. | Policy is enforced per collection in the LLM client, before any connection; tests check a recording LLM gets zero requests over HTTP, MCP and the CLI. API keys carry read groups. |
 
 ## Quickstart
 
@@ -65,6 +65,7 @@ Without an LLM, answers are extractive: Lumen copies the best sentences from the
 
 - **Hosted model.** Copy `.env.example` to `.env`, add a Groq, Gemini or OpenRouter key, then allow hosted models for the collection: `lumen ingest <path> --collection docs --policy remote_allowed` (also works on an existing collection) or **Settings** → Data policy in the web app.
 - **Local model.** Run [Ollama](https://ollama.com) with `ollama pull llama3.2:3b`; Lumen finds it at `localhost:11434`, and since nothing leaves the machine it works on `local_only` collections.
+- **No LLM at all.** For sensitive documents, `--policy no_llm` on a collection or `LUMEN_NO_LLM=1` for the whole server keeps every LLM, local or hosted, away from the text; answers stay extractive. What this does and does not guarantee is in the [security model](docs/book/src/security.md#no-llm-mode).
 - **Offline stand-in.** `lumen mock-llm` streams the copied sentences through the LLM path, to see streaming, verdicts and traces end to end without a key.
 
 Lumen tries the providers in `configs/providers.yaml` in order (mock, Ollama, Groq, Gemini, OpenRouter), skips those the policy forbids or that have no key, and fails over when one does not answer. Each answer names the model that wrote it.

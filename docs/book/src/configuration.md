@@ -12,6 +12,7 @@ Lumen reads YAML from a `configs/` directory and settings from the environment. 
 | `LUMEN_WEB_DIR` | `web/dist` next to `configs/` | The built web app. Without it the server answers the API only. |
 | `LUMEN_PIPELINE` | `default` | Pipeline for new collections. |
 | `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the fallback order. |
+| `LUMEN_NO_LLM` | off | `1` or `true` lets no LLM, local or hosted, read any collection; answers are extractive. Same as `--no-llm`. See [no-LLM mode](security.md#no-llm-mode). |
 | `LUMEN_REQUIRE_AUTH` | off | `1` or `true` requires a bearer key even before one exists. |
 | `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. |
 | `LUMEN_ONNX_THREADS` | half the cores | Threads per ONNX session. |
@@ -34,7 +35,7 @@ providers:
     api_key_env: GROQ_API_KEY
 ```
 
-A collection with the `local_only` policy only uses providers marked `local: true`. When none answers, Lumen falls back to an extractive answer: up to three whole prose sentences from the retrieved passages that best match the question, never lines of code, or an abstention when no sentence matches. Hosted providers are used only for `remote_allowed` collections.
+A collection with the `local_only` policy only uses providers marked `local: true`. When none answers, Lumen falls back to an extractive answer: up to three whole prose sentences from the retrieved passages that best match the question, never lines of code, or an abstention when no sentence matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
 
 ## Pipelines
 
