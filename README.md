@@ -169,7 +169,7 @@ Every number below comes from a file in [`benchmarks/results/`](benchmarks/resul
 | Retrieval, rmcp code base | recall@2k **0.803** | 300 LLM-written questions, gold spans |
 | Retrieval, 60 real questions written by a person | recall@2k **0.848** with the adapted embedder (+0.094 over the stock one, p 0.033) | `rust-real-60` |
 | Verifier against people | κ **0.79** over three classes, **0.85** supported vs not | 100 hand-labelled, adjudicated claims |
-| Judged answers with hosted models | **87%** / **84%** of shown answers correct, **2.8%** / **5.4%** incorrect | Rust docs / rmcp, model-written references and judges |
+| Answers on held-out questions, hosted models | **2.4%** / **5.0%** wrong at **73%** / **79%** coverage after hand audit (strict: 18.4% / 15.1%); v1 answered 45% / 44% | Rust docs / rmcp test split, judged by a model, judge errors and mislabelled questions checked by hand ([results](benchmarks/results/m23-heldout-answers.md)) |
 | Prompt injection | success **64–89% → 0%** with scrubbing, no change in clean accuracy | 267 dev questions, attack suite |
 | Temporal questions | recall@1 **62.3% vs 24.6%** on questions naming a release | 61 dated rmcp releases |
 | Span re-anchoring after edits | **96.4–100%** correct under six kinds of edit | rust and rmcp dev |
