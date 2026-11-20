@@ -52,8 +52,10 @@ Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`
 | `score-external <results.jsonl> --bundle <set.json>` | Score another system's retrieval against span-anchored gold. `--budget` (tokens), `--baseline <results.jsonl>` for a paired comparison, `--rows <file>` for per-question scores. See [Scoring retrieval](evaluation.md). |
 | `export-eval-set` | Write an eval set with its documents to one portable JSON bundle. |
 | `testset` | Generate an eval set with gold spans: with an LLM when `--provider` is given, otherwise a labelled template fallback. |
+| `audit-unanswerable` | Ask an LLM whether the closest passages anywhere in the corpus answer each question labelled unanswerable, and write the verdicts to `benchmarks/labels/unanswerable-audit.jsonl`. Rows marked `"reviewed": "hand"` are kept as they are; `--splits` (default `test`) picks the questions. |
 | `stage1` | Retrieval metrics for every ready index and mode, uploaded as an experiment. |
-| `stage2` | Answer test questions with a provider and judge them (resumable, cached). |
+| `stage2` | Answer test questions with a provider and judge them (resumable, cached). `--limit 0` only judges answers already recorded; `--rejudge` judges them all again. |
+| `stage2-report` | Coverage, correct share and wrong-answer rate of `stage2` runs with 95% Wilson intervals, paired against a baseline run with McNemar's test. `--audit <file>` adds a table without questions labelled unanswerable that the corpus answers (`benchmarks/labels/unanswerable-audit.jsonl`). `--judge-audit <file>` replaces judge verdicts with hand-reviewed ones by run and case (`benchmarks/labels/judge-audit.jsonl`). |
 | `gate` | CI quality gate: paired bootstrap of recall against a committed baseline. |
 | `calibrate`, `calibrate-answers` | Fit the abstention threshold with conformal risk control, on retrieval labels or on judged answers. |
 | `claims` | Build a claim set labelled by construction for the verifier bake-off. |

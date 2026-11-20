@@ -109,6 +109,31 @@ def cmd_testset(args: argparse.Namespace) -> None:
     print(f"\neval set {eval_set['id']} ({source}): {len(cases)} cases {kinds} rejected {rejected}")
 
 
+def cmd_audit_unanswerable(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    provider = providers()[args.provider]
+    public = {c.name for c in corpora.load_corpora()} | set(args.public)
+    if not provider.is_local and args.collection not in public:
+        sys.exit(f"refusing to send collection '{args.collection}' to hosted provider {provider.name}")
+    eval_set = find_eval_set(client, args.collection, args.eval_set)
+    asked = [c for c in client.cases(eval_set["id"]) if not c["gold_spans"] and c["split"] in args.splits]
+    corpus = testset.index(documents(client, args.collection))
+    llm = Llm(provider, rpm=args.rpm)
+    out = Path(args.out)
+    previous = read_jsonl(out) if out.exists() else []
+    rows = testset.audit(
+        llm, corpus, asked, eval_set["name"], previous, lambda n: print(f"\r{n}/{len(asked)}", end="", flush=True)
+    )
+    print()
+    write_jsonl(out, rows)
+    mine = [r for r in rows if r["eval_set"] == eval_set["name"]]
+    failed = sum("error" in r for r in mine)
+    print(
+        f"{sum(r['answerable'] for r in mine)} of {len(mine)} questions labelled unanswerable are answered "
+        f"in the corpus, {failed} unchecked -> {out}"
+    )
+
+
 def cmd_stage1(args: argparse.Namespace) -> None:
     client = Lumen(args.url)
     eval_set = find_eval_set(client, args.collection, args.eval_set)
@@ -520,6 +545,9 @@ def cmd_stage2(args: argparse.Namespace) -> None:
     cases = [c for c in runner.scored(cases) if c["split"] in args.splits]
     path = RUNS / "stage2" / f"{args.name}.jsonl"
     rows = stage2.load_rows(path)
+    if args.rejudge:
+        for case in cases:
+            rows.get(case["id"], {}).pop("judge", None)
     judge = Llm(chosen[1], rpm=args.rpm)
     texts: dict[str, str] = {}
 
@@ -529,12 +557,13 @@ def cmd_stage2(args: argparse.Namespace) -> None:
         return texts[document_id]
 
     budget = args.limit
+    unjudged: list[str] = []
     pace, last_answer = 60.0 / args.rpm, 0.0
     for i, case in enumerate(cases):
         row = rows.get(case["id"])
         if row is None or row.get("error"):
             if budget <= 0:
-                break
+                continue
             time.sleep(max(0.0, pace - (time.monotonic() - last_answer)))
             last_answer = time.monotonic()
             row = stage2.answer(client, args.collection, case, args.generator, args.index)
@@ -542,12 +571,41 @@ def cmd_stage2(args: argparse.Namespace) -> None:
             budget -= 1
         needs_judge = row["answer"] and not row.get("error") and case["gold_spans"] and "judge" not in row
         if needs_judge and row.get("abstain_reason") != "no_evidence":
-            row["judge"] = stage2.judge(judge, case, row, stage2.evidence(text, case))
+            if graded := stage2.judge(judge, case, row, stage2.evidence(text, case)):
+                row["judge"] = graded
+            else:
+                unjudged.append(case["id"])
         stage2.save_rows(path, rows)
         print(f"\r{i + 1}/{len(cases)}", end="", file=sys.stderr)
     judged = [r for r in rows.values() if "judge" in r]
     counts = {v: sum(r["judge"]["verdict"] == v for r in judged) for v in stage2.VERDICTS}
     print(f"\n{len(rows)} answered of {len(cases)}, {len(judged)} judged {counts} -> {path}")
+    if unjudged:
+        print(f"{len(unjudged)} judge replies were not JSON; run again to retry: {', '.join(unjudged)}")
+
+
+def cmd_stage2_report(args: argparse.Namespace) -> None:
+    client = Lumen(args.url)
+    eval_set = find_eval_set(client, args.collection, args.eval_set)
+    cases = {c["id"]: c for c in runner.scored(client.cases(eval_set["id"])) if c["split"] in args.splits}
+    runs = {name: stage2.load_rows(RUNS / "stage2" / f"{name}.jsonl") for name in [*args.runs, args.baseline]}
+    print(stage2.report(cases, runs, args.baseline))
+    if not (args.audit or args.judge_audit):
+        return
+    relabelled = (
+        stage2.relabelled(read_jsonl(Path(args.audit)), eval_set["name"]) & cases.keys() if args.audit else set()
+    )
+    kept = {i: c for i, c in cases.items() if i not in relabelled}
+    fixes = read_jsonl(Path(args.judge_audit)) if args.judge_audit else []
+    regraded = stage2.overruled(runs, fixes, eval_set["name"])
+    hand = {(f["run"], f["case_id"]) for f in fixes if f["eval_set"] == eval_set["name"]}
+    reviewed = [(n, i) for n, i in hand if n in runs and i in runs[n] and i in kept]
+    changed = sum(stage2.verdict(regraded[n][i]) != stage2.verdict(runs[n][i]) for n, i in reviewed)
+    print(
+        f"\nAudited: {len(relabelled)} questions labelled unanswerable are answered in the corpus and left out; "
+        f"{len(reviewed)} judge verdicts reviewed by hand, {changed} changed.\n"
+    )
+    print(stage2.report(kept, regraded, args.baseline))
 
 
 def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
@@ -1247,6 +1305,20 @@ def main() -> None:
     p.add_argument("--public", nargs="*", default=["rust"], help="collections allowed to reach hosted providers")
     p.set_defaults(func=cmd_testset)
 
+    p = sub.add_parser(
+        "audit-unanswerable", help="check questions labelled unanswerable against the whole corpus with an LLM"
+    )
+    p.add_argument("--collection", required=True)
+    p.add_argument("--eval-set", required=True)
+    p.add_argument("--provider", required=True)
+    p.add_argument("--splits", nargs="+", default=["test"])
+    p.add_argument("--rpm", type=float, default=20.0)
+    p.add_argument("--out", default="../benchmarks/labels/unanswerable-audit.jsonl")
+    p.add_argument(
+        "--public", nargs="*", default=["rust", "rmcp"], help="collections allowed to reach hosted providers"
+    )
+    p.set_defaults(func=cmd_audit_unanswerable)
+
     p = sub.add_parser("stage1", help="retrieval metrics for every ready index and mode, uploaded as an experiment")
     p.add_argument("--collection", required=True)
     p.add_argument("--eval-set", required=True)
@@ -1374,8 +1446,22 @@ def main() -> None:
     p.add_argument("--splits", nargs="+", default=["train", "dev", "test"])
     p.add_argument("--limit", type=int, default=100, help="most new answers to generate in this run")
     p.add_argument("--rpm", type=float, default=2.0, help="answer calls and judge calls per minute, each")
+    p.add_argument("--rejudge", action="store_true", help="judge every answer again, for example after a judge change")
     p.add_argument("--public", nargs="*", default=["rust", "rmcp"])
     p.set_defaults(func=cmd_stage2)
+
+    p = sub.add_parser(
+        "stage2-report",
+        help="coverage, correct and wrong shares of stage-2 runs with intervals, paired with a baseline",
+    )
+    p.add_argument("--collection", required=True)
+    p.add_argument("--eval-set", required=True)
+    p.add_argument("--runs", nargs="+", required=True, help="stage-2 run names to report")
+    p.add_argument("--baseline", required=True, help="stage-2 run name to pair against")
+    p.add_argument("--splits", nargs="+", default=["test"])
+    p.add_argument("--audit", help="JSONL of questions labelled unanswerable that the corpus answers, with a quote")
+    p.add_argument("--judge-audit", help="JSONL of hand-reviewed verdicts that replace the judge's, by run and case")
+    p.set_defaults(func=cmd_stage2_report)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)

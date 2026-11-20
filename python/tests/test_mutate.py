@@ -1,4 +1,5 @@
-from lumen_lab.mutate import NBSP, delete, meaning, negate, number, reacted, repair, score, sign_test
+from lumen_lab.mutate import NBSP, delete, meaning, negate, number, reacted, repair, score
+from lumen_lab.stats import sign_test
 
 
 def test_number_bumps_the_value_and_its_sham_only_changes_the_space() -> None:

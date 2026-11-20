@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from lumen_lab.stats import benjamini_hochberg, bootstrap, detectable, needed, paired, scores, sweep
+from lumen_lab.stats import benjamini_hochberg, bootstrap, detectable, needed, paired, scores, sweep, wilson
 
 
 def test_bootstrap_interval_contains_mean() -> None:
@@ -61,3 +61,12 @@ def test_scores_for_perfect_and_constant_forecasts() -> None:
     assert constant.brier == 0.25
     assert math.isclose(constant.log_loss, math.log(2))
     assert math.isclose(constant.brier, constant.reliability - constant.resolution + constant.uncertainty)
+
+
+def test_wilson_interval_brackets_the_share_and_stays_in_range() -> None:
+    low, high = wilson(9, 10)
+    assert low < 0.9 < high <= 1.0
+    assert wilson(0, 10)[0] == 0.0
+    assert wilson(10, 10)[1] == 1.0
+    assert wilson(0, 0) == (0.0, 1.0)
+    assert round(wilson(50, 100)[0], 3) == 0.404

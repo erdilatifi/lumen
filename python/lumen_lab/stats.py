@@ -122,6 +122,25 @@ def paired(candidate: Sequence[float], baseline: Sequence[float], resamples: int
     return Comparison(delta, float((means >= 0).mean()), permutation(diff, resamples, seed), mde(diff))
 
 
+def sign_test(only_a: int, only_b: int) -> float:
+    n = only_a + only_b
+    if n == 0:
+        return 1.0
+    k = min(only_a, only_b)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
+    return float(min(1.0, 2 * tail))
+
+
+def wilson(k: int, n: int, alpha: float = ALPHA) -> tuple[float, float]:
+    if n == 0:
+        return 0.0, 1.0
+    z = NormalDist().inv_cdf(1 - alpha / 2)
+    p = k / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return (0.0 if k == 0 else centre - half), (1.0 if k == n else centre + half)
+
+
 def benjamini_hochberg(p_values: Sequence[float], q: float = FDR) -> list[bool]:
     tested = [i for i, p in enumerate(p_values) if not math.isnan(p)]
     m = len(tested)

@@ -1,5 +1,4 @@
 import json
-import math
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -8,6 +7,7 @@ from typing import Any
 
 from lumen_lab import correctness, trust
 from lumen_lab.client import Lumen
+from lumen_lab.stats import sign_test
 
 NUMBER = re.compile(r"(?<![\w.])\d+(?![\w.]\d)")
 NEGATION = re.compile(r"\b(?:not|no|never|cannot)\b|n't", re.IGNORECASE)
@@ -203,15 +203,6 @@ def probe(
             rows += [r for r in made if r.get("operator")]
             progress(i + 1, len(cases))
     return rows
-
-
-def sign_test(only_mutation: int, only_sham: int) -> float:
-    n = only_mutation + only_sham
-    if n == 0:
-        return 1.0
-    k = min(only_mutation, only_sham)
-    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
-    return float(min(1.0, 2 * tail))
 
 
 def score(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
