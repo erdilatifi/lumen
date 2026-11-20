@@ -122,4 +122,9 @@ With about 1,000 constructed items and no false anchors, the upper 95% bound is 
 
 ## Deviations
 
-None yet.
+### 2026-11-20: `remap` fixed after the constructed-strata run
+
+- What: the first run at commit 28b5aac gave `both` 2 false anchors in 2,096 T1 spans (`benchmarks/results/m24-real-edit-reanchoring-prereg-code.md`). Both are rmcp code blocks whose closing lines (`}` runs) repeat nearby. The line diff aligned the repeats to a later copy, returned `Changed` over a widened range, and `both` kept that landing because the diff did not say stale.
+- Fix: `lumen_core::remap` now looks for the span's verbatim text inside a `Changed` range and lands on it when found (`Exact` or `Moved`). This is the production re-anchoring path used by the server, so the fix ships, with a regression test.
+- Effect on the analysis: only `both` changes (`diff` is the raw diff map and is untouched). The fixed `both` on T0 and T1 is post-hoc, because the fix was written after seeing those strata. Both runs are kept and reported. T2 and T3 had no labels and were not inspected, so they stay a clean test of the fixed code; the human sheet is generated from the fixed code, so its candidate landings include the fixed `both`.
+- Also changed: snapshot blobs are fetched in one bulk request instead of one lazy fetch per blob. Data is unchanged; the snapshot hashes in `manifest.json` are identical.
