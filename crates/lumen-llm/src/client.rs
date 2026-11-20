@@ -142,7 +142,11 @@ impl LlmClient {
                 Provider {
                     permits: Arc::new(Semaphore::new(config.max_concurrency.max(1))),
                     http: reqwest::Client::builder()
-                        .connect_timeout(Duration::from_secs(5))
+                        .connect_timeout(if local {
+                            Duration::from_millis(300)
+                        } else {
+                            Duration::from_secs(5)
+                        })
                         .timeout(Duration::from_secs(config.timeout_secs))
                         .build()
                         .unwrap_or_default(),
@@ -367,7 +371,9 @@ impl LlmClient {
                         r.status()
                     )));
                 }
-                Err(e) if e.is_timeout() || (e.is_connect() && !p.local) => None,
+                Err(e) if (e.is_timeout() || e.is_connect()) && !(e.is_connect() && p.local) => {
+                    None
+                }
                 Err(e) => return Err(up(e)),
             };
             attempt += 1;
