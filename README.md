@@ -173,6 +173,7 @@ Every number below comes from a file in [`benchmarks/results/`](benchmarks/resul
 | Prompt injection | payload reaching the answer **64–89% → 0%** with scrubbing, no change in clean accuracy | 267 dev questions, attack suite, mock LLM: whether a real model obeys a payload is not measured |
 | Temporal questions | recall@1 **62.3% vs 24.6%** on questions naming a release | 61 dated rmcp releases |
 | Span re-anchoring on real revisions | **0** false anchors in 2,457 spans whose text survives verbatim, 0.0% [0.0, 0.2]; reworded and deleted evidence awaits human labels | 11 revision pairs of the Rust docs, rmcp and release notes; constructed truth, measured after a fix found on this data (2 before) ([results](benchmarks/results/m24-real-edit-reanchoring.md)) |
+| Citation rot audit (`lumen-lab audit-citations`) | verdict agrees with the constructed one on **2,511 / 2,511** citations, 100% [99.8, 100]; rewritten and repeated text awaits human labels | the same 11 revision pairs as W3C annotations; constructed truth, no model at any step ([results](benchmarks/results/m25-citation-audit.md)) |
 | Load, 100 concurrent users | retrieve p95 **91 ms** at 1,148 req/s | GitHub runner, mock LLM |
 | Scale | 1M chunks, search p95 **163 ms**, 428 MB server memory | one 5.8 GB laptop |
 
@@ -191,6 +192,17 @@ uv run lumen-lab score-external ../examples/score-external/results-paragraphs.js
 ```
 
 The report shows recall, context precision, MRR and nDCG@10 with 95% intervals, a paired comparison with the baseline, and the questions whose evidence was lost or gained. [`examples/score-external/README.md`](examples/score-external/README.md) describes the format, which any retrieval system can produce.
+
+## Audit citations for rot
+
+Citations kept outside Lumen, in notes, reports or annotation tools, drift when their sources change. `lumen-lab audit-citations` reads W3C Web Annotations, one JSON object per line with a `TextQuoteSelector` and a `TextPositionSelector` on a file path, and gives each citation one verdict: `intact`, `moved` (new offsets, and a flag when the quote is repeated), `changed` (a proposed relocation that needs review), `lost` or `missing` (the file is gone). It needs no server, model or network, and exits 1 when any citation is not intact, so it can run in CI.
+
+```bash
+pip install ./python
+lumen-lab audit-citations citations.jsonl --root path/to/sources --json audit.json --md audit.md
+```
+
+Offsets are code points into the text after CRLF becomes LF and invisible characters are removed, as Lumen ingests it. What each verdict guarantees, and what it does not, is in [`docs/citation-audit.md`](docs/citation-audit.md).
 
 ## Features
 
@@ -214,6 +226,7 @@ The report shows recall, context precision, MRR and nDCG@10 with 95% intervals, 
 | Admission control and hardware profiles (`lite` to `server`) | shipped |
 | Provenance as W3C PROV-O per trace; span remapping through edits; drift by kind | shipped |
 | Scoring another system's retrieval results (`lumen-lab score-external`) | experimental: the input format may change |
+| Citation rot audit for W3C Web Annotations (`lumen-lab audit-citations`) | experimental: `changed` is a proposal whose precision is not yet measured |
 | Calibrated abstention with conformal risk control; the Risk Contract | experimental: holds a 5% risk only by answering a minority of questions |
 | Scanned PDFs through an OCR command named in `LUMEN_OCR_COMMAND` | experimental: no OCR tool ships with Lumen |
 | Code-symbol graph for source code | experimental: opt-in |

@@ -1,0 +1,83 @@
+{
+ "provenance": {
+  "Date": "2026-11-20",
+  "Commit": "843ce23efde5200d83dfd77fde6864f760025175 (working tree had changes)",
+  "Corpus manifest SHA-256": "8ef76b74ab04a8ad38004d807581a784b2904bc63b01c685d49b9fb1ea2cc1e2",
+  "spans.jsonl SHA-256": "23032236c5e25d0b15510705ad03c8b45d9e6470afa38b163afc492ef556cc71",
+  "pairs.jsonl SHA-256": "14236f99d7b06407d9166a574e186b6ba9a43cce4e99af3c64761f34009bf3a8",
+  "Seed": "20261120",
+  "Tier": "not tiered; public revision corpus (M24), no eval-set case is read",
+  "Labels": "constructed (T0, T1, T4); T2 and T3 counted only, human labels pending",
+  "Models": "none; no learned model at any step"
+ },
+ "agreement": {
+  "T0": [
+   361,
+   361
+  ],
+  "T1 intact": [
+   197,
+   197
+  ],
+  "T1 moved": [
+   1899,
+   1899
+  ],
+  "T4": [
+   54,
+   54
+  ],
+  "all": [
+   2511,
+   2511
+  ]
+ },
+ "failures": [],
+ "verdicts_per_stratum": {
+  "T0": {
+   "intact": 361
+  },
+  "T1": {
+   "moved": 1899,
+   "intact": 197
+  },
+  "T2": {
+   "moved": 108,
+   "intact": 3
+  },
+  "T3": {
+   "changed": 309,
+   "lost": 369
+  },
+  "T4": {
+   "missing": 54
+  }
+ },
+ "rot_per_source": {
+  "rmcp": [
+   776,
+   900
+  ],
+  "rust-book": [
+   558,
+   900
+  ],
+  "rust-reference": [
+   805,
+   900
+  ],
+  "rust-releases": [
+   600,
+   600
+  ],
+  "all": [
+   2739,
+   3300
+  ]
+ },
+ "context_changed": [
+  479,
+  2568
+ ],
+ "renamed": 133
+}
