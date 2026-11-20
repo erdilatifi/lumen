@@ -27,13 +27,13 @@ const gb = (mb: number | null | undefined) => (mb == null ? "?" : (mb / 1024).to
 
 function TierLadder({ active, auto }: { active: string; auto: string }) {
   return (
-    <div className="grid grid-cols-4 border border-line" role="list" aria-label="Hardware profiles">
+    <div className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4" role="list" aria-label="Hardware profiles">
       {tiers.map((t) => (
         <div
           key={t}
           role="listitem"
           aria-current={t === active ? "true" : undefined}
-          className={`border-r border-line px-2 py-2 text-center last:border-0 ${t === active ? "bg-fg text-bg" : "text-faint"}`}
+          className={`px-2 py-2 text-center ${t === active ? "bg-fg text-bg" : "bg-bg text-faint"}`}
         >
           <div className="font-mono text-[11px] uppercase tracking-wider">{t}</div>
           <div className="mt-0.5 font-mono text-[10px]">{t === auto ? "detected" : "\u00a0"}</div>
@@ -72,7 +72,7 @@ function SystemCard({ system }: { system: SystemInfo }) {
       </CardHeader>
       <CardBody className="space-y-4">
         <TierLadder active={profile.name} auto={profile.auto} />
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div>
             <Row label="Memory">{gb(hw.total_ram_mb)} GB · {gb(hw.available_ram_mb)} GB free</Row>
             <Row label="Cores">{hw.physical_cores} physical · {hw.logical_cores} logical</Row>
@@ -112,7 +112,7 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
       </CardHeader>
       <ul className="divide-y divide-line">
         {providers.map((p) => (
-          <li key={p.name} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-4 py-3">
+          <li key={p.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               {p.name}
               {p.local ? <Badge tone="supported">local</Badge> : <Badge tone="partial">hosted</Badge>}
@@ -121,7 +121,7 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
               <Badge tone={breakerTone[p.breaker]}>breaker {p.breaker.replace("_", " ")}</Badge>
               {p.available ? <Badge tone="supported">configured</Badge> : <Badge tone="unsupported">needs key</Badge>}
             </div>
-            <div className="col-span-2 font-mono text-[11px] text-faint">
+            <div className="w-full break-all font-mono text-[11px] text-faint">
               {p.model} · {p.base_url} · {p.local ? "no key needed" : p.has_key ? "key present" : "no key in .env"}
             </div>
           </li>
@@ -216,7 +216,7 @@ function CollectionPolicy() {
           <option value="remote_allowed">remote allowed: hosted models may see retrieved passages</option>
         </Select>
         <p className="text-xs text-muted">
-          With local only, a question on this collection is answered by a local provider or abstains. Use remote allowed only for public corpora.
+          With local only, a question on this collection is answered by a local provider; with none running, the answer copies sentences from the sources. Use remote allowed only for public corpora.
         </p>
         <ErrorNote error={update.error} />
       </CardBody>
@@ -247,7 +247,7 @@ export default function SettingsScreen() {
         <ErrorNote error={settings.error} />
       ) : (
         <>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {system.data ? <SystemCard system={system.data} /> : null}
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
             <Card>

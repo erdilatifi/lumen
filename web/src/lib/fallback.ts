@@ -7,3 +7,9 @@ export function fallbackHint(generator: string | null | undefined) {
   }
   return null;
 }
+
+const command = /(lumen mock-llm|lumen serve|\.env\.example|\.env)/;
+
+export function hintParts(hint: string) {
+  return hint.split(command).map((text, i) => ({ text, code: i % 2 === 1 }));
+}

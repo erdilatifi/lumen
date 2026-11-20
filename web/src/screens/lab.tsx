@@ -7,6 +7,7 @@ import { keys, useCalibration, useCollection, useDocument, useEvalCases, useEval
 import type { EvalCase, RiskContract, RunResult } from "@/api/types";
 import { IntervalBar, ParetoChart, RiskCoverage } from "@/components/charts";
 import { SpanPicker } from "@/components/span-picker";
+import { labStart } from "@/lib/lab-start";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
@@ -338,7 +339,12 @@ export default function LabScreen() {
 
   const noExperiments = (
     <Empty icon={<FlaskConical />} title="No experiments yet">
-      Run <code className="font-mono">uv run lumen-lab stage1 --collection {collection?.name ?? "docs"} --eval-set … --name baseline</code> from <code className="font-mono">python/</code>.
+      {sets.data?.length ? "Score retrieval on an eval set" : "Make an eval set, then score retrieval on it"}, from <code className="font-mono">python/</code>:
+      {labStart(collection?.name ?? "docs", sets.data ?? []).map((command) => (
+        <code key={command} className="mt-2 block font-mono">
+          {command}
+        </code>
+      ))}
     </Empty>
   );
 
@@ -350,7 +356,8 @@ export default function LabScreen() {
         <Stat label="Eval sets" value={sets.data?.length ?? "–"} />
         <label className="label-mono grid gap-1.5">
           Experiment
-          <Select className="w-72 font-sans text-xs normal-case tracking-normal text-fg" value={experimentId ?? ""} onChange={(e) => navigate({ search: (s) => ({ ...s, experiment: e.target.value }) })}>
+          <Select className="w-72 font-sans text-xs normal-case tracking-normal text-fg" value={experimentId ?? ""} disabled={!list.length} onChange={(e) => navigate({ search: (s) => ({ ...s, experiment: e.target.value }) })}>
+            {!list.length && <option value="">No experiments yet</option>}
             {list.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.name} · {e.data_source} · {timeAgo(e.created_at)}
