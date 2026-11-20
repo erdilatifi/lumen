@@ -46,7 +46,7 @@ test("a recorded answer streams with verdicts, opens its trace and replays in th
 });
 
 async function measureExplore(page: Page, label: string) {
-  await page.goto("./observatory?mode=explore&view=3d");
+  await page.goto("./#/observatory?mode=explore&view=3d");
   await expect(page.getByText(label)).toBeVisible({ timeout: 45_000 });
   await expect(page.locator("canvas").first()).toBeVisible();
   await frameTimes(page, 30);

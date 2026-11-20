@@ -1,4 +1,5 @@
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { createHashHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
 import { CorpusScreen, LabScreen, ObservatoryScreen, SettingsScreen } from "@/screens/lazy";
@@ -46,7 +47,7 @@ const routes = [
 
 export const router = createRouter({
   routeTree: root.addChildren(routes),
-  basepath: import.meta.env.BASE_URL,
+  ...(replayOnly() ? { history: createHashHistory() } : { basepath: import.meta.env.BASE_URL }),
   defaultPreload: "intent",
 });
 
