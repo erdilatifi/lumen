@@ -32,3 +32,7 @@ Per corpus and rule: mean per configuration with a 95% bootstrap interval and n;
 - Characters stand in for tokens; precision and IoU shift a little with code, where tokens per character differ.
 - Precision and IoU fall with chunk size by construction, so they disagree with recall for a known reason, not because either is wrong; they answer a different question (how much of the context is gold).
 - The `trustrag-eval` page could not be read (the site refused the automated fetch); its Hit@5 rule is taken from a search listing.
+
+## Deviations
+
+- 2026-11-20, before any retrieval on the new corpora: the chunk-gold study added three public corpora (squad-dev, qasper-dev, cuad-test; see its deviation of the same date). The same five rules are applied to them unchanged, so the count is five rules × 6 corpora = 30 comparisons, still descriptive with no verdict rule.
