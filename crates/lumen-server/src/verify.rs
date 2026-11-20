@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 use lumen_core::events::{ClaimCheck, ClaimStatus, EvidenceSpan};
 use lumen_core::pack::Source;
 use lumen_core::text::{
-    CharMap, code_block_ranges, content_words, is_content_word, lexical_overlap, prose_sentence_ranges, prose_text,
-    sentence_ranges,
+    CharMap, code_block_ranges, content_words, is_content_word, lexical_overlap,
+    prose_sentence_ranges, prose_text, sentence_ranges,
 };
 use lumen_core::traits::Verifier;
 use lumen_core::types::{Chunk, Verdict};
@@ -263,7 +263,9 @@ pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
             .then(|| swapped(&claim, &found))
             .flatten();
         if swap.is_some() || flipped(&claim, &found) {
-            if let Some(word) = swap.filter(|w| !check.unmatched.iter().any(|u| u.eq_ignore_ascii_case(w))) {
+            if let Some(word) =
+                swap.filter(|w| !check.unmatched.iter().any(|u| u.eq_ignore_ascii_case(w)))
+            {
                 check.unmatched.push(word);
             }
             check.verdict = Verdict::Unsupported;
