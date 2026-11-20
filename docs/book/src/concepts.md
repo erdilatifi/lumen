@@ -37,7 +37,7 @@ The generator receives numbered sources and must cite them as `[S1]`, `[S2]`. Ea
 
 ## Verification
 
-While the answer streams, each sentence is checked against the passages it cites by a local NLI model (`nli-deberta-v3-xsmall`), off the token path. The verdict is `supported`, `partial`, `unsupported` or `contradicted`. A guard marks a sentence `contradicted` when it matches an evidence window except for one swapped content word or a dropped or added negation, and downgrades a `supported` sentence to `partial` when its numbers are missing from the cited passages, or its names and identifiers are missing from the cited chunks. Against 100 hand-labelled claims the verifier reaches κ 0.79 over three classes; see [Limits](limits.md).
+While the answer streams, each sentence is checked against the passages it cites by a local NLI model (`nli-deberta-v3-xsmall`), off the token path. The verdict is `supported`, `partial`, `unsupported` or `contradicted`. A guard marks a sentence `contradicted` when it matches an evidence window except for one swapped content word or a dropped or added negation, and downgrades a `supported` sentence to `partial` when its numbers are missing from the cited passages, or its names and identifiers are missing from the cited chunks. Against 100 claims labelled by the owner the verifier reaches κ 0.51 over three classes and 0.81 for supported vs not; see [Limits](limits.md).
 
 ## Abstention
 
