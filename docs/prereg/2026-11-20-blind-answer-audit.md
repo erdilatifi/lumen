@@ -112,4 +112,6 @@ The README verifier number (κ 0.79 / 0.85) uses 100 owner labels after 24 were 
 
 ## Deviations
 
-None yet.
+- **2026-11-20, tier table.** The rmcp row of the data-tier paragraph was counted on split `rmcp-synth-300-g3`. The current frozen split is `rmcp-synth-300-g4`, under which the rmcp test cases are 87 dev, 57 confirm and 61 sealed; the sheet access is logged against g4. The rust row counted 86 test cases; 84 are scored (all tiered: 15 dev, 28 confirm, 41 sealed). Reason: g4 is the split every later read uses. Tiers change only the access log and the "burned" statement, not any label or measure.
+- **2026-11-20, judge confusion matrix.** It covers the 256 answers that have a judge verdict, not all 286. `lumen-lab stage2` judges only questions with gold spans, so the 30 answers to questions labelled unanswerable have no verdict. Judging them now would be a new model run after registration.
+- **2026-11-20, practice items.** The M23 runs hold only test rows, so the 5 practice items come from the dev rows of the two v1 runs.

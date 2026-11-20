@@ -1,12 +1,16 @@
 import argparse
 import asyncio
+import csv
 import functools
+import hashlib
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -17,6 +21,7 @@ import numpy as np
 
 from lumen_lab import (
     attack,
+    audit,
     autolab,
     calibrate,
     claims,
@@ -63,6 +68,8 @@ LABEL_NOTES = {
     "llm": "Labels written by an LLM without seeing the construction labels; not human labels.",
     "construction": "Labels by construction (exact, trimmed, joined, negated, swapped, foreign), not human labels.",
 }
+AUDIT_NAME = "blind-answer-audit"
+AUDIT_PURPOSE = "blind answer audit sheets"
 
 
 def documents(client: Lumen, collection: str) -> list[testset.Doc]:
@@ -612,6 +619,215 @@ def cmd_stage2_report(args: argparse.Namespace) -> None:
         f"changed: {changed}. Reviews are model-made, not human-verified.\n"
     )
     print(stage2.report(kept, regraded, args.baseline))
+
+
+def audit_records(
+    client: Lumen, db: sqlite3.Connection, specs: list[str], splits: Sequence[str], assistant: Mapping[Any, str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    practice: list[dict[str, Any]] = []
+    outcomes: dict[str, Any] = {}
+    runs: list[dict[str, Any]] = []
+    texts: dict[str, str] = {}
+    paths: dict[str, str] = {}
+    sets: dict[str, list[dict[str, Any]]] = {}
+
+    def text(document_id: str) -> str:
+        if document_id not in texts:
+            texts[document_id] = client.get(f"/v1/documents/{document_id}")["text"]
+        return texts[document_id]
+
+    for spec in specs:
+        collection, set_name, run, version = spec.split(":")
+        if collection not in paths:
+            listed = client.get(f"/v1/collections/{collection}/documents")
+            paths.update({d["id"]: d["uri"] for d in listed})
+        if set_name not in sets:
+            sets[set_name] = runner.scored(client.cases(find_eval_set(client, collection, set_name)["id"]))
+        cases = {c["id"]: c for c in sets[set_name]}
+        rows = stage2.load_rows(RUNS / "stage2" / f"{run}.jsonl")
+        outcomes[run] = {}
+        generators: Counter[str] = Counter()
+        for case_id, row in sorted(rows.items()):
+            case = cases.get(case_id)
+            if case is None or case["split"] not in splits:
+                continue
+            shown = not row.get("error") and not row["abstained"] and bool(row["answer"])
+            if case["split"] == "test":
+                outcome = "error" if row.get("error") else "shown" if shown else "held"
+                outcomes[run][case_id] = {"answerable": bool(case["gold_spans"]), "outcome": outcome}
+            if not shown:
+                continue
+            hits = db.execute(
+                "select sources, confidence, generator, claims from traces where query = ? and answer = ?",
+                (case["question"], row["answer"]),
+            ).fetchall()
+            try:
+                cited = audit.cited_only(row["answer"], audit.citations(hits, row))
+            except audit.Invalid as e:
+                if case["split"] != "test":
+                    continue
+                sys.exit(f"{run} {case_id}: {e}")
+            item = {
+                "collection": collection,
+                "eval_set": set_name,
+                "run": run,
+                "version": version,
+                "case_id": case_id,
+                "split": case["split"],
+                "labelled_answerable": bool(case["gold_spans"]),
+                "judge": audit.JUDGE.get(stage2.verdict(row) or ""),
+                "assistant": audit.JUDGE.get(assistant.get((set_name, run, case_id), "")),
+                "generator": row["generator"],
+                "question": case["question"],
+                "reference": case.get("answer") if case["gold_spans"] else None,
+                "gold": [
+                    {"path": paths[s["document_id"]], "text": text(s["document_id"])[s["start"] : s["end"]]}
+                    for s in case["gold_spans"] or []
+                ],
+                "answer": row["answer"],
+                "sources": [{"tag": s["tag"], "path": paths[s["document_id"]], "text": s["text"]} for s in cited],
+            }
+            if case["split"] == "test":
+                generators[row["generator"]] += 1
+            (records if case["split"] == "test" else practice).append(item)
+        runs.append(
+            {"collection": collection, "eval_set": set_name, "run": run, "version": version, "generators": generators}
+        )
+    return records, practice, {"outcomes": outcomes, "runs": runs}, sets
+
+
+KEY_FIELDS = (
+    "item",
+    "collection",
+    "eval_set",
+    "run",
+    "version",
+    "case_id",
+    "labelled_answerable",
+    "judge",
+    "assistant",
+    "generator",
+)
+
+
+def git_state() -> tuple[str, bool]:
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
+    dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True)
+    return sha.stdout.strip(), bool(dirty.stdout.strip())
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def cmd_audit_sheets(args: argparse.Namespace) -> None:
+    out = Path(args.out)
+    if out.exists():
+        sys.exit(f"refusing to overwrite {out}; sheets are generated once")
+    client = Lumen(args.url)
+    assistant = {(a["eval_set"], a["run"], a["case_id"]): a["verdict"] for a in read_jsonl(Path(args.judge_audit))}
+    db = sqlite3.connect(f"file:{Path(args.db).as_posix()}?mode=ro", uri=True)
+    records, pool, key, sets = audit_records(client, db, args.runs, ("test", "dev"), assistant)
+    splits = dict(s.split(":", 1) for s in args.split)
+    eval_sets: dict[str, Any] = {}
+    for set_name, cases in sets.items():
+        manifest = tiers.load(splits[set_name])
+        mine = {r["case_id"] for r in records if r["eval_set"] == set_name}
+        counts = Counter(manifest.tier_of(c) or "untiered" for c in mine)
+        eval_sets[set_name] = {"split": manifest.name, "tiers": dict(sorted(counts.items()))}
+        for tier in tiers.TIERS:
+            if counts[tier]:
+                try:
+                    tiers.open_tier(manifest.name, tier, cases, AUDIT_PURPOSE, AUDIT_NAME, AUDIT_NAME)
+                except tiers.ReadRefused as e:
+                    sys.exit(f"refused: {e}")
+    items = audit.number(sorted(records, key=lambda r: (r["run"], r["case_id"])), "A", audit.SEEDS[0])
+    practice = audit.number(
+        [pool[i] for i in audit.order(len(pool), audit.SEEDS[0])[: audit.PRACTICE]], "P", audit.SEEDS[0]
+    )
+    pins = "\n".join(f"- {c.name}: {c.repo} at `{c.commit}`" for c in corpora.load_corpora())
+    preface = f"Source corpora at the pinned revisions:\n\n{pins}"
+    second = [items[i] for i in audit.order(len(items), audit.SEEDS[1])]
+    out.mkdir(parents=True)
+    files = {
+        "sheet-r1.md": audit.sheet("Answer audit, reviewer 1", preface, items),
+        "sheet-r2.md": audit.sheet("Answer audit, reviewer 2", preface, second),
+        "labels-r1.csv": audit.template([i["item"] for i in items]),
+        "labels-r2.csv": audit.template([i["item"] for i in second]),
+        "practice.md": audit.sheet("Answer audit, practice", preface, practice),
+        "practice-labels.csv": audit.template([i["item"] for i in practice]),
+        "key.json": json.dumps(
+            {
+                "items": [{k: i[k] for k in KEY_FIELDS} for i in items],
+                "practice": [{k: i[k] for k in KEY_FIELDS} for i in practice],
+                **key,
+            },
+            indent=1,
+        )
+        + "\n",
+    }
+    for name, content in files.items():
+        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    sha, dirty = git_state()
+    manifest_out = {
+        "created": datetime.now(UTC).date().isoformat(),
+        "git_sha": sha,
+        "git_dirty": dirty,
+        "seeds": list(audit.SEEDS),
+        "runs": key["runs"],
+        "judge": args.judge,
+        "corpora": [{"name": c.name, "repo": c.repo, "commit": c.commit} for c in corpora.load_corpora()],
+        "eval_sets": eval_sets,
+        "files": {name: sha256(out / name) for name in files},
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest_out, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(items)} items, {len(practice)} practice items -> {out}")
+    for set_name, v in eval_sets.items():
+        print(f"  {set_name}: {v['split']} {v['tiers']}")
+
+
+def cmd_audit_analyse(args: argparse.Namespace) -> None:
+    folder = Path(args.dir)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    if sha256(folder / "key.json") != manifest["files"]["key.json"]:
+        sys.exit("key.json changed since the sheets were generated")
+    key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+    items = [i["item"] for i in key["items"]]
+    try:
+        r1 = audit.read_labels((folder / "labels-r1.csv").read_text(encoding="utf-8"), items)
+        r2 = audit.read_labels((folder / "labels-r2.csv").read_text(encoding="utf-8"), items)
+    except audit.Invalid as e:
+        sys.exit(f"labels: {e}")
+    if not args.adjudication:
+        for field, labels in audit.FIELDS.items():
+            a = audit.agree([r1[i][field] for i in items], [r2[i][field] for i in items], labels)
+            print(
+                f"{field}: κ 3-class {audit.interval(a.three)}, κ worst vs rest {audit.interval(a.two)}, "
+                f"raw agreement {audit.share(a.agreed, a.n)}"
+            )
+        found = audit.disagreements(r1, r2)
+        target = folder / "adjudication.csv"
+        if target.exists():
+            sys.exit(f"{target} exists; fill it in and pass it with --adjudication")
+        columns = ("item", "field", "r1", "r2", "label", "decided_by", "reason")
+        target.write_text(audit.write_rows(found, columns), encoding="utf-8", newline="\n")
+        print(f"{len(found)} disagreements -> {target}; decide each, then run again with --adjudication")
+        return
+    decisions = list(csv.DictReader(io.StringIO(Path(args.adjudication).read_text(encoding="utf-8"))))
+    sha, dirty = git_state()
+    provenance = {
+        "date": datetime.now(UTC).date().isoformat(),
+        "sha": sha + (" (working tree had changes)" if dirty else ""),
+    }
+    try:
+        text = audit.report(args.name, manifest, key, r1, r2, decisions, provenance)
+    except audit.Invalid as e:
+        sys.exit(f"adjudication: {e}")
+    target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    target.write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+    print(f"-> {target}")
 
 
 def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
@@ -1468,6 +1684,24 @@ def main() -> None:
     p.add_argument("--audit", help="JSONL of questions labelled unanswerable that the corpus answers, with a quote")
     p.add_argument("--judge-audit", help="JSONL of reviewed verdicts that replace the judge's, by run and case")
     p.set_defaults(func=cmd_stage2_report)
+
+    p = sub.add_parser(
+        "audit-sheets", help="blind reviewer sheets, label templates and a separate key for shown answers"
+    )
+    p.add_argument("--url", default="http://127.0.0.1:7700")
+    p.add_argument("--run", dest="runs", action="append", required=True, help="collection:eval_set:run:version")
+    p.add_argument("--split", action="append", required=True, help="eval_set:frozen split name")
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--judge-audit", default=str(ROOT / "benchmarks" / "labels" / "judge-audit.jsonl"))
+    p.add_argument("--judge", required=True, help="judge model, written to the manifest")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_audit_sheets)
+
+    p = sub.add_parser("audit-analyse", help="reviewer agreement, adjudication file and the pre-registered analysis")
+    p.add_argument("--dir", required=True)
+    p.add_argument("--name", required=True)
+    p.add_argument("--adjudication")
+    p.set_defaults(func=cmd_audit_analyse)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)
