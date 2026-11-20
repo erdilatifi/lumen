@@ -18,6 +18,7 @@ lumen-lab = "lumen_lab.cli:main"
 
 [dependency-groups]
 dev = [
+    "diff-match-patch>=20241021",
     "mypy>=1.14",
     "pytest>=8.3",
     "ruff>=0.9",
@@ -44,7 +45,7 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-module = ["umap", "umap.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*"]
+module = ["umap", "umap.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
