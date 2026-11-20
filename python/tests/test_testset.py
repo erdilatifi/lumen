@@ -131,6 +131,14 @@ def test_unanswerable_questions_answered_elsewhere_are_rejected() -> None:
     assert [c.question for c in cases] == ["Which garbage collector does Rust ship with?"]
     assert cases[0].kind == "unanswerable" and cases[0].gold_spans == []
     assert rejected["answered"] == 1
+    unsure = scripted(
+        {"question": "Does Rust have a garbage collector?", "quotes": []},
+        "[1]",
+        {"question": "Which garbage collector does Rust ship with?", "quotes": []},
+        {"answered": False, "quote": ""},
+    )
+    cases, rejected = llm_cases([doc], unsure, per_corpus=1, mix={"unanswerable": 1.0})
+    assert len(cases) == 1 and rejected["unchecked"] == 1
 
 
 def test_audit_keeps_hand_reviews_and_records_unparsed_replies() -> None:

@@ -1,6 +1,6 @@
 # M23 held-out answers
 
-Answers from the current pipeline on the test split, which no change was tuned on, against the v1 run from M16 on the same questions.
+Answers from the current pipeline on the test split, which no change was tuned on, against the v1 run from M16. The v1 rmcp run covers 145 of the 205 rmcp test questions, so paired tests use the questions both runs answered; on the 117 answerable ones among them the current pipeline shows 81.2%, v1 43.6%.
 
 - Generator: `gemini/gemini-3.5-flash-lite`. Judge: `groq/qwen/qwen3.8-27b`, which sees the question, the reference answer and the gold evidence span.
 - Coverage: answerable questions shown. Wrong of returned: incorrect answers plus answers given to unanswerable questions, over everything returned. Intervals are 95% Wilson; paired tests are McNemar against v1.
@@ -26,7 +26,7 @@ Each report prints two tables. The first is strict: every label and judge verdic
 | Corpus | Coverage | Wrong of returned, strict | Wrong of returned, audited | Shown and correct vs v1 |
 | --- | --- | --- | --- | --- |
 | Rust Book and Reference | 73.2% [60.4, 83.0] (v1 44.6%) | 18.4% | **2.4%** [0.4, 12.6] (1 of 41) | 17 vs 0, p 1.5e-05 |
-| rmcp code base | 78.5% [71.9, 83.9] (v1 43.6%) | 15.1% | **5.0%** [2.4, 9.9] (7 of 141) | 40 vs 4, p 1.7e-08 |
+| rmcp code base | 78.5% [71.9, 83.9] (v1 43.6% of its 117; now 81.2% of those) | 15.1% | **5.0%** [2.4, 9.9] (7 of 141) | 40 vs 4, p 1.7e-08 |
 
 The remaining wrong answers on rmcp are of two kinds. Five name a neighbouring item from the same passage (`InputResponses` for `RequestState`, `CallToolRequestMethod` for `CallToolRequestParams`, the server's 1,000 ms poll default for the example client's 500 ms fallback); each sentence is supported by its evidence, so the verifier passes it. Two answer a nearby question when the asked one has no answer (the Dev Container "reopen" command for "rebuild", a protocol version for the date SEP-2567 was introduced).
 
@@ -42,7 +42,7 @@ The remaining wrong answers on rmcp are of two kinds. Five name a neighbouring i
 | rust-synth-stage2-m23-test | 84 | shown and correct | 17 | 0 | 1.53e-05 |
 | rust-synth-stage2-m23-test | 84 | shown and wrong | 7 | 2 | 0.18 |
 
-Audited: 13 questions labelled unanswerable are answered in the corpus and left out; 1 judge verdicts reviewed by hand, 0 changed.
+Audited: questions labelled unanswerable but answered in the corpus, left out: 13 (13 checked by hand); judge verdicts reviewed by hand: 1, changed: 0.
 
 | Run | Cases | Shown of answerable | Correct of shown | Incorrect of shown | Unanswerable shown | Wrong of returned | Held, judged correct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Audited: 13 questions labelled unanswerable are answered in the corpus and left 
 | rmcp-synth-stage2-m23-test | 145 | shown and correct | 39 | 4 | 3.11e-08 |
 | rmcp-synth-stage2-m23-test | 145 | shown and wrong | 15 | 1 | 0.000519 |
 
-Audited: 14 questions labelled unanswerable are answered in the corpus and left out; 12 judge verdicts reviewed by hand, 7 changed.
+Audited: questions labelled unanswerable but answered in the corpus, left out: 14 (14 checked by hand); judge verdicts reviewed by hand: 12, changed: 7.
 
 | Run | Cases | Shown of answerable | Correct of shown | Incorrect of shown | Unanswerable shown | Wrong of returned | Held, judged correct |
 | --- | --- | --- | --- | --- | --- | --- | --- |

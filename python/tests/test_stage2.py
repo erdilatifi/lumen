@@ -108,9 +108,12 @@ def test_hand_review_replaces_only_its_run_and_case() -> None:
     fixes = [
         {"run": "new", "case_id": "a", "eval_set": "s", "verdict": "correct", "note": "name is in the source"},
         {"run": "new", "case_id": "b", "eval_set": "other", "verdict": "incorrect", "note": ""},
+        {"run": "old", "case_id": "a", "eval_set": "s", "verdict": "partial"},
     ]
     regraded = overruled(runs, fixes, "s")
+    assert regraded["old"]["a"]["judge"] == {"verdict": "partial", "reason": ""}
     assert regraded["new"]["a"]["judge"] == {"verdict": "correct", "reason": "name is in the source"}
-    assert regraded["new"]["b"] == runs["new"]["b"] and regraded["old"] == runs["old"]
+    assert regraded["new"]["b"] == runs["new"]["b"]
+    assert runs["old"]["a"]["judge"]["verdict"] == "incorrect"
     assert runs["new"]["a"]["judge"]["verdict"] == "incorrect"
     assert summarize(CASES, regraded["new"]).correct == 2

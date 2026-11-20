@@ -317,7 +317,7 @@ def llm_cases(
     rng.shuffle(pool)
     targets = {k: round(per_corpus * share) for k, share in mix.items()}
     cases: list[Case] = []
-    rejected = {"unparsed": 0, "unlocated": 0, "copied": 0, "duplicate": 0, "answered": 0}
+    rejected = {"unparsed": 0, "unlocated": 0, "copied": 0, "duplicate": 0, "answered": 0, "unchecked": 0}
     corpus = index(docs)
     accepted: list[str] = []
     cursor = 0
@@ -356,8 +356,8 @@ def llm_cases(
             if kind == "unanswerable":
                 try:
                     elsewhere = answered_in(llm, question, nearest(corpus, question))
-                except ValueError:
-                    rejected["unparsed"] += 1
+                except (ValueError, httpx.HTTPStatusError):
+                    rejected["unchecked"] += 1
                     continue
                 if elsewhere:
                     rejected["answered"] += 1

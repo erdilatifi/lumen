@@ -227,7 +227,7 @@ def overruled(
     fixes = {(a["run"], a["case_id"]): a for a in audit if a["eval_set"] == eval_set}
     return {
         name: {
-            i: r | {"judge": {"verdict": fixes[name, i]["verdict"], "reason": fixes[name, i]["note"]}}
+            i: r | {"judge": {"verdict": fixes[name, i]["verdict"], "reason": fixes[name, i].get("note", "")}}
             if (name, i) in fixes
             else dict(r)
             for i, r in rows.items()

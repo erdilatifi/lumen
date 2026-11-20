@@ -592,9 +592,10 @@ def cmd_stage2_report(args: argparse.Namespace) -> None:
     print(stage2.report(cases, runs, args.baseline))
     if not (args.audit or args.judge_audit):
         return
-    relabelled = (
-        stage2.relabelled(read_jsonl(Path(args.audit)), eval_set["name"]) & cases.keys() if args.audit else set()
-    )
+    audit = read_jsonl(Path(args.audit)) if args.audit else []
+    relabelled = stage2.relabelled(audit, eval_set["name"]) & cases.keys()
+    mine = [a for a in audit if a["eval_set"] == eval_set["name"]]
+    by_hand = len({a["case_id"] for a in mine if a["case_id"] in relabelled and a.get("reviewed") == "hand"})
     kept = {i: c for i, c in cases.items() if i not in relabelled}
     fixes = read_jsonl(Path(args.judge_audit)) if args.judge_audit else []
     regraded = stage2.overruled(runs, fixes, eval_set["name"])
@@ -602,8 +603,8 @@ def cmd_stage2_report(args: argparse.Namespace) -> None:
     reviewed = [(n, i) for n, i in hand if n in runs and i in runs[n] and i in kept]
     changed = sum(stage2.verdict(regraded[n][i]) != stage2.verdict(runs[n][i]) for n, i in reviewed)
     print(
-        f"\nAudited: {len(relabelled)} questions labelled unanswerable are answered in the corpus and left out; "
-        f"{len(reviewed)} judge verdicts reviewed by hand, {changed} changed.\n"
+        f"\nAudited: questions labelled unanswerable but answered in the corpus, left out: {len(relabelled)} "
+        f"({by_hand} checked by hand); judge verdicts reviewed by hand: {len(reviewed)}, changed: {changed}.\n"
     )
     print(stage2.report(kept, regraded, args.baseline))
 
