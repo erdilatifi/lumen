@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use lumen_core::events::QueryEvent;
 use lumen_core::temporal::{Validity, parse_time};
-use lumen_core::types::{LlmPolicy, Verdict};
+use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
 use lumen_server::answer::AnswerRequest;
 use lumen_server::retrieve::RetrieveRequest;
@@ -252,6 +252,17 @@ fn fallback_hint(generator: &str) -> Option<&'static str> {
 
 fn date(text: &str) -> std::result::Result<i64, String> {
     parse_time(text).ok_or_else(|| format!("`{text}` is not a date such as 2024-06-30"))
+}
+
+fn collection_line(c: &Collection) -> String {
+    format!(
+        "{}  {}  {} documents  {}  [{}]",
+        c.id,
+        c.name,
+        c.document_count,
+        c.llm_policy.as_str(),
+        open_or(&c.read_groups)
+    )
 }
 
 fn open_or(groups: &[String]) -> String {
@@ -502,13 +513,7 @@ async fn run(cli: Cli) -> Result<()> {
             match action {
                 CollectionAction::List => {
                     for c in engine.store.collections()? {
-                        println!(
-                            "{}  {}  {} documents  [{}]",
-                            c.id,
-                            c.name,
-                            c.document_count,
-                            open_or(&c.read_groups)
-                        );
+                        println!("{}", collection_line(&c));
                     }
                 }
                 CollectionAction::Groups { collection, groups } => {
@@ -789,10 +794,12 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
 #[cfg(test)]
 mod tests {
     use super::{
-        Cli, Command, IndexAction, dotenv_pairs, fallback_hint, index_rows, web_build_is_stale,
+        Cli, Command, IndexAction, collection_line, dotenv_pairs, fallback_hint, index_rows,
+        web_build_is_stale,
     };
     use clap::{CommandFactory, Parser};
     use lumen_core::temporal::parse_time;
+    use lumen_core::types::{Collection, LlmPolicy};
     use std::time::{Duration, SystemTime};
 
     fn undocumented(command: &clap::Command, path: &str, missing: &mut Vec<String>) {
@@ -921,6 +928,23 @@ mod tests {
                 ("LUMEN_PIPELINE", "default"),
                 ("OPENROUTER_API_KEY", "xyz")
             ]
+        );
+    }
+
+    #[test]
+    fn collection_list_shows_whether_hosted_models_may_read_it() {
+        let c = Collection {
+            id: "c1".into(),
+            name: "docs".into(),
+            llm_policy: LlmPolicy::LocalOnly,
+            default_index_id: None,
+            document_count: 4,
+            created_at: 0,
+            read_groups: Vec::new(),
+        };
+        assert_eq!(
+            collection_line(&c),
+            "c1  docs  4 documents  local_only  [open]"
         );
     }
 }
