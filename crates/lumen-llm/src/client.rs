@@ -7,13 +7,12 @@ use futures::stream::{BoxStream, StreamExt};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::breaker::{Breaker, BreakerState};
 use crate::cache::GenerationCache;
-use crate::sse::{SseLine, parse_sse_line};
+use crate::wire::{ProviderKind, StreamLine};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderConfig {
@@ -28,6 +27,10 @@ pub struct ProviderConfig {
     pub max_concurrency: usize,
     #[serde(default = "default_timeout")]
     pub timeout_secs: u64,
+    #[serde(default)]
+    pub kind: ProviderKind,
+    #[serde(default)]
+    pub api_version: Option<String>,
 }
 
 fn default_concurrency() -> usize {
@@ -299,14 +302,10 @@ impl LlmClient {
             )));
         }
         let permit = p.permits.clone().acquire_owned().await.map_err(up)?;
-        let body = json!({
-            "model": model,
-            "messages": request.messages,
-            "max_tokens": request.max_tokens,
-            "temperature": request.temperature,
-            "stream": true,
-        });
-        let response = match self.send_with_retry(p, &body).await {
+        let kind = p.config.kind;
+        let url = kind.url(&p.config, model);
+        let body = kind.body(model, request);
+        let response = match self.send_with_retry(p, &url, &body).await {
             Ok(r) => {
                 p.breaker.success();
                 r
@@ -317,6 +316,7 @@ impl LlmClient {
             }
         };
         let bytes = response.bytes_stream();
+        let name = p.config.name.clone();
         let stream = async_stream::try_stream! {
             let _permit = permit;
             let mut buffer = String::new();
@@ -326,10 +326,11 @@ impl LlmClient {
                 buffer.push_str(&String::from_utf8_lossy(&chunk));
                 while let Some(newline) = buffer.find('\n') {
                     let line: String = buffer.drain(..=newline).collect();
-                    match parse_sse_line(&line) {
-                        SseLine::Delta(text) => yield text,
-                        SseLine::Done => break 'outer,
-                        SseLine::Skip => {}
+                    match kind.parse(&line) {
+                        StreamLine::Delta(text) => yield text,
+                        StreamLine::Done => break 'outer,
+                        StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {message}")))?,
+                        StreamLine::Skip => {}
                     }
                 }
             }
@@ -366,19 +367,17 @@ impl LlmClient {
     async fn send_with_retry(
         &self,
         p: &Provider,
+        url: &str,
         body: &serde_json::Value,
     ) -> Result<reqwest::Response> {
-        let url = format!(
-            "{}/chat/completions",
-            p.config.base_url.trim_end_matches('/')
-        );
         let mut attempt = 0;
         loop {
-            let mut req = p.http.post(&url).json(body);
-            if let Some(key) = &p.api_key {
-                req = req.bearer_auth(key);
-            }
-            let outcome = req.send().await;
+            let outcome = p
+                .config
+                .kind
+                .authorize(p.http.post(url).json(body), p.api_key.as_deref())
+                .send()
+                .await;
             let retry_after = match &outcome {
                 Ok(r) if r.status().is_success() => return outcome.map_err(up),
                 Ok(r) if r.status().as_u16() == 429 || r.status().is_server_error() => r
@@ -439,6 +438,7 @@ fn chunk_words(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn provider(name: &str, url: &str, key_env: Option<&str>) -> ProviderConfig {
         ProviderConfig {
@@ -449,6 +449,8 @@ mod tests {
             local: None,
             max_concurrency: 1,
             timeout_secs: 5,
+            kind: ProviderKind::Openai,
+            api_version: None,
         }
     }
 
@@ -610,6 +612,157 @@ connection: close
             .unwrap();
         assert_eq!(generation.label(), "up/m");
         assert_eq!(generation.tokens.next().await.unwrap().unwrap(), "hello");
+    }
+
+    struct Exchange {
+        head: String,
+        body: serde_json::Value,
+        reply: Result<String>,
+    }
+
+    async fn exchange(kind: ProviderKind, stream: &str) -> Exchange {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let stream = stream.to_string();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut seen = Vec::new();
+            let mut buffer = [0u8; 4096];
+            let (head, body) = loop {
+                let n = socket.read(&mut buffer).await.unwrap();
+                assert!(n > 0, "client closed before sending the request");
+                seen.extend_from_slice(&buffer[..n]);
+                let text = String::from_utf8_lossy(&seen).into_owned();
+                if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                    let length = head
+                        .lines()
+                        .find_map(|l| {
+                            l.to_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap())
+                        })
+                        .unwrap_or(0);
+                    if body.len() >= length {
+                        break (head.to_string(), body.to_string());
+                    }
+                }
+            };
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{stream}",
+                stream.len()
+            );
+            socket.write_all(reply.as_bytes()).await.unwrap();
+            (head, body)
+        });
+        let mut config = provider(
+            "p",
+            &format!("http://{address}"),
+            Some("LUMEN_TEST_UNSET_KEY"),
+        );
+        config.kind = kind;
+        let mut client = LlmClient::new(vec![config]);
+        client.providers[0].api_key = Some("secret-key".into());
+        let request = ChatRequest {
+            messages: vec![Message::system("cite"), Message::user("q")],
+            model: None,
+            max_tokens: 16,
+            temperature: 0.0,
+        };
+        let reply = client.complete("p", LlmPolicy::LocalOnly, request).await;
+        let (head, body) = server.await.unwrap();
+        Exchange {
+            head: head.to_lowercase(),
+            body: serde_json::from_str(&body).unwrap(),
+            reply,
+        }
+    }
+
+    #[tokio::test]
+    async fn anthropic_speaks_the_messages_api() {
+        let stream = concat!(
+            "event: message_start\n",
+            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"m\"}}\n\n",
+            "event: content_block_delta\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello \"}}\n\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"there\"}}\n\n",
+            "event: message_stop\n",
+            "data: {\"type\":\"message_stop\"}\n\n",
+        );
+        let x = exchange(ProviderKind::Anthropic, stream).await;
+        assert!(x.head.starts_with("post /messages http/1.1"));
+        assert!(x.head.contains("x-api-key: secret-key"));
+        assert!(x.head.contains("anthropic-version: 2026-10-21"));
+        assert!(!x.head.contains("authorization:"));
+        assert_eq!(x.body["system"], "cite");
+        assert_eq!(x.body["messages"][0]["role"], "user");
+        assert!(x.body.get("temperature").is_none());
+        assert_eq!(x.reply.unwrap(), "Hello there");
+    }
+
+    #[tokio::test]
+    async fn anthropic_error_events_fail_the_generation() {
+        let stream = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n";
+        let x = exchange(ProviderKind::Anthropic, stream).await;
+        assert!(matches!(x.reply, Err(Error::Upstream(m)) if m.contains("Overloaded")));
+    }
+
+    #[tokio::test]
+    async fn gemini_speaks_stream_generate_content() {
+        let stream = concat!(
+            "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Hello \"}]}}]}\r\n\r\n",
+            "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"there\"}]},\"finishReason\":\"STOP\"}]}\r\n\r\n",
+        );
+        let x = exchange(ProviderKind::Gemini, stream).await;
+        assert!(
+            x.head
+                .starts_with("post /models/m:streamgeneratecontent?alt=sse http/1.1")
+        );
+        assert!(x.head.contains("x-goog-api-key: secret-key"));
+        assert_eq!(x.body["systemInstruction"]["parts"][0]["text"], "cite");
+        assert_eq!(x.body["contents"][0]["parts"][0]["text"], "q");
+        assert_eq!(x.reply.unwrap(), "Hello there");
+    }
+
+    #[tokio::test]
+    async fn ollama_speaks_native_chat() {
+        let stream = concat!(
+            "{\"message\":{\"role\":\"assistant\",\"content\":\"Hello \"},\"done\":false}\n",
+            "{\"message\":{\"role\":\"assistant\",\"content\":\"there\"},\"done\":false}\n",
+            "{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true}\n",
+        );
+        let x = exchange(ProviderKind::Ollama, stream).await;
+        assert!(x.head.starts_with("post /api/chat http/1.1"));
+        assert_eq!(x.body["options"]["num_predict"], 16);
+        assert_eq!(x.body["messages"][0]["role"], "system");
+        assert_eq!(x.reply.unwrap(), "Hello there");
+    }
+
+    #[tokio::test]
+    async fn azure_speaks_deployment_chat_completions() {
+        let stream = concat!(
+            "data: {\"choices\":[]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Hello \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"there\"}}]}\n\n",
+            "data: [DONE]\n\n",
+        );
+        let x = exchange(ProviderKind::Azure, stream).await;
+        assert!(x.head.starts_with(
+            "post /openai/deployments/m/chat/completions?api-version=2024-10-21 http/1.1"
+        ));
+        assert!(x.head.contains("api-key: secret-key"));
+        assert!(!x.head.contains("authorization:"));
+        assert_eq!(x.reply.unwrap(), "Hello there");
+    }
+
+    #[tokio::test]
+    async fn openai_keeps_bearer_auth() {
+        let stream = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
+        let x = exchange(ProviderKind::Openai, stream).await;
+        assert!(x.head.starts_with("post /chat/completions http/1.1"));
+        assert!(x.head.contains("authorization: bearer secret-key"));
+        assert_eq!(x.body["temperature"], 0.0);
+        assert_eq!(x.reply.unwrap(), "ok");
     }
 
     #[test]

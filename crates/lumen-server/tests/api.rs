@@ -6,7 +6,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
-use lumen_llm::ProviderConfig;
+use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::{Engine, ServerConfig};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -56,6 +56,8 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
         local: Some(true),
         max_concurrency: 4,
         timeout_secs: 10,
+        kind: ProviderKind::Openai,
+        api_version: None,
     };
     let configs_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../configs");
     let mut config = ServerConfig {
@@ -1367,6 +1369,8 @@ async fn recorded_engine(
             local: Some(true),
             max_concurrency: 1,
             timeout_secs: 5,
+            kind: ProviderKind::Openai,
+            api_version: None,
         }];
     })
     .await;

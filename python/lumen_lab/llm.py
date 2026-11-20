@@ -31,6 +31,7 @@ class Provider:
     model: str
     api_key_env: str | None = None
     local: bool | None = None
+    kind: str = "openai"
 
     @property
     def is_local(self) -> bool:
@@ -49,6 +50,10 @@ def providers(path: Path = ROOT / "configs" / "providers.yaml") -> dict[str, Pro
 
 class Llm:
     def __init__(self, provider: Provider, rpm: float = 20.0, cache_dir: Path = RUNS / "llm-cache") -> None:
+        if provider.kind != "openai":
+            raise ValueError(
+                f"{provider.name} is kind {provider.kind}; the lab client speaks only OpenAI-compatible APIs"
+            )
         load_env()
         if provider.api_key_env and not provider.api_key:
             raise RuntimeError(f"{provider.api_key_env} is not set; add it to .env")

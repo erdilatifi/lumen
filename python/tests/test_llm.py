@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lumen_lab.llm import Llm, Provider, load_env
+from lumen_lab.llm import Llm, Provider, load_env, providers
 
 
 def test_load_env_accepts_quotes_and_trailing_semicolons(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -31,3 +31,15 @@ def test_empty_and_truncated_replies_are_not_cached(tmp_path: Path) -> None:
     assert llm.chat(messages) == '{"label": "supported"}'
     assert llm.chat(messages) == '{"label": "supported"}'
     assert llm.calls == 3
+
+
+def test_native_provider_kinds_are_refused_before_any_request(tmp_path: Path) -> None:
+    config = tmp_path / "providers.yaml"
+    config.write_text(
+        "providers:\n  - name: a\n    kind: anthropic\n    base_url: http://127.0.0.1:9/v1\n    model: m\n",
+        encoding="utf-8",
+    )
+    provider = providers(config)["a"]
+    assert provider.kind == "anthropic"
+    with pytest.raises(ValueError, match="OpenAI-compatible"):
+        Llm(provider, cache_dir=tmp_path)
