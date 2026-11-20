@@ -106,11 +106,32 @@ def read_blobs(git_dir: Path, oids: Sequence[str]) -> list[bytes]:
     return blobs
 
 
+def prefetch(git_dir: Path, commit: str, oids: Sequence[str]) -> None:
+    listed = git(git_dir, "rev-list", "--objects", "--missing=print", commit).decode().splitlines()
+    missing = {line[1:] for line in listed if line.startswith("?")}
+    needed = [o for o in oids if o in missing]
+    if needed:
+        git(
+            git_dir,
+            "-c",
+            "fetch.negotiationAlgorithm=noop",
+            "fetch",
+            "origin",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--recurse-submodules=no",
+            "--filter=blob:none",
+            "--stdin",
+            stdin="".join(f"{o}\n" for o in needed).encode(),
+        )
+
+
 def git_snapshot(git_dir: Path, commit: str, source: Source) -> dict[str, str]:
     entries = [line.split("\t", 1) for line in git(git_dir, "ls-tree", "-r", commit).decode().splitlines()]
     wanted = [
         (meta.split()[2], path) for meta, path in entries if matches(path, list(source.include), list(source.exclude))
     ]
+    prefetch(git_dir, commit, [oid for oid, _ in wanted])
     blobs = read_blobs(git_dir, [oid for oid, _ in wanted])
     return {path: normalize(blob.decode("utf-8")) for (_, path), blob in zip(wanted, blobs, strict=True)}
 
