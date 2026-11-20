@@ -220,6 +220,59 @@ pub async fn embed_file(
     Ok(())
 }
 
+#[derive(Deserialize)]
+struct RevisionPair {
+    id: String,
+    old: String,
+    new: String,
+    spans: Vec<(usize, usize)>,
+}
+
+fn landing(found: lumen_core::span::Reanchor) -> serde_json::Value {
+    use lumen_core::span::Reanchor;
+    match found {
+        Reanchor::Exact { start, end } => {
+            serde_json::json!({ "kind": "exact", "start": start, "end": end })
+        }
+        Reanchor::Fuzzy { start, end } => {
+            serde_json::json!({ "kind": "fuzzy", "start": start, "end": end })
+        }
+        Reanchor::Stale => serde_json::json!({ "kind": "stale" }),
+    }
+}
+
+pub fn remap_file(input: &Path, out: &mut dyn Write) -> Result<()> {
+    use lumen_core::remap::{DiffMap, Remap, remap};
+    use lumen_core::span::{Anchor, reanchor};
+    let file =
+        std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
+    for (n, line) in std::io::BufReader::new(file).lines().enumerate() {
+        let pair: RevisionPair =
+            serde_json::from_str(&line?).with_context(|| format!("line {}", n + 1))?;
+        let old_len = pair.old.chars().count();
+        let diff = DiffMap::new(&pair.old, &pair.new);
+        for (start, end) in pair.spans {
+            anyhow::ensure!(
+                start <= end && end <= old_len,
+                "{}: span [{start}, {end}) is outside the old text of {old_len} code points",
+                pair.id
+            );
+            let anchor = Anchor::capture(&pair.old, start, end);
+            let row = serde_json::json!({
+                "id": pair.id,
+                "start": start,
+                "end": end,
+                "diff_available": diff.is_some(),
+                "anchor": landing(reanchor(&pair.new, &anchor)),
+                "diff": diff.as_ref().map_or(Remap::Stale, |d| d.span(start, end)),
+                "both": remap(diff.as_ref(), &pair.new, &anchor, start, end),
+            });
+            writeln!(out, "{row}")?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,5 +292,62 @@ mod tests {
         assert_eq!(ids, ["a1#0", "a1#1"]);
         assert_eq!(cases[1].sentence, "Values drop at scope end [S1].");
         assert!(cases[1].chunks.contains_key("k"));
+    }
+
+    #[test]
+    fn remap_rows_carry_every_method_per_span() {
+        let pair = serde_json::json!({
+            "id": "p",
+            "old": "# T
+
+Alpha beta gamma.
+Delta epsilon.
+",
+            "new": "# T
+
+New line.
+Alpha beta gamma.
+Delta epsilon.
+",
+            "spans": [[5, 22], [23, 37]],
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("pairs.jsonl");
+        std::fs::write(
+            &input,
+            format!(
+                "{pair}
+"
+            ),
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        remap_file(&input, &mut out).unwrap();
+        let rows: Vec<serde_json::Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows[0]["anchor"],
+            serde_json::json!({"kind": "exact", "start": 15, "end": 32})
+        );
+        assert_eq!(rows[0]["diff"]["kind"], "moved");
+        assert_eq!(rows[0]["both"], rows[0]["diff"]);
+        assert_eq!(rows[1]["diff_available"], true);
+    }
+
+    #[test]
+    fn remap_rejects_spans_outside_the_old_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("pairs.jsonl");
+        std::fs::write(
+            &input,
+            r#"{"id":"p","old":"ab","new":"ab","spans":[[0,3]]}"#,
+        )
+        .unwrap();
+        let error = remap_file(&input, &mut Vec::new()).unwrap_err();
+        assert!(error.to_string().contains("outside the old text"));
     }
 }

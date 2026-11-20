@@ -236,6 +236,12 @@ enum LabAction {
         #[arg(long, help = "Write vectors as JSONL here")]
         out: PathBuf,
     },
+    #[command(about = "Re-anchor spans across revision pairs with every method")]
+    Remap {
+        input: PathBuf,
+        #[arg(long, help = "Write one JSON line per span here")]
+        out: PathBuf,
+    },
 }
 
 fn fallback_hint(generator: &str) -> Option<&'static str> {
@@ -584,6 +590,14 @@ async fn run(cli: Cli) -> Result<()> {
         } => {
             let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
             bench::embed_file(&model, &input, query, &config.models_dir, &mut sink).await?;
+            sink.flush()?;
+            Ok(())
+        }
+        Command::Lab {
+            action: LabAction::Remap { input, out },
+        } => {
+            let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
+            bench::remap_file(&input, &mut sink)?;
             sink.flush()?;
             Ok(())
         }
