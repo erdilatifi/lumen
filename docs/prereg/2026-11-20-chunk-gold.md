@@ -87,3 +87,17 @@ The results file records the git SHA, the lumen binary, index ids and their chun
 ## Deviations
 
 - 2026-11-20, before any retrieval: the `rust` collection's `default_index_id` points to an index with a fine-tuned embedder (`bge-small-lumen-adapted`) left by an earlier tuning study, not to the recursive-256 + context headers bge-small index that the configuration table above names as the default. The reference for the primary comparison is the index the table names (`01a1daa05cf375619ad0ef8b0877955a`), because the six configurations were chosen as one chunker and embedder family and the fine-tuned index is not one of them. The fine-tuned index is not scored. For `rmcp` the collection default and the table agree (code-256 + context headers).
+
+- 2026-11-20, before any retrieval on these corpora: the owner approved downloading three public span datasets, so three corpora are added and the study now has six (rust-book, rust-reference, rmcp, squad-dev, qasper-dev, cuad-test). The sentence "the download of public span datasets was not approved" above no longer holds. No LLM is used at any step.
+
+  | Corpus | Source (official, SHA-256 pinned in `python/lumen_lab/public_sets.py`) | Licence | Documents | Questions | Gold | Label type |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | squad-dev | SQuAD v1.1 `dev-v1.1.json` (`95aa6a52…66972c9`) | CC BY-SA 4.0 | one per Wikipedia article, paragraphs joined by a blank line | 200 sampled with seed 7 from all dev questions | first crowd answer span | human-labelled |
+  | qasper-dev | QASPER v0.3 `qasper-train-dev-v0.3.tgz`, dev file (`a28fdf96…91bdb5a`) | CC BY 4.0 | one per paper: title, abstract, section names and paragraphs | papers shuffled with seed 7 and added until at least 200 questions | evidence paragraphs of the first annotator; unanswerable, figure and table evidence skipped | human-labelled |
+  | cuad-test | CUAD v1 `data.zip`, `test.json` (`f8161d18…5b999a`) | CC BY 4.0 | one per contract | contracts shuffled with seed 7 and added until at least 200 questions; impossible questions skipped | all distinct annotated clause spans | human-labelled spans; questions constructed (category template with the contract title added) |
+
+  Documents over 1 MB are left out, because `lumen ingest` skips them. Each gold span is mapped to its ingested document by its text, at the occurrence nearest the original offset; a case whose gold text is not found is dropped, and the dropped count is reported with the results. Cases are stored as eval sets `<corpus>-200`, split `dev`, review `pending`.
+
+  Configurations for each new corpus are the six prose configurations used for `rust`: recursive-256, recursive-256 + context headers (default and reference), fixed-256, recursive-512, semantic-256 (all bge-small) and recursive-256 bge-base. Everything else in this file (metrics, test, correction, decision rule) applies unchanged. Six corpora give 6 × 15 pairs for the flip counts and BH correction runs within each corpus as before.
+
+  Known biases, reported next to the numbers: SQuAD questions reuse the passage's wording, which favours lexical retrieval; CUAD labels are clause spans, not answers to questions, and its questions are templates; QASPER gold is whole evidence paragraphs from one annotator.

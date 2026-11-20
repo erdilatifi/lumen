@@ -375,6 +375,7 @@ def run(
                 "indexes": [{"name": n, "id": ids[n]} | about[ids[n]] for n in configs],
                 "default": default,
                 "case_ids": sorted(c["id"] for c in cases),
+                "dataset": coll.get("dataset"),
             }
         )
     return {"collections": collections, "corpora": corpora, "resamples": resamples, "seed": seed}
@@ -451,4 +452,12 @@ def markdown(result: Mapping[str, Any], provenance: Mapping[str, Any]) -> str:
         lines += ["| Configuration | " + " | ".join(r["rule"] for r in c["rules"]) + " |"]
         lines += ["| --- " * (len(c["rules"]) + 1) + "|"]
         lines += [f"| {k} | " + " | ".join(interval(r["scores"][k]) for r in c["rules"]) + " |" for k in names]
+    sourced = [c for c in result["collections"] if c.get("dataset")]
+    if sourced:
+        lines += ["", "## Public datasets", ""]
+    for c in sourced:
+        d = c["dataset"]
+        lines += [f"**{c['name']}**: {d['citation']} Licence {d['license']}; {d['url']} (sha256 `{d['sha256']}`)."]
+        lines += [f"- {note}" for note in d.get("caveats", [])]
+        lines += [""]
     return "\n".join(lines) + "\n"

@@ -45,6 +45,7 @@ from lumen_lab import (
     optimize,
     parity,
     projection,
+    public_sets,
     record,
     replay,
     revbench,
@@ -63,7 +64,7 @@ from lumen_lab import (
 )
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, providers
-from lumen_lab.paths import ROOT, RUNS
+from lumen_lab.paths import CORPORA_DIR, ROOT, RUNS
 
 LABEL_NOTES = {
     "human": "Labels written by hand.",
@@ -930,6 +931,44 @@ def write_audit(findings: Sequence[citeaudit.Finding], json_out: Path, md_out: P
     report = citeaudit.json_report(findings)
     json_out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     md_out.write_text(citeaudit.markdown_report(findings), encoding="utf-8", newline="\n")
+
+
+def cmd_public_sets(args: argparse.Namespace) -> None:
+    for name in args.names or public_sets.BUILDERS:
+        corpus, built = public_sets.build(name, args.size)
+        spans = sum(len(c.gold) for c in built.cases)
+        print(f"{corpus}: {len(built.docs)} documents, {len(built.cases)} questions, {spans} gold spans")
+
+
+def cmd_public_import(args: argparse.Namespace) -> None:
+    db = sqlite3.connect(f"file:{Path(args.db).as_posix()}?mode=ro", uri=True)
+    client = Lumen(args.url)
+    for name in args.names or public_sets.BUILDERS:
+        corpus = public_sets.BUILDERS[name][0]
+        cases = json.loads((CORPORA_DIR / f"{corpus}.cases.json").read_text(encoding="utf-8"))
+        rows = db.execute(
+            "SELECT d.uri, d.id, d.text, d.revision FROM documents d JOIN collections c ON c.id = d.collection_id "
+            "WHERE c.name = ?",
+            (corpus,),
+        ).fetchall()
+        documents = {uri.replace("\\", "/"): (doc, text, revision) for uri, doc, text, revision in rows}
+        payload, dropped = public_sets.resolve(corpus, cases, documents)
+        source = public_sets.SOURCES[name]
+        description = json.dumps(
+            {
+                "source": name,
+                "url": source.url,
+                "sha256": source.sha256,
+                "license": source.license,
+                "size": len(payload),
+                "dropped": dropped,
+            }
+        )
+        eval_set: dict[str, Any] = client.post(
+            "/v1/eval-sets", {"collection": corpus, "name": f"{corpus}-{args.size}", "description": description}
+        )
+        client.put(f"/v1/eval-sets/{eval_set['id']}/cases", payload)
+        print(f"{corpus}-{args.size}: {len(payload)} cases, {len(dropped)} dropped (gold text not found)")
 
 
 def cmd_chunk_gold(args: argparse.Namespace) -> None:
@@ -1919,6 +1958,18 @@ def main() -> None:
     p.add_argument("--labels", help="sheet folder with filled labels.csv; omit for constructed strata only")
     p.add_argument("--name", required=True)
     p.set_defaults(func=cmd_revision_bench)
+
+    p = sub.add_parser("public-sets", help="fetch the pinned public span datasets and write their corpora")
+    p.add_argument("names", nargs="*", choices=[[], *public_sets.BUILDERS], default=[])
+    p.add_argument("--size", type=int, default=200)
+    p.set_defaults(func=cmd_public_sets)
+
+    p = sub.add_parser("public-import", help="create the public span eval sets against their ingested collections")
+    p.add_argument("names", nargs="*", choices=[[], *public_sets.BUILDERS], default=[])
+    p.add_argument("--size", type=int, default=200)
+    p.add_argument("--url", default="http://127.0.0.1:7700")
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.set_defaults(func=cmd_public_import)
 
     p = sub.add_parser("chunk-gold", help="does chunk-ID gold rank configurations like span gold does")
     p.add_argument("--study", default=str(ROOT / "benchmarks" / "chunk-gold.yaml"))
