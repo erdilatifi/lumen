@@ -20,7 +20,7 @@ Lumen reads YAML from a `configs/` directory and settings from the environment. 
 
 ## Providers
 
-`configs/providers.yaml` lists OpenAI-compatible endpoints in fallback order. Each has a `name`, `base_url` and `model`, and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing is skipped.
+`configs/providers.yaml` lists OpenAI-compatible endpoints in fallback order. Each has a `name`, `base_url` and `model`, and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. Each answer names the provider and model that wrote it.
 
 ```yaml
 providers:

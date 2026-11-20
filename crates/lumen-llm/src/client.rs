@@ -90,6 +90,18 @@ struct Provider {
 
 pub type TokenStream = BoxStream<'static, Result<String>>;
 
+pub struct Generation {
+    pub tokens: TokenStream,
+    pub provider: String,
+    pub model: String,
+}
+
+impl Generation {
+    pub fn label(&self) -> String {
+        format!("{}/{}", self.provider, self.model)
+    }
+}
+
 pub struct LlmClient {
     providers: Vec<Provider>,
     cache: GenerationCache,
@@ -170,7 +182,7 @@ impl LlmClient {
         )
     }
 
-    fn pick(&self, name: &str, policy: LlmPolicy) -> Result<&Provider> {
+    fn candidates(&self, name: &str, policy: LlmPolicy) -> Result<Vec<&Provider>> {
         let candidates: Vec<&Provider> = if name == "default" {
             self.providers.iter().collect()
         } else {
@@ -197,17 +209,17 @@ impl LlmClient {
                 policy.as_str()
             )));
         }
-        allowed.into_iter().find(usable).ok_or_else(|| {
-            Error::Upstream(format!(
+        let usable: Vec<&Provider> = allowed.into_iter().filter(usable).collect();
+        if usable.is_empty() {
+            return Err(Error::Upstream(format!(
                 "no available provider for '{name}' (missing key or circuit open)"
-            ))
-        })
+            )));
+        }
+        Ok(usable)
     }
 
-    pub fn model_for(&self, name: &str, policy: LlmPolicy) -> Option<String> {
-        self.pick(name, policy)
-            .ok()
-            .map(|p| format!("{}/{}", p.config.name, p.config.model))
+    fn pick(&self, name: &str, policy: LlmPolicy) -> Result<&Provider> {
+        self.candidates(name, policy).map(|c| c[0])
     }
 
     pub async fn stream(
@@ -215,13 +227,41 @@ impl LlmClient {
         provider: &str,
         policy: LlmPolicy,
         request: ChatRequest,
+    ) -> Result<Generation> {
+        let mut candidates = self.candidates(provider, policy)?;
+        if request.model.is_some() {
+            candidates.truncate(1);
+        }
+        let mut failed = Vec::new();
+        for p in candidates {
+            let model = request
+                .model
+                .clone()
+                .unwrap_or_else(|| p.config.model.clone());
+            match self.stream_from(p, &model, &request).await {
+                Ok(tokens) => {
+                    return Ok(Generation {
+                        tokens,
+                        provider: p.config.name.clone(),
+                        model,
+                    });
+                }
+                Err(e) => {
+                    tracing::warn!(provider = %p.config.name, error = %e, "provider failed");
+                    failed.push(e.to_string());
+                }
+            }
+        }
+        Err(Error::Upstream(failed.join("; ")))
+    }
+
+    async fn stream_from(
+        &self,
+        p: &Provider,
+        model: &str,
+        request: &ChatRequest,
     ) -> Result<TokenStream> {
-        let p = self.pick(provider, policy)?;
-        let model = request
-            .model
-            .clone()
-            .unwrap_or_else(|| p.config.model.clone());
-        let key = cache_key(&p.config.name, &model, &request);
+        let key = cache_key(&p.config.name, model, request);
         if let Some(text) = self.cache.get(&key) {
             return Ok(futures::stream::iter(chunk_words(&text).into_iter().map(Ok)).boxed());
         }
@@ -287,12 +327,12 @@ impl LlmClient {
         policy: LlmPolicy,
         request: ChatRequest,
     ) -> Result<String> {
-        let mut stream = self.stream(provider, policy, request.clone()).await?;
+        let mut generation = self.stream(provider, policy, request.clone()).await?;
         let mut out = String::new();
-        while let Some(piece) = stream.next().await {
+        while let Some(piece) = generation.tokens.next().await {
             out.push_str(&piece?);
         }
-        self.remember(provider, policy, &request, &out);
+        self.remember(&generation.provider, policy, &request, &out);
         Ok(out)
     }
 
@@ -327,7 +367,7 @@ impl LlmClient {
                         r.status()
                     )));
                 }
-                Err(e) if e.is_connect() || e.is_timeout() => None,
+                Err(e) if e.is_timeout() || (e.is_connect() && !p.local) => None,
                 Err(e) => return Err(up(e)),
             };
             attempt += 1;
@@ -421,6 +461,64 @@ mod tests {
             Err(Error::Upstream(_))
         ));
         assert!(!client.statuses()[0].available);
+    }
+
+    async fn one_reply_server(text: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let body = format!(
+            "data: {}
+
+data: [DONE]
+
+",
+            json!({"choices": [{"delta": {"content": text}}]})
+        );
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 4096];
+            let _ = socket.read(&mut request).await;
+            let head = format!(
+                "HTTP/1.1 200 OK
+content-type: text/event-stream
+content-length: {}
+connection: close
+
+",
+                body.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(body.as_bytes()).await.unwrap();
+        });
+        format!("http://{address}/v1")
+    }
+
+    async fn closed_port_url() -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        format!("http://{address}/v1")
+    }
+
+    #[tokio::test]
+    async fn default_falls_over_to_the_next_provider() {
+        let client = LlmClient::new(vec![
+            provider("down", &closed_port_url().await, None),
+            provider("up", &one_reply_server("hello").await, None),
+        ]);
+        let request = ChatRequest {
+            messages: vec![],
+            model: None,
+            max_tokens: 8,
+            temperature: 0.0,
+        };
+        let mut generation = client
+            .stream("default", LlmPolicy::LocalOnly, request)
+            .await
+            .unwrap();
+        assert_eq!(generation.label(), "up/m");
+        assert_eq!(generation.tokens.next().await.unwrap().unwrap(), "hello");
     }
 
     #[test]

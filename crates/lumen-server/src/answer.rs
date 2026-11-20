@@ -312,14 +312,12 @@ impl Engine {
             temperature: pipeline.generation.temperature,
         };
         let generation_started = Instant::now();
-        let (mut tokens, generator) =
+        let (mut tokens, generator, served) =
             match self.llm.stream(&provider, policy, request.clone()).await {
-                Ok(s) => (
-                    s,
-                    self.llm
-                        .model_for(&provider, policy)
-                        .unwrap_or(provider.clone()),
-                ),
+                Ok(g) => {
+                    let label = g.label();
+                    (g.tokens, label, Some(g.provider))
+                }
                 Err(e) => {
                     tracing::warn!(%provider, error = %e, "generation fell back to extractive");
                     let reason = match e {
@@ -331,6 +329,7 @@ impl Engine {
                     (
                         word_stream(extractive_answer(&retrieval.query, &retrieval.sources)),
                         format!("extractive ({reason})"),
+                        None,
                     )
                 }
             };
@@ -478,8 +477,8 @@ impl Engine {
         let _ = verify_task.await;
         (timings.verify_ms, timings.verify_queue_ms) =
             *verify_ms.lock().unwrap_or_else(|e| e.into_inner());
-        if !generator.starts_with("extractive") {
-            self.llm.remember(&provider, policy, &request, &answer);
+        if let Some(served) = &served {
+            self.llm.remember(served, policy, &request, &answer);
         }
 
         let claims = std::mem::take(&mut *claims.lock().unwrap_or_else(|e| e.into_inner()));
