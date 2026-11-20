@@ -23,9 +23,14 @@ use lumen_server::{Engine, ServerConfig};
     about = "A RAG engine in one binary that proves its answers and measures itself"
 )]
 struct Cli {
-    #[arg(long, global = true, env = "LUMEN_DATA_DIR")]
+    #[arg(
+        long,
+        global = true,
+        env = "LUMEN_DATA_DIR",
+        help = "Where Lumen keeps its database and indexes [default: ./.lumen]"
+    )]
     data_dir: Option<PathBuf>,
-    #[arg(long, global = true, value_parser = parse_profile)]
+    #[arg(long, global = true, value_parser = parse_profile, help = "Hardware profile: lite, standard, workstation or server [default: picked from RAM and cores]")]
     profile: Option<lumen_models::Profile>,
     #[command(subcommand)]
     command: Command,
@@ -33,148 +38,216 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Index a folder, file, git repository or web page into a collection")]
     Ingest {
+        #[arg(help = "A local path, a git URL or an http(s) URL")]
         source: String,
-        #[arg(long, short, default_value = "docs")]
+        #[arg(long, short, default_value = "docs", help = "Collection name")]
         collection: String,
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Pipeline from configs/pipelines [default: LUMEN_PIPELINE or default]"
+        )]
         pipeline: Option<String>,
-        #[arg(long, value_parser = ["local_only", "remote_allowed"], default_value = "local_only")]
-        policy: String,
-        #[arg(long, value_parser = date)]
+        #[arg(long, value_parser = ["local_only", "remote_allowed"], help = "Whether a hosted LLM may read this collection; sets it on an existing one too [default for a new one: local_only]")]
+        policy: Option<String>,
+        #[arg(long, value_parser = date, help = "Date the documents become valid, such as 2024-06-30")]
         valid_from: Option<i64>,
-        #[arg(long, value_parser = date)]
+        #[arg(long, value_parser = date, help = "Date the documents stop being valid")]
         valid_until: Option<i64>,
     },
+    #[command(about = "Retrieve passages for a question, without an LLM")]
     Query {
+        #[arg(help = "The question or search text")]
         query: String,
-        #[arg(long, short, default_value = "docs")]
+        #[arg(long, short, default_value = "docs", help = "Collection name")]
         collection: String,
-        #[arg(long, short, default_value_t = 5)]
+        #[arg(
+            long,
+            short,
+            default_value_t = 5,
+            help = "Number of passages to return"
+        )]
         k: usize,
-        #[arg(long)]
+        #[arg(long, help = "Rerank with the cross-encoder")]
         rerank: bool,
-        #[arg(long, value_name = "DATE")]
+        #[arg(
+            long,
+            value_name = "DATE",
+            help = "Search the documents as they stood on this date"
+        )]
         as_of: Option<String>,
-        #[arg(long)]
+        #[arg(long, help = "Print JSON")]
         json: bool,
     },
+    #[command(about = "Answer a question with cited, checked sentences")]
     Ask {
+        #[arg(help = "The question")]
         query: String,
-        #[arg(long, short, default_value = "docs")]
+        #[arg(long, short, default_value = "docs", help = "Collection name")]
         collection: String,
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "LLM provider from configs/providers.yaml, such as groq or mock [default: the first that answers]"
+        )]
         provider: Option<String>,
-        #[arg(long)]
+        #[arg(long, help = "Rerank with the cross-encoder")]
         rerank: bool,
-        #[arg(long, value_name = "DATE")]
+        #[arg(
+            long,
+            value_name = "DATE",
+            help = "Answer from the documents as they stood on this date"
+        )]
         as_of: Option<String>,
-        #[arg(long)]
+        #[arg(long, help = "Print JSON")]
         json: bool,
     },
+    #[command(about = "Run the web app, the HTTP API and /mcp")]
     Serve {
-        #[arg(long, default_value = "127.0.0.1")]
+        #[arg(long, default_value = "127.0.0.1", help = "Address to listen on")]
         host: String,
-        #[arg(long, short, default_value_t = 7700)]
+        #[arg(long, short, default_value_t = 7700, help = "Port to listen on")]
         port: u16,
     },
+    #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
+    #[command(
+        about = "Run an offline OpenAI-compatible stand-in LLM on port 7701, the first provider Lumen tries"
+    )]
     MockLlm {
-        #[arg(long, short, default_value_t = 7701)]
+        #[arg(long, short, default_value_t = 7701, help = "Port to listen on")]
         port: u16,
-        #[arg(long)]
+        #[arg(long, help = "Fail every Nth request, to test fallbacks")]
         fail_every: Option<u64>,
-        #[arg(long, default_value_t = 15)]
+        #[arg(long, default_value_t = 15, help = "Delay between streamed tokens")]
         delay_ms: u64,
     },
+    #[command(about = "Create, list and revoke API keys")]
     Key {
         #[command(subcommand)]
         action: KeyAction,
     },
+    #[command(about = "List and remove indexes")]
     Index {
         #[command(subcommand)]
         action: IndexAction,
     },
+    #[command(about = "List collections and set who may read them")]
     Collection {
         #[command(subcommand)]
         action: CollectionAction,
     },
+    #[command(about = "Evaluation helpers used by the Python lab")]
     Lab {
         #[command(subcommand)]
         action: LabAction,
     },
+    #[command(about = "Print the OpenAPI document")]
     Openapi,
+    #[command(about = "Download a model ahead of first use")]
     Pull {
-        #[arg(default_value = lumen_models::DEFAULT_READER)]
+        #[arg(default_value = lumen_models::DEFAULT_READER, help = "Model name")]
         model: String,
     },
+    #[command(about = "Delete old document revisions that nothing cites")]
     Gc {
-        #[arg(long, default_value_t = 30)]
+        #[arg(
+            long,
+            default_value_t = 30,
+            help = "Keep revisions superseded fewer than this many days ago"
+        )]
         days: i64,
     },
 }
 
 #[derive(Subcommand)]
 enum KeyAction {
+    #[command(about = "Create a key and print it once")]
     Create {
+        #[arg(help = "A name to recognise the key by")]
         name: String,
-        #[arg(long, value_delimiter = ',')]
+        #[arg(
+            long,
+            value_delimiter = ',',
+            help = "Read groups, comma separated [default: open collections only]"
+        )]
         groups: Vec<String>,
     },
+    #[command(about = "List keys")]
     List,
-    Revoke {
-        id: String,
-    },
+    #[command(about = "Revoke a key")]
+    Revoke { id: String },
+    #[command(about = "Set the read groups of a key")]
     Groups {
         id: String,
-        #[arg(value_delimiter = ',')]
+        #[arg(value_delimiter = ',', help = "Read groups, comma separated")]
         groups: Vec<String>,
     },
 }
 
 #[derive(Subcommand)]
 enum CollectionAction {
+    #[command(about = "List collections")]
     List,
+    #[command(about = "Set the read groups of a collection; none makes it open")]
     Groups {
         collection: String,
-        #[arg(value_delimiter = ',')]
+        #[arg(value_delimiter = ',', help = "Read groups, comma separated")]
         groups: Vec<String>,
     },
 }
 
 #[derive(Subcommand)]
 enum IndexAction {
+    #[command(about = "List indexes")]
     List,
+    #[command(about = "Remove an index")]
     Rm { id: String },
 }
 
 #[derive(Subcommand)]
 enum LabAction {
+    #[command(about = "Turn a trace into a test case")]
     Promote {
         trace_id: String,
-        #[arg(long, default_value = "promoted")]
+        #[arg(long, default_value = "promoted", help = "Eval set to add it to")]
         eval_set: String,
     },
+    #[command(about = "Score verifiers on a JSONL file of labelled claims")]
     VerifyBench {
         claims: PathBuf,
         #[arg(
             long,
             value_delimiter = ',',
-            default_value = "lexical,nli-deberta-v3-xsmall,nli-deberta-v3-small"
+            default_value = "lexical,nli-deberta-v3-xsmall,nli-deberta-v3-small",
+            help = "Verifiers to score, comma separated"
         )]
         verifiers: Vec<String>,
-        #[arg(long)]
+        #[arg(long, help = "Write scores as JSONL here")]
         out: Option<PathBuf>,
     },
+    #[command(about = "Embed the lines of a text file")]
     Embed {
         input: PathBuf,
-        #[arg(long, default_value = "bge-small-en-v1.5")]
+        #[arg(long, default_value = "bge-small-en-v1.5", help = "Embedding model")]
         model: String,
-        #[arg(long)]
+        #[arg(long, help = "Embed as queries rather than passages")]
         query: bool,
-        #[arg(long)]
+        #[arg(long, help = "Write vectors as JSONL here")]
         out: PathBuf,
     },
+}
+
+fn fallback_hint(generator: &str) -> Option<&'static str> {
+    match generator {
+        "extractive (provider unavailable)" => Some(
+            "no LLM answered, so the answer copies sentences from the sources. Run `lumen mock-llm` for an offline stand-in, or add a key to .env (see .env.example), allow hosted models with `lumen ingest <path> --collection <name> --policy remote_allowed` and restart",
+        ),
+        "extractive (llm_policy)" => Some(
+            "this collection is local_only, so no hosted LLM may read it. Allow it with `lumen ingest <path> --collection <name> --policy remote_allowed` or in Settings",
+        ),
+        _ => None,
+    }
 }
 
 fn date(text: &str) -> std::result::Result<i64, String> {
@@ -277,7 +350,15 @@ async fn run(cli: Cli) -> Result<()> {
                 valid_until,
                 supersedes: None,
             };
-            ingest(config, &source, &collection, pipeline, &policy, validity).await
+            ingest(
+                config,
+                &source,
+                &collection,
+                pipeline,
+                policy.as_deref(),
+                validity,
+            )
+            .await
         }
         Command::Query {
             query,
@@ -612,14 +693,19 @@ async fn ingest(
     source: &str,
     collection: &str,
     pipeline: Option<String>,
-    policy: &str,
+    policy: Option<&str>,
     validity: Validity,
 ) -> Result<()> {
     let engine = Engine::new(config)?;
     let pipeline = engine.pipeline(pipeline.as_deref())?;
+    let wanted = policy.map(LlmPolicy::parse);
     let c = engine
         .store
-        .create_collection(collection, LlmPolicy::parse(policy))?;
+        .create_collection(collection, wanted.unwrap_or_default())?;
+    if let Some(policy) = wanted.filter(|p| *p != c.llm_policy) {
+        engine.store.set_policy(&c.id, policy)?;
+        eprintln!("collection {collection} is now {}", policy.as_str());
+    }
     let scratch = engine.config.data_dir.join("scratch");
     let loaded = lumen_ingest::load(&IngestSource::parse(source), &scratch, &|done, total| {
         if done == total || done.is_multiple_of(25) {
@@ -683,6 +769,9 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
                         coverage.map(|c| format!("{c:.2}")).unwrap_or("-".into()),
                         timings.total_ms
                     );
+                    if let Some(hint) = fallback_hint(generator) {
+                        eprintln!("{hint}");
+                    }
                 }
                 QueryEvent::Error { message } => eprintln!("\nerror: {message}"),
                 QueryEvent::Citation { .. } => {}
@@ -699,10 +788,50 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> 
 
 #[cfg(test)]
 mod tests {
-    use super::{Cli, Command, IndexAction, dotenv_pairs, index_rows, web_build_is_stale};
-    use clap::Parser;
+    use super::{
+        Cli, Command, IndexAction, dotenv_pairs, fallback_hint, index_rows, web_build_is_stale,
+    };
+    use clap::{CommandFactory, Parser};
     use lumen_core::temporal::parse_time;
     use std::time::{Duration, SystemTime};
+
+    fn undocumented(command: &clap::Command, path: &str, missing: &mut Vec<String>) {
+        let path = format!("{path} {}", command.get_name());
+        for arg in command.get_arguments() {
+            let builtin = matches!(arg.get_id().as_str(), "help" | "version");
+            if !builtin && arg.get_help().is_none() && !arg.is_positional() {
+                missing.push(format!("{path} --{}", arg.get_id()));
+            }
+        }
+        for sub in command.get_subcommands().filter(|c| c.get_name() != "help") {
+            if sub.get_about().is_none() {
+                missing.push(format!("{path} {}", sub.get_name()));
+            }
+            undocumented(sub, &path, missing);
+        }
+    }
+
+    #[test]
+    fn every_command_and_option_has_help() {
+        let mut missing = Vec::new();
+        undocumented(&Cli::command(), "", &mut missing);
+        assert!(missing.is_empty(), "no help text: {missing:?}");
+    }
+
+    #[test]
+    fn a_fallback_answer_says_what_to_do_next() {
+        assert!(
+            fallback_hint("extractive (provider unavailable)")
+                .unwrap()
+                .contains("mock-llm")
+        );
+        assert!(
+            fallback_hint("extractive (llm_policy)")
+                .unwrap()
+                .contains("remote_allowed")
+        );
+        assert_eq!(fallback_hint("groq/llama-3.3-70b-versatile"), None);
+    }
 
     #[test]
     fn index_list_marks_the_default_and_rm_takes_an_id() {
