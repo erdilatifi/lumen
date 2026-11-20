@@ -190,7 +190,7 @@ docker compose -f deploy/docker-compose.yml exec lumen lumen ingest /corpora/rus
 ```
 
 - The server and runtime stages use Debian trixie (`rust:1.92-trixie`, `debian:trixie-slim`). The prebuilt ONNX Runtime that `ort` links needs glibc 2.38 or newer and a recent libstdc++; on bookworm the link fails on `__isoc23_strtoll`. `ort` 2.0.0-rc.15 also needs rustc 1.92.
-- Compose reads `../.env`. Docker's env-file parser rejects a line holding only `;`, so keep `.env` to `KEY=value` lines or the stack does not start.
+- Compose reads `../.env` with its own parser, which rejects a trailing `;` (`KEY="value";`). Lumen accepts that form, Compose does not: keep `.env` to `KEY=value` or `KEY="value"` lines or the stack does not start.
 - Stop `lumen serve` first, or map another host port: compose binds 7700.
 - In Git Bash, set `MSYS_NO_PATHCONV=1` before `docker run -v ...:/corpora`, or the container path is rewritten to a Windows path.
 

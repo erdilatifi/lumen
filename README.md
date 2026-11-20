@@ -79,7 +79,7 @@ claude mcp add --transport http lumen http://127.0.0.1:7700/mcp
 curl http://127.0.0.1:7700/v1/chat/completions -H 'content-type: application/json' \
   -d '{"model": "lumen/docs", "messages": [{"role": "user", "content": "how are backups verified?"}]}'
 
-# Docker
+# Docker (.env lines must be KEY=value, no trailing ;)
 docker compose -f deploy/docker-compose.yml up --build
 ```
 

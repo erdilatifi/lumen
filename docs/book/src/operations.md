@@ -42,7 +42,7 @@ docker compose -f deploy/docker-compose.yml up --build
 docker compose -f deploy/docker-compose.yml exec lumen lumen ingest /corpora/rust-book --collection rust
 ```
 
-`data/corpora` is mounted read-only at `/corpora`, and a `.env` in the repository root is passed in. Two profiles add services:
+`data/corpora` is mounted read-only at `/corpora`, and a `.env` in the repository root is passed in. Compose parses that file itself and stops at a line ending in `;` (`KEY="value";`), which `lumen` accepts; write `KEY=value` or `KEY="value"`. Two profiles add services:
 
 | Profile | Adds | Use it with |
 | --- | --- | --- |
