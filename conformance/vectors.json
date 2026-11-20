@@ -1,0 +1,525 @@
+{
+ "version": 1,
+ "unit": "Unicode code point, half-open [start, end), into normalised text",
+ "context_chars": 48,
+ "fuzzy_context_chars": 24,
+ "normalize": [
+  {
+   "name": "crlf_becomes_lf",
+   "input": "a\r\nb\r\n",
+   "output": "a\nb\n"
+  },
+  {
+   "name": "lone_cr_is_kept",
+   "input": "a\rb",
+   "output": "a\rb"
+  },
+  {
+   "name": "cr_before_crlf_leaves_a_crlf",
+   "input": "a\r\r\nb",
+   "output": "a\r\nb"
+  },
+  {
+   "name": "zero_width_space_non_joiner_and_bom_removed",
+   "input": "a\u200bb\u200cc\ufeffd",
+   "output": "abcd"
+  },
+  {
+   "name": "leading_bom_removed",
+   "input": "\ufeffhello",
+   "output": "hello"
+  },
+  {
+   "name": "zero_width_joiner_is_kept",
+   "input": "\ud83d\udc68\u200d\ud83d\udc69",
+   "output": "\ud83d\udc68\u200d\ud83d\udc69"
+  },
+  {
+   "name": "soft_hyphen_and_bidi_override_removed",
+   "input": "co\u00adop\u202eerate",
+   "output": "cooperate"
+  },
+  {
+   "name": "word_joiner_and_isolates_removed",
+   "input": "a\u2060b\u2066c\u2069d",
+   "output": "abcd"
+  },
+  {
+   "name": "tag_characters_removed",
+   "input": "x\udb40\udc41\udb40\udc7fy",
+   "output": "xy"
+  },
+  {
+   "name": "tabs_are_kept",
+   "input": "a\tb",
+   "output": "a\tb"
+  },
+  {
+   "name": "nfd_is_not_composed",
+   "input": "e\u0301",
+   "output": "e\u0301"
+  },
+  {
+   "name": "nfc_is_not_decomposed",
+   "input": "\u00e9",
+   "output": "\u00e9"
+  }
+ ],
+ "slice": [
+  {
+   "name": "ascii",
+   "text": "hello world",
+   "start": 6,
+   "end": 11,
+   "substring": "world",
+   "utf8": [
+    6,
+    11
+   ],
+   "utf16": [
+    6,
+    11
+   ]
+  },
+  {
+   "name": "emoji_is_one_code_point",
+   "text": "a\ud83d\ude00b",
+   "start": 1,
+   "end": 2,
+   "substring": "\ud83d\ude00",
+   "utf8": [
+    1,
+    5
+   ],
+   "utf16": [
+    1,
+    3
+   ]
+  },
+  {
+   "name": "zwj_sequence_is_five_code_points",
+   "text": "x\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67y",
+   "start": 1,
+   "end": 6,
+   "substring": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+   "utf8": [
+    1,
+    19
+   ],
+   "utf16": [
+    1,
+    9
+   ]
+  },
+  {
+   "name": "combining_mark_is_its_own_code_point",
+   "text": "cafe\u0301 au lait",
+   "start": 0,
+   "end": 5,
+   "substring": "cafe\u0301",
+   "utf8": [
+    0,
+    6
+   ],
+   "utf16": [
+    0,
+    5
+   ]
+  },
+  {
+   "name": "offsets_may_split_a_grapheme",
+   "text": "cafe\u0301 au lait",
+   "start": 0,
+   "end": 4,
+   "substring": "cafe",
+   "utf8": [
+    0,
+    4
+   ],
+   "utf16": [
+    0,
+    4
+   ]
+  },
+  {
+   "name": "cjk",
+   "text": "\u65e5\u672c\u8a9e\u30c6\u30ad\u30b9\u30c8",
+   "start": 2,
+   "end": 5,
+   "substring": "\u8a9e\u30c6\u30ad",
+   "utf8": [
+    6,
+    15
+   ],
+   "utf16": [
+    2,
+    5
+   ]
+  },
+  {
+   "name": "tabs",
+   "text": "a\tb\tc",
+   "start": 2,
+   "end": 5,
+   "substring": "b\tc",
+   "utf8": [
+    2,
+    5
+   ],
+   "utf16": [
+    2,
+    5
+   ]
+  },
+  {
+   "name": "astral_letters",
+   "text": "\ud835\udd18\ud835\udd2b\ud835\udd26",
+   "start": 1,
+   "end": 3,
+   "substring": "\ud835\udd2b\ud835\udd26",
+   "utf8": [
+    4,
+    12
+   ],
+   "utf16": [
+    2,
+    6
+   ]
+  },
+  {
+   "name": "empty_span",
+   "text": "abc",
+   "start": 2,
+   "end": 2,
+   "substring": "",
+   "utf8": [
+    2,
+    2
+   ],
+   "utf16": [
+    2,
+    2
+   ]
+  }
+ ],
+ "capture": [
+  {
+   "name": "short_context_is_whole",
+   "text": "alpha beta gamma",
+   "start": 6,
+   "end": 10,
+   "quote": "beta",
+   "prefix": "alpha ",
+   "suffix": " gamma"
+  },
+  {
+   "name": "context_is_48_code_points",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaXYbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "start": 60,
+   "end": 62,
+   "quote": "XY",
+   "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "suffix": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  {
+   "name": "context_counts_code_points_not_bytes",
+   "text": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00Z\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+   "start": 50,
+   "end": 51,
+   "quote": "Z",
+   "prefix": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+   "suffix": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+  },
+  {
+   "name": "span_at_end_has_empty_suffix",
+   "text": "abc",
+   "start": 1,
+   "end": 3,
+   "quote": "bc",
+   "prefix": "a",
+   "suffix": ""
+  }
+ ],
+ "reanchor": [
+  {
+   "name": "unchanged",
+   "old": "alpha beta gamma delta epsilon",
+   "start": 11,
+   "end": 16,
+   "new": "alpha beta gamma delta epsilon",
+   "kind": "exact",
+   "span": [
+    11,
+    16
+   ]
+  },
+  {
+   "name": "insertion_before",
+   "old": "alpha beta gamma delta epsilon",
+   "start": 11,
+   "end": 16,
+   "new": "zeta eta alpha beta gamma delta epsilon",
+   "kind": "exact",
+   "span": [
+    20,
+    25
+   ]
+  },
+  {
+   "name": "emoji_inserted_before_shifts_by_code_points",
+   "old": "note: the key is blue",
+   "start": 10,
+   "end": 13,
+   "new": "\ud83d\ude00\ud83d\ude00 note: the key is blue",
+   "kind": "exact",
+   "span": [
+    13,
+    16
+   ],
+   "note": "UTF-16 offsets would shift by 5 and UTF-8 by 9"
+  },
+  {
+   "name": "zwj_sequence_inside_span",
+   "old": "family \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 photo",
+   "start": 7,
+   "end": 12,
+   "new": "the family \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 photo",
+   "kind": "exact",
+   "span": [
+    11,
+    16
+   ]
+  },
+  {
+   "name": "combining_mark_inside_span",
+   "old": "cafe\u0301 menu",
+   "start": 0,
+   "end": 5,
+   "new": "the cafe\u0301 menu",
+   "kind": "exact",
+   "span": [
+    4,
+    9
+   ]
+  },
+  {
+   "name": "nfc_to_nfd_in_span_is_an_edit",
+   "old": "the caf\u00e9 is open",
+   "start": 4,
+   "end": 8,
+   "new": "the cafe\u0301 is open",
+   "kind": "fuzzy",
+   "span": [
+    4,
+    9
+   ]
+  },
+  {
+   "name": "nfc_to_nfd_before_span_shifts_it",
+   "old": "caf\u00e9: price ten",
+   "start": 6,
+   "end": 11,
+   "new": "cafe\u0301: price ten",
+   "kind": "exact",
+   "span": [
+    7,
+    12
+   ]
+  },
+  {
+   "name": "tab_replaced_by_spaces_before_span",
+   "old": "fn main() {\n\tlet x = 1;\n}\n",
+   "start": 13,
+   "end": 23,
+   "new": "fn main() {\n    let x = 1;\n}\n",
+   "kind": "exact",
+   "span": [
+    16,
+    26
+   ]
+  },
+  {
+   "name": "zero_width_joiner_inserted_in_span",
+   "old": "the quick brown fox jumps",
+   "start": 10,
+   "end": 15,
+   "new": "the quick bro\u200dwn fox jumps",
+   "kind": "fuzzy",
+   "span": [
+    10,
+    16
+   ]
+  },
+  {
+   "name": "unnormalised_crlf_breaks_exact_match",
+   "old": "line one\nline two\nline three",
+   "start": 5,
+   "end": 17,
+   "new": "line one\r\nline two\r\nline three",
+   "kind": "fuzzy",
+   "span": [
+    5,
+    19
+   ],
+   "note": "normalise both texts first; this vector shows why"
+  },
+  {
+   "name": "context_picks_the_matching_occurrence",
+   "old": "x = 1; y = 1; z = 1;",
+   "start": 9,
+   "end": 12,
+   "new": "w = 0; x = 1; y = 1; z = 1;",
+   "kind": "exact",
+   "span": [
+    16,
+    19
+   ]
+  },
+  {
+   "name": "equal_context_picks_the_earliest",
+   "old": "one X two",
+   "start": 4,
+   "end": 5,
+   "new": "X and X",
+   "kind": "exact",
+   "span": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "overlapping_matches_are_not_candidates",
+   "old": "baab",
+   "start": 1,
+   "end": 3,
+   "new": "aaab",
+   "kind": "exact",
+   "span": [
+    0,
+    2
+   ],
+   "note": "matches are found left to right without overlap, as str::match_indices does"
+  },
+  {
+   "name": "cjk_shift",
+   "old": "\u6771\u4eac\u306f\u65e5\u672c\u306e\u9996\u90fd\u3067\u3059\u3002",
+   "start": 3,
+   "end": 5,
+   "new": "\u9996\u90fd\uff1a\u6771\u4eac\u306f\u65e5\u672c\u306e\u9996\u90fd\u3067\u3059\u3002",
+   "kind": "exact",
+   "span": [
+    6,
+    8
+   ]
+  },
+  {
+   "name": "astral_letters_shift",
+   "old": "\ud835\udd18\ud835\udd2b\ud835\udd26\ud835\udd20\ud835\udd2c\ud835\udd21\ud835\udd22 text",
+   "start": 2,
+   "end": 4,
+   "new": "a \ud835\udd18\ud835\udd2b\ud835\udd26\ud835\udd20\ud835\udd2c\ud835\udd21\ud835\udd22 text",
+   "kind": "exact",
+   "span": [
+    4,
+    6
+   ]
+  },
+  {
+   "name": "fuzzy_limit_counts_code_points_emoji_body",
+   "old": "start: abcd :end",
+   "start": 7,
+   "end": 11,
+   "new": "start: \ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00 :end",
+   "kind": "fuzzy",
+   "span": [
+    7,
+    47
+   ],
+   "note": "limit is 2 * 4 + 64 = 72 code points; the body is 40 code points and 160 bytes"
+  },
+  {
+   "name": "fuzzy_limit_exceeded",
+   "old": "start: abcd :end",
+   "start": 7,
+   "end": 11,
+   "new": "start: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx :end",
+   "kind": "stale",
+   "span": null
+  },
+  {
+   "name": "fuzzy_limit_counts_code_points_of_the_span",
+   "old": "start: \u65e5\u672c :end",
+   "start": 7,
+   "end": 9,
+   "new": "start: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx :end",
+   "kind": "stale",
+   "span": null,
+   "note": "limit is 2 * 2 + 64 = 68 code points; a byte count would allow 76"
+  },
+  {
+   "name": "context_gone",
+   "old": "one two three four five six seven",
+   "start": 8,
+   "end": 13,
+   "new": "completely different text",
+   "kind": "stale",
+   "span": null
+  },
+  {
+   "name": "edited_span_at_start_has_no_prefix",
+   "old": "Hello world, this is it.",
+   "start": 0,
+   "end": 5,
+   "new": "Hi world, this is it.",
+   "kind": "stale",
+   "span": null
+  },
+  {
+   "name": "edited_span_at_end_has_no_suffix",
+   "old": "this is it, goodbye",
+   "start": 12,
+   "end": 19,
+   "new": "this is it, farewell",
+   "kind": "stale",
+   "span": null
+  },
+  {
+   "name": "empty_span",
+   "old": "abc",
+   "start": 1,
+   "end": 1,
+   "new": "abc",
+   "kind": "fuzzy",
+   "span": [
+    1,
+    1
+   ]
+  },
+  {
+   "name": "fuzzy_uses_24_code_points_of_context",
+   "old": "0123456789abcdefghijklmnopqrstuvwxyz OLD ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+   "start": 37,
+   "end": 40,
+   "new": "Z123456789abcdefghijklmnopqrstuvwxyz NEW TEXT ABCDEFGHIJKLMNOPQRSTUVWXYZ012345678Z",
+   "kind": "fuzzy",
+   "span": [
+    37,
+    45
+   ],
+   "note": "the first and last characters of the context changed, outside the 24 code points used"
+  },
+  {
+   "name": "first_prefix_with_a_near_suffix_wins",
+   "old": "key: OLD; end",
+   "start": 5,
+   "end": 8,
+   "new": "key: Axxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; key: B; end",
+   "kind": "fuzzy",
+   "span": [
+    93,
+    94
+   ],
+   "note": "the first 'key: ' has no '; end' within 70 code points, so the search moves to the next 'key: '"
+  }
+ ]
+}

@@ -15,6 +15,10 @@ const ASK_WORDS: &[&str] = &[
     "is", "are", "was", "can", "could", "should", "would",
 ];
 
+pub fn normalize(raw: &str) -> String {
+    crate::injection::strip_invisible(&raw.replace("\r\n", "\n"))
+}
+
 pub fn token_count(text: &str) -> usize {
     TOKEN.find_iter(text).count()
 }

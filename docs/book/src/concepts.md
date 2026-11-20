@@ -6,7 +6,9 @@ A span is a half-open range of Unicode code points into a document's normalised 
 
 Gold evidence, citations, chunk boundaries and evidence offsets are all spans. Gold evidence is not tied to a chunk, so it survives a change of chunker, embedder or reranker, and any retrieval system's output can be scored against it.
 
-Normalisation is small: CRLF becomes LF, HTML becomes Markdown-like text with `#` headings, and Markdown and code are kept verbatim.
+Normalisation is small: CRLF becomes LF, invisible format characters such as zero-width spaces and direction overrides are removed (the zero-width joiner stays), HTML becomes Markdown-like text with `#` headings, and Markdown and code are kept verbatim. There is no Unicode normalisation: NFC and NFD forms are different text.
+
+The JSON test vectors in `conformance/vectors.json` pin all of this, with UTF-8 and UTF-16 offsets beside each code-point span for clients that count differently. Rust, Python and an independent JavaScript implementation pass them in CI; a new client can run them to check that it slices the same text.
 
 ## Budget tokens
 

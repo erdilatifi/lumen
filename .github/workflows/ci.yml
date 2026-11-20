@@ -78,6 +78,8 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - name: Offset conformance, independent implementation
+        run: node ../conformance/run.mjs
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test
