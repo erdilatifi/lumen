@@ -141,17 +141,17 @@ def test_unanswerable_questions_answered_elsewhere_are_rejected() -> None:
     assert len(cases) == 1 and rejected["unchecked"] == 1
 
 
-def test_audit_keeps_hand_reviews_and_records_unparsed_replies() -> None:
+def test_audit_keeps_reviewed_rows_and_records_unparsed_replies() -> None:
     doc = Doc("d", "a.md", TEXT)
     owner = "Each value in Rust has an owner and there can only be one owner at a time."
     cases = [
-        {"id": "hand", "question": "Is Rust garbage collected?"},
+        {"id": "kept", "question": "Is Rust garbage collected?"},
         {"id": "hit", "question": "How many owners can a Rust value have?"},
         {"id": "miss", "question": "Which garbage collector does Rust ship with?"},
         {"id": "bad", "question": "What does ownership govern?"},
     ]
     previous = [
-        {"case_id": "hand", "eval_set": "s", "answerable": True, "quote": "x", "reviewed": "hand"},
+        {"case_id": "kept", "eval_set": "s", "answerable": True, "quote": "x", "reviewed": "assistant"},
         {"case_id": "old", "eval_set": "other", "answerable": False},
     ]
     request = httpx.Request("POST", "http://llm/chat/completions")
@@ -160,7 +160,7 @@ def test_audit_keeps_hand_reviews_and_records_unparsed_replies() -> None:
     llm = scripted({"answered": True, "quote": owner}, {"answered": False, "quote": ""}, "not json", too_large)
     rows = {r["case_id"]: r for r in audit(llm, index([doc]), cases, "s", previous)}
     assert rows["large"]["answerable"] is False and "413" in rows["large"]["error"]
-    assert rows["hand"] == previous[0] and rows["old"] == previous[1]
+    assert rows["kept"] == previous[0] and rows["old"] == previous[1]
     assert rows["hit"]["answerable"] and rows["hit"]["located"] and rows["hit"]["source"] == "a.md"
     assert rows["miss"]["answerable"] is False and "error" not in rows["miss"]
     assert rows["bad"]["answerable"] is False and rows["bad"]["error"]

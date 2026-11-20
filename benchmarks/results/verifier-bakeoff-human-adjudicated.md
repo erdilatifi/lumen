@@ -1,6 +1,6 @@
 # verifier-bakeoff-human-adjudicated
 
-100 claims. Hand labels adjudicated against the written rules; originals and reasons kept per claim.
+100 claims. The owner's hand labels, with 24 of 100 corrected against the written rules by the AI coding assistant, which could see the construction labels and checker outputs; originals and reasons kept per claim. Not a blind human adjudication.
 
 | Verifier | κ 3-class | κ supported vs not | p50 ms | p95 ms | exact | trimmed | partial | negated | swapped | foreign |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

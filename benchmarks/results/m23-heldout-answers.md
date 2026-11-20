@@ -16,10 +16,12 @@ uv run lumen-lab stage2-report --runs rust-synth-stage2-m23-test --baseline rust
 uv run lumen-lab stage2-report --runs rmcp-synth-stage2-m23-test --baseline rmcp-synth-stage2 --collection rmcp --eval-set rmcp-synth-300 --audit ../benchmarks/labels/unanswerable-audit.jsonl --judge-audit ../benchmarks/labels/judge-audit.jsonl
 ```
 
+Label provenance: every verdict here is model-judged. The judge is an LLM, and the audit that corrects it was made by an LLM coding assistant. No number on this page is human-verified; a blind human audit of all 286 shown answers is pre-registered in `docs/prereg/2026-11-20-blind-answer-audit.md`. The audit covered only answers the judge called incorrect, so judge errors in the other direction are not counted.
+
 Each report prints two tables. The first is strict: every label and judge verdict as generated. The second is audited:
 
-- Questions labelled unanswerable whose answer is in the corpus are left out. An LLM read the closest passages from the whole corpus for each one, and every hit was checked by hand against the source (`benchmarks/labels/unanswerable-audit.jsonl`, rows marked `"reviewed": "hand"`). Of 28 such questions per corpus, 13 (rust) and 14 (rmcp) are answered in the corpus.
-- Every shown answer the judge called incorrect was checked by hand against the source code or text; the hand verdict replaces the judge's (`benchmarks/labels/judge-audit.jsonl`, with the file and line for each). 13 verdicts were reviewed and 7 changed. The judge only sees the reference, so it marks true details that the reference leaves out as invented.
+- Questions labelled unanswerable whose answer is in the corpus are left out. An LLM read the closest passages from the whole corpus for each one, and every hit was reviewed against the source by the AI coding assistant that ran the milestone, not by a person (`benchmarks/labels/unanswerable-audit.jsonl`, rows marked `"reviewed": "assistant"`). Of 28 such questions per corpus, 13 (rust) and 14 (rmcp) are answered in the corpus.
+- Every shown answer the judge called incorrect was reviewed against the source code or text by the same AI assistant, and its verdict replaces the judge's (`benchmarks/labels/judge-audit.jsonl`, with the file and line for each). 13 verdicts were reviewed and 7 changed. The judge only sees the reference, so it marks true details that the reference leaves out as invented.
 
 ## Summary
 
@@ -42,7 +44,7 @@ The remaining wrong answers on rmcp are of two kinds. Five name a neighbouring i
 | rust-synth-stage2-m23-test | 84 | shown and correct | 17 | 0 | 1.53e-05 |
 | rust-synth-stage2-m23-test | 84 | shown and wrong | 7 | 2 | 0.18 |
 
-Audited: questions labelled unanswerable but answered in the corpus, left out: 13 (13 checked by hand); judge verdicts reviewed by hand: 1, changed: 0.
+Audited: questions labelled unanswerable but answered in the corpus, left out: 13 (13 reviewed against the source); judge verdicts reviewed against the source: 1, changed: 0. Reviews are model-made, not human-verified.
 
 | Run | Cases | Shown of answerable | Correct of shown | Incorrect of shown | Unanswerable shown | Wrong of returned | Held, judged correct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -66,7 +68,7 @@ Audited: questions labelled unanswerable but answered in the corpus, left out: 1
 | rmcp-synth-stage2-m23-test | 145 | shown and correct | 39 | 4 | 3.11e-08 |
 | rmcp-synth-stage2-m23-test | 145 | shown and wrong | 15 | 1 | 0.000519 |
 
-Audited: questions labelled unanswerable but answered in the corpus, left out: 14 (14 checked by hand); judge verdicts reviewed by hand: 12, changed: 7.
+Audited: questions labelled unanswerable but answered in the corpus, left out: 14 (14 reviewed against the source); judge verdicts reviewed against the source: 12, changed: 7. Reviews are model-made, not human-verified.
 
 | Run | Cases | Shown of answerable | Correct of shown | Incorrect of shown | Unanswerable shown | Wrong of returned | Held, judged correct |
 | --- | --- | --- | --- | --- | --- | --- | --- |

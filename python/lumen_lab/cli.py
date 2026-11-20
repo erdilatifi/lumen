@@ -55,7 +55,11 @@ from lumen_lab.paths import ROOT, RUNS
 
 LABEL_NOTES = {
     "human": "Labels written by hand.",
-    "human-adjudicated": "Hand labels adjudicated against the written rules; originals and reasons kept per claim.",
+    "human-adjudicated": (
+        "The owner's hand labels, with 24 of 100 corrected against the written rules by the AI coding assistant, "
+        "which could see the construction labels and checker outputs; originals and reasons kept per claim. "
+        "Not a blind human adjudication."
+    ),
     "llm": "Labels written by an LLM without seeing the construction labels; not human labels.",
     "construction": "Labels by construction (exact, trimmed, joined, negated, swapped, foreign), not human labels.",
 }
@@ -595,16 +599,17 @@ def cmd_stage2_report(args: argparse.Namespace) -> None:
     audit = read_jsonl(Path(args.audit)) if args.audit else []
     relabelled = stage2.relabelled(audit, eval_set["name"]) & cases.keys()
     mine = [a for a in audit if a["eval_set"] == eval_set["name"]]
-    by_hand = len({a["case_id"] for a in mine if a["case_id"] in relabelled and a.get("reviewed") == "hand"})
+    checked = len({a["case_id"] for a in mine if a["case_id"] in relabelled and a.get("reviewed")})
     kept = {i: c for i, c in cases.items() if i not in relabelled}
     fixes = read_jsonl(Path(args.judge_audit)) if args.judge_audit else []
     regraded = stage2.overruled(runs, fixes, eval_set["name"])
-    hand = {(f["run"], f["case_id"]) for f in fixes if f["eval_set"] == eval_set["name"]}
-    reviewed = [(n, i) for n, i in hand if n in runs and i in runs[n] and i in kept]
+    fixed = {(f["run"], f["case_id"]) for f in fixes if f["eval_set"] == eval_set["name"]}
+    reviewed = [(n, i) for n, i in fixed if n in runs and i in runs[n] and i in kept]
     changed = sum(stage2.verdict(regraded[n][i]) != stage2.verdict(runs[n][i]) for n, i in reviewed)
     print(
         f"\nAudited: questions labelled unanswerable but answered in the corpus, left out: {len(relabelled)} "
-        f"({by_hand} checked by hand); judge verdicts reviewed by hand: {len(reviewed)}, changed: {changed}.\n"
+        f"({checked} reviewed against the source); judge verdicts reviewed against the source: {len(reviewed)}, "
+        f"changed: {changed}. Reviews are model-made, not human-verified.\n"
     )
     print(stage2.report(kept, regraded, args.baseline))
 
@@ -1461,7 +1466,7 @@ def main() -> None:
     p.add_argument("--baseline", required=True, help="stage-2 run name to pair against")
     p.add_argument("--splits", nargs="+", default=["test"])
     p.add_argument("--audit", help="JSONL of questions labelled unanswerable that the corpus answers, with a quote")
-    p.add_argument("--judge-audit", help="JSONL of hand-reviewed verdicts that replace the judge's, by run and case")
+    p.add_argument("--judge-audit", help="JSONL of reviewed verdicts that replace the judge's, by run and case")
     p.set_defaults(func=cmd_stage2_report)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")

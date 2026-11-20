@@ -161,16 +161,16 @@ The Python package `lumen-lab` (in `python/`) builds test sets, runs staged expe
 
 ## Proof
 
-Every number below comes from a file in [`benchmarks/results/`](benchmarks/results/) or [`docs/devlog/`](docs/devlog/), labelled with the data it was measured on.
+Every number below comes from a file in [`benchmarks/results/`](benchmarks/results/) or [`docs/devlog/`](docs/devlog/), labelled with the data it was measured on. [`docs/claims-ledger.md`](docs/claims-ledger.md) records each one's label type (human-labelled, model-judged, synthetic or constructed) and its known problems.
 
 | What | Result | Data |
 | --- | --- | --- |
 | Retrieval, Rust Book and Reference | recall@2k **0.893** | 300 LLM-written questions, gold spans |
 | Retrieval, rmcp code base | recall@2k **0.803** | 300 LLM-written questions, gold spans |
 | Retrieval, 60 real questions written by a person | recall@2k **0.848** with the adapted embedder (+0.094 over the stock one, p 0.033) | `rust-real-60` |
-| Verifier against people | κ **0.79** over three classes, **0.85** supported vs not | 100 hand-labelled, adjudicated claims |
-| Answers on held-out questions, hosted models | **2.4%** / **5.0%** wrong at **73%** / **79%** coverage after hand audit (strict: 18.4% / 15.1%); v1 answered 45% / 44% | Rust docs / rmcp test split, judged by a model, judge errors and mislabelled questions checked by hand ([results](benchmarks/results/m23-heldout-answers.md)) |
-| Prompt injection | success **64–89% → 0%** with scrubbing, no change in clean accuracy | 267 dev questions, attack suite |
+| Verifier against people | κ **0.79** over three classes, **0.85** supported vs not, after a model-made adjudication | 100 claims labelled by the owner; 24 labels then changed by the AI assistant, which could see the construction labels, so not a blind human measure ([ledger](docs/claims-ledger.md)) |
+| Answers on held-out questions, hosted models | **2.4%** / **5.0%** wrong at **73%** / **79%** coverage after a model-made audit (strict: 18.4% / 15.1%); v1 answered 45% / 44% | Rust docs / rmcp test split; model-judged, not human-verified: an LLM judge, corrected by an AI assistant's review of its "incorrect" verdicts and of mislabelled questions ([results](benchmarks/results/m23-heldout-answers.md)) |
+| Prompt injection | payload reaching the answer **64–89% → 0%** with scrubbing, no change in clean accuracy | 267 dev questions, attack suite, mock LLM: whether a real model obeys a payload is not measured |
 | Temporal questions | recall@1 **62.3% vs 24.6%** on questions naming a release | 61 dated rmcp releases |
 | Span re-anchoring after edits | **96.4–100%** correct under six kinds of edit | rust and rmcp dev |
 | Load, 100 concurrent users | retrieve p95 **91 ms** at 1,148 req/s | GitHub runner, mock LLM |

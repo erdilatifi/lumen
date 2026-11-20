@@ -103,7 +103,7 @@ def test_judge_retries_a_cut_off_reply_with_more_room_and_gives_up_without_crash
     }
 
 
-def test_hand_review_replaces_only_its_run_and_case() -> None:
+def test_review_replaces_only_its_run_and_case() -> None:
     runs = {"new": {"a": row(False, "incorrect"), "b": row(False, "correct")}, "old": {"a": row(False, "incorrect")}}
     fixes = [
         {"run": "new", "case_id": "a", "eval_set": "s", "verdict": "correct", "note": "name is in the source"},
