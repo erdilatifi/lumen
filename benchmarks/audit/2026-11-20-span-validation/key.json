@@ -1,0 +1,1401 @@
+{
+ "items": [
+  {
+   "item": "S001",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61d74b688bc0fcea91e2133",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S002",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a027255b02cf24c7957e7a6",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S003",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e4875c8a80f1c98e93d1465",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S004",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ff974809d1f3bb423417a6c",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S005",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f07752289cd53460632838c",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S006",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089ee74c48370e6dae0018b24",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S007",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a60d73d585dba8f7bbd91774",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S008",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e5b74a18757d1263b0c54de",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S009",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e05702a80f72e94eb459c28",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S010",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583fef70d1bf6410754f0158b9",
+   "kind": "multi_hop",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S011",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6257310bbb9e5939f3aa5de",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S012",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089e9749888b42da2867ebe37",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S013",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6257310bbb9e59118994673",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S014",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583d0571a29d7f24a5cfc0be11",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S015",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6247553aaa57cd1c211f983",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S016",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089de725b97a072e5a160f53d",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S017",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a0176d5b6632078c7c352ba",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S018",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583d4877f6a6326e0261fde0aa",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S019",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a17720d9cae75497d5cce73",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S020",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f2373d9a0e34432e615a522",
+   "kind": "multi_hop",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S021",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6197271a827808942f866f2",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S022",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583efe7469ab2d5f1a8dff7842",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S023",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a627711f95da1cae6bb657cd",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S024",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61371f2bec1a6035dd2fdda",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S025",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f137553a662cab9baa75b1c",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S026",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a237162943c9f8f17ee758e",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S027",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a027255b02cf24a023a66c2",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S028",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089d870c2ac1c5c300d76cb03",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S029",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a1375c9a8a0ee4a72d5c38d",
+   "kind": "multi_hop",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S030",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a0972a4ab86fabd95627a69",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S031",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583de0738fbdcdd9b7804c38cf",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S032",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089db761ab64f81de2d547ed5",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S033",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f467050af5c26636398b63d",
+   "kind": "multi_hop",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S034",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583feb70208f4838b3d188f8c9",
+   "kind": "multi_hop",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S035",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a60e70cf8940546fa47497ab",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S036",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583d3971aa8d08541710f439b2",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S037",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089ea77f1a32148886098f9b9",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S038",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e3a70d8bb950d93945ba923",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S039",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a62877ffbafeb35a23770e1d",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S040",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a621766ab700747502fac594",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S041",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089e17756b5fc08f44bf97613",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S042",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089ed74478212ca037631b788",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S043",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6257310bbb9e59b63c7ec29",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S044",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a617752c9a6d05a8d2bb5707",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S045",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089fb7462856cc68a9756de41",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S046",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583d6b77f48108ff69bf51b0f0",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S047",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089d475418b2b07c41e6b903b",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S048",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089d671e9b7f1cda65c0e5749",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S049",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089ff7109a63ea6b7efc4b2dd",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S050",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61b76e7ac206c28d261ce46",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S051",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089d376028e3e3220ec7889a4",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S052",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61270929acc7c48c78acbd4",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S053",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a06728ebabb3671b8799abd",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "accepted"
+  },
+  {
+   "item": "S054",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a0b7617ad9492b0caaf8acd",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S055",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f8277a3bb0dd2787fe970aa",
+   "kind": "multi_hop",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S056",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a60d73d585dba8f5e3265c89",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S057",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e1d7257a469832e8fe59194",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S058",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6247553aaa57ccfa8494244",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S059",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583d5a70bc8e951fe1686c686a",
+   "kind": "factual",
+   "split": "test",
+   "review": "accepted"
+  },
+  {
+   "item": "S060",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6197271a827808a1f4e17ad",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S061",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6157222946c853f6f308919",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S062",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6247553aaa57cd23a693f92",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S063",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6197271a827808e4a41d03f",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S064",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ef97625ab00d412c83f6d70",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "accepted"
+  },
+  {
+   "item": "S065",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e51745bb5528c554f91753f",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S066",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089db761ab64f81dd511aa212",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S067",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089f07446873faada97922982",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S068",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583eb175408421af436aaf1942",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "accepted"
+  },
+  {
+   "item": "S069",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089e47061abe8c73e98def699",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S070",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a0073aba576a8cace20741d",
+   "kind": "paraphrased",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S071",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e9677059c0a834ee602e470",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "accepted"
+  },
+  {
+   "item": "S072",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a627711f95da1caf955a9fc4",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S073",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a1670758a4a6fca4d5f81f9",
+   "kind": "multi_hop",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S074",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a627711f95da1cace47be7f1",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S075",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61475af989581400f369047",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S076",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a037757b9371fd9e54c8e34",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S077",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61a77bc8d5633a70fcf0dc8",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S078",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61c75ee8eb6ac51f47942cf",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S079",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a1876798d6d23afe08d4433",
+   "kind": "multi_hop",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S080",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a627711f95da1cb2fdcb2e97",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S081",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ee373c186d643fe4c350599",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S082",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a617752c9a6d05a17941f072",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S083",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583fd471489c49ce979bb519c0",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S084",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089f27462a491b276d3b65dbc",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S085",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a610702fa475ae4a5753fcc0",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S086",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089f874ca8f32d80a47a6d5ab",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S087",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6197271a827808d5010a595",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S088",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6157222946c854002db43f4",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S089",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6257310bbb9e59958209895",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S090",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a610702fa475ae441df75d67",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S091",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da58400a71ebb4591b896d0876c2",
+   "kind": "multi_hop",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S092",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583eba702bb53036849b543c16",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S093",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089cc7115bc7f585f5a430a90",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S094",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089fe7707b28fb453c7a00a5e",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S095",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61f7455858a203812d91e3b",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S096",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61475af9895813a3f8901b1",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S097",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e21749d9c274fbd54f1b254",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S098",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e677211bb919ccd5e83ef63",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S099",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a60a7093904d300fcd66e941",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S100",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a62373cfa55e1de8f6299991",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S101",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ee875aa8d7949eeecd8c741",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S102",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583eb871d0a44837e818067b9a",
+   "kind": "paraphrased",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S103",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ee273a2b15718dda4cf6391",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S104",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089fd720186ab39916bfb6c4f",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S105",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6247553aaa57cd9cc4ee92c",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S106",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583fbf76efb3a48c817ce0b7e0",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S107",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a20759c8b71b73862713472",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S108",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61173dd8d5d5f2cdbf8c607",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S109",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e2272d68ef941b7f59d1178",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S110",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a1972478f43b01832438b3a",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S111",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ef37762861d663dfc07f639",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S112",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da58400470f49d20418233dc7668",
+   "kind": "multi_hop",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S113",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089ff7109a63ea6b548b75b3b",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S114",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f5275eda5db857f29a766df",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S115",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a627711f95da1cb194650be4",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S116",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a60f709cb20ee3a851226568",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S117",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089e5737795a37be38ccd2362",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S118",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61371f2bec1a60155650cf8",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S119",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6157222946c853e9914de1b",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S120",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61d74b688bc0fcc5c9f22c6",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S121",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089e675e994551af6d9d7c31d",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S122",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583dec70f8ab7ac9c1ad8d38d9",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S123",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583d3771dfbe95a336575f94c2",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S124",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ec57263ab3832552a2f58af",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S125",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61270929acc7c40e2acb659",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S126",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583d5d74cdabd10ebc2b096a6a",
+   "kind": "factual",
+   "split": "test",
+   "review": "accepted"
+  },
+  {
+   "item": "S127",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a60e70cf8940546c20117230",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S128",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e04757bb156d45bce0c491f",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S129",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089fa7562bc1ee84356125ec3",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S130",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089e07660a51de27bbdef4e79",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S131",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a0e73d5b4d03b9e68539f8e",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S132",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f1e7528bf60d708cc7245f0",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S133",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583dc476b0959a33c00bae0d53",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S134",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583eb572f986b3b4d641988e3d",
+   "kind": "paraphrased",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S135",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61f7455858a203acb314dc0",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S136",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089f970d8b8e9aaf51c450c97",
+   "kind": "paraphrased",
+   "split": "test",
+   "review": "accepted"
+  },
+  {
+   "item": "S137",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a62076739ce598e40d217f7c",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S138",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e7f73eea5a314004513275f",
+   "kind": "paraphrased",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S139",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583f3a70268118c347e7ecb107",
+   "kind": "multi_hop",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S140",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089f5763a9b2d55e0b42951a1",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S141",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a62277a7b21ca98fab4b6b83",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S142",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a06728ebabb36726f704cdc",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S143",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6247553aaa57cd6cac58a88",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S144",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e1675aaaa3a7239c7966e20",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S145",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089d376028e3e3221279afac3",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S146",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089f07446873faad888b843b1",
+   "kind": "factual",
+   "split": "dev",
+   "review": "pending"
+  },
+  {
+   "item": "S147",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da7089ec7553b68329420371ff21",
+   "kind": "factual",
+   "split": "test",
+   "review": "pending"
+  },
+  {
+   "item": "S148",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a0773859c275ad0fbee37a2",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S149",
+   "eval_set": "rust-synth-300",
+   "collection": "rust",
+   "case_id": "01a1da708a0c7434a8838abce64f834a",
+   "kind": "paraphrased",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "S150",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583ebc714ea3c6e272382367ec",
+   "kind": "paraphrased",
+   "split": "dev",
+   "review": "accepted"
+  }
+ ],
+ "practice": [
+  {
+   "item": "P001",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61673ada3d7ac4526b4dcb1",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "P002",
+   "eval_set": "rmcp-synth-300",
+   "collection": "rmcp",
+   "case_id": "01a1da583e5d7320b552289795d77cd1",
+   "kind": "factual",
+   "split": "train",
+   "review": "accepted"
+  },
+  {
+   "item": "P003",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a62076739ce598e340a602de",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "P004",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a6247553aaa57cd5ae9938db",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  },
+  {
+   "item": "P005",
+   "eval_set": "rust-template-300",
+   "collection": "rust",
+   "case_id": "01a1d840a61f7455858a203c0a2c1903",
+   "kind": "factual",
+   "split": "train",
+   "review": "pending"
+  }
+ ]
+}

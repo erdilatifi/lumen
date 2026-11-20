@@ -1,0 +1,76 @@
+{
+ "created": "2026-11-20",
+ "git_sha": "7a01291a0f851a4fdc2960f84efa0ce62681c10d",
+ "git_dirty": true,
+ "seed": 7,
+ "prereg": "docs/prereg/2026-11-20-span-validation.md",
+ "corpora": [
+  {
+   "name": "rust-book",
+   "repo": "https://github.com/rust-lang/book",
+   "commit": "2771df165f092a4fbb9f46b5b2e7450f19010adb"
+  },
+  {
+   "name": "rust-reference",
+   "repo": "https://github.com/rust-lang/reference",
+   "commit": "bcd62f35e8bf480ec5b0fa569b6d12ea5924030c"
+  },
+  {
+   "name": "rmcp",
+   "repo": "https://github.com/modelcontextprotocol/rust-sdk",
+   "commit": "c644b75aafa0a437e5d814b5672d82ed6b4899ca"
+  }
+ ],
+ "eval_sets": {
+  "rust-template-300": {
+   "population": {
+    "factual": 219
+   },
+   "sample": {
+    "factual": 50
+   },
+   "splits": [
+    "train",
+    "dev"
+   ],
+   "tier": null
+  },
+  "rust-synth-300": {
+   "population": {
+    "factual": 30,
+    "multi_hop": 8,
+    "paraphrased": 24
+   },
+   "sample": {
+    "factual": 24,
+    "multi_hop": 7,
+    "paraphrased": 19
+   },
+   "splits": [],
+   "tier": "rust-synth-300-g1:dev"
+  },
+  "rmcp-synth-300": {
+   "population": {
+    "factual": 83,
+    "multi_hop": 50,
+    "paraphrased": 66
+   },
+   "sample": {
+    "factual": 21,
+    "multi_hop": 12,
+    "paraphrased": 17
+   },
+   "splits": [],
+   "tier": "rmcp-synth-300-g4:dev"
+  }
+ },
+ "files": {
+  "sheet-r1.md": "78ca14cc0dc065f854e3efe70b45849d459b98972222ecdab9f9ec1d64fd54d9",
+  "sheet-r2.md": "80217f1cb5cee57e4e4d69f07a61922994b599850a6a97bfeeddb83c72b2799f",
+  "labels-r1.csv": "b1c21c032957995c0b3d8ad26c166d85e92cfede4437e7b1b9b9c0caaf9346a8",
+  "labels-r2.csv": "b67c39cefc162f511def3db67ffde6b45c0994b744c1ed9df08ae658a9d62b2f",
+  "practice.md": "637d4097139e6409eaf8be22a5e42d358b8b00b1b3e40e406c7ddd729ae9bd50",
+  "practice-labels.csv": "4b2766f20d6092c7309ae787ad5b2fe3ac3c8e58fdb365bd9c9efa69dfbe880d",
+  "key.json": "6683bb360f92adfa6e75645990f75d3567d06005c0ae4602a0258f9f40800894"
+ }
+}
