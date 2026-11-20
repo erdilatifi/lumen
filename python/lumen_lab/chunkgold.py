@@ -15,6 +15,8 @@ from lumen_lab.runner import Arm, request_options
 Range = tuple[str, int, int]
 METRICS = ("recall_at_budget", "recall_at_5", "mrr")
 MATCHINGS = ("overlap", "strict")
+RULES = ("chroma_recall", "chroma_precision", "chroma_iou", "raglign_hit_at_5", "chunk_id_hit_at_5")
+COVERAGE = 0.5
 TOP = 5
 
 
@@ -254,6 +256,58 @@ def compare_corpus(
     return rows
 
 
+def rule_scores(gold: Sequence[spans.Span], gold_ids: Sequence[Range], found: Retrieved) -> dict[str, float]:
+    top = [spans.Span(*r) for r in found.ranked[:TOP]]
+    g, t = spans.merge(gold), spans.merge(top)
+    shared, size, shown = spans.intersection(g, t), spans.total(g), spans.total(t)
+    union = size + shown - shared
+    covered = any(
+        s.length and spans.intersection(spans.merge([s]), spans.merge([chunk])) >= COVERAGE * s.length
+        for s in gold
+        for chunk in top
+    )
+    return {
+        "chroma_recall": shared / size if size else 0.0,
+        "chroma_precision": shared / shown if shown else 0.0,
+        "chroma_iou": shared / union if union else 0.0,
+        "raglign_hit_at_5": float(covered),
+        "chunk_id_hit_at_5": float(any(r in gold_ids for r in found.ranked[:TOP])),
+    }
+
+
+def compare_rules(
+    cases: Sequence[Mapping[str, Any]],
+    configs: Sequence[str],
+    default: str,
+    found: Mapping[str, Mapping[str, Retrieved]],
+    table: Mapping[str, Sequence[tuple[int, int]]],
+    resamples: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    golds = {c["id"]: gold_chunks(gold_of(c), table) for c in cases}
+    kept = [c for c in cases if golds[c["id"]]]
+    span = score_matrix(kept, configs, found, by_span)["recall_at_5"]
+    rows = [[rule_scores(gold_of(c), golds[c["id"]], found[k][c["id"]]) for c in kept] for k in configs]
+    rows_out = []
+    for rule in RULES:
+        values = np.array([[r[rule] for r in row] for row in rows])
+        a = agreement(configs, span, values, resamples, seed)
+        rows_out.append(
+            {
+                "rule": rule,
+                "reference": default,
+                "n": len(kept),
+                "tau": a.tau,
+                "tau_low": a.low,
+                "tau_high": a.high,
+                "flips": a.flips,
+                "significant_flips": a.significant_flips,
+                "scores": {k: estimate(v) for k, v in zip(configs, values, strict=True)},
+            }
+        )
+    return rows_out
+
+
 def read_retrieved(path: Path) -> dict[str, Retrieved]:
     out = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -308,6 +362,7 @@ def run(
                 "verdict": verdict(primary),
                 "primary": primary,
                 "comparisons": rows,
+                "rules": compare_rules(subset, configs, default, found, tables[default], resamples, seed),
             }
         described = db.execute(
             f"SELECT id, chunker, embedder FROM indexes WHERE id IN ({','.join('?' * len(ids))})", list(ids.values())
@@ -377,4 +432,23 @@ def markdown(result: Mapping[str, Any], provenance: Mapping[str, Any]) -> str:
             for r in c["comparisons"]
             if not r["primary"]
         ]
+    lines += ["", "## Other scoring rules on the same retrievals (Task 4b)", ""]
+    lines += [
+        "Top 5 ranked chunks, characters for tokens; τ and flips are against span recall@5. "
+        "Pre-registration: `docs/prereg/2026-11-20-chunk-eval-methods.md`.",
+        "",
+        "| Corpus | Rule | n | τ | Flips of 15 | Significant flips |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for corpus, c in result["corpora"].items():
+        lines += [
+            f"| {corpus} | {r['rule']} | {r['n']} | {tau_text(r)} | {len(r['flips'])} | {len(r['significant_flips'])} |"
+            for r in c["rules"]
+        ]
+    for corpus, c in result["corpora"].items():
+        names = list(c["rules"][0]["scores"])
+        lines += ["", f"Rule means, {corpus}:", ""]
+        lines += ["| Configuration | " + " | ".join(r["rule"] for r in c["rules"]) + " |"]
+        lines += ["| --- " * (len(c["rules"]) + 1) + "|"]
+        lines += [f"| {k} | " + " | ".join(interval(r["scores"][k]) for r in c["rules"]) + " |" for k in names]
     return "\n".join(lines) + "\n"

@@ -1,7 +1,16 @@
 import numpy as np
 import pytest
 
-from lumen_lab.chunkgold import Retrieved, agreement, chunk_scores, corpus_of, gold_chunks, kendall_tau_b, span_scores
+from lumen_lab.chunkgold import (
+    Retrieved,
+    agreement,
+    chunk_scores,
+    corpus_of,
+    gold_chunks,
+    kendall_tau_b,
+    rule_scores,
+    span_scores,
+)
 from lumen_lab.spans import Span
 
 CHUNKS = {"d": [(0, 100), (100, 200), (200, 300)]}
@@ -53,6 +62,21 @@ def test_agreement_counts_a_flip_as_significant_only_when_span_gold_separates_th
     assert ("b", "c") not in result.significant_flips
     assert result.tau < 1.0
     assert result.low <= result.tau <= result.high
+
+
+def test_rules_score_the_top_five_by_characters_coverage_and_chunk_identity() -> None:
+    gold = [Span("d", 150, 250)]
+    found = Retrieved(ranked=[("d", 0, 160), ("d", 200, 300)], context=[])
+    scores = rule_scores(gold, gold_chunks(gold, CHUNKS), found)
+    assert scores["chroma_recall"] == pytest.approx(0.6)
+    assert scores["chroma_precision"] == pytest.approx(60 / 260)
+    assert scores["chroma_iou"] == pytest.approx(60 / 300)
+    assert scores["raglign_hit_at_5"] == 1.0
+    assert scores["chunk_id_hit_at_5"] == 1.0
+    shifted = Retrieved(ranked=[("d", 0, 160), ("d", 240, 340)], context=[])
+    shifted_scores = rule_scores(gold, gold_chunks(gold, CHUNKS), shifted)
+    assert shifted_scores["raglign_hit_at_5"] == 0.0
+    assert shifted_scores["chunk_id_hit_at_5"] == 0.0
 
 
 def test_corpus_is_the_first_path_segment() -> None:
