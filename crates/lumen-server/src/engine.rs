@@ -57,7 +57,10 @@ impl Engine {
         store.save_prompt("answer", &config.prompt("answer"))?;
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
-            llm: LlmClient::new(config.providers.clone()),
+            llm: match LlmClient::new(config.providers.clone()) {
+                llm if config.no_llm => llm.without_generation(),
+                llm => llm,
+            },
             store,
             config,
             metrics: Metrics::default(),
@@ -136,6 +139,18 @@ impl Engine {
             ));
         }
         self.store.create_collection(name, LlmPolicy::default())
+    }
+
+    pub fn admit_provider(&self, collection: &Collection, provider: Option<&str>) -> Result<()> {
+        match provider {
+            Some(name) if !self.llm.generation_allowed(collection.llm_policy) => {
+                Err(Error::Policy(format!(
+                    "provider '{name}' was requested, but no LLM may read collection '{}'",
+                    collection.name
+                )))
+            }
+            _ => Ok(()),
+        }
     }
 
     pub async fn embedder(&self, id: &str) -> Result<Arc<EmbedderHandle>> {

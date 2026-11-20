@@ -32,6 +32,12 @@ struct Cli {
     data_dir: Option<PathBuf>,
     #[arg(long, global = true, value_parser = parse_profile, help = "Hardware profile: lite, standard, workstation or server [default: picked from RAM and cores]")]
     profile: Option<lumen_models::Profile>,
+    #[arg(
+        long,
+        global = true,
+        help = "Let no LLM read document text; answers copy cited sentences from the sources (also LUMEN_NO_LLM=1)"
+    )]
+    no_llm: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -49,7 +55,7 @@ enum Command {
             help = "Pipeline from configs/pipelines [default: LUMEN_PIPELINE or default]"
         )]
         pipeline: Option<String>,
-        #[arg(long, value_parser = ["local_only", "remote_allowed"], help = "Whether a hosted LLM may read this collection; sets it on an existing one too [default for a new one: local_only]")]
+        #[arg(long, value_parser = ["local_only", "remote_allowed", "no_llm"], help = "Which LLMs may read this collection: local_only, remote_allowed, or no_llm for none; sets it on an existing one too [default for a new one: local_only]")]
         policy: Option<String>,
         #[arg(long, value_parser = date, help = "Date the documents become valid, such as 2024-06-30")]
         valid_from: Option<i64>,
@@ -249,6 +255,9 @@ fn fallback_hint(generator: &str) -> Option<&'static str> {
         "extractive (provider unavailable)" => Some(
             "no LLM answered, so the answer copies sentences from the sources. Run `lumen mock-llm` for an offline stand-in, or add a key to .env (see .env.example), allow hosted models with `lumen ingest <path> --collection <name> --policy remote_allowed` and restart",
         ),
+        "extractive (no_llm)" => Some(
+            "no LLM may read this collection (no_llm policy or LUMEN_NO_LLM), so the answer copies cited sentences from the sources",
+        ),
         "extractive (llm_policy)" => Some(
             "this collection is local_only, so no hosted LLM may read it. Allow it with `lumen ingest <path> --collection <name> --policy remote_allowed` or in Settings",
         ),
@@ -352,7 +361,8 @@ async fn run(cli: Cli) -> Result<()> {
         )
         .with_writer(std::io::stderr)
         .init();
-    let config = ServerConfig::load(cli.data_dir.as_deref())?;
+    let mut config = ServerConfig::load(cli.data_dir.as_deref())?;
+    config.no_llm |= cli.no_llm;
     match cli.command {
         Command::Ingest {
             source,
@@ -442,6 +452,9 @@ async fn run(cli: Cli) -> Result<()> {
                 provider,
                 ..Default::default()
             };
+            if let Some(c) = engine.store.collection(&req.retrieve.collection)? {
+                engine.admit_provider(&c, req.provider.as_deref())?;
+            }
             ask(engine, req, json).await
         }
         Command::Serve { host, port } => {
@@ -850,6 +863,11 @@ mod tests {
             fallback_hint("extractive (llm_policy)")
                 .unwrap()
                 .contains("remote_allowed")
+        );
+        assert!(
+            fallback_hint("extractive (no_llm)")
+                .unwrap()
+                .contains("no LLM")
         );
         assert_eq!(fallback_hint("groq/llama-3.3-70b-versatile"), None);
     }

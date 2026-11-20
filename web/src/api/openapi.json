@@ -490,6 +490,16 @@
               }
             }
           },
+          "403": {
+            "description": "the request names an LLM provider, but the collection is no_llm or LUMEN_NO_LLM is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds",
             "content": {
@@ -2065,7 +2075,8 @@
         "type": "string",
         "enum": [
           "local_only",
-          "remote_allowed"
+          "remote_allowed",
+          "no_llm"
         ]
       },
       "PackConfig": {

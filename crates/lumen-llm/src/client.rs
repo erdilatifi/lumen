@@ -106,6 +106,7 @@ pub struct LlmClient {
     providers: Vec<Provider>,
     cache: GenerationCache,
     retries: u32,
+    no_llm: bool,
 }
 
 pub fn is_local_url(url: &str) -> bool {
@@ -161,7 +162,19 @@ impl LlmClient {
             providers,
             cache: GenerationCache::new(512),
             retries: 3,
+            no_llm: false,
         }
+    }
+
+    pub fn without_generation(self) -> Self {
+        Self {
+            no_llm: true,
+            ..self
+        }
+    }
+
+    pub fn generation_allowed(&self, policy: LlmPolicy) -> bool {
+        !self.no_llm && policy != LlmPolicy::NoLlm
     }
 
     pub fn statuses(&self) -> Vec<ProviderStatus> {
@@ -187,6 +200,16 @@ impl LlmClient {
     }
 
     fn candidates(&self, name: &str, policy: LlmPolicy) -> Result<Vec<&Provider>> {
+        if self.no_llm {
+            return Err(Error::Policy(
+                "LUMEN_NO_LLM is set, so no LLM may read document text".into(),
+            ));
+        }
+        if policy == LlmPolicy::NoLlm {
+            return Err(Error::Policy(
+                "collection policy is no_llm, so no LLM may read its text".into(),
+            ));
+        }
         let candidates: Vec<&Provider> = if name == "default" {
             self.providers.iter().collect()
         } else {
@@ -453,6 +476,68 @@ mod tests {
                 .name,
             "mock"
         );
+    }
+
+    async fn recording_listener() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = seen.clone();
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                counter.fetch_add(1, Ordering::SeqCst);
+                drop(socket);
+            }
+        });
+        (url, seen)
+    }
+
+    fn ask() -> ChatRequest {
+        ChatRequest {
+            messages: vec![Message::user("secret passage")],
+            model: None,
+            max_tokens: 8,
+            temperature: 0.0,
+        }
+    }
+
+    #[tokio::test]
+    async fn no_llm_collections_reach_no_provider_even_a_local_one() {
+        let (url, seen) = recording_listener().await;
+        let client = LlmClient::new(vec![provider("local", &url, None)]);
+        for name in ["default", "local"] {
+            let refused = client.stream(name, LlmPolicy::NoLlm, ask()).await;
+            assert!(matches!(refused, Err(Error::Policy(_))));
+        }
+        assert!(matches!(
+            client.complete("local", LlmPolicy::NoLlm, ask()).await,
+            Err(Error::Policy(_))
+        ));
+        assert!(!client.generation_allowed(LlmPolicy::NoLlm));
+        assert_eq!(seen.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_client_without_generation_refuses_every_policy() {
+        let (url, seen) = recording_listener().await;
+        let client = LlmClient::new(vec![provider("local", &url, None)]).without_generation();
+        for policy in [
+            LlmPolicy::LocalOnly,
+            LlmPolicy::RemoteAllowed,
+            LlmPolicy::NoLlm,
+        ] {
+            assert!(!client.generation_allowed(policy));
+            let refused = client.stream("default", policy, ask()).await;
+            assert!(matches!(refused, Err(Error::Policy(_))));
+        }
+        assert_eq!(seen.load(Ordering::SeqCst), 0);
+        let open = LlmClient::new(vec![provider("local", &url, None)]);
+        assert!(
+            open.stream("local", LlmPolicy::LocalOnly, ask())
+                .await
+                .is_err()
+        );
+        assert!(seen.load(Ordering::SeqCst) > 0);
     }
 
     #[test]

@@ -70,6 +70,7 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
         require_auth: false,
         rate_per_minute: 6000,
         latency_budget_ms: 20_000,
+        no_llm: false,
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();
@@ -1332,4 +1333,146 @@ async fn collection_groups_decide_who_can_read_on_every_route() {
     engine.store.set_read_groups(&hr.id, &[]).unwrap();
     let (status, _) = call_as(&engine, &outsider, "GET", "/v1/collections/hr", None).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+async fn recording_llm() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = seen.clone();
+    let app = axum::Router::new().fallback(move || {
+        let counter = counter.clone();
+        async move {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{addr}/v1"), seen)
+}
+
+async fn recorded_engine(
+    dir: &std::path::Path,
+    no_llm: bool,
+    policy: LlmPolicy,
+) -> (Arc<Engine>, Arc<std::sync::atomic::AtomicUsize>) {
+    let (url, seen) = recording_llm().await;
+    let engine = engine_with(dir, |config| {
+        config.no_llm = no_llm;
+        config.providers = vec![ProviderConfig {
+            name: "recorder".into(),
+            base_url: url,
+            model: "m".into(),
+            api_key_env: None,
+            local: Some(true),
+            max_concurrency: 1,
+            timeout_secs: 5,
+        }];
+    })
+    .await;
+    let docs = engine.store.collection("docs").unwrap().unwrap();
+    engine.store.set_policy(&docs.id, policy).unwrap();
+    (engine, seen)
+}
+
+async fn generator_of(engine: &Arc<Engine>, query: Value) -> (String, String) {
+    let (status, events) = call_json(engine, "POST", "/v1/query", Some(query)).await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    let events = events.as_array().unwrap();
+    let answer: String = events
+        .iter()
+        .filter(|e| e["type"] == "token")
+        .filter_map(|e| e["text"].as_str())
+        .collect();
+    let done = events.iter().find(|e| e["type"] == "done").unwrap();
+    (done["generator"].as_str().unwrap().to_string(), answer)
+}
+
+async fn every_answer_path(engine: &Arc<Engine>) {
+    let question = "How many mutable references can exist at a time?";
+    let (generator, answer) = generator_of(
+        engine,
+        json!({ "collection": "docs", "query": question, "stream": false }),
+    )
+    .await;
+    assert_eq!(generator, "extractive (no_llm)");
+    assert!(!answer.trim().is_empty());
+    let asked = mcp_tool(
+        engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert!(asked["result"].is_object(), "{asked}");
+    assert_ne!(asked["result"]["isError"], true, "{asked}");
+    let (status, chat) = call_json(
+        engine,
+        "POST",
+        "/v1/chat/completions",
+        Some(
+            json!({ "model": "lumen/docs", "messages": [{ "role": "user", "content": question }] }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{chat}");
+    let (status, bytes) = call(
+        engine,
+        "POST",
+        "/v1/query",
+        Some(json!({ "collection": "docs", "query": question, "provider": "recorder", "stream": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let problem: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(problem["type"], "/problems/forbidden", "{problem}");
+    assert!(
+        problem["detail"].as_str().unwrap().contains("recorder"),
+        "{problem}"
+    );
+}
+
+#[tokio::test]
+async fn a_no_llm_collection_sends_nothing_to_any_llm() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, seen) = recorded_engine(dir.path(), false, LlmPolicy::NoLlm).await;
+    every_answer_path(&engine).await;
+    assert_eq!(seen.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    let docs = engine.store.collection("docs").unwrap().unwrap();
+    engine
+        .store
+        .set_policy(&docs.id, LlmPolicy::LocalOnly)
+        .unwrap();
+    let (generator, _) = generator_of(
+        &engine,
+        json!({ "collection": "docs", "query": "How many mutable references can exist at a time?", "stream": false }),
+    )
+    .await;
+    assert_eq!(generator, "extractive (provider unavailable)");
+    assert!(seen.load(std::sync::atomic::Ordering::SeqCst) > 0);
+}
+
+#[tokio::test]
+async fn lumen_no_llm_overrides_a_remote_allowed_collection() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, seen) = recorded_engine(dir.path(), true, LlmPolicy::RemoteAllowed).await;
+    every_answer_path(&engine).await;
+    assert_eq!(seen.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn collections_accept_and_report_the_no_llm_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, made) = call_json(
+        &engine,
+        "POST",
+        "/v1/collections",
+        Some(json!({ "name": "private", "llm_policy": "no_llm" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["llm_policy"], "no_llm");
+    let stored = engine.store.collection("private").unwrap().unwrap();
+    assert_eq!(stored.llm_policy, LlmPolicy::NoLlm);
 }

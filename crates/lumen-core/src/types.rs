@@ -7,6 +7,7 @@ pub enum LlmPolicy {
     #[default]
     LocalOnly,
     RemoteAllowed,
+    NoLlm,
 }
 
 impl LlmPolicy {
@@ -14,14 +15,15 @@ impl LlmPolicy {
         match self {
             Self::LocalOnly => "local_only",
             Self::RemoteAllowed => "remote_allowed",
+            Self::NoLlm => "no_llm",
         }
     }
 
     pub fn parse(s: &str) -> Self {
-        if s == "remote_allowed" {
-            Self::RemoteAllowed
-        } else {
-            Self::LocalOnly
+        match s {
+            "remote_allowed" => Self::RemoteAllowed,
+            "no_llm" => Self::NoLlm,
+            _ => Self::LocalOnly,
         }
     }
 }

@@ -214,9 +214,10 @@ function CollectionPolicy() {
         <Select value={collection.llm_policy} onChange={(e) => update.mutate(e.target.value)} disabled={backend().mode === "replay"} aria-label="LLM policy">
           <option value="local_only">local only: passages never leave this machine</option>
           <option value="remote_allowed">remote allowed: hosted models may see retrieved passages</option>
+          <option value="no_llm">no LLM: no model generates answers; they quote the sources</option>
         </Select>
         <p className="text-xs text-muted">
-          With local only, a question on this collection is answered by a local provider; with none running, the answer copies sentences from the sources. Use remote allowed only for public corpora.
+          With local only, a question on this collection is answered by a local provider; with none running, the answer copies sentences from the sources. With no LLM, no provider is ever called, local or hosted, and asking for one is refused. Use remote allowed only for public corpora.
         </p>
         <ErrorNote error={update.error} />
       </CardBody>

@@ -321,6 +321,7 @@ impl Engine {
                 Err(e) => {
                     tracing::warn!(%provider, error = %e, "generation fell back to extractive");
                     let reason = match e {
+                        Error::Policy(_) if !self.llm.generation_allowed(policy) => "no_llm",
                         Error::Policy(_) => "llm_policy",
                         _ => "provider unavailable",
                     };

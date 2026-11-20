@@ -15,6 +15,12 @@ import { jobSummary } from "@/lib/upload";
 import { timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
+const policyHint: Record<string, string> = {
+  local_only: "never sent to hosted models",
+  remote_allowed: "hosted models allowed",
+  no_llm: "never sent to any LLM",
+};
+
 function CreateCollection() {
   const client = useQueryClient();
   const setCollection = useApp((s) => s.setCollection);
@@ -45,6 +51,7 @@ function CreateCollection() {
         <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-40">
           <option value="local_only">local only</option>
           <option value="remote_allowed">remote allowed</option>
+          <option value="no_llm">no LLM</option>
         </Select>
       </label>
       <Button type="submit" variant="outline" disabled={!name.trim() || create.isPending}>
@@ -278,7 +285,7 @@ export default function CorpusScreen() {
             <Stat label="Documents" value={collection.document_count.toLocaleString()} />
             <Stat label="Chunks (default)" value={chunks.toLocaleString()} />
             <Stat label="Index variants" value={indexes.data?.length ?? "–"} />
-            <Stat label="LLM policy" value={collection.llm_policy.replace("_", " ")} hint={collection.llm_policy === "local_only" ? "never sent to hosted models" : "hosted models allowed"} />
+            <Stat label="LLM policy" value={collection.llm_policy.replace("_", " ")} hint={policyHint[collection.llm_policy]} />
           </>
         )}
       </ScreenHeader>

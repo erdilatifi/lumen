@@ -10,6 +10,10 @@ describe("fallbackHint", () => {
     expect(fallbackHint("extractive (llm_policy)")).toContain("Settings");
   });
 
+  it("says a no LLM answer quotes the sources", () => {
+    expect(fallbackHint("extractive (no_llm)")).toContain("No LLM may read");
+  });
+
   it("stays quiet when a model answered", () => {
     expect(fallbackHint("groq/llama-3.3-70b-versatile")).toBeNull();
     expect(fallbackHint(undefined)).toBeNull();

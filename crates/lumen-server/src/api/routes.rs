@@ -459,6 +459,7 @@ fn sse(
 
 #[utoipa::path(post, path = "/v1/query", request_body = AnswerRequest,
     responses((status = 200, description = "text/event-stream of QueryEvent, or a JSON array of QueryEvent when stream is false", body = Vec<QueryEvent>),
+        (status = 403, description = "the request names an LLM provider, but the collection is no_llm or LUMEN_NO_LLM is set", body = super::error::Problem),
         (status = 503, description = "the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds", body = super::error::Problem)))]
 pub async fn query(
     State(e): S,
@@ -468,7 +469,8 @@ pub async fn query(
     if req.retrieve.query.trim().is_empty() {
         return Err(ApiError::bad_request("query is empty"));
     }
-    e.readable(&caller, &req.retrieve.collection)?;
+    let collection = e.readable(&caller, &req.retrieve.collection)?;
+    e.admit_provider(&collection, req.provider.as_deref())?;
     admit(&e)?;
     let stream = req.stream.unwrap_or(true);
     let mut rx = e.answer(req, "api");

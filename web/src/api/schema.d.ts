@@ -739,7 +739,7 @@ export interface components {
             updated_at: number;
         };
         /** @enum {string} */
-        LlmPolicy: "local_only" | "remote_allowed";
+        LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
         PackConfig: {
             /** @default 2000 */
             budget_tokens: number;
@@ -1654,6 +1654,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueryEvent"][];
+                };
+            };
+            /** @description the request names an LLM provider, but the collection is no_llm or LUMEN_NO_LLM is set */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds */

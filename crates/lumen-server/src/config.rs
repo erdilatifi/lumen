@@ -18,6 +18,7 @@ pub struct ServerConfig {
     pub require_auth: bool,
     pub rate_per_minute: u32,
     pub latency_budget_ms: u64,
+    pub no_llm: bool,
 }
 
 #[derive(Deserialize)]
@@ -102,6 +103,7 @@ impl ServerConfig {
             latency_budget_ms: env("LUMEN_LATENCY_BUDGET_MS")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(lumen_models::system().settings.latency_budget_ms),
+            no_llm: env("LUMEN_NO_LLM").is_some_and(|v| v == "1" || v == "true"),
         })
     }
 
