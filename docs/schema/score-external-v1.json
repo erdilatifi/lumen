@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/erdilatifi/lumen/main/docs/schema/score-external-v1.json",
+  "title": "lumen-lab score-external results line, format 1.x",
+  "description": "One JSON object per line of a results JSONL file. Lines that are empty or only whitespace are skipped. Fields not listed here are ignored, so minor versions can add optional fields. See docs/score-external-format.md for the versioning policy.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "Results format version. Optional; a line without it is read as 1.0. Any other major version is rejected.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "default": "1.0"
+    },
+    "id": {
+      "description": "Case id from the eval bundle.",
+      "type": "string"
+    },
+    "question": {
+      "description": "Exact question text; used when id is absent or matches no case. Compared after collapsing whitespace and lower-casing.",
+      "type": "string"
+    },
+    "passages": {
+      "description": "Retrieved passages in rank order, best first. An empty list means the system returned nothing.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/passage" }
+    }
+  },
+  "required": ["passages"],
+  "anyOf": [{ "required": ["id"] }, { "required": ["question"] }],
+  "$defs": {
+    "offset": {
+      "description": "Character offset in Unicode code points into the document text as Lumen stored it.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "passage": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "Passage text. Located in the documents by exact match, then by a match that ignores whitespace differences.",
+          "type": "string"
+        },
+        "document": {
+          "description": "Document id, its URI, or the end of its URI. Limits the search for text to that document.",
+          "type": "string"
+        },
+        "start": { "$ref": "#/$defs/offset" },
+        "end": {
+          "$ref": "#/$defs/offset",
+          "description": "Exclusive end offset; must not be before start."
+        }
+      },
+      "dependentRequired": {
+        "start": ["end", "document"],
+        "end": ["start", "document"]
+      },
+      "anyOf": [{ "required": ["text"] }, { "required": ["document", "start", "end"] }]
+    }
+  }
+}

@@ -25,6 +25,8 @@ To regenerate the results: `python ../examples/score-external/toy_pipeline.py --
 
 ## Results format
 
+Version 1.0, frozen: the JSON Schema is [`docs/schema/score-external-v1.json`](../../docs/schema/score-external-v1.json) and the versioning policy is in [`docs/score-external-format.md`](../../docs/score-external-format.md). Each line may carry `"version": "1.0"`; a line without it is read as 1.0.
+
 One JSON object per line. `id` is the case id from the eval set; `question` with the exact question text also works. `passages` are in rank order, and each passage is one of:
 
 ```

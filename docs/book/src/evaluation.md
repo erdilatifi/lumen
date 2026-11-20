@@ -27,6 +27,7 @@ Every metric is reported with a bootstrap 95% interval. Comparisons between two 
 - `text` is located in the documents, first as an exact match and then ignoring whitespace differences. `document` narrows the search and matches a document id, its URI, or the end of its URI.
 - `start` and `end` are code-point offsets into the text as Lumen stored it.
 - Passages that cannot be located still use budget but count as no evidence; the report says how many there were.
+- The format is frozen at version 1.0, with an optional `"version": "1.0"` field on each line. The JSON Schema and the versioning policy are in [`docs/score-external-format.md`](https://github.com/erdilatifi/lumen/blob/main/docs/score-external-format.md). A malformed file stops with a message naming the line and field.
 
 ```
 uv run lumen-lab score-external results.jsonl --bundle my-set.json \

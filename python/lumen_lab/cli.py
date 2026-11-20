@@ -1067,6 +1067,13 @@ def cmd_export_eval_set(args: argparse.Namespace) -> None:
     print(f"{len(bundle['cases'])} cases and {len(bundle['documents'])} documents -> {out}")
 
 
+def read_results(path: Path) -> list[dict[str, Any]]:
+    try:
+        return external.parse_results(path.read_text(encoding="utf-8"))
+    except external.ResultsFormatError as err:
+        sys.exit(f"{path}: {err}")
+
+
 def cmd_score_external(args: argparse.Namespace) -> None:
     if args.bundle:
         bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
@@ -1075,11 +1082,11 @@ def cmd_score_external(args: argparse.Namespace) -> None:
     else:
         sys.exit("give --bundle, or --collection and --eval-set with a running server")
     docs = [external.Document(d["id"], d["uri"], d["text"]) for d in bundle["documents"]]
-    result = external.score(bundle["cases"], docs, read_jsonl(Path(args.results)), args.budget)
+    result = external.score(bundle["cases"], docs, read_results(Path(args.results)), args.budget)
     name = args.name or f"{Path(args.results).stem}-on-{bundle['name']}"
     text = external.report(name, bundle["data_source"], result)
     if args.baseline:
-        baseline = external.score(bundle["cases"], docs, read_jsonl(Path(args.baseline)), args.budget)
+        baseline = external.score(bundle["cases"], docs, read_results(Path(args.baseline)), args.budget)
         text += "\n" + external.compare(baseline, result, Path(args.baseline).stem)
     print(text)
     if args.out:
