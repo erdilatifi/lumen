@@ -436,7 +436,7 @@ def failures(
         ]
         if where:
             lines += ["Truth:", "", fence(marked(doc["new"], where[0], where[1])), ""]
-    return lines
+    return lines or ["None.", ""]
 
 
 def report(

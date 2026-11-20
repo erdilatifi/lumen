@@ -180,6 +180,7 @@ def test_report_covers_constructed_strata_and_lists_failures(corpus: Any) -> Non
     text = "\n".join(lines)
     assert "## Population false-anchor rate" not in text
     assert "0.0% [0.0, 65.8] (0/2)" in text
+    assert text.endswith("## Failure examples\n\nEvery false anchor of `both` on constructed strata.\n\nNone.\n")
     assert summary["methods"]["both"]["T1"]["false_anchor"] == (0, 2)
     doc = revbench.document(lines, {"Commit": "abc"}, human=False)
     assert doc.startswith("# Re-anchoring on real revisions") and "- Commit: abc" in doc
