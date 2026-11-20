@@ -10,6 +10,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -25,6 +26,7 @@ from lumen_lab import (
     audit,
     autolab,
     calibrate,
+    citeaudit,
     claims,
     contract,
     corpora,
@@ -920,6 +922,77 @@ def cmd_revision_bench(args: argparse.Namespace) -> None:
     print(f"-> {target}")
 
 
+def write_audit(findings: Sequence[citeaudit.Finding], json_out: Path, md_out: Path) -> None:
+    for path in (json_out, md_out):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    report = citeaudit.json_report(findings)
+    json_out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    md_out.write_text(citeaudit.markdown_report(findings), encoding="utf-8", newline="\n")
+
+
+def cmd_audit_citations(args: argparse.Namespace) -> None:
+    if args.validate:
+        validate_citation_audit(Path(args.validate), args.name, Path(args.out_dir))
+        return
+    if not args.citations:
+        sys.exit("give a citations JSONL file, or --validate DATA")
+    try:
+        citations = citeaudit.read_citations(Path(args.citations).read_text(encoding="utf-8").splitlines())
+    except (OSError, citeaudit.InputError) as e:
+        print(f"audit-citations: {e}", file=sys.stderr)
+        sys.exit(2)
+    findings = citeaudit.audit(citations, citeaudit.file_reader(Path(args.root)))
+    write_audit(findings, Path(args.json), Path(args.md))
+    s = citeaudit.summary(findings)
+    print(", ".join(f"{n} {v}" for v, n in s["verdicts"].items()) + f" of {s['citations']} citations")
+    print(f"-> {args.json}, {args.md}")
+    sys.exit(0 if s["ok"] else 1)
+
+
+def validate_citation_audit(data: Path, name: str, out_dir: Path) -> None:
+    spans = read_jsonl(data / "spans.jsonl")
+    pairs = {d["id"]: d for d in read_jsonl(data / "pairs.jsonl")}
+    citations, files, expected = citeaudit.validation_set(spans, pairs)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for source, text in files.items():
+            path = root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="")
+        jsonl = root / "citations.jsonl"
+        write_jsonl(jsonl, [citeaudit.record(c) for c in citations])
+        loaded = citeaudit.read_citations(jsonl.read_text(encoding="utf-8").splitlines())
+        findings = citeaudit.audit(loaded, citeaudit.file_reader(root))
+    body, data_summary = citeaudit.validation_report(findings, expected)
+    sha, dirty = git_state()
+    provenance = {
+        "Date": datetime.now(UTC).date().isoformat(),
+        "Commit": sha + (" (working tree had changes)" if dirty else ""),
+        "Corpus manifest SHA-256": sha256(data / "manifest.json"),
+        "spans.jsonl SHA-256": sha256(data / "spans.jsonl"),
+        "pairs.jsonl SHA-256": sha256(data / "pairs.jsonl"),
+        "Seed": str(json.loads((data / "manifest.json").read_text(encoding="utf-8"))["seed"]),
+        "Tier": "not tiered; public revision corpus (M24), no eval-set case is read",
+        "Labels": "constructed (T0, T1, T4); T2 and T3 counted only, human labels pending",
+        "Models": "none; no learned model at any step",
+    }
+    head = [
+        "# Citation rot audit, validation on real revisions",
+        "",
+        "Pre-registered in `docs/prereg/2026-11-20-citation-audit.md`.",
+        "",
+        *(f"- {k}: {v}" for k, v in provenance.items()),
+        "",
+    ]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / f"{name}.md"
+    target.write_text("\n".join([*head, *body]).rstrip() + "\n", encoding="utf-8", newline="\n")
+    summary = {"provenance": provenance, **data_summary}
+    (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(target.read_text(encoding="utf-8"))
+    print(f"-> {target}")
+
+
 def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
     sets = client.get("/v1/eval-sets", collection=collection)
     found: dict[str, Any] | None = next((s for s in sets if name in (s["name"], s["id"])), None)
@@ -1808,6 +1881,16 @@ def main() -> None:
     p.add_argument("--labels", help="sheet folder with filled labels.csv; omit for constructed strata only")
     p.add_argument("--name", required=True)
     p.set_defaults(func=cmd_revision_bench)
+
+    p = sub.add_parser("audit-citations", help="check W3C Web Annotation citations against their source files")
+    p.add_argument("citations", nargs="?", help="JSONL, one annotation per line")
+    p.add_argument("--root", default=".", help="folder that relative target.source paths are resolved against")
+    p.add_argument("--json", default="citation-audit.json")
+    p.add_argument("--md", default="citation-audit.md")
+    p.add_argument("--validate", metavar="DATA", help="validate on a revision corpus (data/revisions) instead")
+    p.add_argument("--name", default="m25-citation-audit")
+    p.add_argument("--out-dir", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_audit_citations)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)
