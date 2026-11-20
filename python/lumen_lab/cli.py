@@ -111,8 +111,7 @@ def cmd_testset(args: argparse.Namespace) -> None:
 
 def cmd_stage1(args: argparse.Namespace) -> None:
     client = Lumen(args.url)
-    sets = client.get("/v1/eval-sets", collection=args.collection)
-    eval_set = next(s for s in sets if s["name"] == args.eval_set or s["id"] == args.eval_set)
+    eval_set = find_eval_set(client, args.collection, args.eval_set)
     source = json.loads(eval_set.get("description") or "{}").get("source", "unknown")
     built = [i for i in client.indexes(args.collection) if i["status"] == "ready"]
     ready = sorted(built, key=lambda i: i["created_at"])
@@ -146,8 +145,7 @@ def cmd_stage1(args: argparse.Namespace) -> None:
 
 def cmd_gate(args: argparse.Namespace) -> None:
     client = Lumen(args.url)
-    sets = client.get("/v1/eval-sets", collection=args.collection)
-    eval_set = next(s for s in sets if s["name"] == args.eval_set or s["id"] == args.eval_set)
+    eval_set = find_eval_set(client, args.collection, args.eval_set)
     cases = [c for c in runner.scored(client.cases(eval_set["id"])) if c["gold_spans"]]
     index = next(i for i in client.indexes(args.collection) if i["status"] == "ready")
     arm = runner.Arm("gate/hybrid", index["id"], index.get("pipeline") or "default")
@@ -495,8 +493,7 @@ def index_chunks(client: Lumen, index_id: str) -> list[dict[str, Any]]:
 
 def cmd_training_data(args: argparse.Namespace) -> None:
     client = Lumen(args.url)
-    sets = client.get("/v1/eval-sets", collection=args.collection)
-    eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
+    eval_set = find_eval_set(client, args.collection, args.eval_set)
     collection = client.get(f"/v1/collections/{args.collection}")
     chunks = index_chunks(client, collection["default_index_id"])
     rows = training.pairs(runner.scored(client.cases(eval_set["id"])), chunks)
@@ -518,8 +515,7 @@ def cmd_stage2(args: argparse.Namespace) -> None:
     chosen = [providers()[n] for n in (args.generator, args.judge)]
     if any(not p.is_local for p in chosen) and args.collection not in public:
         sys.exit(f"refusing to send collection '{args.collection}' to a hosted provider")
-    sets = client.get("/v1/eval-sets", collection=args.collection)
-    eval_set = next(s for s in sets if args.eval_set in (s["name"], s["id"]))
+    eval_set = find_eval_set(client, args.collection, args.eval_set)
     cases = client.cases(eval_set["id"])
     cases = [c for c in runner.scored(cases) if c["split"] in args.splits]
     path = RUNS / "stage2" / f"{args.name}.jsonl"
@@ -556,7 +552,13 @@ def cmd_stage2(args: argparse.Namespace) -> None:
 
 def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
     sets = client.get("/v1/eval-sets", collection=collection)
-    found: dict[str, Any] = next(s for s in sets if name in (s["name"], s["id"]))
+    found: dict[str, Any] | None = next((s for s in sets if name in (s["name"], s["id"])), None)
+    if found is None:
+        names = ", ".join(s["name"] for s in sets) or "none"
+        sys.exit(
+            f"no eval set '{name}' in collection '{collection}' (it has: {names}). "
+            f"Make one with: lumen-lab testset --collection {collection} --name {name}"
+        )
     return found
 
 
