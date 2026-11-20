@@ -17,7 +17,7 @@ FIELDS = {"correct": CORRECT, "supported": SUPPORTED}
 JUDGE = {"correct": "correct", "partial": "partial", "incorrect": "wrong"}
 SEEDS = (20261120, 20261121)
 PRACTICE = 5
-DECIDED = ("discussion", "third", "stricter")
+DECIDED = ("discussion", "third", "self", "stricter")
 TARGET = 0.05
 COVERAGE = 0.70
 KAPPA_FLOOR = 0.6
@@ -112,21 +112,23 @@ def sheet(title: str, preface: str, items: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def template(items: Sequence[str]) -> str:
+def template(items: Sequence[str], fields: Mapping[str, Sequence[str]] = FIELDS) -> str:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(["item", "correct", "supported", "note"])
-    writer.writerows([i, "", "", ""] for i in items)
+    writer.writerow(["item", *fields, "note"])
+    writer.writerows([i, *[""] * len(fields), ""] for i in items)
     return out.getvalue()
 
 
-def read_labels(text: str, items: Sequence[str]) -> dict[str, dict[str, str]]:
+def read_labels(
+    text: str, items: Sequence[str], fields: Mapping[str, Sequence[str]] = FIELDS
+) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     problems = []
     for row in csv.DictReader(io.StringIO(text)):
         item = (row.get("item") or "").strip()
-        values = {f: (row.get(f) or "").strip().lower() for f in FIELDS}
-        bad = [f"{f}={v!r}" for f, v in values.items() if v not in FIELDS[f]]
+        values = {f: (row.get(f) or "").strip().lower() for f in fields}
+        bad = [f"{f}={v!r}" for f, v in values.items() if v not in fields[f]]
         if bad:
             problems.append(f"{item}: {', '.join(bad)}")
         if item in out:
@@ -178,11 +180,15 @@ def agree(a: Sequence[str], b: Sequence[str], labels: Sequence[str]) -> Agreemen
     )
 
 
-def disagreements(r1: Mapping[str, Mapping[str, str]], r2: Mapping[str, Mapping[str, str]]) -> list[dict[str, str]]:
+def disagreements(
+    r1: Mapping[str, Mapping[str, str]],
+    r2: Mapping[str, Mapping[str, str]],
+    fields: Mapping[str, Sequence[str]] = FIELDS,
+) -> list[dict[str, str]]:
     return [
         {"item": i, "field": f, "r1": r1[i][f], "r2": r2[i][f], "label": "", "decided_by": "", "reason": ""}
         for i in r1
-        for f in FIELDS
+        for f in fields
         if r1[i][f] != r2[i][f]
     ]
 
@@ -195,12 +201,15 @@ def write_rows(rows: Sequence[Mapping[str, str]], columns: Sequence[str]) -> str
     return out.getvalue()
 
 
-def stricter(field: str, a: str, b: str) -> str:
-    return max(a, b, key=FIELDS[field].index)
+def stricter(field: str, a: str, b: str, fields: Mapping[str, Sequence[str]] = FIELDS) -> str:
+    return max(a, b, key=fields[field].index)
 
 
 def merge(
-    r1: Mapping[str, Mapping[str, str]], r2: Mapping[str, Mapping[str, str]], decisions: Sequence[Mapping[str, str]]
+    r1: Mapping[str, Mapping[str, str]],
+    r2: Mapping[str, Mapping[str, str]],
+    decisions: Sequence[Mapping[str, str]],
+    fields: Mapping[str, Sequence[str]] = FIELDS,
 ) -> tuple[dict[str, dict[str, str]], list[tuple[str, str]]]:
     decided = {(d["item"], d["field"]): d for d in decisions}
     merged: dict[str, dict[str, str]] = {}
@@ -208,7 +217,7 @@ def merge(
     problems = []
     for item in r1:
         merged[item] = {}
-        for field, labels in FIELDS.items():
+        for field, labels in fields.items():
             a, b = r1[item][field], r2[item][field]
             if a == b:
                 merged[item][field] = a
@@ -218,8 +227,9 @@ def merge(
                 problems.append(f"{item} {field}")
                 continue
             if d["decided_by"] == "stricter":
-                if d["label"] != stricter(field, a, b):
-                    problems.append(f"{item} {field} (stricter label is {stricter(field, a, b)})")
+                strict = stricter(field, a, b, fields)
+                if d["label"] != strict:
+                    problems.append(f"{item} {field} (stricter label is {strict})")
                     continue
                 unresolved.append((item, field))
             merged[item][field] = d["label"]

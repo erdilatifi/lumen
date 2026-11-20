@@ -52,6 +52,7 @@ from lumen_lab import (
     revisions,
     runner,
     slots,
+    spanaudit,
     stage2,
     stats,
     survival,
@@ -830,6 +831,104 @@ def cmd_audit_analyse(args: argparse.Namespace) -> None:
     }
     try:
         text = audit.report(args.name, manifest, key, r1, r2, decisions, provenance)
+    except audit.Invalid as e:
+        sys.exit(f"adjudication: {e}")
+    target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    target.write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+    print(f"-> {target}")
+
+
+def cmd_span_sheets(args: argparse.Namespace) -> None:
+    out = Path(args.out)
+    if out.exists():
+        sys.exit(f"refusing to overwrite {out}; sheets are generated once")
+    db = sqlite3.connect(f"file:{Path(args.db).as_posix()}?mode=ro", uri=True)
+    pools = {}
+    for population in spanaudit.POPULATIONS:
+        cases = spanaudit.load_cases(db, population.eval_set)
+        tier_ids: set[str] = set()
+        if population.tier_split:
+            try:
+                opened = tiers.open_tier(
+                    population.tier_split, tiers.DEV, cases, spanaudit.PURPOSE, spanaudit.NAME, spanaudit.NAME
+                )
+            except tiers.ReadRefused as e:
+                sys.exit(f"refused: {e}")
+            tier_ids = {c["id"] for c in opened}
+        pools[population.eval_set] = spanaudit.eligible(cases, population, tier_ids)
+    chosen, practice, summary = spanaudit.draw(pools)
+    try:
+        docs = spanaudit.documents(db, {s["document_id"] for c in chosen + practice for s in c["gold_spans"]})
+        items = [spanaudit.record(c, docs) for c in chosen]
+        trial = [spanaudit.record(c, docs) for c in practice]
+    except spanaudit.Invalid as e:
+        sys.exit(f"span-sheets: {e}")
+    pins = "\n".join(f"- {c.name}: {c.repo} at `{c.commit}`" for c in corpora.load_corpora())
+    files = spanaudit.sheets(items, trial, f"Source corpora at the pinned revisions:\n\n{pins}")
+    out.mkdir(parents=True)
+    for name, content in files.items():
+        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    sha, dirty = git_state()
+    populations = {
+        p.eval_set: {
+            **summary[p.eval_set],
+            "splits": list(p.splits),
+            "tier": f"{p.tier_split}:dev" if p.tier_split else None,
+        }
+        for p in spanaudit.POPULATIONS
+    }
+    manifest_out = {
+        "created": datetime.now(UTC).date().isoformat(),
+        "git_sha": sha,
+        "git_dirty": dirty,
+        "seed": spanaudit.SEED,
+        "prereg": spanaudit.PREREG,
+        "corpora": [{"name": c.name, "repo": c.repo, "commit": c.commit} for c in corpora.load_corpora()],
+        "eval_sets": populations,
+        "files": {name: sha256(out / name) for name in files},
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest_out, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(items)} items, {len(trial)} practice items -> {out}")
+    for eval_set, v in populations.items():
+        print(f"  {eval_set}: population {v['population']}, sample {v['sample']}")
+
+
+def cmd_span_analyse(args: argparse.Namespace) -> None:
+    folder = Path(args.dir)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    if sha256(folder / "key.json") != manifest["files"]["key.json"]:
+        sys.exit("key.json changed since the sheets were generated")
+    key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+    items = [i["item"] for i in key["items"]]
+    try:
+        r1 = audit.read_labels((folder / "labels-r1.csv").read_text(encoding="utf-8"), items, spanaudit.FIELDS)
+        r2 = audit.read_labels((folder / "labels-r2.csv").read_text(encoding="utf-8"), items, spanaudit.FIELDS)
+    except audit.Invalid as e:
+        sys.exit(f"labels: {e}")
+    if not args.adjudication:
+        for field, labels in spanaudit.FIELDS.items():
+            a = audit.agree([r1[i][field] for i in items], [r2[i][field] for i in items], labels)
+            print(
+                f"{field}: κ 3-class {audit.interval(a.three)}, κ worst vs rest {audit.interval(a.two)}, "
+                f"raw agreement {audit.share(a.agreed, a.n)}"
+            )
+        target = folder / "adjudication.csv"
+        if target.exists():
+            sys.exit(f"{target} exists; fill it in and pass it with --adjudication")
+        found = audit.disagreements(r1, r2, spanaudit.FIELDS)
+        columns = ("item", "field", "r1", "r2", "label", "decided_by", "reason")
+        target.write_text(audit.write_rows(found, columns), encoding="utf-8", newline="\n")
+        print(f"{len(found)} disagreements -> {target}; decide each, then run again with --adjudication")
+        return
+    decisions = list(csv.DictReader(io.StringIO(Path(args.adjudication).read_text(encoding="utf-8"))))
+    sha, dirty = git_state()
+    provenance = {
+        "date": datetime.now(UTC).date().isoformat(),
+        "sha": sha + (" (working tree had changes)" if dirty else ""),
+    }
+    try:
+        text = spanaudit.report(args.name, manifest, key, r1, r2, decisions, provenance, args.one_labeller)
     except audit.Invalid as e:
         sys.exit(f"adjudication: {e}")
     target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
@@ -1942,6 +2041,18 @@ def main() -> None:
     p.add_argument("--name", required=True)
     p.add_argument("--adjudication")
     p.set_defaults(func=cmd_audit_analyse)
+
+    p = sub.add_parser("span-sheets", help="blind reviewer sheets for validating generated questions and gold spans")
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "audit" / "2026-11-20-span-validation"))
+    p.set_defaults(func=cmd_span_sheets)
+
+    p = sub.add_parser("span-analyse", help="reviewer agreement, adjudication file and the span-validation analysis")
+    p.add_argument("--dir", required=True)
+    p.add_argument("--name", required=True)
+    p.add_argument("--adjudication")
+    p.add_argument("--one-labeller", action="store_true", help="both label files are one person's two passes")
+    p.set_defaults(func=cmd_span_analyse)
 
     p = sub.add_parser("revisions", help="revision pairs and sampled citation spans from pinned public history")
     p.add_argument("--out", default=str(ROOT / "data" / "revisions"))
