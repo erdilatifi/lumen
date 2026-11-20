@@ -168,6 +168,11 @@ This writes 2,908 pairs (2,643 self-supervised from all documents, 184 synthetic
    uv run lumen-lab stage1 --collection rust --eval-set rust-learner-60 --name rust-learner-adapted --indexes default-context adapted
    ```
    Quote the paired intervals from these runs whatever they show.
+5. Make an index the collection's default (done for `rust` on 2026-11-20 with `adapted`, after the owner's questions showed +0.094 recall@2k; `docs/devlog/M5.md`). With the server running:
+   ```
+   curl -X PATCH http://127.0.0.1:7700/v1/collections/<collection id> -H 'content-type: application/json' -d '{"default_index_id":"<index id>"}'
+   ```
+   `GET /v1/collections/rust/indexes` lists the ids; to switch back, send the `default-context` index id the same way. Queries that name an index are unaffected.
 
 ## 6. Repository settings
 
