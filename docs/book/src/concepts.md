@@ -27,6 +27,8 @@ Before any scoring run, gold spans on an old revision are re-anchored to the cur
 | `fuzzy` | the text changed a little and a close match was found |
 | `stale` | the evidence is gone; the case is excluded and counted, never scored as a miss |
 
+The server's remap endpoint combines a line diff with the anchor. The diff maps a span first; when it reports the span changed but the span's text still appears verbatim inside the changed range, the span lands on that text, and when it reports the span stale the anchor is tried and kept only if it lands on text the diff marks as new. Accuracy on real revisions is in `benchmarks/results/m24-real-edit-reanchoring.md`.
+
 Indexes record the revision of each document they chunked and are reported as `outdated` once a document moves on. `lumen gc` removes revisions older than 30 days that no eval case or trace refers to.
 
 ## Retrieval

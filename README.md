@@ -172,7 +172,7 @@ Every number below comes from a file in [`benchmarks/results/`](benchmarks/resul
 | Answers on held-out questions, hosted models | **2.4%** / **5.0%** wrong at **73%** / **79%** coverage after a model-made audit (strict: 18.4% / 15.1%); v1 answered 45% / 44% | Rust docs / rmcp test split; model-judged, not human-verified: an LLM judge, corrected by an AI assistant's review of its "incorrect" verdicts and of mislabelled questions ([results](benchmarks/results/m23-heldout-answers.md)) |
 | Prompt injection | payload reaching the answer **64–89% → 0%** with scrubbing, no change in clean accuracy | 267 dev questions, attack suite, mock LLM: whether a real model obeys a payload is not measured |
 | Temporal questions | recall@1 **62.3% vs 24.6%** on questions naming a release | 61 dated rmcp releases |
-| Span re-anchoring after edits | **96.4–100%** correct under six kinds of edit | rust and rmcp dev |
+| Span re-anchoring on real revisions | **0** false anchors in 2,457 spans whose text survives verbatim, 0.0% [0.0, 0.2]; reworded and deleted evidence awaits human labels | 11 revision pairs of the Rust docs, rmcp and release notes; constructed truth, measured after a fix found on this data (2 before) ([results](benchmarks/results/m24-real-edit-reanchoring.md)) |
 | Load, 100 concurrent users | retrieve p95 **91 ms** at 1,148 req/s | GitHub runner, mock LLM |
 | Scale | 1M chunks, search p95 **163 ms**, 428 MB server memory | one 5.8 GB laptop |
 
