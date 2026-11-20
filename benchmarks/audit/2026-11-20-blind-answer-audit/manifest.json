@@ -1,0 +1,92 @@
+{
+ "created": "2026-11-20",
+ "git_sha": "391b0eb7e08bbccb812ec59f080763d07f63b010",
+ "git_dirty": true,
+ "seeds": [
+  20261120,
+  20261121
+ ],
+ "runs": [
+  {
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 49
+   }
+  },
+  {
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 29
+   }
+  },
+  {
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 152
+   }
+  },
+  {
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 56
+   }
+  }
+ ],
+ "judge": "groq/qwen/qwen3.8-27b (M23 runs); Groq qwen (v1 runs, M16)",
+ "corpora": [
+  {
+   "name": "rust-book",
+   "repo": "https://github.com/rust-lang/book",
+   "commit": "2771df165f092a4fbb9f46b5b2e7450f19010adb"
+  },
+  {
+   "name": "rust-reference",
+   "repo": "https://github.com/rust-lang/reference",
+   "commit": "bcd62f35e8bf480ec5b0fa569b6d12ea5924030c"
+  },
+  {
+   "name": "rmcp",
+   "repo": "https://github.com/modelcontextprotocol/rust-sdk",
+   "commit": "c644b75aafa0a437e5d814b5672d82ed6b4899ca"
+  }
+ ],
+ "eval_sets": {
+  "rust-synth-300": {
+   "split": "rust-synth-300-g1",
+   "tiers": {
+    "confirm": 22,
+    "dev": 7,
+    "sealed": 23
+   }
+  },
+  "rmcp-synth-300": {
+   "split": "rmcp-synth-300-g4",
+   "tiers": {
+    "confirm": 40,
+    "dev": 71,
+    "sealed": 47
+   }
+  }
+ },
+ "files": {
+  "sheet-r1.md": "3a41dffcd77cc9460e5892b2f6f8c40a40f144d370b6e03b7a80ba8c3f9c0fe3",
+  "sheet-r2.md": "83a6b7481752128801f087c63b2ac07f3b14f0c64fd2ea185d90ab6942f8a77f",
+  "labels-r1.csv": "2cf053ee2bd5fefc93d538be9d1bfd29c1345afc1db0596cdafa6d3b50a464a7",
+  "labels-r2.csv": "456b99ac5cd3985518b5fce89149344d41801df0d312e85e1b0c23bb9e2852ec",
+  "practice.md": "e1a5db90e4e3f04d77e6e97e3ec727a69f92b1ad9e5c4414690201ee156473cd",
+  "practice-labels.csv": "2fe218150728d50c718572b4a1408589b1ba47e2e135ac9cbd1b2323874f8d54",
+  "key.json": "1cae6a924074d5f1836c278317594c1789fbe7ae8c2535211b17a6cfe67ade0a"
+ }
+}

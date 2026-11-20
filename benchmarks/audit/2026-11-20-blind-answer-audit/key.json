@@ -1,0 +1,5618 @@
+{
+ "items": [
+  {
+   "item": "A001",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8e73c8a35c15b268ca5f50",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A002",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583efb70c78b58995df145c1f6",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "correct",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A003",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583eba702bb53036834c800ce4",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A004",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e807416a1e182e1be5d52a7",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A005",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d4b70ac81186cf10f318980",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A006",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d807673b812a7dd31b869d5",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A007",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8171ada11794ac6d225812",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A008",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ef97625ab00d412c83f6d70",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A009",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d50723faa44763ee7970897",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A010",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ef5718cbc1183e25188a052",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A011",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf791883a66c",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A012",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e1a70be98fd65ce803cf0a1",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A013",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a877739b66ce8ff9f10b498",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A014",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089e9749888b42da1c6273305",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A015",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f137553a662cab9baa75b1c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A016",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089e873ce9e3499b773efc4a5",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A017",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7aa870d2b3b611bd80ac61f5",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A018",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e7c73cbb4bfa62dfa8c0b6a",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A019",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d85757fb254bba12d1f08dc",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A020",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583dc97036b153b3f55280662a",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A021",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7aa973b08fed5b0a52f39423",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A022",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a0d7774a35460d466ba13c0",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A023",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e4770ef97df1f362a2043e1",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A024",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583ef5718cbc1183e25188a052",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A025",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583efb70c78b58995e45d70b12",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "wrong",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A026",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c5453878b17",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A027",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f0177daa84de5a3911390ee",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "wrong",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A028",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a1f71cc833596958311a4ac",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A029",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d6776afaf8442f932e1bbdc",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A030",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e4c72cca37768e32bb84b6b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A031",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089d1747698bf4f44938f3f69",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A032",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f1070b18e04b84ed45986f0",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A033",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089d97170a01aeab7122d31af",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A034",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f1f74efa2be387857396cf1",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A035",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583efe7469ab2d5f1ba9a3fea8",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A036",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089f970d8b8e9aaf41a5d9f5d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A037",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf89f871a0d2",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A038",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a1177d585bc53c7957d1bef",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A039",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583fa574a192a67987409f29b6",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A040",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a1375c9a8a0ee4bf4a93d86",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A041",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f0e768188f4af68e2d8132c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A042",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583de0738fbdcdd9b7804c38cf",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A043",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583eb175408421af436aaf1942",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A044",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583dcb732f999e58e931114a34",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A045",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e1c7278aca5192d5148b68c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A046",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a9f71879c506483686de565",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A047",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a27775bb2755c5137cfd787",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A048",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf7427ce51f7",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A049",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a7f74cda6f9cb50727ac68b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A050",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d4373dab9462005138aaee7",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A051",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c3c5bf0cc57",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A052",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d267414ae8b69aa2f0b5e46",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A053",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d267414ae8b69aa2f0b5e46",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A054",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a20759c8b71b73a40645e94",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A055",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a9f71879c5064840cb3bb16",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A056",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a0073aba576a8c9a97ef017",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A057",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e04757bb156d45bce0c491f",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A058",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089ea77f1a3214886464a1603",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A059",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f2373d9a0e34432e615a522",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A060",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e8272958002f2d4f5ccfe87",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A061",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a7b73b79835a553214cad08",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A062",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f347238a7d56279f78d8c76",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A063",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf751418a8c5",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A064",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a9f71879c506485c0355543",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A065",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089dc77109df7698551981102",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A066",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e4770ef97df1f362a2043e1",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A067",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a027255b02cf24a023a66c2",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A068",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da58400d73559e5dbf89f871a0d2",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A069",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8171ada11794ad50e5dd11",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A070",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a55719f9ca744a44054a652",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A071",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a06728ebabb366ff49a864d",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A072",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf847c4fd729",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A073",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8e73c8a35c15b4184d7b6e",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A074",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8171ada11794aea45e7848",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A075",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f4b748f95b74d38428c4d3b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A076",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c4bc89d1d12",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A077",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a5f76e4820de6bbcac8a42d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A078",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf83598ba822",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A079",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f117446970a53adb86d1284",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A080",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f6d71d09b59be1ed7e679cb",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A081",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e7c73cbb4bfa62dfa8c0b6a",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A082",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d6273d89937aab8cfa5b67f",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A083",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e7e7434bce6e9bae2acfd63",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A084",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f1f74efa2be387905128d68",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A085",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583efb70c78b58995df145c1f6",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "correct",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A086",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e5572e28a889bbd827b3795",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A087",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ea771b5b3bb613ff6c765bd",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A088",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089d97170a01aeab7122d31af",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A089",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400470f49d20418233dc7668",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A090",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089f176d7967d4aad5f400d8d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A091",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d5a70bc8e951fe1686c686a",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A092",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a66723c898bf58ed78580b6",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A093",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e88729b83b09cf9d66f6169",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A094",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089e07660a51de27bbdef4e79",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "wrong",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A095",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400a71ebb4591b896d0876c2",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A096",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a06728ebabb366ff49a864d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A097",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f297587bcde57b1afb57eea",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A098",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e1e74729f182e111776e49d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A099",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583edf719d91943cdc2364d7e4",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A100",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089e17756b5fc08f5f1d07feb",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A101",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf7bfc3fa593",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A102",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583ea771b5b3bb613ff6c765bd",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A103",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e6676db829378d9ae7235c9",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A104",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089dc77109df7698551981102",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A105",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089f07446873faadbe34702b9",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A106",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089e9749888b42da0c8b182e6",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A107",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583eb175408421af444f142233",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A108",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e51745bb5528c554f91753f",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A109",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c4a61f15945",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A110",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a04722e9a83d93d64228c2c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A111",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e05702a80f72e94eb459c28",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A112",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583ddb73d99434fbff9d084a31",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A113",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f2373d9a0e34432e615a522",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A114",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089ee74c48370e6dbf583c74b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A115",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a9f71879c506482fe56a228",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A116",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e297398aae98cde355aff78",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A117",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da58400470f49d20418233dc7668",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A118",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e9976c987739e3c622e323c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A119",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a0c7434a8838abd4d6bb62e",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A120",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583df474379e3f9ba35e4bea19",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A121",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a27775bb2755c3a3928cfff",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A122",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583eb670d8951eb5ef2e6d86fd",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A123",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a1375c9a8a0ee4bf4a93d86",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A124",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089f47058bbba1d9a26b5a97e",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A125",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583eb47402805ea48fd7401982",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A126",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a5f76e4820de6bc41c8f93f",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A127",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089e873ce9e3499b773efc4a5",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A128",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c3ff2986f53",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A129",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089ef765db9500f460b3510ea",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A130",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e577011b265166428bc1afb",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A131",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a04722e9a83d93d64228c2c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A132",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089f6774698f05bbaa1ee7a71",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A133",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d5c75d2a97b9da4b48ea005",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A134",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e1675aaaa3a7239c7966e20",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A135",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583fe3716d81ef99b1e29216e7",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A136",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a5e70e89d04ab6c2db6d4d0",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A137",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8677e4b00cbbc1e7bf9a0f",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A138",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e577011b265166428bc1afb",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A139",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8e73c8a35c15b3433775be",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A140",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da58400d73559e5dbf7ea023a1ce",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A141",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089d870c2ac1c5c319483e59e",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A142",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583eb47402805ea48fd7401982",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A143",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089d5756fa87958bf4775d8ed",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A144",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a0972a4ab86fabf0677a4e6",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A145",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a08728088a1bc6cb09f2a0d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A146",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf788bb6f8fd",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A147",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e4c72cca37768e32bb84b6b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A148",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a27775bb2755c457f56903d",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A149",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a85722c8789a40ba13699f4",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A150",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583dc774a2b667ddf862fead58",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A151",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089ea77f1a321488440914df9",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A152",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a0c7434a8838abd4d6bb62e",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A153",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a88733b8fdddc6a60a3e499",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A154",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089d07660a08b608e62bac450",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A155",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a91708f8706e57275e4bf4a",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A156",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f1070b18e04b84ed45986f0",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A157",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8e73c8a35c15b0adbd04dd",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A158",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf81718b1c72",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A159",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a7b73b79835a55583a6a5c6",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A160",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089e47061abe8c73e98def699",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A161",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ef37762861d663dfc07f639",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A162",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f6d71d09b59be1ed7e679cb",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A163",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a0972a4ab86fabf0677a4e6",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A164",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a15744f9b6d8533796b1d9d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A165",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c457f56903d",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A166",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f347238a7d56279f78d8c76",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A167",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da58400d73559e5dbf7f3d6799b1",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A168",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a55719f9ca744a7d5b73963",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A169",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a88733b8fdddc6c61d79ec4",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A170",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089f47058bbba1d9a26b5a97e",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A171",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583fd172669c63c429ec12dd7b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A172",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a27775bb2755c4442d34a1b",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A173",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e04757bb156d45bce0c491f",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A174",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d3771dfbe95a336575f94c2",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A175",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e7e7434bce6e9bae2acfd63",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A176",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e1d7257a469832e8fe59194",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A177",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a55719f9ca744a6c3d01266",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "partial",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A178",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583db673b2bda712922538e169",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "wrong",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A179",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f117446970a53adb86d1284",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A180",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089d5756fa87958bf4775d8ed",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A181",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d50723faa44763ee7970897",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A182",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f7e761ca0c5b29dcab1bb31",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A183",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089ea77f1a3214886464a1603",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A184",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a0a72b8b3ac5c7115eac567",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A185",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d4373dab9462005138aaee7",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A186",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ddb73d99434fbff9d084a31",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A187",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f07752289cd53488f08dcfa",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A188",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583dfa74b087295fd11f4e7534",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A189",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583efe7469ab2d5f1ba9a3fea8",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A190",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d5576af8f156a98cc861a58",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A191",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e2474cdb29ed8645b520ec0",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A192",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8e73c8a35c15b1e61f6049",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "partial",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A193",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f3c702f9c5430625386f608",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A194",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583eb175408421af436aaf1942",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A195",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a1177d585bc53c7957d1bef",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A196",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e8272958002f2d4f5ccfe87",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A197",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf875d62a443",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A198",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a7e75098109b81fbbf8b007",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A199",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f3c702f9c5430625386f608",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A200",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ddf733499061400e09473ad",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A201",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e1371e1899eba910f139f47",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A202",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583df474379e3f9ba35e4bea19",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A203",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e1371e1899eba910f139f47",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A204",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089e17756b5fc08f5f1d07feb",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A205",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d6776afaf8442f932e1bbdc",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A206",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583edf719d91943cdc2364d7e4",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A207",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089fb7462856cc68c3f352ed7",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A208",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a877739b66ce901e522bee1",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A209",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da584007738d996349716a0b1b8b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A210",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e3a70d8bb950d93945ba923",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A211",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a7b73b79835a5544f5a80ec",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A212",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a7d739b89e92bcd6ac1c36c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A213",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e1e74729f182e111776e49d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A214",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a1d735993dcb01c87e634fd",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A215",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089f6774698f05bbaa1ee7a71",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A216",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089ef765db9500f460b3510ea",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A217",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a60735891875b45bf49bd6c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A218",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d597772b8e349132c2fa1e8",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A219",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c46b6816c3a",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A220",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a55719f9ca744a32ed750e4",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A221",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583fef70d1bf6410754f0158b9",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A222",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e5c70eda736e93e509ac3b8",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A223",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089e9749888b42da0c8b182e6",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A224",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583dd875c7bc4bcf218da16043",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A225",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d85757fb254bba12d1f08dc",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A226",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e68749bab3f3c5ee603309b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A227",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f4b748f95b74d38428c4d3b",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A228",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089ec7553b68329420371ff21",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A229",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a8475d087e4cfb58054ba49",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A230",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7aa973b08fed5b0b23fe5aa8",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A231",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7aa973b08fed5b09a9da1713",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A232",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583fc874408371c944964d4ffb",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "wrong",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A233",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d5d74cdabd10ebc2b096a6a",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A234",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089d07660a08b608e62bac450",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A235",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d5576af8f156a98cc861a58",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A236",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a85722c8789a40df3e84b5a",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A237",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a237162943c9f91434fffdc",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A238",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf717a906be5",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A239",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da58400d73559e5dbf81718b1c72",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A240",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e297398aae98cde355aff78",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A241",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e1d7257a469832e8fe59194",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A242",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f3f70bd9089a308d00ee33c",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A243",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf7ea023a1ce",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A244",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583fee73c9af09d81f79863227",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A245",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a1c70669c46c5438f3e907e",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A246",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e84701b82df5af9d589522e",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "correct",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A247",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583eb175408421af444f142233",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A248",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a66723c898bf58c521c98cb",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A249",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a0d7774a35460d466ba13c0",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A250",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ffa77c488e2721c2ca93bc8",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "wrong",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A251",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e7f73eea5a31401fae0d4e5",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A252",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089ec7553b68329420371ff21",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A253",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583fee73c9af09d81f79863227",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A254",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f9471daaf15718ab1e7500c",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "partial",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A255",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583dfa74b087295fd11f4e7534",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A256",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a7d739b89e92bcb44c26d0a",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A257",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a9f71879c5064818f6f043f",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A258",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a1876798d6d23ae5ad92b9d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A259",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e51745bb5528c554f91753f",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A260",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a027255b02cf24a023a66c2",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A261",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583dcb732f999e58e931114a34",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A262",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583fb4751899e168ba8b625f94",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A263",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f467050af5c26636398b63d",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A264",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a1c70669c46c5438f3e907e",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A265",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da58400d73559e5dbf828f782de4",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A266",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da58400a71ebb4591b896d0876c2",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A267",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583db3707c9480d5ed3779c654",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A268",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f07752289cd5347852cc1f5",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A269",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f9471daaf15718ab1e7500c",
+   "labelled_answerable": true,
+   "judge": "wrong",
+   "assistant": "partial",
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A270",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a237162943c9f91434fffdc",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A271",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583fa574a192a67987409f29b6",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A272",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e7f73eea5a31401fae0d4e5",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A273",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f32720da8dd7f23b8423442",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A274",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089e47061abe8c73e98def699",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A275",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583d0571a29d7f24a5cfc0be11",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A276",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583f1f74efa2be387905128d68",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A277",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ee373c186d643fe4c350599",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A278",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da708a27775bb2755c5137cfd787",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A279",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da7089da72faaf7c1a123b2d324d",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A280",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583ea771b5b3bb6140d990246c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A281",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1f50d7a88733b8fdddc6dd298f8ca",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A282",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e9976c987739e3c622e323c",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A283",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a0a72b8b3ac5c7115eac567",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A284",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583e807416a1e182e1be5d52a7",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A285",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da58400d73559e5dbf847c4fd729",
+   "labelled_answerable": false,
+   "judge": null,
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "A286",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "case_id": "01a1da583f2075028aed1daca1e065a4",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  }
+ ],
+ "practice": [
+  {
+   "item": "P001",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da7089f772d9b34d65d953b44227",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "P002",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583e6f7751b8279d3de42ad663",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "P003",
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da583d4e73c393a5c3b5ef3d1498",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "P004",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a27775bb2755c39ae00c8a8",
+   "labelled_answerable": true,
+   "judge": "partial",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "item": "P005",
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "case_id": "01a1da708a027255b02cf24b0d7ab617",
+   "labelled_answerable": true,
+   "judge": "correct",
+   "assistant": null,
+   "generator": "gemini/gemini-3.5-flash-lite"
+  }
+ ],
+ "outcomes": {
+  "rust-synth-stage2-m23-test": {
+   "01a1da7089d07660a08b608e62bac450": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089d1747698bf4f44938f3f69": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089d5756fa87958bf4775d8ed": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089d870c2ac1c5c319483e59e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089d97170a01aeab7122d31af": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089da72faaf7c1a123b2d324d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089dc77109df7698551981102": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e07660a51de27bbdef4e79": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e17756b5fc08f5f1d07feb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e47061abe8c73e98def699": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e873ce9e3499b773efc4a5": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e9749888b42da0c8b182e6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e9749888b42da1c6273305": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089ea77f1a321488440914df9": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089ea77f1a3214886464a1603": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089ec7553b68329420371ff21": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089ee74c48370e6dbf583c74b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089ef765db9500f460b3510ea": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f07446873faadbe34702b9": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f176d7967d4aad5f400d8d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f27462a491b276d3b65dbc": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089f27462a491b277a20f51fb": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089f47058bbba1d9a26b5a97e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f6774698f05bbaa1ee7a71": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f970d8b8e9aaf41a5d9f5d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f970d8b8e9aaf51c450c97": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089fb7462856cc68c3f352ed7": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089fc71bcbdaf9f0409c73768": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089fd720186ab398fa36c8627": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089fd720186ab3992c0c0b709": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0073aba576a8c9a97ef017": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a027255b02cf24a023a66c2": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a04722e9a83d93d64228c2c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a06728ebabb366ff49a864d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a08728088a1bc6cb09f2a0d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0972a4ab86fabf0677a4e6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0a72b8b3ac5c7115eac567": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0a72b8b3ac5c7353021eb4": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0b7617ad9492b32e029360": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0c7434a8838ab953de9104": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0c7434a8838abd4d6bb62e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0d7774a35460d466ba13c0": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0e73d5b4d03b9e68539f8e": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0f729a9a142dc0b91bad3f": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1177d585bc53c7957d1bef": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a1375c9a8a0ee4a72d5c38d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1375c9a8a0ee4bf4a93d86": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a15744f9b6d8533796b1d9d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a1876798d6d23ae5ad92b9d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a1972478f43b017c1b1034b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1c70669c46c5438f3e907e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a1d735993dcb01c87e634fd": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a1e725dab9fae5dd5c89e02": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1f71cc833596958311a4ac": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a20759c8b71b73a40645e94": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a237162943c9f91434fffdc": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c3a3928cfff": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3b364af688": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3c5bf0cc57": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c3d5aadd5c2": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3e521c6c0d": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3ff2986f53": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c405bca3509": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c41c830c4f5": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c428851c9b3": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c431b883835": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4442d34a1b": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c457f56903d": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c46b6816c3a": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c477960cb34": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c480fb41391": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c49b8b91319": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4a61f15945": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c4bc89d1d12": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c4c423df0d1": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4d4a660986": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4e8383669d": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4fc99cac90": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c50b9105de5": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c5137cfd787": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c525254b368": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c53c07290a1": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c5453878b17": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c55b9302202": {
+    "answerable": false,
+    "outcome": "held"
+   }
+  },
+  "rust-synth-stage2": {
+   "01a1da7089d07660a08b608e62bac450": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089d1747698bf4f44938f3f69": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089d5756fa87958bf4775d8ed": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089d870c2ac1c5c319483e59e": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089d97170a01aeab7122d31af": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089da72faaf7c1a123b2d324d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089dc77109df7698551981102": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e07660a51de27bbdef4e79": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089e17756b5fc08f5f1d07feb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e47061abe8c73e98def699": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e873ce9e3499b773efc4a5": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e9749888b42da0c8b182e6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089e9749888b42da1c6273305": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089ea77f1a321488440914df9": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089ea77f1a3214886464a1603": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089ec7553b68329420371ff21": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089ee74c48370e6dbf583c74b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089ef765db9500f460b3510ea": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f07446873faadbe34702b9": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089f176d7967d4aad5f400d8d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089f27462a491b276d3b65dbc": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089f27462a491b277a20f51fb": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089f47058bbba1d9a26b5a97e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f6774698f05bbaa1ee7a71": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da7089f970d8b8e9aaf41a5d9f5d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089f970d8b8e9aaf51c450c97": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089fb7462856cc68c3f352ed7": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089fc71bcbdaf9f0409c73768": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089fd720186ab398fa36c8627": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da7089fd720186ab3992c0c0b709": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0073aba576a8c9a97ef017": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a027255b02cf24a023a66c2": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a04722e9a83d93d64228c2c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a06728ebabb366ff49a864d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a08728088a1bc6cb09f2a0d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0972a4ab86fabf0677a4e6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0a72b8b3ac5c7115eac567": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0a72b8b3ac5c7353021eb4": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0b7617ad9492b32e029360": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0c7434a8838ab953de9104": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0c7434a8838abd4d6bb62e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0d7774a35460d466ba13c0": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a0e73d5b4d03b9e68539f8e": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a0f729a9a142dc0b91bad3f": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1177d585bc53c7957d1bef": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a1375c9a8a0ee4a72d5c38d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1375c9a8a0ee4bf4a93d86": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a15744f9b6d8533796b1d9d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1876798d6d23ae5ad92b9d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1972478f43b017c1b1034b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1c70669c46c5438f3e907e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a1d735993dcb01c87e634fd": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1e725dab9fae5dd5c89e02": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a1f71cc833596958311a4ac": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a20759c8b71b73a40645e94": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da708a237162943c9f91434fffdc": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c3a3928cfff": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c3b364af688": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3c5bf0cc57": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3d5aadd5c2": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3e521c6c0d": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c3ff2986f53": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c405bca3509": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c41c830c4f5": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c428851c9b3": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c431b883835": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4442d34a1b": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c457f56903d": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c46b6816c3a": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c477960cb34": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c480fb41391": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c49b8b91319": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4a61f15945": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4bc89d1d12": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4c423df0d1": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4d4a660986": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4e8383669d": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c4fc99cac90": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c50b9105de5": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c5137cfd787": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da708a27775bb2755c525254b368": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c53c07290a1": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c5453878b17": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da708a27775bb2755c55b9302202": {
+    "answerable": false,
+    "outcome": "held"
+   }
+  },
+  "rmcp-synth-stage2-m23-test": {
+   "01a1da583d0571a29d7f24a5cfc0be11": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d267414ae8b69aa2f0b5e46": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d3071899cf03ad6c019e913": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d337157bf87e58032c0ae9b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d3771dfbe95a336575f94c2": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d4373dab9462005138aaee7": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d4b70ac81186cf10f318980": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d50723faa44763ee7970897": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d5576af8f156a98cc861a58": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d597772b8e349132c2fa1e8": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d5a70bc8e951fe1686c686a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d5c75d2a97b9da4b48ea005": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d5d74cdabd10ebc2b096a6a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d6273d89937aab8cfa5b67f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d6776afaf8442f932e1bbdc": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d727541ab2b58b04e3c05b0": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d807673b812a7dd31b869d5": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d85757fb254bba12d1f08dc": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583db3707c9480d5ed3779c654": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583db673b2bda712922538e169": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583dc774a2b667ddf862fead58": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583dc97036b153b3f55280662a": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583dcb732f999e58e931114a34": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583dd572ca999c69d0a61229e1": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583dd875c7bc4bcf218da16043": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ddb73d99434fbff9d084a31": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ddf733499061400e09473ad": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583de0738fbdcdd9b7804c38cf": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583df474379e3f9ba35e4bea19": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583dfa74b087295fd11f4e7534": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e04757bb156d45bce0c491f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e05702a80f72e94eb459c28": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e1371e1899eba910f139f47": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1675aaaa3a7239c7966e20": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1a70be98fd65ce803cf0a1": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1c7278aca5192d5148b68c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1d7257a469832e8fe59194": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1e74729f182e111776e49d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e2474cdb29ed8645b520ec0": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e297398aae98cde355aff78": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e3a70d8bb950d93945ba923": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e4770ef97df1f362a2043e1": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e4c72cca37768e32bb84b6b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e51745bb5528c554f91753f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e5572e28a889bbd827b3795": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e577011b265166428bc1afb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e5c70eda736e93e509ac3b8": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e6676db829378d9ae7235c9": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e68749bab3f3c5ee603309b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e747577b92624837ebedb02": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e7c73cbb4bfa62dfa8c0b6a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e7e7434bce6e9bae2acfd63": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e7f73eea5a31401fae0d4e5": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e807416a1e182e1be5d52a7": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e8272958002f2d4f5ccfe87": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e84701b82df5af9d589522e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e88729b83b09cf9d66f6169": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e8a741f9b59940abea6e4f1": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e9677059c0a834ee602e470": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e9976c987739e3c622e323c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ea771b5b3bb613ff6c765bd": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ea771b5b3bb6140d990246c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eb175408421af436aaf1942": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eb175408421af444f142233": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eb275d994fa1c3fd853ff89": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583eb47402805ea48fd7401982": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eb670d8951eb5ef2e6d86fd": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eba702bb53036834c800ce4": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ede745594199a63569886a3": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583edf719d91943cdc2364d7e4": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ee373c186d643fe4c350599": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ef37762861d663dfc07f639": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ef5718cbc1183e25188a052": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ef97625ab00d412c83f6d70": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583efb70c78b58995df145c1f6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583efb70c78b58995e45d70b12": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583efe7469ab2d5f1ba9a3fea8": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583efe7469ab2d5f1c6e69ac24": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f0177daa84de5a3911390ee": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f07752289cd5347852cc1f5": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f07752289cd53488f08dcfa": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f0e768188f4af68e2d8132c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f1070b18e04b84dd94e52ac": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f1070b18e04b84ed45986f0": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f117446970a53adb86d1284": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f137553a662cab9baa75b1c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f1f74efa2be387857396cf1": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f1f74efa2be387905128d68": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f2075028aed1daca1e065a4": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f2373d9a0e34432e615a522": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f297587bcde57b1afb57eea": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f32720da8dd7f23b8423442": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f347238a7d56279f78d8c76": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f37730eb7eea73f9713fe48": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f3c702f9c5430625386f608": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f3f70bd9089a308d00ee33c": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f467050af5c26636398b63d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f4b748f95b74d38428c4d3b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f6d71d09b59be1ed7e679cb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f7e761ca0c5b29dcab1bb31": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f8a7571882949dc599dc70d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f9471daaf15718ab1e7500c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f99778e8fc879027541be13": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fa574a192a67987409f29b6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583fb4751899e168ba8b625f94": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583fc874408371c944964d4ffb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583fd172669c63c429ec12dd7b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583fd276d48f56df87ff519cb5": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fe3716d81ef99b1e29216e7": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583feb70208f4838b3d188f8c9": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fee73c9af09d81f79863227": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583fee73c9af09d82030c8165d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fef70d1bf6410754f0158b9": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ffa77c488e2721c2ca93bc8": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da58400470f49d20418233dc7668": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da584007738d996349716a0b1b8b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da58400a71ebb4591b896d0876c2": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf6c7a1fa65e": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf6e16ce517f": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf6facfecdd0": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf70e59296b8": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf717a906be5": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf72ae088387": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf73d05de67c": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7427ce51f7": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf751418a8c5": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf769e9b58e6": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7734d3c0a3": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf788bb6f8fd": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf791883a66c": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf7a06ec0a08": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7bfc3fa593": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf7c2d2331f0": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7ddfb24e43": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7ea023a1ce": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf7f3d6799b1": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf806141b422": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf81718b1c72": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf828f782de4": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf83598ba822": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf847c4fd729": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf864ffefa21": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf875d62a443": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf88566873db": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf89f871a0d2": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1f50d7a55719f9ca744a32ed750e4": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a55719f9ca744a44054a652": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a55719f9ca744a501fbdbfe": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a55719f9ca744a6c3d01266": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a55719f9ca744a7d5b73963": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a5e70e89d04ab6c2db6d4d0": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a5f76e4820de6ba749013a0": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a5f76e4820de6bbcac8a42d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a5f76e4820de6bc41c8f93f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a5f76e4820de6bdb0ec92ce": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a60735891875b45bf49bd6c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a66723c898bf58c521c98cb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a66723c898bf58d27d33c9d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a66723c898bf58ed78580b6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a66723c898bf58fc2dc326e": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a7b73b79835a553214cad08": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a7b73b79835a5544f5a80ec": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a7b73b79835a55583a6a5c6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a7d739b89e92bca8086f449": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a7d739b89e92bcb44c26d0a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a7d739b89e92bcc289b1f2c": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a7d739b89e92bcd6ac1c36c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a7e75098109b81fbbf8b007": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a7f74cda6f9cb50727ac68b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a80773494035446306366ab": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a8171ada11794ac6d225812": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8171ada11794ad50e5dd11": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8171ada11794aea45e7848": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8171ada11794af50e2ca6a": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a8475d087e4cfb58054ba49": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a85722c8789a40ba13699f4": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a85722c8789a40c3eb62e52": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a85722c8789a40df3e84b5a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8677e4b00cbbc1e7bf9a0f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a877739b66ce8ff9f10b498": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a877739b66ce90014c85b5e": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a877739b66ce901e522bee1": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a88733b8fdddc6a60a3e499": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a88733b8fdddc6b154b510f": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a88733b8fdddc6c61d79ec4": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a88733b8fdddc6dd298f8ca": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8e73c8a35c15b0adbd04dd": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8e73c8a35c15b1e61f6049": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8e73c8a35c15b268ca5f50": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8e73c8a35c15b3433775be": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8e73c8a35c15b4184d7b6e": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a8f72d5b360d015f18b8a5d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a91708f8706e57275e4bf4a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a91708f8706e5735e0fc510": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a91708f8706e574fcc8ee3e": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7a9f71879c5064818f6f043f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a9f71879c506482fe56a228": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a9f71879c506483686de565": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a9f71879c5064840cb3bb16": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7a9f71879c506485c0355543": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7aa870d2b3b611bcfc1fd042": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1f50d7aa870d2b3b611bd80ac61f5": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7aa973b08fed5b09a9da1713": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7aa973b08fed5b0a52f39423": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1f50d7aa973b08fed5b0b23fe5aa8": {
+    "answerable": true,
+    "outcome": "shown"
+   }
+  },
+  "rmcp-synth-stage2": {
+   "01a1da583d0571a29d7f24a5cfc0be11": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d267414ae8b69aa2f0b5e46": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d3071899cf03ad6c019e913": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d337157bf87e58032c0ae9b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d3771dfbe95a336575f94c2": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d4373dab9462005138aaee7": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d4b70ac81186cf10f318980": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d50723faa44763ee7970897": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d5576af8f156a98cc861a58": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d597772b8e349132c2fa1e8": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d5a70bc8e951fe1686c686a": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d5c75d2a97b9da4b48ea005": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d5d74cdabd10ebc2b096a6a": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d6273d89937aab8cfa5b67f": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d6776afaf8442f932e1bbdc": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d727541ab2b58b04e3c05b0": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583d807673b812a7dd31b869d5": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583d85757fb254bba12d1f08dc": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583db3707c9480d5ed3779c654": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583db673b2bda712922538e169": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583dc774a2b667ddf862fead58": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583dc97036b153b3f55280662a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583dcb732f999e58e931114a34": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583dd572ca999c69d0a61229e1": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583dd875c7bc4bcf218da16043": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583ddb73d99434fbff9d084a31": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ddf733499061400e09473ad": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583de0738fbdcdd9b7804c38cf": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583df474379e3f9ba35e4bea19": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583dfa74b087295fd11f4e7534": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e04757bb156d45bce0c491f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e05702a80f72e94eb459c28": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1371e1899eba910f139f47": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1675aaaa3a7239c7966e20": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e1a70be98fd65ce803cf0a1": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e1c7278aca5192d5148b68c": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e1d7257a469832e8fe59194": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e1e74729f182e111776e49d": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e2474cdb29ed8645b520ec0": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e297398aae98cde355aff78": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e3a70d8bb950d93945ba923": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e4770ef97df1f362a2043e1": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e4c72cca37768e32bb84b6b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e51745bb5528c554f91753f": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e5572e28a889bbd827b3795": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e577011b265166428bc1afb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e5c70eda736e93e509ac3b8": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e6676db829378d9ae7235c9": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e68749bab3f3c5ee603309b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e747577b92624837ebedb02": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e7c73cbb4bfa62dfa8c0b6a": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e7e7434bce6e9bae2acfd63": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e7f73eea5a31401fae0d4e5": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e807416a1e182e1be5d52a7": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e8272958002f2d4f5ccfe87": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583e84701b82df5af9d589522e": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e88729b83b09cf9d66f6169": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e8a741f9b59940abea6e4f1": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e9677059c0a834ee602e470": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583e9976c987739e3c622e323c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ea771b5b3bb613ff6c765bd": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ea771b5b3bb6140d990246c": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583eb175408421af436aaf1942": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eb175408421af444f142233": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eb275d994fa1c3fd853ff89": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583eb47402805ea48fd7401982": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583eb670d8951eb5ef2e6d86fd": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583eba702bb53036834c800ce4": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583ede745594199a63569886a3": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583edf719d91943cdc2364d7e4": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ee373c186d643fe4c350599": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583ef37762861d663dfc07f639": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583ef5718cbc1183e25188a052": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583ef97625ab00d412c83f6d70": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583efb70c78b58995df145c1f6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583efb70c78b58995e45d70b12": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583efe7469ab2d5f1ba9a3fea8": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583efe7469ab2d5f1c6e69ac24": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f0177daa84de5a3911390ee": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f07752289cd5347852cc1f5": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f07752289cd53488f08dcfa": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f0e768188f4af68e2d8132c": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f1070b18e04b84dd94e52ac": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f1070b18e04b84ed45986f0": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f117446970a53adb86d1284": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f137553a662cab9baa75b1c": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f1f74efa2be387857396cf1": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f1f74efa2be387905128d68": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f2075028aed1daca1e065a4": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f2373d9a0e34432e615a522": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f297587bcde57b1afb57eea": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f32720da8dd7f23b8423442": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f347238a7d56279f78d8c76": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f37730eb7eea73f9713fe48": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f3c702f9c5430625386f608": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f3f70bd9089a308d00ee33c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f467050af5c26636398b63d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f4b748f95b74d38428c4d3b": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f6d71d09b59be1ed7e679cb": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f7e761ca0c5b29dcab1bb31": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f8a7571882949dc599dc70d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583f9471daaf15718ab1e7500c": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583f99778e8fc879027541be13": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fa574a192a67987409f29b6": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583fb4751899e168ba8b625f94": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fc874408371c944964d4ffb": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fd172669c63c429ec12dd7b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fd276d48f56df87ff519cb5": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fe3716d81ef99b1e29216e7": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583feb70208f4838b3d188f8c9": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fee73c9af09d81f79863227": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da583fee73c9af09d82030c8165d": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583fef70d1bf6410754f0158b9": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da583ffa77c488e2721c2ca93bc8": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da58400470f49d20418233dc7668": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da584007738d996349716a0b1b8b": {
+    "answerable": true,
+    "outcome": "held"
+   },
+   "01a1da58400a71ebb4591b896d0876c2": {
+    "answerable": true,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf6c7a1fa65e": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf6e16ce517f": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf6facfecdd0": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf70e59296b8": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf717a906be5": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf72ae088387": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf73d05de67c": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7427ce51f7": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf751418a8c5": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf769e9b58e6": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7734d3c0a3": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf788bb6f8fd": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf791883a66c": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7a06ec0a08": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7bfc3fa593": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7c2d2331f0": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7ddfb24e43": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf7ea023a1ce": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf7f3d6799b1": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf806141b422": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf81718b1c72": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf828f782de4": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf83598ba822": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf847c4fd729": {
+    "answerable": false,
+    "outcome": "shown"
+   },
+   "01a1da58400d73559e5dbf864ffefa21": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf875d62a443": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf88566873db": {
+    "answerable": false,
+    "outcome": "held"
+   },
+   "01a1da58400d73559e5dbf89f871a0d2": {
+    "answerable": false,
+    "outcome": "shown"
+   }
+  }
+ },
+ "runs": [
+  {
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2-m23-test",
+   "version": "m23",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 49
+   }
+  },
+  {
+   "collection": "rust",
+   "eval_set": "rust-synth-300",
+   "run": "rust-synth-stage2",
+   "version": "v1",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 29
+   }
+  },
+  {
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2-m23-test",
+   "version": "m23",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 152
+   }
+  },
+  {
+   "collection": "rmcp",
+   "eval_set": "rmcp-synth-300",
+   "run": "rmcp-synth-stage2",
+   "version": "v1",
+   "generators": {
+    "gemini/gemini-3.5-flash-lite": 56
+   }
+  }
+ ]
+}

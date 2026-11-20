@@ -24,3 +24,6 @@
 {"at": 1795097084, "tier": "dev", "purpose": "trust m19-standard", "candidate": null, "milestone": null}
 {"at": 1795113865, "tier": "dev", "purpose": "htmlclean m21-htmlclean", "candidate": null, "milestone": null}
 {"at": 1795115016, "tier": "dev", "purpose": "drift-replay m21-drift-replay", "candidate": null, "milestone": null}
+{"at": 1795186572, "tier": "dev", "purpose": "blind answer audit sheets", "candidate": "blind-answer-audit", "milestone": "blind-answer-audit"}
+{"at": 1795186572, "tier": "confirm", "purpose": "blind answer audit sheets", "candidate": "blind-answer-audit", "milestone": "blind-answer-audit"}
+{"at": 1795186572, "tier": "sealed", "purpose": "blind answer audit sheets", "candidate": "blind-answer-audit", "milestone": "blind-answer-audit"}
