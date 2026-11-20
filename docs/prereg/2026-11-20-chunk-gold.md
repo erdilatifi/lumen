@@ -86,4 +86,4 @@ The results file records the git SHA, the lumen binary, index ids and their chun
 
 ## Deviations
 
-None yet.
+- 2026-11-20, before any retrieval: the `rust` collection's `default_index_id` points to an index with a fine-tuned embedder (`bge-small-lumen-adapted`) left by an earlier tuning study, not to the recursive-256 + context headers bge-small index that the configuration table above names as the default. The reference for the primary comparison is the index the table names (`01a1daa05cf375619ad0ef8b0877955a`), because the six configurations were chosen as one chunker and embedder family and the fine-tuned index is not one of them. The fine-tuned index is not scored. For `rmcp` the collection default and the table agree (code-256 + context headers).
