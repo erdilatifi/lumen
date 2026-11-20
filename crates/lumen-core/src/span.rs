@@ -82,7 +82,9 @@ pub struct Anchor {
     pub content_hash: String,
 }
 
-const CONTEXT_CHARS: usize = 48;
+pub const CONTEXT_CHARS: usize = 48;
+pub const FUZZY_CONTEXT_CHARS: usize = 24;
+const FUZZY_SLACK: usize = 64;
 
 impl Anchor {
     pub fn capture(doc: &str, start: usize, end: usize) -> Self {
@@ -118,21 +120,26 @@ pub fn reanchor(doc: &str, anchor: &Anchor) -> Reanchor {
         let best = exact
             .iter()
             .copied()
-            .max_by_key(|&i| context_score(doc, i, i + anchor.text.len(), anchor))
+            .max_by_key(|&i| {
+                (
+                    context_score(doc, i, i + anchor.text.len(), anchor),
+                    std::cmp::Reverse(i),
+                )
+            })
             .unwrap_or(exact[0]);
         let (start, end) = to_span(best, best + anchor.text.len());
         return Reanchor::Exact { start, end };
     }
-    let prefix = tail(&anchor.prefix, 24);
-    let suffix = head(&anchor.suffix, 24);
+    let prefix = tail(&anchor.prefix, FUZZY_CONTEXT_CHARS);
+    let suffix = head(&anchor.suffix, FUZZY_CONTEXT_CHARS);
     if prefix.is_empty() || suffix.is_empty() {
         return Reanchor::Stale;
     }
-    let max_len = anchor.text.len() * 2 + 64;
+    let max_len = anchor.text.chars().count() * 2 + FUZZY_SLACK;
     for (p, _) in doc.match_indices(prefix) {
         let body_start = p + prefix.len();
         if let Some(rel) = doc[body_start..].find(suffix)
-            && rel <= max_len
+            && map.to_char(body_start + rel) - map.to_char(body_start) <= max_len
         {
             let (start, end) = to_span(body_start, body_start + rel);
             return Reanchor::Fuzzy { start, end };
