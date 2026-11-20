@@ -17,6 +17,7 @@ import { tilt } from "@/lib/tilt";
 import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
 import { withheldCount } from "@/lib/verified";
+import { fallbackHint } from "@/lib/fallback";
 import { useApp } from "@/state/app";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
@@ -211,6 +212,11 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
           </span>
           <div className="ml-auto">{backend().mode === "live" && <Feedback traceId={traceId} />}</div>
         </div>
+      )}
+      {state.done && fallbackHint(state.done.generator) && (
+        <p className="border-l-2 border-line pl-3 text-[12px] text-muted" data-testid="fallback-hint">
+          {fallbackHint(state.done.generator)}
+        </p>
       )}
     </article>
   );
