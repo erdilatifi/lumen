@@ -15,14 +15,9 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
 
 - [x] **Review the synthetic test sets** — done (`docs/devlog/M2.md`, "Test-set review"): 60 cases, 22% rejected, verdicts stored on the cases. Optional for the owner: open Lab → Test sets and overturn any verdict you disagree with.
 
-- [ ] **Write 60 real questions** (4–5 hours). A stand-in exists: `rust-learner-60`, 60 learner-style questions written as a stand-in, recall 0.78 hybrid (`docs/devlog/M2.md`). Questions from a real user remain the final exam for corpus A; never used for training. Ask each in the web app (Ask), then:
-  ```
-  ./target/release/lumen lab promote <trace id> --eval-set rust-real-60
-  ```
-  Fix each gold span in Lab → Test sets, then run:
-  ```
-  cd python && uv run lumen-lab stage1 --collection rust --eval-set rust-real-60 --name rust-real-stage1 --rerank
-  ```
+- [x] **Write 60 real questions** — done 2026-11-20 (`docs/devlog/M2.md`, "Owner questions"). Set `rust-real-60`, spans in `benchmarks/labels/rust-real-60.jsonl`; two answers corrected against the source, one question unanswerable from the corpus. Recall@2k: shipped default 0.755, `adapted/hybrid` 0.848 (+0.094, p 0.033).
+
+- [ ] **Decide the default rust pipeline** (5 minutes): keep `default-context` (35 ms p95, 33 MB model) or switch to `adapted` (+9 points recall on your questions, about 120 ms p95, 133 MB model). Trade-off in `docs/devlog/M5.md`, last bullet of the third run.
 
 - [x] **Label 100 claims** — done 2026-11-20 (`docs/devlog/M4.md`). 24 labels corrected in adjudication with the originals kept; xsmall κ 0.68 (3-class) and 0.74 (binary), hosted judge 0.83. ADR 0012 accepted.
 
