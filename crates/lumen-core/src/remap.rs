@@ -233,8 +233,7 @@ impl DiffMap {
 
 pub fn by_anchor(new: &str, anchor: &Anchor, start: usize) -> Remap {
     match reanchor(new, anchor) {
-        Reanchor::Exact { start: s, end } if s == start => Remap::Exact { start: s, end },
-        Reanchor::Exact { start, end } => Remap::Moved { start, end },
+        Reanchor::Exact { start: s, end } => placed(s, end, start),
         Reanchor::Fuzzy { start, end } => Remap::Changed {
             start,
             end,
@@ -242,6 +241,21 @@ pub fn by_anchor(new: &str, anchor: &Anchor, start: usize) -> Remap {
         },
         Reanchor::Stale => Remap::Stale,
     }
+}
+
+fn placed(start: usize, end: usize, old_start: usize) -> Remap {
+    if start == old_start {
+        Remap::Exact { start, end }
+    } else {
+        Remap::Moved { start, end }
+    }
+}
+
+fn verbatim_within(new: &str, text: &str, start: usize, end: usize) -> Option<usize> {
+    let window: String = new.chars().skip(start).take(end - start).collect();
+    window
+        .find(text)
+        .map(|byte| start + window[..byte].chars().count())
 }
 
 pub fn remap(
@@ -262,6 +276,10 @@ pub fn remap(
                 _ => Remap::Stale,
             }
         }
+        found @ Remap::Changed {
+            start: s, end: e, ..
+        } => verbatim_within(new, &anchor.text, s, e)
+            .map_or(found, |p| placed(p, p + anchor.text.chars().count(), start)),
         found => found,
     }
 }
@@ -376,6 +394,53 @@ mod tests {
         assert_eq!(
             remap_text(OLD, &new, "Retries are off by default."),
             Remap::Stale
+        );
+    }
+
+    #[test]
+    fn a_span_kept_verbatim_inside_a_widened_diff_range_lands_on_its_text() {
+        let old = "X
+
+A
+}
+}
+
+T
+";
+        let new = "Y
+
+A
+}
+}
+
+B
+}
+}
+
+T
+";
+        let (s, e) = find(
+            old, "A
+}
+}",
+        );
+        let diff = DiffMap::new(old, new).unwrap();
+        assert!(matches!(diff.span(s, e), Remap::Changed { .. }));
+        let found = remap(Some(&diff), new, &Anchor::capture(old, s, e), s, e);
+        assert_eq!(found, Remap::Exact { start: s, end: e });
+        let shifted = format!(
+            "Intro.
+{new}"
+        );
+        let diff = DiffMap::new(old, &shifted).unwrap();
+        let (ns, ne) = find(
+            &shifted, "A
+}
+}",
+        );
+        assert_eq!(
+            remap(Some(&diff), &shifted, &Anchor::capture(old, s, e), s, e),
+            Remap::Moved { start: ns, end: ne }
         );
     }
 
