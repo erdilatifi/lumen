@@ -60,13 +60,13 @@ impl Tokens {
 }
 
 pub struct FixedChunker {
-    max: usize,
-    overlap: usize,
+    pub(crate) max: usize,
+    pub(crate) overlap: usize,
 }
 
 pub struct RecursiveChunker {
-    max: usize,
-    overlap: usize,
+    pub(crate) max: usize,
+    pub(crate) overlap: usize,
 }
 
 pub struct SemanticChunker {
@@ -76,7 +76,7 @@ pub struct SemanticChunker {
 }
 
 pub struct CodeChunker {
-    fallback: RecursiveChunker,
+    pub(crate) fallback: RecursiveChunker,
 }
 
 pub fn build_chunker(config: &PipelineConfig, embedder: Arc<dyn Embedder>) -> Box<dyn Chunker> {
