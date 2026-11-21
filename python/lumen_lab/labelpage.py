@@ -9,10 +9,16 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from lumen_lab import audit, claimaudit, revbench, spanaudit
+
 OPTIONS: dict[str, list[str]] = {
-    "correct": ["correct", "partial", "wrong"],
-    "supported": ["yes", "partly", "no"],
-    "class": ["exact", "moved", "edited", "deleted"],
+    name: list(values)
+    for name, values in {
+        **audit.FIELDS,
+        **spanaudit.FIELDS,
+        **claimaudit.FIELDS,
+        "class": revbench.CLASSES,
+    }.items()
 }
 ITEM_HEADING = re.compile(r"^## ([A-Z]\d+)\s*$", re.MULTILINE)
 LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")

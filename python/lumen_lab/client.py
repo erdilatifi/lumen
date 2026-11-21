@@ -1,7 +1,5 @@
-import json
 import sys
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -65,14 +63,6 @@ class Lumen:
             "/v1/retrieve", {"collection": collection, "query": query, **options}, idempotent=True
         )
         return result
-
-    def query_events(self, collection: str, query: str, **options: Any) -> Iterator[dict[str, Any]]:
-        body = {"collection": collection, "query": query, "stream": True, **options}
-        with self.http.stream("POST", "/v1/query", json=body) as response:
-            response.raise_for_status()
-            for line in response.iter_lines():
-                if line.startswith("data:"):
-                    yield json.loads(line[5:])
 
     def cases(self, eval_set_id: str) -> list[dict[str, Any]]:
         moved = self.post(f"/v1/eval-sets/{eval_set_id}/reanchor", {})

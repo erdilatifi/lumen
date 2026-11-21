@@ -26,6 +26,12 @@ Protocol: `docs/prereg/2026-11-20-span-validation.md`. Generated at commit 7a012
 3. Each item shows the question and, for each gold span, its path, the span, and about 400 characters either side with the span between ⟦ and ⟧. Only the span counts. You may open and search the source corpus at the pinned revision.
 4. Do not open `key.json`, `benchmarks/review/`, `docs/devlog/M2.md` or the eval-set exports, and do not discuss items, until both files are complete.
 
+A labels file can also be filled in a local browser page that shows one item at a time and accepts only values from the rubric. From `python/`:
+
+```
+uv run python -m lumen_lab.labelpage --sheet ../benchmarks/audit/2026-11-20-span-validation/sheet-r1.md --labels ../benchmarks/audit/2026-11-20-span-validation/labels-r1.csv
+```
+
 If one person labels both roles (deviation in the pre-registration): do the reviewer 2 pass at least 7 days after finishing reviewer 1, on `sheet-r2.md` and a blank `labels-r2.csv`, without opening `labels-r1.csv`.
 
 ## Owner

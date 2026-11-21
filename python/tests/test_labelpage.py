@@ -57,6 +57,22 @@ def test_save_rejects_a_value_outside_the_rubric(tmp_path: Path) -> None:
         Session(sheet, labels).save("A001", {"correct": "maybe"})
 
 
+@pytest.mark.parametrize(
+    ("header", "column", "good", "bad"),
+    [
+        ("item,contains,ambiguous,note", "contains", "partly", "maybe"),
+        ("item,contains,ambiguous,note", "ambiguous", "possibly", "maybe"),
+        ("item,label,note", "label", "skip", "maybe"),
+    ],
+)
+def test_every_audit_sheet_rubric_is_enforced(tmp_path: Path, header: str, column: str, good: str, bad: str) -> None:
+    sheet, labels = write(tmp_path, f"{header}\nA001{',' * header.count(',')}\n")
+    session = Session(sheet, labels)
+    session.save("A001", {column: good})
+    with pytest.raises(ValueError):
+        session.save("A001", {column: bad})
+
+
 def test_labels_for_items_missing_from_the_sheet_are_refused(tmp_path: Path) -> None:
     sheet, labels = write(tmp_path, "item,class,accept,quote,note\nR009,,,,\n")
     with pytest.raises(SystemExit):
