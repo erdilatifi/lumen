@@ -29,6 +29,7 @@ from lumen_lab import (
     calibrate,
     chunkgold,
     citeaudit,
+    claimaudit,
     claims,
     contract,
     corpora,
@@ -51,6 +52,7 @@ from lumen_lab import (
     revbench,
     revisions,
     runner,
+    selective,
     slots,
     spanaudit,
     stage2,
@@ -69,6 +71,7 @@ from lumen_lab.paths import CORPORA_DIR, ROOT, RUNS
 
 LABEL_NOTES = {
     "human": "Labels written by hand.",
+    "human-blind": "Blind hand labels from two reviewers, disagreements adjudicated; verifier verdicts were hidden.",
     "human-adjudicated": (
         "The owner's hand labels, with 24 of 100 corrected against the written rules by the AI coding assistant, "
         "which could see the construction labels and checker outputs; originals and reasons kept per claim. "
@@ -935,6 +938,209 @@ def cmd_span_analyse(args: argparse.Namespace) -> None:
     target.write_text(text, encoding="utf-8", newline="\n")
     print(text)
     print(f"-> {target}")
+
+
+def provenance(seed: int, tier: str) -> list[str]:
+    sha, dirty = git_state()
+    return [
+        f"- Date: {datetime.now(UTC).date().isoformat()}",
+        f"- Commit: `{sha}`" + (" (working tree had changes)" if dirty else ""),
+        f"- Seed: {seed}; tier: {tier}",
+        f"- Pre-registration: `{selective.PREREG}`",
+        "",
+    ]
+
+
+def dev_population(db: sqlite3.Connection, corpus: str, purpose: str) -> tuple[dict[str, dict[str, Any]], set[str]]:
+    eval_set, split = selective.CORPORA[corpus]
+    cases = selective.load_cases(db, eval_set)
+    try:
+        dev = {c["id"] for c in tiers.open_tier(split, tiers.DEV, cases, purpose, None, None)}
+    except tiers.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    return {c["id"]: c for c in cases}, dev
+
+
+def judged(
+    db: sqlite3.Connection, run: str, fixes: list[dict[str, Any]], purpose: str
+) -> tuple[list[selective.Outcome], Counter[str]]:
+    corpus = run.split("-")[0]
+    cases, dev = dev_population(db, corpus, purpose)
+    eval_set = selective.CORPORA[corpus][0]
+    rows = stage2.overruled({run: stage2.load_rows(RUNS / "stage2" / f"{run}.jsonl")}, fixes, eval_set)[run]
+    unanswerable = read_jsonl(ROOT / "benchmarks" / "labels" / "unanswerable-audit.jsonl")
+    mine = {i: r for i, r in rows.items() if i in dev}
+    return selective.outcomes(mine, cases, stage2.relabelled(unanswerable, eval_set))
+
+
+def read_db(path: str) -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+
+
+def cmd_risk_coverage(args: argparse.Namespace) -> None:
+    db = read_db(args.db)
+    fixes = read_jsonl(Path(args.judge_audit))
+    lines = ["# Answer quality: coverage at fixed risk", "", *provenance(selective.SEED, "dev")]
+    lines += ["## Model-judged, dev tier", ""]
+    for run in selective.DESIGN:
+        items, dropped = judged(db, run, fixes, "risk-coverage")
+        lines += selective.curve_section(f"{run}, dev tier", items, selective.MODEL_JUDGED)
+        lines += [f"Left out: {dict(dropped) or 'none'}.", ""]
+    if args.adjudication:
+        folder = Path(args.audit_dir)
+        key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+        names = [i["item"] for i in key["items"]]
+        decisions = list(csv.DictReader(io.StringIO(Path(args.adjudication).read_text(encoding="utf-8"))))
+        try:
+            r1 = audit.read_labels((folder / "labels-r1.csv").read_text(encoding="utf-8"), names)
+            r2 = audit.read_labels((folder / "labels-r2.csv").read_text(encoding="utf-8"), names)
+            merged, _ = audit.merge(r1, r2, decisions)
+        except audit.Invalid as e:
+            sys.exit(f"labels: {e}")
+        lines += ["## Human-labelled, burned test-split cases", "", selective.HUMAN_NOTE, ""]
+        for run in selective.DESIGN:
+            rows = stage2.load_rows(RUNS / "stage2" / f"{run}.jsonl")
+            items = selective.human_outcomes(key, merged, run, rows)
+            lines += selective.curve_section(f"{run}, shown answers", items, "human-labelled")
+    else:
+        lines += ["## Human-labelled", "", "Not run: the blind answer audit is not adjudicated yet.", ""]
+    target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    target.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    print(f"-> {target}")
+
+
+def cmd_error_gates(args: argparse.Namespace) -> None:
+    db = read_db(args.db)
+    fixes = read_jsonl(Path(args.judge_audit))
+    sets = {
+        "Design set (M23 dev-tier rows, in-sample, model-judged with review)": (selective.DESIGN, fixes),
+        "Check set (v2 dev-tier rows, model-judged without review)": (selective.CHECK, []),
+    }
+    lines = ["# Answer quality: error gates", "", *provenance(selective.SEED, "dev"), selective.GATE_NOTE, ""]
+    for title, (runs, reviewed) in sets.items():
+        lines += [f"## {title}", ""]
+        pooled: list[selective.Outcome] = []
+        for run in runs:
+            items, dropped = judged(db, run, reviewed, "error-gates")
+            pooled += items
+            lines += selective.gate_rows(run, selective.family(items), None)
+            lines += [f"Left out: {dict(dropped) or 'none'}.", ""]
+        results = selective.family(pooled)
+        checked = runs == selective.CHECK
+        lines += selective.gate_rows("Pooled", results, selective.holm_family(results) if checked else None)
+        if checked:
+            adopted = [" or ".join(r.gates) for r in results[: len(selective.FAMILY)] if r.adopted]
+            lines += [f"Decision rule: {', '.join(adopted) + ' pass' if adopted else 'no gate passes'}.", ""]
+        lines += ["Answers the gates remove:", "", *selective.removed_examples(pooled, lambda i: i[:12])]
+    target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    target.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    print("\n".join(lines))
+    print(f"-> {target}")
+
+
+def cmd_claim_sheets(args: argparse.Namespace) -> None:
+    out = Path(args.out)
+    if out.exists():
+        sys.exit(f"refusing to overwrite {out}; sheets are generated once")
+    db = read_db(args.db)
+    records: list[dict[str, Any]] = []
+    skipped: Counter[str] = Counter()
+    population: dict[str, Any] = {}
+    for corpus, (eval_set, split) in selective.CORPORA.items():
+        cases, dev = dev_population(db, corpus, "blind claim audit sheets")
+        runs = sorted((RUNS / "stage2").glob(f"{corpus}-*.jsonl"))
+        found, lost = claimaudit.collect(db, runs, {i: c["question"] for i, c in cases.items()}, dev)
+        records += [{**r, "eval_set": eval_set} for r in found]
+        skipped += lost
+        population[eval_set] = {
+            "split": f"{split}:dev",
+            "runs": [r.stem for r in runs],
+            "sentences": dict(Counter(r["verdict"] for r in found)),
+        }
+    chosen = claimaudit.sample(records)
+    items = audit.number(chosen, "C", audit.SEEDS[0])
+    second = [items[i] for i in audit.order(len(items), audit.SEEDS[1])]
+    names = [i["item"] for i in items]
+    files = {
+        "sheet-r1.md": claimaudit.sheet("Claim audit, reviewer 1", items),
+        "sheet-r2.md": claimaudit.sheet("Claim audit, reviewer 2", second),
+        "labels-r1.csv": audit.template(names, claimaudit.FIELDS),
+        "labels-r2.csv": audit.template([i["item"] for i in second], claimaudit.FIELDS),
+        "key.json": json.dumps({"items": items}, indent=1, ensure_ascii=False) + "\n",
+        "README.md": claimaudit.README,
+    }
+    out.mkdir(parents=True)
+    for name, content in files.items():
+        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    sha, dirty = git_state()
+    manifest_out = {
+        "created": datetime.now(UTC).date().isoformat(),
+        "git_sha": sha,
+        "git_dirty": dirty,
+        "seeds": list(audit.SEEDS),
+        "prereg": selective.PREREG,
+        "population": population,
+        "skipped": dict(skipped),
+        "sample": dict(Counter(i["verdict"] for i in items)),
+        "files": {name: sha256(out / name) for name in files},
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest_out, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(items)} items of {len(records)} sentences -> {out}")
+    print(json.dumps({k: manifest_out[k] for k in ("population", "skipped", "sample")}, indent=1))
+
+
+def cmd_claim_labels(args: argparse.Namespace) -> None:
+    folder = Path(args.dir)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    if sha256(folder / "key.json") != manifest["files"]["key.json"]:
+        sys.exit("key.json changed since the sheets were generated")
+    items = json.loads((folder / "key.json").read_text(encoding="utf-8"))["items"]
+    names = [i["item"] for i in items]
+    try:
+        r1 = audit.read_labels((folder / "labels-r1.csv").read_text(encoding="utf-8"), names, claimaudit.FIELDS)
+        r2 = audit.read_labels((folder / "labels-r2.csv").read_text(encoding="utf-8"), names, claimaudit.FIELDS)
+    except audit.Invalid as e:
+        sys.exit(f"labels: {e}")
+    both = [i for i in names if "skip" not in (r1[i]["label"], r2[i]["label"])]
+    raters = audit.agree([r1[i]["label"] for i in both], [r2[i]["label"] for i in both], claimaudit.LABELS)
+    agreement = audit.agreement_lines("Reviewer agreement (raw labels, skips left out)", {"label": raters})
+    if not args.adjudication:
+        print("\n".join(agreement))
+        target = folder / "adjudication.csv"
+        if target.exists():
+            sys.exit(f"{target} exists; fill it in and pass it with --adjudication")
+        columns = ("item", "field", "r1", "r2", "label", "decided_by", "reason")
+        found = audit.disagreements(r1, r2, claimaudit.FIELDS)
+        target.write_text(audit.write_rows(found, columns), encoding="utf-8", newline="\n")
+        print(f"{len(found)} disagreements -> {target}; decide each, then run again with --adjudication")
+        return
+    decisions = list(csv.DictReader(io.StringIO(Path(args.adjudication).read_text(encoding="utf-8"))))
+    try:
+        merged, unresolved = audit.merge(r1, r2, decisions, claimaudit.FIELDS)
+    except audit.Invalid as e:
+        sys.exit(f"adjudication: {e}")
+    human = {i: v["label"] for i, v in merged.items()}
+    labels_out = ROOT / "benchmarks" / "labels" / f"{args.name}.jsonl"
+    rows = claimaudit.claim_rows(items, human)
+    labels_out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    lines = [f"# {args.name}", "", *provenance(audit.SEEDS[0], "dev"), *agreement, ""]
+    lines += [
+        f"Decided by the stricter label: {len(unresolved)}.",
+        "",
+        "## Stored verifier verdicts vs adjudicated labels",
+        "",
+    ]
+    lines += claimaudit.analysis(items, human)
+    lines += [
+        "## Secondary: the current verifier on the same items",
+        "",
+        f"`lumen-lab bakeoff --claims {labels_out.relative_to(ROOT).as_posix()} --name {args.name}-bench`",
+        "",
+    ]
+    target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    target.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    print("\n".join(lines))
+    print(f"-> {target} and {labels_out}")
 
 
 def cmd_revisions(args: argparse.Namespace) -> None:
@@ -2053,6 +2259,37 @@ def main() -> None:
     p.add_argument("--adjudication")
     p.add_argument("--one-labeller", action="store_true", help="both label files are one person's two passes")
     p.set_defaults(func=cmd_span_analyse)
+
+    judge_audit = str(ROOT / "benchmarks" / "labels" / "judge-audit.jsonl")
+    blind = ROOT / "benchmarks" / "audit" / "2026-11-20-blind-answer-audit"
+    p = sub.add_parser(
+        "risk-coverage", help="coverage at fixed risk and the risk-coverage curve from saved stage-2 runs"
+    )
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--judge-audit", default=judge_audit)
+    p.add_argument("--audit-dir", default=str(blind))
+    p.add_argument("--adjudication", help="adjudicated blind answer audit; adds the human-labelled section")
+    p.add_argument("--name", default="answer-quality-risk-coverage")
+    p.set_defaults(func=cmd_risk_coverage)
+
+    p = sub.add_parser("error-gates", help="the pre-registered answer gates on saved stage-2 runs, dev tier")
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--judge-audit", default=judge_audit)
+    p.add_argument("--name", default="answer-quality-error-gates")
+    p.set_defaults(func=cmd_error_gates)
+
+    p = sub.add_parser(
+        "claim-sheets", help="blind sheets of answer sentences and cited passages for the verifier audit"
+    )
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "audit" / "2026-11-20-blind-claim-audit"))
+    p.set_defaults(func=cmd_claim_sheets)
+
+    p = sub.add_parser("claim-labels", help="agreement, adjudication and verifier analysis for the blind claim audit")
+    p.add_argument("--dir", default=str(ROOT / "benchmarks" / "audit" / "2026-11-20-blind-claim-audit"))
+    p.add_argument("--name", default="claims-answers-human")
+    p.add_argument("--adjudication")
+    p.set_defaults(func=cmd_claim_labels)
 
     p = sub.add_parser("revisions", help="revision pairs and sampled citation spans from pinned public history")
     p.add_argument("--out", default=str(ROOT / "data" / "revisions"))
