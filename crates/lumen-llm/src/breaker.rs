@@ -82,20 +82,20 @@ mod tests {
 
     #[test]
     fn opens_after_threshold_and_half_opens_after_cooldown() {
-        let b = Breaker::new(2, Duration::from_millis(30));
+        let b = Breaker::new(2, Duration::from_millis(200));
         assert!(b.allow());
         b.failure();
         assert_eq!(b.state(), BreakerState::Closed);
         b.failure();
         assert_eq!(b.state(), BreakerState::Open);
         assert!(!b.allow());
-        std::thread::sleep(Duration::from_millis(40));
+        std::thread::sleep(Duration::from_millis(250));
         assert_eq!(b.state(), BreakerState::HalfOpen);
         assert!(b.allow());
         assert!(!b.allow());
         b.failure();
         assert_eq!(b.state(), BreakerState::Open);
-        std::thread::sleep(Duration::from_millis(40));
+        std::thread::sleep(Duration::from_millis(250));
         assert!(b.allow());
         b.success();
         assert_eq!(b.state(), BreakerState::Closed);

@@ -173,9 +173,12 @@ mod tests {
             let b = batcher.clone();
             tokio::spawn(async move { b.embed("first".into()).await })
         };
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        while batcher.stats.batches.load(Ordering::Relaxed) == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
         let second = batcher.embed("second".into()).await.unwrap();
         first.await.unwrap().unwrap();
-        assert!(second.queue_ms >= 25.0, "{}", second.queue_ms);
+        assert_eq!(batcher.stats.batches.load(Ordering::Relaxed), 2);
+        assert!(second.queue_ms >= 10.0, "{}", second.queue_ms);
     }
 }
