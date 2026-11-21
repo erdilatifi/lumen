@@ -41,6 +41,16 @@ pnpm lint
 pnpm build
 ```
 
+Dependency checks use `deny.toml` at the repository root: advisories (with each ignored advisory named and explained), licences, bans and sources. CI runs it on every push through `cargo-deny-action`. To run it locally:
+
+```
+cargo install --locked cargo-deny cargo-audit
+cargo deny check
+cargo audit
+```
+
+Untrusted input (upload bodies, ingested files, offsets in API calls) is covered by property tests in `crates/lumen-ingest/src/untrusted.rs` and `crates/lumen-core/tests/untrusted_reanchor.rs`. They write no regression files; a failure prints the shrunk input that triggers it, which belongs in a plain unit test next to the fix.
+
 If you change the HTTP API, regenerate the contract and commit it: `cargo run -q -p lumen-cli -- openapi > web/src/api/openapi.json`. CI fails when it is out of date.
 
 Run Lumen locally with `cargo run -p lumen-cli -- serve` and, for answers without an API key, `cargo run -p lumen-cli -- mock-llm --port 7701`. Ingest and query from the CLI with `cargo run -p lumen-cli -- ingest <path> --collection docs` and `cargo run -p lumen-cli -- query "..." --collection docs`.
