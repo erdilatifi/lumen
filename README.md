@@ -284,10 +284,10 @@ As of 2026-11-21. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/);
 - **Documents that change (M14, M24–M25).** Span re-anchoring across revisions and the citation rot audit, measured on real revisions.
 - **Interfaces (M3, M5–M6, M22, M26–M27).** HTTP API with RFC 7807 errors, MCP server, OpenAI-compatible endpoint, CLI, React app with the Observatory, Docker deploy, no-LLM mode, native Anthropic, Gemini, Ollama and Azure adapters.
 - **Release hygiene (M28).** Label type and source on every README number, property tests on untrusted input, timing races removed from tests, contribution guide.
+- **Chunk-ID vs span gold (M29).** Pre-registered on 6 corpora (Rust Book, Rust Reference, rmcp, SQuAD dev, QASPER dev, CUAD test) and 6 chunker or embedder configurations. Chunk gold matched by overlap changed a significant ordering only on rmcp (2 of 15 pairs); the other five corpora are inconclusive. Strict chunk-ID hit@5 cannot score a chunker other than the reference one; RAGlign's coverage hit@5 ranks configurations like Lumen's span recall. [Results](benchmarks/results/chunk-gold.md), [comparison with prior work](docs/research/chunk-eval-prior-art.md).
 
 ### In progress
 
-- **Chunk-ID vs span gold.** Does scoring against chunk IDs rank chunking configurations differently from scoring against character spans? The study covers 6 corpora (Rust Book, Rust Reference, rmcp, SQuAD dev, QASPER dev, CUAD test) and 6 configurations, and compares the scoring rules of Chroma, RAGlign and chunk-ID hit@5. It is pre-registered in [`docs/prereg/`](docs/prereg/). The indexes are built; the results are not yet in.
 - **Answer quality.** Risk-coverage curves and error gates on held-out answers, implemented in `lumen-lab`; a blind claim audit sheet for human labels.
 - **Verification and polish pass.** Lint, tests and a walk through every page of the web app at desktop and phone widths.
 
