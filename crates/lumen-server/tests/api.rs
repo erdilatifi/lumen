@@ -135,6 +135,16 @@ async fn call_json(
     )
 }
 
+async fn trace_written(engine: &Engine, id: &str) {
+    for _ in 0..400 {
+        if engine.store.trace(id).unwrap().is_some() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("trace {id} was not written within 10 s");
+}
+
 fn sse_events(bytes: &[u8]) -> Vec<Value> {
     String::from_utf8_lossy(bytes)
         .lines()
@@ -192,7 +202,7 @@ async fn query_streams_cited_and_checked_answer() {
         "{done}"
     );
     let trace_id = done["trace_id"].as_str().unwrap();
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    trace_written(&engine, trace_id).await;
     let (status, trace) = call_json(&engine, "GET", &format!("/v1/traces/{trace_id}"), None).await;
     assert_eq!(status, StatusCode::OK, "{trace}");
     assert!(!trace["claims"].as_array().unwrap().is_empty());
@@ -285,6 +295,40 @@ async fn errors_are_problem_details() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn gold_spans_outside_their_document_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (_, hits) = call_json(
+        &engine,
+        "POST",
+        "/v1/retrieve",
+        Some(json!({ "collection": "docs", "query": "E0499 mutable borrow", "k": 1 })),
+    )
+    .await;
+    let doc_id = hits["hits"][0]["chunk"]["document_id"].as_str().unwrap();
+    let (status, set) = call_json(
+        &engine,
+        "POST",
+        "/v1/eval-sets",
+        Some(json!({ "collection": "docs", "name": "bounds" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{set}");
+    let cases = format!("/v1/eval-sets/{}/cases", set["id"].as_str().unwrap());
+    let case = |start: u64, end: u64| json!([{ "question": "q", "gold_spans": [{ "document_id": doc_id, "start": start, "end": end }] }]);
+    for (start, end) in [(20, 10), (0, 1_000_000), (u64::MAX, u64::MAX)] {
+        let (status, body) = call_json(&engine, "PUT", &cases, Some(case(start, end))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{start}..{end} {body}");
+        assert!(
+            body["detail"].as_str().unwrap().contains("gold span"),
+            "{body}"
+        );
+    }
+    let (status, body) = call_json(&engine, "PUT", &cases, Some(case(0, 10))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 #[tokio::test]
@@ -1184,7 +1228,7 @@ async fn collection_groups_decide_who_can_read_on_every_route() {
         .as_str()
         .unwrap()
         .to_string();
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    trace_written(&engine, &trace_id).await;
 
     for uri in [
         format!("/v1/documents/{doc_id}"),

@@ -241,7 +241,7 @@ pub fn passage(
     let end = end.min(chars.len());
     let start = start.min(end);
     let from = start.saturating_sub(context);
-    let to = (end + context).min(chars.len());
+    let to = end.saturating_add(context).min(chars.len());
     Ok(Passage {
         document_id: document.id,
         revision,
@@ -973,6 +973,13 @@ fn pin(
     for mut span in spans {
         let document = e.readable_document(caller, &span.document_id)?;
         let (revision, text) = revision_text(e, &document, span.revision)?;
+        let chars = text.chars().count();
+        if span.start > span.end || span.end > chars {
+            return Err(Error::Invalid(format!(
+                "gold span {}..{} is outside {} ({chars} characters)",
+                span.start, span.end, span.document_id
+            )));
+        }
         anchors.push(Anchor::capture(&text, span.start, span.end));
         span.revision = Some(revision);
         pinned.push(span);

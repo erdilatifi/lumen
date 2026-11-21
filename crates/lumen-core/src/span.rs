@@ -89,6 +89,8 @@ const FUZZY_SLACK: usize = 64;
 impl Anchor {
     pub fn capture(doc: &str, start: usize, end: usize) -> Self {
         let map = CharMap::new(doc);
+        let end = end.min(map.char_len());
+        let start = start.min(end);
         let slice = |s: usize, e: usize| doc[map.to_byte(s)..map.to_byte(e)].to_string();
         let text = slice(start, end);
         Self {

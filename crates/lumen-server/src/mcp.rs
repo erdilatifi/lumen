@@ -394,7 +394,9 @@ fn source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     let start = args["start"].as_u64().unwrap_or(0) as usize;
     let end = args["end"].as_u64().unwrap_or(0) as usize;
     let context = args["context"].as_u64().unwrap_or(400).min(4000) as usize;
-    let revision = args["revision"].as_u64().map(|r| r as u32);
+    let revision = args["revision"]
+        .as_u64()
+        .map(|r| u32::try_from(r).unwrap_or(u32::MAX));
     let p =
         crate::api::routes::passage(engine, caller, &document_id, revision, start, end, context)?;
     let text = format!(
