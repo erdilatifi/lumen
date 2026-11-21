@@ -272,6 +272,34 @@ The full list with sources is in [Limits](docs/book/src/limits.md).
 
 Evaluation tools such as Ragas, DeepEval, Phoenix, Langfuse and promptfoo score RAG pipelines, often with LLM judges. RAG applications such as RAGFlow and Onyx answer with citations. Lumen does not claim citations or checks as new. What it adds is one ground truth, gold evidence as character spans, that survives a change of chunker, is re-anchored when documents change, and is used both to score retrieval and to cite and check answers, in one binary that runs on a laptop.
 
+## Status
+
+As of 2026-11-21. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/); every number's status is in the [claims ledger](docs/claims-ledger.md).
+
+### Done
+
+- **Engine (M0–M1, M15, M20).** Ingest of Markdown, code, PDF, `.docx` and web pages; chunking (fixed, recursive, semantic, code-aware, with optional context headers); hybrid search with reranking; SQLite and Qdrant backends; hardware profiles from a 6 GB laptop up.
+- **Answers and trust (M3–M4, M7, M10, M13–M14, M17).** Sentence-level citations as character spans, a verifier that checks each sentence against its evidence, calibrated abstention, partial answers, the Risk Contract in the API, prompt-injection scrubbing, provenance and temporal scoping.
+- **Evaluation (M2, M8–M9, M11, M21, M23).** `lumen-lab` with span gold, frozen held-out splits, bootstrap intervals, the quality gate and external scoring with a frozen results format.
+- **Documents that change (M14, M24–M25).** Span re-anchoring across revisions and the citation rot audit, measured on real revisions.
+- **Interfaces (M3, M5–M6, M22, M26–M27).** HTTP API with RFC 7807 errors, MCP server, OpenAI-compatible endpoint, CLI, React app with the Observatory, Docker deploy, no-LLM mode, native Anthropic, Gemini, Ollama and Azure adapters.
+- **Release hygiene (M28).** Label type and source on every README number, property tests on untrusted input, timing races removed from tests, contribution guide.
+
+### In progress
+
+- **Chunk-ID vs span gold.** Does scoring against chunk IDs rank chunking configurations differently from scoring against character spans? The study covers 6 corpora (Rust Book, Rust Reference, rmcp, SQuAD dev, QASPER dev, CUAD test) and 6 configurations, and compares the scoring rules of Chroma, RAGlign and chunk-ID hit@5. It is pre-registered in [`docs/prereg/`](docs/prereg/). The indexes are built; the results are not yet in.
+- **Answer quality.** Risk-coverage curves and error gates on held-out answers, implemented in `lumen-lab`; a blind claim audit sheet for human labels.
+- **Verification and polish pass.** Lint, tests and a walk through every page of the web app at desktop and phone widths.
+
+### Waiting on the owner
+
+These cannot be finished without a person or an account:
+
+- **Human labels.** The blind sheets are generated and the labelling page is in `lumen-lab`. They cover the gold-span validation (answer containment and ambiguity), the held-out answer audit, the reworded and deleted strata of re-anchoring and the citation audit (789 spans), and a second labeller for the verifier κ.
+- **Hosted model keys** for the answer-quality runs that need a real LLM, including whether a real model obeys an injected payload.
+- **Dependency audit tools.** `cargo install cargo-deny cargo-audit`, then `cargo deny check` and `cargo audit`.
+- **Demo video**, recorded once the items above are settled.
+
 ## Repository
 
 | Path | What |
