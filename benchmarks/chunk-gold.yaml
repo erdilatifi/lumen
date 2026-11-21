@@ -1,0 +1,126 @@
+collections:
+  - name: rust
+    corpora: [rust-book, rust-reference]
+    questions:
+      - eval_set: rust-template-300
+        eval_splits: [train, dev]
+        label: constructed
+      - eval_set: rust-synth-300
+        tier_file: benchmarks/splits/rust-synth-300-g1.json
+        tier: dev
+        label: synthetic-retrieval-labelled
+      - eval_set: rust-real-60
+        label: human-labelled
+    indexes:
+      - name: recursive-256
+        id: 01a1d800c6fc77539af975a362dd289c
+      - name: recursive-256+context
+        id: 01a1daa05cf375619ad0ef8b0877955a
+        default: true
+      - name: fixed-256
+        id: 01a1d82f05f772ac96ff4fbb3c731e57
+      - name: recursive-512
+        id: 01a1d83694257198b744b5dbe15577dc
+      - name: semantic-256
+        id: 01a1d84e2a6373a2be4a09bd2ebec8ff
+      - name: recursive-256 bge-base
+        id: 01a1d866512a76d4a2bd094fd6f7748c
+  - name: rmcp
+    corpora: [rmcp]
+    questions:
+      - eval_set: rmcp-synth-300
+        tier_file: benchmarks/splits/rmcp-synth-300-g4.json
+        tier: dev
+        label: synthetic-retrieval-labelled
+    indexes:
+      - name: code-256
+        id: 01a1d822c689769583c36132e18c3a97
+      - name: code-256+context
+        id: 01a1daadca7573428adaaa999b93564a
+        default: true
+      - name: recursive-256+context
+        id: 01a1e533c3ad76f4b9e43ef2e3c47cb2
+      - name: fixed-256
+        id: 01a1fabc800574869f6554f6f8ecf552
+      - name: recursive-512
+        id: 01a1fad41fb074e0b471a9a9aa944057
+      - name: semantic-256
+        id: 01a1fae4a87371bf89ae5d871e2c0ec1
+  - name: squad-dev
+    corpora: [squad-dev]
+    questions:
+      - eval_set: squad-dev-200
+        label: human-labelled
+    dataset:
+      license: "CC BY-SA 4.0"
+      citation: "Rajpurkar, Zhang, Lopyrev and Liang. SQuAD: 100,000+ Questions for Machine Comprehension of Text. EMNLP 2016."
+      url: https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json
+      sha256: 95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9
+      caveats:
+        - "SQuAD questions were written by crowd workers looking at the paragraph, so they reuse its wording; retrieval is easier than for real search queries."
+    indexes:
+      - name: recursive-256+context
+        id: 01a1fafcd53e74ee8f7324a422bfe6eb
+        default: true
+      - name: recursive-256
+        id: 01a1faff6cdb74d58edc86944d74cc08
+      - name: fixed-256
+        id: 01a1fb01ccb676e3af6658ecdb192e1f
+      - name: recursive-512
+        id: 01a1fb0424427462a3f90e8d72530eda
+      - name: semantic-256
+        id: 01a1fb070cd4736fb4affe9b9ca8472e
+      - name: recursive-256 bge-base
+        id: 01a1fb0b49e471acac6c0a249266ac2a
+  - name: qasper-dev
+    corpora: [qasper-dev]
+    questions:
+      - eval_set: qasper-dev-200
+        label: human-labelled
+    dataset:
+      license: "CC BY 4.0"
+      citation: "Dasigi, Lo, Beltagy, Cohan, Smith and Gardner. A Dataset of Information-Seeking Questions and Answers Anchored in Research Papers. NAACL 2021."
+      url: https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz
+      sha256: a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a
+      caveats:
+        - "QASPER gold is the annotators' evidence paragraphs, not a short answer; questions with no text evidence are skipped."
+    indexes:
+      - name: recursive-256+context
+        id: 01a1fb10a4cd71d4baf52ae54abcc206
+        default: true
+      - name: recursive-256
+        id: 01a1fb13cb7c7602865a2c300e477798
+      - name: fixed-256
+        id: 01a1fb18363772edab8a7b6d49b87309
+      - name: recursive-512
+        id: 01a1fb1de59170e3889eeaff607bcb4f
+      - name: semantic-256
+        id: 01a1fb1e0a7a74f58b96a994fe465bc0
+      - name: recursive-256 bge-base
+        id: 01a1fb1e32d374198174158350181354
+  - name: cuad-test
+    corpora: [cuad-test]
+    questions:
+      - eval_set: cuad-test-200
+        label: human-labelled
+    dataset:
+      license: "CC BY 4.0"
+      citation: "Hendrycks, Burns, Chen and Ball. CUAD: An Expert-Annotated NLP Dataset for Legal Contract Review. NeurIPS Datasets and Benchmarks 2021."
+      url: https://github.com/TheAtticusProject/cuad/raw/main/data.zip
+      sha256: f8161d18bea4e9c05e78fa6dda61c19c846fb8087ea969c172753bc2f45b999a
+      caveats:
+        - "CUAD labels are clause spans for a clause category, not answers to a question; the question text is constructed from the category and the contract title."
+    indexes:
+      - name: recursive-256+context
+        id: 01a1fb1e51b075ad8347ab3f4b381394
+        default: true
+      - name: recursive-256
+        id: 01a1fb22f8f570d9ba6abcf093a7d031
+      - name: fixed-256
+        id: 01a1fb26bfe874ae800e4e543b499910
+      - name: recursive-512
+        id: 01a1fb2a41ca73b29868ab96d584012d
+      - name: semantic-256
+        id: 01a1fb2ea01a72108c489d55cc8cd66b
+      - name: recursive-256 bge-base
+        id: 01a1fbabe2797337a5e5785afaf0ecd4
