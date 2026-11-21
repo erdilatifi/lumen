@@ -557,6 +557,13 @@ def cmd_training_data(args: argparse.Namespace) -> None:
     print(f"{len(rows)} pairs {splits} and {len(chunks)} corpus chunks -> {out}")
 
 
+def stage2_cases(args: argparse.Namespace, cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    scored = runner.scored(cases)
+    if args.tier:
+        scored = open_tier(args, args.eval_set, args.tier, scored, f"stage2 {args.name}")
+    return [c for c in scored if c["split"] in args.splits]
+
+
 def cmd_stage2(args: argparse.Namespace) -> None:
     client = Lumen(args.url, timeout=300)
     public = {c.name for c in corpora.load_corpora()} | set(args.public)
@@ -564,8 +571,7 @@ def cmd_stage2(args: argparse.Namespace) -> None:
     if any(not p.is_local for p in chosen) and args.collection not in public:
         sys.exit(f"refusing to send collection '{args.collection}' to a hosted provider")
     eval_set = find_eval_set(client, args.collection, args.eval_set)
-    cases = client.cases(eval_set["id"])
-    cases = [c for c in runner.scored(cases) if c["split"] in args.splits]
+    cases = stage2_cases(args, client.cases(eval_set["id"]))
     path = RUNS / "stage2" / f"{args.name}.jsonl"
     rows = stage2.load_rows(path)
     if args.rejudge:
@@ -982,7 +988,7 @@ def cmd_risk_coverage(args: argparse.Namespace) -> None:
     fixes = read_jsonl(Path(args.judge_audit))
     lines = ["# Answer quality: coverage at fixed risk", "", *provenance(selective.SEED, "dev")]
     lines += ["## Model-judged, dev tier", ""]
-    for run in selective.DESIGN:
+    for run in args.runs:
         items, dropped = judged(db, run, fixes, "risk-coverage")
         lines += selective.curve_section(f"{run}, dev tier", items, selective.MODEL_JUDGED)
         lines += [f"Left out: {dict(dropped) or 'none'}.", ""]
@@ -2215,6 +2221,8 @@ def main() -> None:
     p.add_argument("--rpm", type=float, default=2.0, help="answer calls and judge calls per minute, each")
     p.add_argument("--rejudge", action="store_true", help="judge every answer again, for example after a judge change")
     p.add_argument("--public", nargs="*", default=["rust", "rmcp"])
+    p.add_argument("--tier", choices=tiers.TIERS, help="only this tier of the frozen split; the read is logged")
+    split_arguments(p)
     p.set_defaults(func=cmd_stage2)
 
     p = sub.add_parser(
@@ -2269,6 +2277,7 @@ def main() -> None:
     p.add_argument("--judge-audit", default=judge_audit)
     p.add_argument("--audit-dir", default=str(blind))
     p.add_argument("--adjudication", help="adjudicated blind answer audit; adds the human-labelled section")
+    p.add_argument("--runs", nargs="+", default=list(selective.DESIGN), help="saved stage-2 runs, named <corpus>-...")
     p.add_argument("--name", default="answer-quality-risk-coverage")
     p.set_defaults(func=cmd_risk_coverage)
 
