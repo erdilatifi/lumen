@@ -8,8 +8,9 @@ Label types:
 - **model-judged**: decided by an LLM, an NLI model or the AI coding assistant that ran the milestone.
 - **synthetic-retrieval-labelled**: gold spans written with the question by an LLM, from one passage.
 - **constructed**: the label follows from how the item was built (a known edit, a known swap, an injected payload).
+- **measured**: a timing or a size; no label is involved.
 
-| # | Claim (README "Proof") | Source | Label type | Status | Known problems |
+| # | Claim (README "Proof" and "Limits") | Source | Label type | Status | Known problems |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Retrieval, Rust Book and Reference, recall@2k 0.893 | `benchmarks/results/` stage-1 rust runs, `docs/devlog/M2.md` | synthetic-retrieval-labelled | stands, as labelled | Questions and spans written by an LLM from one passage; another passage may also answer. |
 | 2 | Retrieval, rmcp, recall@2k 0.803 | stage-1 rmcp runs | synthetic-retrieval-labelled | stands, as labelled | As 1. |
@@ -23,6 +24,10 @@ Label types:
 | 10 | Scale, 1M chunks, search p95 163 ms, 428 MB | `docs/devlog/M6.md` | measured | stands, as labelled | 999,600 chunks with a hashing embedder of the default's dimension, not real embeddings; one machine (`docs/scaling.md`). |
 | 11 | Citation rot audit agrees with constructed verdicts on 2,511 / 2,511, 100% [99.8, 100] | `benchmarks/results/m25-citation-audit.md`, `docs/devlog/M25.md` | constructed | stands, as labelled | Pre-registered (`docs/prereg/2026-11-20-citation-audit.md`), no model at any step. Only the easy strata are scored: unchanged files, quotes that survive verbatim once, deleted files. Repeated text (111) and rewritten text (678) are counted, not scored; they await the M24 human labels, blocked on the owner naming two reviewers. Citations are sampled spans, not quotes people chose; renames were supplied by the harness. |
 | 12 | Gold spans of the synthetic sets behind claims 1 and 2: answer-containment and ambiguity rates per set | `benchmarks/audit/2026-11-20-span-validation/`, `docs/devlog/M2.md` | human-labelled (pending) | **pending human labels** | Pre-registered (`docs/prereg/2026-11-20-span-validation.md`). Sheets generated: 150 answerable dev-tier and train/dev cases, 50 per set, with no labels yet; blocked on the owner and two reviewers, or on one labeller in both roles, which gives self-agreement only. The rates will describe the sets after M2's span fixes and rejections, and the ambiguity rate is a lower bound because it depends on how hard a reviewer searches. |
+| 13 | Limits: at a 5% risk target the calibrated rule answers 27.9% (Rust docs) / 14.6% (rmcp); risk 15–18.5% at about 70% coverage | `benchmarks/results/rust-synth-a3-context-calibration.json`, `rmcp-synth-a3-context-calibration.json`, `docs/devlog/M4.md` | synthetic-retrieval-labelled | stands, as labelled | "Good" means recall ≥ 0.5 on LLM-written questions; no answer was judged by a person. |
+| 14 | Limits: verifier catches 7 of 15 one-word swaps, 15 of 20 negations; 109 ms p50, 1.9 s p95 per sentence | `benchmarks/results/m22-verifier-human-adjudicated.md`, `m22-verifier-swaps.md` | model-judged (counts, adjudicated labels); measured (latency) | stands, as labelled | Counts use the assistant-adjudicated labels (see 4). Latency taken on one laptop. |
+| 15 | Limits: 87% / 84% of shown answers judged correct | `docs/devlog/M16.md` | model-judged | stands, as labelled | Model-written references, model judges; superseded as a headline by 5. |
+| 16 | Limits: learner-style recall@2k 0.86 → 0.78; 60 human questions 0.85 | `benchmarks/results/rust-learner-stage1.md`, `rust-real-stage1.md` | synthetic-retrieval-labelled (learner); human-labelled questions (real) | stands, as labelled | Learner questions are LLM-written in a learner's voice. For the real set, see 3. |
 
 ## Corrections log
 
@@ -34,3 +39,4 @@ Label types:
 | 2026-11-20 | 4 | κ 0.79 / 0.85 as the headline | κ 0.51 / 0.81 on raw owner labels as the headline, adjudicated beside it | Pre-registered secondary measurement; the headline must not rest on a model-made adjudication. |
 | 2026-11-20 | 8 | "96.4–100% correct under six kinds of edit" | real-revision false-anchor count on constructed strata, human strata pending | Pre-registered Task 2: the synthetic figure must not stand unless reproduced on real revisions. |
 | 2026-11-20 | 1, 2, 12 | no human check of the synthetic gold spans | blind human validation sheets generated; containment and ambiguity rates pending (row 12) | Pre-registered: the only prior check, the M2 review, was made by an LLM. |
+| 2026-11-21 | all | label types in the ledger only | each README number carries its label type and links its results file; "What we know / What we do not know" added; Limits numbers 13–16 added here | Release hygiene: a reader of the README alone must see what kind of label each number rests on. |

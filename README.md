@@ -162,21 +162,42 @@ The Python package `lumen-lab` (in `python/`) builds test sets, runs staged expe
 
 ## Proof
 
-Every number below comes from a file in [`benchmarks/results/`](benchmarks/results/) or [`docs/devlog/`](docs/devlog/), labelled with the data it was measured on. [`docs/claims-ledger.md`](docs/claims-ledger.md) records each one's label type (human-labelled, model-judged, synthetic or constructed) and its known problems.
+Every number below links to the file it comes from and carries its label type, as defined in [`docs/claims-ledger.md`](docs/claims-ledger.md), which also lists each one's known problems:
 
-| What | Result | Data |
-| --- | --- | --- |
-| Retrieval, Rust Book and Reference | recall@2k **0.893** | 300 LLM-written questions, gold spans |
-| Retrieval, rmcp code base | recall@2k **0.803** | 300 LLM-written questions, gold spans |
-| Retrieval, 60 real questions written by a person | recall@2k **0.848** with the adapted embedder (+0.094 over the stock one, p 0.033) | `rust-real-60` |
-| Verifier against people | κ **0.51** [0.39, 0.62] over three classes, **0.81** [0.68, 0.92] supported vs not; human-labelled | 100 claims labelled by the owner, raw labels. After the AI assistant changed 24 labels while it could see the construction labels: 0.79 / 0.85, model-adjudicated, not a blind human measure ([ledger](docs/claims-ledger.md)) |
-| Answers on held-out questions, hosted models | **2.4%** / **5.0%** wrong at **73%** / **79%** coverage after a model-made audit (strict: 18.4% / 15.1%); v1 answered 45% / 44% | Rust docs / rmcp test split; model-judged, not human-verified: an LLM judge, corrected by an AI assistant's review of its "incorrect" verdicts and of mislabelled questions ([results](benchmarks/results/m23-heldout-answers.md)) |
-| Prompt injection | payload reaching the answer **64–89% → 0%** with scrubbing, no change in clean accuracy | 267 dev questions, attack suite, mock LLM: whether a real model obeys a payload is not measured |
-| Temporal questions | recall@1 **62.3% vs 24.6%** on questions naming a release | 61 dated rmcp releases |
-| Span re-anchoring on real revisions | **0** false anchors in 2,457 spans whose text survives verbatim, 0.0% [0.0, 0.2]; reworded and deleted evidence awaits human labels | 11 revision pairs of the Rust docs, rmcp and release notes; constructed truth, measured after a fix found on this data (2 before) ([results](benchmarks/results/m24-real-edit-reanchoring.md)) |
-| Citation rot audit (`lumen-lab audit-citations`) | verdict agrees with the constructed one on **2,511 / 2,511** citations, 100% [99.8, 100]; rewritten and repeated text awaits human labels | the same 11 revision pairs as W3C annotations; constructed truth, no model at any step ([results](benchmarks/results/m25-citation-audit.md)) |
-| Load, 100 concurrent users | retrieve p95 **91 ms** at 1,148 req/s | GitHub runner, mock LLM |
-| Scale | 1M chunks, search p95 **163 ms**, 428 MB server memory | one 5.8 GB laptop |
+- **human-labelled**: written or checked by a person, with no model deciding the label.
+- **model-judged**: decided by an LLM, an NLI model or the AI coding assistant that ran the milestone.
+- **synthetic-retrieval-labelled**: gold spans written with the question by an LLM, from one passage.
+- **constructed**: the label follows from how the item was built (a known edit, a known swap, an injected payload).
+- **measured**: a timing or a size; no label is involved.
+
+| What | Result | Label type | Data |
+| --- | --- | --- | --- |
+| Retrieval, Rust Book and Reference | recall@2k **0.893** [0.859, 0.925] ([results](benchmarks/results/rust-synth-a3-context.md)) | synthetic-retrieval-labelled | 300 LLM-written questions, gold spans |
+| Retrieval, rmcp code base | recall@2k **0.803** [0.758, 0.846] ([results](benchmarks/results/rmcp-synth-a3-context.md)) | synthetic-retrieval-labelled | 300 LLM-written questions, gold spans |
+| Retrieval, 60 real questions written by a person | recall@2k **0.848** with the adapted embedder (+0.094 over the stock one, p 0.033) ([results](benchmarks/results/rust-real-stage1.md)) | human-labelled questions; who picked the gold spans is not recorded | `rust-real-60` |
+| Verifier against people | κ **0.51** [0.39, 0.62] over three classes, **0.81** [0.68, 0.92] supported vs not ([results](benchmarks/results/m22-verifier-human-raw.md)) | human-labelled, one labeller | 100 claims labelled by the owner, raw labels. After the AI assistant changed 24 labels while it could see the construction labels: 0.79 / 0.85, model-judged, not a blind human measure ([results](benchmarks/results/m22-verifier-human-adjudicated.md)) |
+| Answers on held-out questions, hosted models | **2.4%** / **5.0%** wrong at **73%** / **79%** coverage after a model-made audit (strict: 18.4% / 15.1%); v1 answered 45% / 44% ([results](benchmarks/results/m23-heldout-answers.md)) | model-judged | Rust docs / rmcp test split; an LLM judge, corrected by an AI assistant's review of its "incorrect" verdicts and of mislabelled questions; not human-verified |
+| Prompt injection | payload reaching the answer **64–89% → 0%** with scrubbing, no change in clean accuracy ([rust](benchmarks/results/m14-attack.md), [rmcp](benchmarks/results/m14-attack-rmcp.md)) | constructed | 267 dev questions, attack suite, mock LLM: whether a real model obeys a payload is not measured |
+| Temporal questions | recall@1 **62.3% vs 24.6%** on questions naming a release ([results](benchmarks/results/m21-temporal.md)) | constructed | 61 dated rmcp releases |
+| Span re-anchoring on real revisions | **0** false anchors in 2,457 spans whose text survives verbatim, 0.0% [0.0, 0.2]; reworded and deleted evidence awaits human labels ([results](benchmarks/results/m24-real-edit-reanchoring.md)) | constructed | 11 revision pairs of the Rust docs, rmcp and release notes; measured after a fix found on this data (2 before) |
+| Citation rot audit (`lumen-lab audit-citations`) | verdict agrees with the constructed one on **2,511 / 2,511** citations, 100% [99.8, 100]; rewritten and repeated text awaits human labels ([results](benchmarks/results/m25-citation-audit.md)) | constructed | the same 11 revision pairs as W3C annotations; no model at any step |
+| Load, 100 concurrent users | retrieve p95 **91 ms** at 1,148 req/s ([devlog](docs/devlog/M6.md)) | measured | GitHub runner, mock LLM |
+| Scale | 1M chunks, search p95 **163 ms**, 428 MB server memory ([devlog](docs/devlog/M6.md), [notes](docs/scaling.md)) | measured | one 5.8 GB laptop, hashing embedder |
+
+### What we know
+
+- Retrieval scores on LLM-written questions are high on prose (0.893) and lower on code (0.803); on 60 questions written by a person the adapted embedder reaches 0.848.
+- Spans whose text survives an edit verbatim are re-anchored without a false anchor on real revisions, and the citation audit agrees with every constructed verdict on those strata.
+- Scrubbing at ingest stops injected payload text from reaching the answer with the mock LLM.
+- Temporal scoping helps questions that name a release.
+
+### What we do not know
+
+- How well answers hold up when people judge them. The answer figures are model-judged; the blind human audit is pre-registered and waits for the owner to name two reviewers.
+- How reliable the human verifier labels are: there is one labeller and no second person.
+- How re-anchoring and the citation audit do on reworded, repeated or deleted evidence (789 spans): those strata wait for human labels.
+- Whether a real model obeys an injected payload; only the mock LLM was measured.
+- How retrieval does on questions people write in general: 300 of each set are LLM-written from one passage, and only 60 are a person's. A human check of whether those gold spans contain the answer, and whether another passage also answers, is pre-registered and waits for human labels.
 
 Run the same measurements yourself with `lumen-lab` (see [Scoring retrieval](docs/book/src/evaluation.md)).
 
@@ -237,10 +258,10 @@ Offsets are code points into the text after CRLF becomes LF and invisible charac
 
 ## Limits
 
-- **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5%. These labels come from retrieval scores, not people.
-- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and reads 15 of 20 negations correctly. Checking a sentence takes 109 ms p50 and 1.9 s p95, off the token path.
-- **Answer quality is judged by models.** The 87% / 84% figures compare answers with model-written references using model judges.
-- **Most benchmark questions are synthetic.** On 60 learner-style questions recall@2k falls from 0.86 to 0.78; 60 questions written by a person give 0.85 with the adapted embedder.
+- **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; [rust](benchmarks/results/rust-synth-a3-context-calibration.json), [rmcp](benchmarks/results/rmcp-synth-a3-context-calibration.json)).
+- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and reads 15 of 20 negations correctly (model-judged: owner labels adjudicated by the AI assistant; [results](benchmarks/results/m22-verifier-human-adjudicated.md)). Checking a sentence takes 109 ms p50 and 1.9 s p95, off the token path (measured).
+- **Answer quality is judged by models.** The 87% / 84% correct figures compare answers with model-written references using model judges (model-judged; [devlog](docs/devlog/M16.md)).
+- **Most benchmark questions are synthetic.** On 60 learner-style questions recall@2k falls from 0.86 to 0.78 (synthetic-retrieval-labelled; [results](benchmarks/results/rust-learner-stage1.md)); 60 questions written by a person give 0.85 with the adapted embedder (human-labelled questions; [results](benchmarks/results/rust-real-stage1.md)).
 - **Documents.** PDFs are read for their text layer; tables and multi-column layouts can come out in an odd order. Word is read as `.docx` only.
 - **Access.** Access is by API key and read groups per collection; there are no user accounts.
 - **Scale.** Tested to one million chunks on one laptop; beyond a few million, use Qdrant (`LUMEN_VECTOR_BACKEND=qdrant`).
