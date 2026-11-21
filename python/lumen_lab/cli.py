@@ -1029,8 +1029,8 @@ def cmd_error_gates(args: argparse.Namespace) -> None:
         checked = runs == selective.CHECK
         lines += selective.gate_rows("Pooled", results, selective.holm_family(results) if checked else None)
         if checked:
-            adopted = [" or ".join(r.gates) for r in results[: len(selective.FAMILY)] if r.adopted]
-            lines += [f"Decision rule: {', '.join(adopted) + ' pass' if adopted else 'no gate passes'}.", ""]
+            verdicts = ", ".join(f"{' or '.join(r.gates)} {r.rule}" for r in results[: len(selective.FAMILY)])
+            lines += [f"Decision rule on the check set, pooled: {verdicts}.", selective.RULE_NOTE, ""]
         lines += ["Answers the gates remove:", "", *selective.removed_examples(pooled, lambda i: i[:12])]
     target = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     target.write_text("\n".join(lines), encoding="utf-8", newline="\n")

@@ -107,10 +107,11 @@ def test_gate_rule_adopts_only_when_it_removes_more_wrong_than_right() -> None:
     wrong = [out(f"w{i}", 0.9, "incorrect", answer="The docs do not mention it.") for i in range(3)]
     result = selective.gate(right + wrong, ("G1",))
     assert (result.removed_wrong, result.removed_right) == (3, 0)
-    assert result.adopted
+    assert result.rule == "passes"
     assert result.after.wrong == 0 and result.delta.mean < 0
     costly = right + [out("x", 0.9, answer="The docs do not mention it.") for _ in range(4)]
-    assert not selective.gate(costly, ("G1",)).adopted
+    assert selective.gate(costly, ("G1",)).rule == "fails"
+    assert selective.gate(right, ("G1",)).rule == "silent"
 
 
 def test_holm_family_and_report_lines() -> None:

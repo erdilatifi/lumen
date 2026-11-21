@@ -37,6 +37,10 @@ HUMAN_NOTE = (
     "Human-labelled answers from the blind answer audit. Candidates are the audited shown answers; "
     "the audit covered the test-split cases of these runs, so this reports burned cases, not a held-out estimate."
 )
+RULE_NOTE = (
+    "The rule is a necessary condition. A gate that fires on no check-set answer is reported as silent: "
+    "it meets the rule only vacuously, the check set says nothing about it, and it is not adopted."
+)
 GATE_NOTE = (
     "Gates and the decision rule are fixed in the pre-registration. The design set is where the gates were read off; "
     "the check set is the only one the rule is applied to. Label type: model-judged."
@@ -213,10 +217,11 @@ class GateResult:
     p_right: float
 
     @property
-    def adopted(self) -> bool:
-        return self.removed_right <= self.removed_wrong and (
-            self.removed_right <= MAX_RIGHT_REMOVED * self.before.shown
-        )
+    def rule(self) -> str:
+        if not self.removed_wrong + self.removed_right:
+            return "silent"
+        cheap = self.removed_right <= MAX_RIGHT_REMOVED * self.before.shown
+        return "passes" if self.removed_right <= self.removed_wrong and cheap else "fails"
 
 
 def paired_delta(items: Sequence[Outcome], gates: Sequence[str]) -> stats.Estimate:
@@ -305,7 +310,7 @@ def gate_rows(name: str, results: Sequence[GateResult], holm: Sequence[float] | 
             f"| {' or '.join(r.gates)} | {r.removed_wrong} | {r.removed_right} "
             f"| {share(r.before.wrong, r.before.shown)} | {share(r.after.wrong, r.after.shown)} | {diff} "
             f"| {coverage(r.before)} | {coverage(r.after)} | {r.p_wrong:.3g} | {r.p_right:.3g} {adjusted}"
-            f"| {'passes' if r.adopted else 'fails'} |"
+            f"| {r.rule} |"
         )
     return [*lines, ""]
 
