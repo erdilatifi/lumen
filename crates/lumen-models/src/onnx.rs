@@ -336,6 +336,17 @@ impl Verifier for OnnxNli {
             .map(|logits| softmax_at(logits, self.entailment))
             .collect())
     }
+
+    fn entailment_pairs(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
+        let pairs: Vec<(&str, &str)> = pairs
+            .iter()
+            .map(|(claim, premise)| (premise.as_str(), claim.as_str()))
+            .collect();
+        Ok(pair_logits(&self.encoder, &pairs)?
+            .iter()
+            .map(|logits| softmax_at(logits, self.entailment))
+            .collect())
+    }
 }
 
 const MAX_ANSWER_TOKENS: usize = 30;
@@ -415,6 +426,35 @@ impl Reader for OnnxReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs nli-deberta-v3-xsmall in the models directory"]
+    fn batched_pairs_match_single_pairs() {
+        let root = crate::download::models_dir();
+        let spec = crate::registry::spec("nli-deberta-v3-xsmall").unwrap();
+        let dir = crate::download::present(spec, &root).unwrap();
+        let nli = OnnxNli::load(spec.id, &dir).unwrap();
+        let premises = [
+            "The cache is flushed when the server stops.",
+            "Logs rotate daily at midnight, and old logs are compressed after a week of storage.",
+            "The pool has 4 workers.",
+        ];
+        let claims = ["The cache is flushed on shutdown.", "Logs rotate weekly."];
+        let pairs: Vec<(String, String)> = claims
+            .iter()
+            .flat_map(|c| premises.iter().map(|p| (c.to_string(), p.to_string())))
+            .collect();
+        let batched = nli.entailment_pairs(&pairs).unwrap();
+        for ((claim, premise), score) in pairs.iter().zip(batched) {
+            let single = nli
+                .entailment(claim, std::slice::from_ref(premise))
+                .unwrap()[0];
+            assert!(
+                (single - score).abs() <= 0.02,
+                "{claim} / {premise}: {single} vs {score}"
+            );
+        }
+    }
 
     #[test]
     fn finds_entailment_label() {
