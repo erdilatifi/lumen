@@ -2000,8 +2000,14 @@ dependencies = [
 name = "lumen-verify"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "lumen-core",
  "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror",
+ "utoipa",
 ]
 
 [[package]]

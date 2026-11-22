@@ -1,1 +1,30 @@
+macro_rules! distribution {
+    () => {
+        "lumen-verify"
+    };
+}
+
+pub const DISTRIBUTION: &str = distribution!();
+pub const FORMAT: &str = concat!(distribution!(), "/0.1");
+
+pub mod check;
 pub mod claims;
+pub mod format;
+pub mod language;
+pub mod margin;
+pub mod request;
+
+pub use check::{Checker, Outcome, Pairs};
+pub use format::{Reason, Report, Request, VerdictName};
+pub use request::{Limits, VerifyError};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_come_from_the_crate() {
+        assert_eq!(DISTRIBUTION, env!("CARGO_PKG_NAME"));
+        assert_eq!(FORMAT, "lumen-verify/0.1");
+    }
+}

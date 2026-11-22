@@ -2,6 +2,7 @@ pub mod error;
 pub mod guard;
 pub mod openai;
 pub mod routes;
+pub mod verify;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -52,10 +53,23 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         list_chunks,
         frontier,
         settings,
-        system
+        system,
+        verify::verify
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
+        lumen_verify::Request,
+        lumen_verify::format::PassageInput,
+        lumen_verify::format::Passage,
+        lumen_verify::format::Citation,
+        lumen_verify::format::Options,
+        lumen_verify::Report,
+        lumen_verify::format::VerifierInfo,
+        lumen_verify::format::SentenceReport,
+        lumen_verify::format::EvidenceReport,
+        lumen_verify::VerdictName,
+        lumen_verify::Reason,
+        lumen_verify::format::Summary,
         lumen_core::events::ClaimCheck,
         lumen_core::events::EvidenceSpan,
         lumen_core::events::StageTimings,
@@ -188,6 +202,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/eval-sets/{id}/reanchor", post(reanchor_set))
         .route("/v1/remap", post(remap_spans))
+        .route("/v1/verify", post(verify::verify))
         .route("/v1/eval-cases/{id}", axum::routing::patch(patch_eval_case))
         .route("/v1/experiments", get(list_experiments).put(put_experiment))
         .route("/v1/experiments/{id}", get(get_experiment))

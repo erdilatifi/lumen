@@ -58,6 +58,18 @@ pub struct ClaimCheck {
     pub status: Option<ClaimStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_span: Option<EvidenceSpan>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clause_decided: bool,
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub contradictions: Vec<Contradiction>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Contradiction {
+    Number,
+    Negation,
+    Entity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

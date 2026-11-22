@@ -384,8 +384,25 @@ pub fn contradiction(
     sources: &[Source],
     chunks: &HashMap<String, Chunk>,
 ) -> Option<ClaimCheck> {
-    let cited = citations(sentence);
-    let claim = strip_citations(sentence);
+    contradiction_cited(
+        sentence_index,
+        &strip_citations(sentence),
+        offsets,
+        sources,
+        chunks,
+        citations(sentence),
+    )
+}
+
+pub fn contradiction_cited(
+    sentence_index: usize,
+    claim: &str,
+    offsets: (usize, usize),
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+    cited: Vec<String>,
+) -> Option<ClaimCheck> {
+    let claim = claim.to_string();
     let premise = premises(sources, chunks, &cited)
         .into_iter()
         .max_by(|a, b| {
@@ -429,6 +446,8 @@ pub fn contradiction(
         unmatched: conflicts,
         status: Some(ClaimStatus::Contradicted),
         answer_span: None,
+        clause_decided: false,
+        contradictions: Vec::new(),
     })
 }
 
@@ -439,13 +458,30 @@ pub fn assess(
     offsets: (usize, usize),
     evidence: Evidence,
 ) -> ClaimCheck {
+    assess_cited(
+        verifier,
+        sentence_index,
+        &strip_citations(sentence),
+        offsets,
+        evidence,
+        citations(sentence),
+    )
+}
+
+pub fn assess_cited(
+    verifier: &dyn Verifier,
+    sentence_index: usize,
+    claim: &str,
+    offsets: (usize, usize),
+    evidence: Evidence,
+    mut cited: Vec<String>,
+) -> ClaimCheck {
     let Evidence {
         question,
         sources,
         chunks,
     } = evidence;
-    let mut cited = citations(sentence);
-    let claim = strip_citations(sentence);
+    let claim = claim.to_string();
     let exact = match quoted_code(&claim) {
         Some(code) => code_line(code, sources, chunks, &cited),
         None => verbatim(&claim, sources, chunks, &cited),
@@ -466,6 +502,8 @@ pub fn assess(
             unmatched: Vec::new(),
             status: Some(ClaimStatus::Quoted),
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         };
     }
     let t = thresholds(verifier.id());
@@ -557,6 +595,8 @@ pub fn assess(
         unmatched,
         status: None,
         answer_span: None,
+        clause_decided: false,
+        contradictions: Vec::new(),
     }
 }
 
@@ -1108,6 +1148,8 @@ mod tests {
             unmatched: vec![],
             status: None,
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         }
     }
 
@@ -1133,6 +1175,8 @@ mod tests {
             unmatched: vec![],
             status: Some(status),
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         };
         let stale = ["old".to_string()];
         assert_eq!(
@@ -1421,6 +1465,8 @@ mod tests {
             unmatched: unmatched.iter().map(|s| s.to_string()).collect(),
             status: None,
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         };
         assert_eq!(
             guard(claim(Verdict::Supported, &["12"])).verdict,

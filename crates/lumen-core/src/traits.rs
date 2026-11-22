@@ -26,6 +26,16 @@ pub trait Reranker: Send + Sync {
 pub trait Verifier: Send + Sync {
     fn id(&self) -> &str;
     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>>;
+
+    fn entailment_pairs(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
+        pairs
+            .iter()
+            .map(|(claim, premise)| {
+                let scores = self.entailment(claim, std::slice::from_ref(premise))?;
+                Ok(scores.first().copied().unwrap_or(0.0))
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
