@@ -41,6 +41,7 @@ from lumen_lab import (
     labels,
     latency,
     load,
+    margin,
     mutate,
     novelty,
     optimize,
@@ -65,6 +66,7 @@ from lumen_lab import (
     traffic,
     training,
     trust,
+    verify_input,
 )
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, providers
@@ -229,6 +231,18 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
         f"({experiment['name']}, {args.config}); answers not judged by an LLM"
     )
     publish_calibration(client, experiment["collection_id"], fitted, args, source, experiment["name"])
+
+
+def cmd_margin(args: argparse.Namespace) -> None:
+    labelled = margin.labels(margin.read_jsonl(Path(args.claims)))
+    fits = margin.fit(margin.read_jsonl(Path(args.scores)), labelled)
+    print(margin.table(fits))
+    print(f"label type: {margin.LABEL_TYPE}")
+
+
+def cmd_verify_input(args: argparse.Namespace) -> None:
+    single, five = verify_input.write(verify_input.read_claims(Path(args.claims)), Path(args.out))
+    print(f"wrote {single} single requests and {five} five-claim requests to {args.out}")
 
 
 def cmd_calibrate_answers(args: argparse.Namespace) -> None:
@@ -2128,6 +2142,16 @@ def main() -> None:
     p.add_argument("--target-risk", type=float, default=0.05)
     p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
     p.set_defaults(func=cmd_calibrate)
+
+    p = sub.add_parser("margin", help="fit the verifier's uncertain margin on scored, labelled claims")
+    p.add_argument("--scores", required=True, help="JSONL written by lumen lab verify-bench --out")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
+    p.set_defaults(func=cmd_margin)
+
+    p = sub.add_parser("verify-input", help="write the verifier baseline input from labelled claims")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "verify-baseline"))
+    p.set_defaults(func=cmd_verify_input)
 
     p = sub.add_parser("calibrate-answers", help="calibrate abstention on LLM-judged stage 2 answers")
     p.add_argument("--collection", required=True)
