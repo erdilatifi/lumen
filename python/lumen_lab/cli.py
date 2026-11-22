@@ -49,6 +49,7 @@ from lumen_lab import (
     projection,
     public_sets,
     record,
+    reference,
     replay,
     revbench,
     revisions,
@@ -2078,6 +2079,149 @@ def split_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--milestone", help="name of the milestone reading the sealed tier")
 
 
+def reference_records() -> list[dict[str, Any]]:
+    return reference.load(*reference.files())
+
+
+def cmd_reference_fetch(args: argparse.Namespace) -> None:
+    for path in reference.files():
+        print(f"{path} {path.stat().st_size} bytes, sha256 {reference.digest(path.read_bytes())}")
+
+
+def cmd_reference_plan(args: argparse.Namespace) -> None:
+    records = reference_records()
+    grouped, merges = reference.components(records)
+    p = reference.plan(len(grouped), len(records))
+    print(json.dumps({"plan": asdict(p), "merges": merges, "reach": reference.reach(p.planned_groups)}, indent=2))
+
+
+def cmd_reference_freeze(args: argparse.Namespace) -> None:
+    prereg = Path(args.prereg)
+    try:
+        reference.registered(prereg, ROOT)
+        manifest = reference.freeze(reference_records(), args.salt, reference.commitment(prereg))
+    except (reference.DataError, reference.ReadRefused) as e:
+        sys.exit(f"refused: {e}")
+    print(json.dumps({"plan": manifest["plan"], "counts": manifest["counts"]}, indent=2))
+    print(f"written to {reference.manifest_path()}")
+
+
+def cmd_reference_check(args: argparse.Namespace) -> None:
+    bad = reference.check(reference_records())
+    print("ok" if not bad else f"mismatch: {', '.join(bad)}")
+    sys.exit(1 if bad else 0)
+
+
+def cmd_reference_export(args: argparse.Namespace) -> None:
+    prereg = Path(args.prereg) if args.prereg else None
+    try:
+        part = reference.export(reference_records(), args.split, args.purpose, args.milestone, prereg)
+    except (reference.DataError, reference.ReadRefused) as e:
+        sys.exit(f"refused: {e}")
+    out = Path(args.out)
+    try:
+        sha = reference.write_jsonl(out, part)
+        reference.write_jsonl(out.with_suffix(".requests.jsonl"), map(reference.request, part))
+    except BaseException:
+        reference.finish(args.split, None)
+        raise
+    reference.finish(args.split, sha)
+    print(f"{len(part)} {args.split} answers to {out}, sha256 {sha}")
+
+
+def interval(e: dict[str, Any]) -> str:
+    return "n/a" if e["value"] is None else f"{e['value']:.3f} [{e['low']:.3f}, {e['high']:.3f}]"
+
+
+def ratio(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.3f}"
+
+
+def reference_run_markdown(label: str, r: dict[str, Any]) -> list[str]:
+    v, vp, mass = r["verifier"], r["verdict_point"], r["score_mass"]
+    lines = [
+        f"## {label}: {v['backend']} (margin {v['uncertain_margin']})",
+        "",
+        f"{r['answers']} answers in {r['groups']} groups; {r['sentences']} sentences, "
+        f"{r['checkable_sentences']} checkable.",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Hallucinated answer share | {interval(r['hallucinated_share'])} |",
+        f"| Unsupported sentence share | {interval(r['unsupported_sentence_share'])} |",
+        f"| Answer AUROC | {interval(r['answer_auroc'])} |",
+        f"| Sentence AUROC (checkable) | {interval(r['sentence_auroc'])} |",
+        f"| Supported-verdict coverage | {interval(vp['coverage_ci'])} |",
+        f"| Supported-verdict risk | {interval(vp['risk_ci'])} |",
+        f"| Primary responses released / errors | {vp['primary']['released']} / {vp['primary']['errors']} |",
+        f"| Primary responses risk upper 95% (Clopper-Pearson) | {ratio(vp['primary']['risk_upper_95'])} |",
+        f"| Unchecked sentences / labelled unsupported | {r['unchecked_sentences']['count']} / "
+        f"{r['unchecked_sentences']['unsupported']} |",
+        f"| Hallucinated answers with spans only in unchecked sentences | {r['label_unchecked_only']} |",
+    ]
+    for kind in ("clean", "hallucinated"):
+        m = mass[kind]
+        lines.append(
+            f"| {kind.capitalize()} answers below zero / no checkable | "
+            f"{m['below_zero']} / {m['no_checkable']} of {m['answers']} |"
+        )
+    lines += [
+        "",
+        "Thresholds selected on fit (descriptive, not a guarantee):",
+        "",
+        "| Target risk | Threshold | Coverage | Risk |",
+        "| --- | --- | --- | --- |",
+    ]
+    for level, row in r["at_risk"].items():
+        lines.append(f"| {level} | {row['threshold']} | {interval(row['coverage'])} | {interval(row['risk'])} |")
+    lines += ["", "| Threshold | Released | Errors | Coverage | Risk |", "| --- | --- | --- | --- | --- |"]
+    for c in r["curve"]:
+        cells = [c["threshold"], c["released"], c["errors"], ratio(c["coverage"]), ratio(c["risk"])]
+        lines.append("| " + " | ".join(str(x) for x in cells) + " |")
+    return [*lines, ""]
+
+
+def reference_markdown(result: dict[str, Any]) -> str:
+    lines = [
+        "# RAGTruth QA fit-split baseline",
+        "",
+        f"Label type: {reference.LABEL_TYPE}, exploratory. Split: fit only. Input sha256 `{result['input_sha256']}`, "
+        f"commit `{result['commit']}`. Intervals are 95% cluster-bootstrap intervals over question groups "
+        f"({reference.RESAMPLES} resamples, seed {reference.SEED}).",
+        "",
+    ]
+    for label, r in result["runs"].items():
+        lines += reference_run_markdown(label, r)
+    return "\n".join(lines)
+
+
+def cmd_reference_baseline(args: argparse.Namespace) -> None:
+    path = Path(args.records)
+    try:
+        sha = reference.baseline_input(path)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    records = reference.read_jsonl(path)
+    salt = reference.load_manifest()["salt"]
+    runs = {}
+    for spec in args.reports:
+        label, file = spec.split("=", 1)
+        runs[label] = reference.baseline(records, reference.read_jsonl(Path(file)), salt)
+    commit = reference.git(ROOT, "rev-parse", "HEAD").strip()
+    result = {"split": reference.FIT, "input_sha256": sha, "commit": commit, "runs": runs}
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
+    out.with_suffix(".md").write_text(reference_markdown(result), encoding="utf-8", newline="\n")
+    print(f"written to {out.with_suffix('.md')} and {out.with_suffix('.json')}")
+
+
+def cmd_reference_audit(args: argparse.Namespace) -> None:
+    problems = reference.audit(against=args.against)
+    print("\n".join(problems) or "ok")
+    sys.exit(1 if problems else 0)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
@@ -2600,6 +2744,38 @@ def main() -> None:
     p.add_argument("--factor", required=True, choices=record.FACTORS)
     p.add_argument("--metrics", nargs="+", default=["correct", "cites_gold", "timings.engine_ms"])
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("reference-fetch", help="download the pinned RAGTruth files and check their hashes")
+    p.set_defaults(func=cmd_reference_fetch)
+
+    p = sub.add_parser("reference-plan", help="size the RAGTruth QA splits by the floor rule, before any freeze")
+    p.set_defaults(func=cmd_reference_plan)
+
+    p = sub.add_parser("reference-freeze", help="freeze the grouped fit/calibration/lock split once")
+    p.add_argument("--salt", required=True, help="the salt whose sha256 the committed preregistration records")
+    p.add_argument("--prereg", required=True)
+    p.set_defaults(func=cmd_reference_freeze)
+
+    p = sub.add_parser("reference-check", help="check the data against the frozen fingerprints; exit 1 on a mismatch")
+    p.set_defaults(func=cmd_reference_check)
+
+    p = sub.add_parser("reference-export", help="read one split, logged, as records and lumen-verify requests")
+    p.add_argument("--split", required=True, choices=reference.SPLITS)
+    p.add_argument("--purpose", required=True)
+    p.add_argument("--milestone")
+    p.add_argument("--prereg", help="committed preregistration; required for calibration and lock")
+    p.add_argument("--out", required=True, help="records file; requests go next to it as <stem>.requests.jsonl")
+    p.set_defaults(func=cmd_reference_export)
+
+    p = sub.add_parser("reference-baseline", help="fit-split AUROC and risk-coverage from lumen verify reports")
+    p.add_argument("--records", required=True, help="the fit records file a completed read wrote")
+    p.add_argument("--reports", nargs="+", required=True, help="label=reports.jsonl pairs")
+    p.add_argument("--out", required=True, help="output stem; writes .md and .json")
+    p.set_defaults(func=cmd_reference_baseline)
+
+    p = sub.add_parser("reference-audit", help="check the access log chain, the freeze and the lock-read rules")
+    p.add_argument("--against", help="git ref whose log must be a prefix of the current one")
+    p.set_defaults(func=cmd_reference_audit)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
