@@ -54,12 +54,12 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | `citation` | a finished sentence and the source tags it cites |
 | `claim_check` | the verifier's verdict for that sentence: `supported`, `partial` or `unsupported` |
 | `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unmentioned_term`, `unsupported_answer`), confidence and a message |
-| `done` | full answer, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings |
+| `done` | `status` (`verified`, `provisional`, `abstained` or `failed`), the full draft `answer`, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings, and `error` when it failed |
 | `error` | a message |
 
 ## OpenAI-compatible endpoint
 
-`/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged. A non-streaming call returns the verified answer, or the abstain message; a streaming call sends tokens as they are generated and cannot take back a sentence the verifier later rejects.
+`/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged. Both forms return only the final text: the verified answer, the abstain message, or a provisional answer that starts with "Unverified draft: unsupported sentences are not removed." A streaming call sends that text in one chunk once checking is done, so it never carries a sentence the verifier rejects. A failed answer is an error, and a failed stream ends without `[DONE]`. The native `/v1/query` stream is the one that sends draft tokens as they are generated, followed by `done` with its `status`.
 
 ```
 curl http://127.0.0.1:7700/v1/chat/completions \

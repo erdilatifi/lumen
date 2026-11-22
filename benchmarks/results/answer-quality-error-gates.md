@@ -80,3 +80,7 @@ Answers the gates remove:
 
 | Case | Gate | Label | Answer (first 160 characters) |
 | --- | --- | --- | --- |
+
+## Note (2026-11-22)
+
+These answers were graded on the full draft, not the shown text. In strict mode Lumen shows only the sentences the verifier marked supported, so the shown answer can be shorter than what was graded. The stored rows hold no claim spans, so nothing here is recomputed; a regrade of the shown text needs a hosted-model run and is on the owner list. From 2026-11-22 the lab grades the shown text (`python/lumen_lab/shown.py`).

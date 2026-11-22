@@ -58,7 +58,7 @@ Lumen answers "not found" instead of guessing, for one of four reasons:
 
 ### Verified answers
 
-With `verify.strict: true` (the default) the final answer keeps only the sentences the verifier marked `supported`. The `done` event carries both the full `answer` and the `verified_answer`; the web app shows the withheld sentences dimmed, and the MCP tool and the non-streaming OpenAI endpoint return the verified text. A streaming OpenAI client has already received every token by the time the verdicts arrive, so it gets the full text; use the non-streaming call or the MCP tool when only checked sentences may reach the reader.
+With `verify.strict: true` (the default) the final answer keeps only the sentences the verifier marked `supported`. The `done` event carries a `status`, the full draft `answer` and the `verified_answer`. `verified` means only checked sentences are shown; `provisional` means the verifier did not run, and the text is shown with the prefix "Unverified draft: unsupported sentences are not removed."; `abstained` shows the refusal; `failed` shows an error. The CLI, the MCP tool and both forms of the OpenAI endpoint return only that final text; a streaming OpenAI call sends it in one chunk when checking is done. The web app shows the draft while it streams, then the final text, and keeps withheld sentences and refused drafts behind a control marked unverified.
 
 The threshold comes from conformal risk control on a labelled calibration set, for a chosen risk target. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
 

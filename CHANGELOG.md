@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+### Added
+
+- Every answer has a `status`: `verified`, `provisional`, `abstained` or `failed`. It is carried by the `done` event, the `lumen` object of the OpenAI endpoint, the MCP structured content and stored traces (migration `0007_answer_status.sql`).
+- The web app shows a stream that stopped before its end as incomplete, with a Retry control.
+
+### Changed
+
+- Every surface shows one final text decided by the status: the verified answer, the abstain notice, or a provisional answer prefixed with "Unverified draft: unsupported sentences are not removed." A failed answer is an error everywhere.
+- **Breaking:** OpenAI streaming clients receive the final text in one chunk once checking is done, not token by token. Keep-alive comments are sent while the answer is checked.
+- **Breaking:** a failed OpenAI stream ends without `[DONE]`.
+- **Breaking:** `lumen ask` prints only the final text on stdout, and stderr shows progress, never the draft. It exits 2 when it abstains and 1 on an error; both used to exit 0. `--json` keeps its shape, apart from the new `status` field.
+- **Breaking:** a provider stream that ends without `[DONE]`, or stops at the token limit, is an error, not an answer.
+- The MCP text of a provisional answer starts with the provisional prefix.
+- Provenance export: `prov:value` is the shown text, not the draft.
+- Promote-to-eval refuses failed traces.
+- The lab graders score the shown text, and failed runs leave the answered set. Earlier results were graded on the full draft; their result files say so.
+- The audit sheet commands refuse to overwrite a sheet that already holds labels.
+- Web `AskState.status` gains `incomplete`.
+
+### Unchanged
+
+- The native `/v1/query` stream still sends draft tokens as they are generated, followed by `done`.
+
+### Compatibility
+
+- A Rust client that deserializes `Done` with `deny_unknown_fields` would reject the new `status` field. No such client exists in this repository.
+- Traces stored before migration 0007 get their status derived from the stored `abstained` flag when replayed.

@@ -20,3 +20,7 @@ Label each sentence against the cited passages only, as shown. Do not use outsid
 - `skip`: the sentence is not a statement (a fragment, a heading); say why in the note.
 
 A sentence that says the sources do not answer is labelled on what it claims about the sources.
+
+## Note (2026-11-22)
+
+The sentences come from each answer's full draft, which is what the verifier checks sentence by sentence. This audit measures the verifier's verdicts, so it reads the draft on purpose. The sheet tool now refuses to overwrite a labels file that holds any label.

@@ -26,8 +26,8 @@ Most RAG tools return fluent text with a list of links. You still have to read t
 | | What Lumen does | How you can check it |
 | --- | --- | --- |
 | **Cited sentences** | Each answer sentence is tied to the exact character span it came from. Click a citation and the passage opens with the span highlighted. | Citations are spans, not chunk ids, so they survive re-chunking and point at the revision the answer saw. |
-| **Checked sentences** | While the answer streams, a local NLI model checks every sentence against its cited passage: `supported`, `partial`, `unsupported` or `contradicted`. Only supported sentences reach the verified answer. | κ 0.51 over three classes and 0.81 supported vs not against 100 claims labelled by the owner; one-word swaps and flipped negations are caught by a guard ([Limits](#limits)). |
-| **Honest refusals** | Lumen answers "not found" when retrieval is weak, when the question names something the documents never mention, or when the answer is not supported. | Each refusal carries its reason; the threshold comes from conformal risk control on a labelled set. |
+| **Checked sentences** | While the answer streams, a local NLI model checks every sentence against its cited passage: `supported`, `partial`, `unsupported` or `contradicted`. Only supported sentences reach the verified answer. | κ 0.51 over three classes and 0.81 supported vs not against 100 claims labelled by the owner; a guard catches some one-word swaps and flipped negations (7 of 15 and 15 of 20, model-judged; [Limits](#limits)). |
+| **Honest refusals** | Lumen answers "not found" when retrieval is weak, when the question names something the documents never mention, or when the answer is not supported. | Each refusal carries its reason; the threshold comes from conformal risk control on synthetic-retrieval-labelled questions. |
 | **Measured pipeline** | Gold evidence is stored as character spans, so one ground truth scores any chunker, embedder, reranker, or a system Lumen did not build. | `lumen-lab score-external` gives recall, precision, MRR and nDCG with 95% intervals and the questions whose evidence was lost or gained. |
 | **Full trace** | Every query stores what was retrieved, packed, generated and checked, with timings. The Observatory replays it on a 3D map of the index. | `/v1/traces/{id}` and a W3C PROV-O record per trace. |
 | **Private by default** | Collections are `local_only`: nothing leaves the machine until you allow a hosted model for that collection. For sensitive data, `no_llm` (or `LUMEN_NO_LLM=1`) lets no LLM read the text at all and answers by quoting sources. | Policy is enforced per collection in the LLM client, before any connection; tests check a recording LLM gets zero requests over HTTP, MCP and the CLI. API keys carry read groups. |
@@ -105,7 +105,7 @@ flowchart LR
     F --> T[(Trace: spans, scores,<br/>verdicts, timings)]
 ```
 
-1. **Ingest.** Files are normalised to text, split into 256-token chunks with a context header, embedded with `bge-small-en-v1.5` (ONNX, on the CPU) and indexed for dense and keyword search. Hidden text, zero-width characters and instruction-like sentences are handled here, so a poisoned document cannot steer the answer.
+1. **Ingest.** Files are normalised to text, split into 256-token chunks with a context header, embedded with `bge-small-en-v1.5` (ONNX, on the CPU) and indexed for dense and keyword search. Hidden text, zero-width characters and instruction-like sentences are screened here, to keep a poisoned document from steering the answer; this screening is not measured.
 2. **Retrieve.** Dense and BM25 results are fused with reciprocal rank fusion, optionally reranked, and packed to a token budget in rank order.
 3. **Decide.** Before calling the LLM, Lumen refuses questions about terms the collection never mentions and questions whose retrieval confidence falls below a threshold fitted by conformal risk control.
 4. **Generate.** The LLM gets numbered sources and must cite them. Tokens stream to the reader immediately.
@@ -252,14 +252,14 @@ Offsets are code points into the text after CRLF becomes LF and invisible charac
 | Calibrated abstention with conformal risk control; the Risk Contract | experimental: holds a 5% risk only by answering a minority of questions |
 | Scanned PDFs through an OCR command named in `LUMEN_OCR_COMMAND` | experimental: no OCR tool ships with Lumen |
 | Code-symbol graph for source code | experimental: opt-in |
-| Prebuilt archives for Linux x86-64, macOS arm64 and Windows x86-64 | the release workflow builds them on a version tag |
+| Prebuilt archives for Linux x86-64, macOS arm64 and Windows x86-64 | there is no release yet; the release workflow builds them on a version tag |
 
 </details>
 
 ## Limits
 
 - **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; [rust](benchmarks/results/rust-synth-a3-context-calibration.json), [rmcp](benchmarks/results/rmcp-synth-a3-context-calibration.json)).
-- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and reads 15 of 20 negations correctly (model-judged: owner labels adjudicated by the AI assistant; [results](benchmarks/results/m22-verifier-human-adjudicated.md)). Checking a sentence takes 109 ms p50 and 1.9 s p95, off the token path (measured).
+- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and reads 15 of 20 negations correctly (model-judged: owner labels adjudicated by the AI assistant; [results](benchmarks/results/m22-verifier-human-adjudicated.md)). Checking a sentence takes 94 ms p50 and 1.7 s p95 on an idle laptop, off the token path (measured; [results](benchmarks/results/verifier-latency-idle.md)).
 - **Answer quality is judged by models.** The 87% / 84% correct figures compare answers with model-written references using model judges (model-judged; [devlog](docs/devlog/M16.md)).
 - **Most benchmark questions are synthetic.** On 60 learner-style questions recall@2k falls from 0.86 to 0.78 (synthetic-retrieval-labelled; [results](benchmarks/results/rust-learner-stage1.md)); 60 questions written by a person give 0.85 with the adapted embedder (human-labelled questions; [results](benchmarks/results/rust-real-stage1.md)).
 - **Documents.** PDFs are read for their text layer; tables and multi-column layouts can come out in an odd order. Word is read as `.docx` only.
