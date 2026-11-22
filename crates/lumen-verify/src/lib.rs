@@ -7,6 +7,7 @@ macro_rules! distribution {
 pub const DISTRIBUTION: &str = distribution!();
 pub const FORMAT: &str = concat!(distribution!(), "/0.1");
 
+pub mod batch;
 pub mod check;
 pub mod claims;
 pub mod format;
