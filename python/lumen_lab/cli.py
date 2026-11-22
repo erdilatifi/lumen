@@ -53,6 +53,7 @@ from lumen_lab import (
     revisions,
     runner,
     selective,
+    shown,
     slots,
     spanaudit,
     stage2,
@@ -598,7 +599,7 @@ def cmd_stage2(args: argparse.Namespace) -> None:
             row = stage2.answer(client, args.collection, case, args.generator, args.index)
             rows[case["id"]] = row
             budget -= 1
-        needs_judge = row["answer"] and not row.get("error") and case["gold_spans"] and "judge" not in row
+        needs_judge = shown.graded(row) and not row.get("error") and case["gold_spans"] and "judge" not in row
         if needs_judge and row.get("abstain_reason") != "no_evidence":
             if graded := stage2.judge(judge, case, row, stage2.evidence(text, case)):
                 row["judge"] = graded
@@ -670,18 +671,18 @@ def audit_records(
             case = cases.get(case_id)
             if case is None or case["split"] not in splits:
                 continue
-            shown = not row.get("error") and not row["abstained"] and bool(row["answer"])
+            visible = not row.get("error") and not row["abstained"] and bool(shown.graded(row))
             if case["split"] == "test":
-                outcome = "error" if row.get("error") else "shown" if shown else "held"
+                outcome = "error" if row.get("error") else "shown" if visible else "held"
                 outcomes[run][case_id] = {"answerable": bool(case["gold_spans"]), "outcome": outcome}
-            if not shown:
+            if not visible:
                 continue
             hits = db.execute(
                 "select sources, confidence, generator, claims from traces where query = ? and answer = ?",
                 (case["question"], row["answer"]),
             ).fetchall()
             try:
-                cited = audit.cited_only(row["answer"], audit.citations(hits, row))
+                cited = audit.cited_only(shown.graded(row), audit.citations(hits, row))
             except audit.Invalid as e:
                 if case["split"] != "test":
                     continue
@@ -703,7 +704,7 @@ def audit_records(
                     {"path": paths[s["document_id"]], "text": text(s["document_id"])[s["start"] : s["end"]]}
                     for s in case["gold_spans"] or []
                 ],
-                "answer": row["answer"],
+                "answer": shown.graded(row),
                 "sources": [{"tag": s["tag"], "path": paths[s["document_id"]], "text": s["text"]} for s in cited],
             }
             if case["split"] == "test":
@@ -739,6 +740,22 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def typed_labels(out: Path, names: Iterable[str]) -> list[str]:
+    def typed(path: Path) -> bool:
+        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))[1:]
+        return any(cell.strip() for row in rows for cell in row[1:])
+
+    return [n for n in names if n.endswith(".csv") and (out / n).is_file() and typed(out / n)]
+
+
+def write_sheets(out: Path, files: Mapping[str, str]) -> None:
+    if typed := typed_labels(out, files):
+        sys.exit(f"refusing to overwrite {out}: {', '.join(typed)} already hold labels")
+    out.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (out / name).write_text(content, encoding="utf-8", newline="\n")
+
+
 def cmd_audit_sheets(args: argparse.Namespace) -> None:
     out = Path(args.out)
     if out.exists():
@@ -767,7 +784,6 @@ def cmd_audit_sheets(args: argparse.Namespace) -> None:
     pins = "\n".join(f"- {c.name}: {c.repo} at `{c.commit}`" for c in corpora.load_corpora())
     preface = f"Source corpora at the pinned revisions:\n\n{pins}"
     second = [items[i] for i in audit.order(len(items), audit.SEEDS[1])]
-    out.mkdir(parents=True)
     files = {
         "sheet-r1.md": audit.sheet("Answer audit, reviewer 1", preface, items),
         "sheet-r2.md": audit.sheet("Answer audit, reviewer 2", preface, second),
@@ -785,8 +801,7 @@ def cmd_audit_sheets(args: argparse.Namespace) -> None:
         )
         + "\n",
     }
-    for name, content in files.items():
-        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    write_sheets(out, files)
     sha, dirty = git_state()
     manifest_out = {
         "created": datetime.now(UTC).date().isoformat(),
@@ -875,9 +890,7 @@ def cmd_span_sheets(args: argparse.Namespace) -> None:
         sys.exit(f"span-sheets: {e}")
     pins = "\n".join(f"- {c.name}: {c.repo} at `{c.commit}`" for c in corpora.load_corpora())
     files = spanaudit.sheets(items, trial, f"Source corpora at the pinned revisions:\n\n{pins}")
-    out.mkdir(parents=True)
-    for name, content in files.items():
-        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    write_sheets(out, files)
     sha, dirty = git_state()
     populations = {
         p.eval_set: {
@@ -1075,9 +1088,7 @@ def cmd_claim_sheets(args: argparse.Namespace) -> None:
         "key.json": json.dumps({"items": items}, indent=1, ensure_ascii=False) + "\n",
         "README.md": claimaudit.README,
     }
-    out.mkdir(parents=True)
-    for name, content in files.items():
-        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    write_sheets(out, files)
     sha, dirty = git_state()
     manifest_out = {
         "created": datetime.now(UTC).date().isoformat(),
