@@ -40,6 +40,7 @@ pub struct Pairs {
 pub struct Outcome {
     pub report: Report,
     pub pairs: Pairs,
+    pub quoted: usize,
 }
 
 pub struct Checker {
@@ -112,6 +113,11 @@ impl Checker {
             let checks = judge_all(self.verifier.as_ref(), &sentences, &corpus, question);
             (checks, Pairs::default())
         };
+        let quoted = checks
+            .iter()
+            .flatten()
+            .filter(|c| c.status == Some(ClaimStatus::Quoted))
+            .count();
         let t = thresholds(self.verifier.id());
         let map = CharMap::new(&request.answer);
         let mut summary = Summary::default();
@@ -176,6 +182,7 @@ impl Checker {
                 verified_text,
             },
             pairs,
+            quoted,
         })
     }
 }
@@ -316,13 +323,11 @@ fn reasons(check: &ClaimCheck, verdict: VerdictName, low: bool, partial_at: f32)
         VerdictName::Contradicted if check.contradictions.is_empty() => {
             out.push(Reason::EntityMismatch);
         }
-        VerdictName::Contradicted => {
-            out.extend(check.contradictions.iter().map(|c| match c {
-                Contradiction::Number => Reason::NumberMismatch,
-                Contradiction::Entity => Reason::EntityMismatch,
-                Contradiction::Negation => Reason::NegationMismatch,
-            }))
-        }
+        VerdictName::Contradicted => out.extend(check.contradictions.iter().map(|c| match c {
+            Contradiction::Number => Reason::NumberMismatch,
+            Contradiction::Entity => Reason::EntityMismatch,
+            Contradiction::Negation => Reason::NegationMismatch,
+        })),
         _ => {}
     }
     out.sort();

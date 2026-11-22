@@ -161,6 +161,14 @@ pub async fn verify_bench(
                 },
             );
             let check = lumen_server::verify::guard(unguarded.clone());
+            let contradicted = lumen_server::verify::contradiction(
+                0,
+                &case.sentence,
+                case.offsets,
+                &case.sources,
+                &case.chunks,
+            )
+            .is_some();
             let ms = started.elapsed().as_secs_f64() * 1000.0;
             total += ms;
             for (name, c) in [
@@ -172,8 +180,7 @@ pub async fn verify_bench(
                     verifier: &name,
                     verdict: c.verdict,
                     status: c.status,
-                    contradicted: c.status == Some(lumen_core::events::ClaimStatus::Contradicted)
-                        || !c.contradictions.is_empty(),
+                    contradicted,
                     score: c.score,
                     unmatched: &c.unmatched,
                     ms,

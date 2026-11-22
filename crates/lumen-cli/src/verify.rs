@@ -320,6 +320,7 @@ struct Checked {
     millis: Vec<f64>,
     seconds: f64,
     pairs: Pairs,
+    quoted: usize,
 }
 
 fn check_all(
@@ -335,6 +336,7 @@ fn check_all(
         millis: Vec::with_capacity(requests.len()),
         seconds: 0.0,
         pairs: Pairs::default(),
+        quoted: 0,
     };
     for request in requests {
         let t = Instant::now();
@@ -343,6 +345,7 @@ fn check_all(
         checked.pairs.batched += outcome.pairs.batched;
         checked.pairs.live += outcome.pairs.live;
         checked.pairs.unused += outcome.pairs.unused;
+        checked.quoted += outcome.quoted;
         checked.reports.push(outcome.report);
     }
     checked.seconds = started.elapsed().as_secs_f64();
@@ -359,14 +362,29 @@ impl Checked {
         } else {
             0.0
         };
+        let all = || self.reports.iter().flat_map(|r| &r.sentences);
+        let mix: Vec<String> = VerdictName::ALL
+            .into_iter()
+            .map(|v| {
+                format!(
+                    "{} {}",
+                    v.as_str(),
+                    all().filter(|s| s.verdict == v).count()
+                )
+            })
+            .collect();
+        let skipped = all().filter(|s| !checkable(&s.reasons)).count();
         format!(
-            "verify: {} requests, {sentences} sentences, {:.3} s, {rate:.1} sentences/s, p50 {:.1} ms, p95 {:.1} ms, pairs_batched {}, pairs_live {}",
+            "verify: {} requests, {sentences} sentences, {:.3} s, {rate:.1} sentences/s, p50 {:.1} ms, p95 {:.1} ms, pairs_batched {}, pairs_live {}, pairs_unused {}; {} (quoted {}, not checkable {skipped})",
             self.reports.len(),
             self.seconds,
             percentile(&millis, 0.50),
             percentile(&millis, 0.95),
             self.pairs.batched,
             self.pairs.live,
+            self.pairs.unused,
+            mix.join(", "),
+            self.quoted,
         )
     }
 }
