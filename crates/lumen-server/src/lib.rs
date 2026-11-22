@@ -15,7 +15,7 @@ pub mod projection;
 pub mod provenance;
 pub mod retrieve;
 pub mod symbols;
-pub mod verify;
 
 pub use config::ServerConfig;
 pub use engine::Engine;
+pub use lumen_verify::claims as verify;

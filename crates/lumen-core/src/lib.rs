@@ -4,6 +4,7 @@ pub mod error;
 pub mod events;
 pub mod fusion;
 pub mod injection;
+pub mod lexical;
 pub mod pack;
 pub mod question;
 pub mod remap;

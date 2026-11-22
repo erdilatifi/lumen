@@ -11,6 +11,8 @@ use lumen_core::traits::Verifier;
 use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
 
+pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
+
 static CITATION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[(S\d+)\]").expect("citation regex"));
 static CITATION_GAP: LazyLock<Regex> =
@@ -1014,7 +1016,7 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
         chosen.push(candidate);
     }
     if chosen.is_empty() {
-        return crate::answer::REFUSAL.to_string();
+        return REFUSAL.to_string();
     }
     chosen.sort_by_key(|c| (c.source, c.at));
     let mut answer = String::new();
@@ -1246,7 +1248,7 @@ mod tests {
         assert_eq!(strip_citations(sentences[2]), "Move by value.");
         assert_eq!(strip_citations("3 threads run [S1]."), "3 threads run.");
     }
-    use lumen_models::LexicalVerifier;
+    use lumen_core::lexical::LexicalVerifier;
 
     fn ev<'a>(sources: &'a [Source], chunks: &'a HashMap<String, Chunk>) -> Evidence<'a> {
         Evidence {

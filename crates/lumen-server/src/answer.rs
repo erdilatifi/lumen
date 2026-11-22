@@ -32,7 +32,7 @@ type VerifyModels = (
     Option<(Arc<dyn lumen_core::traits::Reranker>, f32)>,
 );
 
-pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
+pub use crate::verify::REFUSAL;
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 pub struct AnswerRequest {

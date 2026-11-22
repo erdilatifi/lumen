@@ -1959,6 +1959,7 @@ dependencies = [
  "lumen-llm",
  "lumen-models",
  "lumen-store",
+ "lumen-verify",
  "regex",
  "reqwest",
  "serde",
@@ -1993,6 +1994,14 @@ dependencies = [
  "tokio",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "lumen-verify"
+version = "0.1.0"
+dependencies = [
+ "lumen-core",
+ "regex",
 ]
 
 [[package]]
