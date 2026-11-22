@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Every answer has a `status`: `verified`, `provisional`, `abstained` or `failed`. It is carried by the `done` event, the `lumen` object of the OpenAI endpoint, the MCP structured content and stored traces (migration `0007_answer_status.sql`).
 - The web app shows a stream that stopped before its end as incomplete, with a Retry control.
+- `lumen verify` checks answers against passages given with them, with no collection and no network: JSON, JSONL, Ragas and DeepEval rows, or `--answer` with `--passage`; `--map`, `--fail-on` and limit flags; exit codes 0, 1, 2 and 3.
+- `POST /v1/verify` returns the same `lumen-verify/0.1` report. It needs an API key unless `LUMEN_VERIFY_OPEN=1`, never falls back to another model, and runs at most two checks at once.
+- The `lumen-verify` crate holds the claim checker and the request and report types, with no network dependency.
+- A fifth verdict, `uncertain`, with reason codes, for standalone checks; the margin is fitted by `lumen-lab margin` on dev claims.
+- `lumen-lab verify-input` writes the baseline input from labelled claims.
 
 ### Changed
 
@@ -22,6 +27,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The lab graders score the shown text, and failed runs leave the answered set. Earlier results were graded on the full draft; their result files say so.
 - The audit sheet commands refuse to overwrite a sheet that already holds labels.
 - Web `AskState.status` gains `incomplete`.
+- A sentence decided clause by clause now scores its weakest clause and takes its evidence from the clauses. A numbered claim held by its clauses stays supported, and engine verdicts for such sentences can change.
+- NLI pairs from every sentence of an answer are scored in one batched pass.
+- `ClaimCheck` gains `clause_decided`. `lumen lab verify-bench` rows gain `status` and `contradicted`.
 
 ### Unchanged
 

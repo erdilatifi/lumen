@@ -1,0 +1,161 @@
+# lumen-verify/0.1
+
+The request and report format of `lumen verify` and `POST /v1/verify`. Version 0.1 is final: a later change that a 0.1 reader cannot ignore gets a new version string. The draft it grew from, `docs/strategy/verifier-interface.md`, stays as history; the differences are listed at the end.
+
+Offsets count Unicode code points, as W3C `TextPositionSelector` does. Text is used exactly as sent: no line-end folding, no removal of invisible characters. Every offset slices the caller's own string, and every `quote` is an exact substring of the passage that was sent.
+
+## Request
+
+```json
+{
+  "format": "lumen-verify/0.1",
+  "id": "case-0042",
+  "question": "When was the retry limit raised?",
+  "answer": "The retry limit was raised to 5 in version 2.3. It applies to all clients.",
+  "passages": [
+    {
+      "id": "p1",
+      "text": "Version 2.3 raised the retry limit from 3 to 5.",
+      "source": "changelog.md",
+      "revision": "sha256:9f2c",
+      "offset": 1180
+    }
+  ],
+  "citations": [{ "sentence": 0, "passages": ["p1"] }],
+  "options": { "mode": "default", "language": "en" }
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | Exactly `lumen-verify/0.1`. Any other value is `invalid-request`. |
+| `id` | no | A string, echoed in the report. |
+| `question` | no | Used as the engine uses it: a question word in a sentence does not count as unmatched, and the question is part of the sentence's context. Not echoed. |
+| `answer` | yes | The text to check. Must not be empty after trimming. `[S1]`-style tags are removed from the checked text and never select passages. |
+| `answer_sentences` | no | The caller's split as `[start, end]` code-point pairs: sorted, not overlapping, `start < end ≤ length`, each with a letter or digit. Without it Lumen splits. |
+| `passages` | yes | At least one. Objects `{id, text, source?, revision?, offset?}`, or plain strings, where string `i` gets the id `p{i+1}`. Ids are unique and not empty. |
+| `passages[].source`, `revision` | no | Strings, echoed on every evidence span from that passage. |
+| `passages[].offset` | no | Where `text` starts in its source document, in code points. Added to evidence offsets as `source_start` and `source_end`. |
+| `citations` | no | `[{sentence, passages}]`. A cited sentence is checked against its cited passages only; every other sentence against all passages. Indices and ids must exist. |
+| `options.mode` | no | `default`, the only mode in 0.1. |
+| `options.language` | no | A BCP 47 tag. `en` and `en-*` are English; any other tag makes every sentence `uncertain` with `unsupported_language`. |
+
+Unknown fields are rejected, so a misspelt `citation` cannot silently drop the citations.
+
+### Limits
+
+64 passages, 200 answer sentences and 1 MB per request by default (`LUMEN_VERIFY_MAX_PASSAGES`, `LUMEN_VERIFY_MAX_SENTENCES`, `LUMEN_VERIFY_MAX_BYTES`; the CLI also takes `--max-passages`, `--max-sentences`, `--max-bytes`). Over a limit is `too-large`.
+
+## Report
+
+```json
+{
+  "format": "lumen-verify/0.1",
+  "id": "case-0042",
+  "verifier": {
+    "name": "lumen-verify",
+    "version": "0.1.0",
+    "backend": "nli-deberta-v3-xsmall",
+    "backend_sha256": "…",
+    "calibration": null,
+    "mode": "default",
+    "uncertain_margin": 0.45
+  },
+  "status": "unsupported",
+  "sentences": [
+    {
+      "index": 0, "start": 0, "end": 47,
+      "text": "The retry limit was raised to 5 in version 2.3.",
+      "verdict": "uncertain", "score": 0.91, "probability": null,
+      "reasons": ["low_margin"],
+      "evidence": [
+        { "passage": "p1", "start": 0, "end": 47, "quote": "Version 2.3 raised the retry limit from 3 to 5.", "score": 0.91,
+          "source": "changelog.md", "revision": "sha256:9f2c", "source_start": 1180, "source_end": 1227 }
+      ]
+    },
+    {
+      "index": 1, "start": 48, "end": 74,
+      "text": "It applies to all clients.",
+      "verdict": "unsupported", "score": 0.04, "probability": null,
+      "reasons": ["no_entailing_passage"], "evidence": []
+    }
+  ],
+  "summary": { "supported": 0, "partial": 0, "unsupported": 1, "contradicted": 0, "uncertain": 1 },
+  "verified_text": ""
+}
+```
+
+The numbers in this example are illustrative.
+
+| Field | Meaning |
+| --- | --- |
+| `verifier.backend` | The backend that ran. A server never falls back to another model for `/v1/verify`. |
+| `verifier.backend_sha256` | Hex SHA-256 of the backend's `model.onnx`; `null` for `lexical`. |
+| `verifier.calibration` | Always `null` in 0.1. |
+| `verifier.uncertain_margin` | The margin above the supported threshold inside which an entailed sentence is `uncertain` (below). |
+| `sentences[].start`, `end` | Code points in `answer`; `text` is the exact substring. |
+| `sentences[].score` | The raw backend score, rounded to 4 decimals. **Not a probability.** For a clause-decided sentence it is the weakest clause's score. |
+| `sentences[].probability` | Always `null` in 0.1. |
+| `sentences[].evidence[]` | `passage`, `start`, `end` (code points in the passage), `quote` (the exact passage substring), `score`, and `source`, `revision`, `source_start`, `source_end` when the passage gave them. |
+| `status` | One word for the whole answer (below). |
+| `summary` | Sentence counts per verdict. |
+| `verified_text` | The `answer` substrings of the `supported` sentences, joined by one space, or `""`. |
+
+### Verdicts
+
+| Verdict | When |
+| --- | --- |
+| `supported` | A passage quotes the sentence, or entails it with a score at or above the supported threshold plus `uncertain_margin`, and no guard fired. |
+| `uncertain` | Entailed, but the score is below the threshold plus the margin (`low_margin`); or the sentence is not checkable or not English. Never shown as supported. |
+| `partial` | Some of the sentence is supported and some is not, or a number or name in it is missing from the evidence. |
+| `unsupported` | No passage entails the sentence. |
+| `contradicted` | A passage contradicts it: a conflicting number, a swapped word or a flipped negation. |
+
+The supported threshold is 0.6 for `lexical` and 0.5 for NLI backends. The margins are 0.30 for `lexical` and 0.45 for NLI backends, fitted on 100 dev claims with one labeller and labelled exploratory (`benchmarks/results/verifier-margin.md`).
+
+### Reasons
+
+| Reason | When |
+| --- | --- |
+| `not_checkable` | No content word and no number after removing citation tags, or a social phrase such as "Thanks!". Verdict `uncertain`, no model call. |
+| `unsupported_language` | Not English, by `options.language` or by a word and script heuristic. Verdict `uncertain`, no model call. Takes the place of `not_checkable` when both apply. |
+| `low_margin` | Entailed, but inside the margin. |
+| `weakest_clause` | The sentence was decided clause by clause; its score is the weakest clause's. |
+| `no_entailing_passage` | `unsupported`, and no evidence span reaches the partial threshold. |
+| `number_mismatch` | `partial` with an unmatched number, or `contradicted` by a number. |
+| `entity_mismatch` | `partial` with an unmatched name or word, or `contradicted` by a swapped word; every `contradicted` sentence has at least one reason. |
+| `negation_mismatch` | `contradicted` by a flipped negation. |
+
+Reasons are listed in this table's order, each once.
+
+### Status
+
+The first rule that matches:
+
+1. `contradicted` if any sentence is contradicted;
+2. `uncertain` if no sentence is checkable, or every checkable sentence is `uncertain`;
+3. `supported` if every checkable sentence is supported;
+4. `unsupported` if no checkable sentence is supported or partial;
+5. `partial` otherwise.
+
+A checkable sentence has neither `not_checkable` nor `unsupported_language`. One unsupported and one uncertain sentence give `unsupported`; one supported and one uncertain give `partial`.
+
+## Errors
+
+RFC 7807 problem details. The CLI prints the same JSON on stderr.
+
+| Type | HTTP | When |
+| --- | --- | --- |
+| `/problems/verify/invalid-request` | 400 | The body does not parse or breaks a rule above. The detail names the field, and in the CLI the line. |
+| `/problems/verify/too-large` | 413 | Over a limit. |
+| `/problems/verify/model-unavailable` | 503 | The configured verifier is not downloaded or does not load. The detail names `lumen pull <id>`. Nothing is downloaded. |
+| `/problems/verify/busy` | 503 | Two checks are already running on the server; `Retry-After: 1`. |
+
+## Changes from the interface draft
+
+- `strict` mode is removed; it returns `invalid-request` and comes back later as its own mode.
+- `verifier.uncertain_margin` and `verified_text` are added.
+- `uncertain` is a possible `status`, and the status rules are fixed as above. Rule 4 says "no checkable sentence is supported or partial" instead of "none is supported".
+- Unknown fields are rejected.
+- `question` is used as the engine uses it, so the standalone and engine verdicts agree. The draft said it had no effect.
+- `verify/busy` is added.
