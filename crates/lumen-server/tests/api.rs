@@ -83,6 +83,8 @@ async fn build_engine(
         rate_per_minute: 6000,
         latency_budget_ms: 20_000,
         no_llm: false,
+        verify_open: false,
+        verify_limits: lumen_verify::Limits::default(),
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();
@@ -1811,4 +1813,125 @@ async fn an_unchecked_answer_is_provisional_and_says_so() {
         asked["result"]["structuredContent"]["withheld_sentences"],
         0
     );
+}
+
+fn verify_body() -> Value {
+    json!({
+        "format": lumen_verify::FORMAT,
+        "answer": "Each value in Rust has an owner.",
+        "passages": ["Each value in Rust has an owner. There can only be one owner at a time."]
+    })
+}
+
+async fn verify_as(engine: &Arc<Engine>, key: Option<&str>) -> (StatusCode, Value) {
+    let app = lumen_server::api::router(engine.clone());
+    let mut request = Request::post("/v1/verify").header("content-type", "application/json");
+    if let Some(key) = key {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
+    let response = app
+        .oneshot(request.body(Body::from(verify_body().to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn verify_needs_a_key_unless_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, problem) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{problem}");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("LUMEN_VERIFY_OPEN")),
+        "{problem}"
+    );
+    let (_, created) = call_json(
+        &engine,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "verify" })),
+    )
+    .await;
+    let key = created["key"].as_str().unwrap().to_string();
+    let (status, report) = verify_as(&engine, Some(&key)).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["status"], "supported");
+    let open_dir = tempfile::tempdir().unwrap();
+    let open = engine_with(open_dir.path(), |c| c.verify_open = true).await;
+    let (status, report) = verify_as(&open, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+}
+
+#[tokio::test]
+async fn verify_never_falls_back_to_another_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.pipeline.verify.model = "nli-deberta-v3-xsmall".into();
+    })
+    .await;
+    let (status, problem) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/model-unavailable");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("lumen pull nli-deberta-v3-xsmall")),
+        "{problem}"
+    );
+}
+
+async fn verify_raw(engine: &Arc<Engine>, body: Vec<u8>) -> (StatusCode, Option<String>, Value) {
+    let app = lumen_server::api::router(engine.clone());
+    let request = Request::post("/v1/verify")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    let status = response.status();
+    let retry = response
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .map(String::from);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        retry,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn verify_rejects_oversized_bodies_and_bursts() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| c.verify_open = true).await;
+    let (status, _, problem) = verify_raw(&engine, vec![b' '; 9 * 1024 * 1024]).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/too-large");
+    let (status, _, problem) = verify_raw(&engine, b"{\"answer\": 1}".to_vec()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/invalid-request");
+    let held = engine.verify_permits.clone().acquire_many_owned(2).await.unwrap();
+    let (status, retry, problem) = verify_raw(&engine, verify_body().to_string().into_bytes()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/busy");
+    assert_eq!(retry.as_deref(), Some("1"));
+    drop(held);
+    let (status, _, report) = verify_raw(&engine, verify_body().to_string().into_bytes()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["verifier"]["backend"], "lexical");
+    assert_eq!(report["verifier"]["backend_sha256"], Value::Null);
 }

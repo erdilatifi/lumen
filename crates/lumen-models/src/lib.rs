@@ -21,6 +21,7 @@ pub use profile::{
 };
 pub use registry::{
     DEFAULT_READER, ModelKind, SPECS, Spec, load_embedder, load_reader, load_reranker,
-    load_verifier, pull, spec,
+    load_verifier, open_verifier, pull, sha256_file, spec, verifier_weights,
+    weights_sha256,
 };
 pub use wait::{add_lock_wait_ms, take_lock_wait_ms};

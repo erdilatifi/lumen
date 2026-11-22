@@ -1,32 +1,97 @@
 use std::sync::Arc;
 
-use axum::Json;
 use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::{Extension, Json};
 use lumen_verify::request::parse;
 use lumen_verify::{Checker, Limits, Report, VerifyError};
 
+use super::BODY_LIMIT_BYTES;
 use super::error::{ApiError, ApiResult};
+use super::guard::admit;
+use crate::access::Caller;
 use crate::engine::Engine;
 
-fn problem(e: VerifyError) -> ApiError {
-    ApiError::new(
+pub const NEEDS_KEY: &str = "/v1/verify needs an API key: run lumen key create (any active key makes every /v1 route and /mcp require a key), or set LUMEN_VERIFY_OPEN=1 on a trusted single-user machine";
+
+fn problem(status: StatusCode, kind: &'static str, detail: impl Into<String>) -> ApiError {
+    let mut e = ApiError::new(status, detail);
+    e.kind = Some(kind);
+    e
+}
+
+fn rejected(e: VerifyError) -> ApiError {
+    problem(
         StatusCode::from_u16(e.status()).unwrap_or(StatusCode::BAD_REQUEST),
+        e.kind(),
         e.to_string(),
     )
 }
 
+fn limits(e: &Engine) -> Limits {
+    let limits = e.config.verify_limits;
+    Limits {
+        max_bytes: limits.max_bytes.min(BODY_LIMIT_BYTES),
+        ..limits
+    }
+}
+
+fn body(body: Result<Bytes, BytesRejection>, limits: &Limits) -> ApiResult<Bytes> {
+    body.map_err(|r| {
+        if r.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            rejected(VerifyError::TooLarge(format!(
+                "request is larger than {} bytes",
+                limits.max_bytes
+            )))
+        } else {
+            rejected(VerifyError::Invalid(r.body_text()))
+        }
+    })
+}
+
 #[utoipa::path(post, path = "/v1/verify", request_body = lumen_verify::Request,
-    responses((status = 200, description = "a lumen-verify/0.1 report", body = Report)))]
-pub async fn verify(State(e): State<Arc<Engine>>, body: Bytes) -> ApiResult<Json<Report>> {
-    let limits = Limits::default();
-    let request = parse(&body, &limits).map_err(problem)?;
-    let verifier = e.verifier(&e.config.pipeline.verify.model).await?;
-    let checker = Checker::new(verifier, None);
-    let outcome = tokio::task::spawn_blocking(move || checker.check(&request, &limits))
-        .await
-        .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?
-        .map_err(problem)?;
+    responses((status = 200, description = "a lumen-verify/0.1 report", body = Report),
+        (status = 400, description = "verify/invalid-request: the body is not a valid lumen-verify/0.1 request", body = super::error::Problem),
+        (status = 401, description = "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1", body = super::error::Problem),
+        (status = 413, description = "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES", body = super::error::Problem),
+        (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load; verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem)))]
+pub async fn verify(
+    State(e): State<Arc<Engine>>,
+    Extension(caller): Extension<Caller>,
+    raw: Result<Bytes, BytesRejection>,
+) -> ApiResult<Json<Report>> {
+    if !e.config.verify_open && !matches!(caller, Caller::Key(_)) {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, NEEDS_KEY));
+    }
+    let limits = limits(&e);
+    let request = parse(&body(raw, &limits)?, &limits).map_err(rejected)?;
+    let id = e.config.pipeline.verify.model.clone();
+    let (verifier, sha256) = e.strict_verifier(&id).await.map_err(|err| {
+        problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "verify/model-unavailable",
+            format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
+        )
+    })?;
+    admit(&e)?;
+    let permit = e.verify_permits.clone().try_acquire_owned().map_err(|_| {
+        let mut busy = problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "verify/busy",
+            "two verify requests are already running",
+        );
+        busy.retry_after = Some(1);
+        busy
+    })?;
+    let checker = Checker::new(verifier, sha256);
+    let outcome = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        checker.check(&request, &limits)
+    })
+    .await
+    .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?
+    .map_err(rejected)?;
     Ok(Json(outcome.report))
 }

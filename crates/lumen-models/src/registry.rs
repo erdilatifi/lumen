@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
@@ -191,6 +191,51 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
         let _ = root;
         Err(onnx_disabled(id))
     }
+}
+
+pub fn verifier_weights(id: &str, root: &Path) -> Result<Option<PathBuf>> {
+    if id == "lexical" {
+        return Ok(None);
+    }
+    let s = spec(id)
+        .filter(|s| s.kind == ModelKind::Nli)
+        .ok_or_else(|| unknown("verifier", id))?;
+    crate::download::present(s, root)
+        .map(|dir| Some(dir.join("model.onnx")))
+        .ok_or_else(|| {
+            Error::Model(format!(
+                "verifier '{id}' is not downloaded; run `lumen pull {id}`"
+            ))
+        })
+}
+
+pub fn sha256_file(path: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            return Ok(hex::encode(hasher.finalize()));
+        }
+        hasher.update(&buffer[..n]);
+    }
+}
+
+pub async fn weights_sha256(id: &str, root: &Path) -> Result<Option<String>> {
+    match verifier_weights(id, root)? {
+        Some(path) => tokio::task::spawn_blocking(move || sha256_file(&path).map(Some))
+            .await
+            .map_err(|e| Error::Model(e.to_string()))?,
+        None => Ok(None),
+    }
+}
+
+pub async fn open_verifier(id: &str, root: &Path) -> Result<(Arc<dyn Verifier>, Option<String>)> {
+    let sha256 = weights_sha256(id, root).await?;
+    Ok((load_verifier(id, root).await?, sha256))
 }
 
 pub async fn pull(id: &str, root: &Path) -> Result<std::path::PathBuf> {

@@ -35,6 +35,8 @@ pub struct Engine {
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
+    verifier_hashes: tokio::sync::Mutex<HashMap<String, Option<String>>>,
+    pub verify_permits: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     calibration: RwLock<Calibration>,
@@ -44,6 +46,7 @@ pub struct Engine {
 }
 
 const QUERY_CACHE: usize = 2048;
+const VERIFY_PERMITS: usize = 2;
 
 type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 
@@ -68,6 +71,8 @@ impl Engine {
             embedders: Default::default(),
             rerankers: Default::default(),
             verifiers: Default::default(),
+            verifier_hashes: Default::default(),
+            verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
             readers: Default::default(),
             indexes: Default::default(),
             calibration: RwLock::new(calibration),
@@ -194,6 +199,24 @@ impl Engine {
         };
         map.insert(id.to_string(), v.clone());
         Ok(v)
+    }
+
+    pub async fn strict_verifier(&self, id: &str) -> Result<(Arc<dyn Verifier>, Option<String>)> {
+        let root = &self.config.models_dir;
+        let mut map = self.verifiers.lock().await;
+        let mut hashes = self.verifier_hashes.lock().await;
+        if let Some(v) = map.get(id).filter(|v| v.id() == id).cloned() {
+            let sha256 = match hashes.get(id) {
+                Some(known) => known.clone(),
+                None => lumen_models::weights_sha256(id, root).await?,
+            };
+            hashes.insert(id.to_string(), sha256.clone());
+            return Ok((v, sha256));
+        }
+        let (v, sha256) = lumen_models::open_verifier(id, root).await?;
+        map.insert(id.to_string(), v.clone());
+        hashes.insert(id.to_string(), sha256.clone());
+        Ok((v, sha256))
     }
 
     pub async fn reader(&self, id: &str) -> Option<Arc<dyn Reader>> {

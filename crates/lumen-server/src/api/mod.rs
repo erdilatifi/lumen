@@ -22,6 +22,7 @@ use guard::{GuardState, RateLimiter};
 use routes::*;
 
 const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
+pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -222,7 +223,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
             guard_state,
             guard::guard,
         ))
-        .layer(DefaultBodyLimit::max(8 * 1024 * 1024));
+        .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES));
     match &engine.config.web_dir {
         Some(dir) => {
             let index = dir.join("index.html");

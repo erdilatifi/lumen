@@ -18,6 +18,7 @@ pub struct ApiError {
     pub status: StatusCode,
     pub detail: String,
     pub retry_after: Option<u64>,
+    pub kind: Option<&'static str>,
 }
 
 impl ApiError {
@@ -26,6 +27,7 @@ impl ApiError {
             status,
             detail: detail.into(),
             retry_after: None,
+            kind: None,
         }
     }
 
@@ -58,7 +60,9 @@ impl IntoResponse for ApiError {
             .canonical_reason()
             .unwrap_or("Error")
             .to_string();
-        let slug = title.to_lowercase().replace(' ', "-");
+        let slug = self
+            .kind
+            .map_or_else(|| title.to_lowercase().replace(' ', "-"), String::from);
         let body = Problem {
             kind: format!("/problems/{slug}"),
             title,
