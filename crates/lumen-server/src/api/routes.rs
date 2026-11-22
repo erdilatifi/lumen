@@ -12,7 +12,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::Stream;
 use lumen_core::abstain::Calibration;
-use lumen_core::events::QueryEvent;
+use lumen_core::events::{AnswerStatus, QueryEvent};
 use lumen_core::remap::{DiffMap, Remap, by_anchor, remap};
 use lumen_core::span::{Anchor, Span};
 use lumen_core::types::{
@@ -1216,6 +1216,11 @@ pub async fn promote(
     Json(body): Json<PromoteBody>,
 ) -> ApiResult<(StatusCode, Json<EvalCase>)> {
     let trace = e.readable_trace(&caller, &id)?;
+    if trace.status == Some(AnswerStatus::Failed) {
+        return Err(ApiError::bad_request(
+            "trace failed: a failed answer cannot become an eval case",
+        ));
+    }
     let collection = trace
         .collection_id
         .clone()
@@ -1251,7 +1256,10 @@ pub async fn promote(
         id: new_id(),
         eval_set_id: set.id,
         question: trace.query.clone(),
-        answer: trace.answer.clone(),
+        answer: match trace.abstained {
+            true => trace.answer.clone(),
+            false => trace.shown_answer.clone().or_else(|| trace.answer.clone()),
+        },
         anchors,
         gold_spans: spans,
         kind: if trace.abstained {

@@ -321,18 +321,40 @@ impl LlmClient {
             let _permit = permit;
             let mut buffer = String::new();
             let mut bytes = bytes;
-            'outer: while let Some(chunk) = bytes.next().await {
-                let chunk: Bytes = chunk.map_err(up)?;
-                buffer.push_str(&String::from_utf8_lossy(&chunk));
+            let mut ended = false;
+            'outer: loop {
+                let chunk = bytes.next().await;
+                let last = chunk.is_none();
+                match chunk {
+                    Some(chunk) => {
+                        let chunk: Bytes = chunk.map_err(up)?;
+                        buffer.push_str(&String::from_utf8_lossy(&chunk));
+                    }
+                    None => buffer.push('\n'),
+                }
                 while let Some(newline) = buffer.find('\n') {
                     let line: String = buffer.drain(..=newline).collect();
                     match kind.parse(&line) {
                         StreamLine::Delta(text) => yield text,
-                        StreamLine::Done => break 'outer,
+                        StreamLine::Finish(text) => {
+                            yield text;
+                            ended = true;
+                            break 'outer;
+                        }
+                        StreamLine::Done => {
+                            ended = true;
+                            break 'outer;
+                        }
                         StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {message}")))?,
                         StreamLine::Skip => {}
                     }
                 }
+                if last {
+                    break;
+                }
+            }
+            if !ended {
+                Err(Error::Upstream(format!("{name}: stream ended before completion")))?;
             }
         };
         Ok(stream.boxed())
@@ -763,6 +785,51 @@ connection: close
         assert!(x.head.contains("authorization: bearer secret-key"));
         assert_eq!(x.body["temperature"], 0.0);
         assert_eq!(x.reply.unwrap(), "ok");
+    }
+
+    #[tokio::test]
+    async fn a_final_line_without_a_newline_still_ends_the_stream() {
+        let stream = "{\"message\":{\"content\":\"a\"},\"done\":false}\n{\"message\":{\"content\":\"b\"},\"done\":true}";
+        let x = exchange(ProviderKind::Ollama, stream).await;
+        assert_eq!(x.reply.unwrap(), "ab");
+    }
+
+    #[tokio::test]
+    async fn a_body_without_an_end_signal_is_an_error() {
+        for (kind, stream) in [
+            (
+                ProviderKind::Openai,
+                "data: {\"choices\":[{\"delta\":{\"content\":\"half\"}}]}\n\n",
+            ),
+            (
+                ProviderKind::Anthropic,
+                "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"half\"}}\n\n",
+            ),
+            (
+                ProviderKind::Gemini,
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"half\"}]}}]}\n\n",
+            ),
+            (
+                ProviderKind::Ollama,
+                "{\"message\":{\"content\":\"half\"},\"done\":false}\n",
+            ),
+        ] {
+            let x = exchange(kind, stream).await;
+            assert!(
+                matches!(&x.reply, Err(Error::Upstream(m)) if m.contains("stream ended before completion")),
+                "{kind:?}: {:?}",
+                x.reply
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_token_limit_stop_is_an_error() {
+        let stream = "data: {\"choices\":[{\"delta\":{\"content\":\"cut\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
+        let x = exchange(ProviderKind::Openai, stream).await;
+        assert!(
+            matches!(&x.reply, Err(Error::Upstream(m)) if m.contains("answer cut at the token limit"))
+        );
     }
 
     #[test]

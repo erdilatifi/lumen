@@ -152,7 +152,9 @@ pub fn record(
         json!({
             "@id": answer,
             "@type": "prov:Entity",
-            "prov:value": trace.answer,
+            "prov:value": trace.shown_answer,
+            "lumen:status": trace.status,
+            "lumen:draft": trace.answer,
             "lumen:abstained": trace.abstained,
             "lumen:confidence": trace.confidence,
             "lumen:coverage": trace.coverage,
@@ -174,7 +176,7 @@ pub fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumen_core::events::{ClaimCheck, StageTimings};
+    use lumen_core::events::{AnswerStatus, ClaimCheck, StageTimings};
     use lumen_core::pack::Source;
     use lumen_core::types::{DocKind, Verdict};
 
@@ -231,6 +233,8 @@ mod tests {
                 answer_span: None,
             }],
             abstain: None,
+            status: Some(AnswerStatus::Verified),
+            shown_answer: Some("Timeouts default to 30 s [S1].".into()),
             created_at: 1_763_251_200_123,
         }
     }
@@ -303,6 +307,20 @@ mod tests {
         assert_eq!(
             node(&g, "lumen:generator/mock")["@type"],
             "prov:SoftwareAgent"
+        );
+    }
+
+    #[test]
+    fn the_answer_value_is_the_shown_text_and_the_draft_is_kept_apart() {
+        let mut t = trace();
+        t.answer = Some("Timeouts default to 30 s [S1]. Made up.".into());
+        let g = record(&t, &[], &[], None);
+        let answer = node(&g, "lumen:trace/t1/answer");
+        assert_eq!(answer["prov:value"], "Timeouts default to 30 s [S1].");
+        assert_eq!(answer["lumen:status"], "verified");
+        assert_eq!(
+            answer["lumen:draft"],
+            "Timeouts default to 30 s [S1]. Made up."
         );
     }
 }

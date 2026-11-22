@@ -1,22 +1,27 @@
 use std::convert::Infallible;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::State;
-use axum::response::sse::{Event, Sse};
+use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use lumen_core::events::QueryEvent;
+use lumen_core::events::{FinalAnswer, QueryEvent, final_answer};
 use lumen_core::now_ms;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio_stream::StreamExt;
+use tokio::sync::mpsc::Receiver;
 use tokio_stream::wrappers::ReceiverStream;
+use tokio_stream::{Stream, StreamExt};
 
 use super::error::{ApiError, ApiResult};
 use crate::access::Caller;
 use crate::answer::AnswerRequest;
 use crate::engine::Engine;
 use crate::retrieve::RetrieveRequest;
+
+const KEEP_ALIVE: Duration = Duration::from_secs(15);
 
 #[derive(Deserialize)]
 pub struct ChatBody {
@@ -109,72 +114,199 @@ pub async fn chat(
         },
         ..Default::default()
     };
-    let id = format!("chatcmpl-{}", lumen_store::new_id());
-    let model = body.model.clone();
-    let created = now_ms() / 1000;
+    let head = Head {
+        id: format!("chatcmpl-{}", lumen_store::new_id()),
+        model: body.model.clone(),
+        created: now_ms() / 1000,
+    };
     let rx = e.answer(req, "openai");
     if body.stream {
-        let chunk = move |delta: Value, finish: Option<&str>| {
-            json!({ "id": id, "object": "chat.completion.chunk", "created": created, "model": model,
-                    "choices": [{ "index": 0, "delta": delta, "finish_reason": finish }] })
-        };
-        let mut events_seen: Vec<QueryEvent> = Vec::new();
-        let stream = ReceiverStream::new(rx).filter_map(move |ev| {
-            let out = match &ev {
-                QueryEvent::Token { text } => Some(chunk(json!({ "content": text }), None)),
-                QueryEvent::Done { trace_id, .. } => {
-                    let footer = sources_footer(&events_seen);
-                    let mut last = chunk(json!({ "content": footer }), Some("stop"));
-                    last["lumen"] = json!({ "trace_id": trace_id });
-                    Some(last)
-                }
-                _ => None,
-            };
-            events_seen.push(ev);
-            out.map(|v| Ok::<_, Infallible>(Event::default().data(v.to_string())))
-        });
-        let done = tokio_stream::once(Ok(Event::default().data("[DONE]")));
-        return Ok(Sse::new(stream.chain(done)).into_response());
+        return Ok(completion_stream(rx, head, KEEP_ALIVE).into_response());
     }
     let events: Vec<QueryEvent> = ReceiverStream::new(rx).collect().await;
-    let mut answer = String::new();
-    let mut abstain_message = None;
-    let mut meta = json!({});
-    for ev in &events {
-        match ev {
-            QueryEvent::Token { text } => answer.push_str(text),
-            QueryEvent::Abstain { message, .. } => abstain_message = Some(message.clone()),
+    let answer =
+        final_answer(&events).map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e.to_string()))?;
+    Ok(Json(json!({
+        "id": head.id, "object": "chat.completion", "created": head.created, "model": head.model,
+        "choices": [{ "index": 0, "message": { "role": "assistant", "content": content(&answer, &events) }, "finish_reason": "stop" }],
+        "usage": { "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0 },
+        "lumen": meta(&events)
+    }))
+    .into_response())
+}
+
+struct Head {
+    id: String,
+    model: String,
+    created: i64,
+}
+
+impl Head {
+    fn chunk(&self, delta: Value, finish: Option<&str>) -> Value {
+        json!({ "id": self.id, "object": "chat.completion.chunk", "created": self.created, "model": self.model,
+                "choices": [{ "index": 0, "delta": delta, "finish_reason": finish }] })
+    }
+}
+
+fn content(answer: &FinalAnswer, events: &[QueryEvent]) -> String {
+    answer.display() + &sources_footer(events)
+}
+
+fn meta(events: &[QueryEvent]) -> Value {
+    events
+        .iter()
+        .find_map(|ev| match ev {
             QueryEvent::Done {
                 trace_id,
-                verified_answer,
+                status,
                 abstained,
                 confidence,
                 coverage,
                 ..
-            } => {
-                if let Some(verified) = verified_answer {
-                    answer = verified.clone();
-                }
-                meta = json!({ "trace_id": trace_id, "abstained": abstained, "confidence": confidence, "coverage": coverage });
+            } => Some(json!({ "trace_id": trace_id, "status": status, "abstained": abstained, "confidence": confidence, "coverage": coverage })),
+            _ => None,
+        })
+        .unwrap_or_else(|| json!({}))
+}
+
+fn data(value: &Value) -> Result<Event, Infallible> {
+    Ok(Event::default().data(value.to_string()))
+}
+
+fn completion_stream(
+    mut rx: Receiver<QueryEvent>,
+    head: Head,
+    interval: Duration,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let stream = async_stream::stream! {
+        yield data(&head.chunk(json!({ "role": "assistant" }), None));
+        let mut events = Vec::new();
+        while let Some(event) = rx.recv().await {
+            let end = matches!(event, QueryEvent::Done { .. } | QueryEvent::Error { .. });
+            events.push(event);
+            if end {
+                break;
             }
-            QueryEvent::Error { message } => {
-                return Err(ApiError::new(
-                    axum::http::StatusCode::BAD_GATEWAY,
-                    message.clone(),
-                ));
+        }
+        match final_answer(&events) {
+            Ok(answer) => {
+                yield data(&head.chunk(json!({ "content": content(&answer, &events) }), None));
+                let mut stop = head.chunk(json!({}), Some("stop"));
+                stop["lumen"] = meta(&events);
+                yield data(&stop);
+                yield Ok(Event::default().data("[DONE]"));
             }
-            _ => {}
+            Err(e) => {
+                yield data(&json!({ "error": { "message": e.to_string(), "type": "server_error" } }));
+            }
+        }
+    };
+    Sse::new(stream).keep_alive(KeepAlive::new().interval(interval))
+}
+
+#[cfg(test)]
+mod tests {
+    use lumen_core::events::{AnswerStatus, PROVISIONAL_PREFIX, StageTimings};
+    use tokio::sync::mpsc;
+
+    use super::*;
+
+    fn head() -> Head {
+        Head {
+            id: "chatcmpl-1".into(),
+            model: "lumen/docs".into(),
+            created: 1,
         }
     }
-    if let Some(message) = abstain_message {
-        answer = message;
+
+    fn done(status: AnswerStatus) -> QueryEvent {
+        QueryEvent::Done {
+            trace_id: "t1".into(),
+            answer: "Draft [S1].".into(),
+            verified_answer: (status == AnswerStatus::Verified).then(|| "Draft [S1].".into()),
+            abstained: false,
+            confidence: 0.8,
+            coverage: Some(1.0),
+            relevance: None,
+            generator: "mock".into(),
+            timings: StageTimings::default(),
+            status,
+            error: None,
+            support: None,
+            completeness: None,
+            reader: None,
+            dropped: Vec::new(),
+        }
     }
-    answer.push_str(&sources_footer(&events));
-    Ok(Json(json!({
-        "id": id, "object": "chat.completion", "created": created, "model": body.model,
-        "choices": [{ "index": 0, "message": { "role": "assistant", "content": answer }, "finish_reason": "stop" }],
-        "usage": { "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0 },
-        "lumen": meta
-    }))
-    .into_response())
+
+    async fn frames(events: Vec<QueryEvent>, delay: Duration, interval: Duration) -> Vec<String> {
+        let (tx, rx) = mpsc::channel(8);
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            for event in events {
+                let _ = tx.send(event).await;
+            }
+        });
+        let body = completion_stream(rx, head(), interval)
+            .into_response()
+            .into_body();
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        String::from_utf8(bytes.to_vec())
+            .unwrap()
+            .split("\n\n")
+            .filter(|f| !f.is_empty())
+            .map(String::from)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_provisional_answer_is_sent_once_with_its_prefix_and_status() {
+        let out = frames(
+            vec![done(AnswerStatus::Provisional)],
+            Duration::ZERO,
+            KEEP_ALIVE,
+        )
+        .await;
+        assert!(out[0].contains(r#""role":"assistant""#));
+        assert!(out[1].contains(PROVISIONAL_PREFIX));
+        assert!(out[2].contains(r#""status":"provisional""#));
+        assert!(out[2].contains(r#""finish_reason":"stop""#));
+        assert_eq!(out.last().unwrap(), "data: [DONE]");
+    }
+
+    #[tokio::test]
+    async fn an_error_ends_the_stream_without_done() {
+        let error = QueryEvent::Error {
+            message: "stream ended before completion".into(),
+        };
+        let out = frames(
+            vec![error, done(AnswerStatus::Verified)],
+            Duration::ZERO,
+            KEEP_ALIVE,
+        )
+        .await;
+        assert_eq!(out.len(), 2);
+        assert!(out[1].contains(r#""type":"server_error""#));
+        assert!(out[1].contains("stream ended before completion"));
+    }
+
+    #[tokio::test]
+    async fn a_closed_channel_without_done_is_an_error() {
+        let out = frames(vec![], Duration::ZERO, KEEP_ALIVE).await;
+        assert!(out.last().unwrap().contains("server_error"));
+        assert!(!out.iter().any(|f| f.contains("[DONE]")));
+    }
+
+    #[tokio::test]
+    async fn a_slow_answer_gets_keep_alives_before_the_content() {
+        let out = frames(
+            vec![done(AnswerStatus::Verified)],
+            Duration::from_millis(300),
+            Duration::from_millis(50),
+        )
+        .await;
+        let keep_alive = out.iter().position(|f| f == ":").unwrap();
+        let answer = out.iter().position(|f| f.contains(r#""content""#)).unwrap();
+        assert!(keep_alive < answer);
+    }
 }

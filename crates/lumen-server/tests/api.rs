@@ -7,6 +7,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_llm::{ProviderConfig, ProviderKind};
+use lumen_server::mock::MockOptions;
 use lumen_server::{Engine, ServerConfig};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -26,13 +27,10 @@ const DOCS: &[(&str, &str)] = &[
     ),
 ];
 
-async fn mock_llm() -> String {
+async fn mock_llm_with(options: MockOptions) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = lumen_server::mock::router(lumen_server::mock::MockOptions {
-        fail_every: None,
-        delay_ms: 0,
-    });
+    let app = lumen_server::mock::router(options);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     format!("http://{addr}/v1")
 }
@@ -41,7 +39,19 @@ async fn engine(dir: &std::path::Path) -> Arc<Engine> {
     engine_with(dir, |_| {}).await
 }
 
+async fn engine_with_mock(dir: &std::path::Path, options: MockOptions) -> Arc<Engine> {
+    build_engine(dir, options, |_| {}).await
+}
+
 async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig)) -> Arc<Engine> {
+    build_engine(dir, MockOptions::default(), tweak).await
+}
+
+async fn build_engine(
+    dir: &std::path::Path,
+    options: MockOptions,
+    tweak: impl FnOnce(&mut ServerConfig),
+) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
@@ -50,7 +60,7 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
     pipeline.rerank.model = "lexical".into();
     let provider = ProviderConfig {
         name: "mock".into(),
-        base_url: mock_llm().await,
+        base_url: mock_llm_with(options).await,
         model: "lumen-mock".into(),
         api_key_env: None,
         local: Some(true),
@@ -1523,4 +1533,282 @@ async fn collections_accept_and_report_the_no_llm_policy() {
     assert_eq!(made["llm_policy"], "no_llm");
     let stored = engine.store.collection("private").unwrap().unwrap();
     assert_eq!(stored.llm_policy, LlmPolicy::NoLlm);
+}
+
+const SUPPORTED: &str = "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1].";
+const FABRICATED: &str = "Lifetimes were introduced in 1850 by the Royal Society [S1].";
+
+fn reply(text: &str) -> MockOptions {
+    MockOptions {
+        reply: Some(text.into()),
+        ..Default::default()
+    }
+}
+
+async fn native(engine: &Arc<Engine>, question: &str, extra: Value) -> Vec<Value> {
+    let mut body = json!({ "collection": "docs", "query": question, "stream": false });
+    body.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let (status, events) = call_json(engine, "POST", "/v1/query", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    events.as_array().unwrap().clone()
+}
+
+fn done_of(events: &[Value]) -> &Value {
+    events.iter().find(|e| e["type"] == "done").unwrap()
+}
+
+fn verdicts(events: &[Value]) -> Vec<String> {
+    events
+        .iter()
+        .filter(|e| e["type"] == "claim_check")
+        .map(|e| format!("{}: {}", e["verdict"], e["sentence"]))
+        .collect()
+}
+
+fn chat(question: &str, stream: bool) -> Value {
+    json!({ "model": "lumen/docs", "stream": stream, "messages": [{ "role": "user", "content": question }] })
+}
+
+async fn chat_stream(engine: &Arc<Engine>, question: &str) -> (String, Vec<Value>) {
+    let (status, bytes) = call(
+        engine,
+        "POST",
+        "/v1/chat/completions",
+        Some(chat(question, true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let raw = String::from_utf8(bytes).unwrap();
+    let events = sse_events(raw.as_bytes());
+    (raw, events)
+}
+
+fn streamed_content(events: &[Value]) -> String {
+    events
+        .iter()
+        .filter_map(|e| e["choices"][0]["delta"]["content"].as_str())
+        .collect()
+}
+
+fn stop_meta(events: &[Value]) -> &Value {
+    &events
+        .iter()
+        .find(|e| e["choices"][0]["finish_reason"] == "stop")
+        .unwrap()["lumen"]
+}
+
+#[tokio::test]
+async fn a_partly_unsupported_answer_is_never_streamed_unchecked() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with_mock(dir.path(), reply(&format!("{SUPPORTED} {FABRICATED}"))).await;
+    let question = "Do lifetimes ensure that references are valid as long as we need them to be?";
+    let events = native(&engine, question, json!({})).await;
+    let checks = verdicts(&events);
+    assert!(
+        checks.iter().any(|c| c.starts_with("\"supported\"")),
+        "{checks:?}"
+    );
+    assert!(
+        checks
+            .iter()
+            .any(|c| c.contains("1850") && !c.starts_with("\"supported\"")),
+        "{checks:?}"
+    );
+    let done = done_of(&events);
+    assert_eq!(done["status"], "verified", "{done}");
+    let (raw, streamed) = chat_stream(&engine, question).await;
+    let content = streamed_content(&streamed);
+    assert!(!content.contains("1850"), "{content}");
+    assert!(content.contains("Lifetimes ensure"), "{content}");
+    assert_eq!(stop_meta(&streamed)["status"], "verified");
+    assert!(raw.trim_end().ends_with("data: [DONE]"), "{raw}");
+    let (status, whole) = call_json(
+        &engine,
+        "POST",
+        "/v1/chat/completions",
+        Some(chat(question, false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{whole}");
+    assert_eq!(whole["choices"][0]["message"]["content"], content.as_str());
+    assert_eq!(whole["lumen"]["status"], "verified");
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(asked["result"]["structuredContent"]["status"], "verified");
+    let text = asked["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(!text.contains("1850"), "{text}");
+    assert!(text.contains("1 sentence was withheld"), "{text}");
+    let trace_id = done["trace_id"].as_str().unwrap();
+    trace_written(&engine, trace_id).await;
+    let (_, prov) = call_json(
+        &engine,
+        "GET",
+        &format!("/v1/traces/{trace_id}/provenance"),
+        None,
+    )
+    .await;
+    let id = format!("lumen:trace/{trace_id}/answer");
+    let node = prov["@graph"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["@id"] == id.as_str())
+        .unwrap();
+    assert!(!node["prov:value"].as_str().unwrap().contains("1850"));
+    assert!(node["lumen:draft"].as_str().unwrap().contains("1850"));
+    assert_eq!(node["lumen:status"], "verified");
+}
+
+#[tokio::test]
+async fn an_unsupported_answer_abstains_without_streaming_the_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let fabricated =
+        format!("{FABRICATED} The Royal Society renamed lifetimes to scopes in 1851 [S1].");
+    let engine = engine_with_mock(dir.path(), reply(&fabricated)).await;
+    let question = "Which scope is a reference valid for in Rust?";
+    let events = native(&engine, question, json!({})).await;
+    let checks = verdicts(&events);
+    assert!(!checks.is_empty(), "{events:?}");
+    assert!(
+        !checks.iter().any(|c| c.starts_with("\"supported\"")),
+        "{checks:?}"
+    );
+    assert_eq!(done_of(&events)["status"], "abstained");
+    let notice = events
+        .iter()
+        .find(|e| e["type"] == "abstain")
+        .and_then(|e| e["message"].as_str())
+        .unwrap()
+        .to_string();
+    let (_, streamed) = chat_stream(&engine, question).await;
+    let content = streamed_content(&streamed);
+    assert!(!content.contains("1850"), "{content}");
+    assert!(content.starts_with(&notice), "{content}");
+    assert_eq!(stop_meta(&streamed)["status"], "abstained");
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(asked["result"]["structuredContent"]["status"], "abstained");
+    let text = asked["result"]["content"][0]["text"].as_str().unwrap();
+    let expected = format!("Not found: {}", notice.trim_end_matches('.'));
+    assert!(text.starts_with(&expected), "{text}");
+}
+
+async fn assert_failed(options: MockOptions, question: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with_mock(dir.path(), options).await;
+    let events = native(&engine, question, json!({})).await;
+    let done = done_of(&events);
+    assert_eq!(done["status"], "failed", "{done}");
+    assert!(done["error"].is_string(), "{done}");
+    assert!(done["verified_answer"].is_null(), "{done}");
+    let repeat = native(&engine, question, json!({})).await;
+    assert_eq!(done_of(&repeat)["status"], "failed");
+    let (raw, streamed) = chat_stream(&engine, question).await;
+    assert!(!raw.contains("[DONE]"), "{raw}");
+    assert_eq!(streamed.last().unwrap()["error"]["type"], "server_error");
+    assert!(streamed_content(&streamed).is_empty(), "{raw}");
+    let (status, _) = call_json(
+        &engine,
+        "POST",
+        "/v1/chat/completions",
+        Some(chat(question, false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(asked["result"]["isError"], true, "{asked}");
+    let trace_id = done["trace_id"].as_str().unwrap();
+    trace_written(&engine, trace_id).await;
+    let (status, refused) = call_json(
+        &engine,
+        "POST",
+        &format!("/v1/traces/{trace_id}/promote"),
+        Some(json!({ "eval_set": "promoted" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert!(refused["detail"].as_str().unwrap().contains("failed"));
+}
+
+#[tokio::test]
+async fn an_upstream_error_mid_answer_fails_every_surface() {
+    let options = MockOptions {
+        fail_after: Some(3),
+        ..reply(SUPPORTED)
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with_mock(dir.path(), options.clone()).await;
+    let events = native(
+        &engine,
+        "Do lifetimes ensure that references are valid as long as we need them to be?",
+        json!({}),
+    )
+    .await;
+    assert!(events.iter().any(|e| e["type"] == "error"), "{events:?}");
+    assert_failed(
+        options,
+        "Do lifetimes ensure that references are valid as long as we need them to be?",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_body_cut_without_an_end_signal_fails() {
+    let options = MockOptions {
+        drop_after: Some(3),
+        ..reply(SUPPORTED)
+    };
+    assert_failed(
+        options,
+        "Do lifetimes ensure that references are valid as long as we need them to be?",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_unchecked_answer_is_provisional_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = build_engine(dir.path(), reply(SUPPORTED), |c| {
+        c.pipeline.verify.strict = false;
+    })
+    .await;
+    let question = "What is the scope of a reference?";
+    let events = native(&engine, question, json!({ "verify": false })).await;
+    assert_eq!(done_of(&events)["status"], "provisional");
+    let (_, streamed) = chat_stream(&engine, question).await;
+    let content = streamed_content(&streamed);
+    assert!(
+        content.starts_with(lumen_core::events::PROVISIONAL_PREFIX),
+        "{content}"
+    );
+    assert_eq!(stop_meta(&streamed)["status"], "provisional");
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(
+        asked["result"]["structuredContent"]["status"],
+        "provisional"
+    );
+    assert_eq!(
+        asked["result"]["structuredContent"]["withheld_sentences"],
+        0
+    );
 }

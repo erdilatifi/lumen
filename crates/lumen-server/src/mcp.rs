@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lumen_core::events::QueryEvent;
+use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
 use lumen_core::types::Verdict;
 use lumen_core::{Error, Result};
 use lumen_ingest::IngestSource;
@@ -305,49 +305,45 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
         ..Default::default()
     };
     let mut rx = engine.answer(req, "mcp");
-    let mut answer = String::new();
+    let mut events = Vec::new();
+    while let Some(ev) = rx.recv().await {
+        events.push(ev);
+    }
+    let shown = final_answer(&events).map_err(|e| Error::Upstream(e.to_string()))?;
     let mut claims = Vec::new();
     let mut sources = Vec::new();
     let mut summary = json!({});
     let mut reason = None;
-    let mut verified = None;
-    while let Some(ev) = rx.recv().await {
+    for ev in events {
         match ev {
             QueryEvent::Retrieval { sources: s, .. } => sources = s,
-            QueryEvent::Token { text } => answer.push_str(&text),
             QueryEvent::ClaimCheck(c) => claims.push(c),
             QueryEvent::Abstain { message, .. } => reason = Some(message),
             QueryEvent::Done {
                 trace_id,
-                verified_answer,
+                status,
                 abstained,
                 confidence,
                 coverage,
                 ..
             } => {
-                verified = verified_answer;
-                summary = json!({ "trace_id": trace_id, "abstained": abstained, "confidence": confidence, "coverage": coverage });
+                summary = json!({ "trace_id": trace_id, "status": status, "abstained": abstained, "confidence": confidence, "coverage": coverage });
             }
-            QueryEvent::Error { message } => return Err(Error::Upstream(message)),
             _ => {}
         }
     }
-    let abstained = summary["abstained"].as_bool().unwrap_or(false);
-    let withheld = match verified {
-        Some(_) => claims
+    let abstained = shown.status == AnswerStatus::Abstained;
+    let withheld = match shown.status {
+        AnswerStatus::Verified => claims
             .iter()
             .filter(|c| c.verdict != Verdict::Supported)
             .count(),
-        None => 0,
+        _ => 0,
     };
-    let shown = verified.unwrap_or_else(|| answer.clone());
     let text = if abstained {
         format!(
             "Not found: {} (confidence {:.2}).",
-            reason
-                .as_deref()
-                .unwrap_or("the indexed documents do not support an answer")
-                .trim_end_matches('.'),
+            shown.text.trim_end_matches('.'),
             summary["confidence"].as_f64().unwrap_or(0.0)
         )
     } else {
@@ -375,13 +371,17 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
                 "\n\n{n} sentences were withheld because the sources do not fully support them."
             ),
         };
-        format!("{shown}{note}\n\n{}", refs.join("\n"))
+        format!("{}{note}\n\n{}", shown.display(), refs.join("\n"))
     };
     let evidence: Vec<Value> = claims
         .iter()
         .map(|c| json!({ "sentence": c.sentence, "verdict": c.verdict, "score": c.score, "evidence": c.evidence }))
         .collect();
-    summary["answer"] = if abstained { Value::Null } else { json!(shown) };
+    summary["answer"] = if abstained {
+        Value::Null
+    } else {
+        json!(shown.text)
+    };
     summary["withheld_sentences"] = json!(withheld);
     summary["abstain_reason"] = json!(reason);
     summary["claims"] = json!(evidence);

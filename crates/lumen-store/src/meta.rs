@@ -15,7 +15,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 5] = [
+const MIGRATIONS: [(i64, &str); 6] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -35,6 +35,10 @@ const MIGRATIONS: [(i64, &str); 5] = [
     (
         6,
         include_str!("../../../migrations/sqlite/0006_access.sql"),
+    ),
+    (
+        7,
+        include_str!("../../../migrations/sqlite/0007_answer_status.sql"),
     ),
 ];
 const READERS: usize = 4;
@@ -102,7 +106,7 @@ const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash
     i.created_at, (SELECT COUNT(*) FROM chunks c WHERE c.index_id = i.id), COALESCE(json_extract(i.config, '$.name'), '') FROM indexes i";
 const CHUNK_SQL: &str = "SELECT pk, index_id, document_id, ordinal, start, \"end\", heading_path, text, tokens, revision FROM chunks";
 const TRACE_SQL: &str = "SELECT id, collection_id, index_id, kind, origin, query, answer, abstained, confidence, coverage,
-    top_score, generator, timings, hits, sources, claims, abstain, created_at FROM traces";
+    top_score, generator, timings, hits, sources, claims, abstain, created_at, status, shown_answer FROM traces";
 const JOB_SQL: &str =
     "SELECT id, kind, collection_id, status, progress, message, created_at, updated_at FROM jobs";
 const CASE_SQL: &str = "SELECT id, eval_set_id, question, answer, gold_spans, anchors, kind, source, split, stale, review,
@@ -232,7 +236,13 @@ fn trace_row(r: &Row) -> rusqlite::Result<TraceRecord> {
             .get::<_, Option<String>>(16)?
             .and_then(|s| serde_json::from_str(&s).ok()),
         created_at: r.get(17)?,
+        status: status(r.get(18)?),
+        shown_answer: r.get(19)?,
     })
+}
+
+fn status(value: Option<String>) -> Option<lumen_core::events::AnswerStatus> {
+    value.and_then(|v| lumen_core::events::AnswerStatus::parse(&v))
 }
 
 fn job_row(r: &Row) -> rusqlite::Result<Job> {
@@ -1096,8 +1106,8 @@ impl Store {
         self.write()
             .execute(
                 "INSERT OR REPLACE INTO traces (id, collection_id, index_id, kind, origin, query, answer, abstained, confidence,
-                 coverage, top_score, generator, timings, hits, sources, claims, abstain, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                 coverage, top_score, generator, timings, hits, sources, claims, abstain, created_at, status, shown_answer)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
                 params![
                     t.id,
                     t.collection_id,
@@ -1116,7 +1126,9 @@ impl Store {
                     json(&t.sources),
                     json(&t.claims),
                     t.abstain.as_ref().map(json),
-                    t.created_at
+                    t.created_at,
+                    t.status.map(|s| s.as_str()),
+                    t.shown_answer
                 ],
             )
             .map_err(db)?;
@@ -1135,7 +1147,7 @@ impl Store {
         let mut stmt = conn
             .prepare(
                 "SELECT t.id, t.collection_id, t.kind, t.origin, t.query, t.abstained, t.confidence, t.coverage, t.top_score,
-                 t.timings, (SELECT verdict FROM feedback f WHERE f.trace_id = t.id ORDER BY created_at DESC LIMIT 1), t.created_at
+                 t.timings, (SELECT verdict FROM feedback f WHERE f.trace_id = t.id ORDER BY created_at DESC LIMIT 1), t.created_at, t.status
                  FROM traces t WHERE (?1 IS NULL OR t.collection_id = ?1) ORDER BY t.created_at DESC LIMIT ?2",
             )
             .map_err(db)?;
@@ -1149,6 +1161,7 @@ impl Store {
                     origin: r.get(3)?,
                     query: r.get(4)?,
                     abstained: r.get(5)?,
+                    status: status(r.get(12)?),
                     confidence: r.get(6)?,
                     coverage: r.get(7)?,
                     top_score: r.get(8)?,
@@ -2055,7 +2068,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; PRAGMA user_version = 5;",
+            "ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 5;",
         )
         .unwrap();
         drop(conn);
@@ -2078,5 +2091,67 @@ new",
         );
         s.set_read_groups(&c.id, &[String::new()]).unwrap();
         assert!(s.collection("hr").unwrap().unwrap().read_groups.is_empty());
+    }
+
+    fn answer_trace(id: &str, abstained: bool) -> TraceRecord {
+        TraceRecord {
+            id: id.into(),
+            collection_id: None,
+            index_id: None,
+            kind: "answer".into(),
+            origin: "api".into(),
+            query: "q".into(),
+            answer: Some("draft".into()),
+            abstained,
+            confidence: None,
+            coverage: None,
+            top_score: None,
+            generator: None,
+            timings: Default::default(),
+            hits: vec![],
+            sources: vec![],
+            claims: vec![],
+            abstain: None,
+            status: None,
+            shown_answer: None,
+            created_at: 1,
+        }
+    }
+
+    #[test]
+    fn status_migration_backfills_only_abstained_traces() {
+        use lumen_core::events::AnswerStatus;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lumen.db");
+        let s = Store::open(&path).unwrap();
+        s.insert_trace(&answer_trace("old-abstained", true))
+            .unwrap();
+        s.insert_trace(&answer_trace("old-answered", false))
+            .unwrap();
+        drop(s);
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 6;",
+        )
+        .unwrap();
+        drop(conn);
+        let s = Store::open(&path).unwrap();
+        let old = s.trace("old-abstained").unwrap().unwrap();
+        assert_eq!(old.status, Some(AnswerStatus::Abstained));
+        assert_eq!(old.shown_answer, None);
+        assert_eq!(s.trace("old-answered").unwrap().unwrap().status, None);
+        let mut fresh = answer_trace("new", false);
+        fresh.status = Some(AnswerStatus::Verified);
+        fresh.shown_answer = Some("shown".into());
+        s.insert_trace(&fresh).unwrap();
+        let read = s.trace("new").unwrap().unwrap();
+        assert_eq!(read.status, Some(AnswerStatus::Verified));
+        assert_eq!(read.shown_answer.as_deref(), Some("shown"));
+        let summary = s.traces(None, 10).unwrap();
+        assert!(
+            summary
+                .iter()
+                .any(|t| t.id == "new" && t.status == Some(AnswerStatus::Verified))
+        );
     }
 }

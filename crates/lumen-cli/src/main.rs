@@ -1,14 +1,14 @@
 mod bench;
 
 use std::cell::Cell;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use lumen_core::events::QueryEvent;
+use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
 use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
@@ -455,7 +455,12 @@ async fn run(cli: Cli) -> Result<()> {
             if let Some(c) = engine.store.collection(&req.retrieve.collection)? {
                 engine.admit_provider(&c, req.provider.as_deref())?;
             }
-            ask(engine, req, json).await
+            let code = ask(engine, req, json).await?;
+            std::io::stdout().flush()?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+            Ok(())
         }
         Command::Serve { host, port } => {
             let addr = format!("{host}:{port}")
@@ -481,6 +486,7 @@ async fn run(cli: Cli) -> Result<()> {
             let options = lumen_server::mock::MockOptions {
                 fail_every,
                 delay_ms,
+                ..Default::default()
             };
             axum::serve(listener, lumen_server::mock::router(options)).await?;
             Ok(())
@@ -762,69 +768,114 @@ async fn ingest(
     Ok(())
 }
 
-async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> {
+#[derive(Debug, PartialEq, Eq)]
+struct Rendered {
+    stdout: String,
+    stderr: String,
+    code: i32,
+}
+
+fn render(events: &[QueryEvent]) -> Rendered {
+    let mut stderr = String::new();
+    for event in events {
+        match event {
+            QueryEvent::ClaimCheck(c) => {
+                let mark = match c.verdict {
+                    Verdict::Supported => "supported",
+                    Verdict::Partial => "partial",
+                    Verdict::Unsupported => "UNSUPPORTED",
+                };
+                stderr.push_str(&format!(
+                    "  [claim {}] {mark} ({:.2})\n",
+                    c.sentence_index + 1,
+                    c.score
+                ));
+            }
+            QueryEvent::Abstain {
+                reason, message, ..
+            } => stderr.push_str(&format!("abstain ({reason:?}): {message}\n")),
+            QueryEvent::Done {
+                confidence,
+                coverage,
+                generator,
+                timings,
+                status,
+                ..
+            } => {
+                stderr.push_str(&format!(
+                    "{}  confidence {:.2}  coverage {}  generator {generator}  total {:.0} ms\n",
+                    status.as_str(),
+                    confidence,
+                    coverage.map(|c| format!("{c:.2}")).unwrap_or("-".into()),
+                    timings.total_ms
+                ));
+                if let Some(hint) = fallback_hint(generator) {
+                    stderr.push_str(&format!("{hint}\n"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let (stdout, code) = match final_answer(events) {
+        Ok(answer) if answer.status == AnswerStatus::Abstained => {
+            (format!("Not answered: {}\n", answer.text), 2)
+        }
+        Ok(answer) => (format!("{}\n", answer.display()), 0),
+        Err(e) => {
+            stderr.push_str(&format!("error: {e}\n"));
+            (String::new(), 1)
+        }
+    };
+    Rendered {
+        stdout,
+        stderr,
+        code,
+    }
+}
+
+fn progress(phase: &str) {
+    if std::io::stderr().is_terminal() {
+        eprint!("\r\x1b[2K{phase}");
+    }
+}
+
+async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<i32> {
     let mut rx = engine.answer(req, "cli");
     let mut events = Vec::new();
+    if !json {
+        progress("searching…");
+    }
     while let Some(event) = rx.recv().await {
         if !json {
             match &event {
-                QueryEvent::Retrieval { sources, .. } => {
-                    eprintln!("retrieved {} sources", sources.len());
-                }
-                QueryEvent::Token { text } => print!("{text}"),
-                QueryEvent::ClaimCheck(c) => {
-                    let mark = match c.verdict {
-                        Verdict::Supported => "supported",
-                        Verdict::Partial => "partial",
-                        Verdict::Unsupported => "UNSUPPORTED",
-                    };
-                    eprintln!(
-                        "\n  [claim {}] {mark} ({:.2})",
-                        c.sentence_index + 1,
-                        c.score
-                    );
-                }
-                QueryEvent::Abstain {
-                    reason, message, ..
-                } => eprintln!("\nabstain ({reason:?}): {message}"),
-                QueryEvent::Done {
-                    confidence,
-                    coverage,
-                    generator,
-                    timings,
-                    ..
-                } => {
-                    println!();
-                    eprintln!(
-                        "confidence {:.2}  coverage {}  generator {generator}  total {:.0} ms",
-                        confidence,
-                        coverage.map(|c| format!("{c:.2}")).unwrap_or("-".into()),
-                        timings.total_ms
-                    );
-                    if let Some(hint) = fallback_hint(generator) {
-                        eprintln!("{hint}");
-                    }
-                }
-                QueryEvent::Error { message } => eprintln!("\nerror: {message}"),
-                QueryEvent::Citation { .. } => {}
+                QueryEvent::Retrieval { .. } => progress("drafting…"),
+                QueryEvent::ClaimCheck(_) => progress("checking…"),
+                _ => {}
             }
         }
         events.push(event);
     }
+    let rendered = render(&events);
     if json {
         println!("{}", serde_json::to_string_pretty(&events)?);
+    } else {
+        progress("");
+        eprint!("{}", rendered.stderr);
+        print!("{}", rendered.stdout);
     }
     tokio::time::sleep(Duration::from_millis(50)).await;
-    Ok(())
+    Ok(rendered.code)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
         Cli, Command, IndexAction, collection_line, dotenv_pairs, fallback_hint, index_rows,
-        web_build_is_stale,
+        render, web_build_is_stale,
     };
     use clap::{CommandFactory, Parser};
+    use lumen_core::abstain::AbstainReason;
+    use lumen_core::events::{AnswerStatus, PROVISIONAL_PREFIX, QueryEvent, StageTimings};
     use lumen_core::temporal::parse_time;
     use lumen_core::types::{Collection, LlmPolicy};
     use std::time::{Duration, SystemTime};
@@ -978,5 +1029,84 @@ mod tests {
             collection_line(&c),
             "c1  docs  4 documents  local_only  [open]"
         );
+    }
+
+    fn done(status: AnswerStatus, verified: Option<&str>, error: Option<&str>) -> QueryEvent {
+        QueryEvent::Done {
+            trace_id: "t1".into(),
+            answer: "Draft [S1]. Invented [S1].".into(),
+            verified_answer: verified.map(String::from),
+            abstained: status == AnswerStatus::Abstained,
+            confidence: 0.8,
+            coverage: Some(0.5),
+            relevance: None,
+            generator: "mock".into(),
+            timings: StageTimings::default(),
+            status,
+            error: error.map(String::from),
+            support: None,
+            completeness: None,
+            reader: None,
+            dropped: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_verified_answer_prints_only_the_checked_text() {
+        let out = render(&[done(AnswerStatus::Verified, Some("Draft [S1]."), None)]);
+        assert_eq!(
+            out.stdout,
+            "Draft [S1].
+"
+        );
+        assert_eq!(out.code, 0);
+        assert!(out.stderr.starts_with("verified"), "{}", out.stderr);
+    }
+
+    #[test]
+    fn a_provisional_answer_says_it_is_unchecked() {
+        let out = render(&[done(AnswerStatus::Provisional, None, None)]);
+        assert!(out.stdout.starts_with(PROVISIONAL_PREFIX), "{}", out.stdout);
+        assert!(out.stdout.contains("Invented [S1]."));
+        assert_eq!(out.code, 0);
+    }
+
+    #[test]
+    fn an_abstained_answer_prints_the_notice_and_exits_two() {
+        let abstain = QueryEvent::Abstain {
+            reason: AbstainReason::WeakRetrieval,
+            confidence: 0.1,
+            message: "The retrieved evidence is too weak.".into(),
+        };
+        let out = render(&[abstain, done(AnswerStatus::Abstained, None, None)]);
+        assert_eq!(
+            out.stdout,
+            "Not answered: The retrieved evidence is too weak.
+"
+        );
+        assert!(!out.stdout.contains("Draft"));
+        assert!(out.stderr.contains("abstain (WeakRetrieval)"));
+        assert_eq!(out.code, 2);
+    }
+
+    #[test]
+    fn a_failed_answer_prints_nothing_and_exits_one() {
+        let out = render(&[done(AnswerStatus::Failed, None, Some("upstream closed"))]);
+        assert_eq!(out.stdout, "");
+        assert!(
+            out.stderr
+                .contains("error: generation failed: upstream closed"),
+            "{}",
+            out.stderr
+        );
+        assert_eq!(out.code, 1);
+    }
+
+    #[test]
+    fn a_stream_without_done_is_an_error() {
+        let out = render(&[]);
+        assert_eq!(out.stdout, "");
+        assert!(out.stderr.starts_with("error: "));
+        assert_eq!(out.code, 1);
     }
 }

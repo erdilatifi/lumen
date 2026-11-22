@@ -146,3 +146,51 @@ async fn the_cli_sends_nothing_to_an_llm_in_no_llm_mode() {
     );
     assert!(seen.load(Ordering::SeqCst) > 0);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ask_exits_two_when_it_abstains_and_zero_when_it_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (url, _) = recording_llm().await;
+    workspace(root, &url);
+    let docs = root.join("docs");
+    ok(&lumen(
+        root,
+        &["ingest", docs.to_str().unwrap(), "--collection", "docs"],
+    )
+    .await);
+
+    let answered = lumen(root, &["--no-llm", "ask", QUESTION, "--collection", "docs"]).await;
+    assert!(!ok(&answered).trim().is_empty());
+
+    let off_topic = "Which volcano erupted over Pompeii?";
+    let abstained = lumen(
+        root,
+        &["--no-llm", "ask", off_topic, "--collection", "docs"],
+    )
+    .await;
+    assert_eq!(abstained.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&abstained.stdout).starts_with("Not answered: "));
+
+    let json = lumen(
+        root,
+        &[
+            "--no-llm",
+            "ask",
+            off_topic,
+            "--collection",
+            "docs",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(json.status.code(), Some(2));
+    let events: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert!(
+        events
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["status"] == "abstained")
+    );
+}

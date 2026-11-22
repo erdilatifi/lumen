@@ -21,6 +21,7 @@ pub enum ProviderKind {
 #[derive(Debug, PartialEq)]
 pub enum StreamLine {
     Delta(String),
+    Finish(String),
     Done,
     Fail(String),
     Skip,
@@ -146,13 +147,43 @@ impl ProviderKind {
                 .as_array()
                 .map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect()),
             Self::Ollama => value["message"]["content"].as_str().map(String::from),
-        };
-        match text {
-            Some(text) if !text.is_empty() => StreamLine::Delta(text),
-            _ if self == Self::Ollama && value["done"] == true => StreamLine::Done,
-            _ => StreamLine::Skip,
+        }
+        .filter(|text| !text.is_empty());
+        match (self.stop(&value), text) {
+            (Some(Stop::Cut(message)), _) => StreamLine::Fail(message),
+            (Some(Stop::Complete), Some(text)) => StreamLine::Finish(text),
+            (Some(Stop::Complete), None) => StreamLine::Done,
+            (None, Some(text)) => StreamLine::Delta(text),
+            (None, None) => StreamLine::Skip,
         }
     }
+
+    fn stop(self, value: &Value) -> Option<Stop> {
+        let reason = match self {
+            Self::Openai | Self::Azure => value["choices"][0]["finish_reason"].as_str(),
+            Self::Anthropic => value["delta"]["stop_reason"].as_str(),
+            Self::Gemini => value["candidates"][0]["finishReason"].as_str(),
+            Self::Ollama if value["done"] == true => {
+                Some(value["done_reason"].as_str().unwrap_or("stop"))
+            }
+            Self::Ollama => None,
+        }?;
+        match reason {
+            "stop" | "STOP" | "end_turn" | "stop_sequence" | "FINISH_REASON_UNSPECIFIED" => {
+                Some(Stop::Complete)
+            }
+            "tool_use" | "tool_calls" | "pause_turn" => Some(Stop::Complete),
+            "length" | "max_tokens" | "MAX_TOKENS" => {
+                Some(Stop::Cut("answer cut at the token limit".into()))
+            }
+            other => Some(Stop::Cut(format!("answer cut: {}", other.to_lowercase()))),
+        }
+    }
+}
+
+enum Stop {
+    Complete,
+    Cut(String),
 }
 
 fn split_system(messages: &[Message]) -> (String, Vec<&Message>) {
@@ -328,6 +359,92 @@ mod tests {
         assert_eq!(
             ollama.parse(r#"{"error":"model not found"}"#),
             StreamLine::Fail("model not found".into())
+        );
+    }
+
+    fn cut() -> StreamLine {
+        StreamLine::Fail("answer cut at the token limit".into())
+    }
+
+    #[test]
+    fn openai_and_azure_end_on_done_or_stop_and_fail_on_length() {
+        for kind in [ProviderKind::Openai, ProviderKind::Azure] {
+            assert_eq!(kind.parse("data: [DONE]"), StreamLine::Done);
+            assert_eq!(
+                kind.parse(r#"data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"#),
+                StreamLine::Done
+            );
+            assert_eq!(
+                kind.parse(
+                    r#"data: {"choices":[{"delta":{"content":"end"},"finish_reason":"stop"}]}"#
+                ),
+                StreamLine::Finish("end".into())
+            );
+            assert_eq!(
+                kind.parse(
+                    r#"data: {"choices":[{"delta":{"content":"x"},"finish_reason":"length"}]}"#
+                ),
+                cut()
+            );
+            assert_eq!(
+                kind.parse(r#"data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}"#),
+                StreamLine::Fail("answer cut: content_filter".into())
+            );
+        }
+    }
+
+    #[test]
+    fn anthropic_ends_on_message_stop_and_fails_on_max_tokens() {
+        let kind = ProviderKind::Anthropic;
+        assert_eq!(
+            kind.parse(r#"data: {"type":"message_stop"}"#),
+            StreamLine::Done
+        );
+        assert_eq!(
+            kind.parse(r#"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#),
+            StreamLine::Done
+        );
+        assert_eq!(
+            kind.parse(r#"data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}"#),
+            cut()
+        );
+    }
+
+    #[test]
+    fn gemini_ends_on_stop_and_fails_on_max_tokens() {
+        let kind = ProviderKind::Gemini;
+        assert_eq!(
+            kind.parse(
+                r#"data: {"candidates":[{"content":{"parts":[{"text":"z"}]},"finishReason":"STOP"}]}"#
+            ),
+            StreamLine::Finish("z".into())
+        );
+        assert_eq!(
+            kind.parse(
+                r#"data: {"candidates":[{"content":{"parts":[{"text":"z"}]},"finishReason":"MAX_TOKENS"}]}"#
+            ),
+            cut()
+        );
+        assert_eq!(
+            kind.parse(r#"data: {"candidates":[{"content":{"parts":[{"text":"z"}]}}]}"#),
+            StreamLine::Delta("z".into())
+        );
+    }
+
+    #[test]
+    fn ollama_ends_on_done_and_fails_on_length() {
+        let kind = ProviderKind::Ollama;
+        assert_eq!(
+            kind.parse(r#"{"message":{"content":""},"done":true,"done_reason":"stop"}"#),
+            StreamLine::Done
+        );
+        assert_eq!(
+            kind.parse(r#"{"message":{"content":"y"},"done":true}"#),
+            StreamLine::Finish("y".into())
+        );
+        assert_eq!(
+            kind.parse(r#"{"message":{"content":""},"done":true,"done_reason":"length"}"#),
+            cut()
         );
     }
 }

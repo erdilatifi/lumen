@@ -18,6 +18,9 @@ use crate::verify::extractive_answer;
 pub struct MockOptions {
     pub fail_every: Option<u64>,
     pub delay_ms: u64,
+    pub reply: Option<String>,
+    pub fail_after: Option<usize>,
+    pub drop_after: Option<usize>,
 }
 
 pub struct MockState {
@@ -90,24 +93,44 @@ async fn chat(State(state): State<Arc<MockState>>, Json(body): Json<Value>) -> R
         .and_then(|m| m["content"].as_str())
         .unwrap_or_default();
     let (question, sources) = parse_prompt(prompt);
-    let answer = extractive_answer(&question, &sources);
+    let options = &state.options;
+    let answer = options
+        .reply
+        .clone()
+        .unwrap_or_else(|| extractive_answer(&question, &sources));
     let model = body["model"].as_str().unwrap_or("lumen-mock").to_string();
+    let cut = options.fail_after.or(options.drop_after);
     if !body["stream"].as_bool().unwrap_or(false) {
+        if cut.is_some() {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": { "message": "mock failure" } })),
+            )
+                .into_response();
+        }
         return Json(json!({
             "id": "mock", "object": "chat.completion", "model": model,
             "choices": [{ "index": 0, "message": { "role": "assistant", "content": answer }, "finish_reason": "stop" }]
         }))
         .into_response();
     }
-    let delay = state.options.delay_ms;
+    let delay = options.delay_ms;
+    let (fail_after, drop_after) = (options.fail_after, options.drop_after);
     let words: Vec<String> = answer.split_inclusive(' ').map(String::from).collect();
     let stream = async_stream::stream! {
-        for w in words {
+        for (i, w) in words.into_iter().enumerate() {
+            if fail_after == Some(i) {
+                yield Ok::<_, Infallible>(Event::default().data(json!({ "error": { "message": "mock failure" } }).to_string()));
+                return;
+            }
+            if drop_after == Some(i) {
+                return;
+            }
             if delay > 0 {
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
             let chunk = json!({ "id": "mock", "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": { "content": w } }] });
-            yield Ok::<_, Infallible>(Event::default().data(chunk.to_string()));
+            yield Ok(Event::default().data(chunk.to_string()));
         }
         yield Ok(Event::default().data("[DONE]"));
     };
