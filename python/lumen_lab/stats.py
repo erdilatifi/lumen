@@ -18,6 +18,7 @@ class Estimate:
     low: float
     high: float
     n: int
+    dropped: int = 0
 
     def __str__(self) -> str:
         return f"{self.mean:.3f} [{self.low:.3f}, {self.high:.3f}] n={self.n}"
@@ -264,6 +265,6 @@ def cluster_bootstrap(
         if not math.isnan(value):
             draws.append(value)
     if not draws:
-        return Estimate(point, float("nan"), float("nan"), len(items))
+        return Estimate(point, float("nan"), float("nan"), len(items), resamples)
     low, high = np.percentile(draws, [2.5, 97.5])
-    return Estimate(point, float(low), float(high), len(items))
+    return Estimate(point, float(low), float(high), len(items), resamples - len(draws))

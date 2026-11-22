@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 import yaml
 
@@ -2096,11 +2097,11 @@ def cmd_reference_plan(args: argparse.Namespace) -> None:
 
 
 def cmd_reference_freeze(args: argparse.Namespace) -> None:
-    prereg = Path(args.prereg)
     try:
-        reference.registered(prereg, ROOT)
-        manifest = reference.freeze(reference_records(), args.salt, reference.commitment(prereg))
-    except (reference.DataError, reference.ReadRefused) as e:
+        commit = reference.commitments(Path(args.prereg), ROOT)
+        drawn = reference.beacon(commit.beacon_round)
+        manifest = reference.freeze(reference_records(), args.secret, commit, drawn)
+    except (reference.DataError, reference.ReadRefused, httpx.HTTPError) as e:
         sys.exit(f"refused: {e}")
     print(json.dumps({"plan": manifest["plan"], "counts": manifest["counts"]}, indent=2))
     print(f"written to {reference.manifest_path()}")
@@ -2114,19 +2115,12 @@ def cmd_reference_check(args: argparse.Namespace) -> None:
 
 def cmd_reference_export(args: argparse.Namespace) -> None:
     prereg = Path(args.prereg) if args.prereg else None
-    try:
-        part = reference.export(reference_records(), args.split, args.purpose, args.milestone, prereg)
-    except (reference.DataError, reference.ReadRefused) as e:
-        sys.exit(f"refused: {e}")
     out = Path(args.out)
     try:
-        sha = reference.write_jsonl(out, part)
-        reference.write_jsonl(out.with_suffix(".requests.jsonl"), map(reference.request, part))
-    except BaseException:
-        reference.finish(args.split, None)
-        raise
-    reference.finish(args.split, sha)
-    print(f"{len(part)} {args.split} answers to {out}, sha256 {sha}")
+        done = reference.export(reference_records(), args.split, args.purpose, out, args.milestone, prereg)
+    except (reference.DataError, reference.ReadRefused) as e:
+        sys.exit(f"refused: {e}")
+    print(f"{done['answers']} {args.split} answers to {out}, sha256 {done['output_sha256']}")
 
 
 def interval(e: dict[str, Any]) -> str:
@@ -2137,8 +2131,16 @@ def ratio(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.3f}"
 
 
+def curve_table(rows: list[dict[str, Any]]) -> list[str]:
+    lines = ["| Threshold | Released | Errors | Coverage | Risk |", "| --- | --- | --- | --- | --- |"]
+    for c in rows:
+        cells = [c["threshold"], c["released"], c["errors"], ratio(c["coverage"]), ratio(c["risk"])]
+        lines.append("| " + " | ".join(str(x) for x in cells) + " |")
+    return lines
+
+
 def reference_run_markdown(label: str, r: dict[str, Any]) -> list[str]:
-    v, vp, mass = r["verifier"], r["verdict_point"], r["score_mass"]
+    v, vp, mass, controls = r["verifier"], r["verdict_point"], r["score_mass"], r["controls"]
     lines = [
         f"## {label}: {v['backend']} (margin {v['uncertain_margin']})",
         "",
@@ -2154,7 +2156,11 @@ def reference_run_markdown(label: str, r: dict[str, Any]) -> list[str]:
         f"| Supported-verdict coverage | {interval(vp['coverage_ci'])} |",
         f"| Supported-verdict risk | {interval(vp['risk_ci'])} |",
         f"| Primary responses released / errors | {vp['primary']['released']} / {vp['primary']['errors']} |",
-        f"| Primary responses risk upper 95% (Clopper-Pearson) | {ratio(vp['primary']['risk_upper_95'])} |",
+        f"| Primary responses risk upper 95%, one-sided Clopper-Pearson, descriptive | "
+        f"{ratio(vp['primary']['risk_upper_95_one_sided'])} |",
+        f"| Control: shorter answer by sentence count, AUROC | "
+        f"{interval(controls['shorter_answer_auroc_by_sentences'])} |",
+        f"| Control: shorter answer by characters, AUROC | {interval(controls['shorter_answer_auroc_by_chars'])} |",
         f"| Unchecked sentences / labelled unsupported | {r['unchecked_sentences']['count']} / "
         f"{r['unchecked_sentences']['unsupported']} |",
         f"| Hallucinated answers with spans only in unchecked sentences | {r['label_unchecked_only']} |",
@@ -2174,10 +2180,22 @@ def reference_run_markdown(label: str, r: dict[str, Any]) -> list[str]:
     ]
     for level, row in r["at_risk"].items():
         lines.append(f"| {level} | {row['threshold']} | {interval(row['coverage'])} | {interval(row['risk'])} |")
-    lines += ["", "| Threshold | Released | Errors | Coverage | Risk |", "| --- | --- | --- | --- | --- |"]
-    for c in r["curve"]:
-        cells = [c["threshold"], c["released"], c["errors"], ratio(c["coverage"]), ratio(c["risk"])]
-        lines.append("| " + " | ".join(str(x) for x in cells) + " |")
+    lines += ["", "Answer AUROC by generating model:", "", "| Model | Answers | Hallucinated | AUROC |"]
+    lines.append("| --- | --- | --- | --- |")
+    for model, m in controls["by_model"].items():
+        lines.append(f"| {model} | {m['answers']} | {m['hallucinated']} | {interval(m['answer_auroc'])} |")
+    lines += [
+        "",
+        "Hypothetical threshold curve: released when any checkable sentence has support at or above the threshold, "
+        "whatever its verdict. Lumen does not release answers this way today.",
+        "",
+        *curve_table(r["curve"]),
+        "",
+        "Supported-only curve: released when a sentence with verdict `supported` has support at or above the "
+        "threshold.",
+        "",
+        *curve_table(r["supported_curve"]),
+    ]
     return [*lines, ""]
 
 
@@ -2187,12 +2205,22 @@ def reference_markdown(result: dict[str, Any]) -> str:
         "",
         f"Label type: {reference.LABEL_TYPE}, exploratory. Split: fit only. Input sha256 `{result['input_sha256']}`, "
         f"commit `{result['commit']}`. Intervals are 95% cluster-bootstrap intervals over question groups "
-        f"({reference.RESAMPLES} resamples, seed {reference.SEED}).",
+        f"({reference.RESAMPLES} resamples, seed {reference.SEED}). Largest share of resamples dropped as "
+        f"undefined: {result['dropped_share']:.3f}.",
         "",
     ]
     for label, r in result["runs"].items():
         lines += reference_run_markdown(label, r)
     return "\n".join(lines)
+
+
+def dropped_shares(value: Any) -> list[float]:
+    if isinstance(value, dict):
+        own = [float(value["dropped_share"])] if "dropped_share" in value else []
+        return own + [x for v in value.values() for x in dropped_shares(v)]
+    if isinstance(value, list):
+        return [x for v in value for x in dropped_shares(v)]
+    return []
 
 
 def cmd_reference_baseline(args: argparse.Namespace) -> None:
@@ -2202,13 +2230,19 @@ def cmd_reference_baseline(args: argparse.Namespace) -> None:
     except reference.ReadRefused as e:
         sys.exit(f"refused: {e}")
     records = reference.read_jsonl(path)
-    salt = reference.load_manifest()["salt"]
+    primaries = reference.load_manifest()["primary"][reference.FIT]
     runs = {}
     for spec in args.reports:
         label, file = spec.split("=", 1)
-        runs[label] = reference.baseline(records, reference.read_jsonl(Path(file)), salt)
+        runs[label] = reference.baseline(records, reference.read_jsonl(Path(file)), primaries)
     commit = reference.git(ROOT, "rev-parse", "HEAD").strip()
-    result = {"split": reference.FIT, "input_sha256": sha, "commit": commit, "runs": runs}
+    result = {
+        "split": reference.FIT,
+        "input_sha256": sha,
+        "commit": commit,
+        "dropped_share": max(dropped_shares(runs), default=0.0),
+        "runs": runs,
+    }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -2752,7 +2786,7 @@ def main() -> None:
     p.set_defaults(func=cmd_reference_plan)
 
     p = sub.add_parser("reference-freeze", help="freeze the grouped fit/calibration/lock split once")
-    p.add_argument("--salt", required=True, help="the salt whose sha256 the committed preregistration records")
+    p.add_argument("--secret", required=True, help="the secret whose sha256 the committed preregistration records")
     p.add_argument("--prereg", required=True)
     p.set_defaults(func=cmd_reference_freeze)
 

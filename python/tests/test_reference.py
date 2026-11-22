@@ -9,14 +9,12 @@ from lumen_lab import reference
 from lumen_lab.public_sets import Source, fetch
 from lumen_lab.reference import CALIBRATION, FIT, LOCK, LOCK_MILESTONE, DataError, ReadRefused
 
-SALT = "fixed"
-
 
 def rec(
     i: int,
     source: int | None = None,
     question: str | None = None,
-    passage: str | None = None,
+    passage: str | list[str] | None = None,
     spans: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     s = i // 6 if source is None else source
@@ -24,7 +22,7 @@ def rec(
         "id": str(i),
         "source_id": str(s),
         "question": question or f"What is item {s}?",
-        "passages": [passage or f"Item {s} is a thing."],
+        "passages": passage if isinstance(passage, list) else [passage or f"Item {s} is a thing."],
         "answer": f"Item {s} is a thing. It is blue.",
         "model": "m",
         "quality": "good",
@@ -147,17 +145,18 @@ def test_plan_counts_groups_and_needs_a_fit_floor() -> None:
     assert first == {"level": "high", "errors": 0, "m_u": 0.0, "needed": 528, "c_star": round(528 / 360, 3)}
 
 
-def test_question_or_passage_links_sources_into_one_group() -> None:
+def test_question_or_any_shared_passage_links_sources_into_one_group() -> None:
     records = [
         rec(0, 1, "Why is the sky blue?"),
         rec(1, 2, " why is the  SKY blue "),
-        rec(2, 3, "Where is Rome?", "Shared passage."),
-        rec(3, 4, "Who built Rome?", "shared  passage"),
+        rec(2, 3, "Where is Rome?", ["Shared passage.", "Only here."]),
+        rec(3, 4, "Who built Rome?", ["Elsewhere.", "shared  passage"]),
         rec(4, 5, "Other?"),
     ]
     grouped, merges = reference.components(records)
     assert sorted(len(g) for g in grouped.values()) == [1, 2, 2]
-    assert merges == {"question": 1, "passages": 1}
+    assert merges == {"question": 1, "passage": 1, "largest_sources": 2}
+    assert reference.components(list(reversed(records)))[0].keys() == grouped.keys()
     splits = reference.assign(records, 1, "s")
     where = {i: s for s, ids in splits.items() for i in ids}
     assert where["0"] == where["1"] and where["2"] == where["3"]
@@ -198,112 +197,236 @@ def test_fingerprint_ignores_order_and_sees_any_change() -> None:
         assert reference.fingerprint(changed) != base
 
 
-def frozen(root: Path, questions: int = 820) -> list[dict[str, Any]]:
+SECRET = "fixed"
+ROUND = 100
+SIGNATURE = "ab" * 48
+DRAWN = {
+    "chain": reference.DRAND_CHAIN,
+    "round": ROUND,
+    "randomness": reference.digest(bytes.fromhex(SIGNATURE)),
+    "signature": SIGNATURE,
+}
+COMMIT = reference.Commitment(reference.digest(SECRET), ROUND, 0)
+CONFIG = "c" * 64
+OTHER = "d" * 64
+
+
+def commit_all(repo: Path, message: str) -> None:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+
+
+def frozen(tmp_path: Path, questions: int = 820) -> tuple[list[dict[str, Any]], Path]:
+    git(tmp_path, "init", "-q")
+    root = tmp_path / "ref"
     records = dataset(questions)
-    reference.freeze(records, SALT, reference.digest(SALT), root=root, name="t")
-    return records
+    reference.freeze(records, SECRET, COMMIT, DRAWN, root=root, name="t")
+    commit_all(tmp_path, "freeze")
+    return records, root
 
 
-def test_freeze_checks_the_salt_writes_once_and_starts_the_chain(tmp_path: Path) -> None:
+def prereg(repo: Path, name: str, **fields: str) -> Path:
+    path = repo / name
+    path.write_text("".join(f"- {k}: `{v}`\n" for k, v in fields.items()), encoding="utf-8", newline="\n")
+    commit_all(repo, name)
+    return path
+
+
+def read(
+    records: list[dict[str, Any]],
+    root: Path,
+    split: str,
+    out: Path,
+    milestone: str | None = None,
+    plan: Path | None = None,
+) -> dict[str, Any]:
+    repo = root.parent
+    done = reference.export(records, split, "test", out, milestone, plan, root=root, name="t", repo=repo)
+    commit_all(repo, out.name)
+    return done
+
+
+def test_freeze_derives_the_salt_from_the_secret_and_a_later_beacon(tmp_path: Path) -> None:
     records = dataset(820)
-    with pytest.raises(DataError, match="salt"):
-        reference.freeze(records, SALT, reference.digest("other"), root=tmp_path, name="t")
-    reference.freeze(records, SALT, reference.digest(SALT), root=tmp_path, name="t")
-    manifest = reference.load_manifest(tmp_path, "t")
+    root = tmp_path / "ref"
+    for commit, drawn, message in [
+        (reference.Commitment(reference.digest("other"), ROUND, 0), DRAWN, "secret"),
+        (reference.Commitment(reference.digest(SECRET), ROUND + 1, 0), DRAWN, "round"),
+        (reference.Commitment(reference.digest(SECRET), ROUND, reference.round_time(ROUND)), DRAWN, "after"),
+        (COMMIT, dict(DRAWN, randomness="0" * 64), "beacon"),
+        (COMMIT, dict(DRAWN, chain="x"), "beacon"),
+    ]:
+        with pytest.raises(DataError, match=message):
+            reference.freeze(records, SECRET, commit, drawn, root=root, name="t")
+    assert not root.exists() or not list(root.iterdir())
+    reference.freeze(records, SECRET, COMMIT, DRAWN, root=root, name="t")
+    manifest = reference.load_manifest(root, "t")
+    assert manifest["salt"] == reference.digest(f"{SECRET}:{DRAWN['randomness']}")
+    assert manifest["beacon"]["round_time"] == reference.round_time(ROUND)
+    assert manifest["code_sha256"] == reference.digest(reference.CODE.read_bytes())
     assert manifest["label_type"] == "external human-labelled"
     assert manifest["loader"] == reference.LOADER
     assert manifest["plan"]["level"] == "certified"
     assert manifest["counts"][LOCK] == {"groups": 360, "answers": 2160, "quality": {"good": 2160}}
     assert manifest["counts"][FIT]["groups"] == 100
-    entries = reference.reads(tmp_path, "t")
+    assert len(manifest["primary"][FIT]) == 100
+    assert manifest["primary"][FIT] == reference.primary(
+        [r for r in records if r["id"] in set(manifest["splits"][FIT])], manifest["salt"]
+    )
+    entries = reference.reads(root, "t")
     assert [e["kind"] for e in entries] == ["freeze"]
     assert entries[0]["prev"] == reference.GENESIS
     assert entries[0]["manifest_sha256"] == manifest["manifest_sha256"]
+    assert entries[0]["beacon_round"] == ROUND
     with pytest.raises(DataError, match="never rewritten"):
-        reference.freeze(records, SALT, reference.digest(SALT), root=tmp_path, name="t")
-    assert reference.audit(tmp_path, "t") == []
-
-
-def test_commitment_reads_the_salt_hash_from_the_prereg(tmp_path: Path) -> None:
-    prereg = tmp_path / "p.md"
-    prereg.write_text(f"salt_sha256: `{reference.digest(SALT)}`\n", encoding="utf-8")
-    assert reference.commitment(prereg) == reference.digest(SALT)
-    prereg.write_text("nothing\n", encoding="utf-8")
-    with pytest.raises(DataError, match="salt_sha256"):
-        reference.commitment(prereg)
-
-
-def test_check_passes_then_names_the_changed_split(tmp_path: Path) -> None:
-    records = frozen(tmp_path)
-    assert reference.check(records, tmp_path, "t") == []
-    manifest = reference.load_manifest(tmp_path, "t")
-    victim = manifest["splits"][CALIBRATION][0]
-    changed = [dict(r, answer="edited") if r["id"] == victim else r for r in records]
-    assert reference.check(changed, tmp_path, "t") == [CALIBRATION]
-    manifest["plan"]["c_plan"] = 0.5
-    reference.manifest_path(tmp_path, "t").write_text(json.dumps(manifest), encoding="utf-8")
-    assert reference.check(records, tmp_path, "t") == ["manifest"]
-    assert [e["kind"] for e in reference.reads(tmp_path, "t")] == ["freeze", "check", "check", "check"]
-
-
-def test_only_the_three_splits_are_read(tmp_path: Path) -> None:
-    records = frozen(tmp_path)
-    with pytest.raises(DataError, match="unknown split"):
-        reference.export(records, "all", "peek", root=tmp_path, name="t")
-
-
-def test_calibration_needs_a_committed_prereg(tmp_path: Path) -> None:
-    root = tmp_path / "ref"
-    records = frozen(root)
-    with pytest.raises(ReadRefused, match="preregistration"):
-        reference.export(records, CALIBRATION, "fit grid", root=root, name="t", repo=tmp_path)
-    prereg = repo_with(tmp_path, "plan\n")
-    prereg.write_text("plan, edited\n", encoding="utf-8")
-    with pytest.raises(ReadRefused, match="uncommitted"):
-        reference.export(records, CALIBRATION, "fit grid", prereg=prereg, root=root, name="t", repo=tmp_path)
-    git(tmp_path, "checkout", "--", "prereg.md")
-    part = reference.export(records, CALIBRATION, "fit grid", prereg=prereg, root=root, name="t", repo=tmp_path)
-    assert len(part) == 2160
-    last = reference.reads(root, "t")[-1]
-    assert (last["split"], last["status"], last["prereg"]) == (CALIBRATION, "started", "prereg.md")
-    assert last["prereg_sha256"] == reference.digest(prereg.read_bytes())
-
-
-def test_lock_is_read_once_at_its_milestone_and_retried_only_after_failure(tmp_path: Path) -> None:
-    root = tmp_path / "ref"
-    records = frozen(root)
-    prereg = repo_with(tmp_path, f"milestone {LOCK_MILESTONE}\n")
-
-    def read(milestone: str | None = LOCK_MILESTONE) -> list[dict[str, Any]]:
-        return reference.export(records, LOCK, "reference run", milestone, prereg, root=root, name="t", repo=tmp_path)
-
-    with pytest.raises(ReadRefused, match="milestone"):
-        read("phase-5")
-    assert not [e for e in reference.reads(root, "t") if e["kind"] == "read"]
-    assert len(read()) == 2160
-    with pytest.raises(ReadRefused, match="once"):
-        read()
-    reference.finish(LOCK, None, root, "t")
-    read()
-    reference.finish(LOCK, "a" * 64, root, "t")
-    with pytest.raises(ReadRefused, match="once"):
-        read()
-    statuses = [e["status"] for e in reference.reads(root, "t") if e["kind"] == "read"]
-    assert statuses == ["started", "failed", "started", "completed"]
+        reference.freeze(records, SECRET, COMMIT, DRAWN, root=root, name="t")
     assert reference.audit(root, "t") == []
 
 
-def test_audit_finds_a_broken_chain_and_a_rewritten_history(tmp_path: Path) -> None:
-    root = tmp_path / "ref"
-    records = frozen(root)
-    reference.export(records, FIT, "baseline", root=root, name="t", repo=tmp_path)
+def test_freeze_refuses_a_folder_where_a_held_out_split_was_read(tmp_path: Path) -> None:
+    (tmp_path / "old.reads.jsonl").write_text(
+        json.dumps({"kind": "read", "split": LOCK, "status": "started"}) + "\n", encoding="utf-8"
+    )
+    with pytest.raises(DataError, match="already read"):
+        reference.freeze(dataset(820), SECRET, COMMIT, DRAWN, root=tmp_path, name="t")
+
+
+def test_round_time_matches_the_drand_default_chain() -> None:
+    assert reference.round_time(1) == reference.DRAND_GENESIS
+    assert reference.round_time(6665324) - reference.round_time(6665323) == 30
+
+
+def test_commitments_read_single_fields_and_the_commit_time(tmp_path: Path) -> None:
+    path = repo_with(tmp_path, f"- salt_sha256: `{reference.digest(SECRET)}`\n- beacon_round: `{ROUND}`\n")
+    commit = reference.commitments(path, tmp_path)
+    assert (commit.secret_sha256, commit.beacon_round) == (reference.digest(SECRET), ROUND)
+    assert commit.registered_at > 1_700_000_000
+    assert reference.commitment(path) == reference.digest(SECRET)
+    path.write_text(path.read_text(encoding="utf-8") + f"- salt_sha256: `{'e' * 64}`\n", encoding="utf-8")
+    with pytest.raises(DataError, match="exactly once"):
+        reference.commitment(path)
+    path.write_text("nothing\n", encoding="utf-8")
+    with pytest.raises(DataError, match="salt_sha256"):
+        reference.commitment(path)
+
+
+def test_check_passes_then_names_the_changed_split(tmp_path: Path) -> None:
+    records, root = frozen(tmp_path)
+    assert reference.check(records, root, "t") == []
+    manifest = reference.load_manifest(root, "t")
+    victim = manifest["splits"][CALIBRATION][0]
+    changed = [dict(r, answer="edited") if r["id"] == victim else r for r in records]
+    assert reference.check(changed, root, "t") == [CALIBRATION]
+    manifest["plan"]["c_plan"] = 0.5
+    reference.manifest_path(root, "t").write_text(json.dumps(manifest), encoding="utf-8")
+    assert reference.check(records, root, "t") == ["manifest"]
+    assert [e["kind"] for e in reference.reads(root, "t")] == ["freeze", "check", "check", "check"]
+
+
+def test_only_the_three_splits_are_read(tmp_path: Path) -> None:
+    records, root = frozen(tmp_path)
+    with pytest.raises(DataError, match="unknown split"):
+        read(records, root, "all", tmp_path / "out" / "all.jsonl")
+
+
+def test_a_read_needs_the_frozen_manifest_and_log_committed(tmp_path: Path) -> None:
+    records, root = frozen(tmp_path)
+    reference.check(records, root, "t")
+    with pytest.raises(ReadRefused, match="uncommitted"):
+        read(records, root, FIT, tmp_path / "out" / "fit.jsonl")
+    commit_all(tmp_path, "check")
+    (root / "t.lock").write_text("", encoding="utf-8")
+    with pytest.raises(ReadRefused, match="another reference command"):
+        read(records, root, FIT, tmp_path / "out" / "fit.jsonl")
+    (root / "t.lock").unlink()
+    done = read(records, root, FIT, tmp_path / "out" / "fit.jsonl")
+    assert done["answers"] == 600
+    assert done["output_sha256"] == reference.digest((tmp_path / "out" / "fit.jsonl").read_bytes())
+    assert done["requests_sha256"] == reference.digest((tmp_path / "out" / "fit.requests.jsonl").read_bytes())
+    assert not (root / "t.lock").exists()
+
+
+def test_calibration_needs_a_committed_prereg_with_a_config_and_a_grid(tmp_path: Path) -> None:
+    records, root = frozen(tmp_path)
+    out = tmp_path / "out" / "cal.jsonl"
+    with pytest.raises(ReadRefused, match="preregistration"):
+        read(records, root, CALIBRATION, out)
+    loose = prereg(tmp_path, "loose.md", plan="anything")
+    with pytest.raises(ReadRefused, match="config_sha256"):
+        read(records, root, CALIBRATION, out, plan=loose)
+    plan = prereg(tmp_path, "cal.md", config_sha256=CONFIG, grid="0.05 to 1.00 by 0.05")
+    plan.write_text(plan.read_text(encoding="utf-8") + "edited\n", encoding="utf-8")
+    with pytest.raises(ReadRefused, match="uncommitted"):
+        read(records, root, CALIBRATION, out, plan=plan)
+    git(tmp_path, "checkout", "--", "cal.md")
+    assert read(records, root, CALIBRATION, out, plan=plan)["answers"] == 2160
+    started = [e for e in reference.reads(root, "t") if e.get("status") == "started"][-1]
+    assert (started["prereg"], started["config_sha256"]) == ("cal.md", CONFIG)
+    assert started["prereg_sha256"] == reference.digest(plan.read_bytes())
+    with pytest.raises(ReadRefused, match="once"):
+        read(records, root, CALIBRATION, out, plan=plan)
+    other = prereg(tmp_path, "cal2.md", config_sha256=OTHER, grid="0.5")
+    read(records, root, CALIBRATION, tmp_path / "out" / "cal2.jsonl", plan=other)
+    assert reference.audit(root, "t") == []
+
+
+def test_lock_needs_its_milestone_a_calibration_read_and_is_read_once(tmp_path: Path) -> None:
+    records, root = frozen(tmp_path)
+    cal = prereg(tmp_path, "cal.md", config_sha256=CONFIG, grid="0.5")
+    calibrated = read(records, root, CALIBRATION, tmp_path / "out" / "cal.jsonl", plan=cal)["output_sha256"]
+    bare = prereg(tmp_path, "bare.md", milestone=LOCK_MILESTONE)
+    wrong = prereg(
+        tmp_path, "wrong.md", config_sha256=CONFIG, threshold="0.9", calibration_read="e" * 64, milestone=LOCK_MILESTONE
+    )
+    plan = prereg(
+        tmp_path,
+        "lock.md",
+        config_sha256=CONFIG,
+        threshold="0.9",
+        calibration_read=calibrated,
+        milestone=LOCK_MILESTONE,
+    )
+    out = tmp_path / "out" / "lock.jsonl"
+    for milestone, path, message in [
+        (LOCK_MILESTONE, bare, "config_sha256"),
+        (LOCK_MILESTONE, wrong, "calibration_read"),
+        ("phase-5", plan, "milestone"),
+    ]:
+        with pytest.raises(ReadRefused, match=message):
+            read(records, root, LOCK, out, milestone, path)
+    assert not [e for e in reference.reads(root, "t") if e["split"] == LOCK]
+    blocker = tmp_path / "blocker"
+    blocker.write_text("", encoding="utf-8")
+    with pytest.raises(OSError):
+        read(records, root, LOCK, blocker / "lock.jsonl", LOCK_MILESTONE, plan)
+    commit_all(tmp_path, "failed, not exposed")
+    out.mkdir(parents=True)
+    with pytest.raises(OSError):
+        read(records, root, LOCK, out, LOCK_MILESTONE, plan)
+    commit_all(tmp_path, "failed, exposed")
+    assert not list(out.parent.glob("*.tmp"))
+    with pytest.raises(ReadRefused, match="once"):
+        read(records, root, LOCK, tmp_path / "out" / "lock2.jsonl", LOCK_MILESTONE, plan)
+    failed = [e for e in reference.reads(root, "t") if e["split"] == LOCK and e["status"] == "failed"]
+    assert [e["exposed"] for e in failed] == [False, True]
+    assert reference.audit(root, "t") == []
+
+
+def test_audit_finds_a_broken_chain_a_rewritten_history_and_a_missing_base(tmp_path: Path) -> None:
     git(tmp_path, "init", "-q")
-    git(tmp_path, "add", "ref")
-    git(tmp_path, "commit", "-q", "-m", "log")
-    reference.finish(FIT, "b" * 64, root, "t")
+    git(tmp_path, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "base")
+    git(tmp_path, "tag", "base")
+    root = tmp_path / "ref"
+    records = dataset(820)
+    reference.freeze(records, SECRET, COMMIT, DRAWN, root=root, name="t")
+    commit_all(tmp_path, "freeze")
+    assert any("does not exist at base" in p for p in reference.audit(root, "t", "base", tmp_path))
+    read(records, root, FIT, tmp_path / "out" / "fit.jsonl")
     assert reference.audit(root, "t", "HEAD", tmp_path) == []
+    reference.append(root, "t", {"split": CALIBRATION, "kind": "read", "status": "peeked"})
+    assert any("unknown read status" in p for p in reference.audit(root, "t"))
     path = reference.log_path(root, "t")
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8").splitlines()[:-1]
     second = json.loads(lines[1])
     second["purpose"] = "something else"
     lines[1] = json.dumps(second)
@@ -314,14 +437,13 @@ def test_audit_finds_a_broken_chain_and_a_rewritten_history(tmp_path: Path) -> N
 
 
 def test_baseline_input_must_be_a_completed_fit_read(tmp_path: Path) -> None:
-    records = frozen(tmp_path)
-    part = reference.export(records, FIT, "baseline", root=tmp_path, name="t")
-    out = tmp_path / "fit.jsonl"
-    sha = reference.write_jsonl(out, part)
+    records, root = frozen(tmp_path)
+    out = tmp_path / "out" / "fit.jsonl"
+    done = read(records, root, FIT, out)
+    assert reference.baseline_input(out, root, "t") == done["output_sha256"]
+    out.write_text(out.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     with pytest.raises(ReadRefused, match="completed fit read"):
-        reference.baseline_input(out, tmp_path, "t")
-    reference.finish(FIT, sha, tmp_path, "t")
-    assert reference.baseline_input(out, tmp_path, "t") == sha
+        reference.baseline_input(out, root, "t")
 
 
 def test_request_is_lumen_verify_format() -> None:
@@ -434,14 +556,39 @@ def test_risk_coverage_by_hand() -> None:
     assert reference.coverage(items, None) == 1.0 and reference.risk(items, None) == 0.5
     assert reference.answer_auroc(items) == 0.0
     assert reference.select(items, 0.01) == 0.95
-    result = reference.baseline([clean, bad], reports, SALT, resamples=50)
+    primaries = reference.primary([clean, bad], "s")
+    result = reference.baseline([clean, bad], reports, primaries, resamples=50)
     assert result["curve"][-1]["released"] == 0
     assert result["at_risk"]["0.01"]["threshold"] == 0.95
     assert result["verdict_point"]["primary"]["released"] == 2
     assert result["verdict_point"]["primary"]["errors"] == 1
     assert result["verifier"]["backend"] == "lexical"
+    assert result["controls"]["by_model"]["m"]["answers"] == 2
+    assert result["controls"]["shorter_answer_auroc_by_chars"]["value"] == 0.5
+    assert 0 < result["answer_auroc"]["dropped_share"] < 1
+    assert [p["released"] for p in result["supported_curve"]][-1] == 0
     with pytest.raises(DataError, match="verifier configurations"):
-        reference.baseline([clean, bad], [reports[0], dict(reports[1], verifier={"backend": "nli"})], SALT, resamples=5)
+        reference.baseline(
+            [clean, bad], [reports[0], dict(reports[1], verifier={"backend": "nli"})], primaries, resamples=5
+        )
+    with pytest.raises(DataError, match="primary"):
+        reference.baseline([clean, bad], reports, primaries[:1], resamples=5)
+    unnamed = [dict(rep, verifier={"name": "lumen-verify"}) for rep in reports]
+    with pytest.raises(DataError, match="name their verifier"):
+        reference.baseline([clean, bad], unnamed, primaries, resamples=5)
+
+
+def test_supported_only_outcome_ignores_uncertain_support() -> None:
+    item = {"verdict_shown": False, "verdict_error": False, "top": 0.9, "top_bad": 0.9}
+    item |= {"top_supported": -float("inf"), "top_supported_bad": -float("inf")}
+    assert reference.outcome(item, 0.5) == (True, True)
+    assert reference.outcome(item, 0.5, supported_only=True) == (False, False)
+    assert reference.outcome(item, None) == (False, False)
+
+
+def test_lock_state_refuses_an_unknown_status() -> None:
+    with pytest.raises(DataError, match="unknown read status"):
+        reference.lock_state([{"kind": "read", "split": LOCK, "status": "peeked"}])
 
 
 def test_answers_need_one_report_per_record() -> None:
