@@ -1,7 +1,8 @@
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
+from typing import Any
 
 import numpy as np
 
@@ -200,3 +201,69 @@ def scores(p: Sequence[float], y: Sequence[bool], bins: int = 10) -> Scores:
         float(base * (1 - base)),
         int(n),
     )
+
+
+def auroc(scores: Sequence[float], positive: Sequence[bool]) -> float:
+    s = np.asarray(scores, dtype=float)
+    y = np.asarray(positive, dtype=bool)
+    n_pos, n_neg = int(y.sum()), int((~y).sum())
+    if n_pos == 0 or n_neg == 0:
+        return float("nan")
+    order = np.argsort(s, kind="mergesort")
+    ranks = np.empty(s.size, dtype=float)
+    sorted_s = s[order]
+    i = 0
+    while i < s.size:
+        j = i
+        while j + 1 < s.size and sorted_s[j + 1] == sorted_s[i]:
+            j += 1
+        ranks[order[i : j + 1]] = (i + j) / 2 + 1
+        i = j + 1
+    return float((ranks[y].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+
+
+def binomial_cdf(k: int, n: int, p: float) -> float:
+    if p <= 0:
+        return 1.0
+    if p >= 1:
+        return 1.0 if k >= n else 0.0
+    log_p, log_q = math.log(p), math.log1p(-p)
+    log_n = math.lgamma(n + 1)
+    terms = [log_n - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * log_p + (n - i) * log_q for i in range(k + 1)]
+    top = max(terms)
+    return min(1.0, math.exp(top) * sum(math.exp(t - top) for t in terms))
+
+
+def clopper_pearson_upper(k: int, n: int, delta: float) -> float:
+    if n == 0 or k >= n:
+        return 1.0
+    low, high = k / n, 1.0
+    for _ in range(100):
+        mid = (low + high) / 2
+        if binomial_cdf(k, n, mid) > delta:
+            low = mid
+        else:
+            high = mid
+    return high
+
+
+def cluster_bootstrap(
+    clusters: Sequence[Sequence[Any]],
+    statistic: Callable[[list[Any]], float],
+    resamples: int = 2_000,
+    seed: int = 7,
+) -> Estimate:
+    items = [list(c) for c in clusters]
+    point = statistic([x for c in items for x in c])
+    if not items:
+        return Estimate(float("nan"), float("nan"), float("nan"), 0)
+    rng = np.random.default_rng(seed)
+    draws = []
+    for picks in rng.integers(0, len(items), size=(resamples, len(items))):
+        value = statistic([x for i in picks for x in items[i]])
+        if not math.isnan(value):
+            draws.append(value)
+    if not draws:
+        return Estimate(point, float("nan"), float("nan"), len(items))
+    low, high = np.percentile(draws, [2.5, 97.5])
+    return Estimate(point, float(low), float(high), len(items))
