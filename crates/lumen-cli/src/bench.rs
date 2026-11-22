@@ -88,6 +88,8 @@ struct Scored<'a> {
     id: &'a str,
     verifier: &'a str,
     verdict: lumen_core::types::Verdict,
+    status: Option<lumen_core::events::ClaimStatus>,
+    contradicted: bool,
     score: f32,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     unmatched: &'a [String],
@@ -169,6 +171,9 @@ pub async fn verify_bench(
                     id: &case.id,
                     verifier: &name,
                     verdict: c.verdict,
+                    status: c.status,
+                    contradicted: c.status == Some(lumen_core::events::ClaimStatus::Contradicted)
+                        || !c.contradictions.is_empty(),
                     score: c.score,
                     unmatched: &c.unmatched,
                     ms,

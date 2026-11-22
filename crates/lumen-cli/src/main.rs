@@ -1,4 +1,5 @@
 mod bench;
+mod verify;
 
 use std::cell::Cell;
 use std::io::{IsTerminal, Write};
@@ -147,6 +148,58 @@ enum Command {
     Lab {
         #[command(subcommand)]
         action: LabAction,
+    },
+    #[command(
+        about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
+        long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
+
+INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 the verifier model is not downloaded or cannot load."
+    )]
+    Verify {
+        #[arg(
+            help = "A JSON or JSONL file, or - for stdin",
+            conflicts_with = "answer"
+        )]
+        input: Option<String>,
+        #[arg(long, help = "Check this answer instead of reading INPUT")]
+        answer: Option<String>,
+        #[arg(
+            long = "passage",
+            requires = "answer",
+            help = "A passage for --answer; repeat for more (ids p1, p2, ...)"
+        )]
+        passages: Vec<String>,
+        #[arg(long, requires = "answer", help = "The question for --answer")]
+        question: Option<String>,
+        #[arg(
+            long,
+            help = "Read request fields from other keys, such as answer=response,passages=contexts"
+        )]
+        map: Vec<String>,
+        #[arg(long, help = "Write JSONL reports here instead of stdout")]
+        out: Option<PathBuf>,
+        #[arg(long, help = "Print the JSON report for --answer instead of a table")]
+        json: bool,
+        #[arg(
+            long,
+            help = "Exit 1 when METRIC > N or METRIC >= N holds; METRIC is a verdict count or <verdict>_rate, comma separated"
+        )]
+        fail_on: Vec<String>,
+        #[arg(
+            long,
+            help = "Most passages per request [default: LUMEN_VERIFY_MAX_PASSAGES or 64]"
+        )]
+        max_passages: Option<usize>,
+        #[arg(
+            long,
+            help = "Most answer sentences per request [default: LUMEN_VERIFY_MAX_SENTENCES or 200]"
+        )]
+        max_sentences: Option<usize>,
+        #[arg(
+            long,
+            help = "Most bytes per request [default: LUMEN_VERIFY_MAX_BYTES or 1048576]"
+        )]
+        max_bytes: Option<usize>,
     },
     #[command(about = "Print the OpenAPI document")]
     Openapi,
@@ -618,6 +671,42 @@ async fn run(cli: Cli) -> Result<()> {
             let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
             bench::remap_file(&input, &mut sink)?;
             sink.flush()?;
+            Ok(())
+        }
+        Command::Verify {
+            input,
+            answer,
+            passages,
+            question,
+            map,
+            out,
+            json,
+            fail_on,
+            max_passages,
+            max_sentences,
+            max_bytes,
+        } => {
+            let defaults = config.verify_limits;
+            let args = verify::Args {
+                input,
+                answer,
+                passages,
+                question,
+                map,
+                out,
+                json,
+                fail_on,
+                limits: lumen_verify::Limits {
+                    max_passages: max_passages.unwrap_or(defaults.max_passages),
+                    max_sentences: max_sentences.unwrap_or(defaults.max_sentences),
+                    max_bytes: max_bytes.unwrap_or(defaults.max_bytes),
+                },
+            };
+            let id = config.pipeline.verify.model.clone();
+            let code = verify::run(args, &id, &config.models_dir).await?;
+            if code != 0 {
+                std::process::exit(i32::from(code));
+            }
             Ok(())
         }
         Command::Openapi => {
