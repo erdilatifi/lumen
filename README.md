@@ -226,6 +226,16 @@ lumen-lab audit-citations citations.jsonl --root path/to/sources --json audit.js
 
 Offsets are code points into the text after CRLF becomes LF and invisible characters are removed, as Lumen ingests it. What each verdict guarantees, and what it does not, is in [`docs/citation-audit.md`](docs/citation-audit.md).
 
+## Check an answer you already have
+
+`lumen verify` checks answers from any RAG system against the passages they were written from, sentence by sentence, with a local NLI model and no network. Ragas and DeepEval rows are read as they are.
+
+```bash
+lumen verify answers.jsonl --out reports.jsonl --fail-on "contradicted>0"
+```
+
+Each sentence is `supported`, `partial`, `unsupported`, `contradicted` or `uncertain`, with reasons and evidence offsets into the passages as sent. The exit code makes it a CI check; `POST /v1/verify` serves the same report. The format is [`docs/verify-format.md`](docs/verify-format.md). With the default model it checks about 2 sentences per second on long passages (measured; [baseline](benchmarks/results/verify-baseline.md)).
+
 ## Features
 
 <details>
@@ -247,6 +257,7 @@ Offsets are code points into the text after CRLF becomes LF and invisible charac
 | Access groups on API keys and collections | shipped |
 | Admission control and hardware profiles (`lite` to `server`) | shipped |
 | Provenance as W3C PROV-O per trace; span remapping through edits; drift by kind | shipped |
+| Checking another system's answers against its passages (`lumen verify`, `POST /v1/verify`) | experimental: the `uncertain` margin is an exploratory fit on 100 single-labeller claims |
 | Scoring another system's retrieval results (`lumen-lab score-external`) | experimental: the input format may change |
 | Citation rot audit for W3C Web Annotations (`lumen-lab audit-citations`) | experimental: `changed` is a proposal whose precision is not yet measured |
 | Calibrated abstention with conformal risk control; the Risk Contract | experimental: holds a 5% risk only by answering a minority of questions |
@@ -260,6 +271,7 @@ Offsets are code points into the text after CRLF becomes LF and invisible charac
 
 - **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; [rust](benchmarks/results/rust-synth-a3-context-calibration.json), [rmcp](benchmarks/results/rmcp-synth-a3-context-calibration.json)).
 - **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and reads 15 of 20 negations correctly (model-judged: owner labels adjudicated by the AI assistant; [results](benchmarks/results/m22-verifier-human-adjudicated.md)). Checking a sentence takes 94 ms p50 and 1.7 s p95 on an idle laptop, off the token path (measured; [results](benchmarks/results/verifier-latency-idle.md)).
+- **Standalone checking is slow with a model.** `lumen verify` with the default NLI model checks 2.0 sentences per second on five-claim answers over long passages, 3.5 s p95 per answer, under 500 MB of memory (measured, one run; [baseline](benchmarks/results/verify-baseline.md)).
 - **Answer quality is judged by models.** The 87% / 84% correct figures compare answers with model-written references using model judges (model-judged; [devlog](docs/devlog/M16.md)).
 - **Most benchmark questions are synthetic.** On 60 learner-style questions recall@2k falls from 0.86 to 0.78 (synthetic-retrieval-labelled; [results](benchmarks/results/rust-learner-stage1.md)); 60 questions written by a person give 0.85 with the adapted embedder (human-labelled questions; [results](benchmarks/results/rust-real-stage1.md)).
 - **Documents.** PDFs are read for their text layer; tables and multi-column layouts can come out in an odd order. Word is read as `.docx` only.
@@ -274,7 +286,7 @@ Evaluation tools such as Ragas, DeepEval, Phoenix, Langfuse and promptfoo score 
 
 ## Status
 
-As of 2026-11-21. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/); every number's status is in the [claims ledger](docs/claims-ledger.md).
+As of 2026-11-23. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/); every number's status is in the [claims ledger](docs/claims-ledger.md).
 
 ### Done
 
@@ -285,6 +297,7 @@ As of 2026-11-21. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/);
 - **Interfaces (M3, M5–M6, M22, M26–M27).** HTTP API with RFC 7807 errors, MCP server, OpenAI-compatible endpoint, CLI, React app with the Observatory, Docker deploy, no-LLM mode, native Anthropic, Gemini, Ollama and Azure adapters.
 - **Release hygiene (M28).** Label type and source on every README number, property tests on untrusted input, timing races removed from tests, contribution guide.
 - **Chunk-ID vs span gold (M29).** Pre-registered on 6 corpora (Rust Book, Rust Reference, rmcp, SQuAD dev, QASPER dev, CUAD test) and 6 chunker or embedder configurations. Chunk gold matched by overlap changed a significant ordering only on rmcp (2 of 15 pairs); the other five corpora are inconclusive. Strict chunk-ID hit@5 cannot score a chunker other than the reference one; RAGlign's coverage hit@5 ranks configurations like Lumen's span recall. [Results](benchmarks/results/chunk-gold.md), [comparison with prior work](docs/research/chunk-eval-prior-art.md).
+- **Standalone verifier (M31).** The checker moved into the `lumen-verify` crate, with no network dependency, and is served as `lumen verify` and `POST /v1/verify` in the `lumen-verify/0.1` format. Batched NLI scoring, an `uncertain` verdict inside a margin fitted on dev claims, reason codes, and a measured throughput baseline. [Devlog](docs/devlog/M31.md).
 
 ### In progress
 
@@ -296,6 +309,8 @@ As of 2026-11-21. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/);
 These cannot be finished without a person or an account:
 
 - **Human labels.** The blind sheets are generated and the labelling page is in `lumen-lab`. They cover the gold-span validation (answer containment and ambiguity), the held-out answer audit, the reworded and deleted strata of re-anchoring and the citation audit (789 spans), and a second labeller for the verifier κ.
+- **Names.** Whether `lumen-verify` is free on crates.io and PyPI before anything is published.
+- **A second labeller for the margin set**, so the `uncertain` margin can be fitted on agreed labels.
 - **Hosted model keys** for the answer-quality runs that need a real LLM, including whether a real model obeys an injected payload.
 - **Dependency audit tools.** `cargo install cargo-deny cargo-audit`, then `cargo deny check` and `cargo audit`.
 - **Demo video**, recorded once the items above are settled.

@@ -23,6 +23,8 @@ Report vulnerabilities as described in `SECURITY.md`.
 | A git repository with hooks | Clones run with hooks disabled and the `file://` protocol refused. |
 | Text inside documents that tries to steer the model | The prompt tells the model that sources are data, not instructions. Each answer sentence is checked against its cited passages, and unsupported sentences are marked. This lowers the risk; it does not remove it. |
 
+`POST /v1/verify` needs an API key even on localhost unless the server starts with `LUMEN_VERIFY_OPEN=1`, because it runs model work on text a caller sends. Requests are capped at 64 passages, 200 sentences and 1 MB, and at most two run at once; a third is refused with `503` and `Retry-After`. The `lumen-verify` crate has no HTTP client among its dependencies (a test checks this), `lumen verify` makes no network request, and a missing model is an error, never a download.
+
 ## LLM policy
 
 Every collection has a policy. `local_only`, the default, only uses providers marked `local: true` in `configs/providers.yaml` (Ollama, the mock); without one the answer is extractive and nothing leaves the machine. `remote_allowed` lets the collection send the question and the retrieved passages to hosted providers. Embedding, reranking and verification always run locally. `no_llm` lets no LLM read the collection, not even a local one.

@@ -43,6 +43,12 @@ The generator receives numbered sources and must cite them as `[S1]`, `[S2]`. Ea
 
 While the answer streams, each sentence is checked against the passages it cites by a local NLI model (`nli-deberta-v3-xsmall`), off the token path. The verdict is `supported`, `partial`, `unsupported` or `contradicted`. A guard marks a sentence `contradicted` when it matches an evidence window except for one swapped content word or a dropped or added negation, and downgrades a `supported` sentence to `partial` when its numbers are missing from the cited passages, or its names and identifiers are missing from the cited chunks. Against 100 claims labelled by the owner the verifier reaches κ 0.51 over three classes and 0.81 for supported vs not; see [Limits](limits.md).
 
+### Checking an answer from elsewhere
+
+`lumen verify` and `POST /v1/verify` run the same checks through the `lumen-verify` crate on an answer and passages you supply, and give each sentence one of five verdicts: `supported`, `partial`, `unsupported`, `contradicted` or `uncertain`. A sentence entailed only just above the supported threshold is `uncertain` with reason `low_margin`; the margin is 0.45 for NLI models and 0.30 for `lexical`, an exploratory fit on 100 dev claims labelled by one person. A sentence with no checkable content ("Thanks!") and an answer that is not English are `uncertain` too, without a model call. Verdicts carry reasons and evidence offsets in code points that slice the passages exactly as sent; the format is in `docs/verify-format.md`. The answer engine does not apply the margin.
+
+A long sentence checked clause by clause scores its weakest clause and takes its evidence from the clauses, so a numbered claim held by its clauses stays supported.
+
 ## Abstention
 
 Lumen answers "not found" instead of guessing, for one of four reasons:

@@ -36,6 +36,22 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `/v1/keys` | Create, list and revoke API keys. Needs the owner or a key in group `*`. |
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
+| `POST /v1/verify` | Check an answer against passages sent with it, with no collection: a `lumen-verify/0.1` report. Needs a key (below). |
+
+## Checking an answer you already have
+
+`POST /v1/verify` takes a `lumen-verify/0.1` request, an answer and the passages it was written from, and returns a verdict, reasons and evidence offsets for every sentence. The format is in `docs/verify-format.md`.
+
+```
+curl -H "Authorization: Bearer $LUMEN_KEY" -H "Content-Type: application/json" \
+  -d '{"format":"lumen-verify/0.1","answer":"The cache is flushed when the server stops.","passages":["The cache is flushed when the server stops."]}' \
+  http://127.0.0.1:7700/v1/verify
+```
+
+- It needs an API key even on localhost, unless the server starts with `LUMEN_VERIFY_OPEN=1`. Creating a key turns authentication on for every `/v1` route and `/mcp`.
+- The verifier is the active pipeline's `verify.model`, and it is never replaced by another model. If it is not downloaded or does not load, the answer is `503 verify/model-unavailable` naming `lumen pull <id>`. Nothing is downloaded.
+- Limits: 64 passages, 200 sentences and 1 MB per request (`LUMEN_VERIFY_MAX_PASSAGES`, `LUMEN_VERIFY_MAX_SENTENCES`, `LUMEN_VERIFY_MAX_BYTES`, the last capped at the 8 MB body limit). Over a limit is `413 verify/too-large`; a malformed request is `400 verify/invalid-request`.
+- At most two checks run at once. A third gets `503 verify/busy` with `Retry-After: 1` straight away.
 
 ## Asking a question
 

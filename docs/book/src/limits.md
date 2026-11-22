@@ -11,6 +11,10 @@ What Lumen does not do yet, and where its numbers are weaker than they look. The
 - Context precision results in `benchmarks/results/` dated before 2026-11-14 use an older definition that could not separate configurations; see `docs/devlog/M2.md`.
 - `lumen-lab score-external` is new, and its input format may change.
 
+- **Standalone checking with an NLI model is slow on long passages.** `lumen verify` with `nli-deberta-v3-xsmall` checked 2.0 sentences per second on five-claim requests over 100 dev claims whose passages are whole sections, at 3.5 s p95 per answer and under 500 MB of memory; `lexical` checked 159 per second. One run on an idle laptop (`benchmarks/results/verify-baseline.md`). Shorter passages should be faster; that is not measured.
+- **The `uncertain` margin rests on few rows.** It was fitted on 100 dev claims with one labeller, and the NLI value sits at the edge of the searched grid with 4 rows in its band (`benchmarks/results/verifier-margin.md`). It is exploratory.
+- **The standalone checker reads English only, by a heuristic.** Unless `options.language` says otherwise, an answer is judged English by its words and script. Latin-script languages other than German, Spanish, French, Italian and Portuguese, such as Dutch, Swedish or Polish, can pass as English, and a mixed-language answer is judged as a whole. A one-digit swap such as 4 to 5 is caught only by the conflicting-number rule. A passage with no prose sentence of 12 or more characters gives no premise, so a sentence checked only against it is `unsupported`. There is no per-request timeout; the size limits bound the work.
+
 ## Documents
 
 - PDFs are read for their text layer. A scanned PDF is read only when `LUMEN_OCR_COMMAND` names an OCR tool installed separately; Lumen ships none. Tables or multi-column layouts can come out in an odd order (ADR 0013).

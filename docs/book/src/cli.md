@@ -17,6 +17,7 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen key create <name>` | Create an API key. The key is printed once; only its hash is stored. Creating the first key turns authentication on. |
 | `lumen key list` / `lumen key revoke <id>` | List keys or revoke one. |
 | `lumen openapi` | Print the OpenAPI document. |
+| `lumen verify [input]` | Check answers against the passages given with them, with no collection and no network. See [lumen verify](#lumen-verify). |
 | `lumen index list` | List every index with its collection, pipeline, embedder and chunk count; the collection's default index is marked `default`. |
 | `lumen index rm <id>` | Delete an index: its chunks, archived chunk revisions and files under `indexes/<id>`. A collection's default index is refused. |
 | `lumen gc --days 30` | Delete document revisions superseded more than `--days` ago that no test set or trace cites. |
@@ -24,6 +25,24 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen lab verify-bench <claims.jsonl>` | Run the verifier bake-off over labelled claims. `--verifiers` takes a comma-separated list, `--out` writes the report. |
 | `lumen lab remap <pairs.jsonl> --out <file>` | Re-anchor spans from revision N to N+1 with the anchor, the diff and both together, one JSON line per span. Input rows hold `id`, `old`, `new` and `spans`; `lumen-lab revisions` writes them. |
 | `lumen lab embed <input> --out <file>` | Embed texts with a pinned model (`--model`, `--query` for query-side prefixes). Used by the Python lab. |
+
+### lumen verify
+
+```
+lumen verify answers.jsonl --out reports.jsonl --fail-on "unsupported_rate>0.10,contradicted>0"
+lumen verify --answer "The cache is flushed on stop." --passage "The cache is flushed when the server stops."
+```
+
+The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or one per line (`docs/verify-format.md`). Ragas rows (`response`, `retrieved_contexts`, `user_input`) and DeepEval rows (`actual_output`, `retrieval_context`, `input`) are read as they are; `--map answer=<field>,passages=<field>,question=<field>` reads any other shape. `--answer` with one or more `--passage` checks a single answer and prints a table. Reports go to stdout, or to `--out`, as JSON lines (`--json` prints the single-answer report as JSON). A summary with timings, pair counts and the verdict mix goes to stderr.
+
+`--fail-on` takes comma-separated `metric>number` or `metric>=number` terms. The metric is a verdict (`supported`, `partial`, `unsupported`, `contradicted`, `uncertain`), counting sentences over all reports, or `<verdict>_rate`, its share of checkable sentences. `--max-passages`, `--max-sentences` and `--max-bytes` override the request limits. The verifier is the active pipeline's `verify.model`.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Done, and no `--fail-on` term is true |
+| 1 | A `--fail-on` term is true; the reports are still written |
+| 2 | Input error. Every line is checked before any is verified; the problem is printed on stderr as problem JSON naming the line, and nothing is written |
+| 3 | The verifier is not downloaded or does not load. The message names `lumen pull <id>`; nothing is downloaded |
 
 ### Sources
 
