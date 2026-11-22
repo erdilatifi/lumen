@@ -402,6 +402,8 @@ export interface components {
             stream?: boolean | null;
             verify?: boolean | null;
         };
+        /** @enum {string} */
+        AnswerStatus: "verified" | "provisional" | "abstained" | "failed";
         ApiKey: {
             /** Format: int64 */
             created_at: number;
@@ -911,10 +913,12 @@ export interface components {
             /** Format: float */
             coverage?: number | null;
             dropped?: number[];
+            error?: string | null;
             generator: string;
             reader?: components["schemas"]["ReaderOutcome"] | null;
             /** Format: float */
             relevance?: number | null;
+            status?: components["schemas"]["AnswerStatus"];
             support?: components["schemas"]["SupportStatus"] | null;
             timings: components["schemas"]["StageTimings"];
             trace_id: string;
@@ -1213,7 +1217,9 @@ export interface components {
             kind: string;
             origin: string;
             query: string;
+            shown_answer?: string | null;
             sources: components["schemas"]["Source"][];
+            status?: components["schemas"]["AnswerStatus"] | null;
             timings: components["schemas"]["StageTimings"];
             /** Format: float */
             top_score?: number | null;
@@ -1232,6 +1238,7 @@ export interface components {
             kind: string;
             origin: string;
             query: string;
+            status?: components["schemas"]["AnswerStatus"] | null;
             /** Format: float */
             top_score?: number | null;
             /** Format: double */

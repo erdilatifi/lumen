@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUp, CircleSlash, FileX, Orbit, Quote, ScanSearch, ScrollText, ShieldCheck, Square, ThumbsDown, ThumbsUp } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
@@ -140,7 +140,31 @@ function Feedback({ traceId }: { traceId: string }) {
   );
 }
 
-function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskState; activeTag: string | null; setActiveTag: (t: string | null) => void; setFocus: (c: ClaimCheck | null) => void }) {
+function Unverified({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-3">
+      <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide" : label}
+      </Button>
+      {open && <div className="border-l-2 border-dashed border-line pl-4">{children}</div>}
+    </div>
+  );
+}
+
+export function AnswerPanel({
+  state,
+  activeTag,
+  setActiveTag,
+  setFocus,
+  onRetry,
+}: {
+  state: AskState;
+  activeTag: string | null;
+  setActiveTag: (t: string | null) => void;
+  setFocus: (c: ClaimCheck | null) => void;
+  onRetry: () => void;
+}) {
   const openTrace = useApp((s) => s.openTrace);
   const navigate = useNavigate();
   const streaming = state.status === "retrieving" || state.status === "streaming";
@@ -148,7 +172,20 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
   const counts = { supported: 0, partial: 0, unsupported: 0 };
   claims.forEach((c) => counts[c.verdict]++);
   const traceId = state.done?.trace_id ?? state.retrieval?.trace_id;
-  const withheld = state.done?.verified_answer != null && !state.abstain ? withheldCount(claims) : 0;
+  const final = state.final?.ok ? state.final : null;
+  const withheld = final?.status === "verified" ? withheldCount(claims) : 0;
+  const draft = (
+    <AnswerText
+      answer={state.answer}
+      claims={state.claims}
+      streaming={streaming}
+      onCite={(t) => setActiveTag(activeTag === t ? null : t)}
+      activeTag={activeTag}
+      onFocusClaim={setFocus}
+      suspect={state.retrieval?.suspect ?? []}
+    />
+  );
+  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? state.error : null;
 
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
@@ -169,25 +206,41 @@ function AnswerPanel({ state, activeTag, setActiveTag, setFocus }: { state: AskS
           </div>
         </div>
       )}
-      {state.answer && (
-        <AnswerText
-          answer={state.answer}
-          claims={state.claims}
-          streaming={streaming}
-          onCite={(t) => setActiveTag(activeTag === t ? null : t)}
-          activeTag={activeTag}
-          onFocusClaim={setFocus}
-          withheld={withheld > 0}
-          suspect={state.retrieval?.suspect ?? []}
-        />
+      {streaming && state.answer && (
+        <div className="space-y-2" data-testid="draft">
+          <p className="label-mono animate-pulse-soft text-muted">Draft, checking…</p>
+          {draft}
+        </div>
       )}
-      {withheld > 0 && (
-        <p className="text-xs text-muted">
-          {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
-          {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
-        </p>
+      {final?.status === "verified" && withheld === 0 && draft}
+      {final?.status === "verified" && withheld > 0 && (
+        <>
+          <p className="whitespace-pre-wrap leading-7" data-testid="verified-answer">
+            {final.text}
+          </p>
+          <p className="text-xs text-muted">
+            {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
+            {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
+          </p>
+          <Unverified label={`Show ${withheld} withheld ${withheld === 1 ? "sentence" : "sentences"} (unverified)`}>{draft}</Unverified>
+        </>
       )}
-      <ErrorNote error={state.error} />
+      {final?.status === "provisional" && (
+        <div className="space-y-2">
+          <Badge tone="partial">provisional: not checked</Badge>
+          {draft}
+        </div>
+      )}
+      {final?.status === "abstained" && state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
+      {lost && (
+        <div className="space-y-3">
+          <ErrorNote error={lost} />
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            Retry
+          </Button>
+          {state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
+        </div>
+      )}
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-line pt-4">
           <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
@@ -356,7 +409,7 @@ export function AskScreen() {
               ))}
             </ul>
           ) : (
-            <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} />
+            <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} onRetry={() => submit(undefined, state.query)} />
           )}
         </div>
         <Recent onPick={(q) => (setQuery(q), submit(undefined, q))} />

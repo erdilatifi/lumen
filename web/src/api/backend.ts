@@ -276,6 +276,7 @@ export function eventsFromTrace(t: TraceRecord): QueryEvent[] {
     trace_id: t.id,
     answer: t.answer ?? "",
     verified_answer: t.abstained ? null : verifiedText(t.answer ?? "", t.claims),
+    status: t.status ?? (t.abstained ? "abstained" : t.claims.length ? "verified" : "provisional"),
     abstained: t.abstained,
     confidence: t.confidence ?? 0,
     coverage: t.coverage ?? null,

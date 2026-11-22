@@ -816,6 +816,15 @@
           }
         ]
       },
+      "AnswerStatus": {
+        "type": "string",
+        "enum": [
+          "verified",
+          "provisional",
+          "abstained",
+          "failed"
+        ]
+      },
       "ApiKey": {
         "type": "object",
         "required": [
@@ -2589,6 +2598,12 @@
                   "minimum": 0
                 }
               },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "generator": {
                 "type": "string"
               },
@@ -2608,6 +2623,9 @@
                   "null"
                 ],
                 "format": "float"
+              },
+              "status": {
+                "$ref": "#/components/schemas/AnswerStatus"
               },
               "support": {
                 "oneOf": [
@@ -3737,11 +3755,27 @@
           "query": {
             "type": "string"
           },
+          "shown_answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sources": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Source"
             }
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "timings": {
             "$ref": "#/components/schemas/StageTimings"
@@ -3811,6 +3845,16 @@
           },
           "query": {
             "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "top_score": {
             "type": [

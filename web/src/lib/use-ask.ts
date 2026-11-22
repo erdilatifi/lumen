@@ -3,9 +3,10 @@ import { useCallback, useRef, useState } from "react";
 import type { AskRequest } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import type { ClaimCheck, EventOf, QueryEvent } from "@/api/types";
+import { type FinalAnswer, settle } from "./final-answer";
 
 export interface AskState {
-  status: "idle" | "retrieving" | "streaming" | "done" | "error";
+  status: "idle" | "retrieving" | "streaming" | "done" | "incomplete" | "error";
   query: string;
   retrieval: EventOf<"retrieval"> | null;
   answer: string;
@@ -13,6 +14,7 @@ export interface AskState {
   citations: Record<number, string[]>;
   abstain: EventOf<"abstain"> | null;
   done: EventOf<"done"> | null;
+  final: FinalAnswer | null;
   error: string | null;
   events: QueryEvent[];
 }
@@ -26,11 +28,13 @@ const initial: AskState = {
   citations: {},
   abstain: null,
   done: null,
+  final: null,
   error: null,
   events: [],
 };
 
 export function reduce(state: AskState, event: QueryEvent): AskState {
+  if (state.status === "error" || state.status === "done") return state;
   const events = [...state.events, event];
   switch (event.type) {
     case "retrieval":
@@ -45,11 +49,19 @@ export function reduce(state: AskState, event: QueryEvent): AskState {
     }
     case "abstain":
       return { ...state, events, abstain: event };
-    case "done":
-      return { ...state, events, status: "done", done: event, answer: event.answer || state.answer };
+    case "done": {
+      const final = settle(event, state.abstain?.message ?? null);
+      const answer = event.answer || state.answer;
+      if (!final.ok) return { ...state, events, status: "error", done: event, final, answer, error: final.message };
+      return { ...state, events, status: "done", done: event, final, answer };
+    }
     case "error":
       return { ...state, events, status: "error", error: event.message };
   }
+}
+
+export function finish(state: AskState): AskState {
+  return state.status === "retrieving" || state.status === "streaming" ? { ...state, status: "incomplete" } : state;
 }
 
 export function useAsk() {
@@ -69,7 +81,8 @@ export function useAsk() {
           current = reduce(current, event);
           setState(current);
         }
-        if (current.status === "streaming") setState({ ...current, status: "done" });
+        current = finish(current);
+        setState(current);
         client.invalidateQueries({ queryKey: ["traces"] });
       } catch (e) {
         if (!controller.signal.aborted) setState({ ...current, status: "error", error: e instanceof Error ? e.message : String(e) });

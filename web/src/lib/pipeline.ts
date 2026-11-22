@@ -1,7 +1,7 @@
 import type { AskState } from "./use-ask";
 import { formatMs, formatScore } from "./utils";
 
-export type Phase = "idle" | "search" | "generate" | "verify" | "answered" | "abstained";
+export type Phase = "idle" | "search" | "generate" | "verify" | "answered" | "abstained" | "interrupted";
 
 export type StageState = "pending" | "active" | "done" | "skipped";
 
@@ -19,11 +19,13 @@ export const PHASE_LABEL: Record<Phase, string> = {
   verify: "checking each sentence",
   answered: "answered",
   abstained: "abstained",
+  interrupted: "interrupted",
 };
 
 export function phaseOf(state: AskState): Phase {
   if (state.status === "retrieving") return "search";
   if (state.abstain) return "abstained";
+  if (state.status === "incomplete" || state.status === "error") return "interrupted";
   if (state.status === "done") return "answered";
   if (state.status === "streaming") return Object.keys(state.claims).length ? "verify" : "generate";
   return "idle";
