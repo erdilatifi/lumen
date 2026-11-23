@@ -11,6 +11,16 @@ use thiserror::Error;
 const CONSISTENCY_OVERLAP: f32 = 0.6;
 const TOLERANCE: f64 = 1e-9;
 
+pub const ALL: [Contradiction; 6] = [
+    Contradiction::Number,
+    Contradiction::Unit,
+    Contradiction::Date,
+    Contradiction::Version,
+    Contradiction::Identifier,
+    Contradiction::Entity,
+];
+pub const SHIPPED: [Contradiction; 1] = [Contradiction::Number];
+
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"`[^`]+`|(?:\.{0,2}/|~/)?[\p{L}\p{N}_](?:[\p{L}\p{N}_.,:/\\'’-]*[\p{L}\p{N}_])?(?:\(\))?|--?[A-Za-z][A-Za-z0-9-]*|[-+−]\d+(?:[.,]\d+)*|\S",
@@ -332,6 +342,7 @@ pub fn check(
     sentence: &str,
     evidence: &[EvidenceSpan],
     glossary: &Glossary,
+    kinds: &[Contradiction],
 ) -> Option<Contradiction> {
     let joined: Vec<&str> = evidence.iter().map(|e| e.text.as_str()).collect();
     let claim = Text::read(sentence, &capitals(&joined.join("\n")), glossary);
@@ -372,16 +383,16 @@ pub fn check(
                         return None;
                     }
                 }
-                Some(kind(c, rival))
+                Some(kind(c, rival)).filter(|k| kinds.contains(k))
             })
         })
 }
 
-pub fn apply(mut check: ClaimCheck, glossary: &Glossary) -> ClaimCheck {
+pub fn apply(mut check: ClaimCheck, glossary: &Glossary, kinds: &[Contradiction]) -> ClaimCheck {
     if matches!(
         check.status,
         Some(ClaimStatus::Entailed | ClaimStatus::Partial)
-    ) && let Some(kind) = self::check(&check.sentence, &check.evidence, glossary)
+    ) && let Some(kind) = self::check(&check.sentence, &check.evidence, glossary, kinds)
     {
         check.contradictions.push(kind);
         check.verdict = Verdict::Unsupported;

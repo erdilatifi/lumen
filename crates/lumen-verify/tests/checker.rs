@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use lumen_core::events::Contradiction;
 use lumen_core::lexical::LexicalVerifier;
 use lumen_core::traits::Verifier;
+use lumen_verify::typed::{ALL, SHIPPED};
 use lumen_verify::{Checker, Limits, Reason, Report, Request, VerdictName};
 use serde_json::{Value, json};
 
@@ -173,9 +175,9 @@ fn answers_not_in_english_are_uncertain() {
     assert!(!all_unsupported_language(&foreign(PASSAGE, Some("en-GB"))));
 }
 
-fn fixed(typed: bool, answer: &str, passages: &[&str]) -> lumen_verify::Outcome {
+fn fixed(typed: &[Contradiction], answer: &str, passages: &[&str]) -> lumen_verify::Outcome {
     let mut checker = Checker::new(Arc::new(Fixed(0.95)), None);
-    checker.typed = typed;
+    checker.typed = typed.to_vec();
     let body = json!({ "answer": answer, "passages": passages });
     checker.check(&request(body), &Limits::default()).unwrap()
 }
@@ -184,21 +186,39 @@ fn fixed(typed: bool, answer: &str, passages: &[&str]) -> lumen_verify::Outcome 
 fn typed_guards_overrule_an_entailing_score() {
     let answer = "The upload limit is 512 MB.";
     let small = "Uploads are rejected once the upload limit is 512 KB.";
-    let on = fixed(true, answer, &[small]);
+    let on = fixed(&ALL, answer, &[small]);
     assert_eq!(
         only(&on.report),
         (VerdictName::Contradicted, vec![Reason::UnitMismatch])
     );
-    let off = fixed(false, answer, &[small]);
+    let off = fixed(&[], answer, &[small]);
     assert_eq!(only(&off.report).0, VerdictName::Partial);
     assert_eq!(on.pairs, off.pairs);
+}
+
+#[test]
+fn only_the_kinds_that_passed_their_check_set_ship_on() {
+    assert_eq!(SHIPPED, [Contradiction::Number]);
+    let unit = "Uploads are rejected once the upload limit is 512 KB.";
+    let shipped = Checker::new(Arc::new(Fixed(0.95)), None).typed;
+    let default = fixed(&shipped, "The upload limit is 512 MB.", &[unit]);
+    assert_eq!(only(&default.report).0, VerdictName::Partial);
+    let count = fixed(
+        &shipped,
+        "The library exposes 35 public functions.",
+        &["The library exposes 38 public functions."],
+    );
+    assert_eq!(
+        only(&count.report),
+        (VerdictName::Contradicted, vec![Reason::NumberMismatch])
+    );
 }
 
 #[test]
 fn typed_guards_hold_when_any_passage_matches() {
     let answer = "The upload limit is 512 MB.";
     let both = fixed(
-        true,
+        &ALL,
         answer,
         &[
             "Uploads are rejected once the upload limit is 512 KB.",
@@ -207,7 +227,7 @@ fn typed_guards_hold_when_any_passage_matches() {
     );
     assert_eq!(only(&both.report).0, VerdictName::Supported);
     let date = fixed(
-        true,
+        &ALL,
         "The outage began on 2020-01-05.",
         &["The outage began on 5 January 2020."],
     );
@@ -217,7 +237,7 @@ fn typed_guards_hold_when_any_passage_matches() {
 #[test]
 fn quoted_sentences_skip_the_typed_guards() {
     let quoted = fixed(
-        true,
+        &ALL,
         "The upload limit is 512 MB.",
         &["The upload limit is 512 MB. Uploads are rejected once the upload limit is 512 KB."],
     );

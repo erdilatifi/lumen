@@ -49,7 +49,7 @@ pub struct Checker {
     pub backend_sha256: Option<String>,
     pub margin: f32,
     pub batched: bool,
-    pub typed: bool,
+    pub typed: Vec<Contradiction>,
     pub glossary: Arc<Glossary>,
 }
 
@@ -74,7 +74,7 @@ impl Checker {
             backend_sha256,
             margin,
             batched: true,
-            typed: true,
+            typed: typed::SHIPPED.to_vec(),
             glossary: Arc::default(),
         }
     }
@@ -119,14 +119,10 @@ impl Checker {
             let checks = judge_all(self.verifier.as_ref(), &sentences, &corpus, question);
             (checks, Pairs::default())
         };
-        let checks: Vec<Option<ClaimCheck>> = if self.typed {
-            checks
-                .into_iter()
-                .map(|c| c.map(|c| typed::apply(c, &self.glossary)))
-                .collect()
-        } else {
-            checks
-        };
+        let checks: Vec<Option<ClaimCheck>> = checks
+            .into_iter()
+            .map(|c| c.map(|c| typed::apply(c, &self.glossary, &self.typed)))
+            .collect();
         let quoted = checks
             .iter()
             .flatten()

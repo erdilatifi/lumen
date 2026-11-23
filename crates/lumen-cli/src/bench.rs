@@ -162,7 +162,11 @@ pub async fn verify_bench(
                 },
             );
             let legacy = lumen_server::verify::guard(unguarded.clone());
-            let check = lumen_verify::typed::apply(legacy.clone(), &Glossary::default());
+            let check = lumen_verify::typed::apply(
+                legacy.clone(),
+                &Glossary::default(),
+                &lumen_verify::typed::SHIPPED,
+            );
             let contradicted = lumen_server::verify::contradiction(
                 0,
                 &case.sentence,
@@ -310,8 +314,9 @@ pub fn guards_file(input: &Path, glossary: &Glossary, out: &mut dyn Write) -> Re
             text: item.evidence,
             score: 1.0,
         };
-        let fired = lumen_verify::typed::check(&item.claim, &[span], glossary)
-            .map(|kind| format!("{kind:?}").to_lowercase());
+        let fired =
+            lumen_verify::typed::check(&item.claim, &[span], glossary, &lumen_verify::typed::ALL)
+                .map(|kind| format!("{kind:?}").to_lowercase());
         writeln!(
             out,
             "{}",

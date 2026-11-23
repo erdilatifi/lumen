@@ -422,6 +422,7 @@ impl Engine {
                         let result = lumen_verify::typed::apply(
                             check(v.as_ref(), index, &sentence, offsets, evidence, staged),
                             &g,
+                            &lumen_verify::typed::SHIPPED,
                         );
                         let score = j
                             .filter(|_| result.verdict == Verdict::Supported)

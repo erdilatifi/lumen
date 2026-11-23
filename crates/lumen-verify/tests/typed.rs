@@ -1,5 +1,5 @@
 use lumen_core::events::{Contradiction, EvidenceSpan};
-use lumen_verify::typed::{Glossary, GlossaryError, check};
+use lumen_verify::typed::{ALL, Glossary, GlossaryError, check};
 
 fn span(text: &str) -> EvidenceSpan {
     EvidenceSpan {
@@ -19,7 +19,7 @@ fn typed(claim: &str, evidence: &[&str]) -> Option<Contradiction> {
 
 fn typed_with(claim: &str, evidence: &[&str], glossary: &Glossary) -> Option<Contradiction> {
     let spans: Vec<EvidenceSpan> = evidence.iter().map(|t| span(t)).collect();
-    check(claim, &spans, glossary)
+    check(claim, &spans, glossary, &ALL)
 }
 
 #[test]
