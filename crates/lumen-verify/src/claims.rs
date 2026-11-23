@@ -7,7 +7,7 @@ use lumen_core::text::{
     CharMap, code_block_ranges, content_words, is_content_word, lexical_overlap,
     prose_sentence_ranges, prose_text, sentence_ranges,
 };
-use lumen_core::traits::Verifier;
+use lumen_core::traits::{Tuning, Verifier};
 use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
 
@@ -126,8 +126,13 @@ pub struct Thresholds {
     pub partial: f32,
 }
 
-pub fn thresholds(verifier_id: &str) -> Thresholds {
-    if verifier_id == "lexical" {
+pub fn thresholds(verifier_id: &str, tuning: Option<Tuning>) -> Thresholds {
+    if let Some(t) = tuning {
+        Thresholds {
+            supported: t.supported,
+            partial: t.partial,
+        }
+    } else if verifier_id == "lexical" {
         Thresholds {
             supported: 0.6,
             partial: 0.35,
@@ -524,7 +529,7 @@ pub fn assess_cited(
             contradictions: Vec::new(),
         };
     }
-    let t = thresholds(verifier.id());
+    let t = thresholds(verifier.id(), verifier.tuning());
     let all = premises(sources, chunks, &cited);
     let mut candidates = closest(&claim, all.clone(), PREMISES);
     let mut scores = entail(verifier, &claim, &candidates);
@@ -1195,6 +1200,21 @@ pub fn dropped(claims: &[ClaimCheck]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thresholds_read_a_backend_record_and_keep_registry_values() {
+        let registry = thresholds("nli-deberta-v3-xsmall", None);
+        assert_eq!((registry.supported, registry.partial), (0.5, 0.2));
+        let lexical = thresholds("lexical", None);
+        assert_eq!((lexical.supported, lexical.partial), (0.6, 0.35));
+        let tuning = Tuning {
+            supported: 0.7,
+            partial: 0.3,
+            margin: 0.05,
+        };
+        let record = thresholds("minicheck-roberta-large", Some(tuning));
+        assert_eq!((record.supported, record.partial), (0.7, 0.3));
+    }
 
     fn claim(start: usize, end: usize, verdict: Verdict) -> ClaimCheck {
         ClaimCheck {

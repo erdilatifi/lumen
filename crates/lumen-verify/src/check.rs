@@ -68,7 +68,7 @@ struct Corpus {
 
 impl Checker {
     pub fn new(verifier: Arc<dyn Verifier>, backend_sha256: Option<String>) -> Self {
-        let margin = margin::for_backend(verifier.id());
+        let margin = margin::for_backend(verifier.id(), verifier.tuning());
         Self {
             verifier,
             backend_sha256,
@@ -128,7 +128,7 @@ impl Checker {
             .flatten()
             .filter(|c| c.status == Some(ClaimStatus::Quoted))
             .count();
-        let t = thresholds(self.verifier.id());
+        let t = thresholds(self.verifier.id(), self.verifier.tuning());
         let map = CharMap::new(&request.answer);
         let mut summary = Summary::default();
         let reports: Vec<SentenceReport> = sentences
