@@ -1,0 +1,526 @@
+{
+ "label_type": "measured",
+ "commit": "c45a6e0eb1fea863b85bba8b008367fffcad9a99",
+ "target_lower_bound": 0.8,
+ "files": {
+  "numbers": "168dccc0802ee805b0c89c6f6367220cb7771b75894293499085efae6ce4c9f9",
+  "dates": "2c55c8d53cd8df0c39b0693df8e80236af556b5695a1d6f85932d188c68fb376",
+  "identifiers": "e6d2e2ea737de698022a0a411bf58bac78dae547ef985789429593ac820a056d"
+ },
+ "kinds": {
+  "number": {
+   "fire": {
+    "k": 36,
+    "n": 36,
+    "rate": 1.0,
+    "ci95": [
+     0.902606244085508,
+     1.0
+    ]
+   },
+   "hold": {
+    "k": 44,
+    "n": 44,
+    "rate": 1.0,
+    "ci95": [
+     0.9195800602364241,
+     1.0
+    ]
+   },
+   "own_kind_fires": 36,
+   "ships": true
+  },
+  "unit": {
+   "fire": {
+    "k": 43,
+    "n": 49,
+    "rate": 0.8775510204081632,
+    "ci95": [
+     0.7523070316403168,
+     0.9537109689181044
+    ]
+   },
+   "hold": {
+    "k": 50,
+    "n": 51,
+    "rate": 0.9803921568627451,
+    "ci95": [
+     0.8955251036044838,
+     0.9995036955922623
+    ]
+   },
+   "own_kind_fires": 1,
+   "ships": false
+  },
+  "date": {
+   "fire": {
+    "k": 48,
+    "n": 57,
+    "rate": 0.8421052631578947,
+    "ci95": [
+     0.72131736993127,
+     0.925168830799488
+    ]
+   },
+   "hold": {
+    "k": 56,
+    "n": 56,
+    "rate": 1.0,
+    "ci95": [
+     0.9362499033376378,
+     1.0
+    ]
+   },
+   "own_kind_fires": 48,
+   "ships": false
+  },
+  "version": {
+   "fire": {
+    "k": 35,
+    "n": 42,
+    "rate": 0.8333333333333334,
+    "ci95": [
+     0.6863591331193288,
+     0.9302593363443249
+    ]
+   },
+   "hold": {
+    "k": 38,
+    "n": 38,
+    "rate": 1.0,
+    "ci95": [
+     0.9074872385841217,
+     1.0
+    ]
+   },
+   "own_kind_fires": 33,
+   "ships": false
+  },
+  "identifier": {
+   "fire": {
+    "k": 31,
+    "n": 45,
+    "rate": 0.6888888888888889,
+    "ci95": [
+     0.5335089700878839,
+     0.8183411960662779
+    ]
+   },
+   "hold": {
+    "k": 47,
+    "n": 50,
+    "rate": 0.94,
+    "ci95": [
+     0.8345180533962264,
+     0.9874514121646661
+    ]
+   },
+   "own_kind_fires": 26,
+   "ships": false
+  },
+  "entity": {
+   "fire": {
+    "k": 47,
+    "n": 55,
+    "rate": 0.8545454545454545,
+    "ci95": [
+     0.7333676840573412,
+     0.935048576668997
+    ]
+   },
+   "hold": {
+    "k": 50,
+    "n": 53,
+    "rate": 0.9433962264150944,
+    "ci95": [
+     0.8433705378276252,
+     0.9881712811408663
+    ]
+   },
+   "own_kind_fires": 47,
+   "ships": false
+  }
+ },
+ "reworded": {
+  "number": {
+   "label_type": "exploratory",
+   "held": {
+    "k": 9,
+    "n": 15,
+    "rate": 0.6,
+    "ci95": [
+     0.3228697662062816,
+     0.8366356761404866
+    ]
+   }
+  },
+  "unit": {
+   "label_type": "exploratory",
+   "held": {
+    "k": 7,
+    "n": 15,
+    "rate": 0.4666666666666667,
+    "ci95": [
+     0.21266672951930787,
+     0.7341386527226035
+    ]
+   }
+  },
+  "date": {
+   "label_type": "exploratory",
+   "held": {
+    "k": 15,
+    "n": 15,
+    "rate": 1.0,
+    "ci95": [
+     0.7819806390894659,
+     1.0
+    ]
+   }
+  },
+  "version": {
+   "label_type": "exploratory",
+   "held": {
+    "k": 11,
+    "n": 14,
+    "rate": 0.7857142857142857,
+    "ci95": [
+     0.492024322951528,
+     0.9534207121101328
+    ]
+   }
+  },
+  "identifier": {
+   "label_type": "exploratory",
+   "held": {
+    "k": 12,
+    "n": 15,
+    "rate": 0.8,
+    "ci95": [
+     0.5191088661931468,
+     0.9566879948941635
+    ]
+   }
+  },
+  "entity": {
+   "label_type": "exploratory",
+   "held": {
+    "k": 12,
+    "n": 13,
+    "rate": 0.9230769230769231,
+    "ci95": [
+     0.6397025647321226,
+     0.9980543715026533
+    ]
+   }
+  }
+ },
+ "misses": [
+  {
+   "id": "numbers-1-047",
+   "kind": "unit",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "numbers-1-048",
+   "kind": "unit",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "numbers-1-055",
+   "kind": "unit",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "numbers-1-060",
+   "kind": "unit",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "numbers-2-032",
+   "kind": "unit",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "numbers-3-058",
+   "kind": "unit",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "numbers-3-061",
+   "kind": "unit",
+   "expect": "hold",
+   "fired": "unit"
+  },
+  {
+   "id": "dates-1-003",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-1-007",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-1-009",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-2-005",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-2-008",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-2-011",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-2-014",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-3-003",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-3-015",
+   "kind": "date",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-1-023",
+   "kind": "version",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-2-024",
+   "kind": "version",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-2-031",
+   "kind": "version",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-2-033",
+   "kind": "version",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-3-044",
+   "kind": "version",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-3-049",
+   "kind": "version",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "dates-3-059",
+   "kind": "version",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-003",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-007",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-008",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-014",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-018",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-060",
+   "kind": "identifier",
+   "expect": "hold",
+   "fired": "identifier"
+  },
+  {
+   "id": "identifiers-2-006",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-2-018",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-005",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-006",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-007",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-010",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-013",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-015",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-018",
+   "kind": "identifier",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-050",
+   "kind": "identifier",
+   "expect": "hold",
+   "fired": "identifier"
+  },
+  {
+   "id": "identifiers-3-058",
+   "kind": "identifier",
+   "expect": "hold",
+   "fired": "identifier"
+  },
+  {
+   "id": "identifiers-1-023",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-031",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-034",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-1-037",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-2-025",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-2-062",
+   "kind": "entity",
+   "expect": "hold",
+   "fired": "entity"
+  },
+  {
+   "id": "identifiers-2-074",
+   "kind": "entity",
+   "expect": "hold",
+   "fired": "entity"
+  },
+  {
+   "id": "identifiers-3-025",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-030",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  },
+  {
+   "id": "identifiers-3-061",
+   "kind": "entity",
+   "expect": "hold",
+   "fired": "entity"
+  },
+  {
+   "id": "identifiers-3-087",
+   "kind": "entity",
+   "expect": "fire",
+   "fired": null
+  }
+ ]
+}
