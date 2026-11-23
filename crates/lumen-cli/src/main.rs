@@ -121,6 +121,12 @@ enum Command {
         host: String,
         #[arg(long, short, default_value_t = 7700, help = "Port to listen on")]
         port: u16,
+        #[arg(
+            long,
+            visible_alias = "verifier",
+            help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
+        )]
+        backend: Option<String>,
     },
     #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
@@ -212,6 +218,12 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
             help = "Most bytes per request [default: LUMEN_VERIFY_MAX_BYTES or 1048576]"
         )]
         max_bytes: Option<usize>,
+        #[arg(
+            long,
+            visible_alias = "verifier",
+            help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
+        )]
+        backend: Option<String>,
     },
     #[command(about = "Print the OpenAPI document")]
     Openapi,
@@ -290,8 +302,9 @@ enum LabAction {
         #[arg(
             long,
             value_delimiter = ',',
+            visible_alias = "backend",
             default_value = "lexical,nli-deberta-v3-xsmall,nli-deberta-v3-small",
-            help = "Verifiers to score, comma separated"
+            help = "Verifier backends to score, comma separated"
         )]
         verifiers: Vec<String>,
         #[arg(long, help = "Write scores as JSONL here")]
@@ -536,7 +549,14 @@ async fn run(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
-        Command::Serve { host, port } => {
+        Command::Serve {
+            host,
+            port,
+            backend,
+        } => {
+            if let Some(backend) = backend {
+                config.pipeline.verify.model = backend;
+            }
             let addr = format!("{host}:{port}")
                 .parse()
                 .context("invalid host or port")?;
@@ -715,6 +735,7 @@ async fn run(cli: Cli) -> Result<()> {
             max_passages,
             max_sentences,
             max_bytes,
+            backend,
         } => {
             let defaults = config.verify_limits;
             let args = verify::Args {
@@ -733,7 +754,7 @@ async fn run(cli: Cli) -> Result<()> {
                     max_bytes: max_bytes.unwrap_or(defaults.max_bytes),
                 },
             };
-            let id = config.pipeline.verify.model.clone();
+            let id = backend.unwrap_or_else(|| config.pipeline.verify.model.clone());
             let code = verify::run(args, &id, &config.models_dir, config.glossary.clone()).await?;
             if code != 0 {
                 std::process::exit(i32::from(code));

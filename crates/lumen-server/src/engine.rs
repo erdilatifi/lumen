@@ -205,7 +205,11 @@ impl Engine {
         let root = &self.config.models_dir;
         let mut map = self.verifiers.lock().await;
         let mut hashes = self.verifier_hashes.lock().await;
-        if let Some(v) = map.get(id).filter(|v| v.id() == id).cloned() {
+        if let Some(v) = map
+            .get(id)
+            .filter(|v| id == "lexical" || v.id() != "lexical")
+            .cloned()
+        {
             let sha256 = match hashes.get(id) {
                 Some(known) => known.clone(),
                 None => lumen_models::weights_sha256(id, root).await?,
