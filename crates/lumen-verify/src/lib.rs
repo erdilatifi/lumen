@@ -15,6 +15,7 @@ pub mod format;
 pub mod language;
 pub mod margin;
 pub mod request;
+pub mod typed;
 
 pub use check::{Checker, Outcome, Pairs};
 pub use format::{Reason, Report, Request, VerdictName};

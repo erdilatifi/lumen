@@ -85,6 +85,7 @@ async fn build_engine(
         no_llm: false,
         verify_open: false,
         verify_limits: lumen_verify::Limits::default(),
+        glossary: Default::default(),
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();

@@ -39,6 +39,12 @@ struct Cli {
         help = "Let no LLM read document text; answers copy cited sentences from the sources (also LUMEN_NO_LLM=1)"
     )]
     no_llm: bool,
+    #[arg(
+        long,
+        global = true,
+        help = "A TSV of alias<TAB>canonical names that the typed guards treat as equal (verify, serve and query)"
+    )]
+    glossary: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -422,6 +428,9 @@ async fn run(cli: Cli) -> Result<()> {
         .init();
     let mut config = ServerConfig::load(cli.data_dir.as_deref())?;
     config.no_llm |= cli.no_llm;
+    if let Some(path) = &cli.glossary {
+        config.glossary = Arc::new(lumen_verify::typed::Glossary::load(path)?);
+    }
     match cli.command {
         Command::Ingest {
             source,
@@ -711,7 +720,7 @@ async fn run(cli: Cli) -> Result<()> {
                 },
             };
             let id = config.pipeline.verify.model.clone();
-            let code = verify::run(args, &id, &config.models_dir).await?;
+            let code = verify::run(args, &id, &config.models_dir, config.glossary.clone()).await?;
             if code != 0 {
                 std::process::exit(i32::from(code));
             }

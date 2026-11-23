@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use anyhow::Result;
 use lumen_core::traits::Verifier;
+use lumen_verify::typed::Glossary;
 use lumen_verify::{Checker, FORMAT, Limits, Outcome, Pairs, Reason, Report, Request, VerdictName};
 use serde_json::{Map, Value, json};
 
@@ -101,7 +102,12 @@ impl InputError {
     }
 }
 
-pub async fn run(args: Args, verifier_id: &str, models_dir: &Path) -> Result<u8> {
+pub async fn run(
+    args: Args,
+    verifier_id: &str,
+    models_dir: &Path,
+    glossary: Arc<Glossary>,
+) -> Result<u8> {
     let human = args.answer.is_some() && !args.json;
     let (requests, rules) = match prepare(&args) {
         Ok(ready) => ready,
@@ -114,7 +120,10 @@ pub async fn run(args: Args, verifier_id: &str, models_dir: &Path) -> Result<u8>
         None
     } else {
         match open(verifier_id, models_dir).await {
-            Ok((verifier, sha256)) => Some(Checker::new(verifier, sha256)),
+            Ok((verifier, sha256)) => Some(Checker {
+                glossary,
+                ..Checker::new(verifier, sha256)
+            }),
             Err(e) => {
                 eprintln!("error: {e}");
                 return Ok(MODEL_MISSING);

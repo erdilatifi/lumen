@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::{Error, Result};
 use lumen_llm::ProviderConfig;
 use lumen_verify::Limits;
+use lumen_verify::typed::Glossary;
 use serde::Deserialize;
 
 #[derive(Debug, Clone)]
@@ -22,6 +24,7 @@ pub struct ServerConfig {
     pub no_llm: bool,
     pub verify_open: bool,
     pub verify_limits: Limits,
+    pub glossary: Arc<Glossary>,
 }
 
 #[derive(Deserialize)]
@@ -120,6 +123,7 @@ impl ServerConfig {
             no_llm: env("LUMEN_NO_LLM").is_some_and(|v| v == "1" || v == "true"),
             verify_open: env("LUMEN_VERIFY_OPEN").is_some_and(|v| v == "1" || v == "true"),
             verify_limits: verify_limits(),
+            glossary: Arc::default(),
         })
     }
 

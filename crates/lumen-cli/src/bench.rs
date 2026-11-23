@@ -6,6 +6,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use lumen_core::pack::Source;
 use lumen_core::types::Chunk;
+use lumen_verify::typed::Glossary;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -160,7 +161,8 @@ pub async fn verify_bench(
                     chunks: &case.chunks,
                 },
             );
-            let check = lumen_server::verify::guard(unguarded.clone());
+            let legacy = lumen_server::verify::guard(unguarded.clone());
+            let check = lumen_verify::typed::apply(legacy.clone(), &Glossary::default());
             let contradicted = lumen_server::verify::contradiction(
                 0,
                 &case.sentence,
@@ -173,6 +175,7 @@ pub async fn verify_bench(
             total += ms;
             for (name, c) in [
                 (id.clone(), &check),
+                (format!("{id} legacy"), &legacy),
                 (format!("{id} unguarded"), &unguarded),
             ] {
                 let row = Scored {

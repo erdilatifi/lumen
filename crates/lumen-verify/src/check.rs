@@ -17,7 +17,8 @@ use crate::format::{
     VerifierInfo,
 };
 use crate::request::{Limits, VerifyError, prepare};
-use crate::{DISTRIBUTION, FORMAT, exact, language, margin};
+use crate::typed::Glossary;
+use crate::{DISTRIBUTION, FORMAT, exact, language, margin, typed};
 
 pub const SOCIAL: [&str; 8] = [
     "thanks",
@@ -48,6 +49,8 @@ pub struct Checker {
     pub backend_sha256: Option<String>,
     pub margin: f32,
     pub batched: bool,
+    pub typed: bool,
+    pub glossary: Arc<Glossary>,
 }
 
 struct Sentence {
@@ -71,6 +74,8 @@ impl Checker {
             backend_sha256,
             margin,
             batched: true,
+            typed: true,
+            glossary: Arc::default(),
         }
     }
 
@@ -113,6 +118,14 @@ impl Checker {
         } else {
             let checks = judge_all(self.verifier.as_ref(), &sentences, &corpus, question);
             (checks, Pairs::default())
+        };
+        let checks: Vec<Option<ClaimCheck>> = if self.typed {
+            checks
+                .into_iter()
+                .map(|c| c.map(|c| typed::apply(c, &self.glossary)))
+                .collect()
+        } else {
+            checks
         };
         let quoted = checks
             .iter()
@@ -454,6 +467,10 @@ fn reasons(check: &ClaimCheck, verdict: VerdictName, low: bool, partial_at: f32)
             Contradiction::Number => Reason::NumberMismatch,
             Contradiction::Entity => Reason::EntityMismatch,
             Contradiction::Negation => Reason::NegationMismatch,
+            Contradiction::Unit => Reason::UnitMismatch,
+            Contradiction::Date => Reason::DateMismatch,
+            Contradiction::Version => Reason::VersionMismatch,
+            Contradiction::Identifier => Reason::IdentifierMismatch,
         })),
         _ => {}
     }

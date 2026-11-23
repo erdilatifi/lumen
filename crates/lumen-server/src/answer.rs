@@ -179,6 +179,7 @@ impl Engine {
         let slots = verify && req.slots.unwrap_or(pipeline.verify.slots);
         let complete = verify && req.complete.unwrap_or(pipeline.verify.complete);
         let staged = req.staged.unwrap_or(pipeline.verify.staged);
+        let glossary = self.config.glossary.clone();
         let relevance_min = pipeline
             .verify
             .relevance_min
@@ -399,6 +400,7 @@ impl Engine {
                 while let Some((index, sentence, offsets)) = vrx.recv().await {
                     let t = Instant::now();
                     let (v, s, c) = (verifier.clone(), sources.clone(), chunks.clone());
+                    let g = glossary.clone();
                     let settled = {
                         let best = relevance.lock().unwrap_or_else(|e| e.into_inner());
                         judge
@@ -417,7 +419,10 @@ impl Engine {
                             sources: &s,
                             chunks: &c,
                         };
-                        let result = check(v.as_ref(), index, &sentence, offsets, evidence, staged);
+                        let result = lumen_verify::typed::apply(
+                            check(v.as_ref(), index, &sentence, offsets, evidence, staged),
+                            &g,
+                        );
                         let score = j
                             .filter(|_| result.verdict == Verdict::Supported)
                             .and_then(|j| {

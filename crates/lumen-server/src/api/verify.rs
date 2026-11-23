@@ -79,7 +79,9 @@ pub async fn verify(
                 format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
             )
         })?;
-        Some(Checker::new(verifier, sha256))
+        let mut checker = Checker::new(verifier, sha256);
+        checker.glossary = e.config.glossary.clone();
+        Some(checker)
     };
     admit(&e)?;
     let permit = e.verify_permits.clone().try_acquire_owned().map_err(|_| {

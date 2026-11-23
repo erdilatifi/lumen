@@ -172,3 +172,44 @@ fn answers_not_in_english_are_uncertain() {
     );
     assert!(!all_unsupported_language(&foreign(PASSAGE, Some("en-GB"))));
 }
+
+fn fixed(typed: bool, answer: &str, passages: &[&str]) -> lumen_verify::Outcome {
+    let mut checker = Checker::new(Arc::new(Fixed(0.95)), None);
+    checker.typed = typed;
+    let body = json!({ "answer": answer, "passages": passages });
+    checker.check(&request(body), &Limits::default()).unwrap()
+}
+
+#[test]
+fn typed_guards_overrule_an_entailing_score() {
+    let answer = "The upload limit is 512 MB.";
+    let small = "Uploads are rejected once the upload limit is 512 KB.";
+    let on = fixed(true, answer, &[small]);
+    assert_eq!(
+        only(&on.report),
+        (VerdictName::Contradicted, vec![Reason::UnitMismatch])
+    );
+    let off = fixed(false, answer, &[small]);
+    assert_eq!(only(&off.report).0, VerdictName::Partial);
+    assert_eq!(on.pairs, off.pairs);
+}
+
+#[test]
+fn typed_guards_hold_when_any_passage_matches() {
+    let answer = "The upload limit is 512 MB.";
+    let both = fixed(
+        true,
+        answer,
+        &[
+            "Uploads are rejected once the upload limit is 512 KB.",
+            "The upload limit is 512 MB for signed-in users.",
+        ],
+    );
+    assert_eq!(only(&both.report).0, VerdictName::Supported);
+    let date = fixed(
+        true,
+        "The outage began on 2020-01-05.",
+        &["The outage began on 5 January 2020."],
+    );
+    assert_eq!(only(&date.report).0, VerdictName::Supported);
+}

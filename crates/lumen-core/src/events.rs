@@ -70,6 +70,10 @@ pub enum Contradiction {
     Number,
     Negation,
     Entity,
+    Unit,
+    Date,
+    Version,
+    Identifier,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
