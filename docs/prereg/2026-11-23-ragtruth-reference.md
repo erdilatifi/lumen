@@ -52,4 +52,17 @@ Every fit number is exploratory and carries the label type `external human-label
 
 ## Deviations
 
-None.
+### 2026-11-23: beacon and code commitments, per-passage grouping, added controls
+
+Made before the freeze, before any split exists and before any verifier score on RAGTruth. Reason: spec drafts 3 and 4 (`docs/specs/phase-03-reference-data-review.md`, passes 2 and 3) closed salt grinding, stale code and length confounding.
+
+Commitments added. Together with `salt_sha256` above they are anchored to the commit that adds this entry:
+
+- beacon_round: `6665451`
+- code_sha256: `d41ddd8c753a4960a0c84742a552f2c2434767f09b8ac86ce341e14eb174503c`
+
+- The salt is no longer the secret itself. It is `sha256(secret + ":" + randomness)`, where the randomness is drand round 6665451 of the default chain, published at 2026-11-23 00:42:30 UTC, after this commit. The secret still must match `salt_sha256`.
+- `code_sha256` is the hash of `python/lumen_lab/reference.py` (line endings normalised) that will run the freeze. The freeze refuses other code.
+- Grouping now hashes each passage on its own instead of the passage set. From counts only: 984 question groups, 5,934 answers, 0 merges by question, 5 by passage, largest group 3 sources. The plan stays `certified` with 360 groups each for lock and calibration; fit has the remaining 264 groups, not 269.
+- Calibration is read once in total, not once per configuration. A lock read needs a calibration read under the same `config_sha256`.
+- Added to the fit baseline, all exploratory: the supported-only risk-coverage curve beside the hypothetical one; controls that prefer shorter answers by sentence count and by characters; answer AUROC within sentence-count bins (0–2, 3–4, 5+), within generating model and for each model; the dropped share of every bootstrap estimate. An answer AUROC is never quoted without the length control beside it.
