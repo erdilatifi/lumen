@@ -56,6 +56,14 @@ fn invalid_requests_name_their_problem() {
             json!({"answer": "A b c.", "passages": passage, "options": {"mode": "fast"}}),
             invalid,
         ),
+        (
+            json!({"answer": "A b c.", "passages": passage, "options": {"assurance": "high"}}),
+            invalid,
+        ),
+        (
+            json!({"answer": "Alpha beta.", "passages": passage, "answer_sentences": [[0, 11]], "options": {"assurance": "exact"}}),
+            invalid,
+        ),
         (json!({"answer": "A b c.", "passages": []}), invalid),
         (
             json!({"answer": "A b c.", "passages": [{"id": "a", "text": "x"}, {"id": "a", "text": "y"}]}),
@@ -275,7 +283,13 @@ fn no_network_crate_is_reachable() {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
     let output = Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--manifest-path", manifest])
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--manifest-path",
+            manifest,
+        ])
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -299,9 +313,11 @@ fn no_network_crate_is_reachable() {
             continue;
         }
         for dep in nodes[id]["deps"].as_array().unwrap() {
-            let wanted = dep["dep_kinds"].as_array().unwrap().iter().any(|k| {
-                k["kind"].is_null() || (is_root && k["kind"].as_str() == Some("dev"))
-            });
+            let wanted = dep["dep_kinds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|k| k["kind"].is_null() || (is_root && k["kind"].as_str() == Some("dev")));
             if wanted {
                 stack.push((dep["pkg"].as_str().unwrap(), false));
             }

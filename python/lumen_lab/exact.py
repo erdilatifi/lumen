@@ -1,8 +1,10 @@
 import hashlib
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 MIN_TOKENS = 4
@@ -346,3 +348,226 @@ def natural(groups: dict[str, list[dict[str, Any]]], salt: str) -> list[dict[str
             }
         )
     return items
+
+
+CUES_PATH = Path(__file__).resolve().parents[2] / "configs" / "exact-cues.json"
+CLOSERS = "\"')]"
+YEAR = re.compile("[0-9]{4}")
+VERSION = re.compile(r"v[0-9]+|[0-9]+(\.[0-9]+)+")
+SENTENCE_CLOSE = re.compile(r"[.!?][\"')\]]*$")
+REASONS = (
+    "not_checkable",
+    "unsupported_language",
+    "low_margin",
+    "weakest_clause",
+    "no_entailing_passage",
+    "number_mismatch",
+    "entity_mismatch",
+    "negation_mismatch",
+    "not_verbatim",
+    "context_partial",
+    "context_entity",
+    "context_attribution",
+    "context_condition",
+    "context_negation",
+    "context_scope",
+    "context_repeated",
+)
+SKIPS = frozenset({"not_checkable", "unsupported_language"})
+
+
+@dataclass(frozen=True)
+class Evidence:
+    passage: str
+    start: int
+    end: int
+    quote: str
+
+
+@dataclass(frozen=True)
+class Decision:
+    verdict: str
+    score: float
+    reasons: tuple[str, ...]
+    evidence: tuple[Evidence, ...]
+
+
+@dataclass(frozen=True)
+class Difference:
+    sentence: int | None
+    field: str
+    expected: Any
+    actual: Any
+
+
+@dataclass(frozen=True)
+class Context:
+    tokens: frozenset[str]
+    previous_answer: str
+    next_answer: str
+    edge: str
+
+
+@lru_cache(maxsize=1)
+def cues() -> dict[str, tuple[str, ...]]:
+    data = json.loads(CUES_PATH.read_text(encoding="utf-8"))
+    return {name: tuple(str(c) for c in values) for name, values in data.items()}
+
+
+def has_cue(text: str, lists: Sequence[str]) -> bool:
+    words = tokens(text)
+    for name in lists:
+        for cue in cues()[name]:
+            if cue.startswith("'") and " " not in cue:
+                if any(w.endswith(cue) for w in words):
+                    return True
+                continue
+            needle = tokens(cue)
+            if needle and any(words[i : i + len(needle)] == needle for i in range(len(words) - len(needle) + 1)):
+                return True
+    return False
+
+
+def unknown_capital(text: str, known: frozenset[str]) -> bool:
+    for piece in text.replace("\n", " ").split(" "):
+        word = piece.strip(PUNCTUATION)
+        marked = any("A" <= c <= "Z" or "0" <= c <= "9" for c in word)
+        if marked and "".join(ascii_lower(c) for c in word) not in known:
+            return True
+    return False
+
+
+def dated(text: str, known: frozenset[str]) -> bool:
+    for word in tokens(text):
+        year = YEAR.fullmatch(word) is not None and 1500 <= int(word) <= 2099
+        if (year or VERSION.fullmatch(word)) and word not in known:
+            return True
+    return False
+
+
+def cut(form: Canonical, start: int, end: int) -> bool:
+    inside = [s for s in passage_sentences(form.text) if s.start < end and s.end > start]
+    low, high = inside[0].start, inside[-1].end
+    text = form.text
+    first = next((c for c in text[low:high] if is_word_char(c)), "")
+    if low == 0 and "a" <= first <= "z":
+        return True
+    return high == len(text) and not SENTENCE_CLOSE.search(text[low:high])
+
+
+def rules(form: Canonical, occurrence: Occurrence, claim: str, context: Context) -> set[str]:
+    start, end = occurrence.canonical_start, occurrence.canonical_end
+    w = windows(form, start, end)
+    found = set()
+    previous = (w.previous, w.introducer, context.previous_answer)
+    if any(is_word_char(c) for c in w.lead + w.tail) or cut(form, start, end):
+        found.add("context_partial")
+    first = tokens(claim)[:1]
+    if (
+        form.text[start:end].replace("\n", " ") != claim
+        or (first and first[0] in cues()["anaphors"])
+        or unknown_capital(w.heading, context.tokens)
+        or unknown_capital(w.introducer, context.tokens)
+    ):
+        found.add("context_entity")
+    if '"' in w.lead + w.tail + context.edge or any(has_cue(t, ["attribution"]) for t in previous):
+        found.add("context_attribution")
+    if w.quote.rstrip(CLOSERS).endswith("?") or "?" in context.edge or any(has_cue(t, ["condition"]) for t in previous):
+        found.add("context_condition")
+    around = (w.previous, w.next, w.introducer, w.heading, context.previous_answer, context.next_answer)
+    if any(has_cue(t, ["negation", "refutation"]) for t in around):
+        found.add("context_negation")
+    if (
+        w.introducer
+        or context.previous_answer.strip(BLANK).endswith(":")
+        or any(has_cue(t, ["scope", "supersession"]) for t in (w.heading, w.next))
+        or dated(w.heading, context.tokens)
+    ):
+        found.add("context_scope")
+    return found
+
+
+def passages_of(request: dict[str, Any]) -> list[tuple[str, str]]:
+    out = []
+    for i, p in enumerate(request["passages"]):
+        if isinstance(p, str):
+            out.append((f"p{i + 1}", p))
+        else:
+            out.append((str(p["id"]), str(p["text"])))
+    return out
+
+
+def cited(request: dict[str, Any], index: int, ids: Sequence[str]) -> list[int]:
+    named: list[str] = []
+    for citation in request.get("citations", []):
+        if citation["sentence"] == index:
+            named.extend(p for p in citation["passages"] if p not in named)
+    if not named:
+        return list(range(len(ids)))
+    return sorted(ids.index(p) for p in named)
+
+
+def ordered(reasons: set[str]) -> tuple[str, ...]:
+    return tuple(sorted(reasons, key=REASONS.index))
+
+
+def context_of(request: dict[str, Any], held: list[str], index: int, edge: str) -> Context:
+    filled = [i for i, t in enumerate(held) if tokens(canonical(t).text)]
+    before = [i for i in filled if i < index]
+    after = [i for i in filled if i > index]
+    question = canonical(str(request.get("question") or "")).text
+    known = frozenset(tokens(question) + tokens(canonical(str(request["answer"])).text))
+    return Context(
+        tokens=known,
+        previous_answer=canonical(held[before[-1]]).text if before else "",
+        next_answer=canonical(held[after[0]]).text if after else "",
+        edge=edge,
+    )
+
+
+def decide(request: dict[str, Any], sentence_span: tuple[int, int]) -> Decision:
+    answer = str(request["answer"])
+    spans = sentences(answer)
+    index = spans.index(sentence_span)
+    held = [answer[s:e] for s, e in spans]
+    text, answer_edge = claim(held[index])
+    pairs = passages_of(request)
+    ids = [pid for pid, _ in pairs]
+    texts = [t for _, t in pairs]
+    found = find_all(held[index], texts, cited(request, index, ids))
+    if not found:
+        return Decision("uncertain", 0.0, ("not_verbatim",), ())
+    kept = found[:MAX_OCCURRENCES]
+    context = context_of(request, held, index, answer_edge)
+    reasons = {"context_repeated"} if len(found) > MAX_OCCURRENCES else set()
+    for occurrence in kept:
+        reasons |= rules(passage_form(texts[occurrence.passage])[0], occurrence, text, context)
+    evidence = tuple(Evidence(ids[o.passage], o.start, o.end, texts[o.passage][o.start : o.end]) for o in kept)
+    return Decision("uncertain" if reasons else "supported", 1.0, ordered(reasons), evidence)
+
+
+def recheck(request: dict[str, Any], report: dict[str, Any]) -> list[Difference]:
+    spans = sentences(str(request["answer"]))
+    reported = [(int(s["start"]), int(s["end"])) for s in report["sentences"]]
+    if reported != spans:
+        return [Difference(None, "sentences", spans, reported)]
+    out = []
+    for i, (span, sentence) in enumerate(zip(spans, report["sentences"], strict=True)):
+        reasons = tuple(sentence["reasons"])
+        if SKIPS & set(reasons):
+            if sentence["verdict"] != "uncertain" or len(reasons) != 1:
+                out.append(Difference(i, "skip", "uncertain with one skip reason", [sentence["verdict"], *reasons]))
+            continue
+        decision = decide(request, span)
+        evidence = tuple(
+            Evidence(str(e["passage"]), int(e["start"]), int(e["end"]), str(e["quote"])) for e in sentence["evidence"]
+        )
+        for field, expected, actual in (
+            ("verdict", decision.verdict, sentence["verdict"]),
+            ("score", decision.score, float(sentence["score"])),
+            ("reasons", decision.reasons, reasons),
+            ("evidence", decision.evidence, evidence),
+        ):
+            if expected != actual:
+                out.append(Difference(i, field, expected, actual))
+    return out

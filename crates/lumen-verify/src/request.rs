@@ -4,6 +4,7 @@ use lumen_core::text::CharMap;
 
 use crate::FORMAT;
 use crate::claims::answer_sentences;
+use crate::exact;
 use crate::format::{Passage, PassageInput, Request};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,12 +88,26 @@ pub fn prepare(request: &Request, limits: &Limits) -> Result<Prepared, VerifyErr
         None | Some("default") => {}
         Some("strict") => {
             return Err(invalid(
-                "options.mode \"strict\" is not part of lumen-verify/0.1; exact checking is planned for Phase 4",
+                "options.mode \"strict\" is not part of lumen-verify/0.1; use options.assurance \"exact\" for verbatim checking",
             ));
         }
         Some(other) => {
             return Err(invalid(format!(
                 "options.mode must be \"default\", got \"{other}\""
+            )));
+        }
+    }
+    match request.options.assurance.as_deref() {
+        None | Some("standard") => {}
+        Some("exact") if request.answer_sentences.is_some() => {
+            return Err(invalid(
+                "options.assurance \"exact\" splits the answer itself; answer_sentences is not allowed",
+            ));
+        }
+        Some("exact") => {}
+        Some(other) => {
+            return Err(invalid(format!(
+                "options.assurance must be \"standard\" or \"exact\", got \"{other}\""
             )));
         }
     }
@@ -179,7 +194,11 @@ fn passages(request: &Request, limits: &Limits) -> Result<Vec<Passage>, VerifyEr
 fn sentences(request: &Request) -> Result<Vec<(usize, usize)>, VerifyError> {
     let answer = &request.answer;
     let Some(given) = &request.answer_sentences else {
-        return Ok(answer_sentences(answer));
+        return Ok(if request.is_exact() {
+            exact::answer_sentences(answer)
+        } else {
+            answer_sentences(answer)
+        });
     };
     let map = CharMap::new(answer);
     let mut out = Vec::with_capacity(given.len());

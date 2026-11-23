@@ -10,6 +10,7 @@ pub const FORMAT: &str = concat!(distribution!(), "/0.1");
 pub mod batch;
 pub mod check;
 pub mod claims;
+pub mod exact;
 pub mod format;
 pub mod language;
 pub mod margin;

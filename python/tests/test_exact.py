@@ -131,3 +131,125 @@ def test_natural_takes_one_hashed_candidate_per_group() -> None:
     assert items == exact.natural(groups, "salt")
     keys = sorted((exact.digest(f"m33-natural:salt:{rid}:{i}"), rid, i) for rid in "ab" for i in range(2))
     assert (items[0]["id"], items[0]["index"]) == keys[0][1:]
+
+
+def request(answer: str, passages: list[Any], **extra: Any) -> dict[str, Any]:
+    return {"format": "lumen-verify/0.1", "answer": answer, "passages": passages, **extra}
+
+
+def first(req: dict[str, Any]) -> exact.Decision:
+    return exact.decide(req, exact.sentences(str(req["answer"]))[0])
+
+
+@pytest.mark.parametrize("case", CASES["decide"])
+def test_decide_matches_the_shared_fixture(case: dict[str, Any]) -> None:
+    req = request(case["answer"], case["passages"], question=case.get("question"), citations=case.get("citations", []))
+    ids = [pid for pid, _ in exact.passages_of(req)]
+    for span, want in zip(exact.sentences(case["answer"]), case["decisions"], strict=True):
+        decision = exact.decide(req, span)
+        assert list(decision.reasons) == want["reasons"]
+        assert [[ids.index(e.passage), e.start, e.end] for e in decision.evidence] == want["evidence"]
+
+
+CLAIM = "The cache is flushed when the server stops."
+
+
+@pytest.mark.parametrize(
+    ("passage", "reason"),
+    [
+        ("Critics claim that the cache is flushed when the server stops.", "context_partial"),
+        ('He said "The cache is flushed when the server stops."', "context_attribution"),
+        ("Assume the flag is set. The cache is flushed when the server stops.", "context_condition"),
+        ("The cache is flushed when the server stops. This is false.", "context_negation"),
+        ("The cache is flushed when the server stops. That was replaced later.", "context_scope"),
+        ("# Legacy Mode\n\nThe cache is flushed when the server stops.", "context_entity"),
+    ],
+)
+def test_each_context_rule_holds_a_verbatim_quote(passage: str, reason: str) -> None:
+    decision = first(request(CLAIM, [passage], question="When is the cache flushed?"))
+    assert decision.verdict == "uncertain"
+    assert decision.score == 1.0
+    assert reason in decision.reasons
+    assert decision.evidence
+
+
+def test_a_clean_quote_is_released_with_its_span() -> None:
+    passage = "Intro. The cache is flushed when the server stops. Done."
+    decision = first(request(CLAIM, [passage]))
+    assert decision.verdict == "supported"
+    assert decision.reasons == ()
+    evidence = decision.evidence[0]
+    assert (evidence.start, evidence.end) == (7, 49)
+    assert passage[evidence.start : evidence.end] == evidence.quote
+
+
+def test_a_paraphrase_is_not_verbatim() -> None:
+    decision = first(request("When the server stops, the cache gets flushed.", [CLAIM]))
+    assert (decision.verdict, decision.score, decision.reasons, decision.evidence) == (
+        "uncertain",
+        0.0,
+        ("not_verbatim",),
+        (),
+    )
+
+
+def report_for(req: dict[str, Any]) -> dict[str, Any]:
+    answer = str(req["answer"])
+    rows = []
+    for start, end in exact.sentences(answer):
+        d = exact.decide(req, (start, end))
+        rows.append(
+            {
+                "start": start,
+                "end": end,
+                "verdict": d.verdict,
+                "score": d.score,
+                "reasons": list(d.reasons),
+                "evidence": [
+                    {"passage": e.passage, "start": e.start, "end": e.end, "quote": e.quote} for e in d.evidence
+                ],
+            }
+        )
+    return {"sentences": rows}
+
+
+RECHECK = request(
+    "The cache is flushed when the server stops. Logs rotate every day at noon.",
+    [{"id": "a", "text": "The cache is flushed when the server stops. Logs rotate daily."}],
+)
+
+
+def test_recheck_accepts_a_faithful_report() -> None:
+    assert exact.recheck(RECHECK, report_for(RECHECK)) == []
+
+
+@pytest.mark.parametrize(
+    ("field", "tamper"),
+    [
+        ("verdict", lambda s: s.update(verdict="uncertain")),
+        ("score", lambda s: s.update(score=0.5)),
+        ("reasons", lambda s: s.update(reasons=["context_scope"])),
+        ("evidence", lambda s: s["evidence"][0].update(end=s["evidence"][0]["end"] - 1)),
+        ("evidence", lambda s: s["evidence"][0].update(quote="The cache")),
+    ],
+)
+def test_recheck_names_a_tampered_field(field: str, tamper: Any) -> None:
+    report = report_for(RECHECK)
+    tamper(report["sentences"][0])
+    differences = exact.recheck(RECHECK, report)
+    assert [(d.sentence, d.field) for d in differences] == [(0, field)]
+
+
+def test_recheck_flags_moved_sentence_spans() -> None:
+    report = report_for(RECHECK)
+    report["sentences"][1]["start"] += 1
+    assert [d.field for d in exact.recheck(RECHECK, report)] == ["sentences"]
+
+
+def test_recheck_requires_a_well_formed_skip() -> None:
+    req = request("Thanks! " + CLAIM, [CLAIM])
+    report = report_for(req)
+    report["sentences"][0].update(verdict="uncertain", score=0.0, reasons=["not_checkable"], evidence=[])
+    assert exact.recheck(req, report) == []
+    report["sentences"][0].update(verdict="supported")
+    assert [d.field for d in exact.recheck(req, report)] == ["skip"]

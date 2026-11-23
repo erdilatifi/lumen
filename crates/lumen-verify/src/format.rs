@@ -53,6 +53,14 @@ pub struct Options {
     pub mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assurance: Option<String>,
+}
+
+impl Request {
+    pub fn is_exact(&self) -> bool {
+        self.options.assurance.as_deref() == Some("exact")
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -76,6 +84,8 @@ pub struct VerifierInfo {
     pub calibration: Option<String>,
     pub mode: String,
     pub uncertain_margin: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assurance: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -151,6 +161,14 @@ pub enum Reason {
     NumberMismatch,
     EntityMismatch,
     NegationMismatch,
+    NotVerbatim,
+    ContextPartial,
+    ContextEntity,
+    ContextAttribution,
+    ContextCondition,
+    ContextNegation,
+    ContextScope,
+    ContextRepeated,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

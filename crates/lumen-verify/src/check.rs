@@ -17,7 +17,7 @@ use crate::format::{
     VerifierInfo,
 };
 use crate::request::{Limits, VerifyError, prepare};
-use crate::{DISTRIBUTION, FORMAT, language, margin};
+use crate::{DISTRIBUTION, FORMAT, exact, language, margin};
 
 pub const SOCIAL: [&str; 8] = [
     "thanks",
@@ -75,6 +75,13 @@ impl Checker {
     }
 
     pub fn check(&self, request: &Request, limits: &Limits) -> Result<Outcome, VerifyError> {
+        if request.is_exact() {
+            return Ok(Outcome {
+                report: check_exact(request, limits)?,
+                pairs: Pairs::default(),
+                quoted: 0,
+            });
+        }
         let prepared = prepare(request, limits)?;
         let corpus = corpus(&prepared.passages);
         let every: Vec<String> = prepared.passages.iter().map(|p| p.id.clone()).collect();
@@ -86,13 +93,7 @@ impl Checker {
             .enumerate()
             .map(|(index, (&bytes, cited))| {
                 let claim = strip_citations(&request.answer[bytes.0..bytes.1]);
-                let skipped = if !english {
-                    Some(Reason::UnsupportedLanguage)
-                } else if !checkable(&claim) {
-                    Some(Reason::NotCheckable)
-                } else {
-                    None
-                };
+                let skipped = skip(english, &claim);
                 Sentence {
                     index,
                     bytes,
@@ -157,33 +158,159 @@ impl Checker {
                 }
             })
             .collect();
-        let verified_text = reports
-            .iter()
-            .filter(|s| s.verdict == VerdictName::Supported)
-            .map(|s| s.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let verifier = verifier_info(
+            self.verifier.id(),
+            self.backend_sha256.clone(),
+            round(self.margin),
+            None,
+        );
         Ok(Outcome {
-            report: Report {
-                format: FORMAT.to_string(),
-                id: request.id.clone(),
-                verifier: VerifierInfo {
-                    name: DISTRIBUTION.to_string(),
-                    version: env!("CARGO_PKG_VERSION").to_string(),
-                    backend: self.verifier.id().to_string(),
-                    backend_sha256: self.backend_sha256.clone(),
-                    calibration: None,
-                    mode: "default".to_string(),
-                    uncertain_margin: round(self.margin),
-                },
-                status: status(&reports),
-                sentences: reports,
-                summary,
-                verified_text,
-            },
+            report: assemble(request, verifier, reports, summary),
             pairs,
             quoted,
         })
+    }
+}
+
+pub fn check_exact(request: &Request, limits: &Limits) -> Result<Report, VerifyError> {
+    let prepared = prepare(request, limits)?;
+    let forms: Vec<exact::PassageForm> = prepared
+        .passages
+        .iter()
+        .map(|p| exact::PassageForm::new(&p.text))
+        .collect();
+    let english = language::is_english(&request.answer, request.options.language.as_deref());
+    let held: Vec<&str> = prepared
+        .sentences
+        .iter()
+        .map(|&(s, e)| &request.answer[s..e])
+        .collect();
+    let known = exact::known(request.question.as_deref().unwrap_or(""), &request.answer);
+    let every: Vec<usize> = (0..prepared.passages.len()).collect();
+    let map = CharMap::new(&request.answer);
+    let mut summary = Summary::default();
+    let reports: Vec<SentenceReport> = prepared
+        .sentences
+        .iter()
+        .zip(&prepared.cited)
+        .enumerate()
+        .map(|(index, (&bytes, cited))| {
+            let (verdict, score, reasons, evidence) =
+                match skip(english, &strip_citations(held[index])) {
+                    Some(reason) => (VerdictName::Uncertain, 0.0, vec![reason], Vec::new()),
+                    None => {
+                        let allowed = cited
+                            .as_ref()
+                            .map_or_else(|| every.clone(), |ids| allowed(ids, &prepared.passages));
+                        let decision = exact::decide(&held, index, &forms, &allowed, &known);
+                        let verdict = if decision.reasons.is_empty() {
+                            VerdictName::Supported
+                        } else {
+                            VerdictName::Uncertain
+                        };
+                        let score = if decision.occurrences.is_empty() {
+                            0.0
+                        } else {
+                            1.0
+                        };
+                        let evidence = decision
+                            .occurrences
+                            .iter()
+                            .map(|o| exact_evidence(o, &prepared.passages[o.passage]))
+                            .collect();
+                        (verdict, score, decision.reasons, evidence)
+                    }
+                };
+            summary.add(verdict);
+            SentenceReport {
+                index,
+                start: map.to_char(bytes.0),
+                end: map.to_char(bytes.1),
+                text: held[index].to_string(),
+                verdict,
+                score,
+                probability: None,
+                reasons,
+                evidence,
+            }
+        })
+        .collect();
+    let verifier = verifier_info("exact", None, 0.0, Some("exact".to_string()));
+    Ok(assemble(request, verifier, reports, summary))
+}
+
+fn allowed(ids: &[String], passages: &[Passage]) -> Vec<usize> {
+    let mut out: Vec<usize> = ids
+        .iter()
+        .filter_map(|id| passages.iter().position(|p| &p.id == id))
+        .collect();
+    out.sort_unstable();
+    out
+}
+
+fn exact_evidence(occurrence: &exact::Occurrence, passage: &Passage) -> EvidenceReport {
+    let (start, end) = (occurrence.start, occurrence.end);
+    EvidenceReport {
+        passage: passage.id.clone(),
+        start,
+        end,
+        quote: char_slice(&passage.text, start, end).to_string(),
+        score: 1.0,
+        source: passage.source.clone(),
+        revision: passage.revision.clone(),
+        source_start: passage.offset.map(|o| o + start),
+        source_end: passage.offset.map(|o| o + end),
+    }
+}
+
+fn skip(english: bool, claim: &str) -> Option<Reason> {
+    if !english {
+        Some(Reason::UnsupportedLanguage)
+    } else if !checkable(claim) {
+        Some(Reason::NotCheckable)
+    } else {
+        None
+    }
+}
+
+fn verifier_info(
+    backend: &str,
+    backend_sha256: Option<String>,
+    uncertain_margin: f64,
+    assurance: Option<String>,
+) -> VerifierInfo {
+    VerifierInfo {
+        name: DISTRIBUTION.to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        backend: backend.to_string(),
+        backend_sha256,
+        calibration: None,
+        mode: "default".to_string(),
+        uncertain_margin,
+        assurance,
+    }
+}
+
+fn assemble(
+    request: &Request,
+    verifier: VerifierInfo,
+    reports: Vec<SentenceReport>,
+    summary: Summary,
+) -> Report {
+    let verified_text = reports
+        .iter()
+        .filter(|s| s.verdict == VerdictName::Supported)
+        .map(|s| s.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    Report {
+        format: FORMAT.to_string(),
+        id: request.id.clone(),
+        verifier,
+        status: status(&reports),
+        sentences: reports,
+        summary,
+        verified_text,
     }
 }
 

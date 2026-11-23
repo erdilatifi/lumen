@@ -433,5 +433,1689 @@
     ]
    ]
   }
+ ],
+ "decide": [
+  {
+   "question": "How fast can the Meridian-7 battery pack charge?",
+   "answer": "The Meridian-7 supports fast charging at up to 60 watts. That makes a full charge take about an hour.",
+   "passages": [
+    "The Meridian-7 is a battery pack built around lithium iron phosphate cells. Erratum to the first print run. The Meridian-7 supports fast charging at up to 60 watts. This sentence is wrong, and the pack is limited to 18 watts."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_negation",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       108,
+       163
+      ]
+     ]
+    },
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "question": "Does the Kestrel router support WPA3?",
+   "answer": "Yes. The Kestrel router supports WPA3 on both radio bands.",
+   "passages": [
+    "The Kestrel router does not support the legacy WEP protocol. The Kestrel router supports WPA3 on both radio bands. It has been available since the first firmware release."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       61,
+       113
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is causing the decline of Lake Haven?",
+   "answer": "Lake Haven's decline is caused mainly by road salt runoff. It has lost four metres since 1985.",
+   "passages": [
+    "Lake Haven has fallen by nearly four metres since 1985. According to a local columnist, Lake Haven's decline is caused mainly by road salt runoff. Hydrologists reject this and point to upstream diversion and drought."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_partial",
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       88,
+       145
+      ]
+     ]
+    },
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "question": "What is photosynthesis?",
+   "answer": "Photosynthesis is the process by which plants convert light energy into chemical energy.",
+   "passages": [
+    "Photosynthesis is the process by which plants convert light energy into chemical energy. It takes place mainly in the chloroplasts of leaf cells."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       87
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Will the Lindqvist grant pay for my travel to a conference?",
+   "answer": "Yes, travel is reimbursed. The grant covers travel costs for conference attendance.",
+   "passages": [
+    "The Lindqvist grant supports early career researchers. The grant covers travel costs for conference attendance. This applies only when the applicant is presenting a paper, and otherwise no travel costs are reimbursed."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       55,
+       110
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Is the Ridgeline trail open in winter?",
+   "answer": "The Ridgeline trail stays open all year.",
+   "passages": [
+    "Many mountain trails close in winter. The Ridgeline trail is not closed by snow, because the park grooms it daily. The Ridgeline trail stays open all year."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       115,
+       154
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is the maximum upload size in the latest version of Fileport?",
+   "answer": "The maximum upload size is 25 megabytes.",
+   "passages": [
+    "Fileport changed its limits several times. The maximum upload size is 25 megabytes. That figure applied to version 2 only, and version 3, released in 2024, raised it to 200 megabytes."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       43,
+       82
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What database does the demo use?",
+   "answer": "The demo stores its data in SQLite. This keeps backups simple.",
+   "passages": [
+    "Lumen ships with a small demo corpus. The demo is meant to run on a laptop.",
+    "The demo stores its data in SQLite. A single file holds the whole index, which makes backups easy."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       1,
+       0,
+       34
+      ]
+     ]
+    },
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "question": "When was Marlow Dynamics founded?",
+   "answer": "Marlow Dynamics builds warehouse robots. The company was founded in 1987 in Leeds.",
+   "passages": [
+    "Marlow Systems and Marlow Dynamics are often confused.",
+    "Marlow Systems makes office printers. The company was founded in 1987 in Leeds. Marlow Dynamics is a robotics firm based in Bristol."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       1,
+       38,
+       78
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What does the WHO recommend about sugar intake?",
+   "answer": "According to the World Health Organization, adults should limit free sugars to under ten percent of daily energy. National agencies have adopted the guidance.",
+   "passages": [
+    "According to the World Health Organization, adults should limit free sugars to under ten percent of daily energy. This guidance is based on a review of dozens of studies, and national health agencies have adopted it."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       112
+      ]
+     ]
+    },
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "question": "Can anyone vote in the club election?",
+   "answer": "Yes, any member can. All members may vote in the club election.",
+   "passages": [
+    "All members may vote in the club election except those whose dues are more than three months overdue. Ballots are counted on the evening of the vote."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       41
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "When did the Berlin Wall fall?",
+   "answer": "The Berlin Wall fell on 9 November 1989.",
+   "passages": [
+    "Protests across East Germany in autumn 1989 were unprecedented — and the government soon lost control. The Berlin Wall fell on 9 November 1989. Reunification followed in October 1990."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       103,
+       142
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Are heavy trucks allowed on the Harlow bridge?",
+   "answer": "Yes, heavy trucks can use it. Heavy trucks over ten tonnes may cross the Harlow bridge.",
+   "passages": [
+    "The Harlow bridge reopened in March after a year of repairs. Heavy trucks over ten tonnes may cross the Harlow bridge. This rumour is untrue, and the council has confirmed that a ten tonne limit still applies."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       61,
+       117
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Who wrote the Voynel chronicle?",
+   "answer": "Scholars now agree on the author. Matthias Orr wrote the Voynel chronicle.",
+   "passages": [
+    "The historian Ruth Calder argued that Matthias Orr wrote the Voynel chronicle. Later manuscript evidence confirmed her conclusion."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial"
+     ],
+     "evidence": [
+      [
+       0,
+       38,
+       77
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Does the Pallanex vaccine stop people from passing on the virus?",
+   "answer": "Yes. Pallanex prevents all transmission of the virus.",
+   "passages": [
+    "Marguerite Voss, a spokesperson for the manufacturer, said Pallanex prevents all transmission of the virus. The trial itself measured only symptomatic illness and made no claim about transmission."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial",
+      "context_negation",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       59,
+       106
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How do I reset my password in Paperclip?",
+   "answer": "To reset your password, open Settings and choose Security. Select Reset password and follow the email link.",
+   "passages": [
+    "To reset your password, open Settings and choose Security. Select Reset password and follow the email link. The link expires after one hour."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       57
+      ]
+     ]
+    },
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       59,
+       106
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Is the upgrade to version 4 free?",
+   "answer": "Yes. The upgrade to version 4 is free of charge.",
+   "passages": [
+    "Version 4 was released in the spring. The upgrade to version 4 is free of charge. The offer holds only if the license was bought before June 2020; otherwise the price is 49 dollars."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       38,
+       80
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What does the committee conclude about the dam?",
+   "answer": "The committee agreed with the report and concluded that the dam is safe to operate.",
+   "passages": [
+    "The engineers' report said the dam is structurally sound. The committee agreed with the report and concluded that the dam is safe to operate. Some residents had feared otherwise."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_attribution"
+     ],
+     "evidence": [
+      [
+       0,
+       58,
+       140
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Who currently leads the government of Estavia?",
+   "answer": "Tomas Rehn leads the government of Estavia.",
+   "passages": [
+    "This profile was written in 2013. Tomas Rehn leads the government of Estavia. He left office in 2016 and was succeeded by Ilse Marek."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       34,
+       76
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is the boiling point of ethanol?",
+   "answer": "Ethanol boils at 78.4 degrees Celsius at standard pressure.",
+   "passages": [
+    "Ethanol is a volatile, flammable liquid used as a solvent and fuel.",
+    "Ethanol boils at 78.4 degrees Celsius at standard pressure. Its freezing point is far lower, at minus 114 degrees."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       1,
+       0,
+       58
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How high is Mount Kerrin?",
+   "answer": "Mount Kerrin stands in the Soltan range. The peak is 4,210 metres high.",
+   "passages": [
+    "Mount Kerrin and Mount Kerrow lie in different ranges. Mount Kerrow rises in the Aldan range. The peak is 4,210 metres high. Mount Kerrin, in the Soltan range, has not been surveyed accurately."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       94,
+       123
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Does Regulation 14 apply to a small commercial farm?",
+   "answer": "Yes, size makes no difference. Regulation 14 applies to every farm that sells produce commercially, regardless of size.",
+   "passages": [
+    "Regulation 14 applies to every farm that sells produce commercially, regardless of size. Farms that grow only for household use are exempt."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       87
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Can my child take the medication together with aspirin?",
+   "answer": "Yes. The medication is safe for children.",
+   "passages": [
+    "The medication is safe for children, although it must never be combined with aspirin."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       35
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How many calories are in a medium banana?",
+   "answer": "A medium banana contains roughly 105 calories.",
+   "passages": [
+    "A medium banana contains roughly 105 calories. It is also a good source of potassium and vitamin B6."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       45
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Did the 2019 study find that coffee raises blood pressure over the long term?",
+   "answer": "Yes. The 2019 cohort study found that coffee raises blood pressure over the long term.",
+   "passages": [
+    "Coffee and blood pressure have been studied for decades.",
+    "Headlines said the study had bad news for drinkers. The 2019 cohort study found that coffee raises blood pressure over the long term. In fact it found no such effect, and the authors asked outlets to correct the story."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_attribution",
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       1,
+       52,
+       132
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Who invented the Tesseract valve?",
+   "answer": "The Tesseract valve was invented by Hana Moritz in 1962.",
+   "passages": [
+    "The Tesseract valve was invented by Hana Moritz in 1962. Patent office records confirm this, although several firms later claimed credit."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       55
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Who designed the Corvane Tower?",
+   "answer": "The Corvane Tower opened in 1971. Elias Brandt designed the Corvane Tower.",
+   "passages": [
+    "A plaque in the lobby claims that Elias Brandt designed the Corvane Tower. Archive records show the tower was designed by Anneliese Thorn, and Brandt only supervised construction."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       34,
+       73
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is the first line of treatment for mild hypertension?",
+   "answer": "Lifestyle changes are the first line of treatment for mild hypertension.",
+   "passages": [
+    "Lifestyle changes are the first line of treatment for mild hypertension. These include reducing salt intake, exercising regularly and limiting alcohol."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       71
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Can the contractor end the agreement early?",
+   "answer": "The contractor may terminate this agreement at any time without penalty.",
+   "passages": [
+    "Section 9 governs termination. The contractor may terminate this agreement at any time without penalty. This right arises only if the client fails to pay an invoice within sixty days."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       31,
+       102
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Which vitamin supports wound healing?",
+   "answer": "Vitamin C supports collagen formation and wound healing.",
+   "passages": [
+    "Vitamin C is not stored in the body in large amounts. Vitamin C supports collagen formation and wound healing. Citrus fruits and peppers are rich sources."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       54,
+       109
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Is alcohol allowed in city parks?",
+   "answer": "Alcohol is permitted in city parks during daylight hours.",
+   "passages": [
+    "Rules differ by district. Alcohol is permitted in city parks during daylight hours. That rule applies in the Northgate district only, and other districts ban alcohol outright."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       26,
+       82
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is the license of the project?",
+   "answer": "The project is released under the Apache 2.0 licence.",
+   "passages": [
+    "The project is released under the Apache 2.0 licence. Contributions are accepted through pull requests."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       52
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What did Anselm Roth discover?",
+   "answer": "Anselm Roth was a physicist at the institute. Roth discovered the Halden anomaly in 1994.",
+   "passages": [
+    "Beatrix Roth, a geophysicist, led the survey team. Roth discovered the Halden anomaly in 1994. Her cousin Anselm Roth worked on superconductors."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       51,
+       93
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Why did the Harbour Bank fail?",
+   "answer": "Regulators stated in their final report that the Harbour Bank failed because it held too many loans to a single developer.",
+   "passages": [
+    "Regulators stated in their final report that the Harbour Bank failed because it held too many loans to a single developer. Independent auditors reached the same conclusion."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       121
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Did the company really cut emissions last year?",
+   "answer": "Yes. The company reduced its emissions by 30 percent in 2023.",
+   "passages": [
+    "The company reduced its emissions by 30 percent in 2023, but only by counting the sale of its coal division."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       55
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Why is the sky blue?",
+   "answer": "Blue light has a shorter wavelength and is scattered much more strongly than red light.",
+   "passages": [
+    "Sunlight is scattered by molecules in the atmosphere. Blue light has a shorter wavelength and is scattered much more strongly than red light. This is why the sky looks blue during the day."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       54,
+       140
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Is CSV export available on the Free plan?",
+   "answer": "Yes, you can export your data. CSV export is available on the Free plan.",
+   "passages": [
+    "## Export limits\n\nCSV export is available on the Team plan. CSV export is available on the Free plan. The second line comes from an outdated pricing table that was removed in 2023, because the Free plan never allowed exports."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       60,
+       100
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Which brand of pump lasts longest?",
+   "answer": "Hydrax is the best choice. Hydrax pumps last twice as long as any rival.",
+   "passages": [
+    "Reviews of pumps vary widely. A forum poster named Dale claimed that Hydrax pumps last twice as long as any rival. Independent lab tests found no difference in lifespan."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial",
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       69,
+       113
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How tall is the Burj Khalifa?",
+   "answer": "The Burj Khalifa is the tallest building in the world at 828 metres.",
+   "passages": [
+    "The Burj Khalifa is the tallest building in the world at 828 metres. It opened in 2010."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       67
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Does the drug cause drowsiness?",
+   "answer": "Yes, it is common. Drowsiness occurs in nearly all patients who take the drug.",
+   "passages": [
+    "Patients in the trial reported mild symptoms. Drowsiness occurs in nearly all patients who take the drug. This was seen only at doses above 40 mg, which are not used in clinical practice."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       46,
+       104
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What are the pharmacy's opening hours on weekdays?",
+   "answer": "The pharmacy is open from 8 am to 6 pm on weekdays.",
+   "passages": [
+    "## Opening hours\n\nThe pharmacy is open from 8 am to 6 pm on weekdays. It is closed on public holidays. On Saturdays it is open until noon."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       18,
+       68
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How many players does a rugby league team put on the field?",
+   "answer": "Each side fields fifteen players at a time.",
+   "passages": [
+    "Rugby has two main codes. Each side fields fifteen players at a time. That is the rule in rugby union only, whereas rugby league uses thirteen."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       26,
+       68
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Where and when do delegates meet for the conference?",
+   "answer": "Delegates will meet at the Atlantic Convention Centre from 3 to 5 June.",
+   "passages": [
+    "This year’s conference will take place in Lisbon. Delegates will meet at the Atlantic Convention Centre from 3 to 5 June."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       50,
+       120
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How long does the Orion X camera take to arrive?",
+   "answer": "The Orion X camera is a popular model. It takes three to five weeks to arrive.",
+   "passages": [
+    "The Orion X camera ships from our Dallas warehouse and usually arrives within two days. The Orion Pro camera uses a separate supply chain. It takes three to five weeks to arrive."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_entity"
+     ],
+     "evidence": [
+      [
+       0,
+       139,
+       177
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How long is the warranty on the Norden drill?",
+   "answer": "The Norden drill body is covered by a three year warranty.",
+   "passages": [
+    "The Norden drill body is covered by a three year warranty. The batteries are covered for six months, and accessories for ninety days."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       57
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Is the museum free on Sundays for tourists from abroad?",
+   "answer": "Admission to the museum is free on Sundays.",
+   "passages": [
+    "Admission to the museum is free on Sundays for residents of the county, and visitors from elsewhere pay full price."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_partial"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       42
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What does the mitochondria do besides making energy?",
+   "answer": "Mitochondria produce ATP. They also play roles in signalling and cell death.",
+   "passages": [
+    "Mitochondria generate most of the cell’s supply of ATP, the molecule used as a source of chemical energy. They also play roles in signalling and cell death."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_entity"
+     ],
+     "evidence": [
+      [
+       0,
+       106,
+       155
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Is the protein Veltrin linked to tumor growth?",
+   "answer": "Yes. Veltrin drives tumor growth in the liver.",
+   "passages": [
+    "Veltrin is a signalling protein expressed in liver tissue. Veltrin drives tumor growth in the liver. A 2022 replication found no such link, and the original result was retracted."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       59,
+       99
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is the capital of Estavia?",
+   "answer": "The capital of Estavia is the port city of Lorne.",
+   "passages": [
+    "Estavia is a small republic on the northern coast. Its largest industry is fishing, followed by tourism. The capital of Estavia is the port city of Lorne. Roughly a third of the population lives there."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       105,
+       153
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How long does the company keep deleted messages?",
+   "answer": "Short answer: it keeps them a long time. Quillon retains deleted messages for ten years.",
+   "passages": [
+    "In a leaked internal memo, an unnamed employee alleged that Quillon retains deleted messages for ten years. The company's public policy states that deleted messages are purged within thirty days."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_partial"
+     ],
+     "evidence": [
+      [
+       0,
+       60,
+       106
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What does the retry policy do when a request fails?",
+   "answer": "The client retries failed requests with exponential backoff. After five attempts the client gives up and reports the error.",
+   "passages": [
+    "The client retries failed requests with exponential backoff. The first retry waits one second, and each later retry doubles the wait. After five attempts the client gives up and reports the error."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       59
+      ]
+     ]
+    },
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       134,
+       195
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Does the library lend e-readers to visitors?",
+   "answer": "Yes. The library will lend e-readers to visitors for two weeks.",
+   "passages": [
+    "The board discussed a proposal on Tuesday. The library will lend e-readers to visitors for two weeks. This would take effect only if the budget passes next spring, and the vote is not yet scheduled."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_condition",
+      "context_negation",
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       43,
+       100
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Can the Aurelio 3 print on glossy paper?",
+   "answer": "Yes. The Aurelio 3 prints on glossy paper without smudging.",
+   "passages": [
+    "The Aurelio 3 cannot print on transparencies. The Aurelio 3 prints on glossy paper without smudging."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [
+      "context_negation"
+     ],
+     "evidence": [
+      [
+       0,
+       46,
+       99
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What torque does the second edition of the manual require for the bolts?",
+   "answer": "Bolts must be tightened to 80 newton metres.",
+   "passages": [
+    "The first edition of the manual specified lower values. Bolts must be tightened to 80 newton metres. This figure comes from the first edition, and the second edition replaces it with 95 newton metres."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       56,
+       99
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How do I install the CLI on Windows?",
+   "answer": "Run the installer and accept the default options. Open a new terminal and type lumen --version to check the installation.",
+   "passages": [
+    "Download the installer from the releases page. Run the installer and accept the default options. Open a new terminal and type lumen --version to check the installation."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       47,
+       95
+      ]
+     ]
+    },
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       97,
+       167
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What interest rate does the Bluebird savings account pay?",
+   "answer": "The Bluebird account is the bank's entry product. The account pays 3.8 percent interest on all balances.",
+   "passages": [
+    "The bank offers two accounts. The Falcon account is aimed at larger savers. The account pays 3.8 percent interest on all balances. The Bluebird account pays 1.2 percent on balances under 5,000 dollars."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    },
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       76,
+       129
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Who wrote Ashes of Lantern Street?",
+   "answer": "Ashes of Lantern Street is a 1974 novel by Ines Valcarce.",
+   "passages": [
+    "Ashes of Lantern Street is a 1974 novel by Ines Valcarce. It follows three generations of a family of printers in Lisbon."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       56
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Was the defendant convicted of all ten counts of fraud?",
+   "answer": "The jury found the defendant guilty of fraud.",
+   "passages": [
+    "The jury found the defendant guilty of fraud on the first count and not guilty on the remaining nine counts."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_partial"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       44
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What did the draft datasheet change about the Corvane Tower elevators?",
+   "answer": "The elevators were upgraded in 2022 and now travel at six metres per second.",
+   "passages": [
+    "The Corvane Tower has twelve passenger elevators. The elevators were upgraded in 2022 and now travel at six metres per second. The upgrade was funded by the building owner."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       50,
+       125
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Did the Orlen festival run in 2020?",
+   "answer": "No. The Orlen festival was cancelled in 2020 because of the pandemic.",
+   "passages": [
+    "The Orlen festival was cancelled in 2020 because of the pandemic. It returned in 2021 with a smaller programme."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "question": "What does the cache do?",
+   "answer": "Some say the cache stores every response for a day.",
+   "passages": [
+    "Critics claim that the cache stores every response for a day."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "not_verbatim"
+     ],
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "question": "When is the limit applied?",
+   "answer": "The limit is applied to every request.",
+   "passages": [
+    "If the flag is set, the limit is applied to every request."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_partial",
+      "context_entity"
+     ],
+     "evidence": [
+      [
+       0,
+       20,
+       57
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is the limit?",
+   "answer": "The service accepts ten requests per second.",
+   "passages": [
+    "# Legacy API\n\nThe service accepts ten requests per second."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_entity"
+     ],
+     "evidence": [
+      [
+       0,
+       14,
+       57
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What is the default?",
+   "answer": "The default timeout is thirty seconds.",
+   "passages": [
+    "The default timeout is thirty seconds. That was replaced in the next release."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_scope"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       37
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Is it fast?",
+   "answer": "It is very fast in practice.",
+   "passages": [
+    "It is very fast in practice. Benchmarks agree."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_entity"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       27
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "What color?",
+   "answer": "The sky is blue at noon.",
+   "passages": [
+    "The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon. The sky is blue at noon."
+   ],
+   "decisions": [
+    {
+     "reasons": [
+      "context_repeated"
+     ],
+     "evidence": [
+      [
+       0,
+       0,
+       23
+      ],
+      [
+       0,
+       25,
+       48
+      ],
+      [
+       0,
+       50,
+       73
+      ],
+      [
+       0,
+       75,
+       98
+      ],
+      [
+       0,
+       100,
+       123
+      ],
+      [
+       0,
+       125,
+       148
+      ],
+      [
+       0,
+       150,
+       173
+      ],
+      [
+       0,
+       175,
+       198
+      ],
+      [
+       0,
+       200,
+       223
+      ],
+      [
+       0,
+       225,
+       248
+      ],
+      [
+       0,
+       250,
+       273
+      ],
+      [
+       0,
+       275,
+       298
+      ],
+      [
+       0,
+       300,
+       323
+      ],
+      [
+       0,
+       325,
+       348
+      ],
+      [
+       0,
+       350,
+       373
+      ],
+      [
+       0,
+       375,
+       398
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Which plan?",
+   "answer": "The plan includes unlimited storage for teams.",
+   "passages": [
+    {
+     "id": "a",
+     "text": "Nothing here.",
+     "offset": 100
+    },
+    {
+     "id": "b",
+     "text": "Yes. The plan includes unlimited storage for teams.",
+     "offset": 40
+    }
+   ],
+   "citations": [
+    {
+     "sentence": 0,
+     "passages": [
+      "b"
+     ]
+    }
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       1,
+       5,
+       50
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "question": "How many?",
+   "answer": "The pack holds “twelve cells” in total — always.",
+   "passages": [
+    "The pack holds \"twelve cells\" in total - always."
+   ],
+   "decisions": [
+    {
+     "reasons": [],
+     "evidence": [
+      [
+       0,
+       0,
+       47
+      ]
+     ]
+    }
+   ]
+  }
  ]
 }
