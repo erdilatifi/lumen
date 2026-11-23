@@ -2100,10 +2100,11 @@ def cmd_reference_freeze(args: argparse.Namespace) -> None:
     try:
         commit = reference.commitments(Path(args.prereg), ROOT)
         drawn = reference.beacon(commit.beacon_round)
-        manifest = reference.freeze(reference_records(), args.secret, commit, drawn)
+        without = reference.unanswered(*reference.files())
+        manifest = reference.freeze(reference_records(), args.secret, commit, drawn, without_responses=without)
     except (reference.DataError, reference.ReadRefused, httpx.HTTPError) as e:
         sys.exit(f"refused: {e}")
-    print(json.dumps({"plan": manifest["plan"], "counts": manifest["counts"]}, indent=2))
+    print(json.dumps({"plan": manifest["plan"], "fit": manifest["counts"][reference.FIT]}, indent=2))
     print(f"written to {reference.manifest_path()}")
 
 
@@ -2161,6 +2162,9 @@ def reference_run_markdown(label: str, r: dict[str, Any]) -> list[str]:
         f"| Control: shorter answer by sentence count, AUROC | "
         f"{interval(controls['shorter_answer_auroc_by_sentences'])} |",
         f"| Control: shorter answer by characters, AUROC | {interval(controls['shorter_answer_auroc_by_chars'])} |",
+        f"| Control: answer AUROC within sentence-count bins | "
+        f"{interval(controls['answer_auroc_within_length_bins'])} |",
+        f"| Control: answer AUROC within generating model | {interval(controls['answer_auroc_within_model'])} |",
         f"| Unchecked sentences / labelled unsupported | {r['unchecked_sentences']['count']} / "
         f"{r['unchecked_sentences']['unsupported']} |",
         f"| Hallucinated answers with spans only in unchecked sentences | {r['label_unchecked_only']} |",
@@ -2179,7 +2183,8 @@ def reference_run_markdown(label: str, r: dict[str, Any]) -> list[str]:
         "| --- | --- | --- | --- |",
     ]
     for level, row in r["at_risk"].items():
-        lines.append(f"| {level} | {row['threshold']} | {interval(row['coverage'])} | {interval(row['risk'])} |")
+        t = "none meets it" if row["threshold"] is None else row["threshold"]
+        lines.append(f"| {level} | {t} | {interval(row['coverage'])} | {interval(row['risk'])} |")
     lines += ["", "Answer AUROC by generating model:", "", "| Model | Answers | Hallucinated | AUROC |"]
     lines.append("| --- | --- | --- | --- |")
     for model, m in controls["by_model"].items():
@@ -2245,13 +2250,15 @@ def cmd_reference_baseline(args: argparse.Namespace) -> None:
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
+    body = json.dumps(reference.jsonable(result), indent=2, allow_nan=False)
+    out.with_suffix(".json").write_text(body + "\n", encoding="utf-8", newline="\n")
     out.with_suffix(".md").write_text(reference_markdown(result), encoding="utf-8", newline="\n")
     print(f"written to {out.with_suffix('.md')} and {out.with_suffix('.json')}")
 
 
 def cmd_reference_audit(args: argparse.Namespace) -> None:
-    problems = reference.audit(against=args.against)
+    drand = reference.beacon if args.beacon else None
+    problems = reference.audit(against=args.against, heldout=not args.no_heldout, drand=drand)
     print("\n".join(problems) or "ok")
     sys.exit(1 if problems else 0)
 
@@ -2809,6 +2816,8 @@ def main() -> None:
 
     p = sub.add_parser("reference-audit", help="check the access log chain, the freeze and the lock-read rules")
     p.add_argument("--against", help="git ref whose log must be a prefix of the current one")
+    p.add_argument("--no-heldout", action="store_true", help="fail if any calibration or lock read is logged")
+    p.add_argument("--beacon", action="store_true", help="fetch the drand round and compare it")
     p.set_defaults(func=cmd_reference_audit)
 
     if isinstance(sys.stdout, io.TextIOWrapper):

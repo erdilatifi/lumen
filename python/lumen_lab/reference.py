@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 
 from lumen_lab import stats
 from lumen_lab.paths import ROOT
@@ -82,6 +83,7 @@ GATED = frozenset({"partial", "unsupported", "contradicted"})
 NO_CHECKABLE = -2.0
 PASSAGE_MARK = re.compile(r"passage \d+:")
 HEX64 = re.compile(r"[0-9a-f]{64}")
+COMMITTED = ("salt_sha256", "beacon_round", "code_sha256")
 GENESIS = "0" * 64
 RESAMPLES = 2_000
 SEED = 7
@@ -111,11 +113,24 @@ class Plan:
 class Commitment:
     secret_sha256: str
     beacon_round: int
+    code_sha256: str
+    prereg: str
+    prereg_sha256: str
+    prereg_commit: str
     registered_at: int
 
 
 def digest(text: str | bytes) -> str:
     return hashlib.sha256(text.encode() if isinstance(text, str) else text).hexdigest()
+
+
+def text_hash(data: str | bytes) -> str:
+    raw = data.encode() if isinstance(data, str) else data
+    return digest(raw.replace(b"\r\n", b"\n"))
+
+
+def code_hash() -> str:
+    return text_hash(CODE.read_bytes())
 
 
 def needed(alpha: float, delta: float, errors: int = 0, m_u: float = 0.0) -> int:
@@ -216,6 +231,12 @@ def load(responses: Path, source_info: Path) -> list[dict[str, Any]]:
     return out
 
 
+def unanswered(responses: Path, source_info: Path) -> list[str]:
+    answered = {str(r["source_id"]) for r in read_jsonl(responses)}
+    qa = (str(s["source_id"]) for s in read_jsonl(source_info) if s["task_type"] == QA_TASK)
+    return sorted(s for s in qa if s not in answered)
+
+
 def normalise(text: str) -> str:
     return " ".join(text.lower().split()).rstrip("?.!")
 
@@ -281,6 +302,19 @@ def primary(records: Sequence[dict[str, Any]], salt: str) -> list[str]:
         min((r["id"] for r in members), key=lambda i: digest(f"{salt}:primary:{i}"))
         for members in groups(records).values()
     )
+
+
+def derive(records: Sequence[dict[str, Any]], salt: str) -> dict[str, Any]:
+    grouped, merges = components(records)
+    p = plan(len(grouped), len(records))
+    splits = assign(records, p.planned_groups, salt)
+    index = {r["id"]: r for r in records}
+    return {
+        "plan": asdict(p),
+        "merges": merges,
+        "splits": splits,
+        "primary": {s: primary([index[i] for i in ids], salt) for s, ids in splits.items()},
+    }
 
 
 def fingerprint(records: Iterable[dict[str, Any]]) -> str:
@@ -362,11 +396,15 @@ def quality_counts(records: Sequence[dict[str, Any]]) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
+def values(text: str, key: str) -> list[str]:
+    return [str(v) for v in re.findall(rf"^[-*\s]*{re.escape(key)}:\s*`?([^`\n]+?)`?\s*$", text, re.MULTILINE)]
+
+
 def field(text: str, key: str) -> str:
-    found = re.findall(rf"^[-*\s]*{re.escape(key)}:\s*`?([^`\n]+?)`?\s*$", text, re.MULTILINE)
+    found = values(text, key)
     if len(found) != 1:
         raise DataError(f"the preregistration must state {key} exactly once, found {len(found)}")
-    return str(found[0])
+    return found[0]
 
 
 def hex_field(text: str, key: str) -> str:
@@ -374,10 +412,6 @@ def hex_field(text: str, key: str) -> str:
     if not HEX64.fullmatch(value):
         raise DataError(f"{key} is not a sha256: {value}")
     return value
-
-
-def commitment(prereg: Path) -> str:
-    return hex_field(prereg.read_text(encoding="utf-8"), "salt_sha256")
 
 
 def round_time(n: int) -> int:
@@ -418,6 +452,11 @@ def scored_reads(root: Path) -> list[str]:
     )
 
 
+def split_counts(split: str, records: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    counts: dict[str, Any] = {"groups": len(groups(records)), "answers": len(records)}
+    return counts | {"quality": quality_counts(records)} if split == FIT else counts
+
+
 def freeze(
     records: Sequence[dict[str, Any]],
     secret: str,
@@ -426,6 +465,7 @@ def freeze(
     root: Path = REFERENCE,
     name: str = NAME,
     sources: Sequence[Source] = (RESPONSES, SOURCE_INFO),
+    without_responses: Sequence[str] = (),
 ) -> dict[str, Any]:
     path = manifest_path(root, name)
     if path.exists():
@@ -438,35 +478,40 @@ def freeze(
         raise DataError(f"the beacon round is {drawn.get('round')}, the preregistration names {commit.beacon_round}")
     if round_time(commit.beacon_round) <= commit.registered_at:
         raise DataError("the beacon round must be published after the preregistration commit")
+    if code_hash() != commit.code_sha256:
+        raise DataError("the reference code differs from the code_sha256 the preregistration names")
     salt = beacon_salt(secret, drawn)
-    grouped, merges = components(records)
-    p = plan(len(grouped), len(records))
-    splits = assign(records, p.planned_groups, salt)
+    derived = derive(records, salt)
     manifest: dict[str, Any] = {
         "name": name,
         "label_type": LABEL_TYPE,
         "loader": LOADER,
-        "code_sha256": digest(CODE.read_bytes()),
+        "code_sha256": commit.code_sha256,
         "created_at": now(),
         "secret": secret,
         "salt_sha256": commit.secret_sha256,
+        "prereg": {
+            "path": commit.prereg,
+            "sha256": commit.prereg_sha256,
+            "commit": commit.prereg_commit,
+            "registered_at": commit.registered_at,
+        },
         "beacon": {**drawn, "round_time": round_time(commit.beacon_round)},
         "salt": salt,
         "repo": REPO,
         "commit": COMMIT,
         "citation": CITATION,
         "sources": source_rows(sources),
+        "sources_without_responses": list(without_responses),
         "iaa": IAA,
         "task": QA_TASK,
-        "plan": asdict(p),
-        "grouping": {"keys": ["source_id", "question", "each passage"], "merges": merges},
-        "splits": splits,
+        "plan": derived["plan"],
+        "grouping": {"keys": ["source_id", "question", "each passage"], "merges": derived["merges"]},
+        "splits": derived["splits"],
+        "primary": derived["primary"],
     }
     parts = by_split(records, manifest)
-    manifest["primary"] = {s: primary(rs, salt) for s, rs in parts.items()}
-    manifest["counts"] = {
-        s: {"groups": len(groups(rs)), "answers": len(rs), "quality": quality_counts(rs)} for s, rs in parts.items()
-    }
+    manifest["counts"] = {s: split_counts(s, rs) for s, rs in parts.items()}
     manifest["fingerprints"] = {s: fingerprint(rs) for s, rs in parts.items()}
     manifest["manifest_sha256"] = manifest_hash(manifest)
     with exclusive(root, name):
@@ -493,6 +538,10 @@ def load_manifest(root: Path = REFERENCE, name: str = NAME) -> dict[str, Any]:
 
 def mismatched(records: Sequence[dict[str, Any]], manifest: dict[str, Any]) -> list[str]:
     bad = [] if manifest_hash(manifest) == manifest.get("manifest_sha256") else ["manifest"]
+    derived = derive(records, manifest["salt"])
+    frozen = {k: manifest[k] for k in ("plan", "splits", "primary")} | {"merges": manifest["grouping"]["merges"]}
+    if derived != frozen:
+        bad.append("assignment")
     parts = by_split(records, manifest)
     return bad + [s for s in SPLITS if fingerprint(parts[s]) != manifest["fingerprints"][s]]
 
@@ -506,7 +555,9 @@ def check(records: Sequence[dict[str, Any]], root: Path = REFERENCE, name: str =
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", check=True
+    ).stdout
 
 
 def relative(path: Path, repo: Path) -> str:
@@ -528,39 +579,93 @@ def committed(path: Path, repo: Path) -> str:
 def registered(prereg: Path, repo: Path) -> dict[str, Any]:
     rel = committed(prereg, repo)
     head = git(repo, "rev-parse", "HEAD").strip()
-    at = int(git(repo, "log", "-1", "--format=%ct", "--", rel).strip())
-    return {"prereg": rel, "prereg_sha256": digest(prereg.read_bytes()), "commit": head, "registered_at": at}
+    return {"prereg": rel, "prereg_sha256": text_hash(prereg.read_bytes()), "commit": head}
+
+
+def history(rel: str, repo: Path) -> list[dict[str, Any]]:
+    out = []
+    for line in git(repo, "log", "--reverse", "--format=%H %ct", "--", rel).splitlines():
+        commit, at = line.split()
+        try:
+            text = git(repo, "show", f"{commit}:{rel}")
+        except subprocess.CalledProcessError:
+            continue
+        found = {k: v[0] for k in COMMITTED if len(v := values(text, k)) == 1}
+        out.append({"commit": commit, "at": int(at), "sha256": text_hash(text), "fields": found})
+    return out
+
+
+def rerolls(versions: Sequence[dict[str, Any]]) -> list[str]:
+    return [
+        f"the preregistration history names {n} values of {key}"
+        for key in COMMITTED
+        if (n := len({v["fields"][key] for v in versions if key in v["fields"]})) > 1
+    ]
+
+
+def anchor(versions: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    return next((v for v in versions if set(COMMITTED) <= v["fields"].keys()), None)
 
 
 def commitments(prereg: Path, repo: Path) -> Commitment:
-    info = registered(prereg, repo)
+    rel = committed(prereg, repo)
     text = prereg.read_text(encoding="utf-8")
+    salt, code = hex_field(text, "salt_sha256"), hex_field(text, "code_sha256")
     try:
         n = int(field(text, "beacon_round"))
     except ValueError as e:
         raise DataError("beacon_round is not a whole number") from e
-    return Commitment(hex_field(text, "salt_sha256"), n, info["registered_at"])
+    versions = history(rel, repo)
+    problems = rerolls(versions)
+    if problems:
+        raise DataError(problems[0])
+    first = anchor(versions)
+    if first is None:
+        raise DataError("no committed version of the preregistration names salt_sha256, beacon_round and code_sha256")
+    return Commitment(salt, n, code, rel, first["sha256"], first["commit"], first["at"])
 
 
-def read_state(entries: Sequence[dict[str, Any]], split: str, config: str | None = None) -> str:
+def provenance(manifest: dict[str, Any], repo: Path) -> list[str]:
+    problems = []
+    drawn, reg = manifest["beacon"], manifest["prereg"]
+    if digest(manifest["secret"]) != manifest["salt_sha256"]:
+        problems.append("the published secret does not match salt_sha256")
+    try:
+        if beacon_salt(manifest["secret"], drawn) != manifest["salt"]:
+            problems.append("the salt is not sha256(secret:randomness)")
+    except (DataError, ValueError) as e:
+        problems.append(str(e))
+    if drawn["round_time"] != round_time(drawn["round"]) or drawn["round_time"] <= reg["registered_at"]:
+        problems.append("the beacon round is not published after the preregistration commit")
+    try:
+        versions = history(reg["path"], repo)
+    except subprocess.CalledProcessError:
+        return [*problems, f"the preregistration {reg['path']} has no git history"]
+    problems += rerolls(versions)
+    first = anchor(versions)
+    stated = {
+        "salt_sha256": manifest["salt_sha256"],
+        "beacon_round": str(drawn["round"]),
+        "code_sha256": manifest["code_sha256"],
+    }
+    expected = {"commit": reg["commit"], "at": reg["registered_at"], "sha256": reg["sha256"], "fields": stated}
+    if first != expected:
+        problems.append("the manifest does not match the first preregistration commit that names its commitments")
+    return problems
+
+
+def read_state(entries: Sequence[dict[str, Any]], split: str) -> str:
     state = "free"
-    active = None
     for e in entries:
         if e["kind"] != "read" or e["split"] != split:
             continue
         status = e["status"]
         if status not in STATUSES:
             raise DataError(f"unknown read status {status!r}")
-        if status == "started":
-            active = e.get("config_sha256")
-        if config and active != config:
-            continue
-        if status == "started":
-            state = "busy"
-        elif status == "completed":
-            state = "done"
-        else:
+        if status == "failed":
             state = "done" if e.get("exposed", True) else "free"
+        else:
+            state = "busy" if status == "started" else "done"
     return state
 
 
@@ -568,16 +673,16 @@ def lock_state(entries: Sequence[dict[str, Any]]) -> str:
     return read_state(entries, LOCK)
 
 
-def calibration_outputs(entries: Sequence[dict[str, Any]], config: str) -> set[str]:
+def calibration_outputs(entries: Sequence[dict[str, Any]]) -> dict[str, str | None]:
     active = None
-    out = set()
+    out = {}
     for e in entries:
         if e["kind"] != "read" or e["split"] != CALIBRATION:
             continue
         if e["status"] == "started":
             active = e.get("config_sha256")
-        elif e["status"] == "completed" and active == config:
-            out.add(e["output_sha256"])
+        elif e["status"] == "completed":
+            out[e["output_sha256"]] = active
     return out
 
 
@@ -603,16 +708,15 @@ def guard(split: str, milestone: str | None, prereg: Path | None, root: Path, na
     except DataError as e:
         raise ReadRefused(str(e)) from e
     entries = reads(root, name)
-    if read_state(entries, split, config) != "free":
-        raise ReadRefused(f"the {split} split was already read once under config {config[:12]}")
-    if split == LOCK:
-        if milestone != LOCK_MILESTONE or stated != LOCK_MILESTONE:
-            raise ReadRefused(f"the lock split is read only at milestone {LOCK_MILESTONE}, stated in the prereg")
-        if lock_state(entries) != "free":
-            raise ReadRefused("the lock split was already read once")
-        if calibration not in calibration_outputs(entries, config):
-            raise ReadRefused("calibration_read is not a completed calibration read under the same config_sha256")
-    return {**{k: v for k, v in info.items() if k != "registered_at"}, "config_sha256": config}
+    if read_state(entries, split) != "free":
+        raise ReadRefused(f"the {split} split was already read once")
+    if split == CALIBRATION:
+        return {**info, "config_sha256": config}
+    if milestone != LOCK_MILESTONE or stated != LOCK_MILESTONE:
+        raise ReadRefused(f"the lock split is read only at milestone {LOCK_MILESTONE}, stated in the prereg")
+    if calibration_outputs(entries).get(calibration, "") != config:
+        raise ReadRefused("calibration_read is not a completed calibration read under the same config_sha256")
+    return {**info, "config_sha256": config, "calibration_read": calibration}
 
 
 def export(
@@ -628,10 +732,13 @@ def export(
 ) -> dict[str, Any]:
     with exclusive(root, name):
         info = guard(split, milestone, prereg, root, name, repo)
+        problems = audit(root, name, repo=repo)
+        if problems:
+            raise ReadRefused(f"the audit fails: {problems[0]}")
         manifest = load_manifest(root, name)
         bad = mismatched(records, manifest)
-        if "manifest" in bad or split in bad:
-            raise DataError(f"split {split} or its manifest does not match the frozen fingerprint")
+        if {"manifest", "assignment", split} & set(bad):
+            raise DataError(f"split {split}, its assignment or its manifest does not match the frozen manifest")
         part = by_split(records, manifest)[split]
         requests = requests_path(out)
         base = {"split": split, "kind": "read"}
@@ -681,18 +788,18 @@ def requests_path(out: Path) -> Path:
     return out.with_suffix(".requests.jsonl")
 
 
-def completed_outputs(split: str, root: Path = REFERENCE, name: str = NAME) -> set[str]:
-    return {
-        e["output_sha256"]
-        for e in reads(root, name)
-        if e["split"] == split and e["kind"] == "read" and e.get("status") == "completed"
-    }
-
-
 def baseline_input(path: Path, root: Path = REFERENCE, name: str = NAME) -> str:
     sha = digest(path.read_bytes())
-    if sha not in completed_outputs(FIT, root, name):
+    done = [
+        e
+        for e in reads(root, name)
+        if e["kind"] == "read" and e["split"] == FIT and e.get("status") == "completed" and e["output_sha256"] == sha
+    ]
+    if not done:
         raise ReadRefused(f"{path} is not the output of a completed fit read in the access log")
+    requests = requests_path(path)
+    if not requests.exists() or digest(requests.read_bytes()) != done[-1]["requests_sha256"]:
+        raise ReadRefused(f"{requests} is not the request file logged with that read")
     return sha
 
 
@@ -706,32 +813,75 @@ def chain(lines: Sequence[str]) -> list[str]:
     return problems
 
 
-def read_rules(entries: Sequence[dict[str, Any]]) -> list[str]:
+def started_rules(i: int, e: dict[str, Any], state: str, calibrated: dict[str, str | None]) -> list[str]:
+    split = e["split"]
     problems = []
-    states: dict[tuple[str, str | None], str] = {}
-    current: dict[str, tuple[str, str | None]] = {}
-    for i, e in enumerate(entries, 1):
-        if e["kind"] != "read" or e["split"] == FIT:
-            continue
-        key = (e["split"], None if e["split"] == LOCK else e.get("config_sha256"))
-        if e["status"] == "started":
-            if not e.get("prereg") or not e.get("config_sha256"):
-                problems.append(f"line {i}: a {e['split']} read without a preregistration and config_sha256")
-            if states.get(key, "free") != "free":
-                problems.append(f"line {i}: a second {e['split']} read under one config or at one milestone")
-            if e["split"] == LOCK and e.get("milestone") != LOCK_MILESTONE:
-                problems.append(f"line {i}: a lock read outside its milestone")
-            current[e["split"]] = key
-        key = current.get(e["split"], key)
-        try:
-            states[key] = read_state([e], e["split"])
-        except DataError as err:
-            problems.append(f"line {i}: {err}")
+    if not e.get("prereg") or not e.get("config_sha256"):
+        problems.append(f"line {i}: a {split} read without a preregistration and config_sha256")
+    if state != "free":
+        problems.append(f"line {i}: a second {split} read")
+    if split == LOCK:
+        if e.get("milestone") != LOCK_MILESTONE:
+            problems.append(f"line {i}: a lock read outside its milestone")
+        if calibrated.get(e.get("calibration_read") or "", "") != e.get("config_sha256"):
+            problems.append(f"line {i}: a lock read without a completed calibration read under its config")
     return problems
 
 
-def audit(root: Path = REFERENCE, name: str = NAME, against: str | None = None, repo: Path = ROOT) -> list[str]:
+def read_rules(entries: Sequence[dict[str, Any]]) -> list[str]:
+    problems = []
+    states = dict.fromkeys(SPLITS, "free")
+    configs: dict[str, str | None] = {}
+    calibrated: dict[str, str | None] = {}
+    for i, e in enumerate(entries, 1):
+        if e["kind"] != "read":
+            continue
+        split, status = e["split"], e.get("status")
+        if split not in SPLITS or status not in STATUSES:
+            problems.append(f"line {i}: unknown read status {status!r} or split {split!r}")
+            continue
+        if status == "started":
+            configs[split] = e.get("config_sha256")
+            if split != FIT:
+                problems += started_rules(i, e, states[split], calibrated)
+        if status == "completed" and split == CALIBRATION:
+            calibrated[e["output_sha256"]] = configs.get(CALIBRATION)
+        states[split] = read_state([e], split)
+    return problems
+
+
+def prereg_reads(entries: Sequence[dict[str, Any]], repo: Path) -> list[str]:
+    problems = []
+    for i, e in enumerate(entries, 1):
+        if e["kind"] != "read" or e["split"] == FIT or e.get("status") != "started" or not e.get("prereg"):
+            continue
+        try:
+            same = text_hash(git(repo, "show", f"{e['commit']}:{e['prereg']}")) == e.get("prereg_sha256")
+        except subprocess.CalledProcessError:
+            same = False
+        if not same:
+            problems.append(f"line {i}: prereg_sha256 is not the preregistration at commit {e['commit'][:12]}")
+    return problems
+
+
+def beacon_matches(manifest: dict[str, Any], drand: Callable[[int], dict[str, Any]]) -> list[str]:
+    stored = manifest["beacon"]
+    fetched = drand(stored["round"])
+    keys = ("chain", "round", "randomness", "signature")
+    return [] if all(fetched[k] == stored[k] for k in keys) else ["the manifest beacon differs from the drand round"]
+
+
+def audit(
+    root: Path = REFERENCE,
+    name: str = NAME,
+    against: str | None = None,
+    repo: Path = ROOT,
+    heldout: bool = True,
+    drand: Callable[[int], dict[str, Any]] | None = None,
+) -> list[str]:
     lines = log_lines(root, name)
+    if not lines or not manifest_path(root, name).exists():
+        return ["the access log or the manifest is missing or empty"]
     problems = chain(lines)
     entries = [json.loads(line) for line in lines]
     freezes = [e for e in entries if e["kind"] == "freeze"]
@@ -742,7 +892,20 @@ def audit(root: Path = REFERENCE, name: str = NAME, against: str | None = None, 
         problems.append("the manifest does not match its own manifest_sha256")
     if freezes and freezes[0].get("manifest_sha256") != manifest.get("manifest_sha256"):
         problems.append("the manifest is not the one the freeze entry recorded")
+    problems += provenance(manifest, repo)
+    try:
+        commits = git(repo, "log", "--format=%H", "--", relative(manifest_path(root, name), repo)).split()
+    except (ValueError, subprocess.CalledProcessError):
+        commits = []
+    if len(commits) > 1:
+        problems.append(f"the manifest was committed {len(commits)} times; it is committed once")
     problems += read_rules(entries)
+    problems += prereg_reads(entries, repo)
+    if not heldout:
+        held = [i for i, e in enumerate(entries, 1) if e["kind"] == "read" and e["split"] != FIT]
+        problems += [f"line {i}: a held-out split was read" for i in held]
+    if drand:
+        problems += beacon_matches(manifest, drand)
     if against:
         try:
             old = git(repo, "show", f"{against}:{relative(log_path(root, name), repo)}")
@@ -854,21 +1017,6 @@ def risk(items: list[dict[str, Any]], threshold: float | None) -> float:
     return sum(released) / len(released) if released else math.nan
 
 
-def select(items: list[dict[str, Any]], level: float) -> float | None:
-    ok = [(coverage(items, t), -t) for t in GRID if risk(items, t) <= level]
-    return -max(ok)[1] if ok else None
-
-
-def selected(
-    metric: Callable[[list[dict[str, Any]], float | None], float], level: float
-) -> Callable[[list[Any]], float]:
-    def statistic(items: list[dict[str, Any]]) -> float:
-        t = select(items, level)
-        return math.nan if t is None else metric(items, t)
-
-    return statistic
-
-
 def clean_labels(items: list[dict[str, Any]]) -> list[bool]:
     return [not a["hallucinated"] for a in items]
 
@@ -880,6 +1028,28 @@ def answer_auroc(items: list[dict[str, Any]]) -> float:
 def length_auroc(key: str) -> Callable[[list[Any]], float]:
     def statistic(items: list[dict[str, Any]]) -> float:
         return stats.auroc([-float(a[key]) for a in items], clean_labels(items))
+
+    return statistic
+
+
+def length_bin(answer: dict[str, Any]) -> str:
+    n = answer["sentence_count"]
+    return "0-2" if n <= 2 else "3-4" if n <= 4 else "5+"
+
+
+def stratified_auroc(stratum: Callable[[dict[str, Any]], str]) -> Callable[[list[Any]], float]:
+    def statistic(items: list[dict[str, Any]]) -> float:
+        parts: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for a in items:
+            parts[stratum(a)].append(a)
+        weighted = []
+        for part in parts.values():
+            clean = sum(clean_labels(part))
+            pairs = clean * (len(part) - clean)
+            if pairs:
+                weighted.append((pairs, answer_auroc(part)))
+        total = sum(w for w, _ in weighted)
+        return sum(w * v for w, v in weighted) / total if total else math.nan
 
     return statistic
 
@@ -922,6 +1092,73 @@ def curve_point(items: list[dict[str, Any]], threshold: float | None, supported_
         "coverage": released / len(items) if items else None,
         "risk": errors / released if released else None,
     }
+
+
+def risk_counts(clusters: list[list[dict[str, Any]]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    shown = np.array([[sum(a["top"] >= t for a in c) for t in GRID] for c in clusters], dtype=float)
+    bad = np.array([[sum(a["top_bad"] >= t for a in c) for t in GRID] for c in clusters], dtype=float)
+    return (
+        shown.reshape(len(clusters), len(GRID)),
+        bad.reshape(len(clusters), len(GRID)),
+        np.array([len(c) for c in clusters], dtype=float),
+    )
+
+
+def risk_pick(
+    weights: np.ndarray, counts: tuple[np.ndarray, np.ndarray, np.ndarray], level: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    shown, bad, sizes = counts
+    released, errors, total = weights @ shown, weights @ bad, weights @ sizes
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rate = np.where(released > 0, errors / released, np.nan)
+    ok = (released > 0) & (rate <= level)
+    first = ok.argmax(axis=-1)
+    found = ok.any(axis=-1)
+    chosen = first[..., None]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cover = np.take_along_axis(released, chosen, -1)[..., 0] / total
+    return (
+        found,
+        first,
+        np.where(found, cover, np.nan),
+        np.where(found, np.take_along_axis(rate, chosen, -1)[..., 0], np.nan),
+    )
+
+
+def interval(point: float, draws: np.ndarray, n: int, resamples: int) -> dict[str, Any]:
+    kept = draws[~np.isnan(draws)]
+    low, high = np.percentile(kept, [2.5, 97.5]) if kept.size else (math.nan, math.nan)
+    return {
+        "value": None if math.isnan(point) else float(point),
+        "low": float(low),
+        "high": float(high),
+        "clusters": n,
+        "dropped_share": (resamples - kept.size) / resamples if resamples else 0.0,
+    }
+
+
+def at_risk(clusters: list[list[dict[str, Any]]], level: float, resamples: int = RESAMPLES) -> dict[str, Any]:
+    counts = risk_counts(clusters)
+    found, first, cover, rate = risk_pick(np.ones(len(clusters)), counts, level)
+    rng = np.random.default_rng(SEED)
+    picks = rng.integers(0, len(clusters), size=(resamples, len(clusters))) if clusters else np.zeros((0, 0), int)
+    weights = np.array([np.bincount(p, minlength=len(clusters)) for p in picks], dtype=float)
+    _, _, covers, rates = risk_pick(weights.reshape(len(picks), len(clusters)), counts, level)
+    return {
+        "threshold": GRID[int(first)] if found else None,
+        "coverage": interval(float(cover), covers, len(clusters), resamples),
+        "risk": interval(float(rate), rates, len(clusters), resamples),
+    }
+
+
+def jsonable(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: jsonable(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [jsonable(v) for v in value]
+    return value
 
 
 def gated(items: list[dict[str, Any]], clean: bool) -> dict[str, Any]:
@@ -973,8 +1210,8 @@ def baseline(
     clusters = clusters_of(items)
     firsts = set(primaries)
     primary_items = [a for a in items if a["id"] in firsts]
-    if len(primary_items) != len(clusters):
-        raise DataError(f"{len(primary_items)} primary responses for {len(clusters)} groups")
+    if not len(primary_items) == len({a["group"] for a in primary_items}) == len(clusters):
+        raise DataError(f"{len(primary_items)} primary responses for {len(clusters)} groups; one per group")
     primary_point = curve_point(primary_items, None)
     released, errors = primary_point["released"], primary_point["errors"]
     unchecked = [s for a in items for s in a["sentences"] if not s["checkable"]]
@@ -994,6 +1231,8 @@ def baseline(
         "controls": {
             "shorter_answer_auroc_by_sentences": estimate(clusters, length_auroc("sentence_count"), resamples),
             "shorter_answer_auroc_by_chars": estimate(clusters, length_auroc("chars"), resamples),
+            "answer_auroc_within_length_bins": estimate(clusters, stratified_auroc(length_bin), resamples),
+            "answer_auroc_within_model": estimate(clusters, stratified_auroc(lambda a: a["model"]), resamples),
             "by_model": by_model(items, resamples),
         },
         "score_mass": {"clean": gated(items, True), "hallucinated": gated(items, False)},
@@ -1008,12 +1247,5 @@ def baseline(
         },
         "curve": [curve_point(items, t) for t in GRID],
         "supported_curve": [curve_point(items, t, supported_only=True) for t in GRID],
-        "at_risk": {
-            str(level): {
-                "threshold": select(items, level),
-                "coverage": estimate(clusters, selected(coverage, level), resamples),
-                "risk": estimate(clusters, selected(risk, level), resamples),
-            }
-            for level in RISKS
-        },
+        "at_risk": {str(level): at_risk(clusters, level, resamples) for level in RISKS},
     }
