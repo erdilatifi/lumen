@@ -288,6 +288,39 @@ pub fn remap_file(input: &Path, out: &mut dyn Write) -> Result<()> {
     Ok(())
 }
 
+#[derive(Deserialize)]
+struct GuardItem {
+    id: String,
+    claim: String,
+    evidence: String,
+}
+
+pub fn guards_file(input: &Path, glossary: &Glossary, out: &mut dyn Write) -> Result<()> {
+    let file =
+        std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
+    for (n, line) in std::io::BufReader::new(file).lines().enumerate() {
+        let item: GuardItem =
+            serde_json::from_str(&line?).with_context(|| format!("line {}", n + 1))?;
+        let span = lumen_core::events::EvidenceSpan {
+            source_tag: "S1".into(),
+            document_id: item.id.clone(),
+            revision: 1,
+            start: 0,
+            end: item.evidence.len(),
+            text: item.evidence,
+            score: 1.0,
+        };
+        let fired = lumen_verify::typed::check(&item.claim, &[span], glossary)
+            .map(|kind| format!("{kind:?}").to_lowercase());
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({ "id": item.id, "fired": fired })
+        )?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -364,5 +397,31 @@ Delta epsilon.
         .unwrap();
         let error = remap_file(&input, &mut Vec::new()).unwrap_err();
         assert!(error.to_string().contains("outside the old text"));
+    }
+
+    #[test]
+    fn guard_rows_name_the_kind_that_fired() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("items.jsonl");
+        let rows = [
+            serde_json::json!({"id": "f", "claim": "The job takes 15 hours.", "evidence": "The job takes 15 minutes."}),
+            serde_json::json!({"id": "h", "claim": "The job takes 15 minutes.", "evidence": "The job takes 15 minutes."}),
+        ];
+        std::fs::write(
+            &input,
+            rows.map(|r| r.to_string()).join(
+                "
+",
+            ),
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        guards_file(&input, &Glossary::default(), &mut out).unwrap();
+        let fired: Vec<serde_json::Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["fired"].clone())
+            .collect();
+        assert_eq!(fired, [serde_json::json!("unit"), serde_json::Value::Null]);
     }
 }

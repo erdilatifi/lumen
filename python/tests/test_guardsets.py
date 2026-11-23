@@ -63,3 +63,40 @@ def test_build_drops_bad_rows_and_is_deterministic(tmp_path: Path) -> None:
     assert first == second
     assert first["files"]["numbers"]["items"] == 1
     assert first["files"]["numbers"]["drops"] == {"duplicate": 1, "json": 1, "schema": 1}
+
+
+def labelled(i: int, kind: str, expect: str, split: str) -> dict[str, str]:
+    return {"id": f"{kind}-{i:03d}", "kind": kind, "expect": expect, "split": split}
+
+
+def test_summary_ships_a_kind_only_when_both_lower_bounds_clear_the_target() -> None:
+    rows = [labelled(i, "number", "fire", "test") for i in range(40)]
+    rows += [labelled(i, "number", "hold", "test") for i in range(40, 80)]
+    rows += [labelled(i, "unit", "fire", "test") for i in range(10)]
+    rows += [labelled(i, "number", "fire", "reworded") for i in range(80, 85)]
+    rows += [labelled(i, "date", "fire", "dev") for i in range(5)]
+    fired: dict[str, str | None] = {r["id"]: None for r in rows}
+    fired |= {f"number-{i:03d}": "number" for i in range(40)}
+    fired |= {"number-040": "unit", "unit-000": "number"}
+    body = guardsets.summary(rows, fired)
+    number = body["kinds"]["number"]
+    assert (number["fire"]["k"], number["hold"]["k"], number["hold"]["n"]) == (40, 39, 40)
+    assert number["own_kind_fires"] == 40
+    assert number["ships"]
+    assert not body["kinds"]["unit"]["ships"]
+    assert body["kinds"]["date"]["fire"]["n"] == 0
+    assert body["reworded"]["number"]["held"]["k"] == 5
+    assert body["reworded"]["number"]["label_type"] == "exploratory"
+    assert {m["id"] for m in body["misses"]} == {"number-040"} | {f"unit-{i:03d}" for i in range(1, 10)}
+    text = guardsets.markdown({"commit": "abc", "target_lower_bound": 0.8, **body})
+    assert "| number | 40/40 [" in text
+    assert "| unit | 1/10 [" in text
+
+
+def test_check_reads_the_test_half_once(tmp_path: Path) -> None:
+    (tmp_path / "guards-check.json").write_text("{}", encoding="utf-8")
+    try:
+        guardsets.check(tmp_path, tmp_path / "lumen", tmp_path, tmp_path)
+    except guardsets.AlreadyRead:
+        return
+    raise AssertionError("a second read must be refused")

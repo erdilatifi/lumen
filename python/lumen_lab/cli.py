@@ -2286,6 +2286,11 @@ def cmd_guards_set(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=1))
 
 
+def cmd_guards_check(args: argparse.Namespace) -> None:
+    body = guardsets.check(ROOT, Path(args.lumen), Path(args.labels), Path(args.out))
+    print(guardsets.markdown(body))
+
+
 def cmd_exact_natural(args: argparse.Namespace) -> None:
     report = exactset.sample_natural(Path(args.fit), reference.manifest_path(), Path(args.out))
     print(json.dumps(report, indent=1))
@@ -2884,6 +2889,14 @@ def main() -> None:
     p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "guards"))
     p.add_argument("--seed", type=int, default=guardsets.SEED)
     p.set_defaults(func=cmd_guards_set)
+
+    p = sub.add_parser(
+        "guards-check", help="read the typed-guard test half once and report per-kind fire and hold rates"
+    )
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
+    p.add_argument("--labels", default=str(ROOT / "benchmarks" / "labels" / "guards"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_guards_check)
 
     p = sub.add_parser("exact-natural", help="sample one verbatim answer sentence per fit question group")
     p.add_argument("--fit", required=True, help="the fit records file a completed read wrote")
