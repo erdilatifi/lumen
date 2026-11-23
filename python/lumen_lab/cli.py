@@ -40,6 +40,7 @@ from lumen_lab import (
     exactset,
     external,
     gate,
+    guardsets,
     htmlclean,
     labels,
     latency,
@@ -2280,6 +2281,11 @@ def cmd_swapset(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=1))
 
 
+def cmd_guards_set(args: argparse.Namespace) -> None:
+    report = guardsets.build(Path(args.raw), Path(args.out), args.seed)
+    print(json.dumps(report, indent=1))
+
+
 def cmd_exact_natural(args: argparse.Namespace) -> None:
     report = exactset.sample_natural(Path(args.fit), reference.manifest_path(), Path(args.out))
     print(json.dumps(report, indent=1))
@@ -2872,6 +2878,12 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=swapset.SEED)
     p.add_argument("--pool", help="also write the quota-free dev control pool that sets r* to this path")
     p.set_defaults(func=cmd_swapset)
+
+    p = sub.add_parser("guards-set", help="cluster and split the typed-guard check sets; prints counts only")
+    p.add_argument("--raw", default=str(ROOT / "benchmarks" / "labels" / "guards" / "raw"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "guards"))
+    p.add_argument("--seed", type=int, default=guardsets.SEED)
+    p.set_defaults(func=cmd_guards_set)
 
     p = sub.add_parser("exact-natural", help="sample one verbatim answer sentence per fit question group")
     p.add_argument("--fit", required=True, help="the fit records file a completed read wrote")
