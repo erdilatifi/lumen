@@ -1,0 +1,135 @@
+{
+ "commit": "8fee701a7b1ab0918c7be62ed65723cfe2c35b67",
+ "rule_freeze": "529ae3dff765b751ee18aa77f8c58aaff75c51ed",
+ "label_types": {
+  "constructed": "constructed",
+  "natural": "external human-labelled"
+ },
+ "constructed_sha256": "d3a6ba8c5752726dd6179e43687f890c554b314b6ea17a164ceecc94aade5efe",
+ "natural_ids_sha256": "28a6063e12a9c46b3682b13879c928abb5b8597331dab0062f757b5bb63b2709",
+ "fit_sha256": "c3517433065c5efb045265b159ff1629842430876df534405b638bbafd3034af",
+ "dropped": {
+  "answer-span": 1,
+  "passage-span": 1
+ },
+ "constructed": {
+  "items": 198,
+  "errors": 100,
+  "clean": 98,
+  "t10": {
+   "k": 13,
+   "n": 70,
+   "p": 0.18571428571428572,
+   "u": 0.27896063574001906
+  },
+  "decision": "missed",
+  "wording": "13 of 70 released quotes were context errors (18.6%; one-sided 95% upper bound 27.9%)",
+  "released_errors": 13,
+  "released_clean": 57,
+  "reasons": {
+   "context_attribution": 29,
+   "context_condition": 5,
+   "context_entity": 14,
+   "context_negation": 47,
+   "context_partial": 61,
+   "context_scope": 28
+  },
+  "held_by_cause": {
+   "attribution": 15,
+   "clean": 9,
+   "clean-hard": 32,
+   "condition": 16,
+   "entity": 7,
+   "negation": 16,
+   "partial": 19,
+   "scope": 14
+  },
+  "parity": {
+   "agree": 198,
+   "items": 198
+  },
+  "parity_failures": [],
+  "miss_rate": {
+   "k": 13,
+   "n": 100,
+   "p": 0.13,
+   "u": 0.19871979304248225
+  },
+  "clean_dropped": 2,
+  "utility": {
+   "released_clean": 57,
+   "clean": 100,
+   "share": 0.57
+  },
+  "t10_decision": "missed",
+  "prevalence_note": "T10 here depends on the 50% error prevalence the set was built with"
+ },
+ "natural": {
+  "items": 142,
+  "errors": 3,
+  "clean": 139,
+  "t10": {
+   "k": 1,
+   "n": 45,
+   "p": 0.022222222222222223,
+   "u": 0.10113378359391358
+  },
+  "decision": "uninformative: no errors to miss",
+  "wording": "1 of 45 released quotes were context errors (2.2%; one-sided 95% upper bound 10.1%)",
+  "released_errors": 1,
+  "released_clean": 44,
+  "reasons": {
+   "context_attribution": 7,
+   "context_condition": 11,
+   "context_entity": 32,
+   "context_negation": 23,
+   "context_partial": 77,
+   "context_scope": 25
+  },
+  "held_by_cause": {
+   "clean": 95,
+   "error": 2
+  },
+  "parity": {
+   "agree": 142,
+   "items": 142
+  },
+  "parity_failures": [],
+  "base_rate": {
+   "k": 3,
+   "n": 142,
+   "p": 0.02112676056338028,
+   "u": null
+  },
+  "t10_decision": "inconclusive"
+ },
+ "pooled": {
+  "t10": {
+   "k": 14,
+   "n": 115,
+   "p": 0.12173913043478261,
+   "u": 0.1837526603288545
+  },
+  "decision": "missed",
+  "wording": "14 of 115 released quotes were context errors (12.2%; one-sided 95% upper bound 18.4%)",
+  "label": "pooled across a balanced constructed set and a natural sample; not a population rate"
+ },
+ "secondary": {
+  "label_type": "external human-labelled",
+  "sentences": {
+   "errors": 1,
+   "released": 206,
+   "rate": 0.0048543689320388345
+  },
+  "groups": {
+   "k": 1,
+   "n": 71,
+   "p": 0.014084507042253521,
+   "u": 0.06507898289320488
+  }
+ },
+ "parity": {
+  "agree": 340,
+  "items": 340
+ }
+}
