@@ -38,6 +38,7 @@ Offsets count Unicode code points, as W3C `TextPositionSelector` does. Text is u
 | `passages[].offset` | no | Where `text` starts in its source document, in code points. Added to evidence offsets as `source_start` and `source_end`. |
 | `citations` | no | `[{sentence, passages}]`. A cited sentence is checked against its cited passages only; every other sentence against all passages. Indices and ids must exist. |
 | `options.mode` | no | `default`, the only mode in 0.1. |
+| `options.assurance` | no | `standard` (default) or `exact`. With `exact`, `answer_sentences` is rejected, `citations[i].sentence` and the sentence limit refer to the exact splitter's sentences, and no model runs (see [Exact assurance](#exact-assurance)). |
 | `options.language` | no | A BCP 47 tag. `en` and `en-*` are English; any other tag makes every sentence `uncertain` with `unsupported_language`. |
 
 Unknown fields are rejected, so a misspelt `citation` cannot silently drop the citations.
@@ -91,6 +92,7 @@ The numbers in this example are illustrative.
 | --- | --- |
 | `verifier.backend` | The backend that ran. A server never falls back to another model for `/v1/verify`. |
 | `verifier.backend_sha256` | Hex SHA-256 of the backend's `model.onnx`; `null` for `lexical`. |
+| `verifier.assurance` | `exact` for an exact report; absent for `standard`, so a standard report keeps its bytes. |
 | `verifier.calibration` | Always `null` in 0.1. |
 | `verifier.uncertain_margin` | The margin above the supported threshold inside which an entailed sentence is `uncertain` (below). |
 | `sentences[].start`, `end` | Code points in `answer`; `text` is the exact substring. |
@@ -125,8 +127,29 @@ The supported threshold is 0.6 for `lexical` and 0.5 for NLI backends. The margi
 | `number_mismatch` | `partial` with an unmatched number, or `contradicted` by a number. |
 | `entity_mismatch` | `partial` with an unmatched name or word, or `contradicted` by a swapped word; every `contradicted` sentence has at least one reason. |
 | `negation_mismatch` | `contradicted` by a flipped negation. |
+| `not_verbatim` | Exact only: the sentence is not found word for word in any searched passage. Score 0, no evidence. |
+| `context_partial` | Exact only: the match is not a whole passage sentence, or sits at a cut passage edge. |
+| `context_entity` | Exact only: the match differs in case or a character, the sentence opens with an anaphor, or a heading or introducer names something not in the question or answer. |
+| `context_attribution` | Exact only: the passage or the answer quotes the words, or the sentence before them attributes them. |
+| `context_condition` | Exact only: the passage sentence is a question, or the sentence before sets a condition. |
+| `context_negation` | Exact only: a neighbouring passage or answer sentence, the introducer or the heading negates or refutes it. |
+| `context_scope` | Exact only: an introducer, or a scope, supersession, year or version cue limits it. |
+| `context_repeated` | Exact only: the words occur more often than the matcher counts. |
 
 Reasons are listed in this table's order, each once.
+
+### Exact assurance
+
+`options.assurance: "exact"` (or `lumen verify --assurance exact`) releases a sentence only when its words appear verbatim in a passage and no context rule fires on any occurrence. Matching is on normalised text (zero-width characters removed, curly quotes and dashes folded, whitespace runs collapsed, ASCII case ignored; no NFC or NFKC) and reports offsets into the original passage. The answer is split by the exact splitter, the same in Rust and in the Python re-checker (`lumen-lab exact-recheck`), so a caller cannot cut a sentence away from its context.
+
+| Outcome | Verdict | Score | Reasons |
+| --- | --- | --- | --- |
+| Not English or not checkable | `uncertain` | as in standard | `unsupported_language` or `not_checkable` |
+| No verbatim occurrence | `uncertain` | 0 | `not_verbatim` |
+| Occurrence, a context rule fired | `uncertain` | 1 | the context reasons |
+| Occurrence, no rule fired | `supported` | 1 | none |
+
+The score is the match indicator; the verdict carries the release decision. `verifier.backend` is `exact`, `backend_sha256` is `null`, `uncertain_margin` is 0. `options.mode` is validated and echoed but has no effect. Status, summary and `verified_text` follow the rules below unchanged. The rules and cue lists (`configs/exact-cues.json`) are specified in `docs/specs/phase-04-exact-assurance.md` §4.3.
 
 ### Status
 
@@ -159,3 +182,4 @@ RFC 7807 problem details. The CLI prints the same JSON on stderr.
 - Unknown fields are rejected.
 - `question` is used as the engine uses it, so the standalone and engine verdicts agree. The draft said it had no effect.
 - `verify/busy` is added.
+- `options.assurance` with the `exact` preset, `verifier.assurance` and the `not_verbatim` and `context_*` reasons are added, appended after `negation_mismatch` in the reason order. A `standard` report is unchanged.
