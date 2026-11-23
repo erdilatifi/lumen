@@ -48,6 +48,8 @@ jobs:
         working-directory: python
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.13"
@@ -56,6 +58,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy lumen_lab
       - run: uv run pytest -q
+      - name: Reference data audit, no held-out reads since the freeze
+        run: uv run lumen-lab reference-audit --against 5466de4ad8f78eda21f191768ee25b293041f8fb --no-heldout
       - name: External scoring example
         run: >
           uv run lumen-lab score-external ../examples/score-external/results-paragraphs.jsonl
