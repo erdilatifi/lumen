@@ -56,6 +56,7 @@ from lumen_lab import (
     record,
     reference,
     replay,
+    residual,
     revbench,
     revisions,
     runner,
@@ -66,6 +67,7 @@ from lumen_lab import (
     stage2,
     stats,
     survival,
+    swapeval,
     swapset,
     temporal,
     testset,
@@ -2296,6 +2298,65 @@ def cmd_backend_export(args: argparse.Namespace) -> None:
     print(backends.markdown(results))
 
 
+def cmd_residual_score(args: argparse.Namespace) -> None:
+    rows = residual.score(read_jsonl(Path(args.claims)), read_jsonl(Path(args.scores)), args.verifier, residual.Bge())
+    write_jsonl(Path(args.out), rows)
+    print(f"{len(rows)} residual rows, {sum(r['flag'] for r in rows)} flagged, written to {args.out}")
+
+
+def cmd_residual_threshold(args: argparse.Namespace) -> None:
+    pool = [i for i in read_jsonl(Path(args.pool)) if i["split"] == "dev"]
+    values = {r["id"]: r["residual"] for r in read_jsonl(Path(args.residual))}
+    groups = residual.by_construction(pool, values)
+    r_star = residual.threshold(groups)
+    low, high = residual.threshold_interval(pool, values)
+    body = {
+        "r_star": r_star,
+        "interval": [low, high],
+        "pool_sha256": hashlib.sha256(Path(args.pool).read_bytes()).hexdigest(),
+        "pool_items": len(pool),
+        "shares": residual.shares(groups, r_star),
+        "counts": {k: len(v) for k, v in groups.items()},
+        "label_type": "constructed",
+    }
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(body, indent=2))
+
+
+def cmd_swap_t1(args: argparse.Namespace) -> None:
+    items = [i for i in read_jsonl(Path(args.claims)) if i["split"] == "test"]
+    rows = read_jsonl(Path(args.scores))
+    legacy = swapeval.verdicts(rows, f"{args.verifier} legacy")
+    guarded = swapeval.verdicts(rows, args.verifier)
+    systems = {"(a) legacy": legacy, "(b) typed guards": guarded}
+    threshold = None
+    if args.residual:
+        signals = {r["id"]: r for r in read_jsonl(Path(args.residual))}
+        threshold = json.loads(Path(args.threshold).read_text(encoding="utf-8"))["r_star"]
+        systems["(c1) + flag"] = swapeval.raised(guarded, {k: r["flag"] for k, r in signals.items()})
+        systems["(c2) + R > r*"] = swapeval.raised(guarded, {k: r["residual"] > threshold for k, r in signals.items()})
+    t1 = [swapeval.report(name, items, s, legacy) for name, s in systems.items()]
+    kill = [swapeval.report(name, items, s, guarded) for name, s in systems.items() if name.startswith("(c")]
+    parts = [
+        f"# swap-t1\n\nTest half of `{Path(args.claims).name}`, {len(items)} items, verifier `{args.verifier}`. "
+        "Label type: constructed. Rates in percent with 95% document-bootstrap intervals "
+        f"({swapeval.RESAMPLES} resamples, seed {swapeval.SEED}).",
+        swapeval.table(t1, items),
+        "## T1 against (a)",
+        swapeval.verdict_table(t1, "(a)"),
+    ]
+    if threshold is not None:
+        parts.insert(1, f"r* = {threshold:.6f}, fixed on the dev pool before this table was computed.")
+    if kill:
+        parts += ["## Kill rule against (b)", swapeval.verdict_table(kill, "(b)")]
+    body = "\n\n".join(parts) + "\n"
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(body, encoding="utf-8")
+    print(body)
+
+
 def cmd_guards_set(args: argparse.Namespace) -> None:
     report = guardsets.build(Path(args.raw), Path(args.out), args.seed)
     print(json.dumps(report, indent=1))
@@ -2906,6 +2967,28 @@ def main() -> None:
     p.add_argument("--root", required=True, help="the models backends directory, <models>/backends")
     p.add_argument("--out", default=str(ROOT / "benchmarks" / "bakeoff-v2" / "exports.json"))
     p.set_defaults(func=cmd_backend_export)
+
+    p = sub.add_parser("residual-score", help="information residual and substitution flag per verify-bench row")
+    p.add_argument("--claims", required=True)
+    p.add_argument("--scores", required=True, help="JSONL written by lumen lab verify-bench --out")
+    p.add_argument("--verifier", default="nli-deberta-v3-xsmall")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_residual_score)
+
+    p = sub.add_parser("residual-threshold", help="fix r* on the dev control pool")
+    p.add_argument("--pool", default=str(RUNS / "swaps" / "claims-swaps-v2-pool.jsonl"))
+    p.add_argument("--residual", required=True, help="residual-score output for the pool")
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "results" / "residual-threshold.json"))
+    p.set_defaults(func=cmd_residual_threshold)
+
+    p = sub.add_parser("swap-t1", help="T1 and the residual kill rule on the test half of the swap set")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
+    p.add_argument("--scores", required=True)
+    p.add_argument("--verifier", default="nli-deberta-v3-xsmall")
+    p.add_argument("--residual", help="residual-score output for the swap set")
+    p.add_argument("--threshold", default=str(ROOT / "benchmarks" / "results" / "residual-threshold.json"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "results" / "swap-t1.md"))
+    p.set_defaults(func=cmd_swap_t1)
 
     p = sub.add_parser("guards-set", help="cluster and split the typed-guard check sets; prints counts only")
     p.add_argument("--raw", default=str(ROOT / "benchmarks" / "labels" / "guards" / "raw"))
