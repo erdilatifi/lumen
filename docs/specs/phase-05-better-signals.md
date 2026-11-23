@@ -101,6 +101,19 @@ Module `crates/lumen-verify/src/typed.rs`. Pure functions, no model, no dependen
 
 **Acceptance.** Guard code is written against the dev half only. When the code is frozen in a commit, `lumen-lab guards-check` reads the test half once and reports, per kind, the fire and hold rates with two-sided 95% Clopper-Pearson intervals. A kind passes when the lower bound of its fire rate and the lower bound of its hold rate are both ≥ 80%, judged separately, so a guard that never fires fails on fire. With about 42 test items per expectation this allows three misses: a kind whose true rates are 95% passes about 83% of the time, and one whose true rate is 85% about 11% of the time; the prereg states these. A kind that fails ships off. A miss is reported as a miss; the test half is not read again to tune, and any later read is labelled exploratory.
 
+**Dev-half refinements.** These were made while writing the code against the dev half only (144 items; final dev count 74 fire, 0 false fire, 2 missed, 68 hold). The test half was not read.
+
+- A hyphenated compound number word is a number (`fifty-eight` is 58).
+- A plain integer after a mid-sentence capitalised name is a version (`PostgreSQL 14`, `Java 11`), also when the name is a camel-case token the identifier scan took first (`WordPress 6.2`). `revision` and `draft` join the version keywords.
+- Hedge words also apply to claim dates (`around 1950`).
+- `1970s` is not a number. Glued suffixes are read for ordinals and table units (`512MB`, `10ms`, `3x`). A token that is a table unit (`GiB`, `MiB`) is never an identifier.
+- A tool word followed by a lowercase word is one command identifier (`cargo build`, `git rebase`; `go` and `make` are excluded). Dotted lowercase module paths (`os.path`, each part at least two characters) and flags (`-v`, `--jobs`) are identifiers. Identifier comparison treats `::`, `.`, `\` and `/` as one separator.
+- A sentence-initial run of two or more capitalised words that are not stop words is an entity (`Alexander Fleming discovered`); lowercase name particles (`van`, `von`, `de`, `der`, `da`, `di`, `le`, `la`, `du`) may sit inside a run, and a leading `The` is not part of one. The check that a sentence-initial word appears capitalised mid-sentence in the other text runs both ways.
+- The slot rule chooses rivals only. A claim value is matched by an equal evidence value in any slot, so `read_manifest` named in a different clause of the evidence still holds.
+- `kilometers` and `horsepower` were not added to the unit table; they work through the head rule.
+
+Known dev-half misses, left as they are: `kernel 5.15` (a version after a lowercase word) and `revision B` (a letter revision).
+
 **Expectation.** The entity kind is registered as likely to ship off: names in prose vary more than any other kind, and the slot rule is its only defence.
 
 ### 4.3 Pluggable backends
