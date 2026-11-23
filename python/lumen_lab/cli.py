@@ -2211,7 +2211,8 @@ def reference_markdown(result: dict[str, Any]) -> str:
         f"Label type: {reference.LABEL_TYPE}, exploratory. Split: fit only. Input sha256 `{result['input_sha256']}`, "
         f"commit `{result['commit']}`. Intervals are 95% cluster-bootstrap intervals over question groups "
         f"({reference.RESAMPLES} resamples, seed {reference.SEED}). Largest share of resamples dropped as "
-        f"undefined: {result['dropped_share']:.3f}.",
+        f"undefined, among reported intervals: {result['dropped']['share']:.3f} "
+        f"(`{result['dropped']['metric']}`).",
         "",
     ]
     for label, r in result["runs"].items():
@@ -2219,12 +2220,13 @@ def reference_markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def dropped_shares(value: Any) -> list[float]:
+def dropped_shares(value: Any, path: str = "") -> list[tuple[float, str]]:
     if isinstance(value, dict):
-        own = [float(value["dropped_share"])] if "dropped_share" in value else []
-        return own + [x for v in value.values() for x in dropped_shares(v)]
+        shown = "dropped_share" in value and value.get("value") is not None
+        own = [(float(value["dropped_share"]), path)] if shown else []
+        return own + [x for k, v in value.items() for x in dropped_shares(v, f"{path}/{k}")]
     if isinstance(value, list):
-        return [x for v in value for x in dropped_shares(v)]
+        return [x for i, v in enumerate(value) for x in dropped_shares(v, f"{path}/{i}")]
     return []
 
 
@@ -2241,11 +2243,12 @@ def cmd_reference_baseline(args: argparse.Namespace) -> None:
         label, file = spec.split("=", 1)
         runs[label] = reference.baseline(records, reference.read_jsonl(Path(file)), primaries)
     commit = reference.git(ROOT, "rev-parse", "HEAD").strip()
+    share, metric = max(dropped_shares(runs), default=(0.0, "none"))
     result = {
         "split": reference.FIT,
         "input_sha256": sha,
         "commit": commit,
-        "dropped_share": max(dropped_shares(runs), default=0.0),
+        "dropped": {"share": share, "metric": metric},
         "runs": runs,
     }
     out = Path(args.out)
