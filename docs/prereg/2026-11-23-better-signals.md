@@ -165,3 +165,18 @@ Expectations noted before any export: the HHEM card reports results on RAGTruth-
 ## Deviations
 
 None yet.
+
+## Addendum A: exports and contamination flags (2026-11-23, before any bake-off score)
+
+`lumen-lab backend-export --name all` ran once. The RAM gate refused all four exports before any weight download: free RAM was 1.36 GB, below 2.5x the fp32 weights for every candidate (minicheck-roberta-large 3.55 GB, minicheck-deberta-v3-large 4.35 GB, factcg-deberta-v3-large 4.35 GB, hhem-2.1-open 2.48 GB). The outcome is in `benchmarks/bakeoff-v2/exports.json`. These exports go to the owner list; this laptop has 5.8 GB in total, so the two 435 M models cannot pass the gate here at all.
+
+Only the model cards were fetched, each checked against its pinned SHA-256. Flags, set by reading the card paragraphs:
+
+| Backend | Card SHA-256 | Mentions | Contaminated | Reason |
+| --- | --- | --- | --- | --- |
+| minicheck-roberta-large | `63b5beaa…bfa0` | aggrefact | no | LLM-AggreFact named only as an evaluation set unseen in training |
+| minicheck-deberta-v3-large | `b5b57b1b…481d` | aggrefact | no | as above |
+| factcg-deberta-v3-large | `133ac0d6…eb4e` | none | no | names neither benchmark |
+| hhem-2.1-open | `85f87c95…677c` | ragtruth, aggrefact | yes | reports RAGTruth-QA and RAGTruth-Summ results; training data undisclosed |
+
+The bake-off therefore scores lexical, nli-deberta-v3-xsmall, nli-deberta-v3-small and mdeberta-v3-base-xnli (the upstream ships ONNX, so it needs no export; English only).

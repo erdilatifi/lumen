@@ -12,6 +12,7 @@ dependencies = [
 [project.optional-dependencies]
 projection = ["umap-learn>=0.5.7"]
 channels = ["onnxruntime>=1.20", "tokenizers>=0.21"]
+backends = ["torch>=2.5", "transformers>=4.46", "safetensors>=0.4", "onnx>=1.17"]
 
 [project.scripts]
 lumen-lab = "lumen_lab.cli:main"
@@ -45,7 +46,7 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-module = ["umap", "umap.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch"]
+module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

@@ -27,6 +27,7 @@ from lumen_lab import (
     attack,
     audit,
     autolab,
+    backends,
     calibrate,
     chunkgold,
     citeaudit,
@@ -2281,6 +2282,20 @@ def cmd_swapset(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=1))
 
 
+def cmd_backend_export(args: argparse.Namespace) -> None:
+    names = list(backends.CANDIDATES) if args.name == "all" else [args.name]
+    results: dict[str, dict[str, Any]] = {}
+    for name in names:
+        try:
+            results[name] = backends.export(name, Path(args.root))
+        except backends.ExportRefused as refused:
+            results[name] = {"refused": str(refused)}
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(backends.markdown(results))
+
+
 def cmd_guards_set(args: argparse.Namespace) -> None:
     report = guardsets.build(Path(args.raw), Path(args.out), args.seed)
     print(json.dumps(report, indent=1))
@@ -2883,6 +2898,14 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=swapset.SEED)
     p.add_argument("--pool", help="also write the quota-free dev control pool that sets r* to this path")
     p.set_defaults(func=cmd_swapset)
+
+    p = sub.add_parser(
+        "backend-export", help="fetch a pinned NLI backend, check its hashes and export it to ONNX with backend.json"
+    )
+    p.add_argument("--name", default="all", choices=[*backends.CANDIDATES, "all"])
+    p.add_argument("--root", required=True, help="the models backends directory, <models>/backends")
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "bakeoff-v2" / "exports.json"))
+    p.set_defaults(func=cmd_backend_export)
 
     p = sub.add_parser("guards-set", help="cluster and split the typed-guard check sets; prints counts only")
     p.add_argument("--raw", default=str(ROOT / "benchmarks" / "labels" / "guards" / "raw"))
