@@ -94,6 +94,8 @@ struct Scored<'a> {
     score: f32,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     unmatched: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence: Option<&'a str>,
     ms: f64,
 }
 
@@ -190,6 +192,7 @@ pub async fn verify_bench(
                     contradicted,
                     score: c.score,
                     unmatched: &c.unmatched,
+                    evidence: c.evidence.first().map(|e| e.text.as_str()),
                     ms,
                 };
                 writeln!(out, "{}", serde_json::to_string(&row)?)?;
@@ -261,8 +264,8 @@ fn landing(found: lumen_core::span::Reanchor) -> serde_json::Value {
 }
 
 pub fn remap_file(input: &Path, out: &mut dyn Write) -> Result<()> {
-    use lumen_core::remap::{DiffMap, Remap, remap};
-    use lumen_core::span::{Anchor, reanchor};
+    use lumen_core::remap::{remap, DiffMap, Remap};
+    use lumen_core::span::{reanchor, Anchor};
     let file =
         std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
     for (n, line) in std::io::BufReader::new(file).lines().enumerate() {
@@ -345,6 +348,30 @@ mod tests {
         assert_eq!(ids, ["a1#0", "a1#1"]);
         assert_eq!(cases[1].sentence, "Values drop at scope end [S1].");
         assert!(cases[1].chunks.contains_key("k"));
+    }
+
+    #[tokio::test]
+    async fn verify_rows_carry_the_best_evidence_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("claims.jsonl");
+        std::fs::write(
+            &input,
+            r#"{"id":"c1","claim":"Rust has owners.","premise":{"document_id":"d","start":0,"text":"Rust has owners."}}"#,
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        verify_bench(&input, &["lexical".into()], dir.path(), &mut out)
+            .await
+            .unwrap();
+        let rows: Vec<serde_json::Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 3);
+        assert!(rows
+            .iter()
+            .all(|r| r["evidence"].as_str().unwrap().contains("Rust has owners")));
     }
 
     #[test]
