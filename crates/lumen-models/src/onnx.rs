@@ -3,9 +3,12 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-use lumen_core::traits::{EmbedKind, Embedder, ReadSpan, Reader, Reranker, Verifier, normalize};
+use lumen_core::traits::{
+    EmbedKind, Embedder, ReadSpan, Reader, Reranker, Tuning, Verifier, normalize,
+};
 use lumen_core::{Error, Result};
 
+use crate::backend::{BackendRecord, Input, MIN_PREMISE_TOKENS, Output};
 use crate::cpu::{OrtPool, cpu_budget, ort_pool};
 use ort::environment::{Environment, GlobalThreadPoolOptions};
 use ort::session::{Session, SessionInputValue};
@@ -87,6 +90,10 @@ struct Encoder {
 
 impl Encoder {
     fn load(dir: &Path) -> Result<Self> {
+        Self::open(dir, MAX_LEN, false)
+    }
+
+    fn open(dir: &Path, max_len: usize, own_padding: bool) -> Result<Self> {
         let builder = Session::builder(environment()?).map_err(err)?;
         let mut builder = match ort_pool() {
             OrtPool::Global => builder,
@@ -104,10 +111,14 @@ impl Encoder {
             .iter()
             .any(|i| i.name() == "token_type_ids");
         let mut tokenizer = Tokenizer::from_file(dir.join("tokenizer.json")).map_err(err)?;
-        tokenizer.with_padding(Some(PaddingParams::default()));
+        let padding = match tokenizer.get_padding() {
+            Some(p) if own_padding => p.clone(),
+            _ => PaddingParams::default(),
+        };
+        tokenizer.with_padding(Some(padding));
         tokenizer
             .with_truncation(Some(TruncationParams {
-                max_length: MAX_LEN,
+                max_length: max_len,
                 ..Default::default()
             }))
             .map_err(err)?;
@@ -298,6 +309,7 @@ pub struct OnnxNli {
     id: String,
     encoder: Encoder,
     entailment: usize,
+    record: Option<BackendRecord>,
 }
 
 impl OnnxNli {
@@ -309,7 +321,154 @@ impl OnnxNli {
             id: id.into(),
             encoder: Encoder::load(dir)?,
             entailment,
+            record: None,
         })
+    }
+
+    pub fn from_record(dir: &Path) -> Result<Self> {
+        let record = BackendRecord::load(dir)?;
+        let me = Self {
+            id: record.name.clone(),
+            encoder: Encoder::open(dir, record.max_tokens, true)?,
+            entailment: record.supported_index,
+            record: Some(record),
+        };
+        me.scores(&[("probe".into(), "probe".into())])?;
+        Ok(me)
+    }
+
+    fn scores(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
+        let Some(record) = &self.record else {
+            let pairs: Vec<(&str, &str)> = pairs
+                .iter()
+                .map(|(claim, premise)| (premise.as_str(), claim.as_str()))
+                .collect();
+            return Ok(pair_logits(&self.encoder, &pairs)?
+                .iter()
+                .map(|logits| softmax_at(logits, self.entailment))
+                .collect());
+        };
+        let tokenizer = &self.encoder.tokenizer;
+        let prompts = pairs
+            .iter()
+            .map(|(claim, premise)| prompt(tokenizer, record, premise, claim))
+            .collect::<Result<Vec<_>>>()?;
+        let lengths: Vec<usize> = prompts.iter().map(|p| p.bytes() / 3).collect();
+        let mut out = vec![0.0; prompts.len()];
+        for group in batches(&lengths) {
+            let inputs = group.iter().map(|&i| prompts[i].input()).collect();
+            let (shape, data) = self.encoder.run(inputs)?;
+            let rows = rows(&shape, &data, record.output, self.entailment)
+                .ok_or_else(|| shape_error(&self.id, &shape))?;
+            for (row, logits) in rows.enumerate() {
+                out[group[row]] = supported(logits, self.entailment);
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn supported(logits: &[f32], index: usize) -> f32 {
+    let score = softmax_at(logits, index);
+    if score.is_nan() { 0.0 } else { score }
+}
+
+fn shape_error(id: &str, shape: &[usize]) -> Error {
+    Error::Model(format!("backend '{id}': unexpected output shape {shape:?}"))
+}
+
+fn rows<'a>(
+    shape: &[usize],
+    data: &'a [f32],
+    output: Output,
+    index: usize,
+) -> Option<impl Iterator<Item = &'a [f32]>> {
+    let (stride, labels) = match (output, shape) {
+        (Output::Sequence, &[_, labels]) => (labels, labels),
+        (Output::FirstToken, &[_, seq, labels]) => (seq * labels, labels),
+        _ => return None,
+    };
+    (index < labels).then(|| data.chunks(stride).map(move |row| &row[..labels]))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Prompt {
+    Pair(String, String),
+    Single(String),
+}
+
+impl Prompt {
+    fn input(&self) -> EncodeInput<'_> {
+        match self {
+            Prompt::Pair(premise, claim) => (premise.as_str(), claim.as_str()).into(),
+            Prompt::Single(text) => text.as_str().into(),
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        match self {
+            Prompt::Pair(premise, claim) => premise.len() + claim.len(),
+            Prompt::Single(text) => text.len(),
+        }
+    }
+}
+
+fn render(template: &str, premise: &str, claim: &str) -> String {
+    template
+        .split("{premise}")
+        .map(|part| part.replace("{claim}", claim))
+        .collect::<Vec<_>>()
+        .join(premise)
+}
+
+fn frame(record: &BackendRecord, premise: &str, claim: &str) -> Prompt {
+    match record.input {
+        Input::Pair => Prompt::Pair(premise.into(), claim.into()),
+        Input::Template => Prompt::Single(render(
+            record.template.as_deref().unwrap_or_default(),
+            premise,
+            claim,
+        )),
+    }
+}
+
+fn cut<'a>(tokenizer: &Tokenizer, text: &'a str, budget: usize) -> Result<&'a str> {
+    if budget == 0 {
+        return Ok("");
+    }
+    let encoding = tokenizer.encode(text, false).map_err(err)?;
+    Ok(match encoding.get_offsets().get(budget - 1) {
+        Some(&(_, end)) if encoding.len() > budget => &text[..end],
+        _ => text,
+    })
+}
+
+fn overflow(tokenizer: &Tokenizer, prompt: &Prompt) -> Result<usize> {
+    let encoding = tokenizer.encode(prompt.input(), true).map_err(err)?;
+    Ok(encoding.get_overflowing().iter().map(Encoding::len).sum())
+}
+
+pub fn prompt(
+    tokenizer: &Tokenizer,
+    record: &BackendRecord,
+    premise: &str,
+    claim: &str,
+) -> Result<Prompt> {
+    let empty = tokenizer
+        .encode(frame(record, "", claim).input(), true)
+        .map_err(err)?;
+    let room = record.max_tokens.saturating_sub(empty.len());
+    if !empty.get_overflowing().is_empty() || room < MIN_PREMISE_TOKENS {
+        return Ok(frame(record, premise, claim));
+    }
+    let mut budget = room;
+    loop {
+        let prompt = frame(record, cut(tokenizer, premise, budget)?, claim);
+        let over = overflow(tokenizer, &prompt)?;
+        if over == 0 || budget <= over {
+            return Ok(prompt);
+        }
+        budget -= over;
     }
 }
 
@@ -330,22 +489,19 @@ impl Verifier for OnnxNli {
     }
 
     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>> {
-        let pairs: Vec<(&str, &str)> = premises.iter().map(|p| (p.as_str(), claim)).collect();
-        Ok(pair_logits(&self.encoder, &pairs)?
+        let pairs: Vec<(String, String)> = premises
             .iter()
-            .map(|logits| softmax_at(logits, self.entailment))
-            .collect())
+            .map(|p| (claim.to_string(), p.clone()))
+            .collect();
+        self.scores(&pairs)
     }
 
     fn entailment_pairs(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
-        let pairs: Vec<(&str, &str)> = pairs
-            .iter()
-            .map(|(claim, premise)| (premise.as_str(), claim.as_str()))
-            .collect();
-        Ok(pair_logits(&self.encoder, &pairs)?
-            .iter()
-            .map(|logits| softmax_at(logits, self.entailment))
-            .collect())
+        self.scores(pairs)
+    }
+
+    fn tuning(&self) -> Option<Tuning> {
+        self.record.as_ref().map(BackendRecord::tuning)
     }
 }
 
@@ -482,5 +638,126 @@ mod tests {
         let mut all: Vec<usize> = batches(&lengths).into_iter().flatten().collect();
         all.sort();
         assert_eq!(all, (0..lengths.len()).collect::<Vec<_>>());
+    }
+
+    fn fixture(input: &str, template: Option<&str>) -> (Tokenizer, BackendRecord) {
+        let special = |id: &str| serde_json::json!({"SpecialToken": {"id": id, "type_id": 0}});
+        let sequence = |id: &str, type_id: u32| serde_json::json!({"Sequence": {"id": id, "type_id": type_id}});
+        let tokens = |id: &str, n: u32| serde_json::json!({"id": id, "ids": [n], "tokens": [id]});
+        let json = serde_json::json!({
+            "version": "1.0",
+            "truncation": null,
+            "padding": null,
+            "added_tokens": [],
+            "normalizer": null,
+            "pre_tokenizer": {"type": "Whitespace"},
+            "post_processor": {
+                "type": "TemplateProcessing",
+                "single": [special("[CLS]"), sequence("A", 0), special("[SEP]")],
+                "pair": [special("[CLS]"), sequence("A", 0), special("[SEP]"), sequence("B", 1), special("[SEP]")],
+                "special_tokens": {"[CLS]": tokens("[CLS]", 1), "[SEP]": tokens("[SEP]", 2)}
+            },
+            "decoder": null,
+            "model": {
+                "type": "WordLevel",
+                "vocab": {"[PAD]": 0, "[CLS]": 1, "[SEP]": 2, "[UNK]": 3, "p": 4, "c": 5},
+                "unk_token": "[UNK]"
+            }
+        });
+        let mut tokenizer: Tokenizer = json.to_string().parse().unwrap();
+        let record = BackendRecord::parse(
+            &serde_json::json!({
+                "name": "fixture",
+                "input": input,
+                "template": template,
+                "output": "sequence",
+                "supported_index": 1,
+                "max_tokens": 64,
+                "thresholds": {"supported": 0.5, "partial": 0.2},
+                "margin": 0.45,
+                "licence": "MIT",
+                "source": "https://huggingface.co/example/fixture",
+                "revision": "0",
+                "onnx_sha256": "0"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        tokenizer
+            .with_truncation(Some(TruncationParams {
+                max_length: record.max_tokens,
+                ..Default::default()
+            }))
+            .unwrap();
+        (tokenizer, record)
+    }
+
+    fn words(word: &str, n: usize) -> String {
+        vec![word; n].join(" ")
+    }
+
+    fn claim_tokens(tokenizer: &Tokenizer, prompt: &Prompt) -> (usize, usize) {
+        let encoding = tokenizer.encode(prompt.input(), true).unwrap();
+        let claims = encoding.get_ids().iter().filter(|&&id| id == 5).count();
+        (claims, encoding.len())
+    }
+
+    #[test]
+    fn a_long_premise_is_cut_and_every_claim_token_stays() {
+        let premise = words("p", 600);
+        for (input, template) in [
+            ("pair", None),
+            ("template", Some("premise {premise} claim {claim} end")),
+        ] {
+            let (tokenizer, record) = fixture(input, template);
+            let prompt = prompt(&tokenizer, &record, &premise, &words("c", 9)).unwrap();
+            let (claims, len) = claim_tokens(&tokenizer, &prompt);
+            assert_eq!(claims, 9, "{input}");
+            assert_eq!(len, record.max_tokens, "{input}");
+        }
+    }
+
+    #[test]
+    fn a_short_premise_is_left_whole() {
+        let (tokenizer, record) = fixture("pair", None);
+        let prompt = prompt(&tokenizer, &record, "p p p", "c c").unwrap();
+        assert_eq!(prompt, Prompt::Pair("p p p".into(), "c c".into()));
+    }
+
+    #[test]
+    fn a_claim_too_long_for_the_window_falls_back_to_longest_first() {
+        let (tokenizer, record) = fixture("pair", None);
+        let prompt = prompt(&tokenizer, &record, &words("p", 600), &words("c", 600)).unwrap();
+        let (claims, len) = claim_tokens(&tokenizer, &prompt);
+        assert_eq!(len, record.max_tokens);
+        assert!(claims > 0);
+    }
+
+    #[test]
+    fn templates_fill_both_slots_once() {
+        assert_eq!(
+            render("P: {premise} H: {claim}", "a {claim}", "b"),
+            "P: a {claim} H: b"
+        );
+    }
+
+    #[test]
+    fn first_token_outputs_read_position_zero() {
+        let data: Vec<f32> = (0..12).map(|x| x as f32).collect();
+        let first: Vec<&[f32]> = rows(&[2, 3, 2], &data, Output::FirstToken, 1)
+            .unwrap()
+            .collect();
+        assert_eq!(first, [&[0.0, 1.0][..], &[6.0, 7.0][..]]);
+        let sequence: Vec<&[f32]> = rows(&[4, 3], &data, Output::Sequence, 2).unwrap().collect();
+        assert_eq!(sequence.len(), 4);
+        assert_eq!(sequence[1], [3.0, 4.0, 5.0]);
+        assert!(rows(&[2, 3, 2], &data, Output::Sequence, 1).is_none());
+        assert!(rows(&[4, 3], &data, Output::Sequence, 3).is_none());
+    }
+
+    #[test]
+    fn a_nan_score_counts_as_zero() {
+        assert_eq!(supported(&[f32::NAN, 1.0], 1), 0.0);
+        assert!((supported(&[0.0, 0.0], 1) - 0.5).abs() < 1e-6);
     }
 }

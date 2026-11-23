@@ -1,3 +1,4 @@
+mod backend;
 mod batcher;
 mod cpu;
 mod download;
@@ -10,6 +11,7 @@ mod profile;
 mod registry;
 mod wait;
 
+pub use backend::{BackendRecord, Input, Output, RECORD, backend_dir};
 pub use batcher::{EmbedBatcher, Queued};
 pub use cpu::{CpuBudget, OrtPool, cpu_budget, ort_pool};
 pub use download::models_dir;

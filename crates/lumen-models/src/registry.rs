@@ -95,6 +95,15 @@ pub const SPECS: &[Spec] = &[
         weights: FP32,
     },
     Spec {
+        id: "mdeberta-v3-base-xnli",
+        repo: "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7",
+        revision: "b5113eb38ab63efdd7f280f8c144ea8b13f978ce",
+        kind: ModelKind::Nli,
+        dim: 3,
+        query_prefix: "",
+        weights: INT8,
+    },
+    Spec {
         id: "tinyroberta-squad2",
         repo: "onnx-community/tinyroberta-squad2-ONNX",
         revision: "7c9f69b7e6228375169a4553bcfa6639152e3a69",
@@ -180,11 +189,15 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
     }
     #[cfg(feature = "onnx")]
     {
-        let s = spec(id)
-            .filter(|s| s.kind == ModelKind::Nli)
-            .ok_or_else(|| unknown("verifier", id))?;
-        let dir = crate::download::ensure(s, root).await?;
-        Ok(Arc::new(crate::onnx::OnnxNli::load(s.id, &dir)?))
+        match nli_spec(id) {
+            Some(s) => {
+                let dir = crate::download::ensure(s, root).await?;
+                Ok(Arc::new(crate::onnx::OnnxNli::load(s.id, &dir)?))
+            }
+            None => Ok(Arc::new(crate::onnx::OnnxNli::from_record(&backend(
+                id, root,
+            )?)?)),
+        }
     }
     #[cfg(not(feature = "onnx"))]
     {
@@ -197,9 +210,9 @@ pub fn verifier_weights(id: &str, root: &Path) -> Result<Option<PathBuf>> {
     if id == "lexical" {
         return Ok(None);
     }
-    let s = spec(id)
-        .filter(|s| s.kind == ModelKind::Nli)
-        .ok_or_else(|| unknown("verifier", id))?;
+    let Some(s) = nli_spec(id) else {
+        return backend(id, root).map(|dir| Some(dir.join("model.onnx")));
+    };
     crate::download::present(s, root)
         .map(|dir| Some(dir.join("model.onnx")))
         .ok_or_else(|| {
@@ -207,6 +220,16 @@ pub fn verifier_weights(id: &str, root: &Path) -> Result<Option<PathBuf>> {
                 "verifier '{id}' is not downloaded; run `lumen pull {id}`"
             ))
         })
+}
+
+fn nli_spec(id: &str) -> Option<&'static Spec> {
+    spec(id).filter(|s| s.kind == ModelKind::Nli)
+}
+
+fn backend(id: &str, root: &Path) -> Result<PathBuf> {
+    let dir = crate::backend::backend_dir(id, root).ok_or_else(|| unknown("verifier", id))?;
+    crate::backend::BackendRecord::load(&dir)?;
+    Ok(dir)
 }
 
 pub fn sha256_file(path: &Path) -> Result<String> {
@@ -258,5 +281,42 @@ pub fn load_reader(id: &str, root: &Path) -> Result<Option<Arc<dyn Reader>>> {
     {
         let _ = dir;
         Err(onnx_disabled(id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RECORD: &str = r#"{"name": "fixture", "input": "pair", "output": "sequence", "supported_index": 1,
+        "max_tokens": 64, "thresholds": {"supported": 0.5, "partial": 0.2}, "margin": 0.45,
+        "licence": "MIT", "source": "https://huggingface.co/example/fixture", "revision": "0", "onnx_sha256": "0"}"#;
+
+    #[test]
+    fn backend_directories_need_a_record_and_registry_ids_win() {
+        let root = std::env::temp_dir().join(format!("lumen-registry-{}", std::process::id()));
+        let dir = root.join("backends").join("fixture");
+        std::fs::create_dir_all(&dir).unwrap();
+        let error = verifier_weights("fixture", &root).unwrap_err().to_string();
+        assert!(error.contains("backend.json"), "{error}");
+        std::fs::write(dir.join("backend.json"), RECORD).unwrap();
+        assert_eq!(
+            verifier_weights("fixture", &root).unwrap(),
+            Some(dir.join("model.onnx"))
+        );
+        let direct = format!("onnx:{}", dir.display());
+        assert_eq!(
+            verifier_weights(&direct, &root).unwrap(),
+            Some(dir.join("model.onnx"))
+        );
+        let shadow = root.join("backends").join("nli-deberta-v3-xsmall");
+        std::fs::create_dir_all(&shadow).unwrap();
+        std::fs::write(shadow.join("backend.json"), RECORD).unwrap();
+        let error = verifier_weights("nli-deberta-v3-xsmall", &root)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("lumen pull"), "{error}");
+        assert!(verifier_weights("missing", &root).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
