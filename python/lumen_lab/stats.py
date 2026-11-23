@@ -248,6 +248,12 @@ def clopper_pearson_upper(k: int, n: int, delta: float) -> float:
     return high
 
 
+def clopper_pearson(k: int, n: int, alpha: float = ALPHA) -> tuple[float, float]:
+    if n == 0:
+        return 0.0, 1.0
+    return 1.0 - clopper_pearson_upper(n - k, n, alpha / 2), clopper_pearson_upper(k, n, alpha / 2)
+
+
 def cluster_bootstrap(
     clusters: Sequence[Sequence[Any]],
     statistic: Callable[[list[Any]], float],

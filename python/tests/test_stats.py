@@ -6,6 +6,7 @@ from lumen_lab.stats import (
     auroc,
     benjamini_hochberg,
     bootstrap,
+    clopper_pearson,
     clopper_pearson_upper,
     cluster_bootstrap,
     detectable,
@@ -96,6 +97,13 @@ def test_clopper_pearson_upper_matches_closed_form_and_known_values() -> None:
     assert clopper_pearson_upper(0, 528, 0.005) <= 0.01 < clopper_pearson_upper(0, 527, 0.005)
     assert math.isclose(clopper_pearson_upper(1, 10, 0.025), 0.4450, abs_tol=1e-4)
     assert clopper_pearson_upper(5, 5, 0.05) == 1.0
+
+
+def test_clopper_pearson_two_sided_known_values() -> None:
+    low, high = clopper_pearson(8, 10)
+    assert math.isclose(low, 0.4439, abs_tol=1e-4) and math.isclose(high, 0.9748, abs_tol=1e-4)
+    assert clopper_pearson(0, 10)[0] == 0.0 and clopper_pearson(10, 10)[1] == 1.0
+    assert clopper_pearson(0, 0) == (0.0, 1.0)
 
 
 def test_cluster_bootstrap_is_reproducible_and_brackets_the_point() -> None:
