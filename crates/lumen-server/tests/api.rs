@@ -1891,6 +1891,41 @@ async fn verify_never_falls_back_to_another_model() {
     );
 }
 
+#[tokio::test]
+async fn exact_verify_needs_no_model_but_takes_a_permit() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.pipeline.verify.model = "nli-deberta-v3-xsmall".into();
+    })
+    .await;
+    let exact = json!({
+        "format": lumen_verify::FORMAT,
+        "answer": "Each value in Rust has an owner.",
+        "passages": ["Each value in Rust has an owner. Ownership moves on assignment."],
+        "options": { "assurance": "exact" }
+    });
+    let body = exact.to_string().into_bytes();
+    let (status, _, report) = verify_raw(&engine, body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["status"], "supported");
+    assert_eq!(report["verifier"]["backend"], "exact");
+    assert_eq!(report["verifier"]["assurance"], "exact");
+    let (status, _, problem) = verify_raw(&engine, verify_body().to_string().into_bytes()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/model-unavailable");
+    let held = engine
+        .verify_permits
+        .clone()
+        .acquire_many_owned(2)
+        .await
+        .unwrap();
+    let (status, _, problem) = verify_raw(&engine, body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/busy");
+    drop(held);
+}
+
 async fn verify_raw(engine: &Arc<Engine>, body: Vec<u8>) -> (StatusCode, Option<String>, Value) {
     let app = lumen_server::api::router(engine.clone());
     let request = Request::post("/v1/verify")
@@ -1924,8 +1959,14 @@ async fn verify_rejects_oversized_bodies_and_bursts() {
     let (status, _, problem) = verify_raw(&engine, b"{\"answer\": 1}".to_vec()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
     assert_eq!(problem["type"], "/problems/verify/invalid-request");
-    let held = engine.verify_permits.clone().acquire_many_owned(2).await.unwrap();
-    let (status, retry, problem) = verify_raw(&engine, verify_body().to_string().into_bytes()).await;
+    let held = engine
+        .verify_permits
+        .clone()
+        .acquire_many_owned(2)
+        .await
+        .unwrap();
+    let (status, retry, problem) =
+        verify_raw(&engine, verify_body().to_string().into_bytes()).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
     assert_eq!(problem["type"], "/problems/verify/busy");
     assert_eq!(retry.as_deref(), Some("1"));
@@ -1933,5 +1974,6 @@ async fn verify_rejects_oversized_bodies_and_bursts() {
     let (status, _, report) = verify_raw(&engine, verify_body().to_string().into_bytes()).await;
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(report["verifier"]["backend"], "lexical");
+    assert!(report["verifier"].get("assurance").is_none(), "{report}");
     assert_eq!(report["verifier"]["backend_sha256"], Value::Null);
 }

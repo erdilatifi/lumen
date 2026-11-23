@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use anyhow::Result;
 use lumen_core::traits::Verifier;
-use lumen_verify::{Checker, FORMAT, Limits, Pairs, Reason, Report, Request, VerdictName};
+use lumen_verify::{Checker, FORMAT, Limits, Outcome, Pairs, Reason, Report, Request, VerdictName};
 use serde_json::{Map, Value, json};
 
 pub const INPUT_ERROR: u8 = 2;
@@ -41,6 +41,7 @@ pub struct Args {
     pub out: Option<PathBuf>,
     pub json: bool,
     pub fail_on: Vec<String>,
+    pub assurance: Option<String>,
     pub limits: Limits,
 }
 
@@ -109,23 +110,29 @@ pub async fn run(args: Args, verifier_id: &str, models_dir: &Path) -> Result<u8>
             return Ok(INPUT_ERROR);
         }
     };
-    let (verifier, sha256) = match open(verifier_id, models_dir).await {
-        Ok(opened) => opened,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return Ok(MODEL_MISSING);
+    let checker = if requests.iter().all(Request::is_exact) {
+        None
+    } else {
+        match open(verifier_id, models_dir).await {
+            Ok((verifier, sha256)) => Some(Checker::new(verifier, sha256)),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return Ok(MODEL_MISSING);
+            }
         }
     };
     let limits = args.limits;
     let checked =
-        tokio::task::spawn_blocking(move || check_all(verifier, sha256, &requests, &limits))
+        tokio::task::spawn_blocking(move || check_all(checker.as_ref(), &requests, &limits))
             .await??;
     let mut sink: Box<dyn Write> = match &args.out {
         Some(path) => Box::new(std::io::BufWriter::new(std::fs::File::create(path)?)),
         None => Box::new(std::io::stdout().lock()),
     };
     for report in &checked.reports {
-        if human {
+        if human && report.verifier.assurance.is_some() {
+            released(report, &mut sink)?;
+        } else if human {
             table(report, &mut sink)?;
         } else {
             writeln!(sink, "{}", serde_json::to_string(report)?)?;
@@ -169,7 +176,7 @@ fn prepare(args: &Args) -> Result<(Vec<Request>, Vec<Rule>), InputError> {
     };
     let requests = rows
         .into_iter()
-        .map(|row| request(row, map.as_ref(), &args.limits))
+        .map(|row| request(row, map.as_ref(), args.assurance.as_deref(), &args.limits))
         .collect::<Result<Vec<_>, _>>()?;
     Ok((requests, rules))
 }
@@ -253,6 +260,7 @@ fn mapping(pairs: &[String]) -> Result<Option<Vec<(String, String)>>, InputError
 fn request(
     row: Row,
     map: Option<&Vec<(String, String)>>,
+    assurance: Option<&str>,
     limits: &Limits,
 ) -> Result<Request, InputError> {
     let line = row.line;
@@ -279,8 +287,11 @@ fn request(
             ))
         })?,
     };
-    let request: Request = serde_json::from_value(value)
+    let mut request: Request = serde_json::from_value(value)
         .map_err(|e| InputError::invalid(format!("line {line}: {e}")))?;
+    if let Some(assurance) = assurance {
+        request.options.assurance = Some(assurance.to_string());
+    }
     lumen_verify::request::prepare(&request, limits).map_err(|e| InputError::at(line, e))?;
     Ok(request)
 }
@@ -323,13 +334,7 @@ struct Checked {
     quoted: usize,
 }
 
-fn check_all(
-    verifier: Arc<dyn Verifier>,
-    sha256: Option<String>,
-    requests: &[Request],
-    limits: &Limits,
-) -> Result<Checked> {
-    let checker = Checker::new(verifier, sha256);
+fn check_all(checker: Option<&Checker>, requests: &[Request], limits: &Limits) -> Result<Checked> {
     let started = Instant::now();
     let mut checked = Checked {
         reports: Vec::with_capacity(requests.len()),
@@ -340,7 +345,14 @@ fn check_all(
     };
     for request in requests {
         let t = Instant::now();
-        let outcome = checker.check(request, limits)?;
+        let outcome = match checker {
+            Some(checker) => checker.check(request, limits)?,
+            None => Outcome {
+                report: lumen_verify::check::check_exact(request, limits)?,
+                pairs: Pairs::default(),
+                quoted: 0,
+            },
+        };
         checked.millis.push(t.elapsed().as_secs_f64() * 1000.0);
         checked.pairs.batched += outcome.pairs.batched;
         checked.pairs.live += outcome.pairs.live;
@@ -418,6 +430,18 @@ fn table(report: &Report, sink: &mut dyn Write) -> std::io::Result<()> {
                 format!("[{}]", reasons.join(", "))
             }
         )?;
+    }
+    writeln!(sink, "status: {}", report.status.as_str())
+}
+
+fn released(report: &Report, sink: &mut dyn Write) -> std::io::Result<()> {
+    for s in &report.sentences {
+        let text = s.text.trim();
+        if s.verdict == VerdictName::Supported {
+            writeln!(sink, "{text}")?;
+        } else {
+            writeln!(sink, "[unverified] {text}")?;
+        }
     }
     writeln!(sink, "status: {}", report.status.as_str())
 }
@@ -529,6 +553,7 @@ mod tests {
         let ragas = request(
             row(json!({"user_input": "q?", "response": "The pool has 4 workers.", "retrieved_contexts": ["The pool has 4 workers."], "reference": "x"})),
             None,
+            None,
             &limits,
         )
         .ok()
@@ -538,18 +563,20 @@ mod tests {
         let deepeval = request(
             row(json!({"input": "q?", "actual_output": "A b.", "retrieval_context": ["A b."]})),
             None,
+            None,
             &limits,
         )
         .ok()
         .unwrap();
         assert_eq!(deepeval.answer, "A b.");
         let both = json!({"response": "A.", "retrieved_contexts": ["A."], "actual_output": "A.", "retrieval_context": ["A."]});
-        assert!(request(row(both), None, &limits).is_err());
-        assert!(request(row(json!({"text": "A."})), None, &limits).is_err());
+        assert!(request(row(both), None, None, &limits).is_err());
+        assert!(request(row(json!({"text": "A."})), None, None, &limits).is_err());
         let map = mapping(&["answer=out,passages=ctx".into()]).ok().unwrap();
         let mapped = request(
             row(json!({"out": "A b.", "ctx": ["A b."], "id": "r1"})),
             map.as_ref(),
+            None,
             &limits,
         )
         .ok()

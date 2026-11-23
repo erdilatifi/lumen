@@ -153,7 +153,7 @@ enum Command {
         about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
         long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
 
-INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 the verifier model is not downloaded or cannot load."
+INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 the verifier model is not downloaded or cannot load."
     )]
     Verify {
         #[arg(
@@ -185,6 +185,12 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
             help = "Exit 1 when METRIC > N or METRIC >= N holds; METRIC is a verdict count or <verdict>_rate, comma separated"
         )]
         fail_on: Vec<String>,
+        #[arg(
+            long,
+            value_parser = ["standard", "exact"],
+            help = "standard checks entailment with the verifier model; exact releases only verbatim quotes in a safe context and needs no model [default: each request's options.assurance]"
+        )]
+        assurance: Option<String>,
         #[arg(
             long,
             help = "Most passages per request [default: LUMEN_VERIFY_MAX_PASSAGES or 64]"
@@ -682,6 +688,7 @@ async fn run(cli: Cli) -> Result<()> {
             out,
             json,
             fail_on,
+            assurance,
             max_passages,
             max_sentences,
             max_bytes,
@@ -696,6 +703,7 @@ async fn run(cli: Cli) -> Result<()> {
                 out,
                 json,
                 fail_on,
+                assurance,
                 limits: lumen_verify::Limits {
                     max_passages: max_passages.unwrap_or(defaults.max_passages),
                     max_sentences: max_sentences.unwrap_or(defaults.max_sentences),

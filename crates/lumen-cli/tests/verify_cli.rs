@@ -181,3 +181,40 @@ async fn missing_model_exits_three_without_a_download() {
         .count();
     assert_eq!(models, 0);
 }
+
+#[tokio::test]
+async fn exact_assurance_needs_no_model() {
+    let dir = tempfile::tempdir().unwrap();
+    workspace(dir.path(), "nli-deberta-v3-xsmall");
+    let (proxy, seen) = recording_proxy().await;
+    let answer = "The cache is flushed when the server stops. The moon is cheese.";
+    let passage = "The cache is flushed when the server stops.";
+    let base = [
+        "verify",
+        "--answer",
+        answer,
+        "--passage",
+        passage,
+        "--assurance",
+        "exact",
+    ];
+    let output = lumen(dir.path(), &proxy, &[&base[..], &["--json"]].concat(), None).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["status"], "partial");
+    assert_eq!(report["verifier"]["assurance"], "exact");
+    assert_eq!(report["sentences"][0]["verdict"], "supported");
+    let output = lumen(dir.path(), &proxy, &base, None).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        "The cache is flushed when the server stops.\n[unverified] The moon is cheese.\nstatus: partial\n"
+    );
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        std::fs::read_dir(dir.path().join("models"))
+            .unwrap()
+            .count(),
+        0
+    );
+}

@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::rejection::BytesRejection;
 use axum::extract::State;
+use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use lumen_verify::check::check_exact;
 use lumen_verify::request::parse;
 use lumen_verify::{Checker, Limits, Report, VerifyError};
 
@@ -52,11 +53,11 @@ fn body(body: Result<Bytes, BytesRejection>, limits: &Limits) -> ApiResult<Bytes
 }
 
 #[utoipa::path(post, path = "/v1/verify", request_body = lumen_verify::Request,
-    responses((status = 200, description = "a lumen-verify/0.1 report", body = Report),
+    responses((status = 200, description = "a lumen-verify/0.1 report; options.assurance \"exact\" needs no verifier model", body = Report),
         (status = 400, description = "verify/invalid-request: the body is not a valid lumen-verify/0.1 request", body = super::error::Problem),
         (status = 401, description = "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1", body = super::error::Problem),
         (status = 413, description = "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES", body = super::error::Problem),
-        (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load; verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem)))]
+        (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem)))]
 pub async fn verify(
     State(e): State<Arc<Engine>>,
     Extension(caller): Extension<Caller>,
@@ -67,14 +68,19 @@ pub async fn verify(
     }
     let limits = limits(&e);
     let request = parse(&body(raw, &limits)?, &limits).map_err(rejected)?;
-    let id = e.config.pipeline.verify.model.clone();
-    let (verifier, sha256) = e.strict_verifier(&id).await.map_err(|err| {
-        problem(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "verify/model-unavailable",
-            format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
-        )
-    })?;
+    let checker = if request.is_exact() {
+        None
+    } else {
+        let id = e.config.pipeline.verify.model.clone();
+        let (verifier, sha256) = e.strict_verifier(&id).await.map_err(|err| {
+            problem(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "verify/model-unavailable",
+                format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
+            )
+        })?;
+        Some(Checker::new(verifier, sha256))
+    };
     admit(&e)?;
     let permit = e.verify_permits.clone().try_acquire_owned().map_err(|_| {
         let mut busy = problem(
@@ -85,13 +91,15 @@ pub async fn verify(
         busy.retry_after = Some(1);
         busy
     })?;
-    let checker = Checker::new(verifier, sha256);
-    let outcome = tokio::task::spawn_blocking(move || {
+    let report = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        checker.check(&request, &limits)
+        match checker {
+            Some(checker) => checker.check(&request, &limits).map(|o| o.report),
+            None => check_exact(&request, &limits),
+        }
     })
     .await
     .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?
     .map_err(rejected)?;
-    Ok(Json(outcome.report))
+    Ok(Json(report))
 }
