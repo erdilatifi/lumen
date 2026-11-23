@@ -36,6 +36,7 @@ from lumen_lab import (
     corpora,
     drift,
     encoders,
+    exactset,
     external,
     gate,
     htmlclean,
@@ -2266,6 +2267,16 @@ def cmd_reference_audit(args: argparse.Namespace) -> None:
     sys.exit(1 if problems else 0)
 
 
+def cmd_exact_set(args: argparse.Namespace) -> None:
+    report = exactset.build([Path(x) for x in args.sources], Path(args.out))
+    print(json.dumps(report, indent=1))
+
+
+def cmd_exact_natural(args: argparse.Namespace) -> None:
+    report = exactset.sample_natural(Path(args.fit), reference.manifest_path(), Path(args.out))
+    print(json.dumps(report, indent=1))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
@@ -2822,6 +2833,16 @@ def main() -> None:
     p.add_argument("--no-heldout", action="store_true", help="fail if any calibration or lock read is logged")
     p.add_argument("--beacon", action="store_true", help="fetch the drand round and compare it")
     p.set_defaults(func=cmd_reference_audit)
+
+    p = sub.add_parser("exact-set", help="validate context-error items into a set; prints counts only")
+    p.add_argument("sources", nargs="+")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_exact_set)
+
+    p = sub.add_parser("exact-natural", help="sample one verbatim answer sentence per fit question group")
+    p.add_argument("--fit", required=True, help="the fit records file a completed read wrote")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_exact_natural)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
