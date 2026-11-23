@@ -213,3 +213,13 @@ fn typed_guards_hold_when_any_passage_matches() {
     );
     assert_eq!(only(&date.report).0, VerdictName::Supported);
 }
+
+#[test]
+fn quoted_sentences_skip_the_typed_guards() {
+    let quoted = fixed(
+        true,
+        "The upload limit is 512 MB.",
+        &["The upload limit is 512 MB. Uploads are rejected once the upload limit is 512 KB."],
+    );
+    assert_eq!(only(&quoted.report).0, VerdictName::Supported);
+}
