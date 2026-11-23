@@ -199,7 +199,7 @@ manifest_sha256
   - the first entry is not the only `freeze` entry;
   - the manifest does not match its own hash, or does not match the freeze entry's hash;
   - the manifest was committed more than once;
-  - provenance fails: the salt does not re-derive from the secret and the beacon, the round time is wrong or not after the anchor commit, the pre-registration's commitments were rerolled, or the running code hash differs from the manifest;
+  - provenance fails: the salt does not re-derive from the secret and the beacon, the round time is wrong or not after the anchor commit, the pre-registration's commitments were rerolled, or the manifest's commitments or anchor differ from the pre-registration's;
   - with `--beacon`, the round fetched from drand differs from the manifest;
   - a calibration or lock `started` entry has no pre-registration, no `config_sha256`, or a `prereg_sha256` that differs from the pre-registration at the logged commit;
   - a second calibration read, or a second lock read, starts while the first is not freed;
