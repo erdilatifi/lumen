@@ -51,6 +51,7 @@ curl -H "Authorization: Bearer $LUMEN_KEY" -H "Content-Type: application/json" \
 - It needs an API key even on localhost, unless the server starts with `LUMEN_VERIFY_OPEN=1`. Creating a key turns authentication on for every `/v1` route and `/mcp`.
 - The verifier is the active pipeline's `verify.model`, and it is never replaced by another model. If it is not downloaded or does not load, the answer is `503 verify/model-unavailable` naming `lumen pull <id>`. Nothing is downloaded.
 - Limits: 64 passages, 200 sentences and 1 MB per request (`LUMEN_VERIFY_MAX_PASSAGES`, `LUMEN_VERIFY_MAX_SENTENCES`, `LUMEN_VERIFY_MAX_BYTES`, the last capped at the 8 MB body limit). Over a limit is `413 verify/too-large`; a malformed request is `400 verify/invalid-request`.
+- With `options.assurance: "exact"` no model runs, so `verify/model-unavailable` cannot happen; the check still takes one of the two slots.
 - At most two checks run at once. A third gets `503 verify/busy` with `Retry-After: 1` straight away.
 
 ## Asking a question

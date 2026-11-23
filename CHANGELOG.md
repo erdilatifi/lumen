@@ -16,6 +16,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `lumen-lab reference-*` imports RAGTruth QA as external human-labelled reference data, pinned by URL, size and SHA-256, with its licence and published agreement recorded. It sizes fit, calibration and lock splits by the floor rule, splits by question group with a salt drawn from a committed secret and a drand beacon round, freezes them in `benchmarks/reference/ragtruth-qa.json`, and logs every read in a hash-chained access log.
 - `reference-audit` checks the log chain, the split's provenance and the read rules; `--no-heldout` fails on any calibration or lock read and runs in CI against the freeze commit.
 - `reference-baseline` scores `lumen verify` reports on the fit split: answer and sentence AUROC, risk-coverage, the verdict operating point with a Clopper-Pearson bound on primary responses, length and model controls, and cluster-bootstrap intervals.
+- `--assurance exact` on `lumen verify` and `options.assurance: "exact"` on `POST /v1/verify` release a sentence only when it appears word for word in a passage and no context rule (partial quote, entity, attribution, condition, negation, scope, repeated) fires. No model runs. New reasons `not_verbatim` and `context_*`; the report carries `verifier.assurance`.
+- `lumen-lab exact-recheck` re-derives exact reports in pure Python and lists every difference; `lumen-lab exact-measure` runs the pre-registered T10 analysis and the coverage on the fit split.
 
 ### Changed
 

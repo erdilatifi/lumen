@@ -49,6 +49,8 @@ While the answer streams, each sentence is checked against the passages it cites
 
 A long sentence checked clause by clause scores its weakest clause and takes its evidence from the clauses, so a numbered claim held by its clauses stays supported.
 
+With `--assurance exact` no model runs. A sentence is `supported` only when its words appear verbatim in a passage (after folding quotes, dashes, invisible characters and whitespace) and no context rule fires on any occurrence: the match must be a whole passage sentence, and nothing around it may attribute, condition, negate, refute or limit it, or name a different entity. Everything else is `uncertain` with `not_verbatim` or a `context_*` reason; the score is 1 when the words were found and 0 when not. A pure-Python re-checker gives the same report for every request, so a third party can check a release without Lumen. The rules missed their pre-registered target (see [Limits](limits.md)), so a released quote is evidence, not a guarantee.
+
 ## Abstention
 
 Lumen answers "not found" instead of guessing, for one of four reasons:

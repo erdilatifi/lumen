@@ -37,6 +37,8 @@ The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or
 
 `--fail-on` takes comma-separated `metric>number` or `metric>=number` terms. The metric is a verdict (`supported`, `partial`, `unsupported`, `contradicted`, `uncertain`), counting sentences over all reports, or `<verdict>_rate`, its share of checkable sentences. `--max-passages`, `--max-sentences` and `--max-bytes` override the request limits. The verifier is the active pipeline's `verify.model`.
 
+`--assurance exact` sets `options.assurance` on every request: a sentence is `supported` only when its words appear verbatim in a passage and no context rule fires; anything else is `uncertain` with `not_verbatim` or a `context_*` reason. The model is not opened, so exit code 3 cannot happen. The human view prints held sentences as `[unverified] <text>`. `uv run lumen-lab exact-recheck --requests <file> --reports <file>` (from `python/`) re-derives the reports in Python and exits 1 on any difference.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done, and no `--fail-on` term is true |
