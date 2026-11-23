@@ -586,7 +586,10 @@ pub fn assess_cited(
     let chosen: Vec<(f32, &Premise)> = match held {
         Some(mut holding) => {
             holding.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-            holding.into_iter().map(|(s, i)| (s, &candidates[i])).collect()
+            holding
+                .into_iter()
+                .map(|(s, i)| (s, &candidates[i]))
+                .collect()
         }
         None => ranked
             .iter()
@@ -599,8 +602,7 @@ pub fn assess_cited(
         cited.extend(chosen.first().map(|(_, p)| p.tag.clone()));
     }
     let scope = cited_text(sources, chunks, &cited);
-    let unmatched = unmatched(&claim, &support.join("
-"), &scope, question);
+    let unmatched = unmatched(&claim, &support.join("\n"), &scope, question);
     let mut spans: Vec<(&str, usize, usize)> = Vec::new();
     let evidence = chosen
         .iter()
@@ -645,7 +647,10 @@ fn best_premise(verifier: &dyn Verifier, claim: &str, texts: &[String]) -> (f32,
         .into_iter()
         .take(texts.len())
         .enumerate()
-        .fold((0.0, 0), |found, (i, s)| if s > found.0 { (s, i) } else { found })
+        .fold(
+            (0.0, 0),
+            |found, (i, s)| if s > found.0 { (s, i) } else { found },
+        )
 }
 
 fn in_context(
