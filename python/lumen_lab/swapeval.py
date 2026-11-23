@@ -28,10 +28,6 @@ def verdicts(rows: Sequence[Mapping[str, Any]], verifier: str) -> dict[str, str]
     return {r["id"]: verdict(r) for r in rows if r["verifier"] == verifier}
 
 
-def raised(base: Verdicts, signals: Mapping[str, bool]) -> dict[str, str]:
-    return {k: "contradicted" if signals.get(k) and v in ("supported", "partial") else v for k, v in base.items()}
-
-
 def outcome(item: Mapping[str, Any], v: str) -> bool:
     return v in CAUGHT if item["construction"] in SWAPS else v != "supported"
 
