@@ -36,6 +36,7 @@ from lumen_lab import (
     corpora,
     drift,
     encoders,
+    exactmeasure,
     exactset,
     external,
     gate,
@@ -2277,6 +2278,25 @@ def cmd_exact_natural(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=1))
 
 
+def cmd_exact_recheck(args: argparse.Namespace) -> None:
+    differences = exactmeasure.recheck_files(Path(args.requests), Path(args.reports))
+    print("\n".join(differences) or "ok")
+    sys.exit(1 if differences else 0)
+
+
+def cmd_exact_measure(args: argparse.Namespace) -> None:
+    context = ROOT / "benchmarks" / "context"
+    raw = sorted((context / "raw").glob("test-*.jsonl"))
+    body, cover = exactmeasure.measure(
+        ROOT, Path(args.lumen), context / "constructed-test.jsonl", raw, context / "natural.json", Path(args.fit)
+    )
+    out = Path(args.out)
+    exactmeasure.write(out, "exact-context", body, exactmeasure.context_markdown(body))
+    exactmeasure.write(out, "exact-coverage", cover, exactmeasure.coverage_markdown(cover))
+    print(exactmeasure.context_markdown(body))
+    print(exactmeasure.coverage_markdown(cover))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
@@ -2843,6 +2863,17 @@ def main() -> None:
     p.add_argument("--fit", required=True, help="the fit records file a completed read wrote")
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_exact_natural)
+
+    p = sub.add_parser("exact-recheck", help="re-derive exact reports in Python; exit 1 on any difference")
+    p.add_argument("--requests", required=True)
+    p.add_argument("--reports", required=True)
+    p.set_defaults(func=cmd_exact_recheck)
+
+    p = sub.add_parser("exact-measure", help="T10 and coverage of --assurance exact, as pre-registered")
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
+    p.add_argument("--fit", required=True, help="the fit records file the natural sample was drawn from")
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_exact_measure)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
