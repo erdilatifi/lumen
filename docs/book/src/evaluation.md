@@ -48,3 +48,46 @@ uv run lumen-lab score-external results.jsonl --bundle my-set.json \
 ## The quality gate
 
 `.github/workflows/eval-gate.yml` runs on pull requests. It scores a fixed, seeded template test set over the pinned Rust Book and compares recall@2k per question with `benchmarks/gate/baseline.json`, using a paired bootstrap with 10,000 resamples. It fails when the branch is probably worse (P(not worse) < 0.05), when mean recall drops by more than 3 points, or when more than 10% of the baseline questions are missing (ADR 0011). A pull request that changes retrieval on purpose regenerates the baseline with `lumen-lab gate --update`, so the change is visible in its diff.
+
+## Reference data: RAGTruth QA
+
+The verifier is measured against labels written by people outside the project. `lumen-lab reference-*` imports the QA task of RAGTruth (Niu et al., ACL 2024): 5,934 answers to 984 question groups, with hallucinated spans marked by human annotators. The labels are never edited. The passages come from MS MARCO, whose terms allow non-commercial research use, so thresholds fitted on these labels are not shipped until that is decided.
+
+The data is split once into three parts by question group, so no question, and no passage, appears in two parts:
+
+- **fit**: 264 groups, read freely for analysis and model selection.
+- **calibration**: 360 groups, read once in total, only through a committed pre-registration that fixes the method before the read.
+- **lock**: 360 groups, read once, at the Phase 8 milestone, through a pre-registration that names it and fixes every threshold.
+
+The sizes follow the floor rule for the `certified` level: 72 independent answers give a 95% upper bound under 5% with no error, and the plan assumes a fifth of answers are released. One response per group is the primary, so the bound counts independent units.
+
+The split cannot be chosen after the fact. The pre-registration commits the hash of a secret, the hash of the code that freezes the split and a future round of the drand public randomness beacon. The salt is the hash of the secret and that round's randomness, which nobody knew when the commitment was made. `reference-check` re-derives the split from the salt, and `reference-audit` re-derives the salt from the beacon.
+
+Every read goes through `reference-export` and is written to `benchmarks/reference/ragtruth-qa.reads.jsonl`, a hash-chained log. CI runs `reference-audit --against <freeze commit> --no-heldout`, so a rewritten log or an early read of calibration or lock fails the build. The guard is procedural: the raw files are on disk, and a deleted uncommitted tail of the log cannot be detected.
+
+To reproduce the fit baseline:
+
+```
+uv run lumen-lab reference-fetch
+uv run lumen-lab reference-export --split fit --purpose "fit baseline" --out runs/ragtruth-fit.jsonl
+lumen verify runs/ragtruth-fit.requests.jsonl --out runs/ragtruth-fit-nli.jsonl
+uv run lumen-lab reference-baseline --records runs/ragtruth-fit.jsonl --reports nli=runs/ragtruth-fit-nli.jsonl --out ../benchmarks/results/ragtruth-fit-baseline
+```
+
+Every fit number is exploratory and descriptive: it is computed on the split it describes. An answer AUROC is always shown with the length controls beside it, because longer RAGTruth answers are more often hallucinated.
+
+### Fit baseline, M32
+
+On the 1,590 fit answers, 27.2% contain a hallucinated span and 8.3% of sentences are unsupported. The full tables are in `benchmarks/results/ragtruth-fit-baseline.md`; 95% intervals are cluster-bootstrap intervals over question groups.
+
+| | NLI (`nli-deberta-v3-xsmall`) | `lexical` |
+| --- | --- | --- |
+| Sentence AUROC | 0.764 [0.738, 0.788] | 0.747 [0.721, 0.773] |
+| Answer AUROC | 0.694 [0.664, 0.723] | 0.654 [0.624, 0.682] |
+| Answer AUROC within generating model | 0.623 [0.588, 0.657] | 0.560 [0.527, 0.594] |
+| Released with a `supported` sentence: coverage | 0.718 [0.687, 0.750] | 0.461 [0.422, 0.498] |
+| Released with a `supported` sentence: risk | 0.025 [0.014, 0.036] | 0.020 [0.009, 0.034] |
+
+Answer length alone, by characters, ranks hallucinated answers at AUROC 0.700 [0.668, 0.731], level with the NLI answer score. Part of what the answer score sees is that long answers are more often wrong. Within one generating model it falls to 0.623, so part also comes from which model wrote the answer. The sentence score is the better guide to what the verifier checks. No fit threshold reaches 1% risk.
+
+The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. The lexical run took 19 seconds.
