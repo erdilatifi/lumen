@@ -1,0 +1,85 @@
+{
+  "label_type": "exploratory",
+  "fits": {
+    "nli-deberta-v3-xsmall": {
+      "backend": "nli-deberta-v3-xsmall",
+      "features": [
+        "s",
+        "l"
+      ],
+      "bias": 2.0572015473641097,
+      "weights": {
+        "s": 0.642628646408103,
+        "l": 0.38596179248042856
+      },
+      "iterations": 578,
+      "folds": [
+        {
+          "fold": 0,
+          "train": 1044,
+          "test": 214,
+          "fired_left_out": 7,
+          "iterations": 579
+        },
+        {
+          "fold": 1,
+          "train": 992,
+          "test": 269,
+          "fired_left_out": 4,
+          "iterations": 589
+        },
+        {
+          "fold": 2,
+          "train": 997,
+          "test": 263,
+          "fired_left_out": 5,
+          "iterations": 556
+        },
+        {
+          "fold": 3,
+          "train": 1005,
+          "test": 255,
+          "fired_left_out": 5,
+          "iterations": 613
+        },
+        {
+          "fold": 4,
+          "train": 994,
+          "test": 264,
+          "fired_left_out": 7,
+          "iterations": 551
+        }
+      ],
+      "out_of_fold_auroc": {
+        "value": 0.7039173646819412,
+        "low": 0.6586101883386178,
+        "high": 0.7526834582517054,
+        "clusters": 33
+      },
+      "out_of_fold_aurc": {
+        "value": 0.033490202216789805,
+        "low": 0.019985535899334092,
+        "high": 0.04868471585422962,
+        "clusters": 33
+      },
+      "backend_auroc": {
+        "value": 0.7178988680342315,
+        "low": 0.6765440589107017,
+        "high": 0.7657343056373848,
+        "clusters": 33
+      },
+      "backend_aurc": {
+        "value": 0.0314915413548106,
+        "low": 0.018467785257570153,
+        "high": 0.04825726157102804,
+        "clusters": 33
+      },
+      "auroc_gain": {
+        "value": -0.013981503352290314,
+        "low": -0.04360341220826615,
+        "high": 0.019104125747145505,
+        "clusters": 33
+      }
+    }
+  }
+}

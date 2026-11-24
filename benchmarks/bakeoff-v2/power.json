@@ -1,0 +1,10 @@
+{
+  "backend": "nli-deberta-v3-xsmall",
+  "groups": 33,
+  "sentences": 1265,
+  "noise_sd": 0.42853550266162727,
+  "paired_sd": 0.026886985654579847,
+  "mde_auroc": 0.07532618156948633,
+  "k": 1,
+  "power": 0.8
+}

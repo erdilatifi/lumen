@@ -28,6 +28,7 @@ from lumen_lab import (
     audit,
     autolab,
     backends,
+    bakeoff,
     calibrate,
     chunkgold,
     citeaudit,
@@ -2319,6 +2320,175 @@ def cmd_swap_t1(args: argparse.Namespace) -> None:
     print(body)
 
 
+BAKEOFF = ROOT / "benchmarks" / "bakeoff-v2"
+
+
+def bakeoff_records(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    path = Path(args.records)
+    try:
+        reference.baseline_input(path)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    chosen = json.loads(Path(args.sample).read_text(encoding="utf-8"))
+    ids = set(chosen["ids"])
+    records = [r for r in reference.read_jsonl(path) if r["id"] in ids]
+    if len(records) != len(ids):
+        sys.exit(f"refused: {len(ids) - len(records)} sample ids are not in {path}")
+    return records, chosen
+
+
+def bakeoff_runs(specs: list[str]) -> dict[str, list[dict[str, Any]]]:
+    return {label: reference.read_jsonl(Path(file)) for label, file in (s.split("=", 1) for s in specs)}
+
+
+def write_json(path: Path, body: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(reference.jsonable(body), indent=2, allow_nan=False)
+    path.write_text(text + "\n", encoding="utf-8", newline="\n")
+
+
+def cmd_bakeoff_sample(args: argparse.Namespace) -> None:
+    path = Path(args.records)
+    try:
+        sha = reference.baseline_input(path)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    records = reference.read_jsonl(path)
+    chosen = bakeoff.sample(records)
+    write_json(Path(args.out), {**chosen, "input_sha256": sha})
+    ids = set(chosen["ids"])
+    requests = Path(args.requests)
+    requests.parent.mkdir(parents=True, exist_ok=True)
+    requests.write_bytes(reference.jsonl(reference.request(r) for r in records if r["id"] in ids))
+    print(f"{chosen['answers']} answers in {chosen['groups']} groups, sha256 {chosen['sha256']}")
+
+
+def cmd_bakeoff_power(args: argparse.Namespace) -> None:
+    records, _ = bakeoff_records(args)
+    runs = bakeoff_runs(args.reports)
+    label = next(iter(runs))
+    body = bakeoff.power(bakeoff.table(records, runs), label, args.k)
+    write_json(Path(args.out), body)
+    print(json.dumps(body, indent=2))
+
+
+def interval_cell(e: dict[str, Any]) -> str:
+    return "n/a" if e["value"] is None else f"{e['value']:.3f} [{e['low']:.3f}, {e['high']:.3f}]"
+
+
+def bakeoff_markdown(body: dict[str, Any]) -> str:
+    lines = [
+        "# Bake-off v2",
+        "",
+        f"Fit sample: {body['sample']['answers']} answers in {body['sample']['groups']} RAGTruth groups, "
+        f"{body['sentences']} sentences, {body['unsupported']} RAGTruth-unsupported. "
+        f"Label type: {body['label_type']}. 95% cluster-bootstrap intervals over groups "
+        f"({bakeoff.RESAMPLES} resamples, seed {bakeoff.SEED}).",
+        "",
+        "| Backend | Sentence AUROC | AURC | Guarded AUROC | AUROC gain vs base | AURC change vs base | Missing |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for label, m in body["backends"].items():
+        gain = interval_cell(m["auroc_gain"]) if "auroc_gain" in m else "base"
+        change = interval_cell(m["aurc_change"]) if "aurc_change" in m else "base"
+        lines.append(
+            f"| {label} | {interval_cell(m['auroc'])} | {interval_cell(m['aurc'])} "
+            f"| {interval_cell(m['guarded_auroc'])} | {gain} | {change} | {m['missing']} |"
+        )
+    lines += [
+        "",
+        "Cost, label type measured:",
+        "",
+        "| Backend | p50 ms | p95 ms | Sentences/s | Peak working set | Disk | Weights |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for label, c in body["cost"].items():
+        lines.append(
+            f"| {label} | {c['p50_ms']:.1f} | {c['p95_ms']:.1f} | {c['sentences_per_s']:.1f} "
+            f"| {c['peak_working_set_bytes'] / 2**30:.2f} GB | {c['disk_bytes'] / 2**20:.0f} MB | {c['weights']} |"
+        )
+    lines += ["", "Typed-guard false fires on human-supported sentences:", ""]
+    for f in body["fires"]:
+        lines.append(
+            f"- {f['backend']}: {f['false_fires']} of {f['human_supported']} "
+            f"({100 * f['share']:.2f}% [{100 * f['low']:.2f}, {100 * f['high']:.2f}]), "
+            f"{'within' if f['within_limit'] else 'over'} the 2% limit; "
+            f"{f['fired_on_unsupported']} fires on RAGTruth-unsupported sentences."
+        )
+    d = body["default"]
+    lines += ["", "## Default-backend rule", "", d["decision"], ""]
+    lines += [f"- {c}" for c in d["checks"]]
+    return "\n".join(lines) + "\n"
+
+
+def default_rule(
+    body: dict[str, Any], clusters: list[list[bakeoff.Sentence]], base: str, eligible: list[str]
+) -> dict[str, Any]:
+    checks = []
+    passing = []
+    base_cost = body["cost"][base]
+    for label in eligible:
+        if label not in body["backends"]:
+            checks.append(f"{label}: not run")
+            continue
+        cost = body["cost"][label]
+        ram = cost["peak_working_set_bytes"] <= 2.0 * 2**30
+        speed = cost["p50_ms"] <= 4 * base_cost["p50_ms"]
+        checks.append(
+            f"{label}: peak {cost['peak_working_set_bytes'] / 2**30:.2f} GB ({'ok' if ram else 'over 2.0 GB'}), "
+            f"p50 {cost['p50_ms']:.1f} ms against {4 * base_cost['p50_ms']:.1f} ms allowed "
+            f"({'ok' if speed else 'too slow'})"
+        )
+        if ram and speed:
+            passing.append(label)
+    if not passing:
+        return {"decision": f"No backend is eligible by result; {base} stays the default.", "checks": checks}
+    pick = max(passing, key=lambda x: body["backends"][x]["auroc"]["value"])
+    low, high = bakeoff.gain_interval(clusters, pick, base, len(eligible))
+    pick_aurc = body["backends"][pick]["aurc"]["value"]
+    base_aurc = body["backends"][base]["aurc"]["value"]
+    checks.append(
+        f"{pick}: paired AUROC gain interval at two-sided level 1 - 0.05/{len(eligible)}: [{low:.3f}, {high:.3f}]; "
+        f"AURC {pick_aurc:.4f} against {base_aurc:.4f}"
+    )
+    if low > 0 and pick_aurc <= base_aurc:
+        return {"decision": f"{pick} replaces {base} as the default.", "replace": pick, "checks": checks}
+    return {"decision": f"{base} stays the default: {pick} does not clear step 4.", "checks": checks}
+
+
+def cmd_bakeoff_report(args: argparse.Namespace) -> None:
+    records, chosen = bakeoff_records(args)
+    runs = bakeoff_runs(args.reports)
+    clusters = bakeoff.table(records, runs)
+    rows = [s for c in clusters for s in c]
+    timings = (t.split("=", 1) for t in args.timings)
+    checked = [label for label in runs if label != "lexical"]
+    body: dict[str, Any] = {
+        "sample": {k: chosen[k] for k in ("answers", "groups", "sha256")},
+        "label_type": "human-labelled (RAGTruth annotators), fit split, registered sample",
+        "sentences": len(rows),
+        "unsupported": sum(s.unsupported for s in rows),
+        "backends": {label: bakeoff.metrics(clusters, label, args.base) for label in runs},
+        "cost": {label: json.loads(Path(f).read_text(encoding="utf-8")) for label, f in timings},
+        "fires": [bakeoff.fires(clusters, label) for label in checked],
+    }
+    body["default"] = default_rule(body, clusters, args.base, args.eligible)
+    out = Path(args.out)
+    write_json(out / "report.json", body)
+    fired = [{"backend": label, **row} for label in checked for row in bakeoff.fired_rows(clusters, label)]
+    (out / "fired.jsonl").write_bytes(reference.jsonl(fired))
+    lexical = [bakeoff.Feature("l", 1.0, bakeoff.plain("lexical"))] if "lexical" in runs else []
+    scored = [args.base, *([body["default"]["replace"]] if body["default"].get("replace") else [])]
+    fits = {
+        label: bakeoff.combiner(clusters, [bakeoff.Feature("s", 1.0, bakeoff.plain(label)), *lexical], label)
+        for label in scored
+    }
+    write_json(out / "combiner.json", {"label_type": "exploratory", "fits": fits})
+    text = bakeoff_markdown(body)
+    (out / "report.md").write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+
+
 def cmd_guards_set(args: argparse.Namespace) -> None:
     report = guardsets.build(Path(args.raw), Path(args.out), args.seed)
     print(json.dumps(report, indent=1))
@@ -2936,6 +3106,32 @@ def main() -> None:
     p.add_argument("--verifier", default="nli-deberta-v3-xsmall")
     p.add_argument("--out", default=str(ROOT / "benchmarks" / "results" / "swap-t1.md"))
     p.set_defaults(func=cmd_swap_t1)
+
+    p = sub.add_parser("bakeoff-sample", help="pick the registered bake-off v2 sample from a logged fit read")
+    p.add_argument("--records", required=True, help="reference-export output for the fit split, milestone M34")
+    p.add_argument("--out", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--requests", default=str(RUNS / "bakeoff" / "sample.requests.jsonl"))
+    p.set_defaults(func=cmd_bakeoff_sample)
+
+    p = sub.add_parser("bakeoff-power", help="minimum detectable AUROC gain from the incumbent alone")
+    p.add_argument("--records", required=True)
+    p.add_argument("--sample", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--reports", nargs=1, required=True, metavar="LABEL=FILE")
+    p.add_argument("--k", type=int, default=1)
+    p.add_argument("--out", default=str(BAKEOFF / "power.json"))
+    p.set_defaults(func=cmd_bakeoff_power)
+
+    p = sub.add_parser(
+        "bakeoff-report", help="rank backends, bound guard false fires, fit the combiner, apply the rule"
+    )
+    p.add_argument("--records", required=True)
+    p.add_argument("--sample", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--reports", nargs="+", required=True, metavar="LABEL=FILE")
+    p.add_argument("--timings", nargs="+", required=True, metavar="LABEL=FILE")
+    p.add_argument("--base", default="nli-deberta-v3-xsmall")
+    p.add_argument("--eligible", nargs="*", default=["nli-deberta-v3-small"])
+    p.add_argument("--out", default=str(BAKEOFF))
+    p.set_defaults(func=cmd_bakeoff_report)
 
     p = sub.add_parser("guards-set", help="cluster and split the typed-guard check sets; prints counts only")
     p.add_argument("--raw", default=str(ROOT / "benchmarks" / "labels" / "guards" / "raw"))
