@@ -164,7 +164,14 @@ Expectations noted before any export: the HHEM card reports results on RAGTruth-
 
 ## Deviations
 
-None yet.
+Each was fixed before the bake-off sample's first score was read.
+
+- §2: per-backend thresholds come from the existing `Tuning` struct in `backend.json` instead of a new type; `--backend` is an alias of the older `--verifier` flag.
+- §4: "content wordpiece" means a wordpiece whose word contains a digit, or is longer than two characters and is neither a stopword nor a negation in `python/lumen_lab/residual.py`. The residual needs the `channels` extra (`uv run --extra channels`).
+- §5: `lumen verify` has no `--batch` flag; JSONL input is batched by default, so the runner calls `lumen verify <requests> --backend <name>` (`benchmarks/bakeoff-v2/run.ps1`).
+- §5: the sample stops at the first group that would take the total above 200 answers instead of skipping it and trying later groups.
+- §5: "independent noise matched to M32's spread" is implemented as Gaussian noise with σ equal to the SD of xsmall's sentence scores on the sample; the paired SD is the 95% bootstrap interval width divided by 3.92, and the MDE is (z at 1 − 0.05/2k + z at 0.8) times that SD.
+- §5: guarded AUROC scores a fired sentence 0; a sentence the backend returns as not checkable or without a numeric score counts as missing and is scored 0.
 
 ## Addendum A: exports and contamination flags (2026-11-23, before any bake-off score)
 
@@ -180,3 +187,20 @@ Only the model cards were fetched, each checked against its pinned SHA-256. Flag
 | hhem-2.1-open | `85f87c95…677c` | ragtruth, aggrefact | yes | reports RAGTruth-QA and RAGTruth-Summ results; training data undisclosed |
 
 The bake-off therefore scores lexical, nli-deberta-v3-xsmall, nli-deberta-v3-small and mdeberta-v3-base-xnli (the upstream ships ONNX, so it needs no export; English only).
+
+## Addendum B: residual threshold and outcome (2026-11-23)
+
+Deviation, made after the dev pool was scored and before the test half was read: R is undefined for a row without an evidence span and such rows are left out. Under the literal rule every spanless row scored R = 1; the pool had 305 of them, all `unsupported` controls, which pushed r* to 1.0 and made (c2) a no-op by construction. Every `supported` or `partial` row has a span, so the change only removes rows the raised signal could never act on. With it, 10,168 pool rows have a span and r* = 0.219551 (bootstrap interval [0.18147, 0.219551]); `benchmarks/results/residual-threshold.json`.
+
+Outcome on the test half (`benchmarks/results/swap-t1.md`, verifier xsmall, constructed): (c1) caught more swaps than (b), 19 documents to 0, p < 0.0001, but raised the false-reject rate by 9.2 points (upper bound 13.8), so it fails the no-rise rule. (c2) changed no verdict, 0 to 0, p = 1. Both components fail the kill rule: `residual.py` and its tests are deleted and frontier §4.4 is tested and dropped. No system meets T1.
+
+## Results note: bake-off v2 (2026-11-24)
+
+Read once, on the registered sample of the fit split (`benchmarks/bakeoff-v2/sample.json`): 198 answers, 33 question groups, 1,265 sentences, 94 unsupported, 8 sentences missing per backend. Label type: human-labelled (RAGTruth annotators). The calibration and lock splits were not read.
+
+- Section 5: sentence AUROC `xsmall` 0.720 [0.679, 0.768], `small` 0.745 [0.699, 0.793], `lexical` 0.708 [0.636, 0.766]. Gain of `small` over `xsmall` 0.025 [-0.016, 0.071]; AURC change -0.003 [-0.009, 0.002]. MDE from `bakeoff-power` 0.075.
+- Typed-guard false fires: 5 of 1,163 human-supported sentences (0.43% [0.18, 1.00]) for both NLI backends, within the 2% limit.
+- Section 6: `small` passes the RAM and speed checks (peak 0.69 GB; p50 5,635.0 ms against 13,103.2 ms allowed) and fails step 4 (lower bound -0.016). `xsmall` stays the default; no configuration changed.
+- Section 7: the combiner (bias 2.057, weights 0.643 NLI and 0.386 lexical) reached an out-of-fold AUROC of 0.704 [0.659, 0.753], below `xsmall` with guards at 0.718. Exploratory; not adopted.
+
+Not run: `mdeberta` and HHEM. HHEM's training data overlaps RAGTruth, and its export, like the other candidates beyond `small`, needs more free RAM than the laptop had. Full numbers are in `benchmarks/bakeoff-v2/report.md` and ledger rows 38 to 44.

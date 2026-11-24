@@ -127,10 +127,10 @@ The supported threshold is 0.6 for `lexical` and 0.5 for NLI backends. The margi
 | `number_mismatch` | `partial` with an unmatched number, or `contradicted` by a number. |
 | `entity_mismatch` | `partial` with an unmatched name or word, or `contradicted` by a swapped word; every `contradicted` sentence has at least one reason. |
 | `negation_mismatch` | `contradicted` by a flipped negation. |
-| `unit_mismatch` | `contradicted` by a typed guard: the same amount with a different unit of the same dimension, such as 512 KB against 512 MB. |
-| `date_mismatch` | `contradicted` by a typed guard: a date or a year after a preposition differs from the evidence in the same slot. |
-| `version_mismatch` | `contradicted` by a typed guard: a release or edition of the same named thing differs from the evidence. |
-| `identifier_mismatch` | `contradicted` by a typed guard: a code identifier, path, flag or error code differs from the one the evidence names in the same slot. |
+| `unit_mismatch` | Reserved: this guard ships off and fires only in `lumen lab guards`. Its meaning: the same amount with a different unit of the same dimension, such as 512 KB against 512 MB. |
+| `date_mismatch` | Reserved: this guard ships off and fires only in `lumen lab guards`. Its meaning: a date or a year after a preposition differs from the evidence in the same slot. |
+| `version_mismatch` | Reserved: this guard ships off and fires only in `lumen lab guards`. Its meaning: a release or edition of the same named thing differs from the evidence. |
+| `identifier_mismatch` | Reserved: this guard ships off and fires only in `lumen lab guards`. Its meaning: a code identifier, path, flag or error code differs from the one the evidence names in the same slot. |
 | `not_verbatim` | Exact only: the sentence is not found word for word in any searched passage. Score 0, no evidence. |
 | `context_partial` | Exact only: the match is not a whole passage sentence, or sits at a cut passage edge. |
 | `context_entity` | Exact only: the match differs in case or a character, the sentence opens with an anaphor, or a heading or introducer names something not in the question or answer. |
@@ -187,4 +187,4 @@ RFC 7807 problem details. The CLI prints the same JSON on stderr.
 - `question` is used as the engine uses it, so the standalone and engine verdicts agree. The draft said it had no effect.
 - `verify/busy` is added.
 - `options.assurance` with the `exact` preset, `verifier.assurance` and the `not_verbatim` and `context_*` reasons are added, appended after `negation_mismatch` in the reason order. A `standard` report is unchanged.
-- The typed guards (numbers and units, dates and versions, identifiers and entities) run after the score on every `supported` or `partial` sentence and turn it `contradicted` when the evidence gives a different value in the same context. They add `unit_mismatch`, `date_mismatch`, `version_mismatch` and `identifier_mismatch` after `negation_mismatch` in the reason order and reuse `number_mismatch` and `entity_mismatch`. They score no new pairs. `--glossary <file>` loads a TSV of `alias<TAB>canonical` names the guards treat as equal.
+- The typed guards run after the score on every `supported` or `partial` sentence and turn it `contradicted` when the evidence gives a different value in the same context. Six kinds exist (numbers, units, dates, versions, identifiers, entities); each ships only after it passes its pre-registered check set, and only the number guard has (`docs/prereg/2026-11-23-better-signals.md` §1). The others are built and tested but off. The reason codes are reserved: they add `unit_mismatch`, `date_mismatch`, `version_mismatch` and `identifier_mismatch` after `negation_mismatch` in the reason order and reuse `number_mismatch` and `entity_mismatch`. They score no new pairs. `--glossary <file>` loads a TSV of `alias<TAB>canonical` names the guards treat as equal.

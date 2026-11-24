@@ -18,6 +18,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `reference-baseline` scores `lumen verify` reports on the fit split: answer and sentence AUROC, risk-coverage, the verdict operating point with a Clopper-Pearson bound on primary responses, length and model controls, and cluster-bootstrap intervals.
 - `--assurance exact` on `lumen verify` and `options.assurance: "exact"` on `POST /v1/verify` release a sentence only when it appears word for word in a passage and no context rule (partial quote, entity, attribution, condition, negation, scope, repeated) fires. No model runs. New reasons `not_verbatim` and `context_*`; the report carries `verifier.assurance`.
 - `lumen-lab exact-recheck` re-derives exact reports in pure Python and lists every difference; `lumen-lab exact-measure` runs the pre-registered T10 analysis and the coverage on the fit split.
+- Typed guards for six kinds of mismatch between a claim and its evidence: number, unit, date, version, identifier and name. Only the number guard ships on, after it passed its pre-registered check set; the others are built and tested but fire only in `lumen lab guards`. A fired guard marks the sentence `contradicted` with its `*_mismatch` reason. Quoted sentences skip the guards.
+- `--backend <name>` on `lumen verify`, `lumen serve` and `lumen lab verify-bench` picks the NLI backend; each backend directory carries a `backend.json` with its thresholds and margin. `--verifier` is an alias.
+- `lumen-lab backend-export` exports candidate backends to ONNX behind a RAM gate, with pinned upstream revisions and file hashes and a contamination record read from each model card.
+- `lumen-lab guards-set` and `guards-check` build the typed-guard check sets and read their test half once; `swapset` and `swap-t1` build the extended swap set and test T1 on its test half.
+- `lumen-lab bakeoff-sample`, `bakeoff-power` and `bakeoff-report` run the pre-registered backend bake-off on a registered sample of the RAGTruth QA fit split: AUROC and AURC with cluster-bootstrap intervals, typed-guard false fires, a monotone combiner (exploratory) and the default-backend rule.
 
 ### Changed
 
@@ -38,6 +43,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Unchanged
 
+- `nli-deberta-v3-xsmall` stays the default NLI backend: in the bake-off the gain of `nli-deberta-v3-small` was not above zero (`benchmarks/bakeoff-v2/report.md`).
 - The native `/v1/query` stream still sends draft tokens as they are generated, followed by `done`.
 
 ### Compatibility

@@ -91,3 +91,21 @@ On the 1,590 fit answers, 27.2% contain a hallucinated span and 8.3% of sentence
 Answer length alone, by characters, ranks hallucinated answers at AUROC 0.700 [0.668, 0.731], level with the NLI answer score. Part of what the answer score sees is that long answers are more often wrong. Within one generating model it falls to 0.623, so part also comes from which model wrote the answer. The sentence score is the better guide to what the verifier checks. No fit threshold reaches 1% risk.
 
 The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. The lexical run took 19 seconds.
+
+### Bake-off v2, M34
+
+The pre-registered bake-off (`docs/prereg/2026-11-23-better-signals.md`, sections 5 to 7) compared three backends on a registered sample of the fit split: 198 answers in 33 question groups, 1,265 sentences, 94 of them unsupported. Labels are the RAGTruth annotators'. Intervals are cluster-bootstrap intervals over question groups, 2,000 resamples. The full report is `benchmarks/bakeoff-v2/report.md`.
+
+| Backend | Sentence AUROC | AURC | With guards | Gain over xsmall |
+| --- | --- | --- | --- | --- |
+| `nli-deberta-v3-xsmall` | 0.720 [0.679, 0.768] | 0.031 [0.018, 0.048] | 0.718 [0.677, 0.766] | |
+| `nli-deberta-v3-small` | 0.745 [0.699, 0.793] | 0.028 [0.015, 0.045] | 0.746 [0.701, 0.794] | 0.025 [-0.016, 0.071] |
+| `lexical` | 0.708 [0.636, 0.766] | 0.032 [0.022, 0.045] | 0.711 [0.645, 0.766] | -0.012 [-0.097, 0.054] |
+
+The sample and the scoring differ from M32, so these numbers are not comparable with the table above. With 33 groups the smallest AUROC gain the sample can detect is 0.075, so the 0.025 gain of `small` is inconclusive.
+
+Cost on the laptop, CPU only, int8 ONNX: `xsmall` p50 3,275.8 ms, 1.8 sentences per second, 0.47 GB peak; `small` p50 5,635.0 ms, 1.0 sentences per second, 0.69 GB peak; `lexical` p50 10.4 ms, 505.6 sentences per second.
+
+The typed guards fired on 5 of 1,163 human-supported sentences (0.43% [0.18, 1.00]) with either NLI backend, inside the 2% limit.
+
+`small` passes the cost limits of the default-backend rule but would replace the default only if the lower bound of its gain were above 0. It is -0.016, so `nli-deberta-v3-xsmall` stays the default. A monotone combiner of the NLI and lexical scores, fitted out of fold by question group, reached 0.704 [0.659, 0.753], below `xsmall` with guards; it is exploratory and not used.
