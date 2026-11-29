@@ -1,4 +1,5 @@
 mod bench;
+mod stats;
 mod verify;
 
 use std::cell::Cell;
@@ -165,7 +166,7 @@ enum Command {
         about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
         long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
 
-INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 the verifier model is not downloaded or cannot load."
+INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory."
     )]
     Verify {
         #[arg(
@@ -199,8 +200,8 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
         fail_on: Vec<String>,
         #[arg(
             long,
-            value_parser = ["standard", "exact"],
-            help = "standard checks entailment with the verifier model; exact releases only verbatim quotes in a safe context and needs no model [default: each request's options.assurance]"
+            value_parser = ["standard", "exact", "high"],
+            help = "standard checks entailment with the verifier model; high also sends the uncertain band to the cascade model; exact releases only verbatim quotes in a safe context and needs no model [default: each request's options.assurance]"
         )]
         assurance: Option<String>,
         #[arg(
@@ -224,6 +225,11 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
             help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
         )]
         backend: Option<String>,
+    },
+    #[command(about = "Statistics over exported reference answers")]
+    Stats {
+        #[command(subcommand)]
+        action: StatsAction,
     },
     #[command(about = "Print the OpenAPI document")]
     Openapi,
@@ -286,6 +292,33 @@ enum IndexAction {
     List,
     #[command(about = "Remove an index")]
     Rm { id: String },
+}
+
+#[derive(Subcommand)]
+enum StatsAction {
+    #[command(
+        about = "Learn-then-test over a threshold path, printed as JSON",
+        long_about = "Learn-then-test over a threshold path, printed as JSON.
+
+ANSWERS is JSONL with one {\"sentences\": [{\"support\", \"flagged\"}]} object per answer. An answer is released at a threshold when one of its sentences has support at or above it, and it is an error when any released sentence is flagged. Grid points are tested in order with a binomial test at the target, and the walk stops at the first point that fails; chosen is the last point that passed. Exit codes: 0 done, 2 input error."
+    )]
+    Ltt {
+        #[arg(help = "A JSONL file of answers")]
+        answers: PathBuf,
+        #[arg(
+            long,
+            help = "Largest tolerated flagged share among released sentences"
+        )]
+        target: f64,
+        #[arg(long, help = "Error level of the whole walk")]
+        delta: f64,
+        #[arg(
+            long,
+            default_value = "1,0.95,0.9,0.85,0.8,0.75,0.7,0.65,0.6,0.55,0.5",
+            help = "Support thresholds, strictly decreasing, comma separated"
+        )]
+        grid: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -755,12 +788,38 @@ async fn run(cli: Cli) -> Result<()> {
                 },
             };
             let id = backend.unwrap_or_else(|| config.pipeline.verify.model.clone());
-            let code = verify::run(args, &id, &config.models_dir, config.glossary.clone()).await?;
+            let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
+            let code = verify::run(
+                args,
+                &id,
+                &config.models_dir,
+                config.glossary.clone(),
+                cascade,
+            )
+            .await?;
             if code != 0 {
                 std::process::exit(i32::from(code));
             }
             Ok(())
         }
+        Command::Stats {
+            action:
+                StatsAction::Ltt {
+                    answers,
+                    target,
+                    delta,
+                    grid,
+                },
+        } => match stats::ltt(&answers, target, delta, &grid) {
+            Ok(body) => {
+                println!("{body}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                std::process::exit(i32::from(verify::INPUT_ERROR));
+            }
+        },
         Command::Openapi => {
             println!("{}", lumen_server::api::openapi_json());
             Ok(())

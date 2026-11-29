@@ -19,15 +19,19 @@ async fn recording_proxy() -> (String, Arc<AtomicUsize>) {
     (format!("http://{addr}"), seen)
 }
 
-fn workspace(root: &Path, verifier: &str) {
+fn pipeline(root: &Path, verify: &str) {
     let pipelines = root.join("configs").join("pipelines");
     std::fs::create_dir_all(&pipelines).unwrap();
     std::fs::write(
         pipelines.join("default.yaml"),
-        format!("name: default\nembedder: hash-256\nrerank:\n  model: lexical\nverify:\n  model: {verifier}\n"),
+        format!("name: default\nembedder: hash-256\nrerank:\n  model: lexical\n{verify}"),
     )
     .unwrap();
     std::fs::create_dir_all(root.join("models")).unwrap();
+}
+
+fn workspace(root: &Path, verifier: &str) {
+    pipeline(root, &format!("verify:\n  model: {verifier}\n"));
 }
 
 async fn lumen(root: &Path, proxy: &str, args: &[&str], stdin: Option<&str>) -> Output {
@@ -217,4 +221,92 @@ async fn exact_assurance_needs_no_model() {
             .count(),
         0
     );
+}
+
+#[tokio::test]
+async fn high_assurance_refuses_when_the_cascade_model_is_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    pipeline(
+        dir.path(),
+        "verify:\n  model: lexical\n  cascade:\n    model: nli-deberta-v3-small\n    low: 0.0\n    high: 1.01\n",
+    );
+    let (proxy, seen) = recording_proxy().await;
+    let args = [
+        "verify",
+        "--answer",
+        "The cache is flushed when the server stops.",
+        "--passage",
+        PASSAGE,
+        "--assurance",
+        "high",
+    ];
+    let output = lumen(dir.path(), &proxy, &args, None).await;
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(
+        text.contains("/problems/verify/backend-unavailable"),
+        "{text}"
+    );
+    assert!(text.contains("lumen pull nli-deberta-v3-small"), "{text}");
+    let output = lumen(dir.path(), &proxy, &args[..5], None).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn stats_ltt_walks_the_grid_and_stops_at_the_first_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    workspace(dir.path(), "lexical");
+    let (proxy, seen) = recording_proxy().await;
+    let row = |support: f64, flagged: bool| {
+        json!({"sentences": [{"support": support, "flagged": flagged}]}).to_string()
+    };
+    let rows = [
+        row(0.9, false),
+        row(0.9, false),
+        row(0.9, false),
+        row(0.6, true),
+    ];
+    let answers = dir.path().join("answers.jsonl");
+    std::fs::write(&answers, rows.join("\n")).unwrap();
+    let path = answers.to_str().unwrap();
+    let base = [
+        "stats", "ltt", path, "--target", "0.5", "--delta", "0.2", "--grid",
+    ];
+    let output = lumen(
+        dir.path(),
+        &proxy,
+        &[&base[..], &["0.8,0.5,0.3"]].concat(),
+        None,
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let body: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let steps = body["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(
+        (steps[0]["released"].as_u64(), steps[0]["errors"].as_u64()),
+        (Some(3), Some(0))
+    );
+    assert_eq!(steps[0]["passed"], true);
+    let upper = steps[0]["upper"].as_f64().unwrap();
+    assert!(
+        (upper - (1.0 - 0.2_f64.powf(1.0 / 3.0))).abs() < 1e-6,
+        "{upper}"
+    );
+    assert_eq!(
+        (steps[1]["released"].as_u64(), steps[1]["errors"].as_u64()),
+        (Some(4), Some(1))
+    );
+    assert_eq!(steps[1]["passed"], false);
+    assert_eq!(body["chosen"].as_f64(), Some(0.8));
+    let output = lumen(
+        dir.path(),
+        &proxy,
+        &[&base[..], &["0.5,0.8"]].concat(),
+        None,
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
 }

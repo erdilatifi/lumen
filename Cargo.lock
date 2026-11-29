@@ -1857,6 +1857,7 @@ dependencies = [
  "lumen-ingest",
  "lumen-models",
  "lumen-server",
+ "lumen-stats",
  "lumen-store",
  "lumen-verify",
  "serde",

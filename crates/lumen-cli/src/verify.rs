@@ -4,13 +4,19 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Result;
+use lumen_core::config::CascadeConfig;
 use lumen_core::traits::Verifier;
+use lumen_models::{Hardware, ModelsError};
 use lumen_verify::typed::Glossary;
-use lumen_verify::{Checker, FORMAT, Limits, Outcome, Pairs, Reason, Report, Request, VerdictName};
+use lumen_verify::{
+    Checker, Escalation, FORMAT, Lazy, Limits, Loaded, Outcome, Pairs, Reason, Report, Request,
+    VerdictName, VerifyError,
+};
 use serde_json::{Map, Value, json};
 
 pub const INPUT_ERROR: u8 = 2;
 pub const MODEL_MISSING: u8 = 3;
+pub const DOES_NOT_FIT: u8 = 4;
 
 const FIELDS: [&str; 8] = [
     "format",
@@ -107,6 +113,7 @@ pub async fn run(
     verifier_id: &str,
     models_dir: &Path,
     glossary: Arc<Glossary>,
+    cascade: CascadeConfig,
 ) -> Result<u8> {
     let human = args.answer.is_some() && !args.json;
     let (requests, rules) = match prepare(&args) {
@@ -122,6 +129,7 @@ pub async fn run(
         match open(verifier_id, models_dir).await {
             Ok((verifier, sha256)) => Some(Checker {
                 glossary,
+                escalation: Some(escalation(cascade, models_dir)),
                 ..Checker::new(verifier, sha256)
             }),
             Err(e) => {
@@ -133,7 +141,16 @@ pub async fn run(
     let limits = args.limits;
     let checked =
         tokio::task::spawn_blocking(move || check_all(checker.as_ref(), &requests, &limits))
-            .await??;
+            .await?;
+    let checked = match checked {
+        Ok(checked) => checked,
+        Err(e) => {
+            if let Some(code) = e.downcast_ref::<VerifyError>().and_then(refusal) {
+                return Ok(code);
+            }
+            return Err(e);
+        }
+    };
     let mut sink: Box<dyn Write> = match &args.out {
         Some(path) => Box::new(std::io::BufWriter::new(std::fs::File::create(path)?)),
         None => Box::new(std::io::stdout().lock()),
@@ -151,6 +168,56 @@ pub async fn run(
     eprintln!("{}", checked.summary());
     let failed = rules.iter().any(|r| r.holds(&checked.reports));
     Ok(u8::from(failed))
+}
+
+fn refusal(e: &VerifyError) -> Option<u8> {
+    let code = match e {
+        VerifyError::DoesNotFit(_) => DOES_NOT_FIT,
+        VerifyError::Unavailable(_) => MODEL_MISSING,
+        _ => return None,
+    };
+    let problem = json!({
+        "type": format!("/problems/{}", e.kind()),
+        "title": e.title(),
+        "status": e.status(),
+        "detail": e.to_string(),
+    });
+    eprintln!("{problem}");
+    Some(code)
+}
+
+fn escalation(cascade: CascadeConfig, models_dir: &Path) -> Escalation {
+    let handle = tokio::runtime::Handle::current();
+    let root = models_dir.to_path_buf();
+    let id = cascade.model.clone();
+    let load = move || {
+        let started = Instant::now();
+        let loaded = handle.block_on(load_escalation(&id, &root))?;
+        eprintln!(
+            "verify: loaded {id} in {:.0} ms",
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+        Ok(loaded)
+    };
+    Escalation {
+        verifier: Arc::new(Lazy::new(cascade.model, load)),
+        low: cascade.low,
+        high: cascade.high,
+    }
+}
+
+async fn load_escalation(id: &str, root: &Path) -> Result<Loaded, VerifyError> {
+    lumen_models::admit_verifier(id, root, &Hardware::detect()).map_err(|e| match e {
+        ModelsError::DoesNotFit { .. } => VerifyError::DoesNotFit(e.to_string()),
+        ModelsError::Weights { .. } => {
+            VerifyError::Unavailable(format!("{e}; run `lumen pull {id}`"))
+        }
+    })?;
+    lumen_models::open_verifier(id, root).await.map_err(|e| {
+        VerifyError::Unavailable(format!(
+            "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+        ))
+    })
 }
 
 async fn open(id: &str, models_dir: &Path) -> Result<(Arc<dyn Verifier>, Option<String>)> {
@@ -363,9 +430,7 @@ fn check_all(checker: Option<&Checker>, requests: &[Request], limits: &Limits) -
             },
         };
         checked.millis.push(t.elapsed().as_secs_f64() * 1000.0);
-        checked.pairs.batched += outcome.pairs.batched;
-        checked.pairs.live += outcome.pairs.live;
-        checked.pairs.unused += outcome.pairs.unused;
+        checked.pairs += outcome.pairs;
         checked.quoted += outcome.quoted;
         checked.reports.push(outcome.report);
     }

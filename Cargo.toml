@@ -18,6 +18,7 @@ lumen-models = { path = "crates/lumen-models", default-features = false }
 lumen-llm = { path = "crates/lumen-llm" }
 lumen-server = { path = "crates/lumen-server", default-features = false }
 lumen-verify = { path = "crates/lumen-verify" }
+lumen-stats = { path = "crates/lumen-stats" }
 
 anyhow = "1"
 async-stream = "0.3"
