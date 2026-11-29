@@ -104,6 +104,7 @@ The numbers in this example are illustrative.
 | `status` | One word for the whole answer (below). |
 | `summary` | Sentence counts per verdict. |
 | `verified_text` | The `answer` substrings of the `supported` sentences, joined by one space, or `""`. |
+| `certificate` | Present only when a certificate is enforced (`lumen verify --certificate` or `lumen serve --certificate`): `sha256`, `preset`, `alpha`, `delta`, `threshold`, and `released`, true when any sentence is supported with a support score at or above the threshold. `verified_text` then holds only those released sentences. |
 
 ### Verdicts
 
@@ -185,6 +186,8 @@ RFC 7807 problem details. The CLI prints the same JSON on stderr.
 | `/problems/verify/backend-unavailable` | 503 | `high` only: the cascade backend is not downloaded. The detail names `lumen pull <id>`. |
 | `/problems/verify/does-not-fit` | 503 | `high` only: the cascade backend needs more free memory than there is. The detail gives the need and the free MB. |
 | `/problems/verify/busy` | 503 | Two checks are already running on the server; `Retry-After: 1`. |
+| `/problems/verify/certificate-stale` | 409 | The request asks for an assurance preset other than the certified one. |
+| `/problems/verify/certificate-refused` | 409, CLI exit 5 | The certificate does not load, is not certifiable, or does not match the running verifier, backend, calibration or settings. The server refuses to start instead. |
 
 ## Changes from the interface draft
 

@@ -37,6 +37,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
 | `POST /v1/verify` | Check an answer against passages sent with it, with no collection: a `lumen-verify/0.1` report. Needs a key (below). |
+| `GET /v1/certify/items?reviewer=`, `PUT /v1/certify/labels/{reviewer}` | Blind labelling for a certification run mounted with `lumen serve --certify <run-dir>`: the items in the reviewer's own order with no verdict, score or control marker, and an atomic write of the reviewer's whole label file. Without a mounted run both answer `404 certify/no-run`; a reviewer name outside `[a-z0-9-]{1,32}` is `400 certify/invalid`. |
 
 ## Checking an answer you already have
 
@@ -54,6 +55,7 @@ curl -H "Authorization: Bearer $LUMEN_KEY" -H "Content-Type: application/json" \
 - With `options.assurance: "exact"` no model runs, so `verify/model-unavailable` cannot happen; the check still takes one of the two slots.
 - With `options.assurance: "high"` the sentences inside the `verify.cascade` band are judged again by the cascade backend, loaded once on first need. It answers `503 verify/backend-unavailable` when that backend is not downloaded and `503 verify/does-not-fit` when it needs more free memory than there is; it never falls back to the first verdict. Without a cascade in the pipeline, `high` is `400 verify/invalid-request`.
 - At most two checks run at once. A third gets `503 verify/busy` with `Retry-After: 1` straight away.
+- Under `lumen serve --certificate <file>` every report carries a `certificate` field and `verified_text` holds only sentences at or above the certified threshold. A request for another assurance preset is `409 verify/certificate-stale`. A certificate that does not match the running configuration stops the server from starting (exit 5).
 
 ## Asking a question
 

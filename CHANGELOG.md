@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `lumen certify sample|build|issue|status`: uniform sampling of answers from a collection's traces or a `--record` log, blind items with synthetic and natural controls at a randomised share capped at 20%, union-of-two labelling with flags final, and a `certificate.json` bound to the verifier, backend, calibration and settings hashes. It records the estimated reviewer miss rate m_u and its assumption. A run that cannot certify says which α would be certifiable.
+- `lumen verify --certificate <file>` and `lumen serve --certificate <file>` enforce a certificate: reports carry a `certificate` field, `verified_text` keeps only sentences at the certified threshold, a mismatch is exit 5 or a refused start, and a request for another assurance preset is `409 verify/certificate-stale`.
+- `lumen serve --certify <run-dir>` mounts a run for the keyboard-first blind labelling screen at `/certify` (`GET /v1/certify/items`, `PUT /v1/certify/labels/{reviewer}`); `--record <file>` appends every `/v1/verify` request and report to a local `lumen-record/1` log.
 - `high` assurance (`options.assurance: "high"`, `lumen verify --assurance high`): sentences scored inside the `verify.cascade` band are judged again by `nli-deberta-v3-small`, loaded lazily once. A memory guard refuses a backend that does not fit (`503 verify/does-not-fit`, CLI exit 4); a missing one is `503 verify/backend-unavailable` (exit 3). Reports add `verifier.escalation` and `sentences[].backend`.
 - `lumen stats ltt` runs Learn-then-Test over a threshold grid with fixed-sequence testing and Clopper-Pearson bounds.
 - Every answer has a `status`: `verified`, `provisional`, `abstained` or `failed`. It is carried by the `done` event, the `lumen` object of the OpenAI endpoint, the MCP structured content and stored traces (migration `0007_answer_status.sql`).

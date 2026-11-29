@@ -38,11 +38,11 @@ With no misses, the miss bound is 13.6%, 7.0% and 4.3% for 30, 60 and 100 contro
 
 ## Fixed-sequence testing
 
-The threshold grid is fixed before labelling, strictest first. Each threshold is tested in order with an exact binomial test at δ/2, and testing stops at the first failure. The certificate uses the last threshold that passed. Fixed-sequence testing (Learn then Test, Bates et al. 2021) needs no multiplicity penalty, because nothing after the first failure is tested.
+The threshold grid is fixed before labelling, strictest first. Each threshold is tested in order with an exact binomial test at δ/2, and testing stops at the first failure. A threshold that releases no answer is skipped: it carries no evidence and cannot fail. The certificate uses the last threshold that passed. Fixed-sequence testing (Learn then Test, Bates et al. 2021) needs no multiplicity penalty, because nothing after the first failure is tested.
 
 Every sampled answer is labelled, even if the strictest threshold does not release it, because a looser threshold may.
 
-If no threshold passes, the result is `NotCertifiable`, with the α the data support at the strictest threshold. That figure is itself a 1 − δ upper bound.
+If no threshold passes, the result is `NotCertifiable`, with the α the data support at the strictest threshold that releases an answer. That figure is itself a 1 − δ upper bound.
 
 ## Planning the sample
 

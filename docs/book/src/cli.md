@@ -11,13 +11,14 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen ingest <source> -c <collection>` | Load a file, folder, git repository or web page into a collection. `--pipeline <name>` picks a pipeline from `configs/pipelines/`; `--policy local_only\|remote_allowed\|no_llm` sets the collection's LLM policy (default `local_only`; also changes an existing collection). `--valid-from <date>` and `--valid-until <date>` set the validity of every document in this ingest; they override `valid_from` and `valid_until` in front matter. |
 | `lumen query "<question>" -c <collection>` | Retrieval only: ranked passages with scores. `-k` sets how many (default 5), `--rerank` turns the cross-encoder on, `--json` prints machine-readable output. `--as-of <date>` searches the collection as it was indexed at that time, including text that was edited later. |
 | `lumen ask "<question>" -c <collection>` | A cited answer. `--provider <name>` forces an LLM provider, `--rerank`, `--json` and `--as-of` as above. Without a usable provider the answer is extractive. The global flag `--no-llm` (or `LUMEN_NO_LLM=1`) keeps every LLM away from document text; `--provider` is then refused. |
-| `lumen serve` | HTTP API, web app and MCP endpoint. `--host` (default `127.0.0.1`) and `--port` (default `7700`). Prints the data, config, model and web directories it uses. |
+| `lumen serve` | HTTP API, web app and MCP endpoint. `--host` (default `127.0.0.1`) and `--port` (default `7700`). Prints the data, config, model and web directories it uses. `--certificate <file>` enforces a certificate on `/v1/verify` and refuses to start (exit 5) when it does not match the running configuration; `--certify <run-dir>` mounts a certification run for blind labelling at `/certify`; `--record <file>` appends every `/v1/verify` request and report to a local `lumen-record/1` log. See [lumen certify](#lumen-certify). |
 | `lumen mcp` | MCP over stdio, for clients that start the server themselves. |
 | `lumen mock-llm` | An offline OpenAI-compatible stand-in on port 7701. `--delay-ms` sets the per-token delay, `--fail-every <n>` fails every n-th request for testing fallbacks. |
 | `lumen key create <name>` | Create an API key. The key is printed once; only its hash is stored. Creating the first key turns authentication on. |
 | `lumen key list` / `lumen key revoke <id>` | List keys or revoke one. |
 | `lumen openapi` | Print the OpenAPI document. |
 | `lumen verify [input]` | Check answers against the passages given with them, with no collection and no network. See [lumen verify](#lumen-verify). |
+| `lumen certify <action>` | Certify a verifier configuration from blind human labels. See [lumen certify](#lumen-certify). |
 | `lumen index list` | List every index with its collection, pipeline, embedder and chunk count; the collection's default index is marked `default`. |
 | `lumen index rm <id>` | Delete an index: its chunks, archived chunk revisions and files under `indexes/<id>`. A collection's default index is refused. |
 | `lumen gc --days 30` | Delete document revisions superseded more than `--days` ago that no test set or trace cites. |
@@ -48,6 +49,30 @@ The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or
 | 2 | Input error. Every line is checked before any is verified; the problem is printed on stderr as problem JSON naming the line, and nothing is written |
 | 3 | The verifier is not downloaded or does not load. The message names `lumen pull <id>`; nothing is downloaded |
 | 4 | `--assurance high` only: the cascade model does not fit in free memory. The message gives the need and the free memory in MB |
+| 5 | `--certificate` only: the certificate does not match this configuration, does not cover the requested assurance, is not certifiable, or does not load. Problem JSON with type `verify/certificate-stale` or `verify/certificate-refused` is printed on stderr, and nothing is written |
+
+### lumen certify
+
+```
+lumen serve --record answers.record.jsonl
+lumen certify sample --from-log answers.record.jsonl --out runs/cert-1
+lumen certify build runs/cert-1
+lumen serve --certify runs/cert-1
+lumen certify status runs/cert-1
+lumen certify issue runs/cert-1
+lumen verify answers.jsonl --certificate runs/cert-1/certificate.json
+```
+
+| Action | What it does |
+| --- | --- |
+| `sample --out <dir>` | Draw answers uniformly into a new run directory, from a collection's stored traces (`--collection`) or from a `serve --record` log (`--from-log`). `--preset certified\|high` (default `certified`), `--answers` overrides the preset's sample size, `--seed` fixes the draw (a random seed is recorded in `run.json`), `--assurance` names the assurance the certificate binds to, `--natural <jsonl>` adds known unsupported sentences as natural controls |
+| `build <dir>` | Verify the sampled answers with the running configuration and write the blind items, with planted synthetic and natural controls at a random share capped at 20% |
+| `issue <dir>` | Read both reviewers' labels, take the union of their flags, and write `certificate.json` and `disagreements.jsonl`. `--prior <dir>` adds earlier runs' controls to the miss-rate estimate. Prints the threshold and released share, or "not certifiable at α = …" with the α the same data would certify |
+| `status <dir>` | Items done and seconds per item for each reviewer |
+
+Two reviewers label every item in the web app at `/certify` (keys: `j`/`k` move between sentences, `f` flags, `n` or Enter saves and goes on, `p` goes back, `?` lists the keys). Items come in each reviewer's own order and carry no verdict, score or control marker. Flags are final: the union of both reviewers decides.
+
+`certificate.json` binds to the verifier, the SHA-256 of its weights, its calibration, the mode, the uncertain margin, the assurance and the cascade escalation, and records the estimated miss rate m_u with its assumption. `lumen verify --certificate` and `lumen serve --certificate` release only the sentences at its threshold and add a `certificate` field to each report; a mismatch is exit 5 on the command line and a refusal to start for the server. The `--record` log stays on the local disk and is written only when the flag is set.
 
 ### Sources
 
@@ -74,7 +99,7 @@ Two kinds of time are kept apart:
 lumen stats ltt answers.jsonl --target 0.0099 --delta 0.005 --grid 1,0.95,0.9
 ```
 
-Learn-then-test over a threshold path, using `lumen-stats`. Each line of the input is `{"sentences": [{"support", "flagged"}]}`. At a threshold, an answer is released when one of its sentences has support at or above it, and it is an error when a released sentence is flagged. The grid must hold at least two points in `[0, 1]`, strictly decreasing; each is tested in order with a one-sided binomial test at `--target` and level `--delta`, and the walk stops at the first point that fails. The JSON output lists every tested step (released, errors, upper bound, passed) and `chosen`, the last point that passed, or `null`. Exit codes: 0 done, 2 input error.
+Learn-then-test over a threshold path, using `lumen-stats`. Each line of the input is `{"sentences": [{"support", "flagged"}]}`. At a threshold, an answer is released when one of its sentences has support at or above it, and it is an error when a released sentence is flagged. The grid must hold at least two points in `[0, 1]`, strictly decreasing; each is tested in order with a one-sided binomial test at `--target` and level `--delta`, and the walk stops at the first point that fails. A point that releases no answer is skipped and left out of the steps. The JSON output lists every tested step (released, errors, upper bound, passed) and `chosen`, the last point that passed, or `null`. Exit codes: 0 done, 2 input error.
 
 ## lumen-lab
 
