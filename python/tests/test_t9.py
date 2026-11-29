@@ -63,3 +63,15 @@ def test_verdict_check_flags_a_different_verifier() -> None:
     assert t9.differences(frozen, "fit", other) == ["fit: the verifier block differs from the frozen run"]
     with pytest.raises(DataError, match="2 different verifier blocks"):
         t9.binding(reports + other)
+
+
+def escalated(rid: str, count: int, sha: str | None) -> dict[str, Any]:
+    escalation = {"backend": "nli", "backend_sha256": sha, "low": 0.2, "high": 0.8, "escalated": count}
+    return dict(report(rid, ("supported", 0.9)), verifier={"name": "lumen", "escalation": escalation})
+
+
+def test_binding_ignores_escalation_counts_and_unloaded_backends() -> None:
+    same = [escalated("a", 0, None), escalated("b", 2, "abc"), escalated("c", 1, "abc")]
+    assert len({t9.binding(same), t9.binding(same[1:])}) == 1
+    with pytest.raises(DataError, match="2 different escalation backends"):
+        t9.binding([*same, escalated("d", 1, "def")])

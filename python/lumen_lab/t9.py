@@ -87,8 +87,27 @@ def digest(report: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
 
 
+def _escalation_sha(blocks: Sequence[Mapping[str, Any]]) -> str | None:
+    found = {b["escalation"].get("backend_sha256") for b in blocks if b.get("escalation")} - {None}
+    if len(found) > 1:
+        raise reference.DataError(f"{len(found)} different escalation backends in one run")
+    return found.pop() if found else None
+
+
+def _configuration(verifier: Mapping[str, Any]) -> dict[str, Any]:
+    block = dict(verifier)
+    if block.get("escalation"):
+        block["escalation"] = {k: v for k, v in block["escalation"].items() if k != "escalated"}
+    return block
+
+
 def binding(reports: Sequence[Mapping[str, Any]]) -> str:
-    infos = {json.dumps(r["verifier"], sort_keys=True, separators=(",", ":")) for r in reports}
+    blocks = [_configuration(r["verifier"]) for r in reports]
+    sha = _escalation_sha(blocks)
+    for block in blocks:
+        if block.get("escalation"):
+            block["escalation"]["backend_sha256"] = sha
+    infos = {json.dumps(b, sort_keys=True, separators=(",", ":")) for b in blocks}
     if len(infos) != 1:
         raise reference.DataError(f"{len(infos)} different verifier blocks in one run")
     return hashlib.sha256(infos.pop().encode()).hexdigest()
