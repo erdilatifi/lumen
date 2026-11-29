@@ -56,6 +56,8 @@ curl -H "Authorization: Bearer $LUMEN_KEY" -H "Content-Type: application/json" \
 - With `options.assurance: "high"` the sentences inside the `verify.cascade` band are judged again by the cascade backend, loaded once on first need. It answers `503 verify/backend-unavailable` when that backend is not downloaded and `503 verify/does-not-fit` when it needs more free memory than there is; it never falls back to the first verdict. Without a cascade in the pipeline, `high` is `400 verify/invalid-request`.
 - At most two checks run at once. A third gets `503 verify/busy` with `Retry-After: 1` straight away.
 - Under `lumen serve --certificate <file>` every report carries a `certificate` field and `verified_text` holds only sentences at or above the certified threshold. A request for another assurance preset is `409 verify/certificate-stale`. A certificate that does not match the running configuration stops the server from starting (exit 5).
+- Under `--monitor <monitor.json>` the `certificate` field carries `monitor`: `state` (`unmonitored`, `healthy` or `alarm`), `labels`, `e_value`, and in alarm the `action` taken and a `notice`. With `--on-alarm abstain` (the default) an alarmed server returns no `verified_text`; `exact` returns only verbatim quotes with `released: false`; `annotate` releases as usual. `monitor.json` is reloaded when it changes, and a file that no longer loads fails the request closed.
+- `/metrics` exports `lumen_monitor_state` (0 unmonitored, 1 healthy, 2 alarm) whenever a certificate is enforced, and with a monitor also `lumen_monitor_labels`, `lumen_monitor_flagged`, `lumen_monitor_e_value`, `lumen_monitor_alarm_e_value`, `lumen_monitor_null_mean`, `lumen_monitor_window` and `lumen_monitor_label_rate`.
 
 ## Asking a question
 

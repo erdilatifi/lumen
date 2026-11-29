@@ -61,6 +61,9 @@ lumen serve --certify runs/cert-1
 lumen certify status runs/cert-1
 lumen certify issue runs/cert-1
 lumen verify answers.jsonl --certificate runs/cert-1/certificate.json
+lumen certify monitor init runs/cert-1 --label-rate 20
+lumen certify monitor add runs/cert-1 runs/stream-1
+lumen serve --certificate runs/cert-1/certificate.json --monitor runs/cert-1/monitor.json
 ```
 
 | Action | What it does |
@@ -68,11 +71,15 @@ lumen verify answers.jsonl --certificate runs/cert-1/certificate.json
 | `sample --out <dir>` | Draw answers uniformly into a new run directory, from a collection's stored traces (`--collection`) or from a `serve --record` log (`--from-log`). `--preset certified\|high` (default `certified`), `--answers` overrides the preset's sample size, `--seed` fixes the draw (a random seed is recorded in `run.json`), `--assurance` names the assurance the certificate binds to, `--natural <jsonl>` adds known unsupported sentences as natural controls |
 | `build <dir>` | Verify the sampled answers with the running configuration and write the blind items, with planted synthetic and natural controls at a random share capped at 20% |
 | `issue <dir>` | Read both reviewers' labels, take the union of their flags, and write `certificate.json` and `disagreements.jsonl`. `--prior <dir>` adds earlier runs' controls to the miss-rate estimate. Prints the threshold and released share, or "not certifiable at α = …" with the α the same data would certify |
-| `status <dir>` | Items done and seconds per item for each reviewer |
+| `status <dir>` | Items done and seconds per item for each reviewer; once issued, the certificate and one `monitor:` line: `unmonitored` (no `monitor.json`, no labels yet, or the stream is stale), `healthy` with labels, flags and the e-value, or `alarm` with the label and date it fired |
+| `monitor init <dir> --label-rate <r>` | Start `monitor.json` for the run's certificate. `r` is the number of labels per day the stream will deliver. Prints θ₀, the alarm e-value, the false-alarm bound, and the stated delay: the window in labels over `r` days |
+| `monitor add <dir> <batch>` | Add a labelled run sampled after the certificate (built with the same binding, no request already used) to the stream, update the e-process and print the monitor line. Warns when the batch missed more controls than the certificate's bound |
 
 Two reviewers label every item in the web app at `/certify` (keys: `j`/`k` move between sentences, `f` flags, `n` or Enter saves and goes on, `p` goes back, `?` lists the keys). Items come in each reviewer's own order and carry no verdict, score or control marker. Flags are final: the union of both reviewers decides.
 
 `certificate.json` binds to the verifier, the SHA-256 of its weights, its calibration, the mode, the uncertain margin, the assurance and the cascade escalation, and records the estimated miss rate m_u with its assumption. `lumen verify --certificate` and `lumen serve --certificate` release only the sentences at its threshold and add a `certificate` field to each report; a mismatch is exit 5 on the command line and a refusal to start for the server. The `--record` log stays on the local disk and is written only when the flag is set.
+
+`--monitor <monitor.json>` (with `--certificate`) watches the stream on `verify` and `serve`. A monitor bound to another certificate, or one whose stored state does not replay from its outcomes, is exit 5 or a refusal to start. While the monitor is in alarm, `--on-alarm` decides what is released: `abstain` (the default, announced with a notice when the flag is not set) releases nothing, `exact` releases only verbatim quotes and marks the report not released under the certificate, `annotate` releases as usual and says so in the report. Every report then carries `certificate.monitor` with the state. Without a label stream the state is `unmonitored`, never `healthy`. The server reloads `monitor.json` when the file changes.
 
 ### Sources
 
