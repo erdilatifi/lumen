@@ -1,3 +1,4 @@
+mod betting;
 mod binomial;
 mod certificate;
 mod error;
@@ -7,6 +8,7 @@ mod noise;
 mod ppi;
 mod special;
 
+pub use betting::{ConfidenceSequence, EProcess};
 pub use binomial::{MAX_REQUIRED_N, binomial_cdf, cp_interval, cp_lower, cp_upper, required_n};
 pub use certificate::{ASSUMED_MISS_RATES, Certificate, Plan, Sensitivity, Verdict, certify};
 pub use error::StatsError;
