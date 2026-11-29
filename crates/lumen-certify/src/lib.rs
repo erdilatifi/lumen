@@ -12,7 +12,7 @@ mod simulate;
 pub use binding::{Binding, EscalationBinding, canonical_json, sha256_hex};
 pub use build::{Built, build};
 pub use controls::{control_count, edit};
-pub use enforce::{Enforcer, not_certifiable};
+pub use enforce::{Enforcer, OnAlarm, Watch, not_certifiable, release_exact};
 pub use error::CertifyError;
 pub use issue::{
     ASSUMPTION, CERTIFICATE_FORMAT, CertificateFile, CertifiedVerdict, Counts, Disagreement,

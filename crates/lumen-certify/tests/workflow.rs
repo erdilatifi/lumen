@@ -79,7 +79,7 @@ fn enforcement_releases_only_sentences_at_the_threshold() {
     let enforcer = Enforcer::new(file.clone(), &file.binding).expect("enforcer");
     let reports: Vec<Report> = read_jsonl(&root.path().join("reports.jsonl")).expect("reports");
     for mut report in reports {
-        enforcer.apply(&mut report).expect("apply");
+        assert_eq!(enforcer.apply(&mut report, None, 0).expect("apply"), None);
         let expected: Vec<&str> = report
             .sentences
             .iter()
@@ -90,6 +90,7 @@ fn enforcement_releases_only_sentences_at_the_threshold() {
         let info = report.certificate.expect("certificate");
         assert_eq!(info.sha256, file.certificate_sha256);
         assert_eq!(info.released, !expected.is_empty());
+        assert_eq!(info.monitor.expect("monitor").state, "unmonitored");
     }
 }
 

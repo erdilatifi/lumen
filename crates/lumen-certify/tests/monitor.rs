@@ -1,9 +1,11 @@
 use std::path::Path;
 
 use lumen_certify::{
-    CERTIFICATE_FILE, CertificateFile, CertifyError, Key, KeyEntry, MONITOR_FILE, Monitor,
-    MonitorState, Preset, RunDir, Trial, Unmonitored, read_json, run_trial, write_json,
+    CERTIFICATE_FILE, CertificateFile, CertifyError, Enforcer, Key, KeyEntry, MONITOR_FILE,
+    Monitor, MonitorState, OnAlarm, Preset, RunDir, Trial, Unmonitored, Watch, read_json,
+    read_jsonl, release_exact, run_trial, write_json,
 };
+use lumen_verify::Report;
 
 const DAY: i64 = 86_400_000;
 const START: i64 = 1_790_000_000_000;
@@ -159,4 +161,129 @@ fn bind_refuses_another_certificate() {
         monitor.bind(&certificate),
         Err(CertifyError::MonitorMismatch { .. })
     ));
+}
+
+fn alarmed(root: &Path, stream: &Path) -> (CertificateFile, Monitor) {
+    let (run, certificate) = certified(root);
+    let mut monitor = Monitor::init(&certificate, 100.0, START).expect("init");
+    monitor
+        .add(&run, &batch(stream, 0.5, 61), START + DAY)
+        .expect("add");
+    assert!(monitor.alarm.is_some());
+    (certificate, monitor)
+}
+
+fn released_report(root: &Path, enforcer: &Enforcer) -> Report {
+    let reports: Vec<Report> = read_jsonl(&root.join("reports.jsonl")).expect("reports");
+    reports
+        .into_iter()
+        .find(|r| {
+            let mut probe = r.clone();
+            enforcer.apply(&mut probe, None, START).expect("apply");
+            !probe.verified_text.is_empty()
+        })
+        .expect("a report with a released sentence")
+}
+
+#[test]
+fn an_alarm_applies_the_chosen_action() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let stream = tempfile::tempdir().expect("tempdir");
+    let (certificate, monitor) = alarmed(root.path(), stream.path());
+    let enforcer = Enforcer::new(certificate.clone(), &certificate.binding).expect("enforcer");
+    let report = released_report(root.path(), &enforcer);
+    let now = START + 2 * DAY;
+
+    let mut certified = report.clone();
+    enforcer.apply(&mut certified, None, now).expect("apply");
+
+    let watch = |on_alarm| Watch::new(monitor.clone(), &certificate, on_alarm).expect("watch");
+
+    let mut abstained = report.clone();
+    let action = enforcer
+        .apply(&mut abstained, Some(&watch(OnAlarm::Abstain)), now)
+        .expect("apply");
+    assert_eq!(action, Some(OnAlarm::Abstain));
+    assert!(abstained.verified_text.is_empty());
+    let info = abstained.certificate.expect("certificate");
+    assert!(!info.released);
+    let shown = info.monitor.expect("monitor");
+    assert_eq!(shown.state, "alarm");
+    assert_eq!(shown.action.as_deref(), Some("abstain"));
+    assert!(shown.notice.is_some());
+
+    let mut annotated = report.clone();
+    enforcer
+        .apply(&mut annotated, Some(&watch(OnAlarm::Annotate)), now)
+        .expect("apply");
+    assert_eq!(annotated.verified_text, certified.verified_text);
+    let info = annotated.certificate.expect("certificate");
+    assert!(info.released);
+    assert_eq!(
+        info.monitor.expect("monitor").action.as_deref(),
+        Some("annotate")
+    );
+
+    let mut exact = report.clone();
+    let action = enforcer
+        .apply(&mut exact, Some(&watch(OnAlarm::Exact)), now)
+        .expect("apply");
+    assert_eq!(action, Some(OnAlarm::Exact));
+    assert!(exact.verified_text.is_empty());
+    let mut quoted = report.clone();
+    quoted
+        .sentences
+        .iter_mut()
+        .for_each(|s| s.verdict = lumen_verify::VerdictName::Supported);
+    release_exact(&mut exact, &quoted);
+    assert!(!exact.verified_text.is_empty());
+    assert!(!exact.certificate.expect("certificate").released);
+}
+
+#[test]
+fn a_healthy_watch_releases_as_certified() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let stream = tempfile::tempdir().expect("tempdir");
+    let (run, certificate) = certified(root.path());
+    let mut monitor = Monitor::init(&certificate, 100.0, START).expect("init");
+    monitor
+        .add(&run, &batch(stream.path(), 0.0, 71), START + DAY)
+        .expect("add");
+    let enforcer = Enforcer::new(certificate.clone(), &certificate.binding).expect("enforcer");
+    let report = released_report(root.path(), &enforcer);
+    let watch = Watch::new(monitor, &certificate, OnAlarm::Abstain).expect("watch");
+    let mut checked = report.clone();
+    let action = enforcer
+        .apply(&mut checked, Some(&watch), START + DAY)
+        .expect("apply");
+    assert_eq!(action, None);
+    assert!(!checked.verified_text.is_empty());
+    let shown = checked
+        .certificate
+        .expect("certificate")
+        .monitor
+        .expect("monitor");
+    assert_eq!(shown.state, "healthy");
+    assert_eq!(shown.action, None);
+}
+
+#[test]
+fn a_watch_refuses_another_certificate() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (_, certificate) = certified(root.path());
+    let mut monitor = Monitor::init(&certificate, 10.0, START).expect("init");
+    monitor.certificate_sha256 = "0".repeat(64);
+    assert!(matches!(
+        Watch::new(monitor, &certificate, OnAlarm::Abstain),
+        Err(CertifyError::MonitorMismatch { .. })
+    ));
+}
+
+#[test]
+fn on_alarm_parses_its_three_names() {
+    for action in [OnAlarm::Abstain, OnAlarm::Exact, OnAlarm::Annotate] {
+        assert_eq!(action.name().parse::<OnAlarm>(), Ok(action));
+    }
+    assert!("ignore".parse::<OnAlarm>().is_err());
+    assert_eq!(OnAlarm::default(), OnAlarm::Abstain);
 }

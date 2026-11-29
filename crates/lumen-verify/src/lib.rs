@@ -20,7 +20,9 @@ pub mod typed;
 
 pub use check::{Checker, Outcome, Pairs};
 pub use escalate::{Escalation, Lazy, LazyVerifier, Loaded};
-pub use format::{CertificateInfo, Reason, Report, Request, SentenceReport, VerdictName};
+pub use format::{
+    CertificateInfo, MonitorInfo, Reason, Report, Request, SentenceReport, VerdictName,
+};
 pub use request::{Limits, VerifyError};
 
 #[cfg(test)]
