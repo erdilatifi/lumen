@@ -331,14 +331,14 @@ fn tiers(batches: [Vec<ControlBatch>; 2]) -> [ControlTier; 2] {
     ]
 }
 
-struct Labelled {
+pub(crate) struct Labelled {
     items: Vec<Item>,
     entries: Vec<KeyEntry>,
     labels: [Labels; REVIEWERS],
 }
 
 impl Labelled {
-    fn read(dir: &RunDir) -> Result<Self, CertifyError> {
+    pub(crate) fn read(dir: &RunDir) -> Result<Self, CertifyError> {
         let items = dir.items()?;
         let key = dir.key()?;
         let reviewers = dir.reviewers()?;
@@ -383,7 +383,17 @@ impl Labelled {
             .collect()
     }
 
-    fn answers(&self) -> (Vec<Answer>, Vec<Disagreement>) {
+    pub(crate) fn requests(&self) -> Vec<&str> {
+        self.entries
+            .iter()
+            .filter_map(|e| match e {
+                KeyEntry::Answer { request, .. } => Some(request.as_str()),
+                KeyEntry::Control { .. } => None,
+            })
+            .collect()
+    }
+
+    pub(crate) fn answers(&self) -> (Vec<Answer>, Vec<Disagreement>) {
         let mut answers = Vec::new();
         let mut disagreements = Vec::new();
         for entry in &self.entries {
@@ -412,7 +422,7 @@ impl Labelled {
         (answers, disagreements)
     }
 
-    fn batch(&self, tier: Tier) -> Vec<ControlBatch> {
+    pub(crate) fn batch(&self, tier: Tier) -> Vec<ControlBatch> {
         let (mut controls, mut missed) = (0, 0);
         for entry in &self.entries {
             if let KeyEntry::Control {

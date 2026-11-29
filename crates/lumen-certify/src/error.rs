@@ -62,6 +62,13 @@ pub enum CertifyError {
     Stale { bound: String, requested: String },
     #[error("certificate refused: {0}")]
     Certificate(String),
+    #[error("monitor refused: {0}")]
+    Monitor(String),
+    #[error("the monitor is bound to certificate {monitor}, the server runs {certificate}")]
+    MonitorMismatch {
+        monitor: String,
+        certificate: String,
+    },
     #[error(transparent)]
     Json(#[from] serde_json::Error),
 }
@@ -70,9 +77,10 @@ impl CertifyError {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Stale { .. } => "verify/certificate-stale",
-            Self::Refused { .. } | Self::Certificate(_) | Self::NotCertifiable(_) => {
-                "verify/certificate-refused"
-            }
+            Self::Refused { .. }
+            | Self::Certificate(_)
+            | Self::NotCertifiable(_)
+            | Self::MonitorMismatch { .. } => "verify/certificate-refused",
             _ => "certify/invalid",
         }
     }

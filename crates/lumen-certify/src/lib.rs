@@ -4,6 +4,7 @@ mod controls;
 mod enforce;
 mod error;
 mod issue;
+mod monitor;
 mod run;
 mod sample;
 mod simulate;
@@ -16,6 +17,10 @@ pub use error::CertifyError;
 pub use issue::{
     ASSUMPTION, CERTIFICATE_FORMAT, CertificateFile, CertifiedVerdict, Counts, Disagreement,
     Issued, MissInfo, Progress, SensitivityRow, StepInfo, TierBound, grid, issue, progress,
+};
+pub use monitor::{
+    ALTERNATIVE_FACTOR, AlarmInfo, CERTIFICATE_FILE, MONITOR_FILE, MONITOR_FORMAT, Monitor,
+    MonitorState, StreamBatch, Unmonitored,
 };
 pub use run::{
     Item, KEY_FORMAT, Key, KeyEntry, LABELS_FORMAT, Label, Labels, NaturalLine, Preset,
