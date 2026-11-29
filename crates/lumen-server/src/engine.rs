@@ -8,8 +8,9 @@ use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
-use lumen_models::EmbedBatcher;
+use lumen_models::{EmbedBatcher, ModelsError};
 use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, VectorIndex};
+use lumen_verify::{Loaded, VerifyError};
 
 use crate::admission::Admission;
 use crate::config::ServerConfig;
@@ -221,6 +222,25 @@ impl Engine {
         map.insert(id.to_string(), v.clone());
         hashes.insert(id.to_string(), sha256.clone());
         Ok((v, sha256))
+    }
+
+    pub async fn escalation_verifier(&self, id: &str) -> std::result::Result<Loaded, VerifyError> {
+        if !self.verifiers.lock().await.contains_key(id) {
+            let hardware = lumen_models::Hardware::detect();
+            lumen_models::admit_verifier(id, &self.config.models_dir, &hardware).map_err(|e| {
+                match e {
+                    ModelsError::DoesNotFit { .. } => VerifyError::DoesNotFit(e.to_string()),
+                    ModelsError::Weights { .. } => {
+                        VerifyError::Unavailable(format!("{e}; run `lumen pull {id}`"))
+                    }
+                }
+            })?;
+        }
+        self.strict_verifier(id).await.map_err(|e| {
+            VerifyError::Unavailable(format!(
+                "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+            ))
+        })
     }
 
     pub async fn reader(&self, id: &str) -> Option<Arc<dyn Reader>> {

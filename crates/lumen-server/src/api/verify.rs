@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_verify::check::check_exact;
 use lumen_verify::request::parse;
-use lumen_verify::{Checker, Limits, Report, VerifyError};
+use lumen_verify::{Checker, Escalation, Lazy, Limits, Report, VerifyError};
 
 use super::BODY_LIMIT_BYTES;
 use super::error::{ApiError, ApiResult};
@@ -39,6 +39,19 @@ fn limits(e: &Engine) -> Limits {
     }
 }
 
+fn escalation(e: &Arc<Engine>) -> Escalation {
+    let cascade = e.config.pipeline.verify.cascade.clone().unwrap_or_default();
+    let engine = e.clone();
+    let handle = tokio::runtime::Handle::current();
+    let id = cascade.model.clone();
+    let load = move || handle.block_on(engine.escalation_verifier(&id));
+    Escalation {
+        verifier: Arc::new(Lazy::new(cascade.model, load)),
+        low: cascade.low,
+        high: cascade.high,
+    }
+}
+
 fn body(body: Result<Bytes, BytesRejection>, limits: &Limits) -> ApiResult<Bytes> {
     body.map_err(|r| {
         if r.status() == StatusCode::PAYLOAD_TOO_LARGE {
@@ -57,7 +70,7 @@ fn body(body: Result<Bytes, BytesRejection>, limits: &Limits) -> ApiResult<Bytes
         (status = 400, description = "verify/invalid-request: the body is not a valid lumen-verify/0.1 request", body = super::error::Problem),
         (status = 401, description = "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1", body = super::error::Problem),
         (status = 413, description = "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES", body = super::error::Problem),
-        (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem)))]
+        (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance \"high\" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem)))]
 pub async fn verify(
     State(e): State<Arc<Engine>>,
     Extension(caller): Extension<Caller>,
@@ -81,6 +94,7 @@ pub async fn verify(
         })?;
         let mut checker = Checker::new(verifier, sha256);
         checker.glossary = e.config.glossary.clone();
+        checker.escalation = Some(escalation(&e));
         Some(checker)
     };
     admit(&e)?;

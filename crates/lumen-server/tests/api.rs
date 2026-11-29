@@ -1825,13 +1825,17 @@ fn verify_body() -> Value {
 }
 
 async fn verify_as(engine: &Arc<Engine>, key: Option<&str>) -> (StatusCode, Value) {
+    verify_with(engine, key, verify_body()).await
+}
+
+async fn verify_with(engine: &Arc<Engine>, key: Option<&str>, body: Value) -> (StatusCode, Value) {
     let app = lumen_server::api::router(engine.clone());
     let mut request = Request::post("/v1/verify").header("content-type", "application/json");
     if let Some(key) = key {
         request = request.header("authorization", format!("Bearer {key}"));
     }
     let response = app
-        .oneshot(request.body(Body::from(verify_body().to_string())).unwrap())
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -1871,6 +1875,34 @@ async fn verify_needs_a_key_unless_opened() {
     let open = engine_with(open_dir.path(), |c| c.verify_open = true).await;
     let (status, report) = verify_as(&open, None).await;
     assert_eq!(status, StatusCode::OK, "{report}");
+}
+
+#[tokio::test]
+async fn high_assurance_never_falls_back_to_the_small_backend() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.pipeline.verify.cascade = Some(lumen_core::config::CascadeConfig {
+            model: "nli-deberta-v3-small".into(),
+            low: 0.0,
+            high: 1.01,
+        });
+    })
+    .await;
+    let mut body = verify_body();
+    body["options"] = json!({ "assurance": "high" });
+    let (status, problem) = verify_with(&engine, None, body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/backend-unavailable");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("lumen pull nli-deberta-v3-small")),
+        "{problem}"
+    );
+    let (status, report) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert!(report["verifier"].get("escalation").is_none(), "{report}");
 }
 
 #[tokio::test]
