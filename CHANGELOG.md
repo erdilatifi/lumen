@@ -23,6 +23,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `lumen-lab backend-export` exports candidate backends to ONNX behind a RAM gate, with pinned upstream revisions and file hashes and a contamination record read from each model card.
 - `lumen-lab guards-set` and `guards-check` build the typed-guard check sets and read their test half once; `swapset` and `swap-t1` build the extended swap set and test T1 on its test half.
 - `lumen-lab bakeoff-sample`, `bakeoff-power` and `bakeoff-report` run the pre-registered backend bake-off on a registered sample of the RAGTruth QA fit split: AUROC and AURC with cluster-bootstrap intervals, typed-guard false fires, a monotone combiner (exploratory) and the default-backend rule.
+- The `lumen-stats` crate holds the statistics behind risk-controlled release, in pure Rust with `thiserror` as its only dependency: Clopper-Pearson bounds and required sample sizes, a two-tier reviewer miss bound from hidden controls, fixed-sequence Learn-then-Test, the grounding certificate with its δ split and sensitivity table, per-stratum certificates, a prediction-powered mean estimate, a betting confidence sequence and a drift e-process. Values match SciPy and published examples to 1e-9.
+- `cargo run --release -p lumen-stats --example coverage` runs the whole-certificate coverage simulation and writes `benchmarks/stats-coverage/`.
+- `python/tests/test_stats_parity.py` keeps the lab's Clopper-Pearson bounds in step with the crate's fixtures.
 
 ### Changed
 
