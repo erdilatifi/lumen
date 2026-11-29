@@ -91,6 +91,23 @@ impl Checker {
         }
     }
 
+    pub fn info(&self, assurance: Option<&str>, escalation_sha256: Option<String>) -> VerifierInfo {
+        let mut info = verifier_info(
+            self.verifier.id(),
+            self.backend_sha256.clone(),
+            round(self.margin),
+            (assurance == Some("high")).then(|| "high".to_string()),
+        );
+        info.escalation = self.escalation.as_ref().map(|e| EscalationInfo {
+            backend: e.verifier.id().to_string(),
+            backend_sha256: escalation_sha256,
+            low: bound(e.low),
+            high: bound(e.high),
+            escalated: 0,
+        });
+        info
+    }
+
     pub fn check(&self, request: &Request, limits: &Limits) -> Result<Outcome, VerifyError> {
         if request.is_exact() {
             return Ok(Outcome {
@@ -416,6 +433,7 @@ fn assemble(
         sentences: reports,
         summary,
         verified_text,
+        certificate: None,
     }
 }
 

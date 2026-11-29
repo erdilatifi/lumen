@@ -86,6 +86,19 @@ pub struct Report {
     pub sentences: Vec<SentenceReport>,
     pub summary: Summary,
     pub verified_text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<CertificateInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CertificateInfo {
+    pub sha256: String,
+    pub preset: String,
+    pub alpha: f64,
+    pub delta: f64,
+    pub threshold: f64,
+    pub released: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -116,6 +129,23 @@ pub struct SentenceReport {
     pub evidence: Vec<EvidenceReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
+}
+
+impl SentenceReport {
+    pub fn support(&self) -> Option<f64> {
+        let uncheckable = self
+            .reasons
+            .iter()
+            .any(|r| matches!(r, Reason::NotCheckable | Reason::UnsupportedLanguage));
+        if uncheckable {
+            return None;
+        }
+        let support = match self.verdict {
+            VerdictName::Supported | VerdictName::Uncertain => self.score,
+            _ => self.score - 1.0,
+        };
+        Some(support.max(0.0))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
