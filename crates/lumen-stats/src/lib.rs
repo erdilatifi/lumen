@@ -1,9 +1,13 @@
 mod binomial;
+mod certificate;
 mod error;
+mod ltt;
 mod noise;
 mod special;
 
 pub use binomial::{MAX_REQUIRED_N, binomial_cdf, cp_interval, cp_lower, cp_upper, required_n};
+pub use certificate::{ASSUMED_MISS_RATES, Certificate, Plan, Sensitivity, Verdict, certify};
 pub use error::StatsError;
+pub use ltt::{Answer, FixedSequence, Sentence, Step, ThresholdGrid, fixed_sequence};
 pub use noise::{ControlBatch, ControlTier, MissBound, miss_bound};
 pub use special::{beta_inc, ln_gamma, normal_quantile};
