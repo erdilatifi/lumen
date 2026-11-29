@@ -38,7 +38,7 @@ Offsets count Unicode code points, as W3C `TextPositionSelector` does. Text is u
 | `passages[].offset` | no | Where `text` starts in its source document, in code points. Added to evidence offsets as `source_start` and `source_end`. |
 | `citations` | no | `[{sentence, passages}]`. A cited sentence is checked against its cited passages only; every other sentence against all passages. Indices and ids must exist. |
 | `options.mode` | no | `default`, the only mode in 0.1. |
-| `options.assurance` | no | `standard` (default) or `exact`. With `exact`, `answer_sentences` is rejected, `citations[i].sentence` and the sentence limit refer to the exact splitter's sentences, and no model runs (see [Exact assurance](#exact-assurance)). |
+| `options.assurance` | no | `standard` (default), `exact` or `high`. With `high`, sentences scored inside the cascade band are judged again by the cascade backend (see [High assurance](#high-assurance)). With `exact`, `answer_sentences` is rejected, `citations[i].sentence` and the sentence limit refer to the exact splitter's sentences, and no model runs (see [Exact assurance](#exact-assurance)). |
 | `options.language` | no | A BCP 47 tag. `en` and `en-*` are English; any other tag makes every sentence `uncertain` with `unsupported_language`. |
 
 Unknown fields are rejected, so a misspelt `citation` cannot silently drop the citations.
@@ -92,12 +92,14 @@ The numbers in this example are illustrative.
 | --- | --- |
 | `verifier.backend` | The backend that ran. A server never falls back to another model for `/v1/verify`. |
 | `verifier.backend_sha256` | Hex SHA-256 of the backend's `model.onnx`; `null` for `lexical`. |
-| `verifier.assurance` | `exact` for an exact report; absent for `standard`, so a standard report keeps its bytes. |
+| `verifier.assurance` | `exact` or `high`; absent for `standard`, so a standard report keeps its bytes. |
+| `verifier.escalation` | High only: `backend`, `backend_sha256` (`null` when nothing escalated, since the backend never loaded), `low`, `high` and `escalated`, the count of sentences the cascade backend judged. |
 | `verifier.calibration` | Always `null` in 0.1. |
 | `verifier.uncertain_margin` | The margin above the supported threshold inside which an entailed sentence is `uncertain` (below). |
 | `sentences[].start`, `end` | Code points in `answer`; `text` is the exact substring. |
 | `sentences[].score` | The raw backend score, rounded to 4 decimals. **Not a probability.** For a clause-decided sentence it is the weakest clause's score. |
 | `sentences[].probability` | Always `null` in 0.1. |
+| `sentences[].backend` | High only: the backend whose score and thresholds decided this sentence; absent for skipped sentences and for other presets. |
 | `sentences[].evidence[]` | `passage`, `start`, `end` (code points in the passage), `quote` (the exact passage substring), `score`, and `source`, `revision`, `source_start`, `source_end` when the passage gave them. |
 | `status` | One word for the whole answer (below). |
 | `summary` | Sentence counts per verdict. |
@@ -155,6 +157,10 @@ Reasons are listed in this table's order, each once.
 
 The score is the match indicator; the verdict carries the release decision. `verifier.backend` is `exact`, `backend_sha256` is `null`, `uncertain_margin` is 0. `options.mode` is validated and echoed but has no effect. Status, summary and `verified_text` follow the rules below unchanged. The rules and cue lists (`configs/exact-cues.json`) are specified in `docs/specs/phase-04-exact-assurance.md` §4.3.
 
+### High assurance
+
+`options.assurance: "high"` (or `lumen verify --assurance high`) runs the configured verifier first. Every checkable sentence whose rounded score falls in `[low, high)` of `verify.cascade` is judged again by the cascade backend, and that backend's score, thresholds and margin decide it. Sentences outside the band keep the first verdict. The cascade backend loads lazily, at most once per process, and only when a sentence lands in the band. Before it loads, a memory check needs four times the weight size plus 384 MB of free RAM. A missing backend is `backend-unavailable`, one that does not fit is `does-not-fit`; there is no fallback to the first verdict. Without a `verify.cascade` section, `high` is `invalid-request`.
+
 ### Status
 
 The first rule that matches:
@@ -176,6 +182,8 @@ RFC 7807 problem details. The CLI prints the same JSON on stderr.
 | `/problems/verify/invalid-request` | 400 | The body does not parse or breaks a rule above. The detail names the field, and in the CLI the line. |
 | `/problems/verify/too-large` | 413 | Over a limit. |
 | `/problems/verify/model-unavailable` | 503 | The configured verifier is not downloaded or does not load. The detail names `lumen pull <id>`. Nothing is downloaded. |
+| `/problems/verify/backend-unavailable` | 503 | `high` only: the cascade backend is not downloaded. The detail names `lumen pull <id>`. |
+| `/problems/verify/does-not-fit` | 503 | `high` only: the cascade backend needs more free memory than there is. The detail gives the need and the free MB. |
 | `/problems/verify/busy` | 503 | Two checks are already running on the server; `Retry-After: 1`. |
 
 ## Changes from the interface draft
@@ -188,3 +196,4 @@ RFC 7807 problem details. The CLI prints the same JSON on stderr.
 - `verify/busy` is added.
 - `options.assurance` with the `exact` preset, `verifier.assurance` and the `not_verbatim` and `context_*` reasons are added, appended after `negation_mismatch` in the reason order. A `standard` report is unchanged.
 - The typed guards run after the score on every `supported` or `partial` sentence and turn it `contradicted` when the evidence gives a different value in the same context. Six kinds exist (numbers, units, dates, versions, identifiers, entities); each ships only after it passes its pre-registered check set, and only the number guard has (`docs/prereg/2026-11-23-better-signals.md` §1). The others are built and tested but off. The reason codes are reserved: they add `unit_mismatch`, `date_mismatch`, `version_mismatch` and `identifier_mismatch` after `negation_mismatch` in the reason order and reuse `number_mismatch` and `entity_mismatch`. They score no new pairs. `--glossary <file>` loads a TSV of `alias<TAB>canonical` names the guards treat as equal.
+- `options.assurance: "high"`, `verifier.escalation`, `sentences[].backend` and the `backend-unavailable` and `does-not-fit` problems are added. All are absent or unused for `standard` and `exact`, so those reports keep their bytes.

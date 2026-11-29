@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `high` assurance (`options.assurance: "high"`, `lumen verify --assurance high`): sentences scored inside the `verify.cascade` band are judged again by `nli-deberta-v3-small`, loaded lazily once. A memory guard refuses a backend that does not fit (`503 verify/does-not-fit`, CLI exit 4); a missing one is `503 verify/backend-unavailable` (exit 3). Reports add `verifier.escalation` and `sentences[].backend`.
+- `lumen stats ltt` runs Learn-then-Test over a threshold grid with fixed-sequence testing and Clopper-Pearson bounds.
 - Every answer has a `status`: `verified`, `provisional`, `abstained` or `failed`. It is carried by the `done` event, the `lumen` object of the OpenAI endpoint, the MCP structured content and stored traces (migration `0007_answer_status.sql`).
 - The web app shows a stream that stopped before its end as incomplete, with a Retry control.
 - `lumen verify` checks answers against passages given with them, with no collection and no network: JSON, JSONL, Ragas and DeepEval rows, or `--answer` with `--passage`; `--map`, `--fail-on` and limit flags; exit codes 0, 1, 2 and 3.

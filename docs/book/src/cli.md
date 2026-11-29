@@ -39,12 +39,15 @@ The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or
 
 `--assurance exact` sets `options.assurance` on every request: a sentence is `supported` only when its words appear verbatim in a passage and no context rule fires; anything else is `uncertain` with `not_verbatim` or a `context_*` reason. The model is not opened, so exit code 3 cannot happen. The human view prints held sentences as `[unverified] <text>`. `uv run lumen-lab exact-recheck --requests <file> --reports <file>` (from `python/`) re-derives the reports in Python and exits 1 on any difference.
 
+`--assurance high` runs the pipeline's `verify.model` first and sends every sentence whose score falls in the band `[verify.cascade.low, verify.cascade.high)` to `verify.cascade.model` (default `nli-deberta-v3-small` on `[0.3, 0.9)`). That model is loaded on first use, at most once per run, and only after a memory check: it must have four times its weight size plus 384 MB free. When it is not downloaded the run exits 3; when it does not fit it exits 4; it never falls back to the small model. Each report records `verifier.escalation` with the band, the count escalated and the large model's weight hash, and each escalated sentence names its `backend`.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done, and no `--fail-on` term is true |
 | 1 | A `--fail-on` term is true; the reports are still written |
 | 2 | Input error. Every line is checked before any is verified; the problem is printed on stderr as problem JSON naming the line, and nothing is written |
 | 3 | The verifier is not downloaded or does not load. The message names `lumen pull <id>`; nothing is downloaded |
+| 4 | `--assurance high` only: the cascade model does not fit in free memory. The message gives the need and the free memory in MB |
 
 ### Sources
 
@@ -64,6 +67,14 @@ Two kinds of time are kept apart:
 
 - `--as-of <date>` (and `as_of` on `/v1/query`) is transaction time: documents first seen after the date are dropped, and chunks of text that was edited later are replayed from the revision live at that date.
 - A time word in the question is valid time: "as of 2023", "in 2021", "by 2024-03-01", "before 1.70" or "until v2.0". It filters on `valid_from` and `valid_until` from front matter or the ingest flags, so only documents with validity metadata are affected. A release version is dated from changelog-like documents in the collection (a URI containing `changelog`, `releases`, `history` or `news`) with headings such as `## [2.0.0] - 2024-01-01`. The resolved time is reported as `valid_at`. It is not applied when `as_of` is given or `temporal` is false.
+
+### lumen stats
+
+```
+lumen stats ltt answers.jsonl --target 0.0099 --delta 0.005 --grid 1,0.95,0.9
+```
+
+Learn-then-test over a threshold path, using `lumen-stats`. Each line of the input is `{"sentences": [{"support", "flagged"}]}`. At a threshold, an answer is released when one of its sentences has support at or above it, and it is an error when a released sentence is flagged. The grid must hold at least two points in `[0, 1]`, strictly decreasing; each is tested in order with a one-sided binomial test at `--target` and level `--delta`, and the walk stops at the first point that fails. The JSON output lists every tested step (released, errors, upper bound, passed) and `chosen`, the last point that passed, or `null`. Exit codes: 0 done, 2 input error.
 
 ## lumen-lab
 

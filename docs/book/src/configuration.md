@@ -112,6 +112,8 @@ verify:
 
 `verify.strict` (default `true`) keeps only supported sentences in the final answer and abstains when none is supported ([Concepts](concepts.md)).
 
+`verify.cascade` sets the second model used by `assurance: "high"` on `lumen verify` and `POST /v1/verify`: `model` (default `nli-deberta-v3-small`, and it must differ from `verify.model`), `low` and `high` (default `0.3` and `0.9`, with `0 <= low < high <= 1.01`). Sentences whose first score is in `[low, high)` are judged again by `model`. The default band was chosen on the RAGTruth QA fit split (`benchmarks/cascade/band.json`). Leaving the key out uses the defaults; standard requests never load the second model.
+
 The repository ships `default`, `tuned`, `code`, `semantic`, `fixed-256`, `recursive-512` and `recursive-bge-base`, plus `probe-*` pipelines used by the experiments.
 
 ## Prompts
