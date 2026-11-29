@@ -2,7 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter } from "@
 import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
-import { CorpusScreen, LabScreen, ObservatoryScreen, SettingsScreen } from "@/screens/lazy";
+import { CertifyScreen, CorpusScreen, LabScreen, ObservatoryScreen, SettingsScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
 
@@ -42,6 +42,14 @@ const routes = [
     getParentRoute: () => root,
     path: "/settings",
     component: SettingsScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/certify",
+    validateSearch: (s: Record<string, unknown>): { reviewer?: string } => ({
+      reviewer: typeof s.reviewer === "string" && /^[a-z0-9-]{1,32}$/.test(s.reviewer) ? s.reviewer : undefined,
+    }),
+    component: CertifyScreen,
   }),
 ];
 

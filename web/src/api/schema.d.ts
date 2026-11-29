@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/v1/certify/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/certify/labels/{reviewer}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["save_labels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections": {
         parameters: {
             query?: never;
@@ -372,6 +404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -415,6 +463,10 @@ export interface components {
             prefix: string;
             revoked: boolean;
         };
+        Assignment: {
+            items: components["schemas"]["Item"][];
+            labels: components["schemas"]["Labels"];
+        };
         Calibration: {
             /** Format: float */
             bias: number;
@@ -437,6 +489,31 @@ export interface components {
             w_reader?: number;
             /** Format: float */
             w_top: number;
+        };
+        CascadeConfig: {
+            /**
+             * Format: float
+             * @default 0.8999999761581421
+             */
+            high: number;
+            /**
+             * Format: float
+             * @default 0.30000001192092896
+             */
+            low: number;
+            /** @default nli-deberta-v3-small */
+            model: string;
+        };
+        CertificateInfo: {
+            /** Format: double */
+            alpha: number;
+            /** Format: double */
+            delta: number;
+            preset: string;
+            released: boolean;
+            sha256: string;
+            /** Format: double */
+            threshold: number;
         };
         Chunk: {
             document_id: string;
@@ -473,9 +550,14 @@ export interface components {
         };
         /** @enum {string} */
         ChunkerKind: "fixed" | "recursive" | "semantic" | "code";
+        Citation: {
+            passages: string[];
+            sentence: number;
+        };
         ClaimCheck: {
             answer_span?: components["schemas"]["EvidenceSpan"] | null;
             cited: string[];
+            clause_decided?: boolean;
             end: number;
             evidence: components["schemas"]["EvidenceSpan"][];
             /** Format: float */
@@ -557,6 +639,15 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
+        EscalationInfo: {
+            backend: string;
+            backend_sha256?: string | null;
+            escalated: number;
+            /** Format: double */
+            high: number;
+            /** Format: double */
+            low: number;
+        };
         EvalCase: {
             anchors: components["schemas"]["Anchor"][];
             answer?: string | null;
@@ -586,6 +677,18 @@ export interface components {
         EvidenceEdits: {
             add?: components["schemas"]["AddedSpan"][];
             replace?: components["schemas"]["TextEdit"][];
+        };
+        EvidenceReport: {
+            end: number;
+            passage: string;
+            quote: string;
+            revision?: string | null;
+            /** Format: double */
+            score: number;
+            source?: string | null;
+            source_end?: number | null;
+            source_start?: number | null;
+            start: number;
         };
         EvidenceSpan: {
             document_id: string;
@@ -727,6 +830,12 @@ export interface components {
             source?: string | null;
             urls?: string[];
         };
+        Item: {
+            id: string;
+            passages: string[];
+            question: string;
+            sentences: string[];
+        };
         Job: {
             collection_id?: string | null;
             /** Format: int64 */
@@ -740,8 +849,25 @@ export interface components {
             /** Format: int64 */
             updated_at: number;
         };
+        Label: {
+            flagged: number[];
+            /** Format: double */
+            seconds: number;
+        };
+        Labels: {
+            format: string;
+            items: {
+                [key: string]: components["schemas"]["Label"];
+            };
+            reviewer: string;
+        };
         /** @enum {string} */
         LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
+        Options: {
+            assurance?: string | null;
+            language?: string | null;
+            mode?: string | null;
+        };
         PackConfig: {
             /** @default 2000 */
             budget_tokens: number;
@@ -770,6 +896,7 @@ export interface components {
             text: string;
             uri: string;
         };
+        PassageInput: string | components["schemas"]["VerifyPassage"];
         PipelineConfig: {
             /**
              * @default {
@@ -952,6 +1079,8 @@ export interface components {
             /** Format: double */
             survival?: number | null;
         };
+        /** @enum {string} */
+        Reason: "not_checkable" | "unsupported_language" | "low_margin" | "weakest_clause" | "no_entailing_passage" | "number_mismatch" | "entity_mismatch" | "negation_mismatch" | "unit_mismatch" | "date_mismatch" | "version_mismatch" | "identifier_mismatch" | "not_verbatim" | "context_partial" | "context_entity" | "context_attribution" | "context_condition" | "context_negation" | "context_scope" | "context_repeated";
         Remap: {
             end: number;
             /** @enum {string} */
@@ -986,6 +1115,26 @@ export interface components {
         RemapResult: {
             report: components["schemas"]["ReanchorReport"];
             spans: components["schemas"]["Remap"][];
+        };
+        Report: {
+            certificate?: components["schemas"]["CertificateInfo"] | null;
+            format: string;
+            id?: string | null;
+            sentences: components["schemas"]["SentenceReport"][];
+            status: components["schemas"]["VerdictName"];
+            summary: components["schemas"]["Summary"];
+            verified_text: string;
+            verifier: components["schemas"]["VerifierInfo"];
+        };
+        Request: {
+            answer: string;
+            answer_sentences?: number[][] | null;
+            citations?: components["schemas"]["Citation"][];
+            format: string;
+            id?: string | null;
+            options?: components["schemas"]["Options"];
+            passages: components["schemas"]["PassageInput"][];
+            question?: string | null;
         };
         RerankConfig: {
             /** @default false */
@@ -1097,6 +1246,20 @@ export interface components {
             /** Format: int32 */
             vector_bits: number;
         };
+        SentenceReport: {
+            backend?: string | null;
+            end: number;
+            evidence: components["schemas"]["EvidenceReport"][];
+            index: number;
+            /** Format: double */
+            probability?: number | null;
+            reasons: components["schemas"]["Reason"][];
+            /** Format: double */
+            score: number;
+            start: number;
+            text: string;
+            verdict: components["schemas"]["VerdictName"];
+        };
         Settings: {
             auth_required: boolean;
             calibration: components["schemas"]["Calibration"];
@@ -1183,6 +1346,13 @@ export interface components {
             /** Format: double */
             verify_queue_ms?: number;
         };
+        Summary: {
+            contradicted: number;
+            partial: number;
+            supported: number;
+            uncertain: number;
+            unsupported: number;
+        };
         /** @enum {string} */
         SupportStatus: "supported" | "partial" | "unsupported" | "contradicted";
         SystemInfo: {
@@ -1262,7 +1432,23 @@ export interface components {
         };
         /** @enum {string} */
         Verdict: "supported" | "partial" | "unsupported";
+        /** @enum {string} */
+        VerdictName: "supported" | "partial" | "unsupported" | "contradicted" | "uncertain";
+        VerifierInfo: {
+            assurance?: string | null;
+            backend: string;
+            backend_sha256?: string | null;
+            calibration?: string | null;
+            escalation?: components["schemas"]["EscalationInfo"] | null;
+            mode: string;
+            name: string;
+            /** Format: double */
+            uncertain_margin: number;
+            version: string;
+        };
         VerifyConfig: {
+            /** @default null */
+            cascade: components["schemas"]["CascadeConfig"] | null;
             /** @default false */
             complete: boolean;
             /** @default true */
@@ -1285,6 +1471,13 @@ export interface components {
             /** @default true */
             strict: boolean;
         };
+        VerifyPassage: {
+            id: string;
+            offset?: number | null;
+            revision?: string | null;
+            source?: string | null;
+            text: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1294,6 +1487,89 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    items: {
+        parameters: {
+            query: {
+                /** @description reviewer name, [a-z0-9-]{1,32} */
+                reviewer: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the blind items in this reviewer's order and this reviewer's saved labels; no verdict, score or control marker */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assignment"];
+                };
+            };
+            /** @description certify/invalid: the reviewer name is not [a-z0-9-]{1,32} */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description certify/no-run: the server was not started with --certify */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_labels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewer: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Labels"];
+            };
+        };
+        responses: {
+            /** @description the whole label file is written atomically */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description certify/invalid: bad reviewer name, a reviewer that does not match the path, an unknown item or a sentence out of range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description certify/no-run: the server was not started with --certify */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_collections: {
         parameters: {
             query?: never;
@@ -1825,6 +2101,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Request"];
+            };
+        };
+        responses: {
+            /** @description a lumen-verify/0.1 report; options.assurance "exact" needs no verifier model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description verify/invalid-request: the body is not a valid lumen-verify/0.1 request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description verify/certificate-stale: the server enforces a certificate and the request asks for another assurance; verify/certificate-refused: the report cannot be bound to the certificate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance "high" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
