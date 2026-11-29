@@ -1,3 +1,4 @@
+pub mod certify;
 pub mod error;
 pub mod guard;
 pub mod openai;
@@ -55,7 +56,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         frontier,
         settings,
         system,
-        verify::verify
+        verify::verify,
+        certify::items,
+        certify::save_labels
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -66,6 +69,11 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         lumen_verify::format::Options,
         lumen_verify::Report,
         lumen_verify::format::VerifierInfo,
+        lumen_verify::format::CertificateInfo,
+        lumen_certify::Item,
+        lumen_certify::Label,
+        lumen_certify::Labels,
+        certify::Assignment,
         lumen_verify::format::SentenceReport,
         lumen_verify::format::EvidenceReport,
         lumen_verify::VerdictName,
@@ -204,6 +212,11 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/eval-sets/{id}/reanchor", post(reanchor_set))
         .route("/v1/remap", post(remap_spans))
         .route("/v1/verify", post(verify::verify))
+        .route("/v1/certify/items", get(certify::items))
+        .route(
+            "/v1/certify/labels/{reviewer}",
+            axum::routing::put(certify::save_labels),
+        )
         .route("/v1/eval-cases/{id}", axum::routing::patch(patch_eval_case))
         .route("/v1/experiments", get(list_experiments).put(put_experiment))
         .route("/v1/experiments/{id}", get(get_experiment))

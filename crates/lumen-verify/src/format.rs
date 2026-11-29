@@ -28,6 +28,7 @@ pub enum PassageInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = VerifyPassage)]
 pub struct Passage {
     pub id: String,
     pub text: String,

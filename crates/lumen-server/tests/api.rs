@@ -2010,3 +2010,150 @@ async fn verify_rejects_oversized_bodies_and_bursts() {
     assert!(report["verifier"].get("assurance").is_none(), "{report}");
     assert_eq!(report["verifier"]["backend_sha256"], Value::Null);
 }
+
+fn certified_run(root: &std::path::Path) -> lumen_certify::CertificateFile {
+    let trial = lumen_certify::Trial {
+        preset: lumen_certify::Preset::named("certified").unwrap(),
+        answers: 1000,
+        unsupported: 0.0,
+        misses: [0.0, 0.0],
+        seed: 11,
+    };
+    lumen_certify::run_trial(root, &trial).unwrap();
+    lumen_certify::CertificateFile::load(&root.join("certificate.json")).unwrap()
+}
+
+async fn open_engine(dir: &std::path::Path) -> Arc<Engine> {
+    engine_with(dir, |c| c.verify_open = true).await
+}
+
+#[tokio::test]
+async fn certify_routes_need_a_mounted_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, problem) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ana", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{problem}");
+    assert_eq!(
+        problem["type"]
+            .as_str()
+            .map(|t| t.ends_with("certify/no-run")),
+        Some(true),
+        "{problem}"
+    );
+}
+
+#[tokio::test]
+async fn a_reviewer_reads_blind_items_and_saves_labels() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    certified_run(run.path());
+    let engine = engine(dir.path()).await;
+    let mount = lumen_server::certify::Mount {
+        run: Some(run.path().to_path_buf()),
+        ..Default::default()
+    };
+    lumen_server::certify::mount(&engine, mount).await.unwrap();
+
+    let (status, ana) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ana", None).await;
+    assert_eq!(status, StatusCode::OK, "{ana}");
+    let items = ana["items"].as_array().unwrap();
+    assert!(!items.is_empty());
+    let text = ana["items"].to_string();
+    for hidden in ["verdict", "score", "tier", "control"] {
+        assert!(!text.contains(&format!("\"{hidden}\"")), "{hidden} leaked");
+    }
+    let (_, ben) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ben", None).await;
+    assert_ne!(ana["items"][0]["id"], ben["items"][0]["id"]);
+
+    let first = items[0]["id"].as_str().unwrap();
+    let labels = json!({
+        "format": ana["labels"]["format"],
+        "reviewer": "ana",
+        "items": { first: { "flagged": [0], "seconds": 4.5 } }
+    });
+    let (status, _) = call(
+        &engine,
+        "PUT",
+        "/v1/certify/labels/ana",
+        Some(labels.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, again) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ana", None).await;
+    assert_eq!(again["labels"], labels);
+    let (_, still_blank) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ben", None).await;
+    assert_eq!(still_blank["labels"]["items"], json!({}));
+
+    let (status, problem) = call_json(&engine, "PUT", "/v1/certify/labels/ben", Some(labels)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    let (status, problem) =
+        call_json(&engine, "GET", "/v1/certify/items?reviewer=Ana%20B", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+}
+
+#[tokio::test]
+async fn a_certificate_refuses_another_assurance_with_409() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let file = certified_run(run.path());
+    let engine = open_engine(dir.path()).await;
+    let mut certification = lumen_server::certify::Certification::default();
+    certification.enforcer =
+        Some(lumen_certify::Enforcer::new(file.clone(), &file.binding).unwrap());
+    assert!(engine.certification.set(certification).is_ok());
+    let mut body = verify_body();
+    body["options"] = json!({ "assurance": "high" });
+    let (status, problem) = verify_with(&engine, None, body).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{problem}");
+    assert_eq!(
+        problem["type"]
+            .as_str()
+            .map(|t| t.ends_with("verify/certificate-stale")),
+        Some(true),
+        "{problem}"
+    );
+}
+
+#[tokio::test]
+async fn a_certificate_from_another_configuration_does_not_mount() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    certified_run(run.path());
+    let engine = open_engine(dir.path()).await;
+    let mount = lumen_server::certify::Mount {
+        certificate: Some(run.path().join("certificate.json")),
+        ..Default::default()
+    };
+    let refused = lumen_server::certify::mount(&engine, mount)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            lumen_server::certify::MountError::Certify(lumen_certify::CertifyError::Refused { .. })
+        ),
+        "{refused:?}"
+    );
+    assert!(engine.certification.get().is_none());
+}
+
+#[tokio::test]
+async fn record_appends_one_line_per_verified_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("record.jsonl");
+    let engine = open_engine(dir.path()).await;
+    let mount = lumen_server::certify::Mount {
+        record: Some(log.clone()),
+        ..Default::default()
+    };
+    lumen_server::certify::mount(&engine, mount).await.unwrap();
+    for _ in 0..2 {
+        let (status, report) = verify_as(&engine, None).await;
+        assert_eq!(status, StatusCode::OK, "{report}");
+    }
+    let lines: Vec<lumen_certify::RecordLine> = lumen_certify::read_jsonl(&log).unwrap();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].format, lumen_certify::RECORD_FORMAT);
+    assert_eq!(lines[0].request.answer, "Each value in Rust has an owner.");
+    assert_ne!(lines[0].id, lines[1].id);
+}

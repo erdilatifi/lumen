@@ -20,7 +20,7 @@ pub use issue::{
 pub use run::{
     Item, KEY_FORMAT, Key, KeyEntry, LABELS_FORMAT, Label, Labels, NaturalLine, Preset,
     RECORD_FORMAT, RUN_FORMAT, RecordLine, Run, RunDir, Source, Tier, check_reviewer, read_json,
-    read_jsonl, write_json, write_jsonl,
+    read_jsonl, reviewer_order, rfc3339, write_json, write_jsonl,
 };
 pub use sample::{Candidate, LOOSEST, Planted, Sampled, Sampling, default_answers, sample};
 pub use simulate::{REVIEWERS, Trial, run_trial};

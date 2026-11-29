@@ -223,7 +223,7 @@ fn refusal(e: &VerifyError) -> Option<u8> {
     Some(code)
 }
 
-fn certificate_refusal(e: &CertifyError) -> u8 {
+pub fn certificate_refusal(e: &CertifyError) -> u8 {
     let (title, status) = match e {
         CertifyError::Stale { .. } => ("Certificate does not cover this request", 409),
         _ => ("Certificate refused", 409),

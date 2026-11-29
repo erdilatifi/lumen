@@ -16,6 +16,7 @@ lumen-ingest.workspace = true
 lumen-models = { workspace = true, default-features = false }
 lumen-llm.workspace = true
 lumen-verify.workspace = true
+lumen-certify.workspace = true
 anyhow.workspace = true
 async-stream.workspace = true
 axum.workspace = true

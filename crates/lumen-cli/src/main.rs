@@ -129,6 +129,23 @@ enum Command {
             help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
         )]
         backend: Option<String>,
+        #[arg(
+            long,
+            help = "Enforce a certificate.json: refuse to start on a configuration mismatch, release only sentences at its threshold"
+        )]
+        certificate: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "RUN_DIR",
+            help = "Mount a certification run for blind labelling at /certify"
+        )]
+        certify: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "FILE",
+            help = "Append every /v1/verify request and report to a local lumen-record/1 log"
+        )]
+        record: Option<PathBuf>,
     },
     #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
@@ -653,6 +670,9 @@ async fn run(cli: Cli) -> Result<()> {
             host,
             port,
             backend,
+            certificate,
+            certify,
+            record,
         } => {
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
@@ -662,6 +682,18 @@ async fn run(cli: Cli) -> Result<()> {
                 .context("invalid host or port")?;
             eprintln!("{}", serve_banner(&config, &host, port));
             let engine = Engine::new(config)?;
+            let mount = lumen_server::certify::Mount {
+                certificate,
+                run: certify,
+                record,
+            };
+            match lumen_server::certify::mount(&engine, mount).await {
+                Ok(()) => {}
+                Err(lumen_server::certify::MountError::Certify(e)) => {
+                    std::process::exit(i32::from(verify::certificate_refusal(&e)));
+                }
+                Err(e) => return Err(e.into()),
+            }
             lumen_server::api::serve(engine, addr).await?;
             Ok(())
         }

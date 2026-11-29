@@ -2,6 +2,7 @@ pub mod access;
 pub mod admission;
 pub mod answer;
 pub mod api;
+pub mod certify;
 pub mod config;
 pub mod engine;
 pub mod gaps;

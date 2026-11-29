@@ -13,6 +13,7 @@ use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, Vec
 use lumen_verify::{Loaded, VerifyError};
 
 use crate::admission::Admission;
+use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 
@@ -44,6 +45,7 @@ pub struct Engine {
     collection_calibrations: RwLock<HashMap<String, Calibration>>,
     query_vectors: Mutex<QueryCache>,
     pub started_at: std::time::Instant,
+    pub certification: std::sync::OnceLock<Certification>,
 }
 
 const QUERY_CACHE: usize = 2048;
@@ -80,6 +82,7 @@ impl Engine {
             collection_calibrations: RwLock::new(collection_calibrations),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             started_at: std::time::Instant::now(),
+            certification: std::sync::OnceLock::new(),
         }))
     }
 

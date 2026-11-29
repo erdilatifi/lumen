@@ -4,7 +4,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use lumen_certify::{
     Candidate, CertifiedVerdict, NaturalLine, Preset, RecordLine, RunDir, Sampling, Source, build,
-    issue, not_certifiable, progress, read_jsonl, sha256_hex, write_json, write_jsonl,
+    issue, not_certifiable, progress, read_jsonl, rfc3339, sha256_hex, write_json, write_jsonl,
 };
 use lumen_core::config::CascadeConfig;
 use lumen_store::Store;
@@ -262,36 +262,4 @@ fn trace_requests(store: &Store, name: &str, assurance: Option<&str>) -> Result<
 
 fn file_sha256(path: &Path) -> Result<String> {
     Ok(sha256_hex(&std::fs::read(path)?))
-}
-
-fn rfc3339(ms: i64) -> String {
-    let secs = ms.div_euclid(1000);
-    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn timestamps_are_utc_rfc3339() {
-        assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
-        assert_eq!(rfc3339(1_764_414_245_000), "2025-11-29T11:04:05Z");
-        assert_eq!(rfc3339(951_782_400_000), "2000-02-29T00:00:00Z");
-    }
 }

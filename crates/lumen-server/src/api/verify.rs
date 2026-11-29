@@ -5,6 +5,7 @@ use axum::extract::State;
 use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use lumen_certify::CertifyError;
 use lumen_verify::check::check_exact;
 use lumen_verify::request::parse;
 use lumen_verify::{Checker, Escalation, Lazy, Limits, Report, VerifyError};
@@ -17,7 +18,11 @@ use crate::engine::Engine;
 
 pub const NEEDS_KEY: &str = "/v1/verify needs an API key: run lumen key create (any active key makes every /v1 route and /mcp require a key), or set LUMEN_VERIFY_OPEN=1 on a trusted single-user machine";
 
-fn problem(status: StatusCode, kind: &'static str, detail: impl Into<String>) -> ApiError {
+pub(crate) fn problem(
+    status: StatusCode,
+    kind: &'static str,
+    detail: impl Into<String>,
+) -> ApiError {
     let mut e = ApiError::new(status, detail);
     e.kind = Some(kind);
     e
@@ -31,6 +36,10 @@ fn rejected(e: VerifyError) -> ApiError {
     )
 }
 
+fn certificate(e: CertifyError) -> ApiError {
+    problem(StatusCode::CONFLICT, e.kind(), e.to_string())
+}
+
 fn limits(e: &Engine) -> Limits {
     let limits = e.config.verify_limits;
     Limits {
@@ -39,7 +48,7 @@ fn limits(e: &Engine) -> Limits {
     }
 }
 
-fn escalation(e: &Arc<Engine>) -> Escalation {
+pub fn escalation(e: &Arc<Engine>) -> Escalation {
     let cascade = e.config.pipeline.verify.cascade.clone().unwrap_or_default();
     let engine = e.clone();
     let handle = tokio::runtime::Handle::current();
@@ -69,6 +78,7 @@ fn body(body: Result<Bytes, BytesRejection>, limits: &Limits) -> ApiResult<Bytes
     responses((status = 200, description = "a lumen-verify/0.1 report; options.assurance \"exact\" needs no verifier model", body = Report),
         (status = 400, description = "verify/invalid-request: the body is not a valid lumen-verify/0.1 request", body = super::error::Problem),
         (status = 401, description = "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1", body = super::error::Problem),
+        (status = 409, description = "verify/certificate-stale: the server enforces a certificate and the request asks for another assurance; verify/certificate-refused: the report cannot be bound to the certificate", body = super::error::Problem),
         (status = 413, description = "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES", body = super::error::Problem),
         (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance \"high\" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem)))]
 pub async fn verify(
@@ -81,6 +91,12 @@ pub async fn verify(
     }
     let limits = limits(&e);
     let request = parse(&body(raw, &limits)?, &limits).map_err(rejected)?;
+    let certification = e.certification.get();
+    if let Some(enforcer) = certification.and_then(|c| c.enforcer.as_ref()) {
+        enforcer
+            .check_assurance(request.options.assurance.as_deref())
+            .map_err(certificate)?;
+    }
     let checker = if request.is_exact() {
         None
     } else {
@@ -107,15 +123,24 @@ pub async fn verify(
         busy.retry_after = Some(1);
         busy
     })?;
-    let report = tokio::task::spawn_blocking(move || {
+    let (request, report) = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        match checker {
+        let report = match &checker {
             Some(checker) => checker.check(&request, &limits).map(|o| o.report),
             None => check_exact(&request, &limits),
-        }
+        };
+        (request, report)
     })
     .await
-    .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?
-    .map_err(rejected)?;
+    .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
+    let mut report = report.map_err(rejected)?;
+    if let Some(certification) = certification {
+        certification
+            .record(request, &report)
+            .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
+        if let Some(enforcer) = &certification.enforcer {
+            enforcer.apply(&mut report).map_err(certificate)?;
+        }
+    }
     Ok(Json(report))
 }

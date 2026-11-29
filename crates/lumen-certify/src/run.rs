@@ -6,6 +6,7 @@ use lumen_stats::Plan;
 use lumen_verify::{Report, Request};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::binding::{Binding, sha256_hex};
 use crate::error::CertifyError;
@@ -75,7 +76,7 @@ pub struct Run {
     pub controls: Option<[usize; 2]>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
     pub id: String,
@@ -140,14 +141,14 @@ pub struct Key {
     pub entries: Vec<KeyEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Label {
     pub flagged: Vec<usize>,
     pub seconds: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Labels {
     pub format: String,
@@ -211,6 +212,40 @@ pub struct NaturalLine {
     pub passages: Vec<String>,
     pub sentences: Vec<String>,
     pub unsupported: Vec<usize>,
+}
+
+pub fn reviewer_order(mut items: Vec<Item>, reviewer: &str) -> Vec<Item> {
+    items.sort_by_cached_key(|item| {
+        sha256_hex(
+            format!(
+                "{reviewer}
+{}",
+                item.id
+            )
+            .as_bytes(),
+        )
+    });
+    items
+}
+
+pub fn rfc3339(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
 }
 
 pub fn check_reviewer(name: &str) -> Result<(), CertifyError> {
@@ -422,5 +457,30 @@ mod tests {
         assert_eq!(run.labels("ana").unwrap(), labels);
         assert_eq!(run.reviewers().unwrap(), vec!["ana".to_string()]);
         assert!(run.labels("bob").unwrap().items.is_empty());
+    }
+
+    #[test]
+    fn timestamps_are_utc_rfc3339() {
+        assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
+        assert_eq!(rfc3339(1_764_414_245_000), "2025-11-29T11:04:05Z");
+        assert_eq!(rfc3339(951_782_400_000), "2000-02-29T00:00:00Z");
+    }
+
+    #[test]
+    fn each_reviewer_gets_a_stable_order_of_the_same_items() {
+        let items: Vec<Item> = (0..40)
+            .map(|i| Item {
+                id: format!("i{i:03}"),
+                ..item()
+            })
+            .collect();
+        let ids = |order: Vec<Item>| order.into_iter().map(|i| i.id).collect::<Vec<_>>();
+        let a = ids(reviewer_order(items.clone(), "ana"));
+        let b = ids(reviewer_order(items.clone(), "ben"));
+        assert_eq!(a, ids(reviewer_order(items.clone(), "ana")));
+        assert_ne!(a, b);
+        let mut sorted = b;
+        sorted.sort();
+        assert_eq!(sorted, ids(items));
     }
 }
