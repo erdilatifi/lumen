@@ -13,6 +13,14 @@ pub struct Answer {
     pub sentences: Vec<Sentence>,
 }
 
+impl Answer {
+    pub fn outcome(&self, threshold: f64) -> Option<bool> {
+        let mut shown = self.sentences.iter().filter(|s| s.support >= threshold);
+        let first = shown.next()?;
+        Some(first.flagged || shown.any(|s| s.flagged))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThresholdGrid(Vec<f64>);
 
@@ -92,16 +100,12 @@ pub(crate) fn check_scores(answers: &[Answer]) -> Result<(), StatsError> {
 }
 
 fn tally(threshold: f64, answers: &[Answer]) -> (u64, u64) {
-    answers.iter().fold((0, 0), |(released, errors), answer| {
-        let mut shown = answer.sentences.iter().filter(|s| s.support >= threshold);
-        match shown.next() {
-            None => (released, errors),
-            Some(first) => {
-                let error = first.flagged || shown.any(|s| s.flagged);
-                (released + 1, errors + u64::from(error))
-            }
-        }
-    })
+    answers
+        .iter()
+        .filter_map(|answer| answer.outcome(threshold))
+        .fold((0, 0), |(released, errors), error| {
+            (released + 1, errors + u64::from(error))
+        })
 }
 
 fn run_step(
@@ -124,4 +128,27 @@ fn run_step(
         upper,
         passed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer(sentences: &[(f64, bool)]) -> Answer {
+        Answer {
+            sentences: sentences
+                .iter()
+                .map(|&(support, flagged)| Sentence { support, flagged })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn outcome_follows_the_released_sentences() {
+        let a = answer(&[(0.9, false), (0.4, true)]);
+        assert_eq!(a.outcome(0.5), Some(false));
+        assert_eq!(a.outcome(0.3), Some(true));
+        assert_eq!(a.outcome(0.95), None);
+        assert_eq!(tally(0.3, &[a.clone(), answer(&[(0.2, true)])]), (1, 1));
+    }
 }

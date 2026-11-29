@@ -30,4 +30,6 @@ pub enum StatsError {
     LengthMismatch { labelled: usize, predictions: usize },
     #[error("no strata given")]
     EmptyStrata,
+    #[error("no bet detects the alternative within {within} labels")]
+    NoDetection { within: u64 },
 }
