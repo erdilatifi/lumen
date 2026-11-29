@@ -1,4 +1,5 @@
 mod bench;
+mod certify;
 mod stats;
 mod verify;
 
@@ -166,7 +167,7 @@ enum Command {
         about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
         long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
 
-INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory."
+INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory, 5 --certificate does not match the running configuration, is not certifiable, or does not cover a request's assurance."
     )]
     Verify {
         #[arg(
@@ -206,6 +207,11 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
         assurance: Option<String>,
         #[arg(
             long,
+            help = "Enforce this certificate.json: release only sentences at its threshold, exit 5 when it does not match"
+        )]
+        certificate: Option<PathBuf>,
+        #[arg(
+            long,
             help = "Most passages per request [default: LUMEN_VERIFY_MAX_PASSAGES or 64]"
         )]
         max_passages: Option<usize>,
@@ -225,6 +231,16 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
             help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
         )]
         backend: Option<String>,
+    },
+    #[command(
+        about = "Certify a verifier configuration from blind human labels",
+        long_about = "Certify a verifier configuration from blind human labels.
+
+Sample answers uniformly from a collection's traces or a --record log, build blind items with planted controls, label them in lumen serve --certify, then issue certificate.json. verify --certificate and serve --certificate enforce it. Exit codes: 0 done, 2 input error, 3 verifier error."
+    )]
+    Certify {
+        #[command(subcommand)]
+        action: CertifyAction,
     },
     #[command(about = "Statistics over exported reference answers")]
     Stats {
@@ -300,7 +316,7 @@ enum StatsAction {
         about = "Learn-then-test over a threshold path, printed as JSON",
         long_about = "Learn-then-test over a threshold path, printed as JSON.
 
-ANSWERS is JSONL with one {\"sentences\": [{\"support\", \"flagged\"}]} object per answer. An answer is released at a threshold when one of its sentences has support at or above it, and it is an error when any released sentence is flagged. Grid points are tested in order with a binomial test at the target, and the walk stops at the first point that fails; chosen is the last point that passed. Exit codes: 0 done, 2 input error."
+ANSWERS is JSONL with one {\"sentences\": [{\"support\", \"flagged\"}]} object per answer. An answer is released at a threshold when one of its sentences has support at or above it, and it is an error when any released sentence is flagged. Grid points are tested in order with a binomial test at the target; a point that releases no answer is skipped, and the walk stops at the first point that fails; chosen is the last point that passed. Exit codes: 0 done, 2 input error."
     )]
     Ltt {
         #[arg(help = "A JSONL file of answers")]
@@ -318,6 +334,57 @@ ANSWERS is JSONL with one {\"sentences\": [{\"support\", \"flagged\"}]} object p
             help = "Support thresholds, strictly decreasing, comma separated"
         )]
         grid: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum CertifyAction {
+    #[command(about = "Sample answers into a new run directory")]
+    Sample {
+        #[arg(long, help = "Run directory to create")]
+        out: PathBuf,
+        #[arg(
+            long,
+            conflicts_with = "from_log",
+            required_unless_present = "from_log",
+            help = "Sample from this collection's stored traces"
+        )]
+        collection: Option<String>,
+        #[arg(
+            long,
+            help = "Sample from a lumen-record/1 log written by serve --record"
+        )]
+        from_log: Option<PathBuf>,
+        #[arg(long, help = "Natural controls: JSONL of known unsupported sentences")]
+        natural: Option<PathBuf>,
+        #[arg(long, default_value = "certified", help = "Preset: certified or high")]
+        preset: String,
+        #[arg(long, help = "Sampling seed [default: random, recorded in run.json]")]
+        seed: Option<u64>,
+        #[arg(long, help = "Answers to sample [default: from the preset]")]
+        answers: Option<usize>,
+        #[arg(long, help = "Assurance the certificate binds to")]
+        assurance: Option<String>,
+    },
+    #[command(about = "Verify the sampled answers and write blind items")]
+    Build {
+        #[arg(help = "Run directory")]
+        run: PathBuf,
+    },
+    #[command(about = "Issue certificate.json from the reviewers' labels")]
+    Issue {
+        #[arg(help = "Run directory")]
+        run: PathBuf,
+        #[arg(
+            long = "prior",
+            help = "Earlier run directories whose controls estimate the miss rate"
+        )]
+        priors: Vec<PathBuf>,
+    },
+    #[command(about = "Show labelling progress")]
+    Status {
+        #[arg(help = "Run directory")]
+        run: PathBuf,
     },
 }
 
@@ -765,6 +832,7 @@ async fn run(cli: Cli) -> Result<()> {
             json,
             fail_on,
             assurance,
+            certificate,
             max_passages,
             max_sentences,
             max_bytes,
@@ -781,6 +849,7 @@ async fn run(cli: Cli) -> Result<()> {
                 json,
                 fail_on,
                 assurance,
+                certificate,
                 limits: lumen_verify::Limits {
                     max_passages: max_passages.unwrap_or(defaults.max_passages),
                     max_sentences: max_sentences.unwrap_or(defaults.max_sentences),
@@ -801,6 +870,61 @@ async fn run(cli: Cli) -> Result<()> {
                 std::process::exit(i32::from(code));
             }
             Ok(())
+        }
+        Command::Certify { action } => {
+            let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
+            let verifying = certify::Verifying {
+                verifier_id: config.pipeline.verify.model.clone(),
+                models_dir: config.models_dir.clone(),
+                glossary: config.glossary.clone(),
+                cascade,
+                limits: config.verify_limits,
+            };
+            let outcome = match action {
+                CertifyAction::Sample {
+                    out,
+                    collection,
+                    from_log,
+                    natural,
+                    preset,
+                    seed,
+                    answers,
+                    assurance,
+                } => {
+                    let origin = match (collection, from_log) {
+                        (_, Some(path)) => certify::Origin::Log(path),
+                        (Some(name), None) => certify::Origin::Collection(name),
+                        (None, None) => anyhow::bail!("give --collection or --from-log"),
+                    };
+                    let store = match &origin {
+                        certify::Origin::Collection(_) => {
+                            Some(lumen_store::Store::open(&config.db_path())?)
+                        }
+                        certify::Origin::Log(_) => None,
+                    };
+                    let args = certify::SampleArgs {
+                        out,
+                        origin,
+                        natural,
+                        preset,
+                        seed,
+                        answers,
+                        assurance,
+                    };
+                    certify::sample(args, store.as_ref(), verifying).await
+                }
+                CertifyAction::Build { run } => certify::build_run(&run, verifying).await,
+                CertifyAction::Issue { run, priors } => certify::issue_run(&run, &priors),
+                CertifyAction::Status { run } => certify::status(&run),
+            };
+            match outcome {
+                Ok(0) => Ok(()),
+                Ok(code) => std::process::exit(i32::from(code)),
+                Err(e) => {
+                    eprintln!("error: {e:#}");
+                    std::process::exit(i32::from(verify::INPUT_ERROR));
+                }
+            }
         }
         Command::Stats {
             action:

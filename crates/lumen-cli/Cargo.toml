@@ -19,6 +19,7 @@ lumen-server = { workspace = true, default-features = false }
 lumen-models = { workspace = true, default-features = false }
 lumen-verify.workspace = true
 lumen-stats.workspace = true
+lumen-certify.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 axum.workspace = true

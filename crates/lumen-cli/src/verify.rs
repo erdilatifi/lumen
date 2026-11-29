@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Result;
+use lumen_certify::{Binding, CertificateFile, CertifyError, Enforcer};
 use lumen_core::config::CascadeConfig;
 use lumen_core::traits::Verifier;
 use lumen_models::{Hardware, ModelsError};
@@ -17,6 +18,7 @@ use serde_json::{Map, Value, json};
 pub const INPUT_ERROR: u8 = 2;
 pub const MODEL_MISSING: u8 = 3;
 pub const DOES_NOT_FIT: u8 = 4;
+pub const CERTIFICATE_REFUSED: u8 = 5;
 
 const FIELDS: [&str; 8] = [
     "format",
@@ -49,6 +51,7 @@ pub struct Args {
     pub json: bool,
     pub fail_on: Vec<String>,
     pub assurance: Option<String>,
+    pub certificate: Option<PathBuf>,
     pub limits: Limits,
 }
 
@@ -123,7 +126,13 @@ pub async fn run(
             return Ok(INPUT_ERROR);
         }
     };
-    let checker = if requests.iter().all(Request::is_exact) {
+    let certificate = match args.certificate.as_deref().map(CertificateFile::load) {
+        Some(Err(e)) => return Ok(certificate_refusal(&e)),
+        Some(Ok(file)) => Some(file),
+        None => None,
+    };
+    let escalation_model = cascade.model.clone();
+    let checker = if certificate.is_none() && requests.iter().all(Request::is_exact) {
         None
     } else {
         match open(verifier_id, models_dir).await {
@@ -138,11 +147,32 @@ pub async fn run(
             }
         }
     };
+    let enforcer = match (certificate, &checker) {
+        (Some(file), Some(checker)) => {
+            let escalation_sha256 = lumen_models::weights_sha256(&escalation_model, models_dir)
+                .await
+                .ok()
+                .flatten();
+            let running =
+                Binding::of(&checker.info(file.binding.assurance.as_deref(), escalation_sha256));
+            let enforcer = Enforcer::new(file, &running).and_then(|enforcer| {
+                requests
+                    .iter()
+                    .try_for_each(|r| enforcer.check_assurance(r.options.assurance.as_deref()))
+                    .map(|()| enforcer)
+            });
+            match enforcer {
+                Ok(enforcer) => Some(enforcer),
+                Err(e) => return Ok(certificate_refusal(&e)),
+            }
+        }
+        _ => None,
+    };
     let limits = args.limits;
     let checked =
         tokio::task::spawn_blocking(move || check_all(checker.as_ref(), &requests, &limits))
             .await?;
-    let checked = match checked {
+    let mut checked = match checked {
         Ok(checked) => checked,
         Err(e) => {
             if let Some(code) = e.downcast_ref::<VerifyError>().and_then(refusal) {
@@ -151,6 +181,13 @@ pub async fn run(
             return Err(e);
         }
     };
+    if let Some(enforcer) = &enforcer {
+        for report in &mut checked.reports {
+            if let Err(e) = enforcer.apply(report) {
+                return Ok(certificate_refusal(&e));
+            }
+        }
+    }
     let mut sink: Box<dyn Write> = match &args.out {
         Some(path) => Box::new(std::io::BufWriter::new(std::fs::File::create(path)?)),
         None => Box::new(std::io::stdout().lock()),
@@ -184,6 +221,21 @@ fn refusal(e: &VerifyError) -> Option<u8> {
     });
     eprintln!("{problem}");
     Some(code)
+}
+
+fn certificate_refusal(e: &CertifyError) -> u8 {
+    let (title, status) = match e {
+        CertifyError::Stale { .. } => ("Certificate does not cover this request", 409),
+        _ => ("Certificate refused", 409),
+    };
+    let problem = json!({
+        "type": format!("/problems/{}", e.kind()),
+        "title": title,
+        "status": status,
+        "detail": e.to_string(),
+    });
+    eprintln!("{problem}");
+    CERTIFICATE_REFUSED
 }
 
 fn escalation(cascade: CascadeConfig, models_dir: &Path) -> Escalation {
