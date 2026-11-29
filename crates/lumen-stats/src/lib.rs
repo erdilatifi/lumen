@@ -4,6 +4,7 @@ mod error;
 mod ltt;
 mod mondrian;
 mod noise;
+mod ppi;
 mod special;
 
 pub use binomial::{MAX_REQUIRED_N, binomial_cdf, cp_interval, cp_lower, cp_upper, required_n};
@@ -12,4 +13,5 @@ pub use error::StatsError;
 pub use ltt::{Answer, FixedSequence, Sentence, Step, ThresholdGrid, fixed_sequence};
 pub use mondrian::{Stratum, certify_strata};
 pub use noise::{ControlBatch, ControlTier, MissBound, miss_bound};
+pub use ppi::{PpiEstimate, ppi_mean};
 pub use special::{beta_inc, ln_gamma, normal_quantile};
