@@ -109,3 +109,28 @@ def test_report_counts_escalations_and_excludes_uncheckable() -> None:
     assert body["escalated_share"] == 0.5
     assert body["auroc"][CASCADE]["value"] is not None
     assert body["t5"]["latency_met"]
+
+
+def test_markdown_names_xsmall_and_shows_the_load_time() -> None:
+    from lumen_lab.cli import cascade_markdown
+
+    estimate = {"value": 0.75, "low": 0.72, "high": 0.78}
+    timing = {"p50_ms": 1000.0, "p95_ms": 2000.0, "peak_working_set_bytes": 2**30, "escalation_load_ms": None}
+    body: dict[str, Any] = {
+        "sentences": 10,
+        "unsupported": 2,
+        "clusters": 3,
+        "label_type": "constructed",
+        "band": {"low": 0.3, "high": 0.9},
+        "auroc": {SMALL: estimate, LARGE: estimate, CASCADE: estimate},
+        "timing": {SMALL: timing, LARGE: timing, CASCADE: {**timing, "escalation_load_ms": 1095.0}},
+        "cascade_minus_large": estimate,
+        "escalated": 4,
+        "escalated_share": 0.4,
+        "t5": {"latency_ratio": 1.0, "latency_met": True, "accuracy_floor": 0.73, "accuracy_met": True, "met": True},
+        "ltt": {},
+    }
+    text = cascade_markdown(body)
+    assert "the xsmall p50, limit 3x" in text
+    assert "| 1095 |" in text
+    assert text.count("| n/a |") == 2

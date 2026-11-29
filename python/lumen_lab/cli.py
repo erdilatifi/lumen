@@ -2566,7 +2566,7 @@ def cascade_markdown(body: dict[str, Any]) -> str:
     ]
     for label, e in body["auroc"].items():
         t = body["timing"][label]
-        load = t.get("load_ms")
+        load = t.get("escalation_load_ms")
         lines.append(
             f"| {label} | {interval(e)} | {t['p50_ms']:.1f} | {t['p95_ms']:.1f} "
             f"| {t['peak_working_set_bytes'] / 2**30:.2f} GB | {'n/a' if load is None else f'{load:.0f}'} |"
@@ -2576,7 +2576,7 @@ def cascade_markdown(body: dict[str, Any]) -> str:
         f"Cascade minus large AUROC: {interval(body['cascade_minus_large'])}. "
         f"Escalated {body['escalated']} sentences ({body['escalated_share']:.3f}).",
         "",
-        f"T5 latency: cascade p50 is {t5['latency_ratio']:.2f}x the small p50, limit 3x: "
+        f"T5 latency: cascade p50 is {t5['latency_ratio']:.2f}x the xsmall p50, limit 3x: "
         f"{'met' if t5['latency_met'] else 'missed'}.",
         f"T5 accuracy: cascade AUROC against floor {t5['accuracy_floor']:.3f}: "
         f"{'met' if t5['accuracy_met'] else 'missed'}.",
@@ -2612,7 +2612,7 @@ def cmd_cascade_report(args: argparse.Namespace) -> None:
     body["ltt"] = {}
     for name, label in (
         ("cascade path (bound for Phase 8)", cascade.CASCADE),
-        ("small only (descriptive)", cascade.SMALL),
+        ("xsmall only (descriptive)", cascade.SMALL),
     ):
         answers = cascade.ltt_answers(reference.answers(records, runs[label]))
         path = CASCADE_RUNS / f"{label}.ltt.jsonl"
