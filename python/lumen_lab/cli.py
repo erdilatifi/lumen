@@ -2538,17 +2538,15 @@ def cmd_cascade_band(args: argparse.Namespace) -> None:
     print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']}, written to {args.out}")
 
 
-def cmd_cascade_primary(args: argparse.Namespace) -> None:
-    path = Path(args.records)
+def primary_of_read(path: Path, split: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     try:
-        reference.baseline_input(path, split=args.split)
+        return reference.primary_read(path, split)
     except reference.ReadRefused as e:
         sys.exit(f"refused: {e}")
-    ids = set(reference.load_manifest()["primary"][args.split])
-    records = [r for r in reference.read_jsonl(path) if r["id"] in ids]
-    requests = [q for q in reference.read_jsonl(reference.requests_path(path)) if q["id"] in ids]
-    if len(records) != len(ids) or len(requests) != len(ids):
-        sys.exit(f"refused: {len(ids)} primary ids, {len(records)} records, {len(requests)} requests")
+
+
+def cmd_cascade_primary(args: argparse.Namespace) -> None:
+    records, requests = primary_of_read(Path(args.records), args.split)
     out = Path(args.out)
     write_jsonl(out, records)
     write_jsonl(reference.requests_path(out), requests)
@@ -2556,14 +2554,10 @@ def cmd_cascade_primary(args: argparse.Namespace) -> None:
 
 
 def cmd_t9(args: argparse.Namespace) -> None:
-    records_path = Path(args.records)
-    try:
-        reference.baseline_input(records_path, split=reference.LOCK)
-    except reference.ReadRefused as e:
-        sys.exit(f"refused: {e}")
+    records, _ = primary_of_read(Path(args.records), reference.LOCK)
     prereg = Path(args.prereg).read_text(encoding="utf-8")
     threshold = float(reference.field(prereg, "threshold"))
-    items = reference.answers(reference.read_jsonl(records_path), reference.read_jsonl(Path(args.reports)))
+    items = reference.answers(records, reference.read_jsonl(Path(args.reports)))
     body = t9.t9(items, threshold) | {"label_type": "human (RAGTruth annotators)", "prereg": args.prereg}
     out = Path(args.out)
     write_json(out / "t9.json", body)
@@ -3286,7 +3280,7 @@ def main() -> None:
     p.set_defaults(func=cmd_cascade_primary)
 
     p = sub.add_parser("t9", help="the single pre-registered T9 analysis of the lock read")
-    p.add_argument("--records", required=True, help="primary lock answers from cascade-primary --split lock")
+    p.add_argument("--records", required=True, help="reference-export output of the logged lock read")
     p.add_argument("--reports", required=True)
     p.add_argument("--prereg", required=True)
     p.add_argument("--out", default=str(REFERENCE_OUT))

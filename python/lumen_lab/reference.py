@@ -803,6 +803,18 @@ def baseline_input(path: Path, root: Path = REFERENCE, name: str = NAME, split: 
     return sha
 
 
+def primary_read(
+    path: Path, split: str, root: Path = REFERENCE, name: str = NAME
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    baseline_input(path, root, name, split)
+    ids = set(load_manifest(root, name)["primary"][split])
+    records = [r for r in read_jsonl(path) if r["id"] in ids]
+    requests = [q for q in read_jsonl(requests_path(path)) if q["id"] in ids]
+    if len(records) != len(ids) or len(requests) != len(ids):
+        raise ReadRefused(f"{len(ids)} primary ids, {len(records)} records, {len(requests)} requests")
+    return records, requests
+
+
 def chain(lines: Sequence[str]) -> list[str]:
     problems = []
     prev = GENESIS

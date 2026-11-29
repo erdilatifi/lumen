@@ -499,6 +499,18 @@ def test_baseline_input_must_be_a_completed_fit_read(tmp_path: Path) -> None:
         reference.baseline_input(out, root, "t")
 
 
+def test_primary_read_keeps_the_preregistered_ids_of_a_logged_read(tmp_path: Path) -> None:
+    records, root = frozen(tmp_path)
+    out = tmp_path / "out" / "fit.jsonl"
+    read(records, root, FIT, out)
+    ids = set(reference.load_manifest(root, "t")["primary"][FIT])
+    kept, requests = reference.primary_read(out, FIT, root, "t")
+    assert {r["id"] for r in kept} == ids == {q["id"] for q in requests}
+    assert len(reference.read_jsonl(out)) > len(ids)
+    with pytest.raises(ReadRefused, match="completed lock read"):
+        reference.primary_read(out, LOCK, root, "t")
+
+
 def test_audit_checks_provenance_and_the_manifest_history(tmp_path: Path) -> None:
     _, root = frozen(tmp_path)
     assert reference.audit(root, "t", repo=tmp_path, drand=lambda n: DRAWN) == []
