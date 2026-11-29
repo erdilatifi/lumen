@@ -415,7 +415,7 @@ impl Tally {
             "passes_coverage": upper <= delta,
             "certification_rate": self.certified as f64 / self.decisions as f64,
             "median_tau": self.median(),
-            "certified_past_dip": self.past_dip as f64 / self.runs as f64,
+            "certified_past_dip": self.past_dip as f64 / self.decisions as f64,
             "mean_target": self.target / self.decisions as f64,
         }))
     }
