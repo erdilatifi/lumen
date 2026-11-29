@@ -1981,6 +1981,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-stats"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "proptest",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "lumen-store"
 version = "0.1.0"
 dependencies = [
