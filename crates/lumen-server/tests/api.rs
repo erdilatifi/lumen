@@ -2157,3 +2157,158 @@ async fn record_appends_one_line_per_verified_answer() {
     assert_eq!(lines[0].request.answer, "Each value in Rust has an owner.");
     assert_ne!(lines[0].id, lines[1].id);
 }
+
+fn alarmed_monitor(run: &std::path::Path, stream: &std::path::Path) -> std::path::PathBuf {
+    let trial = lumen_certify::Trial {
+        preset: lumen_certify::Preset::named("certified").unwrap(),
+        answers: 1000,
+        unsupported: 0.5,
+        misses: [0.0, 0.0],
+        seed: 61,
+    };
+    lumen_certify::run_trial(stream, &trial).unwrap();
+    let batch = lumen_certify::RunDir::new(stream);
+    let key_path = batch.path("key.json");
+    let mut key: lumen_certify::Key = lumen_certify::read_json(&key_path).unwrap();
+    for entry in &mut key.entries {
+        match entry {
+            lumen_certify::KeyEntry::Answer { request, .. }
+            | lumen_certify::KeyEntry::Control { request, .. } => {
+                *request = format!("stream-{request}");
+            }
+        }
+    }
+    lumen_certify::write_json(&key_path, &key).unwrap();
+    let certificate =
+        lumen_certify::CertificateFile::load(&run.join(lumen_certify::CERTIFICATE_FILE)).unwrap();
+    let now = lumen_core::now_ms();
+    let mut monitor = lumen_certify::Monitor::init(&certificate, 100.0, now).unwrap();
+    monitor
+        .add(&lumen_certify::RunDir::new(run), &batch, now)
+        .unwrap();
+    assert!(monitor.alarm.is_some());
+    let path = run.join(lumen_certify::MONITOR_FILE);
+    monitor.save(&path).unwrap();
+    path
+}
+
+fn exact_body() -> Value {
+    let mut body = verify_body();
+    body["options"] = json!({ "assurance": "exact" });
+    body["passages"] = json!(["Each value in Rust has an owner. The owner drops the value."]);
+    body
+}
+
+async fn watched_engine(
+    dir: &std::path::Path,
+    run: &std::path::Path,
+    stream: &std::path::Path,
+    on_alarm: lumen_certify::OnAlarm,
+) -> Arc<Engine> {
+    let mut file = certified_run(run);
+    let monitor = alarmed_monitor(run, stream);
+    file.binding.assurance = Some("exact".into());
+    let engine = open_engine(dir).await;
+    let mut certification = lumen_server::certify::Certification::default();
+    certification.monitor =
+        Some(lumen_server::certify::Monitored::open(monitor, &file, on_alarm).unwrap());
+    certification.enforcer =
+        Some(lumen_certify::Enforcer::new(file.clone(), &file.binding).unwrap());
+    assert!(engine.certification.set(certification).is_ok());
+    engine
+}
+
+#[tokio::test]
+async fn an_alarmed_monitor_applies_each_action_on_verify() {
+    for (action, text, released) in [
+        (lumen_certify::OnAlarm::Abstain, false, false),
+        (lumen_certify::OnAlarm::Exact, true, false),
+        (lumen_certify::OnAlarm::Annotate, true, true),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let run = tempfile::tempdir().unwrap();
+        let stream = tempfile::tempdir().unwrap();
+        let engine = watched_engine(dir.path(), run.path(), stream.path(), action).await;
+        let (status, report) = verify_with(&engine, None, exact_body()).await;
+        assert_eq!(status, StatusCode::OK, "{report}");
+        let certificate = &report["certificate"];
+        assert_eq!(certificate["monitor"]["state"], "alarm", "{report}");
+        assert_eq!(certificate["monitor"]["action"], action.name(), "{report}");
+        assert_eq!(certificate["released"], released, "{action}: {report}");
+        assert_eq!(
+            report["verified_text"]
+                .as_str()
+                .is_some_and(|t| !t.is_empty()),
+            text,
+            "{action}: {report}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_server_reloads_a_changed_monitor_and_exports_its_gauges() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let stream = tempfile::tempdir().unwrap();
+    let engine = watched_engine(
+        dir.path(),
+        run.path(),
+        stream.path(),
+        lumen_certify::OnAlarm::Abstain,
+    )
+    .await;
+    let (_, body) = call(&engine, "GET", "/metrics", None).await;
+    let text = String::from_utf8_lossy(&body).to_string();
+    for gauge in [
+        "lumen_monitor_state 2",
+        "lumen_monitor_labels ",
+        "lumen_monitor_flagged ",
+        "lumen_monitor_e_value ",
+        "lumen_monitor_alarm_e_value ",
+        "lumen_monitor_null_mean ",
+        "lumen_monitor_window ",
+        "lumen_monitor_label_rate 100",
+    ] {
+        assert!(text.contains(gauge), "{gauge} missing in {text}");
+    }
+
+    let path = run.path().join(lumen_certify::MONITOR_FILE);
+    let certificate =
+        lumen_certify::CertificateFile::load(&run.path().join(lumen_certify::CERTIFICATE_FILE))
+            .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    lumen_certify::Monitor::init(&certificate, 50.0, lumen_core::now_ms())
+        .unwrap()
+        .save(&path)
+        .unwrap();
+    let (status, report) = verify_with(&engine, None, exact_body()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        report["certificate"]["monitor"]["state"], "unmonitored",
+        "{report}"
+    );
+    let (_, body) = call(&engine, "GET", "/metrics", None).await;
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert!(text.contains("lumen_monitor_state 0"), "{text}");
+    assert!(text.contains("lumen_monitor_label_rate 50"), "{text}");
+}
+
+#[tokio::test]
+async fn a_certificate_without_a_monitor_reports_unmonitored() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let mut file = certified_run(run.path());
+    file.binding.assurance = Some("exact".into());
+    let engine = open_engine(dir.path()).await;
+    let mut certification = lumen_server::certify::Certification::default();
+    certification.enforcer =
+        Some(lumen_certify::Enforcer::new(file.clone(), &file.binding).unwrap());
+    assert!(engine.certification.set(certification).is_ok());
+    let (status, report) = verify_with(&engine, None, exact_body()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["certificate"]["monitor"]["state"], "unmonitored");
+    let (_, body) = call(&engine, "GET", "/metrics", None).await;
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert!(text.contains("lumen_monitor_state 0"), "{text}");
+    assert!(!text.contains("lumen_monitor_labels"), "{text}");
+}

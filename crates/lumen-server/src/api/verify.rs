@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use lumen_certify::CertifyError;
+use lumen_certify::{CertifyError, OnAlarm, release_exact};
 use lumen_verify::check::check_exact;
 use lumen_verify::request::parse;
 use lumen_verify::{Checker, Escalation, Lazy, Limits, Report, VerifyError};
@@ -136,10 +136,20 @@ pub async fn verify(
     let mut report = report.map_err(rejected)?;
     if let Some(certification) = certification {
         certification
-            .record(request, &report)
+            .record(&request, &report)
             .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
         if let Some(enforcer) = &certification.enforcer {
-            enforcer.apply(&mut report).map_err(certificate)?;
+            let watch = match &certification.monitor {
+                Some(monitored) => Some(monitored.watch().map_err(certificate)?),
+                None => None,
+            };
+            let action = enforcer
+                .apply(&mut report, watch.as_ref(), lumen_core::now_ms())
+                .map_err(certificate)?;
+            if action == Some(OnAlarm::Exact) {
+                let exact = check_exact(&request, &limits).map_err(rejected)?;
+                release_exact(&mut report, &exact);
+            }
         }
     }
     Ok(Json(report))

@@ -2,9 +2,11 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use lumen_certify::{
-    Binding, CertificateFile, CertifyError, Enforcer, RECORD_FORMAT, RecordLine, RunDir, rfc3339,
+    Binding, CertificateFile, CertifyError, Enforcer, Monitor, OnAlarm, RECORD_FORMAT, RecordLine,
+    RunDir, Watch, rfc3339,
 };
 use lumen_verify::{Checker, Report, Request};
 use thiserror::Error;
@@ -15,6 +17,8 @@ use crate::engine::Engine;
 #[derive(Debug, Default)]
 pub struct Mount {
     pub certificate: Option<PathBuf>,
+    pub monitor: Option<PathBuf>,
+    pub on_alarm: Option<OnAlarm>,
     pub run: Option<PathBuf>,
     pub record: Option<PathBuf>,
 }
@@ -32,12 +36,79 @@ pub enum MountError {
 #[derive(Default)]
 pub struct Certification {
     pub enforcer: Option<Enforcer>,
+    pub monitor: Option<Monitored>,
     pub run: Option<RunDir>,
     record: Option<Mutex<File>>,
 }
 
+pub struct Monitored {
+    path: PathBuf,
+    certificate: CertificateFile,
+    loaded: Mutex<(Option<SystemTime>, Watch)>,
+}
+
+impl Monitored {
+    pub fn open(
+        path: PathBuf,
+        certificate: &CertificateFile,
+        on_alarm: OnAlarm,
+    ) -> Result<Self, CertifyError> {
+        let modified = modified(&path);
+        let watch = Watch::new(Monitor::load(&path)?, certificate, on_alarm)?;
+        Ok(Self {
+            path,
+            certificate: certificate.clone(),
+            loaded: Mutex::new((modified, watch)),
+        })
+    }
+
+    pub fn watch(&self) -> Result<Watch, CertifyError> {
+        let mut loaded = self
+            .loaded
+            .lock()
+            .map_err(|_| CertifyError::Monitor("monitor state poisoned".into()))?;
+        let modified = modified(&self.path);
+        if modified != loaded.0 {
+            let watch = Watch::new(
+                Monitor::load(&self.path)?,
+                &self.certificate,
+                loaded.1.on_alarm,
+            )?;
+            *loaded = (modified, watch);
+        }
+        Ok(loaded.1.clone())
+    }
+}
+
+fn modified(path: &std::path::Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
 impl Certification {
-    pub fn record(&self, request: Request, report: &Report) -> io::Result<()> {
+    pub fn monitor_gauges(&self, now_ms: i64) -> Vec<(String, f64)> {
+        if self.enforcer.is_none() {
+            return Vec::new();
+        }
+        let Some(monitored) = &self.monitor else {
+            return vec![("monitor_state".into(), 0.0)];
+        };
+        let Ok(watch) = monitored.watch() else {
+            return vec![("monitor_state".into(), 0.0)];
+        };
+        let m = &watch.monitor;
+        vec![
+            ("monitor_state".into(), f64::from(m.state(now_ms).gauge())),
+            ("monitor_labels".into(), m.labels as f64),
+            ("monitor_flagged".into(), m.flagged as f64),
+            ("monitor_e_value".into(), m.e_value()),
+            ("monitor_alarm_e_value".into(), m.alarm_e_value()),
+            ("monitor_null_mean".into(), m.null_mean),
+            ("monitor_window".into(), m.window as f64),
+            ("monitor_label_rate".into(), m.label_rate),
+        ]
+    }
+
+    pub fn record(&self, request: &Request, report: &Report) -> io::Result<()> {
         let Some(file) = &self.record else {
             return Ok(());
         };
@@ -45,7 +116,7 @@ impl Certification {
             format: RECORD_FORMAT.to_string(),
             id: uuid::Uuid::new_v4().to_string(),
             at: rfc3339(lumen_core::now_ms()),
-            request,
+            request: request.clone(),
             report: report.clone(),
         };
         let mut text = serde_json::to_string(&line)?;
@@ -62,6 +133,14 @@ pub async fn mount(engine: &Arc<Engine>, mount: Mount) -> Result<(), MountError>
     let enforcer = match &mount.certificate {
         Some(path) => Some(enforcer(engine, CertificateFile::load(path)?).await?),
         None => None,
+    };
+    let monitor = match (&enforcer, mount.monitor) {
+        (Some(enforcer), Some(path)) => Some(Monitored::open(
+            path,
+            enforcer.certificate(),
+            mount.on_alarm.unwrap_or_default(),
+        )?),
+        _ => None,
     };
     let run = match &mount.run {
         Some(path) => {
@@ -86,6 +165,7 @@ pub async fn mount(engine: &Arc<Engine>, mount: Mount) -> Result<(), MountError>
     };
     let _ = engine.certification.set(Certification {
         enforcer,
+        monitor,
         run,
         record,
     });

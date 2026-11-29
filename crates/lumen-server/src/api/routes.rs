@@ -1691,6 +1691,9 @@ pub async fn metrics(State(e): S) -> Response {
             pending as f64,
         ));
     }
+    if let Some(certification) = e.certification.get() {
+        extra.extend(certification.monitor_gauges(lumen_core::now_ms()));
+    }
     let refs: Vec<(&str, f64)> = extra.iter().map(|(k, v)| (k.as_str(), *v)).collect();
     (
         [(header::CONTENT_TYPE, "text/plain; version=0.0.4")],

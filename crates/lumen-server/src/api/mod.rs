@@ -70,6 +70,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         lumen_verify::Report,
         lumen_verify::format::VerifierInfo,
         lumen_verify::format::CertificateInfo,
+        lumen_verify::format::MonitorInfo,
         lumen_certify::Item,
         lumen_certify::Label,
         lumen_certify::Labels,
