@@ -86,9 +86,11 @@ proptest! {
         let grid = grid();
         let sequence = fixed_sequence(&grid, &answers, target, 0.025).unwrap();
         let steps = &sequence.steps;
-        prop_assert!(!steps.is_empty());
-        prop_assert!(steps[..steps.len() - 1].iter().all(|s| s.passed));
-        for (step, &threshold) in steps.iter().zip(grid.points()) {
+        let releasing: Vec<f64> = grid.points().iter().copied().filter(|&t| released(t, &answers) > 0).collect();
+        prop_assert_eq!(steps.is_empty(), releasing.is_empty());
+        prop_assert!(steps.iter().rev().skip(1).all(|s| s.passed));
+        for (step, &threshold) in steps.iter().zip(&releasing) {
+            prop_assert!(step.released > 0);
             prop_assert_eq!(step.threshold, threshold);
             prop_assert_eq!(step.released, released(threshold, &answers));
             prop_assert!(step.errors <= step.released);
@@ -98,7 +100,7 @@ proptest! {
         }
         match sequence.chosen() {
             Some(chosen) => prop_assert!(chosen.passed),
-            None => prop_assert!(!steps[0].passed),
+            None => prop_assert!(steps.first().is_none_or(|s| !s.passed)),
         }
     }
 

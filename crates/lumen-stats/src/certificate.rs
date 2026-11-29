@@ -1,6 +1,6 @@
 use crate::StatsError;
 use crate::binomial::{cp_upper, required_n};
-use crate::ltt::{Answer, FixedSequence, Step, ThresholdGrid, fixed_sequence, tally};
+use crate::ltt::{Answer, FixedSequence, Step, ThresholdGrid, fixed_sequence};
 use crate::noise::{ControlTier, MissBound, miss_bound};
 use crate::special::probability;
 
@@ -125,23 +125,23 @@ fn run(
             released_share: step.released as f64 / answers.len() as f64,
         },
         None => Verdict::NotCertifiable {
-            certifiable_alpha: certifiable_alpha(grid, answers, miss, delta)?,
+            certifiable_alpha: certifiable_alpha(sequence.steps.first(), miss, delta)?,
         },
     };
     Ok((target, sequence, verdict))
 }
 
 fn certifiable_alpha(
-    grid: &ThresholdGrid,
-    answers: &[Answer],
+    first: Option<&Step>,
     miss: f64,
     delta: f64,
 ) -> Result<Option<f64>, StatsError> {
-    let (released, errors) = tally(grid.points()[0], answers);
-    if released == 0 || miss >= 1.0 {
-        return Ok(None);
+    match first {
+        Some(step) if miss < 1.0 => Ok(Some(
+            cp_upper(step.errors, step.released, delta)? / (1.0 - miss),
+        )),
+        _ => Ok(None),
     }
-    Ok(Some(cp_upper(errors, released, delta)? / (1.0 - miss)))
 }
 
 fn check_miss(miss: f64) -> Result<(), StatsError> {

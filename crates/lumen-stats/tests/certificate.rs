@@ -118,6 +118,17 @@ fn noisy_sample_reports_the_alpha_it_could_certify() {
 }
 
 #[test]
+fn thresholds_that_release_nothing_are_skipped() {
+    let top = ThresholdGrid::new(vec![1.0, 0.95, 0.9]).unwrap();
+    let certificate = certify(Plan::certified(), &top, &answers(400, 0, 0.92), &tiers(0)).unwrap();
+    let Verdict::Certified { step, .. } = certificate.verdict else {
+        panic!("expected a certificate, got {:?}", certificate.verdict);
+    };
+    assert_eq!(step.threshold, 0.9);
+    assert_eq!(certificate.sequence.steps.len(), 1);
+}
+
+#[test]
 fn nothing_released_has_no_certifiable_alpha() {
     let certificate =
         certify(Plan::certified(), &grid(), &answers(200, 0, 0.1), &tiers(0)).unwrap();

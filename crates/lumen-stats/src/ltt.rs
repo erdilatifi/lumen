@@ -72,6 +72,9 @@ pub fn fixed_sequence(
     let mut steps = Vec::with_capacity(grid.0.len());
     for &threshold in &grid.0 {
         let step = run_step(threshold, answers, target, delta)?;
+        if step.released == 0 {
+            continue;
+        }
         steps.push(step);
         if !step.passed {
             break;
@@ -88,7 +91,7 @@ pub(crate) fn check_scores(answers: &[Answer]) -> Result<(), StatsError> {
         .map_or(Ok(()), |s| Err(StatsError::InvalidScore(s.support)))
 }
 
-pub(crate) fn tally(threshold: f64, answers: &[Answer]) -> (u64, u64) {
+fn tally(threshold: f64, answers: &[Answer]) -> (u64, u64) {
     answers.iter().fold((0, 0), |(released, errors), answer| {
         let mut shown = answer.sentences.iter().filter(|s| s.support >= threshold);
         match shown.next() {
