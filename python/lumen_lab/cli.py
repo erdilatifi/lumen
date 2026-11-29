@@ -70,6 +70,7 @@ from lumen_lab import (
     survival,
     swapeval,
     swapset,
+    t9,
     temporal,
     testset,
     tiers,
@@ -2526,6 +2527,7 @@ def cmd_exact_measure(args: argparse.Namespace) -> None:
 
 CASCADE_DIR = ROOT / "benchmarks" / "cascade"
 CASCADE_RUNS = RUNS / "cascade"
+REFERENCE_OUT = ROOT / "benchmarks" / "reference"
 
 
 def cmd_cascade_band(args: argparse.Namespace) -> None:
@@ -2539,10 +2541,10 @@ def cmd_cascade_band(args: argparse.Namespace) -> None:
 def cmd_cascade_primary(args: argparse.Namespace) -> None:
     path = Path(args.records)
     try:
-        reference.baseline_input(path, split=reference.CALIBRATION)
+        reference.baseline_input(path, split=args.split)
     except reference.ReadRefused as e:
         sys.exit(f"refused: {e}")
-    ids = set(reference.load_manifest()["primary"][reference.CALIBRATION])
+    ids = set(reference.load_manifest()["primary"][args.split])
     records = [r for r in reference.read_jsonl(path) if r["id"] in ids]
     requests = [q for q in reference.read_jsonl(reference.requests_path(path)) if q["id"] in ids]
     if len(records) != len(ids) or len(requests) != len(ids):
@@ -2550,7 +2552,43 @@ def cmd_cascade_primary(args: argparse.Namespace) -> None:
     out = Path(args.out)
     write_jsonl(out, records)
     write_jsonl(reference.requests_path(out), requests)
-    print(f"{len(records)} primary calibration answers to {out}")
+    print(f"{len(records)} primary {args.split} answers to {out}")
+
+
+def cmd_t9(args: argparse.Namespace) -> None:
+    records_path = Path(args.records)
+    try:
+        reference.baseline_input(records_path, split=reference.LOCK)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    prereg = Path(args.prereg).read_text(encoding="utf-8")
+    threshold = float(reference.field(prereg, "threshold"))
+    items = reference.answers(reference.read_jsonl(records_path), reference.read_jsonl(Path(args.reports)))
+    body = t9.t9(items, threshold) | {"label_type": "human (RAGTruth annotators)", "prereg": args.prereg}
+    out = Path(args.out)
+    write_json(out / "t9.json", body)
+    (out / "t9.md").write_text(t9.markdown(body), encoding="utf-8")
+    print(f"T9 {'met' if body['met'] else 'missed'}: {body['released']} released, {body['errors']} errors")
+
+
+def cmd_verdict_check(args: argparse.Namespace) -> None:
+    splits = {}
+    for spec in args.split:
+        name, paths = spec.split("=", 1)
+        requests, reports = paths.split(",", 1)
+        splits[name] = (Path(requests).as_posix(), reference.read_jsonl(Path(reports)))
+    path = Path(args.verdicts)
+    if args.freeze:
+        write_json(path, t9.freeze(splits))
+        print(f"froze {', '.join(splits)} to {path}")
+        return
+    frozen = json.loads(path.read_text(encoding="utf-8"))
+    problems = [p for name, (_, reports) in splits.items() for p in t9.differences(frozen, name, reports)]
+    for p in problems:
+        print(p)
+    if problems:
+        sys.exit(f"verdict regression: {len(problems)} differences")
+    print(f"verdicts match the frozen run on {', '.join(splits)}")
 
 
 def cascade_markdown(body: dict[str, Any]) -> str:
@@ -3241,10 +3279,24 @@ def main() -> None:
     p.add_argument("--out", default=str(CASCADE_DIR / "band.json"))
     p.set_defaults(func=cmd_cascade_band)
 
-    p = sub.add_parser("cascade-primary", help="keep the primary answers of a logged calibration read")
-    p.add_argument("--records", required=True, help="reference-export output for the calibration split")
+    p = sub.add_parser("cascade-primary", help="keep the primary answers of a logged split read")
+    p.add_argument("--records", required=True, help="reference-export output for the split")
+    p.add_argument("--split", choices=reference.SPLITS, default=reference.CALIBRATION)
     p.add_argument("--out", default=str(CASCADE_RUNS / "primary.jsonl"))
     p.set_defaults(func=cmd_cascade_primary)
+
+    p = sub.add_parser("t9", help="the single pre-registered T9 analysis of the lock read")
+    p.add_argument("--records", required=True, help="primary lock answers from cascade-primary --split lock")
+    p.add_argument("--reports", required=True)
+    p.add_argument("--prereg", required=True)
+    p.add_argument("--out", default=str(REFERENCE_OUT))
+    p.set_defaults(func=cmd_t9)
+
+    p = sub.add_parser("verdict-check", help="compare verdicts with the frozen run, or freeze them")
+    p.add_argument("--split", action="append", required=True, help="name=requests,reports")
+    p.add_argument("--verdicts", default=str(REFERENCE_OUT / "verdicts.json"))
+    p.add_argument("--freeze", action="store_true")
+    p.set_defaults(func=cmd_verdict_check)
 
     p = sub.add_parser("cascade-report", help="T5 verdict and LTT tables for the cascade on calibration")
     p.add_argument("--records", default=str(CASCADE_RUNS / "primary.jsonl"))
