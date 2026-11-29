@@ -30,6 +30,7 @@ from lumen_lab import (
     backends,
     bakeoff,
     calibrate,
+    cascade,
     chunkgold,
     citeaudit,
     claimaudit,
@@ -2523,6 +2524,106 @@ def cmd_exact_measure(args: argparse.Namespace) -> None:
     print(exactmeasure.coverage_markdown(cover))
 
 
+CASCADE_DIR = ROOT / "benchmarks" / "cascade"
+CASCADE_RUNS = RUNS / "cascade"
+
+
+def cmd_cascade_band(args: argparse.Namespace) -> None:
+    records, _ = bakeoff_records(args)
+    clusters = bakeoff.table(records, bakeoff_runs(args.reports))
+    band = cascade.choose_band(clusters)
+    write_json(Path(args.out), band)
+    print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']}, written to {args.out}")
+
+
+def cmd_cascade_primary(args: argparse.Namespace) -> None:
+    path = Path(args.records)
+    try:
+        reference.baseline_input(path, split=reference.CALIBRATION)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    ids = set(reference.load_manifest()["primary"][reference.CALIBRATION])
+    records = [r for r in reference.read_jsonl(path) if r["id"] in ids]
+    requests = [q for q in reference.read_jsonl(reference.requests_path(path)) if q["id"] in ids]
+    if len(records) != len(ids) or len(requests) != len(ids):
+        sys.exit(f"refused: {len(ids)} primary ids, {len(records)} records, {len(requests)} requests")
+    out = Path(args.out)
+    write_jsonl(out, records)
+    write_jsonl(reference.requests_path(out), requests)
+    print(f"{len(records)} primary calibration answers to {out}")
+
+
+def cascade_markdown(body: dict[str, Any]) -> str:
+    t5 = body["t5"]
+    lines = [
+        "# Cascade on the calibration split",
+        "",
+        f"{body['sentences']} checkable sentences ({body['unsupported']} unsupported) in {body['clusters']} clusters. "
+        f"Labels: {body['label_type']}. Band [{body['band']['low']}, {body['band']['high']}), chosen on the fit split.",
+        "",
+        "| Backend | AUROC [95% CI] | p50 ms | p95 ms | Peak working set | Load ms |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for label, e in body["auroc"].items():
+        t = body["timing"][label]
+        load = t.get("load_ms")
+        lines.append(
+            f"| {label} | {interval(e)} | {t['p50_ms']:.1f} | {t['p95_ms']:.1f} "
+            f"| {t['peak_working_set_bytes'] / 2**30:.2f} GB | {'n/a' if load is None else f'{load:.0f}'} |"
+        )
+    lines += [
+        "",
+        f"Cascade minus large AUROC: {interval(body['cascade_minus_large'])}. "
+        f"Escalated {body['escalated']} sentences ({body['escalated_share']:.3f}).",
+        "",
+        f"T5 latency: cascade p50 is {t5['latency_ratio']:.2f}x the small p50, limit 3x: "
+        f"{'met' if t5['latency_met'] else 'missed'}.",
+        f"T5 accuracy: cascade AUROC against floor {t5['accuracy_floor']:.3f}: "
+        f"{'met' if t5['accuracy_met'] else 'missed'}.",
+        f"T5: {'met' if t5['met'] else 'missed'}.",
+    ]
+    for name, tables in body["ltt"].items():
+        lines += [
+            "",
+            f"## LTT, {name}",
+            "",
+            "| Preset | m_u | Target | Chosen | Released at chosen |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for t in tables:
+            steps = {s["threshold"]: s for s in t["steps"]}
+            chosen = t["chosen"]
+            shown = ("none", "n/a") if chosen is None else (chosen, steps[chosen]["released"])
+            lines.append(f"| {t['preset']} | {t['m_u']} | {t['target']:.4f} | {shown[0]} | {shown[1]} |")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_cascade_report(args: argparse.Namespace) -> None:
+    records = reference.read_jsonl(Path(args.records))
+    runs = bakeoff_runs(args.reports)
+    timings = {
+        label: json.loads(Path(f).read_text(encoding="utf-8-sig"))
+        for label, f in (s.split("=", 1) for s in args.timings)
+    }
+    clusters = bakeoff.table(records, runs)
+    body = cascade.report(clusters, runs, timings)
+    body["band"] = json.loads(Path(args.band).read_text(encoding="utf-8"))
+    body["band"] = {k: body["band"][k] for k in ("low", "high", "fallback")}
+    body["ltt"] = {}
+    for name, label in (
+        ("cascade path (bound for Phase 8)", cascade.CASCADE),
+        ("small only (descriptive)", cascade.SMALL),
+    ):
+        answers = cascade.ltt_answers(reference.answers(records, runs[label]))
+        path = CASCADE_RUNS / f"{label}.ltt.jsonl"
+        write_jsonl(path, answers)
+        body["ltt"][name] = cascade.ltt_tables(args.lumen, path)
+    out = Path(args.out)
+    write_json(out / "report.json", body)
+    (out / "report.md").write_text(cascade_markdown(body), encoding="utf-8", newline="\n")
+    print(cascade_markdown(body))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
@@ -3132,6 +3233,27 @@ def main() -> None:
     p.add_argument("--eligible", nargs="*", default=["nli-deberta-v3-small"])
     p.add_argument("--out", default=str(BAKEOFF))
     p.set_defaults(func=cmd_bakeoff_report)
+
+    p = sub.add_parser("cascade-band", help="choose the cascade escalation band on the bake-off fit sample")
+    p.add_argument("--records", required=True, help="reference-export output for the fit split, milestone M34")
+    p.add_argument("--sample", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--reports", nargs=2, required=True, metavar="LABEL=FILE")
+    p.add_argument("--out", default=str(CASCADE_DIR / "band.json"))
+    p.set_defaults(func=cmd_cascade_band)
+
+    p = sub.add_parser("cascade-primary", help="keep the primary answers of a logged calibration read")
+    p.add_argument("--records", required=True, help="reference-export output for the calibration split")
+    p.add_argument("--out", default=str(CASCADE_RUNS / "primary.jsonl"))
+    p.set_defaults(func=cmd_cascade_primary)
+
+    p = sub.add_parser("cascade-report", help="T5 verdict and LTT tables for the cascade on calibration")
+    p.add_argument("--records", default=str(CASCADE_RUNS / "primary.jsonl"))
+    p.add_argument("--reports", nargs=3, required=True, metavar="LABEL=FILE")
+    p.add_argument("--timings", nargs=3, required=True, metavar="LABEL=FILE")
+    p.add_argument("--band", default=str(CASCADE_DIR / "band.json"))
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen.exe"))
+    p.add_argument("--out", default=str(CASCADE_DIR))
+    p.set_defaults(func=cmd_cascade_report)
 
     p = sub.add_parser("guards-set", help="cluster and split the typed-guard check sets; prints counts only")
     p.add_argument("--raw", default=str(ROOT / "benchmarks" / "labels" / "guards" / "raw"))

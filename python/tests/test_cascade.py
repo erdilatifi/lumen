@@ -1,0 +1,111 @@
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lumen_lab import cascade
+from lumen_lab.bakeoff import Sentence
+from lumen_lab.cascade import CASCADE, LARGE, SMALL
+
+
+def sentence(i: int, unsupported: bool, small: float, large: float, missing: bool = False) -> Sentence:
+    scores = {SMALL: small, LARGE: large, CASCADE: large if 0.2 <= small < 0.9 else small}
+    flags = {label: missing for label in scores}
+    return Sentence(f"a{i}", 0, "text", unsupported, scores, dict(scores), {k: [] for k in scores}, flags)
+
+
+def clusters() -> list[list[Sentence]]:
+    rows = [
+        sentence(0, False, 0.95, 0.97),
+        sentence(1, False, 0.5, 0.9),
+        sentence(2, True, 0.6, 0.1),
+        sentence(3, True, 0.02, 0.05),
+        sentence(4, False, 0.3, 0.8),
+        sentence(5, True, 0.85, 0.2),
+        sentence(6, False, 0.0, 0.0, missing=True),
+    ]
+    return [[r] for r in rows]
+
+
+def test_routed_replaces_only_in_band() -> None:
+    s = sentence(0, False, 0.2, 0.9)
+    assert cascade.routed(0.2, 0.9)(s) == 0.9
+    assert cascade.routed(0.3, 0.9)(s) == 0.2
+    assert not cascade.in_band(0.9, 0.2, 0.9)
+
+
+def test_choose_band_picks_smallest_qualifying_share() -> None:
+    band = cascade.choose_band(clusters())
+    assert band["sentences"] == 6
+    assert band["large_auroc"] == 1.0
+    assert not band["fallback"]
+    qualifying = [c for c in band["grid"] if c["auroc"] >= band["floor"]]
+    best = min(qualifying, key=lambda c: (c["share"], c["low"], c["high"]))
+    assert (band["low"], band["high"]) == (best["low"], best["high"])
+    assert all(c["share"] >= best["share"] for c in qualifying)
+
+
+def test_choose_band_falls_back_to_full_escalation() -> None:
+    rows = [
+        [sentence(0, False, 0.01, 0.9)],
+        [sentence(1, True, 0.995, 0.1)],
+        [sentence(2, False, 0.001, 0.8)],
+    ]
+    band = cascade.choose_band(rows)
+    assert band["fallback"]
+    assert (band["low"], band["high"]) == cascade.FALLBACK
+
+
+def test_ltt_answers_clamp_and_drop_uncheckable() -> None:
+    items = [
+        {
+            "sentences": [
+                {"support": -0.4, "unsupported": True, "checkable": True},
+                {"support": None, "unsupported": False, "checkable": False},
+                {"support": 0.8, "unsupported": False, "checkable": True},
+            ]
+        }
+    ]
+    assert cascade.ltt_answers(items) == [
+        {"sentences": [{"support": 0.0, "flagged": True}, {"support": 0.8, "flagged": False}]}
+    ]
+
+
+def test_ltt_tables_target_and_half_delta(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+
+    def fake(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, json.dumps({"steps": [], "chosen": None}), "")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    tables = cascade.ltt_tables("lumen", tmp_path / "a.jsonl")
+    assert len(tables) == 6
+    first = calls[0]
+    assert first[first.index("--target") + 1] == repr(0.01)
+    assert first[first.index("--delta") + 1] == repr(0.005)
+    assert first[first.index("--grid") + 1].startswith("1,0.95,")
+    assert tables[2]["target"] == pytest.approx(0.009)
+
+
+def test_verdict_checks_both_halves() -> None:
+    p50 = {SMALL: 100.0, LARGE: 200.0, CASCADE: 290.0}
+    met = cascade.verdict(p50, {SMALL: 0.7, LARGE: 0.75, CASCADE: 0.735})
+    assert met["met"] and met["latency_ratio"] == pytest.approx(2.9)
+    slow = cascade.verdict({**p50, CASCADE: 301.0}, {SMALL: 0.7, LARGE: 0.75, CASCADE: 0.74})
+    assert not slow["latency_met"] and slow["accuracy_met"]
+    weak = cascade.verdict(p50, {SMALL: 0.7, LARGE: 0.75, CASCADE: 0.72})
+    assert weak["latency_met"] and not weak["accuracy_met"]
+
+
+def test_report_counts_escalations_and_excludes_uncheckable() -> None:
+    reports = {CASCADE: [{"verifier": {"escalation": {"escalated": 3}}}, {"verifier": {}}]}
+    timing = {label: {"p50_ms": 100.0} for label in (SMALL, LARGE, CASCADE)}
+    body = cascade.report(clusters(), reports, timing)
+    assert body["sentences"] == 6
+    assert body["escalated"] == 3
+    assert body["escalated_share"] == 0.5
+    assert body["auroc"][CASCADE]["value"] is not None
+    assert body["t5"]["latency_met"]

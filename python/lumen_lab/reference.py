@@ -788,15 +788,15 @@ def requests_path(out: Path) -> Path:
     return out.with_suffix(".requests.jsonl")
 
 
-def baseline_input(path: Path, root: Path = REFERENCE, name: str = NAME) -> str:
+def baseline_input(path: Path, root: Path = REFERENCE, name: str = NAME, split: str = FIT) -> str:
     sha = digest(path.read_bytes())
     done = [
         e
         for e in reads(root, name)
-        if e["kind"] == "read" and e["split"] == FIT and e.get("status") == "completed" and e["output_sha256"] == sha
+        if e["kind"] == "read" and e["split"] == split and e.get("status") == "completed" and e["output_sha256"] == sha
     ]
     if not done:
-        raise ReadRefused(f"{path} is not the output of a completed fit read in the access log")
+        raise ReadRefused(f"{path} is not the output of a completed {split} read in the access log")
     requests = requests_path(path)
     if not requests.exists() or digest(requests.read_bytes()) != done[-1]["requests_sha256"]:
         raise ReadRefused(f"{requests} is not the request file logged with that read")
