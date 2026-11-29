@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use lumen_certify::{
-    Candidate, CertifiedVerdict, NaturalLine, Preset, RecordLine, RunDir, Sampling, Source, build,
+    CERTIFICATE_FILE, Candidate, CertificateFile, CertifiedVerdict, MONITOR_FILE, Monitor,
+    MonitorState, NaturalLine, Preset, RecordLine, RunDir, Sampling, Source, Unmonitored, build,
     issue, not_certifiable, progress, read_jsonl, rfc3339, sha256_hex, write_json, write_jsonl,
 };
 use lumen_core::config::CascadeConfig;
@@ -175,9 +176,98 @@ pub fn status(root: &Path) -> Result<u8> {
             p.reviewer, p.done, p.total, pace
         );
     }
-    if dir.path("certificate.json").exists() {
+    if dir.path(CERTIFICATE_FILE).exists() {
         println!("certificate.json is issued");
+        println!("{}", monitor_line(&dir, lumen_core::now_ms())?);
     }
+    Ok(0)
+}
+
+pub fn monitor_line(dir: &RunDir, now_ms: i64) -> Result<String> {
+    let path = dir.path(MONITOR_FILE);
+    if !path.exists() {
+        return Ok("monitor: unmonitored (no monitor.json)".to_string());
+    }
+    let monitor = Monitor::load(&path)?;
+    monitor.bind(&CertificateFile::load(&dir.path(CERTIFICATE_FILE))?)?;
+    let state = match monitor.state(now_ms) {
+        MonitorState::Unmonitored(Unmonitored::Stale { days, delay_days }) => format!(
+            "unmonitored (stream stale: last batch {days:.1} days ago, stated delay {delay_days:.1} days)"
+        ),
+        MonitorState::Unmonitored(_) => "unmonitored (no labels yet)".to_string(),
+        MonitorState::Healthy => format!(
+            "healthy (labels {}, flagged {}, e-value {:.3}, alarm at e-value {:.3})",
+            monitor.labels,
+            monitor.flagged,
+            monitor.e_value(),
+            monitor.alarm_e_value()
+        ),
+        MonitorState::Alarm => {
+            let alarm = monitor.alarm.as_ref().expect("alarm state has an alarm");
+            format!(
+                "alarm (at label {} on {}, e-value {:.3})",
+                alarm.label,
+                alarm.at,
+                monitor.e_value()
+            )
+        }
+    };
+    Ok(format!(
+        "monitor: {state}; θ₀ {:.4}, window {} labels, label rate {} per day stated, {:.2} observed",
+        monitor.null_mean,
+        monitor.window,
+        monitor.label_rate,
+        monitor.observed_rate(now_ms)
+    ))
+}
+
+pub fn monitor_init(root: &Path, label_rate: f64) -> Result<u8> {
+    let dir = RunDir::new(root);
+    let path = dir.path(MONITOR_FILE);
+    if path.exists() {
+        bail!(
+            "{} exists; a monitor is started once per certificate",
+            path.display()
+        );
+    }
+    let certificate = CertificateFile::load(&dir.path(CERTIFICATE_FILE))?;
+    let monitor = Monitor::init(&certificate, label_rate, lumen_core::now_ms())?;
+    monitor.save(&path)?;
+    println!(
+        "wrote {}: θ₀ {:.4}, alarm at e-value {:.3}, false-alarm bound {:.4}, detects θ = {:.4} within {} labels with probability {:.2}, about {:.1} days at {} labels per day",
+        path.display(),
+        monitor.null_mean,
+        monitor.alarm_e_value(),
+        monitor.false_alarm_bound,
+        monitor.alternative,
+        monitor.window,
+        monitor.detection,
+        monitor.delay_days,
+        monitor.label_rate
+    );
+    Ok(0)
+}
+
+pub fn monitor_add(root: &Path, batch: &Path) -> Result<u8> {
+    let dir = RunDir::new(root);
+    let path = dir.path(MONITOR_FILE);
+    let mut monitor = Monitor::load(&path)?;
+    let now = lumen_core::now_ms();
+    let added = monitor.add(&dir, &RunDir::new(batch), now)?.clone();
+    monitor.save(&path)?;
+    println!(
+        "added {} observations ({} flagged) from {}",
+        added.labels(),
+        added.outcomes.matches('1').count(),
+        batch.display()
+    );
+    if let Some(rate) = added.miss_rate().filter(|r| *r > monitor.miss_upper) {
+        eprintln!(
+            "warning: the batch missed {rate:.3} of its controls, above the certificate's bound {:.3}; the alarm may be late",
+            monitor.miss_upper
+        );
+    }
+    println!("{}", monitor_line(&dir, now)?);
     Ok(0)
 }
 
@@ -204,6 +294,8 @@ async fn check(
         fail_on: Vec::new(),
         assurance: None,
         certificate: None,
+        monitor: None,
+        on_alarm: None,
         limits: verifying.limits,
     };
     let code = verify::run(

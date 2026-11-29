@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Result;
-use lumen_certify::{Binding, CertificateFile, CertifyError, Enforcer};
+use lumen_certify::{
+    Binding, CertificateFile, CertifyError, Enforcer, Monitor, OnAlarm, Watch, release_exact,
+};
 use lumen_core::config::CascadeConfig;
 use lumen_core::traits::Verifier;
 use lumen_models::{Hardware, ModelsError};
@@ -52,6 +54,8 @@ pub struct Args {
     pub fail_on: Vec<String>,
     pub assurance: Option<String>,
     pub certificate: Option<PathBuf>,
+    pub monitor: Option<PathBuf>,
+    pub on_alarm: Option<OnAlarm>,
     pub limits: Limits,
 }
 
@@ -131,6 +135,13 @@ pub async fn run(
         Some(Ok(file)) => Some(file),
         None => None,
     };
+    let watch = match (&certificate, args.monitor.as_deref()) {
+        (Some(file), Some(path)) => match watch(path, file, args.on_alarm) {
+            Ok(watch) => Some(watch),
+            Err(e) => return Ok(certificate_refusal(&e)),
+        },
+        _ => None,
+    };
     let escalation_model = cascade.model.clone();
     let checker = if certificate.is_none() && requests.iter().all(Request::is_exact) {
         None
@@ -169,10 +180,11 @@ pub async fn run(
         _ => None,
     };
     let limits = args.limits;
-    let checked =
-        tokio::task::spawn_blocking(move || check_all(checker.as_ref(), &requests, &limits))
-            .await?;
-    let mut checked = match checked {
+    let checked = tokio::task::spawn_blocking(move || {
+        check_all(checker.as_ref(), &requests, &limits).map(|checked| (checked, requests))
+    })
+    .await?;
+    let (mut checked, requests) = match checked {
         Ok(checked) => checked,
         Err(e) => {
             if let Some(code) = e.downcast_ref::<VerifyError>().and_then(refusal) {
@@ -182,9 +194,14 @@ pub async fn run(
         }
     };
     if let Some(enforcer) = &enforcer {
-        for report in &mut checked.reports {
-            if let Err(e) = enforcer.apply(report) {
-                return Ok(certificate_refusal(&e));
+        let now = lumen_core::now_ms();
+        for (report, request) in checked.reports.iter_mut().zip(&requests) {
+            match enforcer.apply(report, watch.as_ref(), now) {
+                Ok(Some(OnAlarm::Exact)) => {
+                    release_exact(report, &lumen_verify::check::check_exact(request, &limits)?);
+                }
+                Ok(_) => {}
+                Err(e) => return Ok(certificate_refusal(&e)),
             }
         }
     }
@@ -221,6 +238,24 @@ fn refusal(e: &VerifyError) -> Option<u8> {
     });
     eprintln!("{problem}");
     Some(code)
+}
+
+pub fn watch(
+    path: &Path,
+    certificate: &CertificateFile,
+    on_alarm: Option<OnAlarm>,
+) -> Result<Watch, CertifyError> {
+    let watch = Watch::new(
+        Monitor::load(path)?,
+        certificate,
+        on_alarm.unwrap_or_default(),
+    )?;
+    if on_alarm.is_none() {
+        eprintln!(
+            "notice: --on-alarm is not set; a monitor alarm withholds every release (abstain)"
+        );
+    }
+    Ok(watch)
 }
 
 pub fn certificate_refusal(e: &CertifyError) -> u8 {

@@ -136,6 +136,20 @@ enum Command {
         certificate: Option<PathBuf>,
         #[arg(
             long,
+            value_name = "FILE",
+            requires = "certificate",
+            help = "Watch this monitor.json from certify monitor init: an alarm changes what is released"
+        )]
+        monitor: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "ACTION",
+            requires = "monitor",
+            help = "What an alarm does: abstain releases nothing, exact releases only verbatim quotes, annotate releases as certified with a notice [default: abstain, with a notice at start]"
+        )]
+        on_alarm: Option<lumen_certify::OnAlarm>,
+        #[arg(
+            long,
             value_name = "RUN_DIR",
             help = "Mount a certification run for blind labelling at /certify"
         )]
@@ -184,7 +198,7 @@ enum Command {
         about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
         long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
 
-INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory, 5 --certificate does not match the running configuration, is not certifiable, or does not cover a request's assurance."
+INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory, 5 --certificate does not match the running configuration, is not certifiable, or does not cover a request's assurance, or --monitor is bound to another certificate or does not replay."
     )]
     Verify {
         #[arg(
@@ -227,6 +241,20 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
             help = "Enforce this certificate.json: release only sentences at its threshold, exit 5 when it does not match"
         )]
         certificate: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "FILE",
+            requires = "certificate",
+            help = "Watch this monitor.json from certify monitor init: an alarm changes what is released"
+        )]
+        monitor: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "ACTION",
+            requires = "monitor",
+            help = "What an alarm does: abstain releases nothing, exact releases only verbatim quotes, annotate releases as certified with a notice [default: abstain, with a notice at start]"
+        )]
+        on_alarm: Option<lumen_certify::OnAlarm>,
         #[arg(
             long,
             help = "Most passages per request [default: LUMEN_VERIFY_MAX_PASSAGES or 64]"
@@ -398,10 +426,36 @@ enum CertifyAction {
         )]
         priors: Vec<PathBuf>,
     },
-    #[command(about = "Show labelling progress")]
+    #[command(about = "Show labelling progress, the certificate and its monitor")]
     Status {
         #[arg(help = "Run directory")]
         run: PathBuf,
+    },
+    #[command(about = "Watch a certificate with a sampled label stream")]
+    Monitor {
+        #[command(subcommand)]
+        action: MonitorAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum MonitorAction {
+    #[command(about = "Start RUN/monitor.json for the run's certificate")]
+    Init {
+        #[arg(help = "Run directory holding certificate.json")]
+        run: PathBuf,
+        #[arg(
+            long,
+            help = "Labels per day the stream will deliver; the stated detection delay is window / rate days"
+        )]
+        label_rate: f64,
+    },
+    #[command(about = "Add a labelled batch run to the stream and update the alarm")]
+    Add {
+        #[arg(help = "Run directory holding certificate.json and monitor.json")]
+        run: PathBuf,
+        #[arg(help = "A labelled run sampled after the certificate")]
+        batch: PathBuf,
     },
 }
 
@@ -671,6 +725,8 @@ async fn run(cli: Cli) -> Result<()> {
             port,
             backend,
             certificate,
+            monitor,
+            on_alarm,
             certify,
             record,
         } => {
@@ -684,6 +740,8 @@ async fn run(cli: Cli) -> Result<()> {
             let engine = Engine::new(config)?;
             let mount = lumen_server::certify::Mount {
                 certificate,
+                monitor,
+                on_alarm,
                 run: certify,
                 record,
             };
@@ -865,6 +923,8 @@ async fn run(cli: Cli) -> Result<()> {
             fail_on,
             assurance,
             certificate,
+            monitor,
+            on_alarm,
             max_passages,
             max_sentences,
             max_bytes,
@@ -882,6 +942,8 @@ async fn run(cli: Cli) -> Result<()> {
                 fail_on,
                 assurance,
                 certificate,
+                monitor,
+                on_alarm,
                 limits: lumen_verify::Limits {
                     max_passages: max_passages.unwrap_or(defaults.max_passages),
                     max_sentences: max_sentences.unwrap_or(defaults.max_sentences),
@@ -948,6 +1010,12 @@ async fn run(cli: Cli) -> Result<()> {
                 CertifyAction::Build { run } => certify::build_run(&run, verifying).await,
                 CertifyAction::Issue { run, priors } => certify::issue_run(&run, &priors),
                 CertifyAction::Status { run } => certify::status(&run),
+                CertifyAction::Monitor {
+                    action: MonitorAction::Init { run, label_rate },
+                } => certify::monitor_init(&run, label_rate),
+                CertifyAction::Monitor {
+                    action: MonitorAction::Add { run, batch },
+                } => certify::monitor_add(&run, &batch),
             };
             match outcome {
                 Ok(0) => Ok(()),
