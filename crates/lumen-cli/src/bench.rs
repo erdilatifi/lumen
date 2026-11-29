@@ -264,8 +264,8 @@ fn landing(found: lumen_core::span::Reanchor) -> serde_json::Value {
 }
 
 pub fn remap_file(input: &Path, out: &mut dyn Write) -> Result<()> {
-    use lumen_core::remap::{remap, DiffMap, Remap};
-    use lumen_core::span::{reanchor, Anchor};
+    use lumen_core::remap::{DiffMap, Remap, remap};
+    use lumen_core::span::{Anchor, reanchor};
     let file =
         std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
     for (n, line) in std::io::BufReader::new(file).lines().enumerate() {
@@ -369,9 +369,10 @@ mod tests {
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
         assert_eq!(rows.len(), 3);
-        assert!(rows
-            .iter()
-            .all(|r| r["evidence"].as_str().unwrap().contains("Rust has owners")));
+        assert!(
+            rows.iter()
+                .all(|r| r["evidence"].as_str().unwrap().contains("Rust has owners"))
+        );
     }
 
     #[test]
