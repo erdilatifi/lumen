@@ -10,6 +10,7 @@ pub const FORMAT: &str = concat!(distribution!(), "/0.1");
 pub mod batch;
 pub mod check;
 pub mod claims;
+pub mod escalate;
 pub mod exact;
 pub mod format;
 pub mod language;
@@ -18,6 +19,7 @@ pub mod request;
 pub mod typed;
 
 pub use check::{Checker, Outcome, Pairs};
+pub use escalate::{Escalation, Lazy, LazyVerifier, Loaded};
 pub use format::{Reason, Report, Request, VerdictName};
 pub use request::{Limits, VerifyError};
 

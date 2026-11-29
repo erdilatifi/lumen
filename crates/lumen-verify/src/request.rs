@@ -30,6 +30,10 @@ pub enum VerifyError {
     Invalid(String),
     #[error("{0}")]
     TooLarge(String),
+    #[error("{0}")]
+    DoesNotFit(String),
+    #[error("{0}")]
+    Unavailable(String),
 }
 
 impl VerifyError {
@@ -37,6 +41,8 @@ impl VerifyError {
         match self {
             VerifyError::Invalid(_) => "verify/invalid-request",
             VerifyError::TooLarge(_) => "verify/too-large",
+            VerifyError::DoesNotFit(_) => "verify/does-not-fit",
+            VerifyError::Unavailable(_) => "verify/backend-unavailable",
         }
     }
 
@@ -44,6 +50,8 @@ impl VerifyError {
         match self {
             VerifyError::Invalid(_) => "Invalid verify request",
             VerifyError::TooLarge(_) => "Verify request too large",
+            VerifyError::DoesNotFit(_) => "Verify backend does not fit in memory",
+            VerifyError::Unavailable(_) => "Verify backend unavailable",
         }
     }
 
@@ -51,6 +59,7 @@ impl VerifyError {
         match self {
             VerifyError::Invalid(_) => 400,
             VerifyError::TooLarge(_) => 413,
+            VerifyError::DoesNotFit(_) | VerifyError::Unavailable(_) => 503,
         }
     }
 }
@@ -104,10 +113,10 @@ pub fn prepare(request: &Request, limits: &Limits) -> Result<Prepared, VerifyErr
                 "options.assurance \"exact\" splits the answer itself; answer_sentences is not allowed",
             ));
         }
-        Some("exact") => {}
+        Some("exact" | "high") => {}
         Some(other) => {
             return Err(invalid(format!(
-                "options.assurance must be \"standard\" or \"exact\", got \"{other}\""
+                "options.assurance must be \"standard\", \"exact\" or \"high\", got \"{other}\""
             )));
         }
     }

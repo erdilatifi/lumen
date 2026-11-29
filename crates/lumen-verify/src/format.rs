@@ -57,9 +57,22 @@ pub struct Options {
     pub assurance: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct EscalationInfo {
+    pub backend: String,
+    pub backend_sha256: Option<String>,
+    pub low: f64,
+    pub high: f64,
+    pub escalated: usize,
+}
+
 impl Request {
     pub fn is_exact(&self) -> bool {
         self.options.assurance.as_deref() == Some("exact")
+    }
+
+    pub fn is_high(&self) -> bool {
+        self.options.assurance.as_deref() == Some("high")
     }
 }
 
@@ -86,6 +99,8 @@ pub struct VerifierInfo {
     pub uncertain_margin: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assurance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escalation: Option<EscalationInfo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -99,6 +114,8 @@ pub struct SentenceReport {
     pub probability: Option<f64>,
     pub reasons: Vec<Reason>,
     pub evidence: Vec<EvidenceReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

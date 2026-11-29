@@ -12,9 +12,10 @@ use crate::claims::{
     Evidence, assess_cited, contradiction_cited, guard, is_number_token, strip_citations,
     thresholds,
 };
+use crate::escalate::{Escalation, bound};
 use crate::format::{
-    EvidenceReport, Passage, Reason, Report, Request, SentenceReport, Summary, VerdictName,
-    VerifierInfo,
+    EscalationInfo, EvidenceReport, Passage, Reason, Report, Request, SentenceReport, Summary,
+    VerdictName, VerifierInfo,
 };
 use crate::request::{Limits, VerifyError, prepare};
 use crate::typed::Glossary;
@@ -38,6 +39,14 @@ pub struct Pairs {
     pub unused: usize,
 }
 
+impl std::ops::AddAssign for Pairs {
+    fn add_assign(&mut self, other: Self) {
+        self.batched += other.batched;
+        self.live += other.live;
+        self.unused += other.unused;
+    }
+}
+
 pub struct Outcome {
     pub report: Report,
     pub pairs: Pairs,
@@ -51,8 +60,10 @@ pub struct Checker {
     pub batched: bool,
     pub typed: Vec<Contradiction>,
     pub glossary: Arc<Glossary>,
+    pub escalation: Option<Escalation>,
 }
 
+#[derive(Clone)]
 struct Sentence {
     index: usize,
     bytes: (usize, usize),
@@ -76,6 +87,7 @@ impl Checker {
             batched: true,
             typed: typed::SHIPPED.to_vec(),
             glossary: Arc::default(),
+            escalation: None,
         }
     }
 
@@ -87,6 +99,15 @@ impl Checker {
                 quoted: 0,
             });
         }
+        let escalation = match (request.is_high(), &self.escalation) {
+            (true, None) => {
+                return Err(VerifyError::Invalid(
+                    "options.assurance \"high\" needs a cascade".into(),
+                ));
+            }
+            (true, Some(escalation)) => Some(escalation),
+            (false, _) => None,
+        };
         let prepared = prepare(request, limits)?;
         let corpus = corpus(&prepared.passages);
         let every: Vec<String> = prepared.passages.iter().map(|p| p.id.clone()).collect();
@@ -109,17 +130,44 @@ impl Checker {
             })
             .collect();
         let question = request.question.as_deref().unwrap_or("");
-        let (checks, pairs) = if self.batched {
-            let recorder = Recorder::new(self.verifier.id());
-            judge_all(&recorder, &sentences, &corpus, question);
-            let prefetched = Prefetched::new(self.verifier.clone(), recorder.into_pairs());
-            let checks = judge_all(&prefetched, &sentences, &corpus, question);
-            (checks, prefetched.pairs())
-        } else {
-            let checks = judge_all(self.verifier.as_ref(), &sentences, &corpus, question);
-            (checks, Pairs::default())
-        };
-        let checks: Vec<Option<ClaimCheck>> = checks
+        let (mut raw, mut pairs) =
+            judge_with(&self.verifier, self.batched, &sentences, &corpus, question);
+        let mut by_large = vec![false; sentences.len()];
+        let mut large: Option<Arc<dyn Verifier>> = None;
+        let mut info = None;
+        if let Some(escalation) = escalation {
+            let picked: Vec<usize> = raw
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| {
+                    c.as_ref()
+                        .is_some_and(|c| escalation.routes(round(c.score)))
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let mut sha = None;
+            if !picked.is_empty() {
+                let (verifier, digest) = escalation.verifier.get()?;
+                let subset: Vec<Sentence> = picked.iter().map(|&i| sentences[i].clone()).collect();
+                let (rejudged, more) =
+                    judge_with(&verifier, self.batched, &subset, &corpus, question);
+                pairs += more;
+                for (&i, check) in picked.iter().zip(rejudged) {
+                    raw[i] = check;
+                    by_large[i] = true;
+                }
+                sha = digest;
+                large = Some(verifier);
+            }
+            info = Some(EscalationInfo {
+                backend: escalation.verifier.id().to_string(),
+                backend_sha256: sha,
+                low: bound(escalation.low),
+                high: bound(escalation.high),
+                escalated: picked.len(),
+            });
+        }
+        let checks: Vec<Option<ClaimCheck>> = raw
             .into_iter()
             .map(|c| c.map(|c| typed::apply(c, &self.glossary, &self.typed)))
             .collect();
@@ -128,13 +176,21 @@ impl Checker {
             .flatten()
             .filter(|c| c.status == Some(ClaimStatus::Quoted))
             .count();
-        let t = thresholds(self.verifier.id(), self.verifier.tuning());
+        let small = Cut::of(self.verifier.as_ref(), self.margin);
+        let big = large
+            .as_ref()
+            .map(|v| Cut::of(v.as_ref(), margin::for_backend(v.id(), v.tuning())));
         let map = CharMap::new(&request.answer);
         let mut summary = Summary::default();
         let reports: Vec<SentenceReport> = sentences
             .iter()
             .zip(checks)
             .map(|(sentence, check)| {
+                let cut = match &big {
+                    Some(big) if by_large[sentence.index] => big,
+                    _ => &small,
+                };
+                let backend = (info.is_some() && check.is_some()).then(|| cut.backend.clone());
                 let (verdict, score, reasons, evidence) = match check {
                     None => (
                         VerdictName::Uncertain,
@@ -143,8 +199,8 @@ impl Checker {
                         Vec::new(),
                     ),
                     Some(check) => {
-                        let (verdict, low) = verdict(&check, t.supported + self.margin);
-                        let reasons = reasons(&check, verdict, low, t.partial);
+                        let (verdict, low) = verdict(&check, cut.supported);
+                        let reasons = reasons(&check, verdict, low, cut.partial);
                         let evidence = check
                             .evidence
                             .iter()
@@ -164,20 +220,58 @@ impl Checker {
                     probability: None,
                     reasons,
                     evidence,
+                    backend,
                 }
             })
             .collect();
-        let verifier = verifier_info(
+        let mut verifier = verifier_info(
             self.verifier.id(),
             self.backend_sha256.clone(),
             round(self.margin),
-            None,
+            request.is_high().then(|| "high".to_string()),
         );
+        verifier.escalation = info;
         Ok(Outcome {
             report: assemble(request, verifier, reports, summary),
             pairs,
             quoted,
         })
+    }
+}
+
+struct Cut {
+    backend: String,
+    supported: f32,
+    partial: f32,
+}
+
+impl Cut {
+    fn of(verifier: &dyn Verifier, margin: f32) -> Self {
+        let t = thresholds(verifier.id(), verifier.tuning());
+        Self {
+            backend: verifier.id().to_string(),
+            supported: t.supported + margin,
+            partial: t.partial,
+        }
+    }
+}
+
+fn judge_with(
+    verifier: &Arc<dyn Verifier>,
+    batched: bool,
+    sentences: &[Sentence],
+    corpus: &Corpus,
+    question: &str,
+) -> (Vec<Option<ClaimCheck>>, Pairs) {
+    if batched {
+        let recorder = Recorder::new(verifier.id());
+        judge_all(&recorder, sentences, corpus, question);
+        let prefetched = Prefetched::new(verifier.clone(), recorder.into_pairs());
+        let checks = judge_all(&prefetched, sentences, corpus, question);
+        (checks, prefetched.pairs())
+    } else {
+        let checks = judge_all(verifier.as_ref(), sentences, corpus, question);
+        (checks, Pairs::default())
     }
 }
 
@@ -241,6 +335,7 @@ pub fn check_exact(request: &Request, limits: &Limits) -> Result<Report, VerifyE
                 probability: None,
                 reasons,
                 evidence,
+                backend: None,
             }
         })
         .collect();
@@ -297,6 +392,7 @@ fn verifier_info(
         mode: "default".to_string(),
         uncertain_margin,
         assurance,
+        escalation: None,
     }
 }
 
