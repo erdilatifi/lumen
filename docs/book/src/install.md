@@ -29,10 +29,10 @@ The wheel for Linux x86_64 (glibc 2.35 or newer), macOS arm64 and Windows x86_64
 ## Container image
 
 ```sh
-docker run -p 7700:7700 -v lumen-models:/models ghcr.io/erdilatifi/lumen:latest
+docker run -p 127.0.0.1:7700:7700 -v lumen-models:/models ghcr.io/erdilatifi/lumen:latest
 ```
 
-The image runs `lumen serve` as a non-root user and keeps models in `/models`. Tags are the release version and `latest`; images are linux/amd64.
+The image runs `lumen serve` as a non-root user and keeps models in `/models`. The port is published on loopback only; put a TLS proxy in front before you expose it. Tags are the release version and `latest`; images are linux/amd64.
 
 ## Models
 
