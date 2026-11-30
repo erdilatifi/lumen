@@ -307,7 +307,10 @@ async fn load_escalation(id: &str, root: &Path) -> Result<Loaded, VerifyError> {
     })
 }
 
-async fn open(id: &str, models_dir: &Path) -> Result<(Arc<dyn Verifier>, Option<String>)> {
+pub(crate) async fn open(
+    id: &str,
+    models_dir: &Path,
+) -> Result<(Arc<dyn Verifier>, Option<String>)> {
     lumen_models::verifier_weights(id, models_dir)?;
     lumen_models::open_verifier(id, models_dir)
         .await

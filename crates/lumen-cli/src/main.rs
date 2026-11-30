@@ -1,5 +1,6 @@
 mod bench;
 mod certify;
+mod proxy;
 mod stats;
 mod verify;
 
@@ -174,6 +175,10 @@ enum Command {
         #[arg(long, default_value_t = 15, help = "Delay between streamed tokens")]
         delay_ms: u64,
     },
+    #[command(
+        about = "Run an OpenAI-compatible proxy on port 7702 that verifies each reply against the evidence in its request"
+    )]
+    Proxy(proxy::Args),
     #[command(about = "Create, list and revoke API keys")]
     Key {
         #[command(subcommand)]
@@ -775,6 +780,7 @@ async fn run(cli: Cli) -> Result<()> {
             axum::serve(listener, lumen_server::mock::router(options)).await?;
             Ok(())
         }
+        Command::Proxy(args) => proxy::run(args, &config).await,
         Command::Key { action } => {
             let engine = Engine::new(config)?;
             match action {
