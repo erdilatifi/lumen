@@ -66,6 +66,7 @@ from lumen_lab import (
     shown,
     slots,
     spanaudit,
+    spangold,
     stage2,
     stats,
     survival,
@@ -1500,6 +1501,20 @@ def eval_bundle(client: Lumen, collection: str, name: str) -> dict[str, Any]:
         ],
         "cases": [{k: c[k] for k in keys} for c in cases],
     }
+
+
+def cmd_span_gold_check(args: argparse.Namespace) -> None:
+    path = Path(args.file)
+    try:
+        items = spangold.read_items(path)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        print(f"span-gold: {e}", file=sys.stderr)
+        sys.exit(2)
+    found = spangold.problems(items, Path(args.root) if args.root else None)
+    for problem in found:
+        print(f"{path}:{problem.line} {problem.item}: {problem.message}")
+    print(f"{len(items)} items, {len({p.line for p in found})} with problems")
+    sys.exit(1 if found else 0)
 
 
 def cmd_export_eval_set(args: argparse.Namespace) -> None:
@@ -3027,6 +3042,13 @@ def main() -> None:
     p.add_argument("--name", default="m40-evidence-recheck")
     p.add_argument("--out-dir", default=str(ROOT / "benchmarks" / "results"))
     p.set_defaults(func=cmd_evidence_recheck)
+
+    p = sub.add_parser("span-gold", help="span-gold annotation files (lumen-span-gold/0.1)")
+    gold = p.add_subparsers(required=True)
+    p = gold.add_parser("check", help="validate items against the schema and, with --root, their offsets")
+    p.add_argument("file")
+    p.add_argument("--root", help="folder the span sources are relative to")
+    p.set_defaults(func=cmd_span_gold_check)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)

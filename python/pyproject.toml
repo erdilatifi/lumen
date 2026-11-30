@@ -20,6 +20,7 @@ lumen-lab = "lumen_lab.cli:main"
 [dependency-groups]
 dev = [
     "diff-match-patch>=20241021",
+    "jsonschema>=4.23",
     "mypy>=1.14",
     "openai>=1.50",
     "pytest>=8.3",
@@ -47,7 +48,7 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch"]
+module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch", "jsonschema", "jsonschema.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

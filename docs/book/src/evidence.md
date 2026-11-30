@@ -28,6 +28,10 @@ Each quote is looked up in its file again and reported as `intact`, `moved`, `ch
 
 On the revision corpus (four Rust sources, each span cited against one revision and checked against the next), the command agrees with the constructed verdict on 2,511 of 2,511 scored spans. Spans whose text was reworded or rewritten are reported as `moved`, `changed` or `lost` but not scored until people label them. See `benchmarks/results/m40-evidence-recheck.md`.
 
+## Span gold
+
+Labels for grounding benchmarks use the same selectors. A `lumen-span-gold/0.1` file lists, per question, whether it is answerable and the exact spans that answer it, with who made the label. `uv run lumen-lab span-gold check gold.jsonl --root corpus/` validates it and checks every offset. See `docs/span-gold.md`.
+
 ## Certificates
 
 `schemas/certificate-1.json` describes the full certificate file written by `lumen certify issue`. A record carries only a short `certificate` block with the file's SHA-256, preset, α, δ, threshold and whether the answer was released.

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lumen.dev/schemas/span-gold-0.1.json",
+  "title": "lumen-span-gold/0.1",
+  "description": "One item per question with the source spans that answer it. Offsets are Unicode code points into normalised text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "question", "answerable", "label_type", "spans"],
+  "properties": {
+    "format": { "const": "lumen-span-gold/0.1" },
+    "id": { "type": "string", "minLength": 1 },
+    "question": { "type": "string", "minLength": 1 },
+    "answerable": { "type": "boolean" },
+    "label_type": { "enum": ["human-labelled", "model-judged", "synthetic-retrieval-labelled", "constructed"] },
+    "spans": { "type": "array", "items": { "$ref": "#/$defs/span" } }
+  },
+  "if": { "properties": { "answerable": { "const": false } } },
+  "then": { "properties": { "spans": { "maxItems": 0 } } },
+  "else": { "properties": { "spans": { "minItems": 1 } } },
+  "$defs": {
+    "offset": { "type": "integer", "minimum": 0 },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "selector"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "revision": { "type": "string", "minLength": 1 },
+        "selector": { "$ref": "#/$defs/selector" }
+      }
+    },
+    "selector": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "exact", "prefix", "suffix"],
+          "properties": {
+            "type": { "const": "TextQuoteSelector" },
+            "exact": { "type": "string", "minLength": 1 },
+            "prefix": { "type": "string" },
+            "suffix": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "start", "end"],
+          "properties": {
+            "type": { "const": "TextPositionSelector" },
+            "start": { "$ref": "#/$defs/offset" },
+            "end": { "$ref": "#/$defs/offset" }
+          }
+        }
+      ],
+      "minItems": 2,
+      "items": false
+    }
+  }
+}
