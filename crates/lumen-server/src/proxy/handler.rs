@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use axum::Json;
-use axum::body::to_bytes;
+use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -15,30 +15,36 @@ use serde_json::Value;
 use tokio::time::timeout;
 
 use super::error::{ProxyError, REASON_HEADER, STATUS_HEADER};
-use super::evidence::{self, Counts};
-use super::upstream::Reply;
-use super::{ABSTENTION, BODY_LIMIT_BYTES, NO_EVIDENCE_LINE, NoEvidence, ProxyState};
+use super::evidence::{self, Counts, Evidence};
+use super::stream::{LENGTH_WARNING, Plan, event_stream, from_completion, relay as relay_live};
+use super::upstream::{Opened, Reply};
+use super::{ABSTENTION, BODY_LIMIT_BYTES, Mode, NO_EVIDENCE_LINE, NoEvidence, ProxyState};
 
 const KEPT: [&str; 2] = ["x-request-id", "retry-after"];
 
 #[derive(Serialize)]
-struct Lumen {
-    status: &'static str,
+pub(super) struct Lumen {
+    pub(super) status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<&'static str>,
+    pub(super) reason: Option<&'static str>,
     mode: &'static str,
     evidence: Counts,
     #[serde(skip_serializing_if = "Option::is_none")]
     report: Option<Report>,
-    warnings: Vec<String>,
+    pub(super) warnings: Vec<String>,
 }
 
 impl Lumen {
-    fn new(status: &'static str, reason: Option<&'static str>, evidence: Counts) -> Self {
+    pub(super) fn new(
+        mode: Mode,
+        status: &'static str,
+        reason: Option<&'static str>,
+        evidence: Counts,
+    ) -> Self {
         Self {
             status,
             reason,
-            mode: "filter",
+            mode: mode.name(),
             evidence,
             report: None,
             warnings: Vec::new(),
@@ -160,6 +166,23 @@ fn content_mut(completion: &mut Value) -> Option<&mut Value> {
     completion.pointer_mut("/choices/0/message/content")
 }
 
+pub(super) fn mark(
+    headers: &mut HeaderMap,
+    upstream: &HeaderMap,
+    status: &'static str,
+    reason: Option<&'static str>,
+) {
+    for name in KEPT {
+        if let Some(v) = upstream.get(name) {
+            headers.insert(name, v.clone());
+        }
+    }
+    headers.insert(STATUS_HEADER, HeaderValue::from_static(status));
+    if let Some(reason) = reason {
+        headers.insert(REASON_HEADER, HeaderValue::from_static(reason));
+    }
+}
+
 fn respond(
     status: StatusCode,
     upstream: &HeaderMap,
@@ -171,16 +194,7 @@ fn respond(
         object.insert("lumen".into(), field);
     }
     let mut response = (status, Json(completion)).into_response();
-    let headers = response.headers_mut();
-    for name in KEPT {
-        if let Some(v) = upstream.get(name) {
-            headers.insert(name, v.clone());
-        }
-    }
-    headers.insert(STATUS_HEADER, HeaderValue::from_static(state));
-    if let Some(reason) = reason {
-        headers.insert(REASON_HEADER, HeaderValue::from_static(reason));
-    }
+    mark(response.headers_mut(), upstream, state, reason);
     response
 }
 
@@ -197,7 +211,7 @@ fn parse(reply: &Reply) -> Result<Value, ProxyError> {
         .map_err(|_| ProxyError::Upstream("the upstream reply is not JSON".into()))
 }
 
-async fn filter(state: &ProxyState, request: Request) -> Result<Response, ProxyError> {
+async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, ProxyError> {
     let bytes = to_bytes(request.into_body(), BODY_LIMIT_BYTES)
         .await
         .map_err(|_| ProxyError::BodyTooLarge(BODY_LIMIT_BYTES))?;
@@ -208,21 +222,37 @@ async fn filter(state: &ProxyState, request: Request) -> Result<Response, ProxyE
         .and_then(Value::as_array)
         .cloned()
         .ok_or_else(|| ProxyError::InvalidRequest("`messages` must be an array".into()))?;
-    if body.get("stream").and_then(Value::as_bool) == Some(true) {
-        return Err(ProxyError::StreamingUnsupported);
-    }
+    let streaming = body.get("stream").and_then(Value::as_bool) == Some(true);
+    let include_usage = body
+        .pointer("/stream_options/include_usage")
+        .and_then(Value::as_bool)
+        == Some(true);
     apply_model(state, &mut body)?;
     let evidence = evidence::collect(&messages);
-    let counts = evidence.counts;
-    let reason = pass_reason(&body, &messages, &counts);
+    let reason = pass_reason(&body, &messages, &evidence.counts);
     if reason == Some("no_evidence") && state.config.no_evidence == NoEvidence::Block {
         return Err(ProxyError::NoEvidence);
     }
-    let _admitted = state
+    let admitted = state
         .admission
         .clone()
         .try_acquire_owned()
         .map_err(|_| ProxyError::Busy)?;
+    if streaming && (reason.is_some() || state.config.mode == Mode::Annotate) {
+        let live = match state.upstream.chat_stream(&body).await? {
+            Opened::Done(reply) => return Ok(unverified_raw(reply, "upstream_error")),
+            Opened::Live(live) => live,
+        };
+        let status = if reason.is_some() { "unverified" } else { "pending" };
+        let headers = live.headers.clone();
+        let plan = Plan {
+            reason,
+            evidence,
+            model: body.get("model").cloned().unwrap_or(Value::Null),
+        };
+        let events = Body::from_stream(relay_live(state.clone(), live, admitted, plan));
+        return Ok(event_stream(&headers, status, reason, events));
+    }
     if let Some(object) = body.as_object_mut() {
         object.insert("stream".into(), Value::Bool(false));
         object.remove("stream_options");
@@ -232,35 +262,70 @@ async fn filter(state: &ProxyState, request: Request) -> Result<Response, ProxyE
         return Ok(unverified_raw(reply, "upstream_error"));
     }
     let mut completion = parse(&reply)?;
-    if let Some(reason) = reason {
+    let lumen = settle(state, &mut completion, reason, evidence).await;
+    drop(admitted);
+    if streaming {
+        let events = from_completion(&completion, include_usage, &lumen);
+        return Ok(event_stream(&reply.headers, lumen.status, lumen.reason, events));
+    }
+    Ok(respond(reply.status, &reply.headers, completion, lumen))
+}
+
+async fn settle(
+    state: &ProxyState,
+    completion: &mut Value,
+    reason: Option<&'static str>,
+    evidence: Evidence,
+) -> Lumen {
+    let mode = state.config.mode;
+    let counts = evidence.counts;
+    let truncated = completion
+        .pointer("/choices/0/finish_reason")
+        .is_some_and(|f| f == "length");
+    let mut lumen = if let Some(reason) = reason {
         if reason == "no_evidence"
-            && let Some(Value::String(content)) = content_mut(&mut completion)
+            && let Some(Value::String(content)) = content_mut(completion)
         {
             content.push_str(NO_EVIDENCE_LINE);
         }
-        let lumen = Lumen::new("unverified", Some(reason), counts);
-        return Ok(respond(reply.status, &reply.headers, completion, lumen));
-    }
-    let message = completion.pointer("/choices/0/message");
-    let tool_calls = message
-        .and_then(|m| m.get("tool_calls"))
-        .is_some_and(|t| t.as_array().is_some_and(|a| !a.is_empty()));
-    let answer = message
-        .and_then(|m| m.get("content"))
-        .map(evidence::text)
-        .unwrap_or_default();
-    let early = if tool_calls {
-        Some("tool_calls")
-    } else if answer.trim().is_empty() {
-        Some("empty_answer")
+        Lumen::new(mode, "unverified", Some(reason), counts)
     } else {
-        None
+        let message = completion.pointer("/choices/0/message");
+        let tool_calls = message
+            .and_then(|m| m.get("tool_calls"))
+            .is_some_and(|t| t.as_array().is_some_and(|a| !a.is_empty()));
+        let answer = message
+            .and_then(|m| m.get("content"))
+            .map(evidence::text)
+            .unwrap_or_default();
+        if tool_calls {
+            Lumen::new(mode, "unverified", Some("tool_calls"), counts)
+        } else if answer.trim().is_empty() {
+            Lumen::new(mode, "unverified", Some("empty_answer"), counts)
+        } else {
+            let (lumen, text) = judge(state, answer, evidence).await;
+            if mode == Mode::Filter
+                && let (Some(text), Some(content)) = (text, content_mut(completion))
+            {
+                *content = Value::String(text);
+            }
+            lumen
+        }
     };
-    if let Some(reason) = early {
-        let lumen = Lumen::new("unverified", Some(reason), counts);
-        return Ok(respond(reply.status, &reply.headers, completion, lumen));
+    if truncated {
+        lumen.warnings.push(LENGTH_WARNING.into());
     }
-    let lumen = match verify(state, answer, evidence.question, evidence.passages).await {
+    lumen
+}
+
+pub(super) async fn judge(
+    state: &ProxyState,
+    answer: String,
+    evidence: Evidence,
+) -> (Lumen, Option<String>) {
+    let mode = state.config.mode;
+    let counts = evidence.counts;
+    match verify(state, answer, evidence.question, evidence.passages).await {
         Ok(report) => {
             let kept = report.verified_text.trim().to_string();
             let (status, text) = if kept.is_empty() {
@@ -268,17 +333,14 @@ async fn filter(state: &ProxyState, request: Request) -> Result<Response, ProxyE
             } else {
                 ("verified", kept)
             };
-            if let Some(content) = content_mut(&mut completion) {
-                *content = Value::String(text);
-            }
-            Lumen {
+            let lumen = Lumen {
                 report: Some(report),
-                ..Lumen::new(status, None, counts)
-            }
+                ..Lumen::new(mode, status, None, counts)
+            };
+            (lumen, Some(text))
         }
-        Err(reason) => Lumen::new("unverified", Some(reason), counts),
-    };
-    Ok(respond(reply.status, &reply.headers, completion, lumen))
+        Err(reason) => (Lumen::new(mode, "unverified", Some(reason), counts), None),
+    }
 }
 
 async fn verify(

@@ -3,6 +3,7 @@ pub mod evidence;
 pub mod gate;
 pub mod handler;
 pub mod sse;
+pub mod stream;
 pub mod upstream;
 
 use std::net::IpAddr;
@@ -37,11 +38,28 @@ pub enum NoEvidence {
     Block,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Filter,
+    Annotate,
+}
+
+impl Mode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Filter => "filter",
+            Self::Annotate => "annotate",
+        }
+    }
+}
+
 pub struct ProxyConfig {
     pub upstream: String,
     pub kind: UpstreamKind,
     pub upstream_key: Option<String>,
     pub token: String,
+    pub mode: Mode,
     pub host: String,
     pub host_source: &'static str,
     pub expose: bool,
@@ -64,6 +82,7 @@ impl ProxyConfig {
             kind: UpstreamKind::OpenAi,
             upstream_key: None,
             token: token.into(),
+            mode: Mode::Filter,
             host: "127.0.0.1".into(),
             host_source: "the default",
             expose: false,

@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use axum::http::{HeaderMap, StatusCode, header};
 use bytes::{Bytes, BytesMut};
-use reqwest::{Client, RequestBuilder, Url, redirect};
+use reqwest::{Client, RequestBuilder, Response, Url, redirect};
 use serde_json::Value;
+use tokio::time::{Instant, timeout_at};
 
 use super::error::ProxyError;
 
@@ -24,6 +25,18 @@ pub struct Reply {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: Bytes,
+}
+
+pub struct Live {
+    pub headers: HeaderMap,
+    response: Response,
+    deadline: Instant,
+    read: usize,
+}
+
+pub enum Opened {
+    Done(Reply),
+    Live(Live),
 }
 
 pub struct Upstream {
@@ -136,12 +149,51 @@ impl Upstream {
         format!("{}/{path}", self.url.as_str().trim_end_matches('/'))
     }
 
-    pub async fn chat(&self, body: &Value) -> Result<Reply, ProxyError> {
-        let url = match self.kind {
+    fn chat_url(&self) -> String {
+        match self.kind {
             UpstreamKind::OpenAi => self.joined("chat/completions"),
             UpstreamKind::Azure => self.url.to_string(),
+        }
+    }
+
+    pub async fn chat(&self, body: &Value) -> Result<Reply, ProxyError> {
+        self.send(self.client.post(self.chat_url()).json(body))
+            .await
+    }
+
+    pub async fn chat_stream(&self, body: &Value) -> Result<Opened, ProxyError> {
+        let deadline = Instant::now() + self.timeout;
+        let request = self.client.post(self.chat_url()).json(body);
+        let opened = async {
+            let response = self.open(request, "text/event-stream").await?;
+            if response.status().is_success() {
+                Ok(Opened::Live(Live {
+                    headers: filter_headers(response.headers()),
+                    response,
+                    deadline,
+                    read: 0,
+                }))
+            } else {
+                self.drain(response).await.map(Opened::Done)
+            }
         };
-        self.send(self.client.post(url).json(body)).await
+        timeout_at(deadline, opened)
+            .await
+            .map_err(|_| self.timed_out())?
+    }
+
+    pub async fn next_chunk(&self, live: &mut Live) -> Result<Option<Bytes>, ProxyError> {
+        let chunk = timeout_at(live.deadline, live.response.chunk())
+            .await
+            .map_err(|_| self.timed_out())?
+            .map_err(|e| self.failed(&e))?;
+        if let Some(chunk) = &chunk {
+            live.read += chunk.len();
+            if live.read > self.max_bytes {
+                return Err(ProxyError::UpstreamTooLarge(self.max_bytes));
+            }
+        }
+        Ok(chunk)
     }
 
     pub async fn models(&self) -> Result<Reply, ProxyError> {
@@ -157,7 +209,17 @@ impl Upstream {
     }
 
     async fn send(&self, request: RequestBuilder) -> Result<Reply, ProxyError> {
-        let mut request = request.header(header::ACCEPT, "application/json").header(
+        let exchange = async {
+            let response = self.open(request, "application/json").await?;
+            self.drain(response).await
+        };
+        tokio::time::timeout(self.timeout, exchange)
+            .await
+            .map_err(|_| self.timed_out())?
+    }
+
+    async fn open(&self, request: RequestBuilder, accept: &str) -> Result<Response, ProxyError> {
+        let mut request = request.header(header::ACCEPT, accept).header(
             header::USER_AGENT,
             concat!("lumen-proxy/", env!("CARGO_PKG_VERSION")),
         );
@@ -167,29 +229,32 @@ impl Upstream {
                 UpstreamKind::Azure => request.header("api-key", key),
             };
         }
-        let exchange = async {
-            let mut response = request.send().await.map_err(|e| self.failed(&e))?;
-            let status = response.status();
-            if status.is_redirection() {
-                return Err(ProxyError::UpstreamRedirect);
+        let response = request.send().await.map_err(|e| self.failed(&e))?;
+        if response.status().is_redirection() {
+            return Err(ProxyError::UpstreamRedirect);
+        }
+        Ok(response)
+    }
+
+    async fn drain(&self, mut response: Response) -> Result<Reply, ProxyError> {
+        let status = response.status();
+        let headers = filter_headers(response.headers());
+        let mut body = BytesMut::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| self.failed(&e))? {
+            if body.len() + chunk.len() > self.max_bytes {
+                return Err(ProxyError::UpstreamTooLarge(self.max_bytes));
             }
-            let headers = filter_headers(response.headers());
-            let mut body = BytesMut::new();
-            while let Some(chunk) = response.chunk().await.map_err(|e| self.failed(&e))? {
-                if body.len() + chunk.len() > self.max_bytes {
-                    return Err(ProxyError::UpstreamTooLarge(self.max_bytes));
-                }
-                body.extend_from_slice(&chunk);
-            }
-            Ok(Reply {
-                status,
-                headers,
-                body: self.scrub(body.freeze()),
-            })
-        };
-        tokio::time::timeout(self.timeout, exchange)
-            .await
-            .map_err(|_| ProxyError::UpstreamTimeout(self.timeout.as_secs()))?
+            body.extend_from_slice(&chunk);
+        }
+        Ok(Reply {
+            status,
+            headers,
+            body: self.scrub(body.freeze()),
+        })
+    }
+
+    fn timed_out(&self) -> ProxyError {
+        ProxyError::UpstreamTimeout(self.timeout.as_secs())
     }
 
     fn failed(&self, e: &reqwest::Error) -> ProxyError {

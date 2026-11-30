@@ -423,7 +423,7 @@ async fn proxy_s14_queues_then_sheds_load() {
 }
 
 #[tokio::test]
-async fn proxy_routes_answer_404_405_and_streaming_400() {
+async fn proxy_routes_answer_404_405_and_stream_filtered_replies() {
     let proxy = start(config(&mock(PASSAGE).await)).await;
     let client = reqwest::Client::new();
     let unknown = client
@@ -451,5 +451,11 @@ async fn proxy_routes_answer_404_405_and_streaming_400() {
     let mut streaming = grounded();
     streaming["stream"] = json!(true);
     let response = ask(&proxy, &streaming).send().await.unwrap();
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(header(&response, "content-type"), "text/event-stream");
+    let body = response.text().await.unwrap();
+    assert!(body.starts_with("data: {"), "{body}");
+    assert!(body.contains("\"role\":\"assistant\""), "{body}");
+    assert!(body.contains("\"lumen\":"), "{body}");
+    assert!(body.ends_with("data: [DONE]\n\n"), "{body}");
 }

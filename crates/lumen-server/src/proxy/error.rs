@@ -28,8 +28,6 @@ pub enum ProxyError {
     ModelNotAllowed(String),
     #[error("no evidence found in the request; see `lumen proxy check`")]
     NoEvidence,
-    #[error("streaming responses are not supported by this build of lumen proxy yet")]
-    StreamingUnsupported,
     #[error("every admission slot is in use")]
     Busy,
     #[error("the upstream answered with a redirect, which is never followed")]
@@ -54,7 +52,6 @@ impl ProxyError {
             Self::InvalidRequest(_) => "proxy/invalid-request",
             Self::ModelNotAllowed(_) => "proxy/model-not-allowed",
             Self::NoEvidence => "proxy/no-evidence",
-            Self::StreamingUnsupported => "proxy/streaming-unsupported",
             Self::Busy => "proxy/busy",
             Self::UpstreamRedirect => "proxy/upstream-redirect",
             Self::UpstreamTooLarge(_) => "proxy/upstream-too-large",
@@ -72,9 +69,7 @@ impl ProxyError {
             Self::UnsupportedRoute(_) => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed { .. } => StatusCode::METHOD_NOT_ALLOWED,
             Self::BodyTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::InvalidRequest(_) | Self::ModelNotAllowed(_) | Self::StreamingUnsupported => {
-                StatusCode::BAD_REQUEST
-            }
+            Self::InvalidRequest(_) | Self::ModelNotAllowed(_) => StatusCode::BAD_REQUEST,
             Self::NoEvidence => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
             Self::UpstreamRedirect | Self::UpstreamTooLarge(_) | Self::Upstream(_) => {
