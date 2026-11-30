@@ -9,6 +9,7 @@
 - [Command line](cli.md)
 - [Configuration](configuration.md)
 - [HTTP API, OpenAI and MCP](api.md)
+- [Verifying proxy](proxy.md)
 - [Security model](security.md)
 - [Running and scaling](operations.md)
 - [Limits](limits.md)

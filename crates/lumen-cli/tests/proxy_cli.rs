@@ -145,3 +145,14 @@ fn proxy_serve_still_needs_upstream() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("--upstream"));
 }
+
+#[test]
+fn proxy_docs_state_evidence_is_untrusted() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/book/src/proxy.md");
+    let text = std::fs::read_to_string(page).unwrap();
+    let first_section = text.split("\n## ").nth(1).unwrap();
+    assert!(first_section.contains(
+        "checks that the answer follows from the evidence, not that the evidence is true"
+    ));
+    assert!(first_section.contains("--evidence tool,context"));
+}
