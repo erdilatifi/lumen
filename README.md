@@ -77,7 +77,7 @@ pnpm --dir web install && pnpm --dir web build
 
 `ingest` takes Markdown, text, PDF, `.docx`, HTML, source code, a git URL or a web page. `ask` prints the answer with numbered citations and a verdict per sentence. `serve` opens the web app at <http://127.0.0.1:7700>. Models download into `~/.cache/lumen/models` on first use; after that Lumen works offline.
 
-Without an LLM, answers are extractive: Lumen copies the best sentences from the sources, cites and checks them. To write answers, add a hosted key to `.env` and allow hosted models with `--policy remote_allowed`, or run [Ollama](https://ollama.com) locally. `--policy no_llm` or `LUMEN_NO_LLM=1` keeps every LLM away from the text ([security model](docs/book/src/security.md#no-llm-mode)). Providers, MCP and the OpenAI-compatible endpoint are in the [guide](docs/book/src/api.md).
+Without an LLM, answers are extractive: Lumen copies the best sentences from the sources, cites and checks them. To write answers, add a hosted key to `.env` and ingest with `--policy remote_allowed` so hosted models may read that collection, or run [Ollama](https://ollama.com) locally. `--policy no_llm` at ingest, or `LUMEN_NO_LLM=1` for the whole process, keeps every LLM away from the text ([security model](docs/book/src/security.md#no-llm-mode)). Providers, MCP and the OpenAI-compatible endpoint are in the [guide](docs/book/src/api.md).
 
 ## How it works
 
