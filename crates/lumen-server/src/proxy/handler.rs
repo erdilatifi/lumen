@@ -18,7 +18,9 @@ use super::error::{ProxyError, REASON_HEADER, STATUS_HEADER};
 use super::evidence::{self, Counts, Evidence};
 use super::stream::{LENGTH_WARNING, Plan, event_stream, from_completion, relay as relay_live};
 use super::upstream::{Opened, Reply};
-use super::{ABSTENTION, BODY_LIMIT_BYTES, Mode, NO_EVIDENCE_LINE, NoEvidence, ProxyState};
+use super::{
+    ABSTENTION, BODY_LIMIT_BYTES, Mode, NO_EVIDENCE_LINE, NoEvidence, OnModelMismatch, ProxyState,
+};
 
 const KEPT: [&str; 2] = ["x-request-id", "retry-after"];
 
@@ -160,20 +162,23 @@ fn pass_reason(body: &Value, messages: &[Value], counts: &Counts) -> Option<&'st
     }
 }
 
-fn apply_model(state: &ProxyState, body: &mut Value) -> Result<(), ProxyError> {
-    if let Some(pin) = &state.config.model {
-        body["model"] = Value::String(pin.clone());
-        return Ok(());
-    }
+fn apply_model(state: &ProxyState, body: &mut Value) -> Result<Option<String>, ProxyError> {
     let model = body
         .get("model")
         .and_then(Value::as_str)
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .to_string();
+    if let Some(pin) = &state.config.model {
+        body["model"] = Value::String(pin.clone());
+        let replaced = !model.is_empty() && model != *pin;
+        return Ok(replaced
+            .then(|| format!("request model {model} was replaced by the pinned model {pin}")));
+    }
     let allowed = &state.config.allow_models;
-    if allowed.is_empty() || allowed.iter().any(|m| m == model) {
-        Ok(())
+    if allowed.is_empty() || allowed.contains(&model) {
+        Ok(None)
     } else {
-        Err(ProxyError::ModelNotAllowed(model.into()))
+        Err(ProxyError::ModelNotAllowed(model))
     }
 }
 
@@ -238,7 +243,7 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         .pointer("/stream_options/include_usage")
         .and_then(Value::as_bool)
         == Some(true);
-    apply_model(state, &mut body)?;
+    let pinned = apply_model(state, &mut body)?;
     if reason == Some("no_evidence") && state.config.no_evidence == NoEvidence::Block {
         return Err(ProxyError::NoEvidence);
     }
@@ -262,6 +267,7 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
             reason,
             evidence,
             model: body.get("model").cloned().unwrap_or(Value::Null),
+            warnings: pinned.into_iter().collect(),
         };
         let events = Body::from_stream(relay_live(state.clone(), live, admitted, plan));
         return Ok(event_stream(&headers, status, reason, events));
@@ -275,8 +281,9 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         return Ok(unverified_raw(reply, "upstream_error"));
     }
     let mut completion = parse(&reply)?;
-    let lumen = settle(state, &mut completion, reason, evidence).await;
+    let mut lumen = settle(state, &mut completion, reason, evidence).await?;
     drop(admitted);
+    lumen.warnings.splice(0..0, pinned);
     if streaming {
         let events = from_completion(&completion, include_usage, &lumen);
         return Ok(event_stream(
@@ -294,7 +301,7 @@ async fn settle(
     completion: &mut Value,
     reason: Option<&'static str>,
     evidence: Evidence,
-) -> Lumen {
+) -> Result<Lumen, ProxyError> {
     let mode = state.config.mode;
     let counts = evidence.counts;
     let truncated = completion
@@ -321,48 +328,112 @@ async fn settle(
         } else if answer.trim().is_empty() {
             Lumen::new(mode, "unverified", Some("empty_answer"), counts)
         } else {
-            let (lumen, text) = judge(state, answer, evidence).await;
-            if mode == Mode::Filter
-                && let (Some(text), Some(content)) = (text, content_mut(completion))
-            {
-                *content = Value::String(text);
+            let served = completion
+                .get("model")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let verdict = judge(state, answer, evidence, served.as_deref(), true).await?;
+            match (mode, content_mut(completion)) {
+                (Mode::Filter, Some(content)) => {
+                    if let Some(text) = verdict.text {
+                        *content = Value::String(text);
+                    }
+                }
+                (Mode::Annotate, Some(Value::String(content))) => {
+                    content.push_str(verdict.notice.as_deref().unwrap_or_default());
+                }
+                _ => {}
             }
-            lumen
+            verdict.lumen
         }
     };
     if truncated {
         lumen.warnings.push(LENGTH_WARNING.into());
     }
-    lumen
+    Ok(lumen)
+}
+
+pub(super) struct Verdict {
+    pub(super) lumen: Lumen,
+    pub(super) text: Option<String>,
+    pub(super) notice: Option<String>,
 }
 
 pub(super) async fn judge(
     state: &ProxyState,
     answer: String,
     evidence: Evidence,
-) -> (Lumen, Option<String>) {
+    served: Option<&str>,
+    can_block: bool,
+) -> Result<Verdict, ProxyError> {
     let mode = state.config.mode;
     let counts = evidence.counts;
-    match verify(state, answer, evidence.question, evidence.passages).await {
-        Ok(report) => {
-            let kept = report.verified_text.trim().to_string();
-            let (status, text) = if kept.is_empty() {
-                ("abstained", ABSTENTION.to_string())
-            } else {
-                ("verified", kept)
-            };
-            let lumen = Lumen {
-                report: Some(report),
-                ..Lumen::new(mode, status, None, counts)
-            };
-            (lumen, Some(text))
+    let unverified = |reason, warning: Option<&str>| {
+        let mut lumen = Lumen::new(mode, "unverified", Some(reason), counts);
+        lumen.warnings.extend(warning.map(String::from));
+        Verdict {
+            lumen,
+            text: None,
+            notice: None,
         }
-        Err((reason, warning)) => {
-            let mut lumen = Lumen::new(mode, "unverified", Some(reason), counts);
-            lumen.warnings.extend(warning.map(String::from));
-            (lumen, None)
+    };
+    let mut report = match verify(state, answer, evidence.question, evidence.passages).await {
+        Ok(report) => report,
+        Err((reason, warning)) => return Ok(unverified(reason, warning)),
+    };
+    let mut warnings = Vec::new();
+    let mut notice = None;
+    if let Some(enforcer) = &state.config.enforcer {
+        let uncertified = report.verified_text.clone();
+        if let Err(e) = enforcer.apply(&mut report, None, lumen_core::now_ms()) {
+            return Ok(unverified("verify_error", Some(e.kind())));
+        }
+        let generator = enforcer.certificate().generator.clone().unwrap_or_default();
+        if let Some(served) = served.filter(|s| *s != generator) {
+            let block = state.config.on_model_mismatch == OnModelMismatch::Block;
+            if block && can_block {
+                return Err(ProxyError::ModelMismatch {
+                    served: served.into(),
+                    generator,
+                });
+            }
+            if block {
+                warnings.push("block requested but text was already streamed".to_string());
+            }
+            warnings.push(format!(
+                "upstream answered with model {served}; the certificate covers {generator}; release is provisional"
+            ));
+            if let Some(info) = report.certificate.as_mut() {
+                info.released = false;
+            }
+            report.verified_text = uncertified;
+            notice = Some(format!(
+                "\n\n[lumen: provisional, answered by {served}, the certificate covers {generator}]"
+            ));
         }
     }
+    let kept = report.verified_text.trim().to_string();
+    let status = match (&notice, kept.is_empty()) {
+        (Some(_), _) => "provisional",
+        (None, true) => "abstained",
+        (None, false) => "verified",
+    };
+    let mut text = if kept.is_empty() {
+        ABSTENTION.to_string()
+    } else {
+        kept
+    };
+    text.push_str(notice.as_deref().unwrap_or_default());
+    let mut lumen = Lumen {
+        report: Some(report),
+        ..Lumen::new(mode, status, None, counts)
+    };
+    lumen.warnings = warnings;
+    Ok(Verdict {
+        lumen,
+        text: Some(text),
+        notice,
+    })
 }
 
 async fn verify(
@@ -389,7 +460,11 @@ async fn verify(
         options: Options {
             mode: None,
             language: None,
-            assurance: checker.is_none().then(|| "exact".into()),
+            assurance: state
+                .config
+                .assurance
+                .clone()
+                .or_else(|| checker.is_none().then(|| "exact".into())),
         },
     };
     let task = tokio::task::spawn_blocking(move || {

@@ -10,6 +10,10 @@ pub const REASON_HEADER: &str = "x-lumen-reason";
 pub enum ProxyError {
     #[error("{0}")]
     Startup(String),
+    #[error(transparent)]
+    Certificate(#[from] lumen_certify::CertifyError),
+    #[error("upstream answered with model {served}; the certificate covers {generator}")]
+    ModelMismatch { served: String, generator: String },
     #[error("host '{0}' is not allowed; pass --allow-host to accept it")]
     HostNotAllowed(String),
     #[error("origin '{0}' is not allowed; pass --allow-origin to accept it")]
@@ -44,6 +48,8 @@ impl ProxyError {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Startup(_) => "proxy/startup",
+            Self::Certificate(e) => e.kind(),
+            Self::ModelMismatch { .. } => "proxy/model-mismatch",
             Self::HostNotAllowed(_) => "proxy/host-not-allowed",
             Self::OriginNotAllowed(_) => "proxy/origin-not-allowed",
             Self::Unauthorized => "proxy/unauthorized",
@@ -62,7 +68,7 @@ impl ProxyError {
 
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::Startup(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Startup(_) | Self::Certificate(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Self::HostNotAllowed(_) => StatusCode::MISDIRECTED_REQUEST,
             Self::OriginNotAllowed(_) => StatusCode::FORBIDDEN,
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
@@ -72,9 +78,10 @@ impl ProxyError {
             Self::InvalidRequest(_) | Self::ModelNotAllowed(_) => StatusCode::BAD_REQUEST,
             Self::NoEvidence => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
-            Self::UpstreamRedirect | Self::UpstreamTooLarge(_) | Self::Upstream(_) => {
-                StatusCode::BAD_GATEWAY
-            }
+            Self::UpstreamRedirect
+            | Self::UpstreamTooLarge(_)
+            | Self::Upstream(_)
+            | Self::ModelMismatch { .. } => StatusCode::BAD_GATEWAY,
             Self::UpstreamTimeout(_) => StatusCode::GATEWAY_TIMEOUT,
         }
     }

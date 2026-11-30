@@ -23,6 +23,7 @@ pub(super) struct Plan {
     pub(super) reason: Option<&'static str>,
     pub(super) evidence: Evidence,
     pub(super) model: Value,
+    pub(super) warnings: Vec<String>,
 }
 
 pub(super) fn event_stream(
@@ -245,27 +246,39 @@ impl Tail {
             .base
             .take()
             .unwrap_or_else(|| envelope(&Value::Null, &plan.model));
-        let mut frames = Vec::new();
-        if failure.is_none() && plan.reason == Some("no_evidence") {
-            let line = json!([{"index": 0, "delta": {"content": NO_EVIDENCE_LINE}, "finish_reason": null}]);
-            frames.push(frame(&chunk(&base, line)));
-        }
-        frames.extend(self.finish.iter().chain(&self.usage).map(frame));
         let mode = state.config.mode;
         let counts = plan.evidence.counts;
         let early = self
             .reason
             .or_else(|| self.answer.trim().is_empty().then_some("empty_answer"));
-        let lumen = match (failure, plan.reason, early) {
-            (Some(reason), _, _) => Some(Lumen::new(mode, "unverified", Some(reason), counts)),
-            (None, Some(_), _) => None,
-            (None, None, Some(reason)) => {
-                Some(Lumen::new(mode, "unverified", Some(reason), counts))
+        let unverified = |reason| Some(Lumen::new(mode, "unverified", Some(reason), counts));
+        let served = base
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let (lumen, notice) = match (failure, plan.reason, early) {
+            (Some(reason), _, _) | (None, None, Some(reason)) => (unverified(reason), None),
+            (None, Some(_), _) => (None, None),
+            (None, None, None) => {
+                match judge(state, self.answer, plan.evidence, served.as_deref(), false).await {
+                    Ok(verdict) => (Some(verdict.lumen), verdict.notice),
+                    Err(_) => (unverified("verify_error"), None),
+                }
             }
-            (None, None, None) => Some(judge(state, self.answer, plan.evidence).await.0),
         };
+        let mut frames = Vec::new();
+        let no_evidence = (failure.is_none() && plan.reason == Some("no_evidence"))
+            .then(|| NO_EVIDENCE_LINE.to_string());
+        for line in no_evidence.into_iter().chain(notice) {
+            let delta = json!([{"index": 0, "delta": {"content": line}, "finish_reason": null}]);
+            frames.push(frame(&chunk(&base, delta)));
+        }
+        frames.extend(self.finish.iter().chain(&self.usage).map(frame));
         if let Some(mut lumen) = lumen {
-            lumen.warnings.append(&mut self.warnings);
+            let mut warnings = plan.warnings;
+            warnings.append(&mut lumen.warnings);
+            warnings.append(&mut self.warnings);
+            lumen.warnings = warnings;
             frames.push(frame(&lumen_chunk(&base, &lumen)));
         }
         frames.push(Bytes::from_static(DONE));

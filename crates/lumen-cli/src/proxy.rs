@@ -4,19 +4,22 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
+use lumen_certify::{Binding, CertificateFile, Enforcer};
 use lumen_server::ServerConfig;
+use lumen_server::proxy::error::ProxyError;
 use lumen_server::proxy::gate::{TOKEN_ENV, outside_profile_warning, resolve_token, rotate_token};
 use lumen_server::proxy::handler::{Inspection, inspect};
 use lumen_server::proxy::upstream::{UpstreamKind, key_from_env};
 use lumen_server::proxy::{
     DEFAULT_MAX_QUEUE, DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_PORT, DEFAULT_TIMEOUT_S,
-    DEFAULT_VERIFY_PERMITS, Mode as ProxyMode, NoEvidence, ProxyConfig, ProxyState,
+    DEFAULT_VERIFY_PERMITS, Mode as ProxyMode, NoEvidence, OnModelMismatch as ProxyMismatch,
+    ProxyConfig, ProxyState,
 };
 use lumen_verify::Checker;
 use lumen_verify::format::PassageInput;
 use serde_json::{Value, json};
 
-use crate::verify::INPUT_ERROR;
+use crate::verify::{INPUT_ERROR, certificate_refusal};
 
 const HOST_ENV: &str = "LUMEN_HOST";
 pub const NO_EVIDENCE: u8 = 10;
@@ -43,7 +46,24 @@ pub enum OnNoEvidence {
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Assurance {
     Standard,
+    High,
     Exact,
+}
+
+impl Assurance {
+    fn name(self) -> Option<String> {
+        match self {
+            Self::Standard => None,
+            Self::High => Some("high".into()),
+            Self::Exact => Some("exact".into()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum OnModelMismatch {
+    Provisional,
+    Block,
 }
 
 #[derive(clap::Subcommand)]
@@ -143,9 +163,21 @@ pub struct Args {
         long,
         value_enum,
         default_value = "standard",
-        help = "standard checks entailment with the verifier model; exact keeps only verbatim quotes and loads no model"
+        help = "standard checks entailment with the verifier model; high escalates unsure sentences to the cascade model; exact keeps only verbatim quotes and loads no model"
     )]
     assurance: Assurance,
+    #[arg(
+        long,
+        help = "Certificate from `lumen certify issue --generator`; releases only sentences above its threshold and needs --model set to its generator"
+    )]
+    certificate: Option<PathBuf>,
+    #[arg(
+        long,
+        value_enum,
+        default_value = "provisional",
+        help = "When the upstream answers with another model than the certificate covers: provisional releases the uncertified text with a notice; block refuses with 502 where nothing was streamed yet"
+    )]
+    on_model_mismatch: OnModelMismatch,
     #[arg(long, help = "Verifier model id [default: pipeline.verify.model]")]
     backend: Option<String>,
 }
@@ -156,7 +188,7 @@ pub async fn run(mut args: Args, config: &ServerConfig) -> Result<u8> {
             token(rotate, token_file.as_deref(), &config.data_dir)
         }
         Some(Action::Check { request }) => Ok(check(request.as_deref())),
-        None => serve(args, config).await.map(|()| 0),
+        None => serve(args, config).await,
     }
 }
 
@@ -237,7 +269,7 @@ fn warn_outside_profile(path: Option<&Path>) {
     }
 }
 
-async fn serve(args: Args, config: &ServerConfig) -> Result<()> {
+async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
     let Some(upstream) = args.upstream else {
         bail!("--upstream is required");
     };
@@ -254,18 +286,41 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<()> {
         (None, Some(host)) => (host, HOST_ENV),
         (None, None) => ("127.0.0.1".to_string(), "the default"),
     };
-    let checker = match args.assurance {
-        Assurance::Exact => None,
-        Assurance::Standard => {
-            let id = args
-                .backend
-                .unwrap_or_else(|| config.pipeline.verify.model.clone());
-            let (verifier, sha256) = crate::verify::open(&id, &config.models_dir).await?;
-            Some(Checker {
-                glossary: config.glossary.clone(),
-                ..Checker::new(verifier, sha256)
-            })
+    let certificate = match args.certificate.as_deref().map(CertificateFile::load) {
+        Some(Err(e)) => return Ok(certificate_refusal(&e)),
+        Some(Ok(file)) => Some(file),
+        None => None,
+    };
+    let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
+    let escalation_model = cascade.model.clone();
+    let checker = if args.assurance == Assurance::Exact && certificate.is_none() {
+        None
+    } else {
+        let id = args
+            .backend
+            .unwrap_or_else(|| config.pipeline.verify.model.clone());
+        let (verifier, sha256) = crate::verify::open(&id, &config.models_dir).await?;
+        Some(Checker {
+            glossary: config.glossary.clone(),
+            escalation: Some(crate::verify::escalation(cascade, &config.models_dir)),
+            ..Checker::new(verifier, sha256)
+        })
+    };
+    let enforcer = match (certificate, &checker) {
+        (Some(file), Some(checker)) => {
+            let escalation_sha256 =
+                lumen_models::weights_sha256(&escalation_model, &config.models_dir)
+                    .await
+                    .ok()
+                    .flatten();
+            let running =
+                Binding::of(&checker.info(file.binding.assurance.as_deref(), escalation_sha256));
+            match Enforcer::new(file, &running) {
+                Ok(enforcer) => Some(enforcer),
+                Err(e) => return Ok(certificate_refusal(&e)),
+            }
         }
+        _ => None,
     };
     let proxy = ProxyConfig {
         kind: match args.kind {
@@ -293,9 +348,19 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<()> {
         max_queue: args.queue,
         max_response_bytes: args.max_response_bytes,
         upstream_timeout: Duration::from_secs(args.timeout),
+        assurance: args.assurance.name(),
+        enforcer,
+        on_model_mismatch: match args.on_model_mismatch {
+            OnModelMismatch::Provisional => ProxyMismatch::Provisional,
+            OnModelMismatch::Block => ProxyMismatch::Block,
+        },
         ..ProxyConfig::new(upstream, token.value)
     };
-    let state = Arc::new(ProxyState::new(proxy, checker)?);
+    let state = match ProxyState::new(proxy, checker) {
+        Ok(state) => Arc::new(state),
+        Err(ProxyError::Certificate(e)) => return Ok(certificate_refusal(&e)),
+        Err(e) => return Err(e.into()),
+    };
     let listener = tokio::net::TcpListener::bind((host.as_str(), args.port)).await?;
     let addr = listener.local_addr()?;
     eprintln!(
@@ -304,7 +369,7 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<()> {
         state.upstream_origin()
     );
     lumen_server::proxy::serve(state, listener).await?;
-    Ok(())
+    Ok(0)
 }
 
 fn announce_token(path: Option<&Path>, created: bool, value: &str) {

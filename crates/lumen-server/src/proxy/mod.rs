@@ -14,6 +14,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::middleware;
 use axum::routing::{get, post};
+use lumen_certify::{CertifyError, Enforcer};
 use lumen_verify::Checker;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -35,6 +36,13 @@ const MIN_TOKEN_CHARS: usize = 32;
 pub enum NoEvidence {
     #[default]
     Pass,
+    Block,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OnModelMismatch {
+    #[default]
+    Provisional,
     Block,
 }
 
@@ -73,6 +81,9 @@ pub struct ProxyConfig {
     pub max_queue: usize,
     pub max_response_bytes: usize,
     pub upstream_timeout: Duration,
+    pub assurance: Option<String>,
+    pub enforcer: Option<Enforcer>,
+    pub on_model_mismatch: OnModelMismatch,
 }
 
 impl ProxyConfig {
@@ -96,6 +107,9 @@ impl ProxyConfig {
             max_queue: DEFAULT_MAX_QUEUE,
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             upstream_timeout: Duration::from_secs(DEFAULT_TIMEOUT_S),
+            assurance: None,
+            enforcer: None,
+            on_model_mismatch: OnModelMismatch::Provisional,
         }
     }
 }
@@ -130,6 +144,25 @@ fn check_allow_host(host: &str) -> Result<(), ProxyError> {
     Ok(())
 }
 
+fn bind_model(enforcer: &Enforcer, model: Option<&str>) -> Result<(), CertifyError> {
+    let refuse = |m: String| Err(CertifyError::Certificate(m));
+    let Some(generator) = enforcer.certificate().generator.as_deref() else {
+        return refuse(
+            "the certificate names no generator model; reissue it with `lumen certify issue --generator ID`"
+                .into(),
+        );
+    };
+    match model {
+        None => refuse(format!(
+            "--certificate needs --model {generator}, the model the certificate covers"
+        )),
+        Some(model) if model != generator => refuse(format!(
+            "--model {model} differs from the certificate's generator {generator}"
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
 impl ProxyState {
     pub fn new(mut config: ProxyConfig, checker: Option<Checker>) -> Result<Self, ProxyError> {
         let startup = |m: String| Err(ProxyError::Startup(m));
@@ -156,6 +189,10 @@ impl ProxyState {
                 "host '{}' (from {}) is not loopback; pass --expose and --allow-host to bind it",
                 config.host, config.host_source
             ));
+        }
+        if let Some(enforcer) = &config.enforcer {
+            bind_model(enforcer, config.model.as_deref())?;
+            enforcer.check_assurance(config.assurance.as_deref())?;
         }
         if config.verify_permits == 0 {
             return startup("--verify-permits must be at least 1".into());

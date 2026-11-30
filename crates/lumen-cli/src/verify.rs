@@ -273,7 +273,7 @@ pub fn certificate_refusal(e: &CertifyError) -> u8 {
     CERTIFICATE_REFUSED
 }
 
-fn escalation(cascade: CascadeConfig, models_dir: &Path) -> Escalation {
+pub(crate) fn escalation(cascade: CascadeConfig, models_dir: &Path) -> Escalation {
     let handle = tokio::runtime::Handle::current();
     let root = models_dir.to_path_buf();
     let id = cascade.model.clone();
