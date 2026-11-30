@@ -293,6 +293,22 @@ mod tests {
         "licence": "MIT", "source": "https://huggingface.co/example/fixture", "revision": "0", "onnx_sha256": "0"}"#;
 
     #[test]
+    fn every_registry_model_has_a_licence_row() {
+        let table = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/book/src/models.md");
+        let table = std::fs::read_to_string(table).unwrap();
+        for spec in SPECS {
+            let row = table
+                .lines()
+                .find(|line| line.starts_with(&format!("| `{}` |", spec.id)))
+                .unwrap_or_else(|| panic!("{} has no row in models.md", spec.id));
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            assert_eq!(cells[2], format!("`{}`", spec.repo), "{row}");
+            assert_eq!(cells[3], format!("`{}`", spec.revision), "{row}");
+            assert!(!cells[5].is_empty(), "{} has no licence", spec.id);
+        }
+    }
+
+    #[test]
     fn backend_directories_need_a_record_and_registry_ids_win() {
         let root = std::env::temp_dir().join(format!("lumen-registry-{}", std::process::id()));
         let dir = root.join("backends").join("fixture");

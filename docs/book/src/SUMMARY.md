@@ -13,6 +13,7 @@
 - [Evidence records](evidence.md)
 - [Command line](cli.md)
 - [Configuration](configuration.md)
+- [Models and licences](models.md)
 - [HTTP API, OpenAI and MCP](api.md)
 - [Verifying proxy](proxy.md)
 - [LangChain](langchain.md)
