@@ -120,12 +120,12 @@ pub struct Inspection {
     pub reason: Option<&'static str>,
 }
 
-pub fn inspect(body: &Value) -> Result<Inspection, ProxyError> {
+pub fn inspect(body: &Value, rule: &evidence::Rule) -> Result<Inspection, ProxyError> {
     let messages = body
         .get("messages")
         .and_then(Value::as_array)
         .ok_or_else(|| ProxyError::InvalidRequest("`messages` must be an array".into()))?;
-    let evidence = evidence::collect(messages);
+    let evidence = evidence::collect(messages, rule);
     let reason = pass_reason(body, messages, &evidence.counts);
     Ok(Inspection { evidence, reason })
 }
@@ -237,7 +237,7 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         .map_err(|_| ProxyError::BodyTooLarge(BODY_LIMIT_BYTES))?;
     let mut body: Value = serde_json::from_slice(&bytes)
         .map_err(|e| ProxyError::InvalidRequest(format!("the body is not JSON: {e}")))?;
-    let Inspection { evidence, reason } = inspect(&body)?;
+    let Inspection { evidence, reason } = inspect(&body, &state.config.evidence)?;
     let streaming = body.get("stream").and_then(Value::as_bool) == Some(true);
     let include_usage = body
         .pointer("/stream_options/include_usage")
@@ -362,14 +362,16 @@ pub(super) struct Verdict {
 pub(super) async fn judge(
     state: &ProxyState,
     answer: String,
-    evidence: Evidence,
+    mut evidence: Evidence,
     served: Option<&str>,
     can_block: bool,
 ) -> Result<Verdict, ProxyError> {
     let mode = state.config.mode;
+    let truncated = evidence::select(&mut evidence, &answer, Limits::default().max_passages);
     let counts = evidence.counts;
     let unverified = |reason, warning: Option<&str>| {
         let mut lumen = Lumen::new(mode, "unverified", Some(reason), counts);
+        lumen.warnings.extend(truncated.clone());
         lumen.warnings.extend(warning.map(String::from));
         Verdict {
             lumen,
@@ -381,7 +383,7 @@ pub(super) async fn judge(
         Ok(report) => report,
         Err((reason, warning)) => return Ok(unverified(reason, warning)),
     };
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = truncated.clone().into_iter().collect();
     let mut notice = None;
     if let Some(enforcer) = &state.config.enforcer {
         let uncertified = report.verified_text.clone();

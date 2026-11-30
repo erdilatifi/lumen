@@ -62,6 +62,29 @@ fn proxy_check_exit_codes() {
     assert_eq!(code, 11, "{report}");
     assert_eq!(report["reason"], "n_gt_1");
 
+    let tagged = chat(
+        json!([{ "role": "user", "content": format!("<context>{passage}</context> How tall?") }]),
+    );
+    let (code, report) = check(root, &tagged);
+    assert_eq!(code, 0, "{report}");
+    assert_eq!(report["evidence"]["context"], 1);
+    assert_eq!(report["passages"][0]["id"], "context:1.1");
+
+    let hi = chat(json!([{ "role": "user", "content": "hi" }])).to_string();
+    let output = lumen(root, &["proxy", "check", "--evidence", "user"], &hi);
+    assert_eq!(output.status.code(), Some(0));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["passages"][0]["id"], "user:1.1");
+    let output = lumen(
+        root,
+        &["proxy", "check", "--evidence", "tool"],
+        &tagged.to_string(),
+    );
+    assert_eq!(output.status.code(), Some(10));
+    let output = lumen(root, &["proxy", "check", "--evidence", "tool,bogus"], &hi);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("bogus"));
+
     let output = lumen(root, &["proxy", "check"], "not json");
     assert_eq!(output.status.code(), Some(2));
     let output = lumen(root, &["proxy", "check"], "{\"messages\": 1}");

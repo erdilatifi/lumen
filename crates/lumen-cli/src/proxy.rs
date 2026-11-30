@@ -7,6 +7,7 @@ use clap::ValueEnum;
 use lumen_certify::{Binding, CertificateFile, Enforcer};
 use lumen_server::ServerConfig;
 use lumen_server::proxy::error::ProxyError;
+use lumen_server::proxy::evidence::Rule;
 use lumen_server::proxy::gate::{TOKEN_ENV, outside_profile_warning, resolve_token, rotate_token};
 use lumen_server::proxy::handler::{Inspection, inspect};
 use lumen_server::proxy::upstream::{UpstreamKind, key_from_env};
@@ -24,6 +25,8 @@ use crate::verify::{INPUT_ERROR, certificate_refusal};
 const HOST_ENV: &str = "LUMEN_HOST";
 pub const NO_EVIDENCE: u8 = 10;
 pub const PASS_THROUGH: u8 = 11;
+const EVIDENCE_DEFAULT: &str = "tool,system,context";
+const EVIDENCE_HELP: &str = "Messages that count as evidence, comma separated: tool, system, context (tagged or headed blocks in the last user message), user (the whole last user message) or all";
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Kind {
@@ -84,6 +87,8 @@ pub enum Action {
     Check {
         #[arg(long, help = "JSON chat request [default: stdin]")]
         request: Option<PathBuf>,
+        #[arg(long, default_value = EVIDENCE_DEFAULT, help = EVIDENCE_HELP)]
+        evidence: Rule,
     },
 }
 
@@ -151,6 +156,8 @@ pub struct Args {
         help = "pass marks replies without evidence unverified; block refuses them with 422"
     )]
     no_evidence: OnNoEvidence,
+    #[arg(long, default_value = EVIDENCE_DEFAULT, help = EVIDENCE_HELP)]
+    evidence: Rule,
     #[arg(long, default_value_t = DEFAULT_VERIFY_PERMITS, help = "Replies verified at the same time")]
     permits: usize,
     #[arg(long, default_value_t = DEFAULT_MAX_QUEUE, help = "Requests waiting beyond the permits before 503")]
@@ -187,7 +194,7 @@ pub async fn run(mut args: Args, config: &ServerConfig) -> Result<u8> {
         Some(Action::Token { rotate, token_file }) => {
             token(rotate, token_file.as_deref(), &config.data_dir)
         }
-        Some(Action::Check { request }) => Ok(check(request.as_deref())),
+        Some(Action::Check { request, evidence }) => Ok(check(request.as_deref(), &evidence)),
         None => serve(args, config).await,
     }
 }
@@ -212,7 +219,7 @@ fn token(rotate: bool, file: Option<&Path>, data_dir: &Path) -> Result<u8> {
     Ok(0)
 }
 
-fn check(request: Option<&Path>) -> u8 {
+fn check(request: Option<&Path>, rule: &Rule) -> u8 {
     let raw = match request {
         Some(path) => {
             std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))
@@ -221,7 +228,7 @@ fn check(request: Option<&Path>) -> u8 {
     };
     let inspected = raw.and_then(|raw| {
         let body: Value = serde_json::from_str(&raw).context("the request is not JSON")?;
-        Ok(inspect(&body)?)
+        Ok(inspect(&body, rule)?)
     });
     let Inspection { evidence, reason } = match inspected {
         Ok(inspection) => inspection,
@@ -340,6 +347,7 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
         allow_models: args.allow_models,
         model: args.model,
         allow_insecure_upstream: args.allow_insecure_upstream,
+        evidence: args.evidence,
         no_evidence: match args.no_evidence {
             OnNoEvidence::Pass => NoEvidence::Pass,
             OnNoEvidence::Block => NoEvidence::Block,
