@@ -17,6 +17,10 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen key create <name>` | Create an API key. The key is printed once; only its hash is stored. Creating the first key turns authentication on. |
 | `lumen key list` / `lumen key revoke <id>` | List keys or revoke one. |
 | `lumen openapi` | Print the OpenAPI document. |
+| `lumen pull [model]` | Download a model ahead of first use and check its hashes, such as `lumen pull nli-deberta-v3-xsmall` for the verifier. With no model it fetches the extractive reader `tinyroberta-squad2`. The ids are in [Models and licences](models.md). |
+| `lumen proxy --upstream <url>` | An OpenAI-compatible proxy on port 7702 that verifies each reply against the evidence in its request. See [Verifying proxy](proxy.md). |
+| `lumen collection list` / `lumen collection groups <collection> [groups]` | List collections, or set the comma-separated read groups of one; with no groups it is open. |
+| `lumen evidence <record\|check\|export\|import>` | Build, re-check and export portable evidence records; sends nothing. See [Evidence records](evidence.md). |
 | `lumen init --preset <profile>` | Write `./lumen.toml` for a hardware profile; refuses to overwrite one. See [lumen.toml](configuration.md#lumentoml). |
 | `lumen config show` | Each setting, its value and its source. `--json`. Every command also takes `--config FILE`. |
 | `lumen doctor` | Check the setup and print a fix for each failed check; exit 1 when one fails. `--json`. |
