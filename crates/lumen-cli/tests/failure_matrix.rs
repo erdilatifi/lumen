@@ -123,6 +123,30 @@ async fn unknown_model_lists_the_known_ids() {
 }
 
 #[tokio::test]
+async fn missing_model_names_the_models_folder_and_the_pull_command() {
+    let dir = tempfile::tempdir().unwrap();
+    workspace(dir.path());
+    std::fs::write(
+        dir.path().join("configs/pipelines/default.yaml"),
+        "name: default\nembedder: hash-256\nrerank:\n  model: lexical\nverify:\n  model: nli-deberta-v3-xsmall\n",
+    )
+    .unwrap();
+    let (proxy, seen) = dead_proxy().await;
+    let input =
+        "{\"format\": \"lumen-verify/0.1\", \"answer\": \"A b c.\", \"passages\": [\"A b c.\"]}\n";
+    let output = lumen(dir.path(), &proxy, &["verify", "-"], Some(input)).await;
+    let stderr = failed(&output);
+    assert_eq!(output.status.code(), Some(3), "{stderr}");
+    assert!(stderr.contains("not downloaded"), "{stderr}");
+    assert!(stderr.contains("LUMEN_MODELS_DIR"), "{stderr}");
+    assert!(
+        stderr.contains("lumen pull nli-deberta-v3-xsmall"),
+        "{stderr}"
+    );
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn bad_input_line_names_the_line_the_source_and_the_format() {
     let dir = tempfile::tempdir().unwrap();
     workspace(dir.path());

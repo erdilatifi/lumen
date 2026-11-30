@@ -52,7 +52,7 @@ The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or
 | 0 | Done, and no `--fail-on` term is true |
 | 1 | A `--fail-on` term is true; the reports are still written |
 | 2 | Input error. Every line is checked before any is verified; the problem is printed on stderr as problem JSON naming the line, and nothing is written |
-| 3 | The verifier is not downloaded or does not load. The message names `lumen pull <id>`; nothing is downloaded |
+| 3 | The verifier is not downloaded or does not load. The message names the models folder (`LUMEN_MODELS_DIR`) and `lumen pull <id>`; nothing is downloaded. See [Troubleshooting](troubleshooting.md#missing-model) |
 | 4 | `--assurance high` only: the cascade model does not fit in free memory. The message gives the need and the free memory in MB |
 | 5 | `--certificate` only: the certificate does not match this configuration, does not cover the requested assurance, is not certifiable, or does not load. Problem JSON with type `verify/certificate-stale` or `verify/certificate-refused` is printed on stderr, and nothing is written |
 

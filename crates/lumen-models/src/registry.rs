@@ -222,7 +222,8 @@ pub fn verifier_weights(id: &str, root: &Path) -> Result<Option<PathBuf>> {
         .map(|dir| Some(dir.join("model.onnx")))
         .ok_or_else(|| {
             Error::Model(format!(
-                "verifier '{id}' is not downloaded; run `lumen pull {id}`"
+                "verifier '{id}' is not downloaded to the models folder {} (LUMEN_MODELS_DIR); run `lumen pull {id}`",
+                root.display()
             ))
         })
 }
