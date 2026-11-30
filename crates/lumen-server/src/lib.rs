@@ -14,6 +14,7 @@ pub mod mock;
 pub mod plan;
 pub mod projection;
 pub mod provenance;
+pub mod proxy;
 pub mod retrieve;
 pub mod symbols;
 

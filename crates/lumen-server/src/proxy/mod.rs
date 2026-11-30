@@ -1,0 +1,189 @@
+pub mod error;
+pub mod evidence;
+pub mod gate;
+pub mod handler;
+pub mod upstream;
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use axum::Router;
+use axum::middleware;
+use axum::routing::{get, post};
+use lumen_verify::Checker;
+use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
+
+use error::ProxyError;
+use upstream::{Upstream, UpstreamKind};
+
+pub const DEFAULT_PORT: u16 = 7702;
+pub const BODY_LIMIT_BYTES: usize = 2 << 20;
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 << 20;
+pub const DEFAULT_TIMEOUT_S: u64 = 120;
+pub const DEFAULT_VERIFY_PERMITS: usize = 2;
+pub const DEFAULT_MAX_QUEUE: usize = 16;
+pub const ABSTENTION: &str = "I could not verify an answer to this from the provided sources.";
+pub const NO_EVIDENCE_LINE: &str = "\n\n[lumen: unverified, no evidence found in the request]";
+const MIN_TOKEN_CHARS: usize = 32;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NoEvidence {
+    #[default]
+    Pass,
+    Block,
+}
+
+pub struct ProxyConfig {
+    pub upstream: String,
+    pub kind: UpstreamKind,
+    pub upstream_key: Option<String>,
+    pub token: String,
+    pub host: String,
+    pub host_source: &'static str,
+    pub expose: bool,
+    pub allow_hosts: Vec<String>,
+    pub allow_origins: Vec<String>,
+    pub allow_models: Vec<String>,
+    pub model: Option<String>,
+    pub allow_insecure_upstream: bool,
+    pub no_evidence: NoEvidence,
+    pub verify_permits: usize,
+    pub max_queue: usize,
+    pub max_response_bytes: usize,
+    pub upstream_timeout: Duration,
+}
+
+impl ProxyConfig {
+    pub fn new(upstream: impl Into<String>, token: impl Into<String>) -> Self {
+        Self {
+            upstream: upstream.into(),
+            kind: UpstreamKind::OpenAi,
+            upstream_key: None,
+            token: token.into(),
+            host: "127.0.0.1".into(),
+            host_source: "the default",
+            expose: false,
+            allow_hosts: Vec::new(),
+            allow_origins: Vec::new(),
+            allow_models: Vec::new(),
+            model: None,
+            allow_insecure_upstream: false,
+            no_evidence: NoEvidence::Pass,
+            verify_permits: DEFAULT_VERIFY_PERMITS,
+            max_queue: DEFAULT_MAX_QUEUE,
+            max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
+            upstream_timeout: Duration::from_secs(DEFAULT_TIMEOUT_S),
+        }
+    }
+}
+
+pub struct ProxyState {
+    pub config: ProxyConfig,
+    upstream: Upstream,
+    checker: Option<Arc<Checker>>,
+    admission: Arc<Semaphore>,
+    verify: Arc<Semaphore>,
+    capacity: usize,
+    verified: AtomicU64,
+}
+
+fn is_local_host(host: &str) -> bool {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    bare.eq_ignore_ascii_case("localhost")
+        || bare.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+fn check_allow_host(host: &str) -> Result<(), ProxyError> {
+    let bad = host.is_empty()
+        || host.contains('*')
+        || host.ends_with('.')
+        || host.contains('@')
+        || (host.contains(':') && !host.starts_with('['));
+    if bad {
+        return Err(ProxyError::Startup(format!(
+            "--allow-host '{host}' must be a plain host name without wildcard, port, userinfo or trailing dot"
+        )));
+    }
+    Ok(())
+}
+
+impl ProxyState {
+    pub fn new(mut config: ProxyConfig, checker: Option<Checker>) -> Result<Self, ProxyError> {
+        let startup = |m: String| Err(ProxyError::Startup(m));
+        config.token = config.token.trim().to_string();
+        if config.token.chars().count() < MIN_TOKEN_CHARS {
+            return startup(format!(
+                "the proxy token must be at least {MIN_TOKEN_CHARS} characters"
+            ));
+        }
+        config.upstream_key = config
+            .upstream_key
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty());
+        if config.upstream_key.as_deref() == Some(config.token.as_str()) {
+            return startup(
+                "the upstream API key equals the proxy token; give the proxy its own token".into(),
+            );
+        }
+        for host in &config.allow_hosts {
+            check_allow_host(host)?;
+        }
+        if !is_local_host(&config.host) && (!config.expose || config.allow_hosts.is_empty()) {
+            return startup(format!(
+                "host '{}' (from {}) is not loopback; pass --expose and --allow-host to bind it",
+                config.host, config.host_source
+            ));
+        }
+        if config.verify_permits == 0 {
+            return startup("--verify-permits must be at least 1".into());
+        }
+        let upstream = Upstream::new(
+            &config.upstream,
+            config.kind,
+            config.upstream_key.clone(),
+            config.allow_insecure_upstream,
+            config.max_response_bytes,
+            config.upstream_timeout,
+        )?;
+        let capacity = config.verify_permits + config.max_queue;
+        Ok(Self {
+            upstream,
+            checker: checker.map(Arc::new),
+            admission: Arc::new(Semaphore::new(capacity)),
+            verify: Arc::new(Semaphore::new(config.verify_permits)),
+            capacity,
+            verified: AtomicU64::new(0),
+            config,
+        })
+    }
+
+    pub fn verified(&self) -> u64 {
+        self.verified.load(Ordering::Relaxed)
+    }
+
+    pub fn admitted(&self) -> usize {
+        self.capacity - self.admission.available_permits()
+    }
+
+    pub fn upstream_origin(&self) -> String {
+        self.upstream.origin()
+    }
+}
+
+pub fn router(state: Arc<ProxyState>) -> Router {
+    Router::new()
+        .route("/v1/chat/completions", post(handler::chat))
+        .route("/v1/models", get(handler::models))
+        .route("/healthz", get(|| async { "ok" }))
+        .fallback(handler::not_found)
+        .method_not_allowed_fallback(handler::method_not_allowed)
+        .layer(middleware::from_fn_with_state(state.clone(), gate::gate))
+        .with_state(state)
+}
+
+pub async fn serve(state: Arc<ProxyState>, listener: TcpListener) -> std::io::Result<()> {
+    axum::serve(listener, router(state)).await
+}
