@@ -48,6 +48,38 @@ jobs:
           cargo run -q -p lumen-cli -- openapi > "$RUNNER_TEMP/openapi.json"
           diff -u web/src/api/openapi.json "$RUNNER_TEMP/openapi.json"
 
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p lumen-cli
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Python SDK
+        working-directory: sdk/python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/debug/lumen
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy lumen_verify tests
+          uv run pytest -q
+      - run: examples/cli-verify/run.sh
+      - run: examples/proxy-openai/run.sh
+      - run: examples/python-check/run.sh
+      - run: examples/github-action/run.sh
+      - name: Quickstart pages
+        run: cargo test -p lumen-cli --test quickstart
+
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 10
