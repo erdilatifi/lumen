@@ -28,6 +28,10 @@ Each quote is looked up in its file again and reported as `intact`, `moved`, `ch
 
 On the revision corpus (four Rust sources, each span cited against one revision and checked against the next), the command agrees with the constructed verdict on 2,511 of 2,511 scored spans. Spans whose text was reworded or rewritten are reported as `moved`, `changed` or `lost` but not scored until people label them. See `benchmarks/results/m40-evidence-recheck.md`.
 
+## Send records to a tracing tool
+
+`lumen evidence export evidence.jsonl --otlp trace.json` writes the records as an OTLP/JSON trace with OpenInference span kinds: the answer as a guardrail span, the passages as a retriever span and one evaluator span per sentence. Post the file to a collector's `/v1/traces` or point its `otlpjsonfile` receiver at it; Lumen opens no connection. `lumen evidence import trace.json` turns the trace back into the same records. See `docs/evidence-contract.md#tracing-export`.
+
 ## Span gold
 
 Labels for grounding benchmarks use the same selectors. A `lumen-span-gold/0.1` file lists, per question, whether it is answerable and the exact spans that answer it, with who made the label. `uv run lumen-lab span-gold check gold.jsonl --root corpus/` validates it and checks every offset. See `docs/span-gold.md`.

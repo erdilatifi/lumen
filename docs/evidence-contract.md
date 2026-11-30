@@ -66,6 +66,39 @@ A passage without an `offset` has positions relative to the passage, which say n
 
 The command prints one line per item that needs attention and a count per verdict. `--json` prints `{"summary", "findings"}` instead. It exits 0 when every item is `intact` or `unanchored`, 1 when any is `moved`, `changed`, `lost` or `missing`, and 2 on unreadable or invalid records. It reads local files only.
 
+## Tracing export
+
+`lumen evidence export` writes records as an OTLP/JSON trace file, so any OpenTelemetry collector, Phoenix or Langfuse can show them. The layout is `lumen-otel/0.1`, versioned apart from the record format. The schema is [`schemas/otel-0.1.json`](../schemas/otel-0.1.json), and [`schemas/examples/otel-0.1.json`](../schemas/examples/otel-0.1.json) is the export of the example record.
+
+```
+lumen evidence export evidence.jsonl --otlp trace.json
+lumen evidence import trace.json --out evidence.jsonl
+```
+
+Each record is one trace under the scope `{name: "lumen.evidence", version: "0.1"}`. Span kinds follow OpenInference.
+
+| Span | Kind | Attributes |
+| --- | --- | --- |
+| `lumen.verify` (root) | `GUARDRAIL` | `input.value` the answer, `output.value` the verified text, `lumen.otel.version`, `lumen.evidence.format`, `lumen.record.id`, `lumen.record.created_at`, `lumen.status`, `lumen.question` when set, `lumen.verifier` and `lumen.certificate` as JSON text |
+| `lumen.sources` | `RETRIEVER` | `retrieval.documents.N.document.id`, `.content` the passage text, `.metadata` JSON text with `source`, `revision` and `offset` when the passage has them |
+| `lumen.claim`, one per claim | `EVALUATOR` | `input.value` the sentence, `lumen.claim.index`, `.start`, `.end`, `.verdict`, `.score`, `.probability` when set, `.reasons` as an array, and per evidence item `lumen.evidence.N.source`, `.score`, `.exact`, `.prefix`, `.suffix`, `.start`, `.end` |
+
+Attribute values are OTLP `AnyValue`s: offsets are `intValue` (a decimal string), scores `doubleValue`. The trace id is the first 16 bytes of the SHA-256 of the record, and span ids are derived from it, so exporting the same record twice gives the same file. Span start and end times are `created_at`. `import` rebuilds the records byte for byte and refuses a trace whose `lumen.otel.version` it does not know.
+
+Lumen sends nothing. Export is a file; the export is off unless you run the command. To load it into a collector, post it to the OTLP/HTTP endpoint:
+
+```
+curl -X POST http://localhost:4318/v1/traces -H "Content-Type: application/json" --data-binary @trace.json
+```
+
+or let the collector read it with the `otlpjsonfile` receiver, which takes one trace document per line, as `export` writes it:
+
+```yaml
+receivers:
+  otlpjsonfile:
+    include: ["/data/traces/*.json"]
+```
+
 ## Certificate files
 
 The full certificate written by `lumen certify issue` has its own schema, [`schemas/certificate-1.json`](../schemas/certificate-1.json), so a certificate can be checked without Lumen. `certificate_sha256` is the SHA-256 of the file with that field empty. The example in `schemas/examples/certificate-1.json` comes from a simulation trial (`issued_at: "simulation"`). It shows the shape and is not a measurement.

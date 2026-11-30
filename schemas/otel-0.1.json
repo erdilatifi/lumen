@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lumen.dev/schemas/otel-0.1.json",
+  "title": "lumen-otel/0.1",
+  "description": "The subset of OTLP/JSON trace data that lumen evidence export writes: one trace per evidence record, with OpenInference span kinds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["resourceSpans"],
+  "properties": {
+    "resourceSpans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["resource", "scopeSpans"],
+        "properties": {
+          "resource": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["attributes"],
+            "properties": { "attributes": { "$ref": "#/$defs/attributes" } }
+          },
+          "scopeSpans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scope", "spans"],
+              "properties": {
+                "scope": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "version"],
+                  "properties": {
+                    "name": { "const": "lumen.evidence" },
+                    "version": { "const": "0.1" }
+                  }
+                },
+                "spans": { "type": "array", "items": { "$ref": "#/$defs/span" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hex32": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "hex16": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "nanos": { "type": "string", "pattern": "^[0-9]+$" },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["traceId", "spanId", "name", "kind", "startTimeUnixNano", "endTimeUnixNano", "attributes"],
+      "properties": {
+        "traceId": { "$ref": "#/$defs/hex32" },
+        "spanId": { "$ref": "#/$defs/hex16" },
+        "parentSpanId": { "$ref": "#/$defs/hex16" },
+        "name": { "enum": ["lumen.verify", "lumen.sources", "lumen.claim"] },
+        "kind": { "const": 1 },
+        "startTimeUnixNano": { "$ref": "#/$defs/nanos" },
+        "endTimeUnixNano": { "$ref": "#/$defs/nanos" },
+        "attributes": { "$ref": "#/$defs/attributes" }
+      },
+      "if": { "properties": { "name": { "const": "lumen.verify" } } },
+      "then": {
+        "not": { "required": ["parentSpanId"] },
+        "properties": {
+          "attributes": {
+            "allOf": [
+              { "contains": { "$ref": "#/$defs/version" } },
+              { "contains": { "properties": { "key": { "const": "lumen.evidence.format" } } } }
+            ]
+          }
+        }
+      },
+      "else": { "required": ["parentSpanId"] }
+    },
+    "version": {
+      "type": "object",
+      "required": ["key", "value"],
+      "properties": {
+        "key": { "const": "lumen.otel.version" },
+        "value": { "properties": { "stringValue": { "const": "0.1" } }, "required": ["stringValue"] }
+      }
+    },
+    "attributes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "value"],
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "value": { "$ref": "#/$defs/anyValue" }
+        }
+      }
+    },
+    "anyValue": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "stringValue": { "type": "string" },
+        "intValue": { "type": "string", "pattern": "^-?[0-9]+$" },
+        "doubleValue": { "type": "number" },
+        "boolValue": { "type": "boolean" },
+        "arrayValue": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["values"],
+          "properties": { "values": { "type": "array", "items": { "$ref": "#/$defs/anyValue" } } }
+        }
+      }
+    }
+  }
+}

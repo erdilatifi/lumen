@@ -16,6 +16,7 @@ pub mod exact;
 pub mod format;
 pub mod language;
 pub mod margin;
+pub mod otel;
 pub mod recheck;
 pub mod request;
 pub mod typed;

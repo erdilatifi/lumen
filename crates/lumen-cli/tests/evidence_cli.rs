@@ -266,3 +266,49 @@ fn check_refuses_bad_records() {
     let output = check(root.path(), absent.to_str().unwrap(), &[]);
     assert_eq!(output.status.code(), Some(2));
 }
+
+#[test]
+fn export_and_import_round_trip_through_files() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/examples");
+    let dir = tempfile::tempdir().unwrap();
+    let trace = dir.path().join("trace.json");
+    let back = dir.path().join("back.jsonl");
+    let records = examples.join("evidence-0.1.json");
+    let exported = lumen(
+        dir.path(),
+        &[
+            "evidence",
+            "export",
+            records.to_str().unwrap(),
+            "--otlp",
+            trace.to_str().unwrap(),
+        ],
+    );
+    assert!(exported.status.success(), "{exported:?}");
+    let committed = std::fs::read_to_string(examples.join("otel-0.1.json")).unwrap();
+    assert_eq!(std::fs::read_to_string(&trace).unwrap(), committed);
+    let imported = lumen(
+        dir.path(),
+        &[
+            "evidence",
+            "import",
+            trace.to_str().unwrap(),
+            "--out",
+            back.to_str().unwrap(),
+        ],
+    );
+    assert!(imported.status.success(), "{imported:?}");
+    assert_eq!(
+        std::fs::read_to_string(back).unwrap(),
+        std::fs::read_to_string(records).unwrap()
+    );
+}
+
+#[test]
+fn import_refuses_a_trace_that_is_not_lumen_otel() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "trace.json", &json!({"spans": []}));
+    let output = lumen(dir.path(), &["evidence", "import", &path]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not an OTLP/JSON trace"));
+}

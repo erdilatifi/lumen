@@ -7,6 +7,7 @@ use lumen_certify::CertificateFile;
 use lumen_core::temporal::{iso_time, parse_time};
 use lumen_core::text::normalize;
 use lumen_verify::contract::Record;
+use lumen_verify::otel;
 use lumen_verify::recheck::{self, Finding, Staleness};
 use lumen_verify::{Report, Request};
 use serde::de::DeserializeOwned;
@@ -50,6 +51,22 @@ Each evidence item is checked against the current file named by its source: inta
         #[arg(long, help = "Print one JSON report instead of text")]
         json: bool,
     },
+    #[command(
+        about = "Write evidence records as an OTLP/JSON trace file (lumen-otel/0.1); sends nothing"
+    )]
+    Export {
+        #[arg(help = "Evidence records, one JSON object or JSONL; - reads stdin")]
+        records: String,
+        #[arg(long, help = "OTLP/JSON file to write; - writes stdout")]
+        otlp: String,
+    },
+    #[command(about = "Read an OTLP/JSON trace file written by export back into evidence records")]
+    Import {
+        #[arg(help = "OTLP/JSON trace file; - reads stdin")]
+        file: String,
+        #[arg(long, help = "Write JSONL here instead of stdout")]
+        out: Option<PathBuf>,
+    },
 }
 
 pub struct Refusal(String);
@@ -80,6 +97,8 @@ pub fn run(action: &EvidenceAction) -> u8 {
             root,
             json,
         } => check(records, root, *json),
+        EvidenceAction::Export { records, otlp } => export(records, otlp),
+        EvidenceAction::Import { file, out } => import(file, out.as_deref()),
     };
     match outcome {
         Ok(code) => code,
@@ -171,6 +190,23 @@ fn check(records: &str, root: &Path, json: bool) -> Result<u8, Refusal> {
         )?;
     }
     Ok(u8::from(!summary.ok))
+}
+
+fn export(records: &str, otlp: &str) -> Result<u8, Refusal> {
+    let records: Vec<Record> = rows(&read(records)?)?;
+    let text = format!("{}\n", serde_json::to_string(&otel::export(&records))?);
+    if otlp == "-" {
+        std::io::stdout().lock().write_all(text.as_bytes())?;
+    } else {
+        std::fs::write(otlp, text).map_err(|e| Refusal(format!("cannot write {otlp}: {e}")))?;
+    }
+    Ok(0)
+}
+
+fn import(file: &str, out: Option<&Path>) -> Result<u8, Refusal> {
+    let records = otel::import(&serde_json::from_str(&read(file)?)?)?;
+    write_lines(&records, out)?;
+    Ok(0)
 }
 
 fn document(root: &Path, source: &str) -> Option<String> {
