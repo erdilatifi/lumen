@@ -50,12 +50,14 @@ from lumen_lab import (
     latency,
     load,
     margin,
+    method_tables,
     mutate,
     novelty,
     optimize,
     parity,
     projection,
     public_sets,
+    readme_claims,
     record,
     reference,
     replay,
@@ -2584,6 +2586,21 @@ def cmd_exact_recheck(args: argparse.Namespace) -> None:
     sys.exit(1 if differences else 0)
 
 
+def cmd_check_readme(args: argparse.Namespace) -> None:
+    findings = readme_claims.check_files(Path(args.readme), Path(args.ledger))
+    print("\n".join(findings) or "ok")
+    sys.exit(1 if findings else 0)
+
+
+def cmd_method_tables(args: argparse.Namespace) -> None:
+    if args.check:
+        findings = method_tables.check(Path(args.check).read_text(encoding="utf-8"), ROOT)
+        print("\n".join(findings) or "ok")
+        sys.exit(1 if findings else 0)
+    for name, body in method_tables.render(ROOT).items():
+        print(f"<!-- table:{name} -->\n{body}<!-- /table -->\n")
+
+
 def cmd_exact_measure(args: argparse.Namespace) -> None:
     context = ROOT / "benchmarks" / "context"
     raw = sorted((context / "raw").glob("test-*.jsonl"))
@@ -3412,6 +3429,15 @@ def main() -> None:
     p.add_argument("--requests", required=True)
     p.add_argument("--reports", required=True)
     p.set_defaults(func=cmd_exact_recheck)
+
+    p = sub.add_parser("check-readme", help="every README number links a ledger row or test that states it")
+    p.add_argument("readme", nargs="?", default=str(ROOT / "README.md"))
+    p.add_argument("--ledger", default=str(ROOT / "docs" / "claims-ledger.md"))
+    p.set_defaults(func=cmd_check_readme)
+
+    p = sub.add_parser("method-tables", help="method paper tables from committed results; --check compares the paper")
+    p.add_argument("--check", metavar="PAPER")
+    p.set_defaults(func=cmd_method_tables)
 
     p = sub.add_parser("exact-measure", help="T10 and coverage of --assurance exact, as pre-registered")
     p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
