@@ -2,6 +2,7 @@ pub mod error;
 pub mod evidence;
 pub mod gate;
 pub mod handler;
+pub mod sse;
 pub mod upstream;
 
 use std::net::IpAddr;
