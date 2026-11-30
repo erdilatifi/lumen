@@ -2,7 +2,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-LEDGER = "docs/claims-ledger.md"
 LABEL_TYPES = (
     "synthetic-retrieval-labelled",
     "human-labelled",
@@ -11,7 +10,7 @@ LABEL_TYPES = (
     "measured",
     "simulated",
 )
-EXEMPT = ("Rust 1.92", "Python 3.13", "Node 20")
+EXEMPT = ("Rust 1.92", "Python 3.13", "Node 20", "Apache-2.0")
 CLAIM_SECTIONS = ("What it checks", "Assurance presets", "Limits")
 FREE_SECTIONS = ("Licence",)
 
@@ -21,7 +20,7 @@ ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s+(.*)")
 CODE = re.compile(r"`[^`]*`")
 AUTOLINK = re.compile(r"<[a-z]+://[^>\s]+>")
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)\s]+)\)")
-LEDGER_TARGET = re.compile(re.escape(LEDGER) + r"#claim-(\d+)")
+LEDGER_TARGET = re.compile(r"(?:\.\./)*(?:docs/)?claims-ledger\.md#claim-(\d+)")
 NUMBER = re.compile(r"(?<![\w./@])\d+(?:[.,]\d+)*(?![\w@])")
 ANY_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 ROW = re.compile(r'^\| <a id="claim-(\d+)"></a>\d+ \|')

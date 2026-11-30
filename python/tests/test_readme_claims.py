@@ -80,6 +80,26 @@ def test_relative_links_in_the_path_pages_resolve() -> None:
         assert broken_links(page.read_text(encoding="utf-8"), page.parent, ROOT) == [], page
 
 
+def test_a_relative_ledger_link_from_a_subfolder_counts() -> None:
+    row = "[claim 1](../claims-ledger.md#claim-1)"
+    assert check(f"F1 is 0.893 (human-labelled; {row}).\n", LEDGER, ROOT / "docs" / "launch") == []
+
+
+def test_another_file_with_a_claim_anchor_does_not_count() -> None:
+    row = "[claim 1](docs/other-ledger.md#claim-1)"
+    assert findings(f"F1 is 0.893 (human-labelled; {row}).\n") == [
+        "1: link target docs/other-ledger.md#claim-1 does not exist",
+        "1: no ledger row or test link",
+    ]
+
+
+def test_the_launch_drafts_pass() -> None:
+    drafts = sorted((ROOT / "docs" / "launch").glob("*.md"))
+    assert drafts
+    for draft in drafts:
+        assert check_files(draft, ROOT / "docs" / "claims-ledger.md") == [], draft
+
+
 def test_check_files_names_the_readme(tmp_path: Path) -> None:
     readme = tmp_path / "README.md"
     ledger = tmp_path / "ledger.md"
