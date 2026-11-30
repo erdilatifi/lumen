@@ -71,7 +71,7 @@ pub fn run_trial(root: &Path, trial: &Trial) -> Result<CertifiedVerdict, Certify
         }
         dir.save_labels(&labels, &built.items)?;
     }
-    Ok(issue(&dir, &[], "simulation")?.certificate.verdict)
+    Ok(issue(&dir, &[], "simulation", None)?.certificate.verdict)
 }
 
 fn candidate(

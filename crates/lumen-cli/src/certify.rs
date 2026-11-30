@@ -135,10 +135,10 @@ pub async fn build_run(root: &Path, verifying: Verifying) -> Result<u8> {
     Ok(0)
 }
 
-pub fn issue_run(root: &Path, priors: &[PathBuf]) -> Result<u8> {
+pub fn issue_run(root: &Path, priors: &[PathBuf], generator: Option<&str>) -> Result<u8> {
     let dir = RunDir::new(root);
     let priors: Vec<RunDir> = priors.iter().map(RunDir::new).collect();
-    let issued = issue(&dir, &priors, &rfc3339(lumen_core::now_ms()))?;
+    let issued = issue(&dir, &priors, &rfc3339(lumen_core::now_ms()), generator)?;
     let file = &issued.certificate;
     match file.verdict {
         CertifiedVerdict::Certified {
@@ -177,7 +177,14 @@ pub fn status(root: &Path) -> Result<u8> {
         );
     }
     if dir.path(CERTIFICATE_FILE).exists() {
+        let file = CertificateFile::load(&dir.path(CERTIFICATE_FILE))?;
         println!("certificate.json is issued");
+        println!(
+            "generator: {}",
+            file.generator
+                .as_deref()
+                .unwrap_or("unrecorded (the proxy refuses it)")
+        );
         println!("{}", monitor_line(&dir, lumen_core::now_ms())?);
     }
     Ok(0)

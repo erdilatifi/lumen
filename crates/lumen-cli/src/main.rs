@@ -430,6 +430,11 @@ enum CertifyAction {
             help = "Earlier run directories whose controls estimate the miss rate"
         )]
         priors: Vec<PathBuf>,
+        #[arg(
+            long,
+            help = "Model id that generated the certified answers; lumen proxy needs it"
+        )]
+        generator: Option<String>,
     },
     #[command(about = "Show labelling progress, the certificate and its monitor")]
     Status {
@@ -1017,7 +1022,11 @@ async fn run(cli: Cli) -> Result<()> {
                     certify::sample(args, store.as_ref(), verifying).await
                 }
                 CertifyAction::Build { run } => certify::build_run(&run, verifying).await,
-                CertifyAction::Issue { run, priors } => certify::issue_run(&run, &priors),
+                CertifyAction::Issue {
+                    run,
+                    priors,
+                    generator,
+                } => certify::issue_run(&run, &priors, generator.as_deref()),
                 CertifyAction::Status { run } => certify::status(&run),
                 CertifyAction::Monitor {
                     action: MonitorAction::Init { run, label_rate },

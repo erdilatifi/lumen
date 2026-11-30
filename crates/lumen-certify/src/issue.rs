@@ -106,6 +106,8 @@ pub struct CertificateFile {
     pub run_sha256: String,
     pub prior_runs: Vec<String>,
     pub issued_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generator: Option<String>,
     #[serde(default)]
     pub certificate_sha256: String,
 }
@@ -199,7 +201,12 @@ pub fn grid() -> ThresholdGrid {
     ThresholdGrid::new(points).unwrap_or_else(|_| unreachable!())
 }
 
-pub fn issue(dir: &RunDir, priors: &[RunDir], issued_at: &str) -> Result<Issued, CertifyError> {
+pub fn issue(
+    dir: &RunDir,
+    priors: &[RunDir],
+    issued_at: &str,
+    generator: Option<&str>,
+) -> Result<Issued, CertifyError> {
     let run = dir.run()?;
     let binding = run.binding.clone().ok_or(CertifyError::NotBuilt)?;
     let labelled = Labelled::read(dir)?;
@@ -297,6 +304,7 @@ pub fn issue(dir: &RunDir, priors: &[RunDir], issued_at: &str) -> Result<Issued,
         run_sha256: dir.run_sha256()?,
         prior_runs,
         issued_at: issued_at.to_string(),
+        generator: generator.map(str::to_string),
         certificate_sha256: String::new(),
     };
     file.certificate_sha256 = file.digest();
