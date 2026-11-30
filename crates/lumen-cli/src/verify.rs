@@ -56,6 +56,7 @@ pub struct Args {
     pub certificate: Option<PathBuf>,
     pub monitor: Option<PathBuf>,
     pub on_alarm: Option<OnAlarm>,
+    pub stdio: bool,
     pub limits: Limits,
 }
 
@@ -122,6 +123,9 @@ pub async fn run(
     glossary: Arc<Glossary>,
     cascade: CascadeConfig,
 ) -> Result<u8> {
+    if args.stdio {
+        return stdio(&args, verifier_id, models_dir, glossary, cascade).await;
+    }
     let human = args.answer.is_some() && !args.json;
     let (requests, rules) = match prepare(&args) {
         Ok(ready) => ready,
@@ -222,6 +226,96 @@ pub async fn run(
     eprintln!("{}", checked.summary());
     let failed = rules.iter().any(|r| r.holds(&checked.reports));
     Ok(u8::from(failed))
+}
+
+async fn stdio(
+    args: &Args,
+    verifier_id: &str,
+    models_dir: &Path,
+    glossary: Arc<Glossary>,
+    cascade: CascadeConfig,
+) -> Result<u8> {
+    let mut sidecar = Sidecar {
+        args,
+        verifier_id,
+        models_dir,
+        glossary,
+        cascade,
+        checker: None,
+    };
+    let mut stdout = std::io::stdout();
+    let mut line = String::new();
+    let mut number = 0;
+    while {
+        line.clear();
+        std::io::stdin().read_line(&mut line)? > 0
+    } {
+        number += 1;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let reply = match sidecar.answer(&line, number).await {
+            Ok(report) => serde_json::to_value(report)?,
+            Err((kind, message)) => json!({"error": {"kind": kind, "message": message}}),
+        };
+        writeln!(stdout, "{reply}")?;
+        stdout.flush()?;
+    }
+    Ok(0)
+}
+
+struct Sidecar<'a> {
+    args: &'a Args,
+    verifier_id: &'a str,
+    models_dir: &'a Path,
+    glossary: Arc<Glossary>,
+    cascade: CascadeConfig,
+    checker: Option<Arc<Checker>>,
+}
+
+impl Sidecar<'_> {
+    async fn answer(
+        &mut self,
+        line: &str,
+        number: usize,
+    ) -> Result<Report, (&'static str, String)> {
+        let value = serde_json::from_str(line)
+            .map_err(|e| ("verify/invalid-request", format!("line {number}: {e}")))?;
+        let row = Row {
+            line: number,
+            bytes: line.trim_end().len(),
+            value,
+        };
+        let limits = self.args.limits;
+        let request = request(row, None, self.args.assurance.as_deref(), &limits)
+            .map_err(|e| (e.kind, e.detail))?;
+        if request.is_exact() {
+            return lumen_verify::check::check_exact(&request, &limits)
+                .map_err(|e| (e.kind(), e.to_string()));
+        }
+        let checker = self.checker().await?;
+        tokio::task::spawn_blocking(move || checker.check(&request, &limits))
+            .await
+            .map_err(|e| ("verify/internal", e.to_string()))?
+            .map(|outcome| outcome.report)
+            .map_err(|e| (e.kind(), e.to_string()))
+    }
+
+    async fn checker(&mut self) -> Result<Arc<Checker>, (&'static str, String)> {
+        if let Some(checker) = &self.checker {
+            return Ok(checker.clone());
+        }
+        let (verifier, sha256) = open(self.verifier_id, self.models_dir)
+            .await
+            .map_err(|e| ("verify/backend-unavailable", e.to_string()))?;
+        let checker = Arc::new(Checker {
+            glossary: self.glossary.clone(),
+            escalation: Some(escalation(self.cascade.clone(), self.models_dir)),
+            ..Checker::new(verifier, sha256)
+        });
+        self.checker = Some(checker.clone());
+        Ok(checker)
+    }
 }
 
 fn refusal(e: &VerifyError) -> Option<u8> {

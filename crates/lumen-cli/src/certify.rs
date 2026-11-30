@@ -298,6 +298,7 @@ async fn check(
         map: Vec::new(),
         out: Some(out.clone()),
         json: false,
+        stdio: false,
         fail_on: Vec::new(),
         assurance: None,
         certificate: None,

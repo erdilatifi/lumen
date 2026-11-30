@@ -310,3 +310,27 @@ async fn stats_ltt_walks_the_grid_and_stops_at_the_first_failure() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert_eq!(seen.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn stdio_answers_each_line_and_survives_a_bad_one() {
+    let dir = tempfile::tempdir().unwrap();
+    workspace(dir.path(), "lexical");
+    let (proxy, seen) = recording_proxy().await;
+    let good =
+        json!({"format": "lumen-verify/0.1", "id": "a", "answer": PASSAGE, "passages": [PASSAGE]});
+    let other = json!({"format": "lumen-verify/0.1", "id": "b", "answer": "The moon is made of cheese.", "passages": [PASSAGE]});
+    let input = format!("{good}\nnot json\n\n{other}\n");
+    let output = lumen(dir.path(), &proxy, &["verify", "--stdio"], Some(&input)).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines: Vec<Value> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0]["id"], "a");
+    assert_eq!(lines[0]["status"], "supported");
+    assert_eq!(lines[1]["error"]["kind"], "verify/invalid-request");
+    assert_eq!(lines[2]["id"], "b");
+    assert_eq!(lines[2]["status"], "unsupported");
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
+}

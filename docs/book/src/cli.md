@@ -45,6 +45,8 @@ The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or
 
 `--assurance high` runs the pipeline's `verify.model` first and sends every sentence whose score falls in the band `[verify.cascade.low, verify.cascade.high)` to `verify.cascade.model` (default `nli-deberta-v3-small` on `[0.3, 0.9)`). That model is loaded on first use, at most once per run, and only after a memory check: it must have four times its weight size plus 384 MB free. When it is not downloaded the run exits 3; when it does not fit it exits 4; it never falls back to the small model. Each report records `verifier.escalation` with the band, the count escalated and the large model's weight hash, and each escalated sentence names its `backend`.
 
+`--stdio` keeps one verifier loaded and answers requests over pipes, for programs that call it many times (the Python package `lumen-verify` runs it this way). Each line on stdin is one `lumen-verify/0.1` request; each answer is one line on stdout: the report, or `{"error": {"kind", "message"}}` for a request that cannot be checked, after which the process keeps reading. The model is opened on the first request that needs it. It exits 0 when stdin closes. `--assurance` and the limit flags apply to every request; `--out`, `--fail-on` and the single-answer flags do not.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done, and no `--fail-on` term is true |

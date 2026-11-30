@@ -328,6 +328,12 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
             help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
         )]
         backend: Option<String>,
+        #[arg(
+            long,
+            conflicts_with_all = ["input", "answer", "out", "json", "fail_on", "certificate"],
+            help = "Read one request per line from stdin and write one report or error line per request to stdout"
+        )]
+        stdio: bool,
     },
     #[command(
         about = "Certify a verifier configuration from blind human labels",
@@ -1072,6 +1078,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             max_sentences,
             max_bytes,
             backend,
+            stdio,
         } => {
             let defaults = config.verify_limits;
             let args = verify::Args {
@@ -1087,6 +1094,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 certificate,
                 monitor,
                 on_alarm,
+                stdio,
                 limits: lumen_verify::Limits {
                     max_passages: max_passages.unwrap_or(defaults.max_passages),
                     max_sentences: max_sentences.unwrap_or(defaults.max_sentences),
