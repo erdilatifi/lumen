@@ -146,6 +146,50 @@ pub fn resolve_token(
     })
 }
 
+pub fn rotate_token(file: Option<&Path>, data_dir: &Path) -> Result<Token, ProxyError> {
+    let path = file.map_or_else(|| data_dir.join(TOKEN_FILE), Path::to_path_buf);
+    let fresh = path.with_file_name(format!(
+        "{}.new",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    let failed = |e: std::io::Error| {
+        ProxyError::Startup(format!(
+            "cannot write the proxy token to {}: {e}",
+            path.display()
+        ))
+    };
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(failed)?;
+    }
+    match std::fs::remove_file(&fresh) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(failed(e)),
+        _ => {}
+    }
+    let value = generate();
+    write_new(&fresh, &value)
+        .and_then(|()| std::fs::rename(&fresh, &path))
+        .map_err(failed)?;
+    Ok(Token {
+        value,
+        path: Some(path),
+        created: true,
+    })
+}
+
+pub fn outside_profile_warning(path: &Path, profile: Option<&Path>) -> Option<String> {
+    let folded = |p: &Path| {
+        let absolute = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+        PathBuf::from(absolute.to_string_lossy().to_lowercase())
+    };
+    let inside = profile.is_some_and(|home| folded(path).starts_with(folded(home)));
+    (!inside).then(|| {
+        format!(
+            "warning: the proxy token file {} is outside %USERPROFILE%; it inherits that folder's ACL, so other users may read it",
+            path.display()
+        )
+    })
+}
+
 fn read_token(path: &Path, created: bool) -> Result<Token, ProxyError> {
     let value = std::fs::read_to_string(path)
         .map_err(|e| {

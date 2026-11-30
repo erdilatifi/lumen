@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use lumen_verify::check::check_exact;
 use lumen_verify::format::{Options, PassageInput};
-use lumen_verify::{FORMAT, Limits, Report};
+use lumen_verify::{FORMAT, Limits, Report, VerifyError};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::time::timeout;
@@ -111,6 +111,21 @@ fn relay(reply: Reply) -> Response {
     let mut response = (reply.status, reply.body).into_response();
     response.headers_mut().extend(reply.headers);
     response
+}
+
+pub struct Inspection {
+    pub evidence: Evidence,
+    pub reason: Option<&'static str>,
+}
+
+pub fn inspect(body: &Value) -> Result<Inspection, ProxyError> {
+    let messages = body
+        .get("messages")
+        .and_then(Value::as_array)
+        .ok_or_else(|| ProxyError::InvalidRequest("`messages` must be an array".into()))?;
+    let evidence = evidence::collect(messages);
+    let reason = pass_reason(body, messages, &evidence.counts);
+    Ok(Inspection { evidence, reason })
 }
 
 fn pass_reason(body: &Value, messages: &[Value], counts: &Counts) -> Option<&'static str> {
@@ -217,19 +232,13 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         .map_err(|_| ProxyError::BodyTooLarge(BODY_LIMIT_BYTES))?;
     let mut body: Value = serde_json::from_slice(&bytes)
         .map_err(|e| ProxyError::InvalidRequest(format!("the body is not JSON: {e}")))?;
-    let messages = body
-        .get("messages")
-        .and_then(Value::as_array)
-        .cloned()
-        .ok_or_else(|| ProxyError::InvalidRequest("`messages` must be an array".into()))?;
+    let Inspection { evidence, reason } = inspect(&body)?;
     let streaming = body.get("stream").and_then(Value::as_bool) == Some(true);
     let include_usage = body
         .pointer("/stream_options/include_usage")
         .and_then(Value::as_bool)
         == Some(true);
     apply_model(state, &mut body)?;
-    let evidence = evidence::collect(&messages);
-    let reason = pass_reason(&body, &messages, &evidence.counts);
     if reason == Some("no_evidence") && state.config.no_evidence == NoEvidence::Block {
         return Err(ProxyError::NoEvidence);
     }
@@ -348,7 +357,11 @@ pub(super) async fn judge(
             };
             (lumen, Some(text))
         }
-        Err(reason) => (Lumen::new(mode, "unverified", Some(reason), counts), None),
+        Err((reason, warning)) => {
+            let mut lumen = Lumen::new(mode, "unverified", Some(reason), counts);
+            lumen.warnings.extend(warning.map(String::from));
+            (lumen, None)
+        }
     }
 }
 
@@ -357,12 +370,12 @@ async fn verify(
     answer: String,
     question: Option<String>,
     passages: Vec<PassageInput>,
-) -> Result<Report, &'static str> {
+) -> Result<Report, (&'static str, Option<&'static str>)> {
     let deadline = state.config.upstream_timeout;
     let _permit = timeout(deadline, state.verify.clone().acquire_owned())
         .await
-        .map_err(|_| "verify_timeout")?
-        .map_err(|_| "verify_error")?;
+        .map_err(|_| ("verify_timeout", None))?
+        .map_err(|_| ("verify_error", Some("verify/closed")))?;
     state.verified.fetch_add(1, Ordering::Relaxed);
     let checker = state.checker.clone();
     let request = lumen_verify::Request {
@@ -388,7 +401,9 @@ async fn verify(
     });
     match timeout(deadline, task).await {
         Ok(Ok(Ok(report))) => Ok(report),
-        Ok(_) => Err("verify_error"),
-        Err(_) => Err("verify_timeout"),
+        Ok(Ok(Err(e @ VerifyError::TooLarge(_)))) => Err(("answer_too_large", Some(e.kind()))),
+        Ok(Ok(Err(e))) => Err(("verify_error", Some(e.kind()))),
+        Ok(Err(_)) => Err(("verify_error", Some("verify/panicked"))),
+        Err(_) => Err(("verify_timeout", None)),
     }
 }
