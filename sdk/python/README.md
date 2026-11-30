@@ -16,7 +16,7 @@ print(report["status"])
 
 The first `check()` starts one `lumen verify --stdio` process over pipes and later calls reuse it. It opens no port. It exits when your Python process ends. Each Python process holds its own verifier model, about 1 GB on the lite profile; two processes hold two.
 
-The `lumen` binary is found at `lumen_verify/bin/lumen` inside the package, else at `LUMEN_BIN`, else on `PATH`. Download the verifier once with `lumen pull nli-deberta-v3-xsmall`.
+The `lumen` binary is found at `lumen_verify/bin/lumen` inside the package, else at `LUMEN_BIN`, else on `PATH`. Download the verifier once with `python -m lumen_verify pull nli-deberta-v3-xsmall`; `python -m lumen_verify` passes any arguments to that binary. The platform wheels carry the binary and its `configs/`; the sdist carries neither.
 
 | Exception | When |
 | --- | --- |

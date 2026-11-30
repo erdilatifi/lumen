@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import lumen_verify
+from lumen_verify import __main__ as lumen_main
 from lumen_verify import _sidecar
 
 PASSAGE = "The cache is flushed when the server stops."
@@ -88,3 +89,9 @@ def test_missing_binary_names_three_places(monkeypatch: pytest.MonkeyPatch) -> N
         lumen_verify.check(PASSAGE, [PASSAGE])
     message = str(raised.value)
     assert "bin" in message and "LUMEN_BIN" in message and "PATH" in message
+
+
+def test_module_runs_the_binary_with_its_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lumen_main, "binary", lambda: sys.executable)
+    monkeypatch.setattr(sys, "argv", ["lumen_verify", "-c", "raise SystemExit(3)"])
+    assert lumen_main.main() == 3
