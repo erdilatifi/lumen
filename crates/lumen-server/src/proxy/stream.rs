@@ -16,7 +16,8 @@ use super::upstream::Live;
 use super::{NO_EVIDENCE_LINE, ProxyState};
 
 const DONE: &[u8] = b"data: [DONE]\n\n";
-pub const LENGTH_WARNING: &str = "upstream stopped at its length limit; the last sentence may be cut";
+pub const LENGTH_WARNING: &str =
+    "upstream stopped at its length limit; the last sentence may be cut";
 
 pub(super) struct Plan {
     pub(super) reason: Option<&'static str>,
@@ -258,7 +259,9 @@ impl Tail {
         let lumen = match (failure, plan.reason, early) {
             (Some(reason), _, _) => Some(Lumen::new(mode, "unverified", Some(reason), counts)),
             (None, Some(_), _) => None,
-            (None, None, Some(reason)) => Some(Lumen::new(mode, "unverified", Some(reason), counts)),
+            (None, None, Some(reason)) => {
+                Some(Lumen::new(mode, "unverified", Some(reason), counts))
+            }
             (None, None, None) => Some(judge(state, self.answer, plan.evidence).await.0),
         };
         if let Some(mut lumen) = lumen {

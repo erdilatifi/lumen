@@ -243,7 +243,11 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
             Opened::Done(reply) => return Ok(unverified_raw(reply, "upstream_error")),
             Opened::Live(live) => live,
         };
-        let status = if reason.is_some() { "unverified" } else { "pending" };
+        let status = if reason.is_some() {
+            "unverified"
+        } else {
+            "pending"
+        };
         let headers = live.headers.clone();
         let plan = Plan {
             reason,
@@ -266,7 +270,12 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
     drop(admitted);
     if streaming {
         let events = from_completion(&completion, include_usage, &lumen);
-        return Ok(event_stream(&reply.headers, lumen.status, lumen.reason, events));
+        return Ok(event_stream(
+            &reply.headers,
+            lumen.status,
+            lumen.reason,
+            events,
+        ));
     }
     Ok(respond(reply.status, &reply.headers, completion, lumen))
 }
