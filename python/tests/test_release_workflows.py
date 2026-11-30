@@ -3,6 +3,8 @@ from typing import Any
 
 import yaml
 
+from lumen_lab import reference
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 PUBLISHING = {"publish", "pypi"}
@@ -106,3 +108,12 @@ def test_linux_wheel_tag_matches_its_build_glibc() -> None:
     linux = next(entry for entry in matrix if entry["target"].endswith("linux-gnu"))
     assert linux["os"] == "ubuntu-22.04"
     assert linux["wheel"] == "manylinux_2_35_x86_64"
+
+
+def test_ci_reference_audit_passes_on_the_committed_log() -> None:
+    runs = [step.get("run", "") for job in load("ci.yml")["jobs"].values() for step in steps(job)]
+    audit = next(run for run in runs if "reference-audit" in run).split()
+    assert "--no-heldout" not in audit
+    against = audit[audit.index("--against") + 1]
+    assert reference.audit(against=against) == []
+    assert reference.audit(against=against, heldout=False) != []

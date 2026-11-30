@@ -63,7 +63,7 @@ The sizes follow the floor rule for the `certified` level: 72 independent answer
 
 The split cannot be chosen after the fact. The pre-registration commits the hash of a secret, the hash of the code that freezes the split and a future round of the drand public randomness beacon. The salt is the hash of the secret and that round's randomness, which nobody knew when the commitment was made. `reference-check` re-derives the split from the salt, and `reference-audit` re-derives the salt from the beacon.
 
-Every read goes through `reference-export` and is written to `benchmarks/reference/ragtruth-qa.reads.jsonl`, a hash-chained log. CI runs `reference-audit --against <freeze commit> --no-heldout`, so a rewritten log or an early read of calibration or lock fails the build. The guard is procedural: the raw files are on disk, and a deleted uncommitted tail of the log cannot be detected.
+Every read goes through `reference-export` and is written to `benchmarks/reference/ragtruth-qa.reads.jsonl`, a hash-chained log. CI runs `reference-audit --against <freeze commit>`, so a rewritten log, a held-out read without a preregistration, a second calibration or lock read, or a lock read outside its milestone fails the build. Until the calibration milestone, CI also passed `--no-heldout`, which fails on any held-out read; the spec drops it once that milestone is reached, and the preregistered calibration and lock reads of 2026-11-29 reached it. The guard is procedural: the raw files are on disk, and a deleted uncommitted tail of the log cannot be detected.
 
 To reproduce the fit baseline:
 
