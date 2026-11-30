@@ -104,13 +104,12 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O5 | Cut the first release (`v0.1.0` tag or the release-please pull request) and list the Action on the GitHub Marketplace | owner decision and push access | M39, M41 |
 | O6 | Make the GHCR package `lumen` public after its first push | owner GitHub account | M41 |
 | O7 | Read the `cargo audit` and `cargo deny` results of the first CI run and resolve any finding | GitHub Actions (the tools are not installed locally) | M41 |
-| O8 | Quickstart scripts on macOS and Windows: the `cross-os` job runs all five; locally only Windows Git Bash was run, and `github-action` needs `jq`, which the runners have and this machine lacks | GitHub Actions after a push | M43 |
+| O8 | Quickstart scripts on macOS and Windows: the `cross-os` job runs all five; locally only Windows Git Bash was run. The `jq` dependency of `github-action` is resolved in M44 (c1e0dac) | GitHub Actions after a push | M43 |
 | O9 | Build and run the Docker image with the `LUMEN_HOST` default | Docker stays stopped on this 5.8 GB machine; owner run | M39 |
 | O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
 | O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | `target/release/lumen.exe` is held by protected processes 15888 and 16216 | M39 |
 | O12 | Run the LangChain page against a hosted model; regrade the M30 answers with a hosted model | a hosted LLM key the owner approves | M31, M39 |
 | O13 | Point a live collector (Phoenix, Langfuse or Jaeger) at an exported trace file | a running collector of the owner's choosing | M40 |
-| O14 | How `reference-audit --no-heldout` in CI treats the preregistered calibration and lock reads of 2026-11-29; it fails on them as written | methodology decision on the freeze rule | M40 |
 | O15 | A real certificate and a measured miss rate m_u: run `lumen certify` on the owner's answers and label at `/certify` with hidden controls | two human reviewers | M35, M37, M38 |
 | O16 | Human labelling speed (the A4 figure is an AI agent's pace) | a human reviewer | M37 |
 | O17 | A real label stream and label rate for the monitor | human reviewers and the owner's deployment | M38 |
@@ -146,6 +145,7 @@ Dropped from the devlog lists:
 - Wiring `lumen-stats` into the server (M35): resolved in Phase 8 (M37), where `lumen-server` serves the certification workflow and `crates/lumen-server/tests/api.rs` covers it.
 - The Phase 8 lock read (M36): resolved in Phase 8 (M37), the preregistered reference run.
 - The locked release binary and the protected processes (M36, M37, M38): a note about this machine, not work; it remains the blocker of O11.
+- O14, `reference-audit --no-heldout` in CI: resolved in M44 (f769ef2). The Phase 3 spec already drops the flag once calibration may be read; CI now audits the preregistered reads, and `test_ci_reference_audit_passes_on_the_committed_log` checks it.
 
 ## Rule for new work
 
