@@ -230,12 +230,6 @@ enum Command {
         action: LabAction,
     },
     #[command(
-        about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
-        long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
-
-INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory, 5 --certificate does not match the running configuration, is not certifiable, or does not cover a request's assurance, or --monitor is bound to another certificate or does not replay."
-    )]
-    #[command(
         about = "Check the setup: config, profile, data folder, models, memory and proxy secrets; exit 1 when a check fails"
     )]
     Doctor {
@@ -252,6 +246,12 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
         #[arg(long, value_parser = parse_profile, help = "lite, standard, workstation or server")]
         preset: lumen_models::Profile,
     },
+    #[command(
+        about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
+        long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
+
+INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory, 5 --certificate does not match the running configuration, is not certifiable, or does not cover a request's assurance, or --monitor is bound to another certificate or does not replay."
+    )]
     Verify {
         #[arg(
             help = "A JSON or JSONL file, or - for stdin",
