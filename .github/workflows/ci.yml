@@ -48,6 +48,12 @@ jobs:
         run: |
           uv sync --frozen
           uv run pytest -q tests/test_install.py
+      - name: Quickstarts
+        shell: bash
+        run: |
+          for example in engine cli-verify proxy-openai python-check github-action; do
+            "examples/$example/run.sh"
+          done
 
   rust:
     runs-on: ubuntu-latest
@@ -111,10 +117,6 @@ jobs:
           for py in 3.11 3.13; do
             uv run --frozen --python "$py" pytest -q
           done
-      - run: examples/cli-verify/run.sh
-      - run: examples/proxy-openai/run.sh
-      - run: examples/python-check/run.sh
-      - run: examples/github-action/run.sh
       - name: Quickstart pages
         run: cargo test -p lumen-cli --test quickstart
 

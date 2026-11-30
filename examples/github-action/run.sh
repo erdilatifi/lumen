@@ -21,7 +21,8 @@ else
   archive="$package.tar.gz"
 fi
 rm -rf "${release:?}/$package"
-(cd "$release" && sha256sum "$archive" > SHA256SUMS.txt)
+if command -v sha256sum > /dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
+(cd "$release" && "${sum[@]}" "$archive" > SHA256SUMS.txt)
 good="$(cut -d' ' -f1 "$release/SHA256SUMS.txt")"
 export LUMEN_VERSION="$version" LUMEN_RELEASE_BASE="file://$release"
 

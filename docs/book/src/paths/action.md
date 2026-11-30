@@ -32,6 +32,7 @@ The step fails when `lumen verify` exits non-zero; the codes are on the [command
 ## Limits
 
 - The verifier is cached with `actions/cache` per version, runner and preset; the first run downloads it.
+- The step runs in bash and needs `curl` and `jq`. GitHub-hosted Linux, macOS and Windows runners include both; install them on a self-hosted runner.
 
 ## Ledger rows
 
