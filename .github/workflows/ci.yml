@@ -43,6 +43,9 @@ jobs:
         run: |
           uv sync --frozen
           uv run pytest -q tests/test_proxy_sdk.py
+      - name: Evidence re-check against the constructed fixture
+        working-directory: python
+        run: uv run pytest -q tests/test_evidence.py
       - name: OpenAPI contract
         run: |
           cargo run -q -p lumen-cli -- openapi > "$RUNNER_TEMP/openapi.json"

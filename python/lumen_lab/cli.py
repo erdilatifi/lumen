@@ -39,6 +39,7 @@ from lumen_lab import (
     corpora,
     drift,
     encoders,
+    evidence,
     exactmeasure,
     exactset,
     external,
@@ -1408,6 +1409,62 @@ def validate_citation_audit(data: Path, name: str, out_dir: Path) -> None:
     (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(target.read_text(encoding="utf-8"))
     print(f"-> {target}")
+
+
+def cmd_evidence_recheck(args: argparse.Namespace) -> None:
+    data, lumen = Path(args.validate), Path(args.lumen)
+    spans = read_jsonl(data / "spans.jsonl")
+    pairs = {d["id"]: d for d in read_jsonl(data / "pairs.jsonl")}
+    citations, files, expected = citeaudit.validation_set(spans, pairs)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for source, text in files.items():
+            path = root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="")
+        records = root / "evidence.jsonl"
+        evidence.write_records(citations, records)
+        try:
+            rust = evidence.check(lumen, records, root)
+        except (OSError, RuntimeError) as e:
+            print(f"evidence-recheck: {e}", file=sys.stderr)
+            sys.exit(2)
+        python = citeaudit.audit(citations, citeaudit.file_reader(root))
+    body, data_summary = citeaudit.validation_report(rust, expected)
+    same = evidence.parity(rust, python)
+    sha, dirty = git_state()
+    provenance = {
+        "Date": datetime.now(UTC).date().isoformat(),
+        "Commit": sha + (" (working tree had changes)" if dirty else ""),
+        "spans.jsonl SHA-256": sha256(data / "spans.jsonl"),
+        "pairs.jsonl SHA-256": sha256(data / "pairs.jsonl"),
+        "Checker": f"`lumen evidence check` ({lumen.name}) over `lumen-evidence/0.1` records",
+        "Labels": "constructed (T0, T1, T4); T2 and T3 counted only, human labels pending",
+        "Models": "none; no learned model at any step",
+    }
+    head = [
+        "# Evidence re-check on the revision corpus",
+        "",
+        "Each span of the corpus becomes one `lumen-evidence/0.1` record that cites the old revision. "
+        "The new revision is written to a temporary root and `lumen evidence check --json` re-checks every record. "
+        "Agreement is scored with the citation audit's expectations; parity compares each finding "
+        "with the Python audit.",
+        "",
+        *(f"- {k}: {v}" for k, v in provenance.items()),
+        "",
+        f"Parity with the Python citation audit: {same['equal']} of {same['items']} findings equal.",
+        *([f"Differ: {', '.join(same['differ'][:20])}"] if same["differ"] else []),
+        "",
+    ]
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / f"{args.name}.md"
+    target.write_text("\n".join([*head, *body]).rstrip() + "\n", encoding="utf-8", newline="\n")
+    summary = {"provenance": provenance, "parity": same, **data_summary}
+    (out_dir / f"{args.name}.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(target.read_text(encoding="utf-8"))
+    print(f"-> {target}")
+    sys.exit(0 if not same["differ"] else 1)
 
 
 def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
@@ -2961,6 +3018,15 @@ def main() -> None:
     p.add_argument("--name", default="m25-citation-audit")
     p.add_argument("--out-dir", default=str(ROOT / "benchmarks" / "results"))
     p.set_defaults(func=cmd_audit_citations)
+
+    p = sub.add_parser(
+        "evidence-recheck", help="re-check evidence records on a revision corpus with lumen evidence check"
+    )
+    p.add_argument("--validate", metavar="DATA", required=True, help="revision corpus folder (data/revisions)")
+    p.add_argument("--lumen", default=str(ROOT / "target" / "debug" / ("lumen.exe" if os.name == "nt" else "lumen")))
+    p.add_argument("--name", default="m40-evidence-recheck")
+    p.add_argument("--out-dir", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_evidence_recheck)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)
