@@ -2,6 +2,7 @@
 
 [Introduction](introduction.md)
 
+- [Installing and releases](install.md)
 - [Quickstart](quickstart.md)
   - [Command line](quickstart/cli.md)
   - [OpenAI proxy](quickstart/proxy.md)
