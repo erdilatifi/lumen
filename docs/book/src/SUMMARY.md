@@ -27,5 +27,6 @@
 - [Security model](security.md)
 - [Running and scaling](operations.md)
 - [Limits](limits.md)
+- [Troubleshooting](troubleshooting.md)
 - [Related tools](related.md)
 - [Design decisions](decisions.md)

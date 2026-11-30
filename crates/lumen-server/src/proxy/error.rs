@@ -12,13 +12,19 @@ pub enum ProxyError {
     Startup(String),
     #[error(transparent)]
     Certificate(#[from] lumen_certify::CertifyError),
-    #[error("upstream answered with model {served}; the certificate covers {generator}")]
+    #[error(
+        "upstream answered with model {served}; the certificate covers {generator}; pin the deployment with --model or re-issue the certificate, see {docs}#alias-change",
+        docs = lumen_core::TROUBLESHOOTING
+    )]
     ModelMismatch { served: String, generator: String },
     #[error("host '{0}' is not allowed; pass --allow-host to accept it")]
     HostNotAllowed(String),
     #[error("origin '{0}' is not allowed; pass --allow-origin to accept it")]
     OriginNotAllowed(String),
-    #[error("missing or wrong proxy token; send Authorization: Bearer <token>")]
+    #[error(
+        "missing or wrong proxy token; send Authorization: Bearer <token> with the value of LUMEN_PROXY_TOKEN or <data dir>/proxy.token, printed by `lumen proxy token`, see {docs}#wrong-token",
+        docs = lumen_core::TROUBLESHOOTING
+    )]
     Unauthorized,
     #[error("no route for {0}")]
     UnsupportedRoute(String),
@@ -32,15 +38,27 @@ pub enum ProxyError {
     ModelNotAllowed(String),
     #[error("no evidence found in the request; see `lumen proxy check`")]
     NoEvidence,
-    #[error("every admission slot is in use")]
+    #[error(
+        "every admission slot is in use; retry after Retry-After seconds or raise --permits and --queue, see {docs}#memory-pressure",
+        docs = lumen_core::TROUBLESHOOTING
+    )]
     Busy,
     #[error("the upstream answered with a redirect, which is never followed")]
     UpstreamRedirect,
-    #[error("the upstream response is larger than {0} bytes")]
+    #[error(
+        "the upstream response is larger than {0} bytes; raise --max-response-bytes, see {docs}#memory-pressure",
+        docs = lumen_core::TROUBLESHOOTING
+    )]
     UpstreamTooLarge(usize),
-    #[error("the upstream did not answer within {0} s")]
+    #[error(
+        "the upstream did not answer within {0} s; raise --timeout or check the upstream, see {docs}#upstream-unreachable",
+        docs = lumen_core::TROUBLESHOOTING
+    )]
     UpstreamTimeout(u64),
-    #[error("the upstream request failed: {0}")]
+    #[error(
+        "the upstream request failed: {0}; check --upstream and that the upstream server is running, see {docs}#upstream-unreachable",
+        docs = lumen_core::TROUBLESHOOTING
+    )]
     Upstream(String),
 }
 

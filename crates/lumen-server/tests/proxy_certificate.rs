@@ -294,6 +294,33 @@ async fn model_mismatch_blocks_when_asked() {
 }
 
 #[tokio::test]
+async fn alias_change_names_the_pin_and_the_fix() {
+    let fix = format!("{}#alias-change", lumen_core::TROUBLESHOOTING);
+    let proxy = start(certified(
+        &upstream("other", PASSAGE.into(), false).await,
+        "m",
+    ))
+    .await;
+    let body: Value = ask(&proxy, false).await.json().await.unwrap();
+    assert!(
+        warned(&body["lumen"], "answered with model other"),
+        "{body}"
+    );
+    assert!(warned(&body["lumen"], "--model"), "{body}");
+    assert!(warned(&body["lumen"], &fix), "{body}");
+
+    let block = ProxyConfig {
+        on_model_mismatch: OnModelMismatch::Block,
+        ..certified(&upstream("other", PASSAGE.into(), false).await, "m")
+    };
+    let problem: Value = ask(&start(block).await, false).await.json().await.unwrap();
+    let detail = problem["detail"].as_str().unwrap();
+    for needle in ["model other", "covers m", "--model", fix.as_str()] {
+        assert!(detail.contains(needle), "{needle}: {detail}");
+    }
+}
+
+#[tokio::test]
 async fn uncertified_runs_at_any_assurance() {
     let config = ProxyConfig {
         assurance: Some("high".into()),

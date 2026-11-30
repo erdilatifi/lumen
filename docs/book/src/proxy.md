@@ -72,6 +72,8 @@ The per-sentence verdicts and scores are in `lumen.report`, the same report `lum
 
 These requests pass through unchanged, marked `X-Lumen-Status: unverified` with `X-Lumen-Reason`: tool calls (`tool_calls`), JSON output (`structured_output`), `n > 1` (`n_gt_1`), non-text parts (`images`), an empty answer (`empty_answer`), and a request with no evidence (`no_evidence`).
 
+A streamed reply that fails part way is also `unverified`, and its `lumen` chunk carries a warning that names the cause and the fix: the upstream reply grew past `--max-response-bytes` (`upstream_too_large`), it ran past `--timeout` (`upstream_timeout`), it sent an error event or broke the connection (`upstream_error`), or it ended before `[DONE]` without a finish reason (`upstream_cut`). See [Troubleshooting](troubleshooting.md#stream-cut).
+
 With no evidence, `--no-evidence pass` (the default) forwards the request and appends `[lumen: unverified, no evidence found in the request]` to the answer. `--no-evidence block` answers 422 and sends nothing upstream.
 
 ## Certificates

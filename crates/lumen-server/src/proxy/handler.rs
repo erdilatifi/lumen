@@ -403,7 +403,8 @@ pub(super) async fn judge(
                 warnings.push("block requested but text was already streamed".to_string());
             }
             warnings.push(format!(
-                "upstream answered with model {served}; the certificate covers {generator}; release is provisional"
+                "upstream answered with model {served}; the certificate covers {generator}; release is provisional; pin the deployment with --model or re-issue the certificate, see {}#alias-change",
+                lumen_core::TROUBLESHOOTING
             ));
             if let Some(info) = report.certificate.as_mut() {
                 info.released = false;

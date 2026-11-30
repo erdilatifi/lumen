@@ -1,0 +1,64 @@
+# Troubleshooting
+
+Every error Lumen reports names its cause, the setting or input involved, and either a command or a link to one of the sections below. Each case is covered by a test in `crates/lumen-server/tests/failure_matrix.rs`, `crates/lumen-server/tests/proxy_certificate.rs` or `crates/lumen-cli/tests/failure_matrix.rs`.
+
+## Missing model
+
+A verifier or embedder is named but its files are not in the models folder (`LUMEN_MODELS_DIR`, default `~/.cache/lumen/models`). `lumen verify` exits with code 3 and the HTTP API answers `503 verify/model-unavailable`. Nothing is downloaded on its own.
+
+```
+lumen pull nli-deberta-v3-xsmall
+```
+
+`lumen doctor` lists which models are present. `--assurance exact` keeps only verbatim quotes and loads no model.
+
+## No network
+
+`lumen pull` could not reach Hugging Face. The message names the URL it tried.
+
+- Behind a proxy, set `HTTPS_PROXY` (and `HTTP_PROXY`) and run `lumen pull` again.
+- On a machine with no network, download the same files on another machine, or copy its models folder, and place them at the path the message names, under `LUMEN_MODELS_DIR`. `lumen doctor` then shows whether Lumen finds them.
+
+## Upstream unreachable
+
+The proxy could not reach the LLM server it forwards to, or the server did not answer in time. The proxy answers `502 proxy/upstream-error` or `504 proxy/upstream-timeout`.
+
+- Check the `--upstream` URL: it includes the `/v1` prefix, for example `http://127.0.0.1:11434/v1`.
+- Check that the server is running and answers `curl <upstream>/models`.
+- A slow server needs a larger `--timeout`.
+
+## Bad input
+
+The input could not be read or parsed. The message names the file and, for JSON Lines, the line number.
+
+- `lumen verify` reads one JSON object per line, each with `answer` and `evidence`; see [Command line](cli.md). Check the named line with a JSON validator.
+- A missing file or folder is named as given; paths are relative to the current folder.
+- `lumen ask` and `lumen query` need a collection that exists. Index it first with `lumen ingest <path> --collection <name>`, and list what exists with `lumen collection list`.
+
+## Unknown model
+
+A model id in the pipeline's `verify.model`, the proxy's `--backend` or `lumen pull` is not in the registry. The message lists the known ids; [Models and licences](models.md) describes each one. `lexical` needs no download. A custom backend lives under `<models dir>/backends/<id>`.
+
+## Stream cut
+
+A streamed answer ended early: the upstream closed the stream before `[DONE]` without a finish reason (`x-lumen-reason` and the final `lumen` chunk say `upstream_cut`), or it sent an error or unreadable event (`upstream_error`). The proxy never judges a partial answer: it is marked `unverified` with a warning naming the cause. Check the upstream logs, then retry the request.
+
+## Memory pressure
+
+The proxy bounds memory with limits rather than failing under load.
+
+- `--max-response-bytes` caps how much of an upstream reply is held. A larger reply ends as `unverified` with reason `upstream_too_large` when streamed, or `502 proxy/upstream-too-large` otherwise. Raise the limit if the replies are expected to be that long.
+- `--permits` sets how many replies are checked at once and `--queue` how many more may wait. When both are full the proxy answers `503 proxy/busy` with `Retry-After: 1`. Retry after that many seconds, or raise the two flags if the machine has memory to spare.
+
+## Wrong token
+
+The proxy needs `Authorization: Bearer <token>`. The token comes from `LUMEN_PROXY_TOKEN`, or else from `<data>/proxy.token`; `lumen proxy token` prints it. Clients that use the OpenAI SDK pass it as the API key.
+
+`lumen serve` with API keys needs `Authorization: Bearer <key>` with a key from `lumen key create <name>`. `lumen key list` shows which keys exist; a revoked key stays refused.
+
+## Alias change
+
+The upstream answered with a model other than the one the proxy expects: either the `--model` pin or the generator named in the certificate. An alias such as `latest` can move to a new model without notice. The release is marked provisional, or refused with `502 proxy/model-mismatch` when `--on-model-mismatch block` is set.
+
+- Pin the upstream deployment with `--model <exact id>` so the alias cannot move under you.
+- If the new model is intended, issue a new certificate for it.

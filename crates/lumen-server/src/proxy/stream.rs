@@ -18,6 +18,8 @@ use super::{NO_EVIDENCE_LINE, ProxyState};
 const DONE: &[u8] = b"data: [DONE]\n\n";
 pub const LENGTH_WARNING: &str =
     "upstream stopped at its length limit; the last sentence may be cut";
+const CUT_WARNING: &str = "the upstream stream ended before [DONE] without a finish reason; the answer may be cut and is unverified; check the upstream logs and retry";
+const ERROR_EVENT_WARNING: &str = "the upstream sent an error or unreadable event mid-stream; the answer is incomplete and unverified; check the upstream logs and retry";
 
 pub(super) struct Plan {
     pub(super) reason: Option<&'static str>,
@@ -112,14 +114,24 @@ pub(super) fn relay(
                             Ok(Some(event)) => yield Ok(frame(&event)),
                             Ok(None) => {}
                             Err(reason) => {
+                                tail.warn(ERROR_EVENT_WARNING);
                                 failure = Some(reason);
                                 break;
                             }
                         }
                     }
                 }
-                Ok(None) => break,
-                Err(e) => failure = Some(failed(&e)),
+                Ok(None) => {
+                    if tail.finish.is_empty() {
+                        tail.warn(CUT_WARNING);
+                        failure = Some("upstream_cut");
+                    }
+                    break;
+                }
+                Err(e) => {
+                    tail.warnings.push(e.to_string());
+                    failure = Some(failed(&e));
+                }
             }
         }
         for frame in tail.close(&state, plan, failure).await {
@@ -179,6 +191,13 @@ struct Tail {
 }
 
 impl Tail {
+    fn warn(&mut self, warning: &str) {
+        self.warnings.push(format!(
+            "{warning}, see {}#stream-cut",
+            lumen_core::TROUBLESHOOTING
+        ));
+    }
+
     fn absorb(&mut self, data: &str, model: &Value) -> Result<Option<Value>, &'static str> {
         let mut event: Value = serde_json::from_str(data).map_err(|_| "upstream_error")?;
         if event.get("error").is_some_and(|e| !e.is_null()) {
