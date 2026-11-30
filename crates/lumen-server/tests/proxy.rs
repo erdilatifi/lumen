@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Redirect};
 use axum::routing::post;
 use lumen_server::mock::{self, MockOptions};
 use lumen_server::proxy::upstream::key_from_env;
-use lumen_server::proxy::{self, NO_EVIDENCE_LINE, NoEvidence, ProxyConfig, ProxyState};
+use lumen_server::proxy::{self, Mode, NO_EVIDENCE_LINE, NoEvidence, ProxyConfig, ProxyState};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -458,4 +458,229 @@ async fn proxy_routes_answer_404_405_and_stream_filtered_replies() {
     assert!(body.contains("\"role\":\"assistant\""), "{body}");
     assert!(body.contains("\"lumen\":"), "{body}");
     assert!(body.ends_with("data: [DONE]\n\n"), "{body}");
+}
+
+fn streamed(content: &str, finish: &str) -> String {
+    let event = |choices: Value| {
+        let chunk = json!({ "id": "up", "object": "chat.completion.chunk", "created": 1, "model": "m", "choices": choices });
+        format!("data: {chunk}\n\n")
+    };
+    [
+        event(json!([{ "index": 0, "delta": { "role": "assistant", "content": "" }, "finish_reason": null }])),
+        event(json!([{ "index": 0, "delta": { "content": content }, "finish_reason": finish }])),
+        format!(
+            "data: {}\n\n",
+            json!({ "id": "up", "object": "chat.completion.chunk", "created": 1, "model": "m", "choices": [],
+                "usage": { "prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3 } })
+        ),
+    ]
+    .concat()
+}
+
+async fn sse(body: String) -> String {
+    spawn(Router::new().route(
+        "/v1/chat/completions",
+        post(move || {
+            let body = body.clone();
+            async move { ([("content-type", "text/event-stream")], body).into_response() }
+        }),
+    ))
+    .await
+}
+
+fn annotate(upstream: &str) -> ProxyConfig {
+    ProxyConfig {
+        mode: Mode::Annotate,
+        ..config(upstream)
+    }
+}
+
+fn streaming(mut body: Value) -> Value {
+    body["stream"] = json!(true);
+    body["stream_options"] = json!({ "include_usage": true });
+    body
+}
+
+fn bare() -> Value {
+    json!({ "model": "m", "messages": [{ "role": "user", "content": "hi" }] })
+}
+
+async fn events(response: reqwest::Response) -> Vec<Value> {
+    let body = response.text().await.unwrap();
+    assert!(body.ends_with("data: [DONE]\n\n"), "{body}");
+    body.split("\n\n")
+        .filter_map(|e| e.strip_prefix("data: "))
+        .filter(|data| *data != "[DONE]")
+        .map(|data| serde_json::from_str(data).unwrap())
+        .collect()
+}
+
+fn text(events: &[Value]) -> String {
+    events
+        .iter()
+        .filter_map(|e| {
+            e.pointer("/choices/0/delta/content")
+                .and_then(Value::as_str)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn proxy_annotate_streams_finish_usage_lumen_then_done() {
+    let proxy = start(annotate(&sse(streamed(PASSAGE, "stop")).await)).await;
+    let response = ask(&proxy, &streaming(grounded())).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(header(&response, "content-type"), "text/event-stream");
+    assert_eq!(header(&response, "x-lumen-status"), "pending");
+    let events = events(response).await;
+    assert_eq!(events.len(), 5, "{events:?}");
+    assert_eq!(events[0]["choices"][0]["delta"]["role"], "assistant");
+    assert_eq!(events[1]["choices"][0]["delta"]["content"], PASSAGE);
+    assert!(events[1]["choices"][0]["finish_reason"].is_null());
+    assert_eq!(events[2]["choices"][0]["finish_reason"], "stop");
+    assert_eq!(events[3]["usage"]["total_tokens"], 3);
+    assert_eq!(events[4]["choices"], json!([]));
+    assert_eq!(events[4]["id"], "up");
+    assert_eq!(events[4]["lumen"]["status"], "verified");
+    assert_eq!(events[4]["lumen"]["mode"], "annotate");
+}
+
+#[tokio::test]
+async fn proxy_annotate_stream_flags_length_and_tool_calls() {
+    let proxy = start(annotate(&sse(streamed(PASSAGE, "length")).await)).await;
+    let response = ask(&proxy, &streaming(grounded())).send().await.unwrap();
+    let lumen = events(response).await.pop().unwrap()["lumen"].clone();
+    assert_eq!(lumen["status"], "verified");
+    assert_eq!(lumen["warnings"], json!([proxy::stream::LENGTH_WARNING]));
+
+    let call = json!({ "id": "up", "object": "chat.completion.chunk", "model": "m", "choices": [{ "index": 0,
+        "delta": { "tool_calls": [{ "index": 0, "id": "c1", "type": "function", "function": { "name": "f", "arguments": "{}" } }] },
+        "finish_reason": "tool_calls" }] });
+    let proxy = start(annotate(
+        &sse(format!("data: {call}\n\ndata: [DONE]\n\n")).await,
+    ))
+    .await;
+    let response = ask(&proxy, &streaming(grounded())).send().await.unwrap();
+    let events = events(response).await;
+    assert_eq!(
+        events[0]["choices"][0]["delta"]["tool_calls"][0]["id"],
+        "c1"
+    );
+    assert_eq!(events[1]["choices"][0]["finish_reason"], "tool_calls");
+    let lumen = &events.last().unwrap()["lumen"];
+    assert_eq!(lumen["status"], "unverified");
+    assert_eq!(lumen["reason"], "tool_calls");
+}
+
+#[tokio::test]
+async fn proxy_pass_through_stream_has_no_lumen_chunk() {
+    let proxy = start(config(&mock("An answer.").await)).await;
+    let response = ask(&proxy, &streaming(bare())).send().await.unwrap();
+    assert_eq!(header(&response, "x-lumen-status"), "unverified");
+    assert_eq!(header(&response, "x-lumen-reason"), "no_evidence");
+    let events = events(response).await;
+    assert_eq!(text(&events), format!("An answer.{NO_EVIDENCE_LINE}"));
+    assert!(
+        events.iter().all(|e| e.get("lumen").is_none()),
+        "{events:?}"
+    );
+}
+
+#[tokio::test]
+async fn proxy_failed_relay_ends_with_a_lumen_chunk() {
+    let reply = "one two three four five six seven eight";
+    let failing = spawn(mock::router(MockOptions {
+        reply: Some(reply.into()),
+        fail_after: Some(2),
+        ..MockOptions::default()
+    }))
+    .await;
+    let slow = spawn(mock::router(MockOptions {
+        reply: Some(reply.into()),
+        delay_ms: 300,
+        ..MockOptions::default()
+    }))
+    .await;
+    let cases = [
+        (config(&failing), "upstream_error"),
+        (
+            ProxyConfig {
+                max_response_bytes: 200,
+                ..config(&mock(reply).await)
+            },
+            "upstream_too_large",
+        ),
+        (
+            ProxyConfig {
+                upstream_timeout: Duration::from_millis(500),
+                ..config(&slow)
+            },
+            "upstream_timeout",
+        ),
+    ];
+    for (config, reason) in cases {
+        let proxy = start(config).await;
+        let response = ask(&proxy, &streaming(bare())).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let events = events(response).await;
+        assert!(!text(&events).contains(NO_EVIDENCE_LINE), "{events:?}");
+        let lumen = &events.last().unwrap()["lumen"];
+        assert_eq!(lumen["status"], "unverified", "{reason}");
+        assert_eq!(lumen["reason"], reason);
+    }
+}
+
+#[tokio::test]
+async fn proxy_filter_converts_a_buffered_reply_to_sse() {
+    let (upstream, seen) = recording(PASSAGE).await;
+    let proxy = start(config(&upstream)).await;
+    let response = ask(&proxy, &streaming(grounded())).send().await.unwrap();
+    assert_eq!(header(&response, "x-lumen-status"), "verified");
+    let events = events(response).await;
+    assert_eq!(text(&events), PASSAGE);
+    assert_eq!(events.last().unwrap()["lumen"]["status"], "verified");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0].1["stream"], false);
+    assert!(seen[0].1.get("stream_options").is_none());
+}
+
+#[tokio::test]
+async fn proxy_filter_streams_a_buffered_tool_call() {
+    let router = Router::new().route(
+        "/v1/chat/completions",
+        post(|| async {
+            axum::Json(json!({ "id": "up", "object": "chat.completion", "model": "m",
+                "choices": [{ "index": 0, "finish_reason": "tool_calls", "message": { "role": "assistant", "content": null,
+                    "tool_calls": [{ "id": "c1", "type": "function", "function": { "name": "f", "arguments": "{}" } }] } }] }))
+        }),
+    );
+    let proxy = start(config(&spawn(router).await)).await;
+    let response = ask(&proxy, &streaming(grounded())).send().await.unwrap();
+    assert_eq!(header(&response, "x-lumen-reason"), "tool_calls");
+    let events = events(response).await;
+    assert_eq!(
+        events[1]["choices"][0]["delta"]["tool_calls"][0]["index"],
+        0
+    );
+    assert_eq!(events[2]["choices"][0]["finish_reason"], "tool_calls");
+    assert_eq!(events[3]["lumen"]["status"], "unverified");
+}
+
+#[tokio::test]
+async fn proxy_annotate_keeps_content_and_still_blocks_no_evidence() {
+    let unsupported = "Bananas grow on the moon in purple clusters.";
+    let proxy = start(annotate(&mock(unsupported).await)).await;
+    let response = ask(&proxy, &grounded()).send().await.unwrap();
+    assert_eq!(header(&response, "x-lumen-status"), "abstained");
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["choices"][0]["message"]["content"], unsupported);
+    assert_eq!(body["lumen"]["mode"], "annotate");
+
+    let blocking = start(ProxyConfig {
+        no_evidence: NoEvidence::Block,
+        ..annotate(&mock(unsupported).await)
+    })
+    .await;
+    let response = ask(&blocking, &bare()).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
