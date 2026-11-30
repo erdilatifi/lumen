@@ -913,10 +913,12 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             reply_file,
         } => {
             let reply = match reply_file {
-                Some(path) => Some(
-                    std::fs::read_to_string(&path)
-                        .with_context(|| format!("cannot read {}", path.display()))?,
-                ),
+                Some(path) => Some(std::fs::read_to_string(&path).with_context(|| {
+                    format!(
+                        "cannot read --reply-file {}; check the path",
+                        path.display()
+                    )
+                })?),
                 None => None,
             };
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
@@ -1331,14 +1333,6 @@ async fn ingest(
 ) -> Result<()> {
     let engine = Engine::new(config)?;
     let pipeline = engine.pipeline(pipeline.as_deref())?;
-    let wanted = policy.map(LlmPolicy::parse);
-    let c = engine
-        .store
-        .create_collection(collection, wanted.unwrap_or_default())?;
-    if let Some(policy) = wanted.filter(|p| *p != c.llm_policy) {
-        engine.store.set_policy(&c.id, policy)?;
-        eprintln!("collection {collection} is now {}", policy.as_str());
-    }
     let scratch = engine.config.data_dir.join("scratch");
     let loaded = lumen_ingest::load(&IngestSource::parse(source), &scratch, &|done, total| {
         if done == total || done.is_multiple_of(25) {
@@ -1348,6 +1342,14 @@ async fn ingest(
     .await
     .with_context(|| format!("loading {source}"))?;
     let loaded = Loaded { validity, ..loaded };
+    let wanted = policy.map(LlmPolicy::parse);
+    let c = engine
+        .store
+        .create_collection(collection, wanted.unwrap_or_default())?;
+    if let Some(policy) = wanted.filter(|p| *p != c.llm_policy) {
+        engine.store.set_policy(&c.id, policy)?;
+        eprintln!("collection {collection} is now {}", policy.as_str());
+    }
     let total = loaded.total;
     eprintln!("found {total} documents in {source}");
     let printed = Cell::new(Instant::now());

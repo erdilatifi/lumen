@@ -22,15 +22,15 @@ Each path into Lumen works when it is used as its own tests use it. A new user d
 | no-network | proxy | upstream port refused | `--upstream`, `#upstream-unreachable` |
 | bad-input | `lumen verify` | malformed JSONL | input path and line, `#bad-input` |
 | bad-input | `lumen verify` | missing input file | `#bad-input` |
-| bad-input | `lumen ask` | unknown collection | `lumen ingest <path> --collection <name>` |
-| bad-input | `lumen ingest` | missing path | `#bad-input` |
-| bad-input | `lumen verify` | unknown verifier id | `lumen models` / `#unknown-verifier` |
+| bad-input | `lumen query` / `lumen ask` | unknown collection | `lumen ingest <path> --collection <name>`, `#bad-input` |
+| bad-input | `lumen ingest` | missing path (no empty collection is left) | `#bad-input` |
+| unknown-model | `lumen pull` | unknown model id | known ids listed, `#unknown-model` |
 | stream-cut | proxy | `drop_after` (clean EOF before `[DONE]`) | `#stream-cut` |
 | stream-cut | proxy | `fail_after` (error event) | `#stream-cut` |
 | memory-pressure | proxy | `max_response_bytes` below the reply | `--max-response-bytes` |
 | memory-pressure | proxy | admission slots and queue full | `--permits`, `--queue` |
 | wrong-token | proxy | wrong bearer token | `LUMEN_PROXY_TOKEN`, `<data>/proxy.token` |
-| wrong-token | `lumen serve` | unknown API key | `lumen key create` |
+| wrong-token | `lumen serve` | unknown API key | `lumen key create <name>`, `#wrong-token` |
 | alias-change | proxy | upstream serves another model | `--model` pin or re-certify, `#alias-change` |
 
 ## Design

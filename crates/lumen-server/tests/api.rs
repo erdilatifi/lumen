@@ -2312,3 +2312,16 @@ async fn a_certificate_without_a_monitor_reports_unmonitored() {
     assert!(text.contains("lumen_monitor_state 0"), "{text}");
     assert!(!text.contains("lumen_monitor_labels"), "{text}");
 }
+
+#[tokio::test]
+async fn an_unknown_api_key_names_the_command_that_makes_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, problem) = verify_as(&engine, Some("lk_not_a_real_key")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{problem}");
+    let detail = problem["detail"].as_str().unwrap();
+    assert!(detail.contains("unknown or revoked API key"), "{detail}");
+    assert!(detail.contains("lumen key create <name>"), "{detail}");
+    let fix = format!("{}#wrong-token", lumen_core::TROUBLESHOOTING);
+    assert!(detail.contains(&fix), "{detail}");
+}

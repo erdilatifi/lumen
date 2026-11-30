@@ -142,8 +142,7 @@ pub async fn guard(
         Some(token) => match engine.store.api_key_by_hash(&hash_key(token)) {
             Ok(Some(k)) => Some(k),
             Ok(None) => {
-                return ApiError::new(StatusCode::UNAUTHORIZED, "unknown or revoked API key")
-                    .into_response();
+                return ApiError::new(StatusCode::UNAUTHORIZED, unknown_key()).into_response();
             }
             Err(e) => return ApiError::from(e).into_response(),
         },
@@ -198,6 +197,13 @@ pub async fn guard(
         started.elapsed().as_secs_f64() * 1000.0,
     );
     response
+}
+
+fn unknown_key() -> String {
+    format!(
+        "unknown or revoked API key; send Authorization: Bearer <key> with a key from `lumen key create <name>`, list keys with `lumen key list`, see {}#wrong-token",
+        lumen_core::TROUBLESHOOTING
+    )
 }
 
 #[cfg(test)]

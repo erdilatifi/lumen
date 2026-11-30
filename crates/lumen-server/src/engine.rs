@@ -135,7 +135,12 @@ impl Engine {
     pub fn collection(&self, id_or_name: &str) -> Result<Collection> {
         self.store
             .collection(id_or_name)?
-            .ok_or_else(|| Error::NotFound(format!("collection '{id_or_name}'")))
+            .ok_or_else(|| {
+                Error::NotFound(format!(
+                    "collection '{id_or_name}'; index it with `lumen ingest <path> --collection {id_or_name}` and list collections with `lumen collection list`, see {}#bad-input",
+                    lumen_core::TROUBLESHOOTING
+                ))
+            })
     }
 
     pub fn collection_or_create(&self, name: &str) -> Result<Collection> {

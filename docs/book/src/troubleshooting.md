@@ -31,8 +31,8 @@ The proxy could not reach the LLM server it forwards to, or the server did not a
 
 The input could not be read or parsed. The message names the file and, for JSON Lines, the line number.
 
-- `lumen verify` reads one JSON object per line, each with `answer` and `evidence`; see [Command line](cli.md). Check the named line with a JSON validator.
-- A missing file or folder is named as given; paths are relative to the current folder.
+- `lumen verify` reads one JSON object per line, each with `answer` and `passages`; see [Command line](cli.md). Check the named line with a JSON validator. `-` reads stdin.
+- A missing file or folder is named as given; paths are relative to the current folder. `lumen ingest` on a missing path creates no collection.
 - `lumen ask` and `lumen query` need a collection that exists. Index it first with `lumen ingest <path> --collection <name>`, and list what exists with `lumen collection list`.
 
 ## Unknown model

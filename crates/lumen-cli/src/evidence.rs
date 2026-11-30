@@ -256,7 +256,12 @@ fn read(input: &str) -> Result<String, Refusal> {
     } else {
         std::fs::read_to_string(input).map(|t| text = t)
     };
-    read.map_err(|e| Refusal(format!("cannot read {input}: {e}")))?;
+    read.map_err(|e| {
+        Refusal(format!(
+            "cannot read {input}: {e}; check the path, or pass - to read stdin, see {}#bad-input",
+            lumen_core::TROUBLESHOOTING
+        ))
+    })?;
     Ok(text)
 }
 
@@ -267,7 +272,15 @@ fn rows<T: DeserializeOwned>(text: &str) -> Result<Vec<T>, Refusal> {
     text.lines()
         .enumerate()
         .filter(|(_, l)| !l.trim().is_empty())
-        .map(|(i, l)| serde_json::from_str(l).map_err(|e| Refusal(format!("line {}: {e}", i + 1))))
+        .map(|(i, l)| {
+            serde_json::from_str(l).map_err(|e| {
+                Refusal(format!(
+                    "line {}: {e}; send one JSON object per line, see {}#bad-input",
+                    i + 1,
+                    lumen_core::TROUBLESHOOTING
+                ))
+            })
+        })
         .collect()
 }
 

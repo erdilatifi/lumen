@@ -62,9 +62,13 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
             .get(&url)
             .send()
             .await
-            .map_err(|e| Error::Model(format!("{url}: {e}")))?;
+            .map_err(|e| offline(&url, &e.to_string(), &target))?;
         if !response.status().is_success() {
-            return Err(Error::Model(format!("{url}: HTTP {}", response.status())));
+            return Err(offline(
+                &url,
+                &format!("HTTP {}", response.status()),
+                &target,
+            ));
         }
         let bytes = response
             .bytes()
@@ -81,4 +85,12 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
         );
     }
     Ok(dir)
+}
+
+fn offline(url: &str, cause: &str, target: &Path) -> Error {
+    Error::Model(format!(
+        "cannot download {url}: {cause}; check the network and HTTPS_PROXY, or copy the file to {} by hand, see {}#no-network",
+        target.display(),
+        lumen_core::TROUBLESHOOTING
+    ))
 }

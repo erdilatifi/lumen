@@ -121,7 +121,12 @@ pub fn spec(id: &str) -> Option<&'static Spec> {
 }
 
 fn unknown(kind: &str, id: &str) -> Error {
-    Error::Config(format!("unknown {kind} '{id}'"))
+    let known: Vec<&str> = SPECS.iter().map(|s| s.id).collect();
+    Error::Config(format!(
+        "unknown {kind} '{id}'; known models are lexical, {}, or a backend under <models dir>/backends; see {}#unknown-model",
+        known.join(", "),
+        lumen_core::TROUBLESHOOTING
+    ))
 }
 
 #[cfg(not(feature = "onnx"))]

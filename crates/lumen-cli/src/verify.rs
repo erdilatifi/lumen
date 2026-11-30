@@ -102,6 +102,18 @@ impl InputError {
         }
     }
 
+    fn within(self, input: &str) -> Self {
+        let source = if input == "-" { "stdin" } else { input };
+        Self {
+            detail: format!(
+                "{}; input {source}, see {}#bad-input",
+                self.detail,
+                lumen_core::TROUBLESHOOTING
+            ),
+            ..self
+        }
+    }
+
     fn problem(&self) -> Value {
         let title = match self.kind {
             "verify/too-large" => "Verify request too large",
@@ -279,8 +291,12 @@ impl Sidecar<'_> {
         line: &str,
         number: usize,
     ) -> Result<Report, (&'static str, String)> {
-        let value = serde_json::from_str(line)
-            .map_err(|e| ("verify/invalid-request", format!("line {number}: {e}")))?;
+        let value = serde_json::from_str(line).map_err(|e| {
+            let docs = lumen_core::TROUBLESHOOTING;
+            let detail =
+                format!("line {number}: {e}; send one JSON object per line, see {docs}#bad-input");
+            ("verify/invalid-request", detail)
+        })?;
         let row = Row {
             line: number,
             bytes: line.trim_end().len(),
@@ -432,12 +448,14 @@ fn prepare(args: &Args) -> Result<(Vec<Request>, Vec<Rule>), InputError> {
             ));
         }
         (None, Some(answer)) => vec![single(args, answer)],
-        (Some(input), None) => rows(&read(input)?)?,
+        (Some(input), None) => rows(&read(input)?).map_err(|e| e.within(input))?,
     };
+    let source = args.input.as_deref().unwrap_or("--answer");
     let requests = rows
         .into_iter()
         .map(|row| request(row, map.as_ref(), args.assurance.as_deref(), &args.limits))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.within(source))?;
     Ok((requests, rules))
 }
 
@@ -460,7 +478,12 @@ fn read(input: &str) -> Result<String, InputError> {
     } else {
         std::fs::read_to_string(input).map(|t| text = t)
     };
-    read.map_err(|e| InputError::invalid(format!("cannot read {input}: {e}")))?;
+    read.map_err(|e| {
+        InputError::invalid(format!(
+            "cannot read {input}: {e}; check the path, or pass - to read stdin, see {}#bad-input",
+            lumen_core::TROUBLESHOOTING
+        ))
+    })?;
     Ok(text)
 }
 

@@ -250,6 +250,13 @@ fn hidden(entry: &walkdir::DirEntry) -> bool {
 }
 
 pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
+    if !root.exists() {
+        return Err(Error::NotFound(format!(
+            "path {}; check the path, which is relative to the current folder, see {}#bad-input",
+            root.display(),
+            lumen_core::TROUBLESHOOTING
+        )));
+    }
     if root.is_file() {
         let (kind, language) = classify(root)
             .ok_or_else(|| Error::Invalid(format!("unsupported file {}", root.display())))?;
