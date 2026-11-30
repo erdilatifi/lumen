@@ -2,7 +2,7 @@
 
 Call the verifier from Python, with no server and no port.
 
-1. Install the package: `pip install lumen-verify`.
+1. Install the package: `pip install lumen-verify`. From a checkout, before a release is on PyPI, `pip install ./sdk/python` installs it without the bundled binary.
 2. Put the `lumen` binary on your `PATH`, or set `LUMEN_BIN` to it.
 3. Download the verifier once: `lumen pull nli-deberta-v3-xsmall`.
 4. Call it:

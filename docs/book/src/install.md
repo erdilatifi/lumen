@@ -24,7 +24,7 @@ The script downloads the archive for your platform from the release, checks it a
 pip install lumen-verify
 ```
 
-The wheel for Linux x86_64 (glibc 2.35 or newer), macOS arm64 and Windows x86_64 carries the `lumen` binary and its ONNX runtime, so `lumen_verify.check` works with nothing else installed. Python 3.11 or newer. `python -m lumen_verify` runs the bundled binary, for example `python -m lumen_verify pull nli-deberta-v3-xsmall`. On other platforms pip takes the source distribution, which looks for `lumen` through `LUMEN_BIN` or `PATH`.
+The wheel for Linux x86_64 (glibc 2.35 or newer), macOS arm64 and Windows x86_64 carries the `lumen` binary and its ONNX runtime, so `lumen_verify.check` works with nothing else installed. Python 3.11 or newer. `python -m lumen_verify` runs the bundled binary, for example `python -m lumen_verify pull nli-deberta-v3-xsmall`. On other platforms pip takes the source distribution, which looks for `lumen` through `LUMEN_BIN` or `PATH`; so does `pip install ./sdk/python` from a checkout.
 
 ## Container image
 
