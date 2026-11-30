@@ -780,7 +780,10 @@ async fn run(cli: Cli) -> Result<()> {
             axum::serve(listener, lumen_server::mock::router(options)).await?;
             Ok(())
         }
-        Command::Proxy(args) => proxy::run(args, &config).await,
+        Command::Proxy(args) => match proxy::run(args, &config).await? {
+            0 => Ok(()),
+            code => std::process::exit(i32::from(code)),
+        },
         Command::Key { action } => {
             let engine = Engine::new(config)?;
             match action {

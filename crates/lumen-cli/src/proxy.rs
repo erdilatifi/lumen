@@ -2,18 +2,25 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 use lumen_server::ServerConfig;
-use lumen_server::proxy::gate::{TOKEN_ENV, resolve_token};
+use lumen_server::proxy::gate::{TOKEN_ENV, outside_profile_warning, resolve_token, rotate_token};
+use lumen_server::proxy::handler::{Inspection, inspect};
 use lumen_server::proxy::upstream::{UpstreamKind, key_from_env};
 use lumen_server::proxy::{
     DEFAULT_MAX_QUEUE, DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_PORT, DEFAULT_TIMEOUT_S,
-    DEFAULT_VERIFY_PERMITS, NoEvidence, ProxyConfig, ProxyState,
+    DEFAULT_VERIFY_PERMITS, Mode as ProxyMode, NoEvidence, ProxyConfig, ProxyState,
 };
 use lumen_verify::Checker;
+use lumen_verify::format::PassageInput;
+use serde_json::{Value, json};
+
+use crate::verify::INPUT_ERROR;
 
 const HOST_ENV: &str = "LUMEN_HOST";
+pub const NO_EVIDENCE: u8 = 10;
+pub const PASS_THROUGH: u8 = 11;
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Kind {
@@ -24,6 +31,7 @@ pub enum Kind {
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Mode {
     Filter,
+    Annotate,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -38,13 +46,38 @@ pub enum Assurance {
     Exact,
 }
 
+#[derive(clap::Subcommand)]
+pub enum Action {
+    #[command(about = "Print the proxy token on stdout, or replace it with --rotate")]
+    Token {
+        #[arg(long, help = "Write a new random token and print it")]
+        rotate: bool,
+        #[arg(
+            long,
+            help = "File that holds the proxy token [default: LUMEN_PROXY_TOKEN, else <data>/proxy.token]"
+        )]
+        token_file: Option<PathBuf>,
+    },
+    #[command(
+        about = "Show the evidence and pass-through reason one chat request gets, without calling the upstream; exit 0 evidence, 10 no evidence, 11 other pass-through, 2 bad input"
+    )]
+    Check {
+        #[arg(long, help = "JSON chat request [default: stdin]")]
+        request: Option<PathBuf>,
+    },
+}
+
 #[derive(clap::Args)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub struct Args {
+    #[command(subcommand)]
+    action: Option<Action>,
     #[arg(
         long,
+        required = true,
         help = "Base URL of the OpenAI-compatible upstream, e.g. https://api.openai.com/v1"
     )]
-    upstream: String,
+    upstream: Option<String>,
     #[arg(
         long,
         value_enum,
@@ -56,7 +89,7 @@ pub struct Args {
         long,
         value_enum,
         default_value = "filter",
-        help = "filter replaces unsupported sentences before the reply leaves the proxy"
+        help = "filter replaces unsupported sentences before the reply leaves the proxy; annotate keeps the upstream reply and adds a lumen verdict"
     )]
     mode: Mode,
     #[arg(long, short, default_value_t = DEFAULT_PORT, help = "Port to listen on")]
@@ -117,8 +150,97 @@ pub struct Args {
     backend: Option<String>,
 }
 
-pub async fn run(args: Args, config: &ServerConfig) -> Result<()> {
-    let Mode::Filter = args.mode;
+pub async fn run(mut args: Args, config: &ServerConfig) -> Result<u8> {
+    match args.action.take() {
+        Some(Action::Token { rotate, token_file }) => {
+            token(rotate, token_file.as_deref(), &config.data_dir)
+        }
+        Some(Action::Check { request }) => Ok(check(request.as_deref())),
+        None => serve(args, config).await.map(|()| 0),
+    }
+}
+
+fn token(rotate: bool, file: Option<&Path>, data_dir: &Path) -> Result<u8> {
+    let env = std::env::var(TOKEN_ENV)
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    let token = match (rotate, file, env) {
+        (true, None, Some(_)) => bail!(
+            "{TOKEN_ENV} is set and the proxy reads its token from there; change that variable instead"
+        ),
+        (true, file, _) => rotate_token(file, data_dir)?,
+        (false, file, env) => resolve_token(file, env, data_dir)?,
+    };
+    match &token.path {
+        Some(path) => eprintln!("proxy token file: {}", path.display()),
+        None => eprintln!("proxy token read from {TOKEN_ENV}"),
+    }
+    warn_outside_profile(token.path.as_deref());
+    println!("{}", token.value);
+    Ok(0)
+}
+
+fn check(request: Option<&Path>) -> u8 {
+    let raw = match request {
+        Some(path) => {
+            std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))
+        }
+        None => std::io::read_to_string(std::io::stdin()).context("cannot read stdin"),
+    };
+    let inspected = raw.and_then(|raw| {
+        let body: Value = serde_json::from_str(&raw).context("the request is not JSON")?;
+        Ok(inspect(&body)?)
+    });
+    let Inspection { evidence, reason } = match inspected {
+        Ok(inspection) => inspection,
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            return INPUT_ERROR;
+        }
+    };
+    let passages: Vec<Value> = evidence
+        .passages
+        .iter()
+        .enumerate()
+        .map(|(i, passage)| {
+            let (id, text) = match passage {
+                PassageInput::Passage(p) => (p.id.clone(), &p.text),
+                PassageInput::Text(text) => ((i + 1).to_string(), text),
+            };
+            json!({ "id": id, "chars": text.chars().count() })
+        })
+        .collect();
+    let report = json!({
+        "verify": reason.is_none(),
+        "reason": reason,
+        "evidence": evidence.counts,
+        "passages": passages,
+    });
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&report).unwrap_or_default()
+    );
+    match reason {
+        None => 0,
+        Some("no_evidence") => NO_EVIDENCE,
+        Some(_) => PASS_THROUGH,
+    }
+}
+
+fn warn_outside_profile(path: Option<&Path>) {
+    if !cfg!(windows) {
+        return;
+    }
+    let profile = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    if let Some(warning) = path.and_then(|p| outside_profile_warning(p, profile.as_deref())) {
+        eprintln!("{warning}");
+    }
+}
+
+async fn serve(args: Args, config: &ServerConfig) -> Result<()> {
+    let Some(upstream) = args.upstream else {
+        bail!("--upstream is required");
+    };
     let upstream_key = key_from_env(args.upstream_key_env.as_deref(), |n| std::env::var(n).ok())?;
     let token = resolve_token(
         args.token_file.as_deref(),
@@ -126,6 +248,7 @@ pub async fn run(args: Args, config: &ServerConfig) -> Result<()> {
         &config.data_dir,
     )?;
     announce_token(token.path.as_deref(), token.created, &token.value);
+    warn_outside_profile(token.path.as_deref());
     let (host, host_source) = match (args.host, std::env::var(HOST_ENV).ok()) {
         (Some(host), _) => (host, "--host"),
         (None, Some(host)) => (host, HOST_ENV),
@@ -150,6 +273,10 @@ pub async fn run(args: Args, config: &ServerConfig) -> Result<()> {
             Kind::Azure => UpstreamKind::Azure,
         },
         upstream_key,
+        mode: match args.mode {
+            Mode::Filter => ProxyMode::Filter,
+            Mode::Annotate => ProxyMode::Annotate,
+        },
         host: host.clone(),
         host_source,
         expose: args.expose,
@@ -166,13 +293,14 @@ pub async fn run(args: Args, config: &ServerConfig) -> Result<()> {
         max_queue: args.queue,
         max_response_bytes: args.max_response_bytes,
         upstream_timeout: Duration::from_secs(args.timeout),
-        ..ProxyConfig::new(args.upstream, token.value)
+        ..ProxyConfig::new(upstream, token.value)
     };
     let state = Arc::new(ProxyState::new(proxy, checker)?);
     let listener = tokio::net::TcpListener::bind((host.as_str(), args.port)).await?;
     let addr = listener.local_addr()?;
     eprintln!(
-        "lumen proxy (filter) on http://{addr}/v1 -> {}",
+        "lumen proxy ({}) on http://{addr}/v1 -> {}",
+        state.config.mode.name(),
         state.upstream_origin()
     );
     lumen_server::proxy::serve(state, listener).await?;
