@@ -1877,6 +1877,7 @@ dependencies = [
  "lumen-stats",
  "lumen-store",
  "lumen-verify",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",
