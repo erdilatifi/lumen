@@ -35,6 +35,14 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: OpenAI SDK through the proxy
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv run pytest -q tests/test_proxy_sdk.py
       - name: OpenAPI contract
         run: |
           cargo run -q -p lumen-cli -- openapi > "$RUNNER_TEMP/openapi.json"

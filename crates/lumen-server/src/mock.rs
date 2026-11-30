@@ -162,9 +162,15 @@ async fn chat(
             if delay > 0 {
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
-            let chunk = json!({ "id": "mock", "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": { "content": w } }] });
+            let delta = match i {
+                0 => json!({ "role": "assistant", "content": w }),
+                _ => json!({ "content": w }),
+            };
+            let chunk = json!({ "id": "mock", "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": delta, "finish_reason": null }] });
             yield Ok(Event::default().data(chunk.to_string()));
         }
+        let stop = json!({ "id": "mock", "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }] });
+        yield Ok(Event::default().data(stop.to_string()));
         yield Ok(Event::default().data("[DONE]"));
     };
     Sse::new(stream).into_response()
