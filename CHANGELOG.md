@@ -40,7 +40,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A fifth verdict, `uncertain`, with reason codes, for standalone checks; the margin is fitted by `lumen-lab margin` on dev claims.
 - `lumen-lab verify-input` writes the baseline input from labelled claims.
 - `lumen-lab reference-*` imports RAGTruth QA as external human-labelled reference data, pinned by URL, size and SHA-256, with its licence and published agreement recorded. It sizes fit, calibration and lock splits by the floor rule, splits by question group with a salt drawn from a committed secret and a drand beacon round, freezes them in `benchmarks/reference/ragtruth-qa.json`, and logs every read in a hash-chained access log.
-- `reference-audit` checks the log chain, the split's provenance and the read rules; `--no-heldout` fails on any calibration or lock read and runs in CI against the freeze commit.
+- `reference-audit` checks the log chain, the split's provenance and the read rules; `--no-heldout` fails on any calibration or lock read. CI runs the audit without it, because the preregistered held-out reads are in the log.
 - `reference-baseline` scores `lumen verify` reports on the fit split: answer and sentence AUROC, risk-coverage, the verdict operating point with a Clopper-Pearson bound on primary responses, length and model controls, and cluster-bootstrap intervals.
 - `--assurance exact` on `lumen verify` and `options.assurance: "exact"` on `POST /v1/verify` release a sentence only when it appears word for word in a passage and no context rule (partial quote, entity, attribution, condition, negation, scope, repeated) fires. No model runs. New reasons `not_verbatim` and `context_*`; the report carries `verifier.assurance`.
 - `lumen-lab exact-recheck` re-derives exact reports in pure Python and lists every difference; `lumen-lab exact-measure` runs the pre-registered T10 analysis and the coverage on the fit split.
@@ -69,6 +69,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A sentence decided clause by clause now scores its weakest clause and takes its evidence from the clauses. A numbered claim held by its clauses stays supported, and engine verdicts for such sentences can change.
 - NLI pairs from every sentence of an answer are scored in one batched pass.
 - `ClaimCheck` gains `clause_decided`. `lumen lab verify-bench` rows gain `status` and `contradicted`.
+- The GitHub Action's step summary is built with `sed` and `awk`; it no longer needs `jq`.
+- `lumen collection list` and `lumen index list` with nothing to list say on stderr how to index a first collection. `lumen pull --help` names the verifier and embedder ids.
 
 ### Unchanged
 
