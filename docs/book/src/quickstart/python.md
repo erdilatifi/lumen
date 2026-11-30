@@ -1,0 +1,19 @@
+# Quickstart: Python
+
+Call the verifier from Python, with no server and no port.
+
+1. Install the package: `pip install lumen-verify`.
+2. Put the `lumen` binary on your `PATH`, or set `LUMEN_BIN` to it.
+3. Download the verifier once: `lumen pull nli-deberta-v3-xsmall`.
+4. Call it:
+
+   ```python
+   from lumen_verify import check
+
+   report = check("The cache is flushed on stop.", ["The cache is flushed when the server stops."])
+   print(report["status"], [s["verdict"] for s in report["sentences"]])
+   ```
+
+5. Reuse the process: later calls go to the same `lumen verify --stdio` sidecar, which holds the model, about 1 GB on the lite profile.
+
+`examples/python-check/run.sh` runs two calls and checks that one sidecar served both. Exceptions and timeouts are in `sdk/python/README.md`.

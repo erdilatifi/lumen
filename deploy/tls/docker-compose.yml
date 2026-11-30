@@ -1,0 +1,44 @@
+name: lumen-tls
+
+services:
+  lumen:
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+    image: lumen:local
+    command:
+      - lumen
+      - proxy
+      - --upstream
+      - ${LUMEN_UPSTREAM:-https://api.openai.com/v1}
+      - --port
+      - "7702"
+      - --allow-host
+      - ${LUMEN_DOMAIN:?set LUMEN_DOMAIN to the public name}
+    environment:
+      LUMEN_HOST: 127.0.0.1
+      LUMEN_UPSTREAM_API_KEY: ${LUMEN_UPSTREAM_API_KEY:?set LUMEN_UPSTREAM_API_KEY}
+      LUMEN_PROXY_TOKEN: ${LUMEN_PROXY_TOKEN:?set LUMEN_PROXY_TOKEN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - lumen-data:/data
+      - lumen-models:/models
+    mem_limit: 2g
+
+  caddy:
+    image: caddy:2.10.0
+    network_mode: service:lumen
+    environment:
+      LUMEN_DOMAIN: ${LUMEN_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - lumen
+
+volumes:
+  lumen-data:
+  lumen-models:
+  caddy-data:
