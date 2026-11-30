@@ -198,7 +198,11 @@ proptest! {
     fn fixed_sequence_ignores_data_past_the_first_failure(answers in prop::collection::vec(answer(), 1..300), target in 0.01..0.5f64) {
         let grid = grid();
         let sequence = fixed_sequence(&grid, &answers, target, 0.025).unwrap();
-        let last = *sequence.steps.last().unwrap();
+        let Some(&last) = sequence.steps.last() else {
+            prop_assert!(sequence.chosen().is_none());
+            prop_assert!(grid.points().iter().all(|&t| answers.iter().all(|a| a.outcome(t).is_none())));
+            return Ok(());
+        };
         if let Some(chosen) = sequence.chosen() {
             let last_pass = sequence.steps.iter().rev().find(|s| s.passed).unwrap();
             prop_assert_eq!(chosen, last_pass);
