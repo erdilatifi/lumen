@@ -1,0 +1,35 @@
+name: Claim correction
+description: A number or statement in the README, book or method write-up looks wrong or unsupported
+labels: [claims]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: File and section, or a link to the line.
+    validations:
+      required: true
+  - type: input
+    id: row
+    attributes:
+      label: Ledger row
+      description: The `docs/claims-ledger.md` row number the claim links to, if any.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: What the text says, what the source file or test shows, and how you checked.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - number differs from its source
+        - wrong label type
+        - claim has no ledger row or test
+        - claim overstates the result
+        - other
+    validations:
+      required: true
