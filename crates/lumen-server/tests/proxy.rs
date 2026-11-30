@@ -684,3 +684,16 @@ async fn proxy_annotate_keeps_content_and_still_blocks_no_evidence() {
     let response = ask(&blocking, &bare()).send().await.unwrap();
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn proxy_verifier_failure_fails_open_as_unverified() {
+    let long = "The tower is tall. ".repeat(lumen_verify::Limits::default().max_sentences + 1);
+    let proxy = start(config(&mock(long.trim()).await)).await;
+    let response = ask(&proxy, &grounded()).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(header(&response, "x-lumen-status"), "unverified");
+    assert_eq!(header(&response, "x-lumen-reason"), "answer_too_large");
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["choices"][0]["message"]["content"], long.trim());
+    assert_eq!(body["lumen"]["warnings"], json!(["verify/too-large"]));
+}
