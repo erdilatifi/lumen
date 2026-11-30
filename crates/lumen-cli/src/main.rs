@@ -24,6 +24,10 @@ use lumen_server::answer::AnswerRequest;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
 
+const NO_COLLECTIONS: &str =
+    "no collections yet; index one with `lumen ingest <path> --collection <name>`";
+const NO_INDEXES: &str = "no indexes yet; build one with `lumen ingest <path> --collection <name>`";
+
 #[derive(Parser)]
 #[command(
     name = "lumen",
@@ -365,7 +369,10 @@ Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs l
     Openapi,
     #[command(about = "Download a model ahead of first use")]
     Pull {
-        #[arg(default_value = lumen_models::DEFAULT_READER, help = "Model name")]
+        #[arg(
+            default_value = lumen_models::DEFAULT_READER,
+            help = "Model id, such as nli-deberta-v3-xsmall (the verifier) or bge-small-en-v1.5 (the embedder); the default is the extractive reader"
+        )]
         model: String,
     },
     #[command(about = "Delete old document revisions that nothing cites")]
@@ -984,7 +991,11 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let engine = Engine::new(config)?;
             match action {
                 CollectionAction::List => {
-                    for c in engine.store.collections()? {
+                    let collections = engine.store.collections()?;
+                    if collections.is_empty() {
+                        eprintln!("{NO_COLLECTIONS}");
+                    }
+                    for c in collections {
                         println!("{}", collection_line(&c));
                     }
                 }
@@ -1001,7 +1012,11 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let engine = Engine::new(config)?;
             match action {
                 IndexAction::List => {
-                    for row in index_rows(&engine.store)? {
+                    let rows = index_rows(&engine.store)?;
+                    if rows.is_empty() {
+                        eprintln!("{NO_INDEXES}");
+                    }
+                    for row in rows {
                         println!("{row}");
                     }
                 }

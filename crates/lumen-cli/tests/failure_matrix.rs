@@ -201,6 +201,11 @@ async fn bad_input_missing_path_leaves_no_empty_collection() {
     let listed = lumen(dir.path(), &proxy, &["collection", "list"], None).await;
     assert!(listed.status.success());
     assert!(!String::from_utf8_lossy(&listed.stdout).contains("ghost"));
+    assert!(String::from_utf8_lossy(&listed.stderr).contains("lumen ingest <path> --collection"));
+    let indexes = lumen(dir.path(), &proxy, &["index", "list"], None).await;
+    assert!(indexes.status.success());
+    assert!(indexes.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&indexes.stderr).contains("no indexes yet"));
 }
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
