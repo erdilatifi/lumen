@@ -1,10 +1,10 @@
 use std::convert::Infallible;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -21,22 +21,36 @@ pub struct MockOptions {
     pub reply: Option<String>,
     pub fail_after: Option<usize>,
     pub drop_after: Option<usize>,
+    pub generation_ms: u64,
+    pub reply_model: Option<String>,
 }
 
 pub struct MockState {
     options: MockOptions,
     calls: AtomicU64,
+    authorization: Mutex<Vec<String>>,
 }
 
 pub fn router(options: MockOptions) -> Router {
     let state = Arc::new(MockState {
         options,
         calls: AtomicU64::new(0),
+        authorization: Mutex::new(Vec::new()),
     });
     Router::new()
         .route("/v1/models", get(|| async { Json(json!({ "object": "list", "data": [{ "id": "lumen-mock", "object": "model" }] })) }))
         .route("/v1/chat/completions", post(chat))
+        .route("/mock/received", get(received))
         .with_state(state)
+}
+
+async fn received(State(state): State<Arc<MockState>>) -> Json<Value> {
+    let seen = state
+        .authorization
+        .lock()
+        .map(|seen| seen.clone())
+        .unwrap_or_default();
+    Json(json!({ "authorization": seen }))
 }
 
 pub fn parse_prompt(prompt: &str) -> (String, Vec<Source>) {
@@ -74,8 +88,20 @@ pub fn parse_prompt(prompt: &str) -> (String, Vec<Source>) {
     (question, sources)
 }
 
-async fn chat(State(state): State<Arc<MockState>>, Json(body): Json<Value>) -> Response {
+async fn chat(
+    State(state): State<Arc<MockState>>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
     let n = state.calls.fetch_add(1, Ordering::Relaxed) + 1;
+    let authorization = headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    if let Ok(mut seen) = state.authorization.lock() {
+        seen.push(authorization);
+    }
     if state
         .options
         .fail_every
@@ -98,7 +124,10 @@ async fn chat(State(state): State<Arc<MockState>>, Json(body): Json<Value>) -> R
         .reply
         .clone()
         .unwrap_or_else(|| extractive_answer(&question, &sources));
-    let model = body["model"].as_str().unwrap_or("lumen-mock").to_string();
+    let model = options
+        .reply_model
+        .clone()
+        .unwrap_or_else(|| body["model"].as_str().unwrap_or("lumen-mock").to_string());
     let cut = options.fail_after.or(options.drop_after);
     if !body["stream"].as_bool().unwrap_or(false) {
         if cut.is_some() {
@@ -108,15 +137,19 @@ async fn chat(State(state): State<Arc<MockState>>, Json(body): Json<Value>) -> R
             )
                 .into_response();
         }
+        tokio::time::sleep(Duration::from_millis(options.generation_ms)).await;
         return Json(json!({
             "id": "mock", "object": "chat.completion", "model": model,
             "choices": [{ "index": 0, "message": { "role": "assistant", "content": answer }, "finish_reason": "stop" }]
         }))
         .into_response();
     }
-    let delay = options.delay_ms;
     let (fail_after, drop_after) = (options.fail_after, options.drop_after);
     let words: Vec<String> = answer.split_inclusive(' ').map(String::from).collect();
+    let delay = match options.generation_ms {
+        0 => options.delay_ms,
+        total => total / words.len().max(1) as u64,
+    };
     let stream = async_stream::stream! {
         for (i, w) in words.into_iter().enumerate() {
             if fail_after == Some(i) {

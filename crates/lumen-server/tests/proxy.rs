@@ -697,3 +697,56 @@ async fn proxy_verifier_failure_fails_open_as_unverified() {
     assert_eq!(body["choices"][0]["message"]["content"], long.trim());
     assert_eq!(body["lumen"]["warnings"], json!(["verify/too-large"]));
 }
+
+#[tokio::test]
+async fn mock_llm_pins_model_delays_and_records_authorization() {
+    let upstream = spawn(mock::router(MockOptions {
+        reply: Some(PASSAGE.into()),
+        reply_model: Some("gpt-4o-2024-08-06".into()),
+        generation_ms: 300,
+        ..MockOptions::default()
+    }))
+    .await;
+    let proxy = start(ProxyConfig {
+        upstream_key: Some(KEY.into()),
+        ..config(&upstream)
+    })
+    .await;
+    let begun = std::time::Instant::now();
+    let body: Value = ask(&proxy, &grounded())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(begun.elapsed() >= Duration::from_millis(300));
+    assert_eq!(body["model"], "gpt-4o-2024-08-06", "{body}");
+    assert_eq!(body["choices"][0]["message"]["content"], PASSAGE);
+
+    let mut streamed = grounded();
+    streamed["stream"] = json!(true);
+    let begun = std::time::Instant::now();
+    let text = reqwest::Client::new()
+        .post(format!("{upstream}/v1/chat/completions"))
+        .json(&streamed)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(begun.elapsed() >= Duration::from_millis(280), "{text}");
+    assert!(text.contains("gpt-4o-2024-08-06"));
+
+    let received: Value = reqwest::get(format!("{upstream}/mock/received"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        received["authorization"],
+        json!([format!("Bearer {KEY}"), ""])
+    );
+}

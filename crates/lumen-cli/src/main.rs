@@ -174,6 +174,22 @@ enum Command {
         fail_every: Option<u64>,
         #[arg(long, default_value_t = 15, help = "Delay between streamed tokens")]
         delay_ms: u64,
+        #[arg(
+            long,
+            default_value_t = 0,
+            help = "Delay before a whole reply; a streamed reply spreads it evenly over its words instead of --delay-ms"
+        )]
+        generation_ms: u64,
+        #[arg(
+            long,
+            help = "Model id every reply carries, whatever the request asked for"
+        )]
+        reply_model: Option<String>,
+        #[arg(
+            long,
+            help = "File whose text is every reply, instead of the extractive answer"
+        )]
+        reply_file: Option<PathBuf>,
     },
     #[command(
         about = "Run an OpenAI-compatible proxy on port 7702 that verifies each reply against the evidence in its request"
@@ -774,12 +790,25 @@ async fn run(cli: Cli) -> Result<()> {
             port,
             fail_every,
             delay_ms,
+            generation_ms,
+            reply_model,
+            reply_file,
         } => {
+            let reply = match reply_file {
+                Some(path) => Some(
+                    std::fs::read_to_string(&path)
+                        .with_context(|| format!("cannot read {}", path.display()))?,
+                ),
+                None => None,
+            };
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
             eprintln!("mock LLM (OpenAI-compatible, extractive) on http://127.0.0.1:{port}/v1");
             let options = lumen_server::mock::MockOptions {
                 fail_every,
                 delay_ms,
+                generation_ms,
+                reply_model,
+                reply,
                 ..Default::default()
             };
             axum::serve(listener, lumen_server::mock::router(options)).await?;
