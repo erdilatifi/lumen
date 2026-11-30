@@ -9,27 +9,45 @@ on:
         type: string
         required: true
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to build, for example v0.1.0
-        required: true
 
 permissions:
   contents: read
 
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
-
 jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      ref: ${{ steps.meta.outputs.ref }}
+      publish: ${{ steps.meta.outputs.publish }}
+    steps:
+      - id: meta
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "version=dry-run-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$TAG" >> "$GITHUB_OUTPUT"
+            echo "ref=$TAG" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
   web:
+    needs: meta
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.meta.outputs.ref }}
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
@@ -46,37 +64,41 @@ jobs:
           name: web-dist
           path: web/dist
       - run: pnpm build:replay
-      - run: cd dist && zip -qr "../lumen-${TAG}-replay-demo.zip" .
+      - run: cd dist && zip -qr "../lumen-${VERSION}-replay-demo.zip" .
       - uses: actions/upload-artifact@v4
         with:
           name: release-replay
-          path: web/lumen-${{ env.TAG }}-replay-demo.zip
+          path: web/lumen-${{ env.VERSION }}-replay-demo.zip
 
   binaries:
-    needs: web
+    needs: [meta, web]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             exe: lumen
+            wheel: manylinux_2_35_x86_64
           - os: macos-latest
             target: aarch64-apple-darwin
             exe: lumen
+            wheel: macosx_11_0_arm64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             exe: lumen.exe
+            wheel: win_amd64
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     env:
-      PACKAGE: lumen-${{ inputs.tag || github.ref_name }}-${{ matrix.target }}
+      PACKAGE: lumen-${{ needs.meta.outputs.version }}-${{ matrix.target }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.meta.outputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -90,9 +112,14 @@ jobs:
         run: |
           shopt -s nullglob
           release="target/${{ matrix.target }}/release"
-          cp "$release/${{ matrix.exe }}" "$PACKAGE/"
-          for lib in "$release"/*.dll "$release"/*.dylib "$release"/*.so; do cp "$lib" "$PACKAGE/"; done
+          bin=sdk/python/lumen_verify/bin
+          mkdir -p "$bin"
+          for file in "$release/${{ matrix.exe }}" "$release"/*.dll "$release"/*.dylib "$release"/*.so; do
+            cp "$file" "$PACKAGE/"
+            cp "$file" "$bin/"
+          done
           cp -r configs "$PACKAGE/"
+          cp -r configs "$bin/"
           cp README.md LICENSE .env.example "$PACKAGE/"
       - name: Smoke test
         run: |
@@ -115,30 +142,113 @@ jobs:
           else
             tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
           fi
+      - uses: astral-sh/setup-uv@v6
+      - name: Wheel
+        working-directory: sdk/python
+        env:
+          LUMEN_WHEEL_PLATFORM: ${{ matrix.wheel }}
+        run: uv build --wheel --out-dir "$GITHUB_WORKSPACE/wheel"
+      - name: Wheel smoke test on Python 3.11
+        run: |
+          cp deploy/release/wheel_smoke.py "$RUNNER_TEMP/"
+          wheel="$(ls "$GITHUB_WORKSPACE"/wheel/*.whl)"
+          cd "$RUNNER_TEMP"
+          uv run --isolated --no-project --python 3.11 --with "$wheel" python wheel_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
           path: |
             ${{ env.PACKAGE }}.zip
             ${{ env.PACKAGE }}.tar.gz
+            wheel/*.whl
 
-  publish:
-    needs: [web, binaries]
+  sdist:
+    needs: meta
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: astral-sh/setup-uv@v6
+      - working-directory: sdk/python
+        run: uv build --sdist --out-dir "$GITHUB_WORKSPACE/sdist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sdist
+          path: sdist/*.tar.gz
+
+  image:
+    needs: meta
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+      ref: ${{ needs.meta.outputs.ref }}
+      push: ${{ needs.meta.outputs.publish == 'true' }}
+
+  t7:
+    needs: [meta, binaries, image]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      LUMEN_VERSION: ${{ needs.meta.outputs.version }}
+      T7_RUNNER: github-ubuntu-latest
+      T7_OUT: ${{ github.workspace }}/t7
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-x86_64-unknown-linux-gnu
+          path: ${{ runner.temp }}/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-tar
+          path: ${{ runner.temp }}/image
+      - name: Stage the release files
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp "$RUNNER_TEMP"/linux/*.tar.gz "$RUNNER_TEMP/dist/"
+          (cd "$RUNNER_TEMP/dist" && sha256sum * > SHA256SUMS.txt)
+          docker load -i "$RUNNER_TEMP/image/lumen-image.tar"
+      - name: T7 install path
+        env:
+          LUMEN_DIST: ${{ runner.temp }}/dist
+        run: benchmarks/t7/measure.sh install
+      - name: T7 wheel path
+        run: LUMEN_WHEEL="$(ls "$RUNNER_TEMP"/linux/wheel/*.whl)" benchmarks/t7/measure.sh wheel
+      - name: T7 image path
+        env:
+          LUMEN_IMAGE: lumen:${{ needs.meta.outputs.version }}
+        run: benchmarks/t7/measure.sh image
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: t7
+          path: t7/t7-*.json
+
+  assemble:
+    needs: [meta, web, binaries, sdist, image]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true
-          path: ${{ runner.temp }}/dist
+          path: ${{ runner.temp }}/staged
+      - name: Flatten
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          find "$RUNNER_TEMP/staged" -type f -exec cp {} "$RUNNER_TEMP/dist/" \;
       - name: Scope the SBOM to shipped code
         run: |
           cat > "$RUNNER_TEMP/syft.yaml" <<'YAML'
@@ -154,16 +264,69 @@ jobs:
           path: .
           config: ${{ runner.temp }}/syft.yaml
           format: cyclonedx-json
-          output-file: ${{ runner.temp }}/dist/lumen-${{ env.TAG }}-sbom.cdx.json
+          output-file: ${{ runner.temp }}/dist/lumen-${{ env.VERSION }}-sbom.cdx.json
           upload-artifact: false
           upload-release-assets: false
       - working-directory: ${{ runner.temp }}/dist
         run: sha256sum * > SHA256SUMS.txt
+      - name: Check every expected file is present
+        run: |
+          wheel_version="$(python3 -c "import tomllib; print(tomllib.load(open('sdk/python/pyproject.toml', 'rb'))['project']['version'])")"
+          sed -e "s/{version}/$VERSION/" -e "s/{wheel_version}/$wheel_version/" deploy/release/expected-files.txt | sort > "$RUNNER_TEMP/expected"
+          ls "$RUNNER_TEMP/dist" | sort > "$RUNNER_TEMP/actual"
+          diff "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}/dist
+
+  publish:
+    needs: [meta, assemble]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}/dist
       - uses: actions/attest-build-provenance@v4
         with:
           subject-checksums: ${{ runner.temp }}/dist/SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.TAG }}
+          tag_name: ${{ needs.meta.outputs.version }}
           files: ${{ runner.temp }}/dist/*
           generate_release_notes: true
+
+  pypi:
+    needs: [meta, assemble]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+          persist-credentials: false
+      - name: The tag matches the package version
+        env:
+          TAG: ${{ needs.meta.outputs.version }}
+        run: |
+          version="$(python3 -c "import tomllib; print(tomllib.load(open('sdk/python/pyproject.toml', 'rb'))['project']['version'])")"
+          [ "$TAG" = "v$version" ] || { echo "tag $TAG does not match lumen-verify $version" >&2; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}/dist
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pypi"
+          cp "$RUNNER_TEMP"/dist/lumen_verify-* "$RUNNER_TEMP/pypi/"
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: ${{ runner.temp }}/pypi

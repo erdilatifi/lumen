@@ -1,0 +1,108 @@
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github" / "workflows"
+PUBLISHING = {"publish", "pypi"}
+
+
+def load(name: str) -> dict[str, Any]:
+    data: dict[Any, Any] = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    data["on"] = data.pop(True, data.get("on"))
+    return data
+
+
+def steps(job: dict[str, Any]) -> list[dict[str, Any]]:
+    return list(job.get("steps", []))
+
+
+def test_ci_builds_and_tests_on_three_operating_systems() -> None:
+    job = load("ci.yml")["jobs"]["cross-os"]
+    assert set(job["strategy"]["matrix"]["os"]) == {
+        "ubuntu-latest",
+        "macos-latest",
+        "windows-latest",
+    }
+    commands = [step.get("run", "") for step in steps(job)]
+    assert "cargo test --workspace" in commands
+
+
+def test_ci_runs_cargo_audit_and_cargo_deny() -> None:
+    jobs = load("ci.yml")["jobs"]
+    runs = [step.get("run", "") for job in jobs.values() for step in steps(job)]
+    uses = [step.get("uses", "") for job in jobs.values() for step in steps(job)]
+    assert "cargo audit" in runs
+    assert any(use.startswith("EmbarkStudios/cargo-deny-action") for use in uses)
+
+
+def test_dispatch_is_a_dry_run_that_never_publishes() -> None:
+    workflow = load("release.yml")
+    assert workflow["on"]["workflow_dispatch"] is None
+    meta = workflow["jobs"]["meta"]["steps"][0]["run"]
+    dispatch = meta.split("else")[0]
+    assert "publish=false" in dispatch
+    assert "dry-run-" in dispatch
+    for name in PUBLISHING:
+        assert workflow["jobs"][name]["if"] == "needs.meta.outputs.publish == 'true'"
+
+
+def test_image_is_pushed_only_when_publishing() -> None:
+    release = load("release.yml")["jobs"]["image"]
+    assert release["uses"] == "./.github/workflows/image.yml"
+    assert release["with"]["push"] == "${{ needs.meta.outputs.publish == 'true' }}"
+    image = load("image.yml")
+    assert image["on"]["workflow_dispatch"] is None
+    job = image["jobs"]["image"]
+    assert job["env"]["PUSH"] == "${{ inputs.push == true }}"
+    for step in steps(job):
+        if step.get("uses", "").startswith("docker/build-push-action"):
+            assert step["with"]["push"] is False
+            assert step["with"]["platforms"] == "linux/amd64"
+        if step.get("uses", "").startswith("docker/login-action") or step.get("name") == "Push":
+            assert step["if"] == "env.PUSH == 'true'"
+
+
+def test_pypi_uses_trusted_publishing_without_a_token() -> None:
+    job = load("release.yml")["jobs"]["pypi"]
+    assert job["environment"] == "pypi"
+    assert job["permissions"] == {"id-token": "write"}
+    publish = [s for s in steps(job) if s.get("uses", "").startswith("pypa/gh-action-pypi-publish")]
+    assert len(publish) == 1
+    assert "password" not in publish[0].get("with", {})
+    assert "secrets." not in str(job)
+
+
+def test_release_please_grants_what_the_release_needs() -> None:
+    job = load("release-please.yml")["jobs"]["binaries"]
+    assert job["uses"] == "./.github/workflows/release.yml"
+    assert job["permissions"] == {
+        "contents": "write",
+        "id-token": "write",
+        "attestations": "write",
+        "packages": "write",
+    }
+
+
+def test_expected_files_match_the_build_matrix() -> None:
+    matrix = load("release.yml")["jobs"]["binaries"]["strategy"]["matrix"]["include"]
+    expected = set((ROOT / "deploy" / "release" / "expected-files.txt").read_text(encoding="utf-8").split())
+    for entry in matrix:
+        extension = "zip" if entry["target"].endswith("windows-msvc") else "tar.gz"
+        assert f"lumen-{{version}}-{entry['target']}.{extension}" in expected
+        assert f"lumen_verify-{{wheel_version}}-py3-none-{entry['wheel']}.whl" in expected
+    assert {
+        "SHA256SUMS.txt",
+        "lumen-{version}-replay-demo.zip",
+        "lumen-{version}-sbom.cdx.json",
+        "lumen_verify-{wheel_version}.tar.gz",
+    } <= expected
+    assert len(expected) == 2 * len(matrix) + 4
+
+
+def test_linux_wheel_tag_matches_its_build_glibc() -> None:
+    matrix = load("release.yml")["jobs"]["binaries"]["strategy"]["matrix"]["include"]
+    linux = next(entry for entry in matrix if entry["target"].endswith("linux-gnu"))
+    assert linux["os"] == "ubuntu-22.04"
+    assert linux["wheel"] == "manylinux_2_35_x86_64"
