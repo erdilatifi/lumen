@@ -2,6 +2,35 @@
 
 Lumen reads YAML from a `configs/` directory and settings from the environment. A `.env` file next to the `configs/` directory is loaded at start; variables already set in the environment win.
 
+## lumen.toml
+
+`lumen init --preset lite` writes a `lumen.toml` in the working directory; `lite`, `standard`, `workstation` and `server` are the presets. Lumen reads `./lumen.toml` when it exists, or the file named by `--config FILE` or `LUMEN_CONFIG`; a named file that does not exist is an error.
+
+```toml
+profile = "lite"
+data_dir = "C:\\lumen\\data"
+cpu_budget = 4
+```
+
+The file holds `key = value` lines and `#` comments, nothing else: no tables, no arrays. Strings are double-quoted with `\\` and `\"` as the only escapes. A BOM and CRLF line ends are accepted.
+
+| Key | Type | Variable |
+| --- | --- | --- |
+| `profile` | `lite`, `standard`, `workstation` or `server` | `LUMEN_PROFILE` |
+| `data_dir` | string | `LUMEN_DATA_DIR` |
+| `configs_dir` | string | `LUMEN_CONFIGS_DIR` |
+| `pipeline` | string | `LUMEN_PIPELINE` |
+| `llm_provider` | string | `LUMEN_LLM_PROVIDER` |
+| `host` | string | `LUMEN_HOST` |
+| `cpu_budget` | integer 1 to 256 | `LUMEN_CPU_BUDGET` |
+| `onnx_threads` | integer 1 to 256 | `LUMEN_ONNX_THREADS` |
+
+Secrets do not belong in the file: a key ending in `_key` or `_token` is refused. An unknown key, a wrong type, a value out of range or a duplicate key stops Lumen with exit 2 and names the line and the key.
+
+A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml` over `.env`, and `.env` over the default. `lumen config show` prints each setting with its value and where it came from (`flag`, `env`, `lumen.toml`, `.env`, `auto` or `default`); `--json` prints the same as JSON. Secrets show as `set` or `unset`, never their value.
+
+`lumen doctor` checks the config file, the hardware profile, that the data folder is writable, that the verifier and cascade weights are downloaded, the available memory, and that the proxy token differs from the upstream key. Each failed check prints its fix; the exit code is 1 when a check fails. `--json` prints `{ok, checks}`.
+
 ## Environment
 
 | Variable | Default | What it sets |

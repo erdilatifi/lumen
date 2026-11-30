@@ -1,6 +1,8 @@
 mod bench;
 mod certify;
+mod doctor;
 mod proxy;
+mod settings;
 mod stats;
 mod verify;
 
@@ -11,7 +13,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
-use clap::{Parser, Subcommand};
+use clap::parser::ValueSource;
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
 use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
@@ -48,6 +51,12 @@ struct Cli {
         help = "A TSV of alias<TAB>canonical names that the typed guards treat as equal (verify, serve and query)"
     )]
     glossary: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "Read settings from this lumen.toml (also LUMEN_CONFIG) [default: ./lumen.toml when it exists]"
+    )]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -226,6 +235,23 @@ enum Command {
 
 INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory, 5 --certificate does not match the running configuration, is not certifiable, or does not cover a request's assurance, or --monitor is bound to another certificate or does not replay."
     )]
+    #[command(
+        about = "Check the setup: config, profile, data folder, models, memory and proxy secrets; exit 1 when a check fails"
+    )]
+    Doctor {
+        #[arg(long, help = "Print the checks as JSON")]
+        json: bool,
+    },
+    #[command(about = "Show the settings in effect and where each one came from")]
+    Config {
+        #[command(subcommand)]
+        action: ConfigAction,
+    },
+    #[command(about = "Write ./lumen.toml for a hardware profile")]
+    Init {
+        #[arg(long, value_parser = parse_profile, help = "lite, standard, workstation or server")]
+        preset: lumen_models::Profile,
+    },
     Verify {
         #[arg(
             help = "A JSON or JSONL file, or - for stdin",
@@ -470,6 +496,17 @@ enum CertifyAction {
 }
 
 #[derive(Subcommand)]
+enum ConfigAction {
+    #[command(
+        about = "Print each setting with its value and source: flag, env, lumen.toml, .env, auto or default"
+    )]
+    Show {
+        #[arg(long, help = "Print JSON")]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum MonitorAction {
     #[command(about = "Start RUN/monitor.json for the run's certificate")]
     Init {
@@ -607,6 +644,17 @@ fn load_dotenv() {
     }
 }
 
+fn init(preset: lumen_models::Profile) -> Result<()> {
+    let path = Path::new("lumen.toml");
+    if path.exists() {
+        eprintln!("error: lumen.toml already exists; edit it or remove it first");
+        std::process::exit(2);
+    }
+    std::fs::write(path, settings::template(preset))?;
+    println!("wrote lumen.toml with profile = \"{}\"", preset.name());
+    Ok(())
+}
+
 fn parse_profile(text: &str) -> std::result::Result<lumen_models::Profile, String> {
     lumen_models::Profile::parse(text)
         .ok_or_else(|| "expected lite, standard, workstation or server".to_string())
@@ -624,9 +672,39 @@ fn profile_var() -> Option<lumen_models::Profile> {
 fn main() -> Result<()> {
     let from_process = std::env::var_os("LUMEN_PROFILE").is_some();
     let env_profile = profile_var();
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches)?;
+    let typed = |id: &str| matches.value_source(id) == Some(ValueSource::CommandLine);
+    let flags: Vec<(&'static str, String)> = [
+        (
+            "LUMEN_PROFILE",
+            cli.profile
+                .filter(|_| typed("profile"))
+                .map(|p| p.name().to_string()),
+        ),
+        (
+            "LUMEN_DATA_DIR",
+            cli.data_dir
+                .as_ref()
+                .filter(|_| typed("data_dir"))
+                .map(|d| d.display().to_string()),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(variable, value)| Some((variable, value?)))
+    .collect();
+    let mut settings = settings::load(cli.config.as_deref(), &flags);
+    if let Err(e) = &settings
+        && !matches!(cli.command, Command::Doctor { .. })
+    {
+        eprintln!("error: {e:#}");
+        std::process::exit(2);
+    }
     load_dotenv();
+    if let Ok(s) = &mut settings {
+        s.mark_dotenv();
+    }
     let config_profile = if from_process { None } else { profile_var() };
-    let cli = Cli::parse();
     lumen_models::init_system(cli.profile, env_profile, config_profile);
     let budget = lumen_models::cpu_budget();
     if std::env::var_os("RAYON_NUM_THREADS").is_none() {
@@ -636,10 +714,10 @@ fn main() -> Result<()> {
         .worker_threads(budget.tokio)
         .enable_all()
         .build()?
-        .block_on(run(cli))
+        .block_on(run(cli, settings))
 }
 
-async fn run(cli: Cli) -> Result<()> {
+async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -647,6 +725,23 @@ async fn run(cli: Cli) -> Result<()> {
         )
         .with_writer(std::io::stderr)
         .init();
+    match &cli.command {
+        Command::Init { preset } => return init(*preset),
+        Command::Config {
+            action: ConfigAction::Show { json },
+        } => return settings?.show(*json),
+        Command::Doctor { json } => {
+            let first = doctor::config(&settings);
+            let config = ServerConfig::load(cli.data_dir.as_deref());
+            let code = doctor::run(first, config.as_ref().ok(), *json)?;
+            if let Err(e) = config {
+                eprintln!("error: {e:#}");
+                std::process::exit(1);
+            }
+            std::process::exit(i32::from(code));
+        }
+        _ => {}
+    }
     let mut config = ServerConfig::load(cli.data_dir.as_deref())?;
     config.no_llm |= cli.no_llm;
     if let Some(path) = &cli.glossary {
@@ -1013,6 +1108,7 @@ async fn run(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
+        Command::Doctor { .. } | Command::Config { .. } | Command::Init { .. } => unreachable!(),
         Command::Certify { action } => {
             let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
             let verifying = certify::Verifying {

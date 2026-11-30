@@ -17,6 +17,9 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen key create <name>` | Create an API key. The key is printed once; only its hash is stored. Creating the first key turns authentication on. |
 | `lumen key list` / `lumen key revoke <id>` | List keys or revoke one. |
 | `lumen openapi` | Print the OpenAPI document. |
+| `lumen init --preset <profile>` | Write `./lumen.toml` for a hardware profile; refuses to overwrite one. See [lumen.toml](configuration.md#lumentoml). |
+| `lumen config show` | Each setting, its value and its source. `--json`. Every command also takes `--config FILE`. |
+| `lumen doctor` | Check the setup and print a fix for each failed check; exit 1 when one fails. `--json`. |
 | `lumen verify [input]` | Check answers against the passages given with them, with no collection and no network. See [lumen verify](#lumen-verify). |
 | `lumen certify <action>` | Certify a verifier configuration from blind human labels. See [lumen certify](#lumen-certify). |
 | `lumen index list` | List every index with its collection, pipeline, embedder and chunk count; the collection's default index is marked `default`. |
