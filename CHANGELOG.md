@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `lumen-lab reference-audit --beacon` verifies the drand round's BLS signature against the default chain's public key (`py_ecc`), not only that its randomness is the hash of the signature.
 - `install.sh` (Linux x86_64, macOS arm64) and `install.ps1` (Windows x86_64) install a released `lumen` after checking it against the release's `SHA256SUMS.txt`; `LUMEN_VERSION` and `LUMEN_INSTALL_DIR` choose the tag and folder.
 - `lumen-verify` platform wheels for Linux x86_64 (`manylinux_2_35`), macOS arm64 and Windows x86_64 carry the `lumen` binary, its ONNX runtime and its configs; `python -m lumen_verify` runs the bundled binary. Each wheel is smoke-tested on Python 3.11 before release.
 - The release workflow builds and checks every artifact against `deploy/release/expected-files.txt`, publishes the container image to GHCR (`image.yml`) and uploads to PyPI by trusted publishing with no stored token. Run by hand it is a dry run that never publishes and records time to the first verified answer from a clean container (`benchmarks/t7/measure.sh`).

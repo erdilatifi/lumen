@@ -14,6 +14,8 @@ from typing import Any
 
 import httpx
 import numpy as np
+from eth_typing import BLSPubkey, BLSSignature
+from py_ecc.bls.ciphersuites import G2Basic
 
 from lumen_lab import stats
 from lumen_lab.paths import ROOT
@@ -62,6 +64,7 @@ DRAND = "https://api.drand.sh"
 DRAND_CHAIN = "8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce"
 DRAND_GENESIS = 1_595_431_050
 DRAND_PERIOD = 30
+DRAND_KEY = "868f005eb8e6e4ca0a47c8a77ceaa5309a47978a7c71bc5cce96366b5d7a569937c529eeda66c7293784a9402801af31"
 
 LOCK = "lock"
 CALIBRATION = "calibration"
@@ -427,7 +430,14 @@ def beacon(n: int) -> dict[str, Any]:
         "round": body["round"],
         "randomness": body["randomness"],
         "signature": body["signature"],
+        "previous_signature": body["previous_signature"],
     }
+
+
+def signed(drawn: dict[str, Any]) -> bool:
+    message = hashlib.sha256(bytes.fromhex(drawn["previous_signature"]) + drawn["round"].to_bytes(8, "big")).digest()
+    key, signature = BLSPubkey(bytes.fromhex(DRAND_KEY)), BLSSignature(bytes.fromhex(drawn["signature"]))
+    return bool(G2Basic.Verify(key, message, signature))
 
 
 def beacon_salt(secret: str, drawn: dict[str, Any]) -> str:
@@ -880,7 +890,11 @@ def beacon_matches(manifest: dict[str, Any], drand: Callable[[int], dict[str, An
     stored = manifest["beacon"]
     fetched = drand(stored["round"])
     keys = ("chain", "round", "randomness", "signature")
-    return [] if all(fetched[k] == stored[k] for k in keys) else ["the manifest beacon differs from the drand round"]
+    same = all(fetched[k] == stored[k] for k in keys)
+    problems = [] if same else ["the manifest beacon differs from the drand round"]
+    if not signed(fetched):
+        problems.append("the drand round signature does not verify against the default-chain public key")
+    return problems
 
 
 def audit(

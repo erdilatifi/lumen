@@ -209,6 +209,22 @@ DRAWN = {
     "randomness": reference.digest(bytes.fromhex(SIGNATURE)),
     "signature": SIGNATURE,
 }
+SIGNED_ROUND = 6_665_451
+SIGNED_SIGNATURE = (
+    "a846a791bbbbc73e21bc655a93f11dffe0e9b2db3b5c85545cf4fcf5af2e451e0357bc689b4aa6700e11fb49bb05dcd1"
+    "0299eda84fad5f5bd296aea28bd23b68a6594a9aeaf0cd95ec14f3acc42b69180d3c537e3e62d509b7d6e1f72b0335a5"
+)
+PREVIOUS = (
+    "b950d0a0e28227837fa4c37703e95177811c196222d21c2eaf29a84db8cb73c954b0898551f20ccd04c227a57ce594d2"
+    "08484ccff6770d54f14d99041488e736400143754ed7c55371cb3db00e2e3333b4ab7f32efc380c6b8a9d094d9ebe5d1"
+)
+SIGNED = {
+    "chain": reference.DRAND_CHAIN,
+    "round": SIGNED_ROUND,
+    "randomness": reference.digest(bytes.fromhex(SIGNED_SIGNATURE)),
+    "signature": SIGNED_SIGNATURE,
+    "previous_signature": PREVIOUS,
+}
 UNREGISTERED = reference.Commitment(
     reference.digest(SECRET), ROUND, reference.code_hash(), "prereg.md", "f" * 64, "0" * 40, 0
 )
@@ -511,7 +527,18 @@ def test_primary_read_keeps_the_preregistered_ids_of_a_logged_read(tmp_path: Pat
         reference.primary_read(out, LOCK, root, "t")
 
 
-def test_audit_checks_provenance_and_the_manifest_history(tmp_path: Path) -> None:
+def test_beacon_matches_needs_the_stored_round_and_a_valid_bls_signature() -> None:
+    manifest = {"beacon": {k: v for k, v in SIGNED.items() if k != "previous_signature"}}
+    assert reference.beacon_matches(manifest, lambda n: SIGNED) == []
+    assert not reference.signed(dict(SIGNED, round=SIGNED_ROUND + 1))
+    forged = dict(SIGNED, previous_signature=SIGNED_SIGNATURE)
+    assert reference.beacon_matches(manifest, lambda n: forged) == [
+        "the drand round signature does not verify against the default-chain public key"
+    ]
+
+
+def test_audit_checks_provenance_and_the_manifest_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(reference, "signed", lambda drawn: True)
     _, root = frozen(tmp_path)
     assert reference.audit(root, "t", repo=tmp_path, drand=lambda n: DRAWN) == []
     forged = reference.audit(root, "t", repo=tmp_path, drand=lambda n: dict(DRAWN, randomness="1" * 64))

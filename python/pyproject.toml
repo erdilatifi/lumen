@@ -4,8 +4,10 @@ version = "0.1.0"
 description = "Evaluation lab for Lumen: test sets, span metrics, experiments and calibration"
 requires-python = ">=3.13"
 dependencies = [
+    "eth-typing>=6.0.0",
     "httpx>=0.28",
     "numpy>=2.1",
+    "py-ecc>=8.0.0",
     "pyyaml>=6.0",
 ]
 
