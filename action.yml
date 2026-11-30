@@ -1,0 +1,70 @@
+name: Lumen verify
+description: Check each sentence of RAG answers against the passages they cite, and fail the job when claims are unsupported
+branding:
+  icon: check-square
+  color: gray-dark
+inputs:
+  input:
+    description: A lumen-verify/0.1 request as JSON, or JSONL with one request per line
+    required: true
+  fail-on:
+    description: Comma-separated conditions that fail the step, such as unsupported_rate>0.10,contradicted>0
+    default: unsupported_rate>0
+  assurance:
+    description: standard, high or exact
+    default: standard
+  version:
+    description: Lumen release tag, such as v0.10.0; latest is not accepted
+    required: true
+  sha256:
+    description: Expected SHA-256 of the release archive for this runner, pinned in your workflow
+    default: ""
+  binary:
+    description: Path to an existing lumen binary; skips the download
+    default: ""
+outputs:
+  reports:
+    description: Path of the JSONL reports
+    value: ${{ steps.run.outputs.reports }}
+  exit-code:
+    description: Exit code of lumen verify
+    value: ${{ steps.run.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        LUMEN_VERSION: ${{ inputs.version }}
+        LUMEN_SHA256: ${{ inputs.sha256 }}
+        LUMEN_BINARY: ${{ inputs.binary }}
+      run: |
+        if [ -n "$LUMEN_BINARY" ]; then
+          echo "bin=$LUMEN_BINARY" >> "$GITHUB_OUTPUT"
+        else
+          "$GITHUB_ACTION_PATH/action/install.sh" "$RUNNER_TEMP/lumen"
+        fi
+    - if: inputs.assurance != 'exact'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/lumen-models
+        key: lumen-models-${{ inputs.version }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.assurance }}
+    - if: inputs.assurance != 'exact'
+      shell: bash
+      env:
+        LUMEN_BIN: ${{ steps.install.outputs.bin }}
+        LUMEN_MODELS_DIR: ${{ runner.temp }}/lumen-models
+        LUMEN_ASSURANCE: ${{ inputs.assurance }}
+      run: |
+        "$LUMEN_BIN" pull nli-deberta-v3-xsmall
+        if [ "$LUMEN_ASSURANCE" = high ]; then "$LUMEN_BIN" pull nli-deberta-v3-small; fi
+    - id: run
+      shell: bash
+      env:
+        LUMEN_BIN: ${{ steps.install.outputs.bin }}
+        LUMEN_MODELS_DIR: ${{ runner.temp }}/lumen-models
+        LUMEN_INPUT: ${{ inputs.input }}
+        LUMEN_FAIL_ON: ${{ inputs.fail-on }}
+        LUMEN_ASSURANCE: ${{ inputs.assurance }}
+        LUMEN_REPORTS: ${{ runner.temp }}/lumen-reports.jsonl
+      run: '"$GITHUB_ACTION_PATH/action/run.sh"'
