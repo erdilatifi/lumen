@@ -30,7 +30,7 @@ R10. T7, clean-container time to first verified answer, by path. `benchmarks/t7/
 
 ## Design
 
-- `release.yml`: `VERSION` is the tag, or `dry-run-<short sha>` on dispatch; checkout uses the tag or `github.sha`. Jobs: `web` → `binaries` (archive and wheel per target) and `sdist` → `image` (calls `image.yml`, `push` false on dispatch) → `t7` → `assemble` → `publish` and `pypi` (both `if: github.event_name != 'workflow_dispatch'`).
+- `release.yml`: a `meta` job sets `version`, `ref` and `publish`: the tag and `true` on a tag push or a release-please call; `dry-run-<short sha>`, `github.sha` and `false` on dispatch, which takes no inputs. Jobs: `web` → `binaries` (archive and wheel per target) and `sdist`; `image` (calls `image.yml`, `push` only when `publish` is true); `assemble` checks the files against `deploy/release/expected-files.txt`; `publish` and `pypi` run only when `publish` is true. `t7` runs on dispatch only and does not gate `assemble`.
 - `release-please.yml` keeps calling `release.yml` and grants `packages: write` for the image push.
 - Wheel tag: `sdk/python/hatch_build.py` sets `pure_python = False` and the tag from `LUMEN_WHEEL_PLATFORM` when the variable is set; without it the wheel stays pure, so local builds are unchanged.
 - Workflow checks without actionlint: `python/tests/test_release_workflows.py` parses the YAML and asserts the R1, R6, R7 and R8 invariants (three OS, dispatch never publishes, image push off on dispatch, PyPI by OIDC with no token, the expected artifact list matches the targets).
@@ -46,7 +46,7 @@ R10. T7, clean-container time to first verified answer, by path. `benchmarks/t7/
 ## Owner items
 
 - Run the dry run (Actions → release → Run workflow) and attach its result; it is the acceptance check and records T7.
-- Create the PyPI pending publisher and the `pypi` environment; make the GHCR package public after the first push.
+- Create the PyPI pending publisher for project `lumen-verify` and the `pypi` environment. PyPI checks the top-level workflow, so register two: `release-please.yml` (it calls `release.yml`, because a tag made with `GITHUB_TOKEN` starts no workflow) and `release.yml` (a tag pushed by hand). Make the GHCR package public after the first push.
 - Push the `v0.1.0` tag (or merge the release-please PR) to publish.
 
 ## Review
