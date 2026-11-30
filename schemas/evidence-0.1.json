@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lumen.dev/schemas/evidence-0.1.json",
+  "title": "lumen-evidence/0.1",
+  "description": "One evidence record per verified answer. Offsets are Unicode code points into normalised text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "created_at", "answer", "status", "verified_text", "verifier", "sources", "claims"],
+  "properties": {
+    "format": { "const": "lumen-evidence/0.1" },
+    "id": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" },
+    "question": { "type": "string" },
+    "answer": { "type": "string" },
+    "status": { "$ref": "#/$defs/verdict" },
+    "verified_text": { "type": "string" },
+    "verifier": { "$ref": "#/$defs/verifier" },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "claims": { "type": "array", "items": { "$ref": "#/$defs/claim" } },
+    "certificate": { "$ref": "#/$defs/certificate" }
+  },
+  "$defs": {
+    "offset": { "type": "integer", "minimum": 0 },
+    "verdict": { "enum": ["supported", "partial", "unsupported", "contradicted", "uncertain"] },
+    "verifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "backend", "backend_sha256", "calibration", "mode", "uncertain_margin"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "backend": { "type": "string" },
+        "backend_sha256": { "type": ["string", "null"] },
+        "calibration": { "type": ["string", "null"] },
+        "mode": { "type": "string" },
+        "uncertain_margin": { "type": "number" },
+        "assurance": { "type": "string" },
+        "escalation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["backend", "backend_sha256", "low", "high", "escalated"],
+          "properties": {
+            "backend": { "type": "string" },
+            "backend_sha256": { "type": ["string", "null"] },
+            "low": { "type": "number" },
+            "high": { "type": "number" },
+            "escalated": { "$ref": "#/$defs/offset" }
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "text": { "type": "string" },
+        "source": { "type": "string" },
+        "revision": { "type": "string" },
+        "offset": { "$ref": "#/$defs/offset" }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "start", "end", "text", "verdict", "score", "reasons", "evidence"],
+      "properties": {
+        "index": { "$ref": "#/$defs/offset" },
+        "start": { "$ref": "#/$defs/offset" },
+        "end": { "$ref": "#/$defs/offset" },
+        "text": { "type": "string" },
+        "verdict": { "$ref": "#/$defs/verdict" },
+        "score": { "type": "number" },
+        "probability": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reasons": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z_]*$" } },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "score", "selector"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "score": { "type": "number" },
+        "selector": { "$ref": "#/$defs/selector" }
+      }
+    },
+    "selector": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "exact", "prefix", "suffix"],
+          "properties": {
+            "type": { "const": "TextQuoteSelector" },
+            "exact": { "type": "string" },
+            "prefix": { "type": "string" },
+            "suffix": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "start", "end"],
+          "properties": {
+            "type": { "const": "TextPositionSelector" },
+            "start": { "$ref": "#/$defs/offset" },
+            "end": { "$ref": "#/$defs/offset" }
+          }
+        }
+      ],
+      "minItems": 2,
+      "items": false
+    },
+    "certificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "sha256", "preset", "alpha", "delta", "threshold", "released"],
+      "properties": {
+        "format": { "const": "lumen-certificate/1" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "preset": { "type": "string" },
+        "alpha": { "type": "number", "minimum": 0, "maximum": 1 },
+        "delta": { "type": "number", "minimum": 0, "maximum": 1 },
+        "threshold": { "type": "number" },
+        "released": { "type": "boolean" },
+        "monitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "labels", "e_value"],
+          "properties": {
+            "state": { "type": "string" },
+            "labels": { "$ref": "#/$defs/offset" },
+            "e_value": { "type": "number" },
+            "action": { "type": "string" },
+            "notice": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

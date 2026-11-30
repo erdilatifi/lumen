@@ -159,18 +159,8 @@ pub fn prepare(request: &Request, limits: &Limits) -> Result<Prepared, VerifyErr
     })
 }
 
-fn passages(request: &Request, limits: &Limits) -> Result<Vec<Passage>, VerifyError> {
-    if request.passages.is_empty() {
-        return Err(invalid("passages is empty"));
-    }
-    if request.passages.len() > limits.max_passages {
-        return Err(VerifyError::TooLarge(format!(
-            "request has {} passages; the limit is {}",
-            request.passages.len(),
-            limits.max_passages
-        )));
-    }
-    let out: Vec<Passage> = request
+pub fn resolved(request: &Request) -> Vec<Passage> {
+    request
         .passages
         .iter()
         .enumerate()
@@ -184,7 +174,21 @@ fn passages(request: &Request, limits: &Limits) -> Result<Vec<Passage>, VerifyEr
             },
             PassageInput::Passage(passage) => passage.clone(),
         })
-        .collect();
+        .collect()
+}
+
+fn passages(request: &Request, limits: &Limits) -> Result<Vec<Passage>, VerifyError> {
+    if request.passages.is_empty() {
+        return Err(invalid("passages is empty"));
+    }
+    if request.passages.len() > limits.max_passages {
+        return Err(VerifyError::TooLarge(format!(
+            "request has {} passages; the limit is {}",
+            request.passages.len(),
+            limits.max_passages
+        )));
+    }
+    let out = resolved(request);
     let mut seen = HashSet::new();
     for (i, passage) in out.iter().enumerate() {
         if passage.id.is_empty() {

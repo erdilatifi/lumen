@@ -1,0 +1,237 @@
+{
+  "format": "lumen-certificate/1",
+  "binding": {
+    "format": "lumen-certificate-binding/1",
+    "verifier": "simulated",
+    "backend_sha256": null,
+    "calibration": null,
+    "mode": "simulated",
+    "uncertain_margin": 0.0,
+    "assurance": null,
+    "escalation": null
+  },
+  "binding_sha256": "74b8940394e4d2f28ac7ba854e5af20a6cf5aeadab9576d0f3021d2fcac8363b",
+  "preset": {
+    "name": "certified",
+    "alpha": 0.05,
+    "delta": 0.05
+  },
+  "verdict": {
+    "status": "certified",
+    "threshold": 0.05,
+    "released_share": 0.998
+  },
+  "released_share": 0.998,
+  "target": 0.04861504695441658,
+  "miss": {
+    "upper": 0.027699060911668447,
+    "binding_tier": "synthetic",
+    "per_tier": [
+      {
+        "name": "synthetic",
+        "controls": 156,
+        "missed": 0,
+        "upper": 0.027699060911668447
+      },
+      {
+        "name": "synthetic",
+        "controls": 156,
+        "missed": 0,
+        "upper": 0.027699060911668447
+      }
+    ],
+    "assumption": "reviewer misses on controls are as frequent as misses on real errors"
+  },
+  "sequence": [
+    {
+      "threshold": 0.95,
+      "released": 96,
+      "errors": 0,
+      "upper": 0.037696921623587024,
+      "passed": true
+    },
+    {
+      "threshold": 0.9,
+      "released": 206,
+      "errors": 0,
+      "upper": 0.01774780100746974,
+      "passed": true
+    },
+    {
+      "threshold": 0.85,
+      "released": 295,
+      "errors": 0,
+      "upper": 0.012426817523321365,
+      "passed": true
+    },
+    {
+      "threshold": 0.8,
+      "released": 375,
+      "errors": 0,
+      "upper": 0.009788786736268342,
+      "passed": true
+    },
+    {
+      "threshold": 0.75,
+      "released": 452,
+      "errors": 0,
+      "upper": 0.008128025242778947,
+      "passed": true
+    },
+    {
+      "threshold": 0.7,
+      "released": 507,
+      "errors": 0,
+      "upper": 0.007249491104725003,
+      "passed": true
+    },
+    {
+      "threshold": 0.65,
+      "released": 586,
+      "errors": 0,
+      "upper": 0.006275244029567018,
+      "passed": true
+    },
+    {
+      "threshold": 0.6,
+      "released": 641,
+      "errors": 0,
+      "upper": 0.005738354529482353,
+      "passed": true
+    },
+    {
+      "threshold": 0.55,
+      "released": 708,
+      "errors": 0,
+      "upper": 0.005196731740351642,
+      "passed": true
+    },
+    {
+      "threshold": 0.5,
+      "released": 753,
+      "errors": 0,
+      "upper": 0.004886930207687719,
+      "passed": true
+    },
+    {
+      "threshold": 0.45,
+      "released": 793,
+      "errors": 0,
+      "upper": 0.0046409997140780535,
+      "passed": true
+    },
+    {
+      "threshold": 0.4,
+      "released": 838,
+      "errors": 0,
+      "upper": 0.004392329502820437,
+      "passed": true
+    },
+    {
+      "threshold": 0.35,
+      "released": 867,
+      "errors": 0,
+      "upper": 0.004245724242778351,
+      "passed": true
+    },
+    {
+      "threshold": 0.3,
+      "released": 902,
+      "errors": 0,
+      "upper": 0.004081315501855927,
+      "passed": true
+    },
+    {
+      "threshold": 0.25,
+      "released": 923,
+      "errors": 0,
+      "upper": 0.003988643273681473,
+      "passed": true
+    },
+    {
+      "threshold": 0.2,
+      "released": 951,
+      "errors": 0,
+      "upper": 0.0038714345007028203,
+      "passed": true
+    },
+    {
+      "threshold": 0.15,
+      "released": 974,
+      "errors": 0,
+      "upper": 0.003780187602481057,
+      "passed": true
+    },
+    {
+      "threshold": 0.1,
+      "released": 988,
+      "errors": 0,
+      "upper": 0.0037267221279268514,
+      "passed": true
+    },
+    {
+      "threshold": 0.05,
+      "released": 998,
+      "errors": 0,
+      "upper": 0.003689449193669922,
+      "passed": true
+    }
+  ],
+  "sensitivity": [
+    {
+      "assumed_miss": 0.0,
+      "verdict": {
+        "status": "certified",
+        "threshold": 0.05,
+        "released_share": 0.998
+      }
+    },
+    {
+      "assumed_miss": 0.05,
+      "verdict": {
+        "status": "certified",
+        "threshold": 0.05,
+        "released_share": 0.998
+      }
+    },
+    {
+      "assumed_miss": 0.1,
+      "verdict": {
+        "status": "certified",
+        "threshold": 0.05,
+        "released_share": 0.998
+      }
+    },
+    {
+      "assumed_miss": 0.2,
+      "verdict": {
+        "status": "certified",
+        "threshold": 0.05,
+        "released_share": 0.998
+      }
+    }
+  ],
+  "counts": {
+    "items": 1156,
+    "answers": 1000,
+    "released": 998,
+    "errors": 0,
+    "controls": [
+      156,
+      156
+    ],
+    "missed": [
+      0,
+      0
+    ],
+    "disagreements": 0
+  },
+  "reviewers": [
+    "sim-a",
+    "sim-b"
+  ],
+  "run_sha256": "3e35fd281d4b4083ecdbc7be954fa885442b23e77a9b73d940d0591076d09476",
+  "prior_runs": [],
+  "issued_at": "simulation",
+  "certificate_sha256": "91064d37effa4d26148743031fc5b1f1857353e90f6851fb5db83ddf35c234c2"
+}

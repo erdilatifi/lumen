@@ -10,14 +10,14 @@ A `lumen-verify/0.1` report says which sentence is supported by which passage, b
 
 R1. Evidence record `lumen-evidence/0.1`, one JSON object per verified answer.
 - Fields: `format`, `id`, `created_at` (RFC 3339, UTC, milliseconds), `question?`, `answer`, `status`, `verified_text`, `verifier` (the report's `verifier` object, unchanged), `sources[]`, `claims[]`, `certificate?`.
-- `sources[]`: `{id, source?, revision?, offset?, sha256}` where `sha256` is the hex SHA-256 of the passage text after `lumen_core::text::normalize`.
-- `claims[]`: `{index, start, end, text, verdict, score, probability, reasons, evidence[]}`. Each evidence item: `{source, quote, score, selector}` where `source` is a `sources[].id` and `selector` is a pair of W3C Web Annotation selectors: `TextQuoteSelector {exact, prefix, suffix}` and `TextPositionSelector {start, end}`.
+- `sources[]`: `{id, text, source?, revision?, offset?}`. Text-only passages get the ids `p1`, `p2`, ... by position, as in the report. The passage text is kept so a record can be read without the request.
+- `claims[]`: `{index, start, end, text, verdict, score, probability, reasons, evidence[]}`. Each evidence item: `{source, score, selector}` where `source` is a `sources[].id` and `selector` is an array of two W3C Web Annotation selectors, each with its `type`: `{type: "TextQuoteSelector", exact, prefix, suffix}` then `{type: "TextPositionSelector", start, end}`. The quote is `exact`; there is no separate `quote` field.
 - Offsets are Unicode code points into normalised text (ADR 0003). When the passage has an `offset`, the position selector is in source-file coordinates (`offset + start`), otherwise in passage coordinates. `prefix` and `suffix` are up to 48 code points of the passage text around the quote, the same width `Anchor::capture` uses.
 - Unknown fields are refused on read (`deny_unknown_fields`); a record written and read back is byte-identical.
 
 R2. Certificate record.
 - `certificate` in a record: `{format: "lumen-certificate/1", sha256, preset, alpha, delta, threshold, released, monitor?}`, built from the report's `certificate` field.
-- `lumen evidence record --certificate FILE` loads the file with the existing `lumen_certify::issue::load` checks and refuses a record whose `certificate.sha256` differs from the file's `certificate_sha256` (exit 2).
+- `lumen evidence record --certificate FILE` loads the file with the existing `lumen_certify::CertificateFile::load` checks and refuses a record whose `certificate.sha256` differs from the file's `certificate_sha256` (exit 2).
 - The full `lumen-certificate/1` file gets a JSON Schema too, so certificates are portable on their own.
 
 R3. Commands, all local, no network.
@@ -28,6 +28,7 @@ R3. Commands, all local, no network.
 
 R4. Staleness re-check.
 - For each evidence item with a `sources[].source`, read `--root/source` (or the absolute path), normalise, and decide as the citation audit does (`docs/citation-audit.md`): `missing` (file absent), `intact` (text at the position equals `exact`; flag `context_changed` when the prefix or suffix differs), `moved` (`reanchor` exact elsewhere; flag `repeated` when the quote occurs more than once), `changed` (`reanchor` fuzzy; give `proposed`), `lost`.
+- A source without an `offset` has passage coordinates, which say nothing about the file: its quote is found with `reanchor` and reported `intact` at the found position when the text is there verbatim.
 - Uses `lumen_core::span::reanchor`, the same code the store uses on re-ingest.
 - Items without a `source` are reported as `unanchored` and do not fail the run.
 - Exit 0 when all are intact, 1 when any is moved, changed, lost or missing, 2 on a bad input.
@@ -54,7 +55,7 @@ R9. Verify reports and verdicts do not change. Records are a separate output; th
 
 ## Design
 
-- `crates/lumen-verify/src/contract.rs`: record types, `Record::from(request, report, created_at)`, `with_certificate`.
+- `crates/lumen-verify/src/contract.rs`: record types and `Record::new(request, report, created_at)`. The certificate block comes from the report; the file check lives in the CLI because `lumen-certify` depends on `lumen-verify`.
 - `crates/lumen-verify/src/recheck.rs`: `check(record, read) -> Vec<Finding>`.
 - `crates/lumen-verify/src/otel.rs`: `export(&[Record]) -> Value`, `import(&Value) -> Result<Vec<Record>, OtelError>`. Attribute values use OTLP `AnyValue` (`stringValue`, `intValue` as a string, `doubleValue`, `boolValue`); reasons are an `arrayValue`.
 - `crates/lumen-cli/src/evidence.rs`: the four subcommands; `main.rs` gains `Command::Evidence`.

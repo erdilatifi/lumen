@@ -1,6 +1,7 @@
 mod bench;
 mod certify;
 mod doctor;
+mod evidence;
 mod proxy;
 mod settings;
 mod stats;
@@ -344,6 +345,16 @@ Sample answers uniformly from a collection's traces or a --record log, build bli
     Certify {
         #[command(subcommand)]
         action: CertifyAction,
+    },
+    #[command(
+        about = "Portable evidence records: build, re-check and export",
+        long_about = "Portable evidence records: build, re-check and export.
+
+Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs locally and sends nothing. Exit codes: 0 done, 2 input error."
+    )]
+    Evidence {
+        #[command(subcommand)]
+        action: evidence::EvidenceAction,
     },
     #[command(about = "Statistics over exported reference answers")]
     Stats {
@@ -733,6 +744,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         .init();
     match &cli.command {
         Command::Init { preset } => return init(*preset),
+        Command::Evidence { action } => std::process::exit(i32::from(evidence::run(action))),
         Command::Config {
             action: ConfigAction::Show { json },
         } => return settings?.show(*json),
@@ -1116,7 +1128,10 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             }
             Ok(())
         }
-        Command::Doctor { .. } | Command::Config { .. } | Command::Init { .. } => unreachable!(),
+        Command::Doctor { .. }
+        | Command::Config { .. }
+        | Command::Init { .. }
+        | Command::Evidence { .. } => unreachable!(),
         Command::Certify { action } => {
             let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
             let verifying = certify::Verifying {

@@ -10,6 +10,7 @@
 - [Concepts](concepts.md)
 - [Scoring retrieval](evaluation.md)
 - [Statistics and certificates](statistics.md)
+- [Evidence records](evidence.md)
 - [Command line](cli.md)
 - [Configuration](configuration.md)
 - [HTTP API, OpenAI and MCP](api.md)
