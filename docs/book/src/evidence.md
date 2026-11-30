@@ -26,6 +26,8 @@ lumen evidence check evidence.jsonl --root path/to/repo
 
 Each quote is looked up in its file again and reported as `intact`, `moved`, `changed`, `lost`, `missing` or `unanchored` (no file named). The exit code is 0 when nothing is stale, 1 when anything moved, changed, was lost or is missing, and 2 on bad input, so the command can gate CI. Add `--json` for a machine-readable report.
 
+On the revision corpus (four Rust sources, each span cited against one revision and checked against the next), the command agrees with the constructed verdict on 2,511 of 2,511 scored spans. Spans whose text was reworded or rewritten are reported as `moved`, `changed` or `lost` but not scored until people label them. See `benchmarks/results/m40-evidence-recheck.md`.
+
 ## Certificates
 
 `schemas/certificate-1.json` describes the full certificate file written by `lumen certify issue`. A record carries only a short `certificate` block with the file's SHA-256, preset, α, δ, threshold and whether the answer was released.
