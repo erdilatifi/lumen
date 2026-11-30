@@ -120,7 +120,12 @@ enum Command {
     },
     #[command(about = "Run the web app, the HTTP API and /mcp")]
     Serve {
-        #[arg(long, default_value = "127.0.0.1", help = "Address to listen on")]
+        #[arg(
+            long,
+            env = "LUMEN_HOST",
+            default_value = "127.0.0.1",
+            help = "Address to listen on"
+        )]
         host: String,
         #[arg(long, short, default_value_t = 7700, help = "Port to listen on")]
         port: u16,

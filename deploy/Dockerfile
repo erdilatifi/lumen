@@ -25,7 +25,8 @@ COPY --from=server /src/target/release/lumen /usr/local/bin/lumen
 COPY configs /app/configs
 COPY --from=web /web/dist /app/web/dist
 WORKDIR /app
-ENV LUMEN_DATA_DIR=/data \
+ENV LUMEN_HOST=0.0.0.0 \
+    LUMEN_DATA_DIR=/data \
     LUMEN_MODELS_DIR=/models \
     LUMEN_CONFIGS_DIR=/app/configs \
     LUMEN_WEB_DIR=/app/web/dist
@@ -33,4 +34,4 @@ USER lumen
 VOLUME ["/data", "/models"]
 EXPOSE 7700
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s CMD curl -fsS http://127.0.0.1:7700/health || exit 1
-CMD ["lumen", "serve", "--host", "0.0.0.0", "--port", "7700"]
+CMD ["lumen", "serve", "--port", "7700"]
