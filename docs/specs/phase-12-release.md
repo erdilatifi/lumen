@@ -16,7 +16,7 @@ R3. Supply chain. `cargo deny check` (existing job) and `cargo audit` both run i
 
 R4. Model licence table. `docs/book/src/models.md` lists every entry of `lumen_models::registry::SPECS`: id, Hugging Face repository, pinned revision, upstream model, licence, and training-data notes that limit use. A test fails when a registry entry or its revision is missing from the table.
 
-R5. Platform wheels with the ONNX runtime. The release builds one `lumen-verify` wheel per target with the release `lumen` binary (ONNX Runtime linked as in the archive, and any runtime library copied beside it) in `lumen_verify/bin/`. Tags: `py3-none-manylinux_2_35_x86_64` (built on Ubuntu 22.04, glibc 2.35), `py3-none-macosx_14_0_arm64`, `py3-none-win_amd64`. A pure sdist is the fallback on other platforms (it uses `LUMEN_BIN` or `PATH`). Each wheel is installed into a fresh Python 3.11 environment and checks a sentence with the bundled binary and no `LUMEN_BIN`.
+R5. Platform wheels with the ONNX runtime. The release builds one `lumen-verify` wheel per target with the release `lumen` binary (ONNX Runtime linked as in the archive, and any runtime library copied beside it) in `lumen_verify/bin/`. Tags: `py3-none-manylinux_2_39_x86_64` (built on Ubuntu 24.04, glibc 2.39, because the ONNX Runtime prebuilt needs glibc 2.38 symbols), `py3-none-macosx_14_0_arm64`, `py3-none-win_amd64`. A pure sdist is the fallback on other platforms (it uses `LUMEN_BIN` or `PATH`). Each wheel is installed into a fresh Python 3.11 environment and checks a sentence with the bundled binary and no `LUMEN_BIN`.
 
 R6. Dry run. `workflow_dispatch` on `release.yml` builds every artifact from any ref without a tag and never publishes: archives, wheels, sdist, replay demo, SBOM, `SHA256SUMS.txt`, the image (built and smoke-tested, not pushed) and the T7 measurement. An `assemble` job fails unless every expected file is present, and uploads them as one `release-dist` artifact. The publishing jobs (GitHub release, PyPI, GHCR push) run only on a tag push or the release-please call.
 
@@ -56,7 +56,7 @@ Elephant (the whole) and Goldfish (a reader with no context), two passes.
 Pass 1
 
 1. Issue: the first draft let dispatch publish behind a `publish: true` input. Why: one mis-click publishes a release that cannot be withdrawn from PyPI. Scenario: a rehearsal run with the box ticked uploads 0.1.0 to PyPI before the tag exists. Change: dispatch never publishes; only a tag or release-please does (R6).
-2. Issue: wheels tagged `manylinux_2_17` by habit. Why: the binary is built against the runner's glibc and would fail on older systems with a symbol error. Scenario: CentOS 8 pip picks the wheel and `lumen` dies at start. Change: build Linux on Ubuntu 22.04 and tag `manylinux_2_35` (R5).
+2. Issue: wheels tagged `manylinux_2_17` by habit. Why: the binary is built against the runner's glibc and would fail on older systems with a symbol error. Scenario: CentOS 8 pip picks the wheel and `lumen` dies at start. Change: build Linux on Ubuntu 24.04 and tag `manylinux_2_39` (R5); the ONNX Runtime prebuilt references glibc 2.38 symbols, so Ubuntu 22.04 cannot link it.
 3. Issue: T7 measured on the laptop. Why: building the image runs a Rust release build inside Docker, which the machine limits forbid, and no published artifact exists for the other paths. Scenario: the build swaps and the timing is meaningless. Change: T7 runs in the dry run on a GitHub runner and is labelled as such (R10).
 
 Pass 2
