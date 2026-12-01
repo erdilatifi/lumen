@@ -99,14 +99,11 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | --- | --- | --- | --- |
 | O1 | Commercial use of RAGTruth-fitted thresholds and of the `ms-marco-minilm-l6` reranker: MS MARCO allows non-commercial research use only | owner licence decision | M32, M33, M36, M37, M38, M41 |
 | O3 | Publish `lumen-verify` to PyPI with the platform wheels: create the pending publishers for `release-please.yml` and `release.yml` and the `pypi` environment | owner PyPI and GitHub accounts | M39, M41 |
-| O4 | Release dry run (Actions → release → Run workflow), then add T7 from the `t7` artifact to the claims ledger, labelled as a GitHub runner | GitHub Actions after a push of `phase/14-e2e-test-fix`, refused by the session's permission check in M44; owner push | M41 |
 | O5 | Cut the first release (`v0.1.0` tag or the release-please pull request) and list the Action on the GitHub Marketplace | owner push and the Marketplace terms, which only the owner can accept | M39, M41 |
 | O6 | Make the GHCR package `lumen` public after its first push | owner GitHub account | M41 |
-| O7 | Read the `cargo audit` and `cargo deny` results of the first CI run and resolve any finding | GitHub Actions after a push of `phase/14-e2e-test-fix`, refused by the session's permission check in M44; owner push (the tools are not installed locally) | M41 |
-| O8 | Quickstart scripts on macOS and Windows: the `cross-os` job runs all five; locally only Windows Git Bash was run. The `jq` dependency of `github-action` is resolved in M44 (c1e0dac) | GitHub Actions after a push of `phase/14-e2e-test-fix`, refused by the session's permission check in M44; owner push; on a private repository macOS minutes count ten times | M43 |
 | O9 | Build and run the Docker image with the `LUMEN_HOST` default | Docker stays stopped on this 5.8 GB machine; owner run | M39 |
 | O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
-| O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | `target/release/lumen.exe` is held by protected processes 15888 and 16216 | M39 |
+| O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | `target/release/lumen.exe` is held by protected processes 15888 and 16216, still running on 2026-12-01 (M45) | M39 |
 | O12 | Run the LangChain page against a hosted model; regrade the M30 answers with a hosted model | a hosted LLM key the owner approves | M31, M39 |
 | O13 | Point a live collector (Phoenix, Langfuse or Jaeger) at an exported trace file | a running collector of the owner's choosing | M40 |
 | O15 | A real certificate and a measured miss rate m_u: run `lumen certify` on the owner's answers and label at `/certify` with hidden controls | two human reviewers | M35, M37, M38 |
@@ -120,16 +117,16 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O24 | External timestamp anchor for the freeze commit, and the window of an uncommitted access-log tail | owner push, or OpenTimestamps, which is a new third-party tool; and a commit-after-read routine | M32 |
 | O25 | Independent check of the pre-freeze base-rate disclosure | independent review | M32 |
 | O26 | Whether `nli-deberta-v3-xsmall` saw MS MARCO or RAGTruth text in training | the model's upstream training records | M32 |
-| O28 | Export the four refused backend candidates and run `mdeberta` | free memory: 1.36 GB free against 2.48 to 4.35 GB needed | M34 |
-| O34 | Regenerate the PPI++ and betting fixtures from `ppi_python` and `confseq` | a machine where `confseq` installs | M35 |
-| O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | an idle machine | M36, M37, M38 |
-| O37 | Live in-band `/v1/verify` check with `assurance: high`: HTTP 200, `escalated` > 0, a non-null `backend_sha256` | at least 1.1 GB free memory | M36, M37, M38 |
+| O28 | Export the four refused backend candidates and run `mdeberta` | free memory: 0.63 GB free on 2026-12-01 (M45) against 2.48 to 4.35 GB needed | M34 |
+| O34 | Regenerate the PPI++ and betting fixtures from `ppi_python` and `confseq` | a machine where `confseq` installs; unchanged on 2026-12-01 (M45) | M35 |
+| O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | an idle machine; on 2026-12-01 (M45) the protected processes 15888 and 16216 were still running | M36, M37, M38 |
+| O37 | Live in-band `/v1/verify` check with `assurance: high`: HTTP 200, `escalated` > 0, a non-null `backend_sha256` | at least 1.1 GB free memory; 0.63 GB free on 2026-12-01 (M45) | M36, M37, M38 |
 | O38 | Confirm `Design` gives the same λ, threshold and window on another machine | a second machine | M38 |
 | O39 | Merge `docs/contributing/dco.md` into `CONTRIBUTING.md` | `CONTRIBUTING.md` is an owner file with uncommitted edits | M42 |
 | O40 | Enable a DCO check on pull requests | repository admin (a GitHub App or a ruleset); the existing commits carry no `Signed-off-by`, so the owner first decides from which commit sign-off is required | M42 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
-| O43 | Check that the book with the Paths and Troubleshooting pages builds on GitHub Pages | the docs build job builds the book and the replay demo without Pages; only the deploy job needs Pages; Pages on a private repository needs a paid plan, so the owner makes the repository public or pays | M42, M43 |
+| O43 | Check that the book with the Paths and Troubleshooting pages deploys to GitHub Pages; docs run 46638622325 built the book and the replay demo on 2026-12-01 (M45) | the docs build job builds the book and the replay demo without Pages; only the deploy job needs Pages; Pages on a private repository needs a paid plan, so the owner makes the repository public or pays | M42, M43 |
 
 Dropped from the devlog lists:
 
@@ -144,6 +141,9 @@ Dropped from the devlog lists:
 - O30, `small` versus `xsmall`: decided in M44 under the owner's approval of every step that costs no money. `xsmall` stays, and the limit that the fit sample detects only gains of 0.075 or more stays disclosed; no lock read is spent on it.
 - O31, the 46 malformed swap-set controls: decided in M44 under the owner's approval of every step that costs no money. The frozen set stays unchanged, as M34 discloses; changing it would need a new registration.
 - O32, the bake-off results: decided in M44 under the owner's approval of every step that costs no money. They are published with the repository in `benchmarks/bakeoff-v2/` and ADR 0012.
+- O4, the release dry run and T7: resolved in M45. Dry run 46649694785 on 353c25a passed every job with publish and PyPI skipped (https://github.com/erdilatifi/lumen/actions/runs/46649694785); T7 is claim 70 in the claims ledger, labelled as a GitHub runner.
+- O7, `cargo audit` and `cargo deny`: resolved in M45. Both jobs passed with no finding in CI run 46614321489 on 73bd2e6 (https://github.com/erdilatifi/lumen/actions/runs/46614321489).
+- O8, the quickstarts on macOS and Windows: resolved in M45. The `cross-os` job ran all five quickstart scripts on Ubuntu, macOS and Windows and passed in CI run 46614321489 on 73bd2e6.
 - O33, the optional 10-hour fit rerun: decided in M44 under the owner's approval of every step that costs no money. It is declined; the M32 results stand with their recorded build.
 - O35, the cascade band: decided in M44 under the owner's approval of every step that costs no money. `configs/pipelines/default.yaml` keeps `verify.cascade` unset, so a `high` request does not load `nli-deberta-v3-small` (about 1 GB peak) on the lite profile; a pipeline can still set the band.
 
