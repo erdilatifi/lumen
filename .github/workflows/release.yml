@@ -103,6 +103,9 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+      - name: Link compiler-rt for the ONNX Runtime CoreML objects
+        if: runner.os == 'macOS'
+        run: echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS=-C link-arg=$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a" >> "$GITHUB_ENV"
       - run: cargo build --release --locked -p lumen-cli --target ${{ matrix.target }}
       - uses: actions/download-artifact@v4
         with:
