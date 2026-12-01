@@ -12,10 +12,61 @@ One Rust binary · SQLite · small CPU models · any OpenAI-compatible LLM · of
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-black)](LICENSE)
 [![Guide](https://img.shields.io/badge/docs-user%20guide-black)](docs/book/src/introduction.md)
 
-[Four ways in](#four-ways-in) · [Assurance presets](#assurance-presets) · [Limits](#limits) · [User guide](docs/book/src/introduction.md) · [Method](docs/method/paper.md) · [Claims ledger](docs/claims-ledger.md)
+[What it is](#what-lumen-is) · [Features](#features) · [Web app](#the-web-app) · [Four ways in](#four-ways-in) · [Assurance presets](#assurance-presets) · [Limits](#limits) · [User guide](docs/book/src/introduction.md) · [Method](docs/method/paper.md) · [Claims ledger](docs/claims-ledger.md)
 
 <img src="docs/images/ask.png" alt="An answer in the Lumen web app: each sentence carries citations and a verdict, sources on the right" width="100%" />
 
+</div>
+
+## What Lumen is
+
+Lumen is a question-answering engine for your own documents that you run yourself. Point it at notes, manuals, papers, contracts or a code base, ask a question, and it writes an answer in which every sentence cites the passage it came from. A small model on your machine then reads each sentence against its sources and marks it supported, partial, unsupported or contradicted. When the documents do not hold the answer, Lumen says "not found" instead of guessing.
+
+It is for people who need to trust an answer before they use it: teams with internal knowledge bases, reviewers who must sign off on generated text, and developers who want to check the output of an LLM they already run. It is also a workbench: every answer keeps a trace, and the lab measures retrieval and checking against labelled questions.
+
+```mermaid
+flowchart LR
+    D[Your documents] -->|ingest| I[(Index)]
+    Q([Question]) --> I
+    I -->|best passages| A[Answer with<br/>a citation per sentence]
+    A --> V{Each sentence<br/>checked}
+    V -->|supported| OK([Shown to the reader])
+    V -->|not supported| X([Flagged or dropped])
+    I -->|nothing relevant| NF([Not found])
+```
+
+## Features
+
+| | |
+| --- | --- |
+| **Cited answers** | Each sentence carries numbered citations to exact character spans in the sources. |
+| **Sentence checking** | A local NLI model gives every sentence a verdict while the answer streams in. |
+| **Honest refusals** | Unmentioned terms and weak retrieval end in "not found" rather than a made-up answer. |
+| **Hybrid retrieval** | Dense embeddings and BM25 keyword search, fused by reciprocal rank and packed to a token budget. |
+| **Any input** | Markdown, text, PDF, `.docx`, HTML, source code, git repositories and web pages. |
+| **Any LLM, or none** | Ollama or any OpenAI-compatible provider, with failover; without one, answers are extracted from the sources. |
+| **Privacy per collection** | Each collection says whether hosted models may read it; `no_llm` keeps every model away from the text. |
+| **Traces** | Every query records what was retrieved, packed, generated and checked, with timings. |
+| **Certificates** | `lumen certify` samples answers for blind human review and states a bound on the error rate. |
+| **Evaluation lab** | Test sets, leaderboards, Pareto fronts, failure lists and calibration, in the web app and in Python. |
+| **Integrations** | REST and SSE API, an MCP server, an OpenAI-compatible endpoint and proxy, a Python package and a GitHub Action. |
+
+### The web app
+
+`lumen serve` hosts a web app with six screens.
+
+| Screen | What you do there |
+| --- | --- |
+| **Ask** | Ask a question and watch the pipeline run: retrieve, pack, generate, verify, decide. Each sentence shows its verdict; the sources panel shows each passage with its dense and keyword ranks. |
+| **Trace** | Open any answer's trace: confidence, evidence coverage and timings, a chart of how each passage moved through dense, BM25 and fused ranking, and a link to replay it in the Observatory. |
+| **Observatory** | Explore the index as a 3D map where every chunk sits by its embedding. Replay a query to light up its retrieved and cited evidence, overlay evaluation results, or switch to a 2D or table view. |
+| **Lab** | Compare pipelines on a leaderboard with confidence intervals and latency, inspect failures, manage test sets, fit calibration and edit prompts. |
+| **Corpus** | Manage collections, their LLM policy, documents and index variants; ingest new sources and read the gap report. |
+| **Certify** | Review sampled answers blind as a named reviewer and flag unsupported sentences toward a certificate. |
+
+<div align="center">
+<img src="docs/images/trace.png" alt="The trace of one answer: confidence, coverage, rank flow from dense and BM25 to the final order, and timings" width="100%" />
+<sub>The trace of one answer: how each passage was ranked, how long each stage took, and how much of the answer the evidence covers.</sub>
 </div>
 
 ## What it checks
@@ -93,6 +144,19 @@ flowchart LR
     L -- each sentence --> V[Verifier]
     V -- verdicts stream --> U
     V --> T[(Trace: spans, scores,<br/>verdicts, timings)]
+```
+
+Ingest prepares the index the query pipeline reads:
+
+```mermaid
+flowchart LR
+    S[Files, git repos,<br/>web pages] --> L[Load and<br/>normalise text]
+    L --> SC[Screen hidden text<br/>and injections]
+    SC --> CH[Chunk by structure]
+    CH --> E[Embed on the CPU]
+    CH --> B[BM25 keyword index]
+    E --> DB[(Store: documents, revisions,<br/>spans, vectors, keywords)]
+    B --> DB
 ```
 
 Files are normalised to text, chunked, embedded on the CPU and indexed for dense and keyword search. Gold evidence and citations are character spans, so they survive re-chunking and are re-anchored when a document changes. The verifier runs off the token path; the verified answer keeps only supported sentences. Every query stores what was retrieved, packed, generated and checked.
