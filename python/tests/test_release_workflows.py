@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import Any
 
@@ -103,11 +104,25 @@ def test_expected_files_match_the_build_matrix() -> None:
     assert len(expected) == 2 * len(matrix) + 4
 
 
+def test_image_build_stage_copies_every_file_the_crates_embed() -> None:
+    dockerfile = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
+    stage = dockerfile.split("RUN cargo build", 1)[0]
+    copied = {line.split()[1] for line in stage.splitlines() if line.startswith("COPY ")}
+    include = re.compile(r'include_(?:str|bytes)!\("(\.\./\.\./\.\./[^"]+)"\)')
+    embedded = {
+        Path(match).parts[3]
+        for source in (ROOT / "crates").glob("*/src/**/*.rs")
+        for match in include.findall(source.read_text(encoding="utf-8"))
+    }
+    assert embedded
+    assert embedded <= copied
+
+
 def test_linux_wheel_tag_matches_its_build_glibc() -> None:
     matrix = load("release.yml")["jobs"]["binaries"]["strategy"]["matrix"]["include"]
     linux = next(entry for entry in matrix if entry["target"].endswith("linux-gnu"))
-    assert linux["os"] == "ubuntu-22.04"
-    assert linux["wheel"] == "manylinux_2_35_x86_64"
+    assert linux["os"] == "ubuntu-24.04"
+    assert linux["wheel"] == "manylinux_2_39_x86_64"
 
 
 def test_ci_reference_audit_passes_on_the_committed_log() -> None:

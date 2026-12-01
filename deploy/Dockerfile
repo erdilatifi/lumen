@@ -4,6 +4,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY .cargo .cargo
 COPY crates crates
 COPY migrations migrations
+COPY configs configs
 RUN cargo build --release --locked -p lumen-cli
 
 FROM node:22.14-bookworm-slim AS web
