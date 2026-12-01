@@ -8,7 +8,8 @@ reports="${LUMEN_REPORTS:-reports.jsonl}"
 "$bin" verify "$input" --assurance "${LUMEN_ASSURANCE:-standard}" --fail-on "${LUMEN_FAIL_ON:-unsupported_rate>0}" --out "$reports"
 code=$?
 
-counts='s/.*"status":"([a-z_]+)","sentences":.*"summary":\{"supported":([0-9]+),"partial":([0-9]+),"unsupported":([0-9]+),"contradicted":([0-9]+),"uncertain":([0-9]+)\}.*/\1 | \2 | \3 | \6 | \4 | \5/p; t; s/.*/error | 0 | 0 | 0 | 0 | 0/p'
+counts='s/.*"status":"([a-z_]+)","sentences":.*"summary":\{"supported":([0-9]+),"partial":([0-9]+),"unsupported":([0-9]+),"contradicted":([0-9]+),"uncertain":([0-9]+)\}.*/\1 | \2 | \3 | \6 | \4 | \5/p'
+fallback='s/.*/error | 0 | 0 | 0 | 0 | 0/p'
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 {
   echo "### Lumen verify"
@@ -16,7 +17,7 @@ summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
   echo "| Request | Status | Supported | Partial | Uncertain | Unsupported | Contradicted |"
   echo "| --- | --- | --- | --- | --- | --- | --- |"
   if [ -s "$reports" ]; then
-    sed -nE "$counts" "$reports" | awk '{ print "| " NR " | " $0 " |" }'
+    sed -nE -e "$counts" -e t -e "$fallback" "$reports" | awk '{ print "| " NR " | " $0 " |" }'
   fi
   echo
   echo "Exit code $code."
