@@ -52,10 +52,11 @@ What it does not cover:
 
 ## Out of scope
 
-- **Anyone who holds a key is trusted with the server's files.** `POST /v1/collections/{id}/ingest` accepts a path on the server and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
-- **Git URLs are not checked against private addresses.** A key holder can make the server clone from an internal git host.
+- **Admin keys are trusted with the server's files.** `POST /v1/collections/{id}/ingest` with a server path or git repository needs an admin key and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
+- **Git URLs are not checked against private addresses.** An admin key can make the server clone from an internal git host.
 - **Groups are per collection, not per document.** A key that can read a collection reads every document in it.
 - **Other users and processes on the same machine** can reach a keyless server on loopback. Create a key on shared machines.
+- **Encryption at rest.** The database, indexes and vectors are plain files, protected only by file-system permissions. Put the data directory on an encrypted volume (BitLocker, LUKS or an encrypted cloud disk); backups made with `lumen backup` need the same protection.
 - **TLS.** Lumen speaks plain HTTP. Put a reverse proxy in front for anything beyond loopback.
 - `/health`, `/ready`, `/metrics` and `/openapi.json` are open. Metrics hold counts and latencies, no document text.
 
