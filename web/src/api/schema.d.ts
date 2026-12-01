@@ -509,6 +509,7 @@ export interface components {
             alpha: number;
             /** Format: double */
             delta: number;
+            monitor?: components["schemas"]["MonitorInfo"] | null;
             preset: string;
             released: boolean;
             sha256: string;
@@ -863,6 +864,15 @@ export interface components {
         };
         /** @enum {string} */
         LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
+        MonitorInfo: {
+            action?: string | null;
+            /** Format: double */
+            e_value: number;
+            /** Format: int64 */
+            labels: number;
+            notice?: string | null;
+            state: string;
+        };
         Options: {
             assurance?: string | null;
             language?: string | null;

@@ -1181,6 +1181,16 @@
             "type": "number",
             "format": "double"
           },
+          "monitor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MonitorInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "preset": {
             "type": "string"
           },
@@ -2531,6 +2541,41 @@
           "remote_allowed",
           "no_llm"
         ]
+      },
+      "MonitorInfo": {
+        "type": "object",
+        "required": [
+          "state",
+          "labels",
+          "e_value"
+        ],
+        "properties": {
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "e_value": {
+            "type": "number",
+            "format": "double"
+          },
+          "labels": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Options": {
         "type": "object",

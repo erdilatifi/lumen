@@ -95,7 +95,7 @@ def run_sh(tmp_path: Path, base: str, tools: Path) -> subprocess.CompletedProces
 def run_ps(tmp_path: Path, base: str, arch: str) -> subprocess.CompletedProcess[str]:
     assert POWERSHELL is not None
     env = {
-        **os.environ,
+        **{k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"},
         "LUMEN_VERSION": VERSION,
         "LUMEN_DOWNLOAD_BASE": base,
         "LUMEN_INSTALL_DIR": str(tmp_path / "installed"),
