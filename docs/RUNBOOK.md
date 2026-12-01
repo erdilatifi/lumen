@@ -70,6 +70,14 @@ A new key is `admin` when its groups include `*` and `editor` otherwise; `"role"
 
 Groups decide which collections a key can read. They do not hide single documents inside a collection: put documents with different readers in different collections.
 
+Changes made through the API (every non-`GET` request that passes authentication) land in the audit log with the key id, method, path and status, never the body:
+
+```
+./target/release/lumen audit --limit 20
+```
+
+Over HTTP it is `GET /v1/audit`, for the owner or an admin key in group `*`. The log grows by one row per change and is not pruned; it lives in `lumen.db` and is copied by any backup of it.
+
 ## 1. Provider keys (10 minutes)
 
 1. `cp .env.example .env`

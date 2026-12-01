@@ -15,7 +15,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 7] = [
+const MIGRATIONS: [(i64, &str); 8] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -41,6 +41,7 @@ const MIGRATIONS: [(i64, &str); 7] = [
         include_str!("../../../migrations/sqlite/0007_answer_status.sql"),
     ),
     (8, include_str!("../../../migrations/sqlite/0008_roles.sql")),
+    (9, include_str!("../../../migrations/sqlite/0009_audit.sql")),
 ];
 const READERS: usize = 4;
 
@@ -1626,6 +1627,49 @@ impl Store {
             .execute("UPDATE api_keys SET revoked = 1 WHERE id = ?1", [id])
             .map_err(db)?
             > 0)
+    }
+
+    pub fn backup_into(&self, dest: &Path) -> Result<()> {
+        let dest = dest
+            .to_str()
+            .ok_or_else(|| Error::Invalid(format!("{} is not valid UTF-8", dest.display())))?;
+        self.read().execute("VACUUM INTO ?1", [dest]).map_err(db)?;
+        Ok(())
+    }
+
+    pub fn record_audit(&self, actor: &str, method: &str, path: &str, status: u16) -> Result<()> {
+        self.write()
+            .execute(
+                "INSERT INTO audit_events (at, actor, method, path, status) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![now_ms(), actor, method, path, status],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    pub fn audit_events(&self, limit: usize, before: Option<i64>) -> Result<Vec<AuditEvent>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, at, actor, method, path, status FROM audit_events                  WHERE id < ?1 ORDER BY id DESC LIMIT ?2",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map(
+                params![before.unwrap_or(i64::MAX), limit.min(1000) as i64],
+                |r| {
+                    Ok(AuditEvent {
+                        id: r.get(0)?,
+                        at: r.get(1)?,
+                        actor: r.get(2)?,
+                        method: r.get(3)?,
+                        path: r.get(4)?,
+                        status: r.get(5)?,
+                    })
+                },
+            )
+            .map_err(db)?;
+        collect(rows)
     }
 
     pub fn touch_api_key(&self, id: &str) -> Result<()> {

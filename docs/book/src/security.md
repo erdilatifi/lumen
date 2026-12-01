@@ -11,6 +11,7 @@ Report vulnerabilities as described in `SECURITY.md`.
 - **API keys.** Stored as SHA-256 hashes; the key itself is printed once by `lumen key create`.
 - **Collections per group.** A key reads only collections that are open (no read groups) or that list one of its groups. A hidden collection answers `404`, the same as a missing one, on every route, MCP tool and OpenAI-compatible model list. The group `*` reads everything; the migration gives it to keys that existed before groups, so nothing they could read disappears. See the runbook's "Access groups".
 - **Roles per key.** A `reader` key only reads, an `editor` also writes inside its collections, an `admin` also changes settings and ingests from server paths (ADR 0018). Too low a role answers `403`.
+- **Audit log.** Every request to `/v1/*` or `/mcp` that is not `GET`, `HEAD` or `OPTIONS` and passes authentication is recorded after it answers: time, key id (or `owner`), method, path and status, including refusals such as `403`. Request bodies and query strings are not stored. Read it with `GET /v1/audit` or `lumen audit`. Requests the guard itself refuses (`401`, the browser checks, `429`) are not logged; `429` is counted in metrics. MCP calls all arrive as `POST /mcp`, so each one is logged without the tool name.
 
 ## Who is in scope
 

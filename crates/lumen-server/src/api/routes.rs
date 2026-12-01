@@ -1602,6 +1602,23 @@ pub struct CreatedKey {
     pub record: ApiKey,
 }
 
+#[derive(Deserialize)]
+pub struct AuditQuery {
+    limit: Option<usize>,
+    before: Option<i64>,
+}
+
+pub async fn list_audit(
+    State(e): S,
+    Extension(caller): C,
+    Query(q): Query<AuditQuery>,
+) -> ApiResult<Json<Vec<lumen_store::AuditEvent>>> {
+    owner_only(&caller)?;
+    Ok(Json(
+        e.store.audit_events(q.limit.unwrap_or(100), q.before)?,
+    ))
+}
+
 pub async fn list_keys(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<ApiKey>>> {
     owner_only(&caller)?;
     Ok(Json(e.store.api_keys()?))

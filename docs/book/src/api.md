@@ -34,6 +34,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `/v1/experiments`, `/v1/calibration` | Lab results and the abstention threshold. |
 | `/v1/indexes/{id}/chunks`, `/vectors`, `/projection`, `/embed` | Index contents for the Observatory and the lab. |
 | `/v1/keys` | Create, list and revoke API keys. Needs the owner or an admin key in group `*`. |
+| `/v1/audit` | Latest changes, newest first: `id`, `at` (ms), `actor` (key id or `owner`), `method`, `path`, `status`. `?limit=` (default 100, at most 1000) and `?before=<id>` page back. Needs the owner or an admin key in group `*`. |
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
 | `POST /v1/verify` | Check an answer against passages sent with it, with no collection: a `lumen-verify/0.1` report. Needs a key (below). |

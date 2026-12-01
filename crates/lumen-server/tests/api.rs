@@ -2468,3 +2468,48 @@ async fn an_unknown_api_key_names_the_command_that_makes_one() {
     let fix = format!("{}#wrong-token", lumen_core::TROUBLESHOOTING);
     assert!(detail.contains(&fix), "{detail}");
 }
+
+#[tokio::test]
+async fn changes_through_the_api_are_audited() {
+    use lumen_store::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let editor = key_as(&engine, "auditor-editor", &["*"], Some(Role::Editor));
+    let reader = key_as(&engine, "auditor-reader", &["*"], Some(Role::Reader));
+    let admin = key_in(&engine, "auditor-admin", &["*"]);
+    let editor_id = engine
+        .store
+        .api_keys()
+        .unwrap()
+        .into_iter()
+        .find(|k| k.name == "auditor-editor")
+        .unwrap()
+        .id;
+
+    let (status, _) = call_as(&engine, &editor, "GET", "/v1/collections", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let create = json!({ "name": "audited" });
+    let (status, _) = call_as(&engine, &editor, "POST", "/v1/collections", Some(create)).await;
+    assert!(status.is_success(), "{status}");
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections",
+        Some(json!({ "name": "refused" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, denied) = call_as(&engine, &reader, "GET", "/v1/audit", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    let (status, events) = call_as(&engine, &admin, "GET", "/v1/audit?limit=10", None).await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    let events = events.as_array().unwrap();
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[0]["status"], 403);
+    assert_eq!(events[1]["actor"], editor_id.as_str());
+    assert_eq!(events[1]["method"], "POST");
+    assert_eq!(events[1]["path"], "/v1/collections");
+    assert!(events.iter().all(|e| e["method"] != "GET"));
+}

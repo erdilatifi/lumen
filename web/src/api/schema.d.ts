@@ -462,10 +462,22 @@ export interface components {
             name: string;
             prefix: string;
             revoked: boolean;
+            role?: components["schemas"]["Role"];
         };
         Assignment: {
             items: components["schemas"]["Item"][];
             labels: components["schemas"]["Labels"];
+        };
+        AuditEvent: {
+            actor: string;
+            /** Format: int64 */
+            at: number;
+            /** Format: int64 */
+            id: number;
+            method: string;
+            path: string;
+            /** Format: int32 */
+            status: number;
         };
         Calibration: {
             /** Format: float */
@@ -1225,6 +1237,8 @@ export interface components {
             /** Format: float */
             threshold?: number | null;
         };
+        /** @enum {string} */
+        Role: "reader" | "editor" | "admin";
         RunResult: {
             config: unknown;
             config_name: string;

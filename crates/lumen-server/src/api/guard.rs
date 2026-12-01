@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
@@ -193,12 +193,26 @@ pub async fn guard(
             groups: k.groups.clone(),
             role: k.role,
         }));
+    let method = request.method().clone();
+    let actor = key.as_ref().map_or("owner".to_string(), |k| k.id.clone());
     if let Some(k) = key {
         let store = engine.store.clone();
         tokio::task::spawn_blocking(move || store.touch_api_key(&k.id));
     }
     let started = Instant::now();
     let response = next.run(request).await;
+    if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        let store = engine.store.clone();
+        let status = response.status().as_u16();
+        let audit_path = path.clone();
+        let written = tokio::task::spawn_blocking(move || {
+            store.record_audit(&actor, method.as_str(), &audit_path, status)
+        })
+        .await;
+        if !matches!(written, Ok(Ok(()))) {
+            engine.metrics.inc("audit_write_failures_total", "");
+        }
+    }
     let route = path.split('/').take(3).collect::<Vec<_>>().join("/");
     engine.metrics.inc(
         "http_requests_total",
@@ -236,20 +250,6 @@ mod tests {
         assert!(l.check("b").is_ok());
     }
 
-    fn headers(pairs: &[(header::HeaderName, &str)]) -> HeaderMap {
-        pairs
-            .iter()
-            .map(|(k, v)| (k.clone(), v.parse().unwrap()))
-            .collect()
-    }
-
-    #[test]
-    fn loopback_names_are_recognised() {
-        for host in [
-            "localhost:7700",
-            "127.0.0.1:7700",
-            "[::1]:7700",
-            "app.localhost",
     #[test]
     fn idle_buckets_are_dropped_and_busy_ones_kept() {
         let l = RateLimiter::bounded(60, 8);
@@ -271,6 +271,20 @@ mod tests {
         assert!(l.check("busy").is_err());
     }
 
+    fn headers(pairs: &[(header::HeaderName, &str)]) -> HeaderMap {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.clone(), v.parse().unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn loopback_names_are_recognised() {
+        for host in [
+            "localhost:7700",
+            "127.0.0.1:7700",
+            "[::1]:7700",
+            "app.localhost",
             "127.4.5.6",
         ] {
             assert!(is_loopback(host), "{host}");
