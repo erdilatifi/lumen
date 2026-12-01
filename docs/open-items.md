@@ -129,7 +129,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O40 | Enable a DCO check on pull requests | repository admin (a GitHub App or a ruleset); the existing commits carry no `Signed-off-by`, so the owner first decides from which commit sign-off is required | M42 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
-| O43 | Check that the book with the Paths and Troubleshooting pages builds on GitHub Pages | the Pages deploy runs on GitHub after an owner push; Pages on a private repository needs a paid plan, so the owner makes the repository public or pays | M42, M43 |
+| O43 | Check that the book with the Paths and Troubleshooting pages builds on GitHub Pages | the docs build job builds the book and the replay demo without Pages; only the deploy job needs Pages; Pages on a private repository needs a paid plan, so the owner makes the repository public or pays | M42, M43 |
 
 Dropped from the devlog lists:
 

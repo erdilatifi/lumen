@@ -39,7 +39,6 @@ jobs:
       - run: pnpm --dir web install --frozen-lockfile
       - run: pnpm --dir web build:replay
       - run: cp -r web/dist docs/book/book/demo
-      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: docs/book/book

@@ -83,7 +83,7 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
             exe: lumen
-            wheel: macosx_11_0_arm64
+            wheel: macosx_14_0_arm64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             exe: lumen.exe
@@ -94,7 +94,7 @@ jobs:
         shell: bash
     env:
       PACKAGE: lumen-${{ needs.meta.outputs.version }}-${{ matrix.target }}
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@v5
         with:

@@ -4,7 +4,7 @@ lumen-{version}-replay-demo.zip
 lumen-{version}-sbom.cdx.json
 lumen-{version}-x86_64-pc-windows-msvc.zip
 lumen-{version}-x86_64-unknown-linux-gnu.tar.gz
-lumen_verify-{wheel_version}-py3-none-macosx_11_0_arm64.whl
+lumen_verify-{wheel_version}-py3-none-macosx_14_0_arm64.whl
 lumen_verify-{wheel_version}-py3-none-manylinux_2_35_x86_64.whl
 lumen_verify-{wheel_version}-py3-none-win_amd64.whl
 lumen_verify-{wheel_version}.tar.gz
