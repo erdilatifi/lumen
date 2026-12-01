@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::{Extension, Json};
 use lumen_certify::{CertifyError, Item, Labels, RunDir, check_reviewer, reviewer_order};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult};
 use super::verify::problem;
+use crate::access::Caller;
 use crate::engine::Engine;
+use lumen_store::Role;
 
 #[derive(Deserialize)]
 pub struct ReviewerQuery {
@@ -63,9 +65,11 @@ pub async fn items(
         (status = 404, description = "certify/no-run: the server was not started with --certify", body = super::error::Problem)))]
 pub async fn save_labels(
     State(e): State<Arc<Engine>>,
+    Extension(caller): Extension<Caller>,
     Path(reviewer): Path<String>,
     Json(labels): Json<Labels>,
 ) -> ApiResult<StatusCode> {
+    caller.require(Role::Editor)?;
     let run = mounted(&e)?;
     check_reviewer(&reviewer).map_err(invalid)?;
     if labels.reviewer != reviewer {

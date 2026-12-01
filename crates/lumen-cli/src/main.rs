@@ -398,6 +398,11 @@ enum KeyAction {
             help = "Read groups, comma separated [default: open collections only]"
         )]
         groups: Vec<String>,
+        #[arg(
+            long,
+            help = "reader, editor or admin [default: admin in group '*', editor otherwise]"
+        )]
+        role: Option<lumen_store::Role>,
     },
     #[command(about = "List keys")]
     List,
@@ -409,6 +414,8 @@ enum KeyAction {
         #[arg(value_delimiter = ',', help = "Read groups, comma separated")]
         groups: Vec<String>,
     },
+    #[command(about = "Set the role of a key: reader, editor or admin")]
+    Role { id: String, role: lumen_store::Role },
 }
 
 #[derive(Subcommand)]
@@ -948,16 +955,18 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         Command::Key { action } => {
             let engine = Engine::new(config)?;
             match action {
-                KeyAction::Create { name, groups } => {
+                KeyAction::Create { name, groups, role } => {
                     let key = lumen_server::api::guard::generate_key();
                     let record = engine.store.insert_api_key(
                         &name,
                         &key[..12],
                         &lumen_server::api::guard::hash_key(&key),
                         &groups,
+                        role,
                     )?;
                     eprintln!(
-                        "created key {} ({}) in groups [{}]; it is shown once:",
+                        "created {} key {} ({}) in groups [{}]; it is shown once:",
+                        record.role.as_str(),
                         record.id,
                         record.name,
                         record.groups.join(",")
@@ -967,11 +976,12 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 KeyAction::List => {
                     for k in engine.store.api_keys()? {
                         println!(
-                            "{}  {}  {}…  {}  [{}]",
+                            "{}  {}  {}…  {}  {}  [{}]",
                             k.id,
                             k.name,
                             k.prefix,
                             if k.revoked { "revoked" } else { "active" },
+                            k.role.as_str(),
                             k.groups.join(",")
                         );
                     }
@@ -983,6 +993,10 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 KeyAction::Groups { id, groups } => {
                     let key = engine.store.set_key_groups(&id, &groups)?;
                     println!("{}  [{}]", key.id, key.groups.join(","));
+                }
+                KeyAction::Role { id, role } => {
+                    let key = engine.store.set_key_role(&id, role)?;
+                    println!("{}  {}", key.id, key.role.as_str());
                 }
             }
             Ok(())

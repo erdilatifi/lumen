@@ -10,6 +10,7 @@ Report vulnerabilities as described in `SECURITY.md`.
 - **Provider keys.** They live in `.env` or the environment, never in `configs/` or the database.
 - **API keys.** Stored as SHA-256 hashes; the key itself is printed once by `lumen key create`.
 - **Collections per group.** A key reads only collections that are open (no read groups) or that list one of its groups. A hidden collection answers `404`, the same as a missing one, on every route, MCP tool and OpenAI-compatible model list. The group `*` reads everything; the migration gives it to keys that existed before groups, so nothing they could read disappears. See the runbook's "Access groups".
+- **Roles per key.** A `reader` key only reads, an `editor` also writes inside its collections, an `admin` also changes settings and ingests from server paths (ADR 0018). Too low a role answers `403`.
 
 ## Who is in scope
 

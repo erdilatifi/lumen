@@ -15,7 +15,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 6] = [
+const MIGRATIONS: [(i64, &str); 7] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -40,6 +40,7 @@ const MIGRATIONS: [(i64, &str); 6] = [
         7,
         include_str!("../../../migrations/sqlite/0007_answer_status.sql"),
     ),
+    (8, include_str!("../../../migrations/sqlite/0008_roles.sql")),
 ];
 const READERS: usize = 4;
 
@@ -99,7 +100,7 @@ fn migrate(conn: &Connection) -> Result<()> {
 const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id), c.read_groups FROM collections c";
 const KEY_SQL: &str =
-    "SELECT id, name, prefix, revoked, last_used_at, created_at, groups FROM api_keys";
+    "SELECT id, name, prefix, revoked, last_used_at, created_at, groups, role FROM api_keys";
 const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision,
     valid_from, valid_until, supersedes FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
@@ -133,6 +134,7 @@ fn key_row(r: &Row) -> rusqlite::Result<ApiKey> {
         last_used_at: r.get(4)?,
         created_at: r.get(5)?,
         groups: parse(&r.get::<_, String>(6)?),
+        role: r.get::<_, String>(7)?.parse().unwrap_or_default(),
     })
 }
 
@@ -1516,14 +1518,16 @@ impl Store {
         prefix: &str,
         hash: &str,
         groups: &[String],
+        role: Option<Role>,
     ) -> Result<ApiKey> {
         let id = new_id();
         let created_at = now_ms();
         let groups = normalize_groups(groups)?;
+        let role = role.unwrap_or_else(|| Role::default_for(&groups));
         self.write()
             .execute(
-                "INSERT INTO api_keys (id, name, prefix, hash, created_at, groups) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![id, name, prefix, hash, created_at, json(&groups)],
+                "INSERT INTO api_keys (id, name, prefix, hash, created_at, groups, role) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![id, name, prefix, hash, created_at, json(&groups), role.as_str()],
             )
             .map_err(db)?;
         Ok(ApiKey {
@@ -1534,6 +1538,7 @@ impl Store {
             last_used_at: None,
             created_at,
             groups,
+            role,
         })
     }
 
@@ -1556,22 +1561,36 @@ impl Store {
         collect(stmt.query_map([], key_row).map_err(db)?)
     }
 
-    pub fn set_key_groups(&self, id_or_prefix: &str, groups: &[String]) -> Result<ApiKey> {
-        let groups = normalize_groups(groups)?;
+    fn key_by_ref(&self, id_or_prefix: &str) -> Result<ApiKey> {
         let mut matches: Vec<ApiKey> = self
             .api_keys()?
             .into_iter()
             .filter(|k| k.id == id_or_prefix || k.prefix == id_or_prefix)
             .collect();
-        let mut key = match matches.len() {
-            0 => return Err(Error::NotFound(format!("key {id_or_prefix}"))),
-            1 => matches.remove(0),
-            _ => {
-                return Err(Error::Invalid(format!(
-                    "`{id_or_prefix}` matches more than one key; pass the id"
-                )));
-            }
-        };
+        match matches.len() {
+            0 => Err(Error::NotFound(format!("key {id_or_prefix}"))),
+            1 => Ok(matches.remove(0)),
+            _ => Err(Error::Invalid(format!(
+                "`{id_or_prefix}` matches more than one key; pass the id"
+            ))),
+        }
+    }
+
+    pub fn set_key_role(&self, id_or_prefix: &str, role: Role) -> Result<ApiKey> {
+        let mut key = self.key_by_ref(id_or_prefix)?;
+        self.write()
+            .execute(
+                "UPDATE api_keys SET role = ?2 WHERE id = ?1",
+                params![key.id, role.as_str()],
+            )
+            .map_err(db)?;
+        key.role = role;
+        Ok(key)
+    }
+
+    pub fn set_key_groups(&self, id_or_prefix: &str, groups: &[String]) -> Result<ApiKey> {
+        let groups = normalize_groups(groups)?;
+        let mut key = self.key_by_ref(id_or_prefix)?;
         self.write()
             .execute(
                 "UPDATE api_keys SET groups = ?2 WHERE id = ?1",
@@ -2064,18 +2083,30 @@ new",
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("lumen.db");
         let s = Store::open(&path).unwrap();
-        let key = s.insert_api_key("old", "lm_old", "h", &[]).unwrap();
+        let key = s.insert_api_key("old", "lm_old", "h", &[], None).unwrap();
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 5;",
+            "ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 5;",
         )
         .unwrap();
         drop(conn);
         let s = Store::open(&path).unwrap();
         assert_eq!(s.api_keys().unwrap()[0].groups, vec!["*".to_string()]);
-        let fresh = s.insert_api_key("new", "lm_new", "h2", &[]).unwrap();
+        assert_eq!(s.api_keys().unwrap()[0].role, Role::Admin);
+        let fresh = s.insert_api_key("new", "lm_new", "h2", &[], None).unwrap();
         assert!(fresh.groups.is_empty());
+        assert_eq!(fresh.role, Role::Editor);
+        let reader = s
+            .insert_api_key("ro", "lm_ro", "h3", &["*".into()], Some(Role::Reader))
+            .unwrap();
+        assert_eq!(reader.role, Role::Reader);
+        assert_eq!(
+            s.set_key_role(&reader.prefix, Role::Admin).unwrap().role,
+            Role::Admin
+        );
+        assert_eq!(s.api_key_by_hash("h3").unwrap().unwrap().role, Role::Admin);
+        assert!("owner".parse::<Role>().is_err());
         let set = s
             .set_key_groups(&key.id, &[" hr , legal".into(), "hr".into()])
             .unwrap();
@@ -2131,7 +2162,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 6;",
+            "ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 6;",
         )
         .unwrap();
         drop(conn);

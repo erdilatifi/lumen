@@ -174,10 +174,12 @@ pub async fn guard(
         e.retry_after = Some(retry);
         return e.into_response();
     }
-    request.extensions_mut().insert(
-        key.as_ref()
-            .map_or(Caller::Owner, |k| Caller::Key(k.groups.clone())),
-    );
+    request
+        .extensions_mut()
+        .insert(key.as_ref().map_or(Caller::Owner, |k| Caller::Key {
+            groups: k.groups.clone(),
+            role: k.role,
+        }));
     if let Some(k) = key {
         let store = engine.store.clone();
         tokio::task::spawn_blocking(move || store.touch_api_key(&k.id));

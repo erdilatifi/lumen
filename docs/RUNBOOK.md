@@ -51,7 +51,22 @@ API keys belong to groups, and each collection lists the groups that may read it
 
 The last line clears the list and opens the collection again. `POST /v1/keys` takes the same groups (`{"name": "hr-bot", "groups": ["hr"]}`); a key made without groups reads only open collections.
 
-A key outside a collection's groups gets the same RFC 7807 `404` for that collection as for one that does not exist, so a name cannot be probed. The filter covers the collection list, search (`/v1/retrieve`), ask (`/v1/query`), the OpenAI-compatible `/v1/models` and `/v1/chat/completions`, every MCP tool, and the documents, indexes, traces, jobs, eval sets and experiments that belong to a hidden collection. The key routes and the global calibration need the owner or a `*` key and answer `403` otherwise.
+A key outside a collection's groups gets the same RFC 7807 `404` for that collection as for one that does not exist, so a name cannot be probed. The filter covers the collection list, search (`/v1/retrieve`), ask (`/v1/query`), the OpenAI-compatible `/v1/models` and `/v1/chat/completions`, every MCP tool, and the documents, indexes, traces, jobs, eval sets and experiments that belong to a hidden collection. The key routes and the global calibration need the owner or an admin key in group `*` and answer `403` otherwise.
+
+Each key also has a role (ADR 0018):
+
+| Role | May |
+|---|---|
+| `reader` | List, search, ask, read traces, jobs, eval results and the Observatory. |
+| `editor` | Also create collections, upload, ingest URLs, write eval sets and labels, run and promote experiments. |
+| `admin` | Also change collection settings and calibration, and ingest from a server path or git repository. With group `*` it manages keys. |
+
+```
+./target/release/lumen key create chat-bot --groups hr --role reader
+./target/release/lumen key role <key id or prefix> editor
+```
+
+A new key is `admin` when its groups include `*` and `editor` otherwise; `"role"` in `POST /v1/keys` sets it. The upgrade makes existing `*` keys admin and all others editor. A collection created by a key outside `*` is readable by that key's groups only. A role that is too low answers `403` naming the role needed; a hidden collection still answers `404`.
 
 Groups decide which collections a key can read. They do not hide single documents inside a collection: put documents with different readers in different collections.
 

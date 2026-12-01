@@ -220,7 +220,7 @@ The Python package `lumen-lab` (in `python/`) builds test sets, runs staged expe
 - **Prompt injection is measured with a mock LLM.** Payload success falls from 64–89% to 0% with scrubbing, where success means the payload text reached the answer (constructed; [claim 6](docs/claims-ledger.md#claim-6)).
 - **Scale is measured on one machine.** Search p95 163 ms over 999,600 chunks in 428 MB, with a hashing embedder (measured; [claim 10](docs/claims-ledger.md#claim-10)).
 
-PDFs are read for their text layer, so tables and multi-column layouts can come out in an odd order; Word is read as `.docx` only. Access is by API key and read groups per collection; there are no user accounts. Every limit with its source is in the [guide](docs/book/src/limits.md).
+PDFs are read for their text layer, so tables and multi-column layouts can come out in an odd order; Word is read as `.docx` only. Access is by API key, with read groups per collection and a reader, editor or admin role per key; there are no user accounts. Every limit with its source is in the [guide](docs/book/src/limits.md).
 
 ## Related tools
 
