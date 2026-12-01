@@ -1,4 +1,5 @@
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -116,6 +117,27 @@ def test_image_build_stage_copies_every_file_the_crates_embed() -> None:
     }
     assert embedded
     assert embedded <= copied
+
+
+def test_every_script_a_workflow_runs_is_executable_in_git() -> None:
+    command = re.compile(r"(?:^|[;&|(]\s*|\$\(\S*\)\s*)((?:[\w.-]+/)+[\w.-]+\.sh)", re.MULTILINE)
+    scripts = {
+        match
+        for workflow in WORKFLOWS.glob("*.yml")
+        for job in load(workflow.name)["jobs"].values()
+        for step in steps(job)
+        for match in command.findall(str(step.get("run", "")))
+    }
+    index = subprocess.run(
+        ["git", "ls-files", "-s", "--", *sorted(scripts)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    modes = {line.split()[3]: line.split()[0] for line in index}
+    assert "benchmarks/t7/measure.sh" in scripts
+    assert {script: modes.get(script) for script in scripts} == dict.fromkeys(scripts, "100755")
 
 
 def test_linux_wheel_tag_matches_its_build_glibc() -> None:
