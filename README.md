@@ -10,10 +10,9 @@ One Rust binary · SQLite · small CPU models · any OpenAI-compatible LLM · of
 
 [![CI](https://github.com/erdilatifi/lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/erdilatifi/lumen/actions/workflows/ci.yml)
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-black)](LICENSE)
-[![Guide](https://img.shields.io/badge/docs-user%20guide-black)](https://erdilatifi.github.io/lumen/)
-[![Demo](https://img.shields.io/badge/demo-live%20replay-black)](https://erdilatifi.github.io/lumen/demo/)
+[![Guide](https://img.shields.io/badge/docs-user%20guide-black)](docs/book/src/introduction.md)
 
-[Four ways in](#four-ways-in) · [Assurance presets](#assurance-presets) · [Limits](#limits) · [User guide](https://erdilatifi.github.io/lumen/) · [Method](docs/method/paper.md) · [Claims ledger](docs/claims-ledger.md)
+[Four ways in](#four-ways-in) · [Assurance presets](#assurance-presets) · [Limits](#limits) · [User guide](docs/book/src/introduction.md) · [Method](docs/method/paper.md) · [Claims ledger](docs/claims-ledger.md)
 
 <img src="docs/images/ask.png" alt="An answer in the Lumen web app: each sentence carries citations and a verdict, sources on the right" width="100%" />
 
@@ -40,10 +39,10 @@ Each path runs the same checker. The guide has one page per path with its input,
 | --- | --- | --- |
 | Command line | `lumen verify answers.jsonl --out reports.jsonl` | [CLI](docs/book/src/paths/cli.md) |
 | OpenAI proxy | `lumen proxy --upstream https://api.openai.com/v1` | [Proxy](docs/book/src/paths/proxy.md) |
-| Python | `pip install lumen-verify`, then `lumen_verify.check(answer, passages)` | [Python](docs/book/src/paths/python.md) |
+| Python | `pip install ./sdk/python` from a checkout, then `lumen_verify.check(answer, passages)` | [Python](docs/book/src/paths/python.md) |
 | GitHub Action | `uses: erdilatifi/lumen@v0.1.0` with `input: answers.jsonl` | [Action](docs/book/src/paths/action.md) |
 
-Each path needs the `lumen` binary ([installing](docs/book/src/install.md)) and, except for `exact`, the verifier model: `lumen pull nli-deberta-v3-xsmall`.
+Each path needs the `lumen` binary ([installing](docs/book/src/install.md)) and, except for `exact`, the verifier model: `lumen pull nli-deberta-v3-xsmall`. No release is tagged yet: until `v0.1.0`, build the binary from source as in the quickstart below, install the Python package from the checkout, and give the Action a binary you built with its `binary` input, since its download needs a release tag.
 
 ## Assurance presets
 
@@ -165,7 +164,7 @@ Evaluation tools such as Ragas, DeepEval, Phoenix, Langfuse and promptfoo score 
 
 ## Status
 
-Each milestone has a devlog in [`docs/devlog/`](docs/devlog/); the latest lists the open items that need a person. The method, its protocol and its results tables are in [`docs/method/`](docs/method/paper.md). Governance and the contributor sign-off are in [`GOVERNANCE.md`](GOVERNANCE.md) and [`docs/contributing/dco.md`](docs/contributing/dco.md).
+Lumen runs end to end from a source build: ingest, ask, verify, proxy, certify, the web app and the Observatory. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/). What still needs a person, an account or another machine (the first release, the PyPI and Marketplace listings, human labels, a real TLS domain) is in [`docs/open-items.md`](docs/open-items.md), each with its blocker. The method, its protocol and its results tables are in [`docs/method/`](docs/method/paper.md). Governance and the contributor sign-off are in [`GOVERNANCE.md`](GOVERNANCE.md) and [`docs/contributing/dco.md`](docs/contributing/dco.md).
 
 ## Repository
 
