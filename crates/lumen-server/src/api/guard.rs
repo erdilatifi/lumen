@@ -26,15 +26,23 @@ pub fn generate_key() -> String {
     )
 }
 
+const MAX_BUCKETS: usize = 4096;
+
 pub struct RateLimiter {
     per_minute: f64,
+    max_buckets: usize,
     buckets: Mutex<HashMap<String, (f64, Instant)>>,
 }
 
 impl RateLimiter {
     pub fn new(per_minute: u32) -> Self {
+        Self::bounded(per_minute, MAX_BUCKETS)
+    }
+
+    fn bounded(per_minute: u32, max_buckets: usize) -> Self {
         Self {
             per_minute: per_minute.max(1) as f64,
+            max_buckets,
             buckets: Mutex::new(HashMap::new()),
         }
     }
@@ -44,6 +52,11 @@ impl RateLimiter {
         let rate = self.per_minute / 60.0;
         let mut buckets = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
+        if buckets.len() >= self.max_buckets && !buckets.contains_key(key) {
+            buckets.retain(|_, (tokens, last)| {
+                *tokens + now.duration_since(*last).as_secs_f64() * rate < capacity
+            });
+        }
         let (tokens, last) = buckets.entry(key.to_string()).or_insert((capacity, now));
         *tokens = (*tokens + now.duration_since(*last).as_secs_f64() * rate).min(capacity);
         *last = now;
@@ -237,6 +250,27 @@ mod tests {
             "127.0.0.1:7700",
             "[::1]:7700",
             "app.localhost",
+    #[test]
+    fn idle_buckets_are_dropped_and_busy_ones_kept() {
+        let l = RateLimiter::bounded(60, 8);
+        for _ in 0..15 {
+            assert!(l.check("busy").is_ok());
+        }
+        {
+            let mut buckets = l.buckets.lock().unwrap();
+            let past = Instant::now() - std::time::Duration::from_secs(120);
+            for i in 0..7 {
+                buckets.insert(format!("idle{i}"), (5.0, past));
+            }
+        }
+        assert!(l.check("new").is_ok());
+        let buckets = l.buckets.lock().unwrap();
+        assert_eq!(buckets.len(), 2);
+        assert!(buckets.contains_key("busy"));
+        drop(buckets);
+        assert!(l.check("busy").is_err());
+    }
+
             "127.4.5.6",
         ] {
             assert!(is_loopback(host), "{host}");
