@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0](https://github.com/erdilatifi/lumen/compare/v0.1.0...v0.1.0) (2026-12-06)
+## [0.1.0](https://github.com/erdilatifi/lumen/commits/v0.1.0) (2026-12-06)
 
 
 ### Features
