@@ -1116,7 +1116,8 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
     let mut chosen: Vec<Candidate> = Vec::new();
     for candidate in scored {
         let code_taken = chosen.iter().any(|c| c.code);
-        if chosen.len() == 3 || (candidate.code && code_taken) {
+        let repeated = chosen.iter().any(|c| same_words(&c.text, &candidate.text));
+        if chosen.len() == 3 || (candidate.code && code_taken) || repeated {
             continue;
         }
         chosen.push(candidate);
@@ -1141,6 +1142,10 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
         ));
     }
     answer
+}
+
+fn same_words(a: &str, b: &str) -> bool {
+    a.split_whitespace().eq(b.split_whitespace())
 }
 
 pub fn verified_text(answer: &str, claims: &[ClaimCheck]) -> String {
@@ -1820,6 +1825,16 @@ mod tests {
         let answer = extractive_answer("What is ownership in Rust?", &[s]);
         assert!(answer.starts_with("Ownership is a set of rules"));
         assert!(answer.ends_with("[S2]"));
+    }
+
+    #[test]
+    fn extractive_answer_quotes_a_sentence_found_in_two_sources_once() {
+        let text = "Hotel stays are reimbursed up to 180 euros per night in Berlin.";
+        let (a, _) = source("S1", "c1", text);
+        let (b, _) = source("S2", "c2", &format!("{text} Meals are separate."));
+        let answer = extractive_answer("What is the hotel limit in Berlin?", &[a, b]);
+        assert_eq!(answer.matches("Hotel stays").count(), 1);
+        assert!(answer.contains("[S1]"));
     }
 
     #[test]
