@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.1](https://github.com/erdilatifi/lumen/compare/v0.1.0...v0.1.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **action:** keep the description within the Marketplace's 125 characters ([1d74dfd](https://github.com/erdilatifi/lumen/commit/1d74dfd79accd41c5673f46b31f3fdeb0efa9cb1))
+* **release:** update Cargo.lock and the SDK's uv.lock in the release pull request ([3f01376](https://github.com/erdilatifi/lumen/commit/3f0137660146503ec197e95cbe969167c2b2c031))
+* **release:** update the lock files in the release pull request ([c9840d0](https://github.com/erdilatifi/lumen/commit/c9840d05375d5887bd3f30ccd2216c40103d4945))
+* **release:** upload to PyPI from a top-level workflow ([a8633e1](https://github.com/erdilatifi/lumen/commit/a8633e1a9aa76165a576b71fb117bfd674808bc5))
+* **release:** upload to PyPI from a top-level workflow PyPI can verify ([ebafab6](https://github.com/erdilatifi/lumen/commit/ebafab6250c7cd0e996847880b991eb9f0a8ea06))
+
 ## [0.1.0](https://github.com/erdilatifi/lumen/commits/v0.1.0) (2026-12-06)
 
 
