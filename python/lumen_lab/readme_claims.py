@@ -138,9 +138,9 @@ def broken_links(markdown: str, base: Path, root: Path) -> list[str]:
     return found
 
 
-def check(readme: str, ledger: str, root: Path) -> list[str]:
+def check(readme: str, ledger: str, root: Path, base: Path | None = None) -> list[str]:
     rows = ledger_rows(ledger)
-    found = broken_links(readme, root, root)
+    found = broken_links(readme, base or root, root)
     for block in blocks(readme):
         if block.section in FREE_SECTIONS:
             continue

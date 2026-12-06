@@ -35,6 +35,7 @@ from lumen_lab import (
     citeaudit,
     claimaudit,
     claims,
+    claims_guard,
     contract,
     corpora,
     drift,
@@ -2592,6 +2593,12 @@ def cmd_check_readme(args: argparse.Namespace) -> None:
     sys.exit(1 if findings else 0)
 
 
+def cmd_check_claims(args: argparse.Namespace) -> None:
+    findings = claims_guard.check(ROOT)
+    print("\n".join(findings) or "ok")
+    sys.exit(1 if findings else 0)
+
+
 def cmd_method_tables(args: argparse.Namespace) -> None:
     if args.check:
         findings = method_tables.check(Path(args.check).read_text(encoding="utf-8"), ROOT)
@@ -3430,6 +3437,8 @@ def main() -> None:
     p.add_argument("--reports", required=True)
     p.set_defaults(func=cmd_exact_recheck)
 
+    p = sub.add_parser("check-claims", help="claim evidence exists, launch and limit numbers match, audit rows resolve")
+    p.set_defaults(func=cmd_check_claims)
     p = sub.add_parser("check-readme", help="every README number links a ledger row or test that states it")
     p.add_argument("readme", nargs="?", default=str(ROOT / "README.md"))
     p.add_argument("--ledger", default=str(ROOT / "docs" / "claims-ledger.md"))
