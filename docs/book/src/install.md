@@ -1,6 +1,6 @@
 # Installing and releases
 
-Every release ships the same `lumen` binary three ways. Pick the one that fits. The first release is [`v0.1.0`](https://github.com/erdilatifi/lumen/releases/tag/v0.1.0). Its wheels are on the release page; until `lumen-verify` is on PyPI (open item O3), install the wheel for your platform from there instead of `pip install lumen-verify`.
+Every release ships the same `lumen` binary three ways. Pick the one that fits. The first release is [`v0.1.0`](https://github.com/erdilatifi/lumen/releases/tag/v0.1.0). Its wheels are on PyPI as `lumen-verify` and on the release page.
 
 ## Install script
 

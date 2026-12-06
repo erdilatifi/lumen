@@ -98,7 +98,6 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | # | Item | Blocker | From |
 | --- | --- | --- | --- |
 | O1 | Commercial use of RAGTruth-fitted thresholds and of the `ms-marco-minilm-l6` reranker: MS MARCO allows non-commercial research use only. M47 found the default pipeline runs this model on every checked answer (`verify.relevance_min`), so it is in use without `--rerank` | owner licence decision | M32, M33, M36, M37, M38, M41, M47 |
-| O3 | Publish `lumen-verify` 0.1.0 to PyPI: add the pending publisher for workflow `pypi.yml` (project `lumen-verify`, environment `pypi`), then run Actions → pypi with tag `v0.1.0`. The first upload from `release.yml` was refused because PyPI cannot match an attestation made inside a reusable workflow; uploads now run from the top-level `pypi.yml`, which `release.yml` starts | owner PyPI account | M39, M41, M48 |
 | O5 | List the Action on the GitHub Marketplace. `v0.1.0` was released on 2026-12-06 with binaries for three platforms, wheels, sdist, SBOM, replay demo and checksums (https://github.com/erdilatifi/lumen/releases/tag/v0.1.0) | the Marketplace terms, which only the owner can accept | M39, M41, M48 |
 | O9 | Build and run the Docker image with the `LUMEN_HOST` default | Docker stays stopped on this 5.8 GB machine; owner run | M39 |
 | O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
@@ -150,6 +149,7 @@ Dropped from the devlog lists:
 - O35, the cascade band: decided in M44 under the owner's approval of every step that costs no money. `configs/pipelines/default.yaml` keeps `verify.cascade` unset, so a `high` request does not load `nli-deberta-v3-small` (about 1 GB peak) on the lite profile; a pipeline can still set the band.
 - O43, the book on GitHub Pages: resolved in M48. Pages was never enabled while the repository was private; after it was made public on 2026-12-06, Pages was enabled with Actions as the source and docs run 47669117735 deployed the book and the replay demo (https://erdilatifi.github.io/lumen/, https://erdilatifi.github.io/lumen/demo/).
 - O6, the public GHCR image: resolved in M48. The package took the repository's public visibility on 2026-12-06; an anonymous registry token pulls the manifests of `ghcr.io/erdilatifi/lumen:latest` and `:v0.1.0` (HTTP 200).
+- O3, `lumen-verify` on PyPI: resolved in M48. After the owner added the publisher for `pypi.yml`, run 47677148402 published 0.1.0 with the three platform wheels and the sdist (https://pypi.org/project/lumen-verify/0.1.0/); `pip install lumen-verify==0.1.0` in a fresh environment installed the bundled binary and `check(...)` returned `supported`.
 
 ## Rule for new work
 

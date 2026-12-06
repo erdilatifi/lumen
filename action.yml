@@ -1,5 +1,5 @@
 name: Lumen verify
-description: Check each sentence of RAG answers against the passages they cite, and fail the job when claims are unsupported (Linux x86_64, macOS arm64 and Windows x86_64 runners, or any runner with the binary input)
+description: Check each sentence of RAG answers against the passages they cite; fail the job when claims are unsupported
 branding:
   icon: check-square
   color: gray-dark
