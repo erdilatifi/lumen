@@ -85,7 +85,7 @@ Add the line with `git commit -s`:
 Signed-off-by: Your Name <you@example.com>
 ```
 
-The name and email must match the commit author. To add a missing sign-off to the last commit, run `git commit --amend -s`; for several commits, `git rebase --signoff main`. A pull request whose commits lack a sign-off is not merged.
+The name and email must match the commit author. To add a missing sign-off to the last commit, run `git commit --amend -s`; for several commits, `git rebase --signoff main`. The `dco` workflow checks every non-merge, non-bot commit of a pull request and fails when one lacks a sign-off matching its author. A pull request whose commits lack a sign-off is not merged.
 
 ```
 Developer Certificate of Origin

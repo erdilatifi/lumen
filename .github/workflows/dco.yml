@@ -1,0 +1,37 @@
+name: dco
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  sign-off:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every commit carries a sign-off that matches its author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/commits" --jq '.[]' > commits.jsonl
+          python3 - commits.jsonl <<'EOF'
+          import json, sys
+          missing = []
+          for line in open(sys.argv[1], encoding="utf-8"):
+              commit = json.loads(line)
+              login = (commit.get("author") or {}).get("login") or ""
+              if len(commit["parents"]) > 1 or login.endswith("[bot]"):
+                  continue
+              author = commit["commit"]["author"]
+              line = f"Signed-off-by: {author['name']} <{author['email']}>"
+              if line not in commit["commit"]["message"].splitlines():
+                  missing.append(f"{commit['sha'][:7]} by {author['name']} <{author['email']}>")
+          for entry in missing:
+              print(f"no matching sign-off: {entry}")
+          if missing:
+              print("Add it with `git commit --amend -s` or `git rebase --signoff main`; see CONTRIBUTING.md#sign-off.")
+          sys.exit(1 if missing else 0)
+          EOF

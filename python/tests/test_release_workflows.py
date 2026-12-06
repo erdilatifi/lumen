@@ -164,6 +164,43 @@ def test_the_release_sets_the_contract_version_and_nothing_else(tmp_path: Path) 
     assert updated == contract.replace(f'"version": "{version}"', '"version": "9.8.7"', 1)
 
 
+def dco_script() -> str:
+    run = steps(load("dco.yml")["jobs"]["sign-off"])[0]["run"]
+    return str(run.split("<<'EOF'\n", 1)[1].rsplit("EOF", 1)[0])
+
+
+def commit(sha: str, message: str, parents: int = 1, login: str = "dev") -> dict[str, Any]:
+    author = {"name": "Dev One", "email": "dev@example.com"}
+    return {
+        "sha": sha * 7,
+        "parents": [{}] * parents,
+        "author": {"login": login},
+        "commit": {"author": author, "message": message},
+    }
+
+
+def test_the_dco_check_needs_a_matching_sign_off_on_each_human_commit(tmp_path: Path) -> None:
+    signed = "feat: x\n\nSigned-off-by: Dev One <dev@example.com>"
+    commits = tmp_path / "commits.jsonl"
+
+    def check(*entries: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+        commits.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, "-c", dco_script(), str(commits)], capture_output=True, text=True, check=False
+        )
+
+    assert (
+        check(
+            commit("a", signed), commit("b", "Merge main", parents=2), commit("c", "chore", login="x[bot]")
+        ).returncode
+        == 0
+    )
+    failed = check(commit("a", signed), commit("d", "fix: y\n\nSigned-off-by: Someone Else <s@example.com>"))
+    assert failed.returncode == 1
+    assert "ddddddd by Dev One <dev@example.com>" in failed.stdout
+    assert "aaaaaaa" not in failed.stdout
+
+
 def test_expected_files_match_the_build_matrix() -> None:
     matrix = load("release.yml")["jobs"]["binaries"]["strategy"]["matrix"]["include"]
     expected = set((ROOT / "deploy" / "release" / "expected-files.txt").read_text(encoding="utf-8").split())

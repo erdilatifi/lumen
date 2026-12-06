@@ -246,7 +246,7 @@ Lumen runs end to end from a source build: ingest, ask, verify, proxy, certify, 
 
 ## Licence
 
-Apache-2.0 ([`LICENSE`](LICENSE)).
+Apache-2.0 ([`LICENSE`](LICENSE)). The default pipeline's relevance check runs `ms-marco-minilm-l6`, trained on MS MARCO, whose terms allow non-commercial research use only. For commercial use, remove `verify.relevance_min` from the pipeline and do not pass `--rerank`; the [models page](docs/book/src/models.md) lists every model's licence and training data.
 
 The recorded demo in `web/public/replay` and the benchmark claims in `benchmarks/labels` contain text from [The Rust Programming Language](https://github.com/rust-lang/book) and [The Rust Reference](https://github.com/rust-lang/reference), both © the Rust Project Developers and licensed under MIT or Apache-2.0. Corpus B, [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk), is fetched at a pinned commit and not redistributed.
 
