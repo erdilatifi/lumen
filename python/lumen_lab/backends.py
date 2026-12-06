@@ -297,6 +297,13 @@ def export(name: str, root: Path, available: int | None = None, get: Fetch = dow
     return body
 
 
+def t5_state(state: Mapping[str, Any]) -> dict[str, Any]:
+    out = {k.removeprefix("t5."): v for k, v in state.items()}
+    if "transformer.shared.weight" in out:
+        out.setdefault("transformer.encoder.embed_tokens.weight", out["transformer.shared.weight"])
+    return out
+
+
 def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> None:
     import torch
     import transformers
@@ -308,9 +315,7 @@ def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> 
         model = transformers.T5ForTokenClassification(base)
         from safetensors.torch import load_file
 
-        state = load_file(str(upstream / candidate.weights))
-        state = {k.removeprefix("t5."): v for k, v in state.items()}
-        model.load_state_dict(state, strict=True)
+        model.load_state_dict(t5_state(load_file(str(upstream / candidate.weights))), strict=True)
     else:
         model = transformers.AutoModelForSequenceClassification.from_pretrained(upstream, **kwargs)
     model.eval()

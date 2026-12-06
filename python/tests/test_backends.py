@@ -102,3 +102,14 @@ def test_the_exported_tokenizer_pads_with_the_model_pad_id() -> None:
 def test_the_supported_label_reads_the_config() -> None:
     assert backends.supported_label({"id2label": {"0": "contradiction", "1": "neutral", "2": "entailment"}}) == 2
     assert backends.supported_label({"id2label": {"0": "LABEL_0", "1": "LABEL_1"}}) == 1
+
+
+def test_t5_weights_get_the_tied_encoder_embedding() -> None:
+    state = backends.t5_state({"t5.transformer.shared.weight": "w", "t5.classifier.weight": "c"})
+    assert state == {
+        "transformer.shared.weight": "w",
+        "transformer.encoder.embed_tokens.weight": "w",
+        "classifier.weight": "c",
+    }
+    kept = backends.t5_state({"transformer.shared.weight": "w", "transformer.encoder.embed_tokens.weight": "e"})
+    assert kept["transformer.encoder.embed_tokens.weight"] == "e"
