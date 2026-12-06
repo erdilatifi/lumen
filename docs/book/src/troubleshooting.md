@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Every error Lumen reports names its cause, the setting or input involved, and either a command or a link to one of the sections below. Each case is covered by a test in `crates/lumen-server/tests/failure_matrix.rs`, `crates/lumen-server/tests/proxy_certificate.rs` or `crates/lumen-cli/tests/failure_matrix.rs`.
+Every error Lumen reports names its cause, the setting or input involved, and either a command or a link to one of the sections below. Each case is covered by a test in `crates/lumen-server/tests/failure_matrix.rs`, `crates/lumen-server/tests/proxy_certificate.rs` or `crates/lumen-cli/tests/failure_matrix.rs`, or by the test its section names.
 
 ## Missing model
 
@@ -62,3 +62,11 @@ The upstream answered with a model other than the one the proxy expects: either 
 
 - Pin the upstream deployment with `--model <exact id>` so the alias cannot move under you.
 - If the new model is intended, issue a new certificate for it.
+
+## Git source refused
+
+`lumen ingest` answers `git source '<path>' must be an https://, ssh:// or git@ URL`. Only remote repositories are cloned; a local or `file://` repository is refused so that its configuration and hooks never run. Ingest the working folder of a local checkout instead (`lumen ingest ./repo -c code`). Covered by `git_sources_must_be_remote_urls` in `crates/lumen-ingest/src/load.rs`.
+
+## Web app asks for an API key
+
+Once a key exists, every API call needs one, and the web app shows "This server needs an API key" above every screen. Paste a key from `lumen key create <name>`; it is kept in that browser's local storage only. "The server refused the API key saved in this browser" means the key was revoked or belongs to another data directory: paste another one, or replace it in **Settings** → API keys. `lumen-lab` reads its key from `LUMEN_KEY`. Covered by `web/src/components/key-prompt.test.tsx` and `test_sends_the_key_from_lumen_key` in `python/tests/test_client.py`.

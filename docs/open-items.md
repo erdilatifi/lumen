@@ -97,7 +97,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 
 | # | Item | Blocker | From |
 | --- | --- | --- | --- |
-| O1 | Commercial use of RAGTruth-fitted thresholds and of the `ms-marco-minilm-l6` reranker: MS MARCO allows non-commercial research use only | owner licence decision | M32, M33, M36, M37, M38, M41 |
+| O1 | Commercial use of RAGTruth-fitted thresholds and of the `ms-marco-minilm-l6` reranker: MS MARCO allows non-commercial research use only. M47 found the default pipeline runs this model on every checked answer (`verify.relevance_min`), so it is in use without `--rerank` | owner licence decision | M32, M33, M36, M37, M38, M41, M47 |
 | O3 | Publish `lumen-verify` to PyPI with the platform wheels: create the pending publishers for `release-please.yml` and `release.yml` and the `pypi` environment | owner PyPI and GitHub accounts | M39, M41 |
 | O5 | Cut the first release (`v0.1.0` tag or the release-please pull request) and list the Action on the GitHub Marketplace | owner push and the Marketplace terms, which only the owner can accept | M39, M41 |
 | O6 | Make the GHCR package `lumen` public after its first push | owner GitHub account | M41 |

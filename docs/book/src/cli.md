@@ -97,9 +97,11 @@ Two reviewers label every item in the web app at `/certify` (keys: `j`/`k` move 
 
 `<source>` for `ingest` is read as:
 
-- a git repository when it ends in `.git`, starts with `git@` or `git+`; `#<rev>` checks out a branch, tag or commit;
+- a git repository when it ends in `.git`, starts with `git@` or `git+`; `#<rev>` checks out a branch, tag or commit. Only remote URLs are cloned: `https://`, `ssh://` or `git@host:path`. A local or `file://` repository is refused, because a clone would run with the local repository's configuration; ingest its working folder instead;
 - web pages when it starts with `http://` or `https://`;
 - otherwise a local file or folder.
+
+Each document is named by its path relative to the folder that holds the source: `lumen ingest ./corpus/html` names a file `html/git-stash.html`, while `lumen ingest ./corpus/html/git-stash.html` names it `git-stash.html`. Run later ingests from the same source so unchanged documents are recognised; the same file reached through another source is stored as a second document.
 
 Files are read as text, Markdown, code, PDF or Word (`.docx`). Text is decoded as UTF-8, as UTF-16 when it starts with a byte order mark, and otherwise as Windows-1252, which covers Latin-1 files such as older e-books; a file with NUL bytes is skipped as binary. A PDF without a text layer is passed to the command in `LUMEN_OCR_COMMAND` when it is set, with `{input}` and `{output}` replaced by the PDF and a text file to write, for example `ocrmypdf --sidecar {output} {input} -`; without it the file is skipped. Folders are read one file at a time, so a large folder does not have to fit in memory. Files that are too large or cannot be read are listed under `skipped` in the ingest report instead of being dropped silently.
 
@@ -122,7 +124,7 @@ Learn-then-test over a threshold path, using `lumen-stats`. Each line of the inp
 
 ## lumen-lab
 
-Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`.
+Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`. Commands that talk to a server use `--url` before the command (default `http://127.0.0.1:7700`) and send the key in `LUMEN_KEY` when it is set, for example `LUMEN_KEY=lmn_… uv run lumen-lab --url http://127.0.0.1:7700 testset --collection docs --name first`.
 
 | Command | What it does |
 | --- | --- |
@@ -130,7 +132,7 @@ Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`
 | `export-eval-set` | Write an eval set with its documents to one portable JSON bundle. |
 | `testset` | Generate an eval set with gold spans: with an LLM when `--provider` is given, otherwise a labelled template fallback. |
 | `audit-unanswerable` | Ask an LLM whether the closest passages anywhere in the corpus answer each question labelled unanswerable, and write the verdicts to `benchmarks/labels/unanswerable-audit.jsonl`. Rows with a `reviewed` marker are kept as they are; `--splits` (default `test`) picks the questions. |
-| `stage1` | Retrieval metrics for every ready index and mode, uploaded as an experiment. |
+| `stage1` | Retrieval metrics for every ready index and mode, uploaded as an experiment and written to `benchmarks/results/<name>.md`. |
 | `stage2` | Answer test questions with a provider and judge them (resumable, cached). `--limit 0` only judges answers already recorded; `--rejudge` judges them all again. |
 | `stage2-report` | Coverage, correct share and wrong-answer rate of `stage2` runs with 95% Wilson intervals, paired against a baseline run with McNemar's test. `--audit <file>` adds a table without questions labelled unanswerable that the corpus answers (`benchmarks/labels/unanswerable-audit.jsonl`). `--judge-audit <file>` replaces judge verdicts with reviewed ones by run and case (`benchmarks/labels/judge-audit.jsonl`). |
 | `audit-sheets` | Blind sheets for two human reviewers of every answer `stage2` runs showed on the test split: question, reference and gold evidence, answer and its cited passages, with no run, version, judge or verifier verdict. Each `--run collection:eval_set:run:version` is matched to its stored traces in `--db`; the two sheets are shuffled with different seeds, five practice items come from dev rows, and the key mapping items to runs goes to a separate `key.json` hashed in `manifest.json`. One access per tier is logged against each `--split eval_set:split` before anything is written; an existing `--out` is refused. |

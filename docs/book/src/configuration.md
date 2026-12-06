@@ -43,7 +43,7 @@ A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml
 | `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the fallback order. |
 | `LUMEN_NO_LLM` | off | `1` or `true` lets no LLM, local or hosted, read any collection; answers are extractive. Same as `--no-llm`. See [no-LLM mode](security.md#no-llm-mode). |
 | `LUMEN_REQUIRE_AUTH` | off | `1` or `true` requires a bearer key even before one exists. |
-| `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. |
+| `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. A burst of a quarter of the rate (at least 10) passes at once; over it the answer is `429` with `Retry-After`. |
 | `LUMEN_ONNX_THREADS` | half the cores | Threads per ONNX session. |
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
