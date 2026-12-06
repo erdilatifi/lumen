@@ -508,11 +508,17 @@ fn describe_job(job: Job) -> Outcome {
             Err(_) => "Indexing finished.".into(),
         },
         "failed" => return Err(Error::Invalid(format!("indexing failed: {message}"))),
-        _ => format!(
-            "Still indexing ({:.0}%: {message}). Call job_status with job_id {} to follow it.",
-            job.progress * 100.0,
-            job.id
-        ),
+        _ => {
+            let note = match message.is_empty() {
+                true => String::new(),
+                false => format!(": {message}"),
+            };
+            format!(
+                "Still indexing ({:.0}%{note}). Call job_status with job_id {} to follow it.",
+                job.progress * 100.0,
+                job.id
+            )
+        }
     };
     Ok((serde_json::to_value(&job).unwrap_or_default(), text))
 }
@@ -536,4 +542,30 @@ pub async fn serve_stdio(engine: Arc<Engine>) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(message: Option<&str>) -> Job {
+        Job {
+            id: "j1".into(),
+            kind: "ingest".into(),
+            collection_id: None,
+            status: "queued".into(),
+            progress: 0.0,
+            message: message.map(String::from),
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn a_queued_job_without_a_message_reads_cleanly() {
+        let (_, text) = describe_job(job(None)).unwrap();
+        assert!(text.starts_with("Still indexing (0%). Call job_status"));
+        let (_, text) = describe_job(job(Some("notes/a.md"))).unwrap();
+        assert!(text.starts_with("Still indexing (0%: notes/a.md)."));
+    }
 }
