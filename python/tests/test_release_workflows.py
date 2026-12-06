@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -130,6 +131,21 @@ def test_machine_checks_run_only_by_hand_and_require_the_cascade() -> None:
     assert '"assurance": "high"' in runs
     assert 'escalation["escalated"] > 0' in runs
     assert 'escalation["backend_sha256"]' in runs
+
+
+def test_every_versioned_file_follows_the_release() -> None:
+    config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
+    files = {entry["path"]: entry["jsonpath"] for entry in config["packages"]["."]["extra-files"]}
+    assert files == {
+        "Cargo.toml": "$.workspace.package.version",
+        "sdk/python/pyproject.toml": "$.project.version",
+        "web/src/api/openapi.json": "$.info.version",
+        "web/package.json": "$.version",
+    }
+    version = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))["."]
+    openapi = json.loads((ROOT / "web/src/api/openapi.json").read_text(encoding="utf-8"))
+    package = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
+    assert openapi["info"]["version"] == package["version"] == version
 
 
 def test_expected_files_match_the_build_matrix() -> None:
