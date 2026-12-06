@@ -311,6 +311,36 @@ async fn errors_are_problem_details() {
 }
 
 #[tokio::test]
+async fn malformed_bodies_are_problem_details() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    for (body, expected) in [
+        ("not json", StatusCode::BAD_REQUEST),
+        (r#"{"query": "x"}"#, StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let request = Request::post("/v1/query")
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let response = lumen_server::api::router(engine.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        let problem: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(problem["status"], expected.as_u16());
+        assert!(!problem["detail"].as_str().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
 async fn gold_spans_outside_their_document_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;

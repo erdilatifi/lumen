@@ -235,6 +235,9 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/chat/completions", post(openai::chat))
         .route("/v1/{*rest}", any(unknown_route))
         .with_state(engine.clone())
+        .layer(axum::middleware::map_response(
+            error::problem_for_rejections,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             guard_state,
             guard::guard,
