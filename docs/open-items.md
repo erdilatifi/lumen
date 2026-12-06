@@ -103,7 +103,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O6 | Make the GHCR package `lumen` public after its first push | owner GitHub account | M41 |
 | O9 | Build and run the Docker image with the `LUMEN_HOST` default | Docker stays stopped on this 5.8 GB machine; owner run | M39 |
 | O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
-| O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | `target/release/lumen.exe` is held by protected processes 15888 and 16216, still running on 2026-12-01 (M45) | M39 |
+| O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | a release build and a run on an otherwise idle machine; the processes that held `target/release/lumen.exe` (M45) were gone on 2026-12-06 (M46), so this waits only for a session that runs it | M39 |
 | O12 | Run the LangChain page against a hosted model; regrade the M30 answers with a hosted model | a hosted LLM key the owner approves | M31, M39 |
 | O13 | Point a live collector (Phoenix, Langfuse or Jaeger) at an exported trace file | a running collector of the owner's choosing | M40 |
 | O15 | A real certificate and a measured miss rate m_u: run `lumen certify` on the owner's answers and label at `/certify` with hidden controls | two human reviewers | M35, M37, M38 |
@@ -119,20 +119,23 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O26 | Whether `nli-deberta-v3-xsmall` saw MS MARCO or RAGTruth text in training | the model's upstream training records | M32 |
 | O28 | Export the four refused backend candidates and run `mdeberta` | free memory: 0.63 GB free on 2026-12-01 (M45) against 2.48 to 4.35 GB needed | M34 |
 | O34 | Regenerate the PPI++ and betting fixtures from `ppi_python` and `confseq` | a machine where `confseq` installs; unchanged on 2026-12-01 (M45) | M35 |
-| O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | an idle machine; on 2026-12-01 (M45) the protected processes 15888 and 16216 were still running | M36, M37, M38 |
-| O37 | Live in-band `/v1/verify` check with `assurance: high`: HTTP 200, `escalated` > 0, a non-null `backend_sha256` | at least 1.1 GB free memory; 0.63 GB free on 2026-12-01 (M45) | M36, M37, M38 |
+| O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | an idle machine; the processes named in M45 were gone on 2026-12-06 (M46), but other sessions still shared the machine | M36, M37, M38 |
+| O37 | Live in-band `/v1/verify` check with `assurance: high`: HTTP 200, `escalated` > 0, a non-null `backend_sha256` | at least 1.1 GB free memory held for the whole check; 0.63 GB free on 2026-12-01 (M45), 0.93 to 1.26 GB on 2026-12-06 (M46) | M36, M37, M38 |
 | O38 | Confirm `Design` gives the same λ, threshold and window on another machine | a second machine | M38 |
-| O39 | Merge `docs/contributing/dco.md` into `CONTRIBUTING.md` | `CONTRIBUTING.md` is an owner file with uncommitted edits | M42 |
+| O39 | Merge `docs/contributing/dco.md` into `CONTRIBUTING.md` | none since M46: the owner's edits to `CONTRIBUTING.md` were committed in 7164906; the merge is left to the documentation and governance session | M42, M46 |
 | O40 | Enable a DCO check on pull requests | repository admin (a GitHub App or a ruleset); the existing commits carry no `Signed-off-by`, so the owner first decides from which commit sign-off is required | M42 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
 | O43 | Check that the book with the Paths and Troubleshooting pages deploys to GitHub Pages; docs run 46638622325 built the book and the replay demo on 2026-12-01 (M45) | the docs build job builds the book and the replay demo without Pages; only the deploy job needs Pages; Pages on a private repository needs a paid plan, so the owner makes the repository public or pays | M42, M43 |
+| O44 | Organizations and tenants, SSO or OIDC, per-key quotas (ENT-1 in `docs/audit/ENTERPRISE_READINESS.md`) | owner decision: the project plan lists multi-tenant SaaS and SSO as non-goals, and adding them changes the data, auth and threat models | M46 |
+| O45 | Encryption at rest (ENT-2) | owner decision between SQLCipher (a C dependency plus key management) and volume encryption; the security guide recommends volume encryption until then | M46 |
+| O46 | Whether a real LLM obeys unscrubbed injected instructions (INJ-1) | owner approval for a paid hosted-LLM run; a local LLM is excluded on this machine | M46 |
 
 Dropped from the devlog lists:
 
 - Wiring `lumen-stats` into the server (M35): resolved in Phase 8 (M37), where `lumen-server` serves the certification workflow and `crates/lumen-server/tests/api.rs` covers it.
 - The Phase 8 lock read (M36): resolved in Phase 8 (M37), the preregistered reference run.
-- The locked release binary and the protected processes (M36, M37, M38): a note about this machine, not work; it remains the blocker of O11.
+- The locked release binary and the protected processes (M36, M37, M38): a note about this machine, not work; it blocked O11 until the processes were gone on 2026-12-06 (M46).
 - O14, `reference-audit --no-heldout` in CI: resolved in M44 (f769ef2). The Phase 3 spec already drops the flag once calibration may be read; CI now audits the preregistered reads, and `test_ci_reference_audit_passes_on_the_committed_log` checks it.
 - O2, the name check: decided in M44 under the owner's approval of every step that costs no money. On 2026-11-30 `lumen-verify` returned 404 on both PyPI and crates.io, so the name is free and stays.
 - O21, after the missed T10: decided in M44 under the owner's approval of every step that costs no money. T10 stays reported as missed; no revised rule is adopted without a new pre-registration and a fresh test set.
