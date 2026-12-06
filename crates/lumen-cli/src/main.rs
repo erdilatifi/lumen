@@ -1489,7 +1489,7 @@ fn render(events: &[QueryEvent]) -> Rendered {
             }
             QueryEvent::Abstain {
                 reason, message, ..
-            } => stderr.push_str(&format!("abstain ({reason:?}): {message}\n")),
+            } => stderr.push_str(&format!("abstain ({}): {message}\n", reason.name())),
             QueryEvent::Done {
                 confidence,
                 coverage,
@@ -1802,7 +1802,7 @@ mod tests {
 "
         );
         assert!(!out.stdout.contains("Draft"));
-        assert!(out.stderr.contains("abstain (WeakRetrieval)"));
+        assert!(out.stderr.contains("abstain (weak_retrieval)"));
         assert_eq!(out.code, 2);
     }
 

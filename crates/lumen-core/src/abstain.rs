@@ -96,6 +96,19 @@ pub enum AbstainReason {
     MissingSlot,
 }
 
+impl AbstainReason {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::WeakRetrieval => "weak_retrieval",
+            Self::UnsupportedAnswer => "unsupported_answer",
+            Self::NoEvidence => "no_evidence",
+            Self::UnmentionedTerm => "unmentioned_term",
+            Self::OffTopic => "off_topic",
+            Self::MissingSlot => "missing_slot",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 pub struct Decision {
     pub answer: bool,
@@ -144,6 +157,20 @@ impl Calibration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reason_names_match_the_wire_format() {
+        for reason in [
+            AbstainReason::WeakRetrieval,
+            AbstainReason::UnsupportedAnswer,
+            AbstainReason::NoEvidence,
+            AbstainReason::UnmentionedTerm,
+            AbstainReason::OffTopic,
+            AbstainReason::MissingSlot,
+        ] {
+            assert_eq!(serde_json::to_value(reason).unwrap(), reason.name());
+        }
+    }
 
     #[test]
     fn confidence_rises_with_evidence() {
