@@ -12,6 +12,7 @@ use lumen_models::{EmbedBatcher, ModelsError};
 use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, VectorIndex};
 use lumen_verify::{Loaded, VerifyError};
 
+use crate::access::Caller;
 use crate::admission::Admission;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
@@ -143,7 +144,7 @@ impl Engine {
             })
     }
 
-    pub fn collection_or_create(&self, name: &str) -> Result<Collection> {
+    pub fn collection_or_create(&self, caller: &Caller, name: &str) -> Result<Collection> {
         if let Some(c) = self.store.collection(name)? {
             return Ok(c);
         }
@@ -152,7 +153,7 @@ impl Engine {
                 "collection name must be 1-64 characters of letters, digits, '-' or '_'".into(),
             ));
         }
-        self.store.create_collection(name, LlmPolicy::default())
+        self.create_owned(caller, name, LlmPolicy::default())
     }
 
     pub fn admit_provider(&self, collection: &Collection, provider: Option<&str>) -> Result<()> {

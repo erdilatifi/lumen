@@ -1,6 +1,7 @@
+use lumen_core::types::LlmPolicy;
 use lumen_core::types::{Collection, Document, IndexInfo};
 use lumen_core::{Error, Result};
-use lumen_store::{EvalSet, Job, TraceRecord};
+use lumen_store::{EvalSet, Job, Role, TraceRecord};
 
 use crate::engine::Engine;
 
@@ -9,14 +10,42 @@ pub const ALL_GROUPS: &str = "*";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
     Owner,
-    Key(Vec<String>),
+    Key { groups: Vec<String>, role: Role },
 }
 
 impl Caller {
     pub fn sees_everything(&self) -> bool {
         match self {
             Caller::Owner => true,
-            Caller::Key(groups) => groups.iter().any(|g| g == ALL_GROUPS),
+            Caller::Key { groups, .. } => groups.iter().any(|g| g == ALL_GROUPS),
+        }
+    }
+
+    pub fn role(&self) -> Role {
+        match self {
+            Caller::Owner => Role::Admin,
+            Caller::Key { role, .. } => *role,
+        }
+    }
+
+    pub fn require(&self, needed: Role) -> Result<()> {
+        match self.role() >= needed {
+            true => Ok(()),
+            false => Err(Error::Forbidden(format!(
+                "this action needs a key with the {} role; this key has the {} role",
+                needed.as_str(),
+                self.role().as_str()
+            ))),
+        }
+    }
+
+    pub fn require_everything(&self) -> Result<()> {
+        self.require(Role::Admin)?;
+        match self.sees_everything() {
+            true => Ok(()),
+            false => Err(Error::Forbidden(
+                "this action needs the owner or an admin key in group '*'".into(),
+            )),
         }
     }
 
@@ -24,7 +53,15 @@ impl Caller {
         match self {
             _ if c.read_groups.is_empty() || self.sees_everything() => true,
             Caller::Owner => true,
-            Caller::Key(groups) => groups.iter().any(|g| c.read_groups.contains(g)),
+            Caller::Key { groups, .. } => groups.iter().any(|g| c.read_groups.contains(g)),
+        }
+    }
+
+    pub fn groups_for_new_collection(&self) -> Vec<String> {
+        match self {
+            _ if self.sees_everything() => Vec::new(),
+            Caller::Owner => Vec::new(),
+            Caller::Key { groups, .. } => groups.clone(),
         }
     }
 }
@@ -35,6 +72,34 @@ impl Engine {
             .collection(id_or_name)?
             .filter(|c| caller.can_read(c))
             .ok_or_else(|| Error::NotFound(format!("collection '{id_or_name}'")))
+    }
+
+    pub fn writable(&self, caller: &Caller, id_or_name: &str) -> Result<Collection> {
+        let c = self.readable(caller, id_or_name)?;
+        caller.require(Role::Editor)?;
+        Ok(c)
+    }
+
+    pub fn administrable(&self, caller: &Caller, id_or_name: &str) -> Result<Collection> {
+        let c = self.readable(caller, id_or_name)?;
+        caller.require(Role::Admin)?;
+        Ok(c)
+    }
+
+    pub fn create_owned(
+        &self,
+        caller: &Caller,
+        name: &str,
+        policy: LlmPolicy,
+    ) -> Result<Collection> {
+        caller.require(Role::Editor)?;
+        let c = self.store.create_collection(name, policy)?;
+        let groups = caller.groups_for_new_collection();
+        if groups.is_empty() {
+            return Ok(c);
+        }
+        self.store.set_read_groups(&c.id, &groups)?;
+        Ok(self.store.collection(&c.id)?.unwrap_or(c))
     }
 
     pub fn readable_collections(&self, caller: &Caller) -> Result<Vec<Collection>> {
@@ -108,7 +173,14 @@ mod tests {
     }
 
     fn key(groups: &[&str]) -> Caller {
-        Caller::Key(groups.iter().map(|g| g.to_string()).collect())
+        role_key(groups, Role::Editor)
+    }
+
+    fn role_key(groups: &[&str], role: Role) -> Caller {
+        Caller::Key {
+            groups: groups.iter().map(|g| g.to_string()).collect(),
+            role,
+        }
     }
 
     #[test]
@@ -134,5 +206,33 @@ mod tests {
         assert!(Caller::Owner.sees_everything());
         assert!(key(&["*"]).sees_everything());
         assert!(!key(&["hr"]).sees_everything());
+    }
+
+    #[test]
+    fn roles_are_ordered_and_the_owner_is_admin() {
+        assert!(Caller::Owner.require(Role::Admin).is_ok());
+        assert!(Caller::Owner.require_everything().is_ok());
+        let reader = role_key(&["*"], Role::Reader);
+        assert!(reader.require(Role::Reader).is_ok());
+        assert!(matches!(
+            reader.require(Role::Editor),
+            Err(Error::Forbidden(_))
+        ));
+        assert!(reader.require_everything().is_err());
+        let editor = role_key(&["hr"], Role::Editor);
+        assert!(editor.require(Role::Editor).is_ok());
+        assert!(editor.require(Role::Admin).is_err());
+        assert!(role_key(&["hr"], Role::Admin).require_everything().is_err());
+        assert!(role_key(&["*"], Role::Admin).require_everything().is_ok());
+    }
+
+    #[test]
+    fn new_collections_inherit_the_groups_of_a_scoped_key() {
+        assert!(Caller::Owner.groups_for_new_collection().is_empty());
+        assert!(key(&["*", "hr"]).groups_for_new_collection().is_empty());
+        assert_eq!(
+            key(&["hr", "legal"]).groups_for_new_collection(),
+            vec!["hr".to_string(), "legal".to_string()]
+        );
     }
 }

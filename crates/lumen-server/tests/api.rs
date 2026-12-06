@@ -1130,6 +1130,10 @@ async fn call_as(
 }
 
 fn key_in(engine: &Engine, name: &str, groups: &[&str]) -> String {
+    key_as(engine, name, groups, None)
+}
+
+fn key_as(engine: &Engine, name: &str, groups: &[&str], role: Option<lumen_store::Role>) -> String {
     let key = lumen_server::api::guard::generate_key();
     let groups: Vec<String> = groups.iter().map(|g| g.to_string()).collect();
     engine
@@ -1139,9 +1143,148 @@ fn key_in(engine: &Engine, name: &str, groups: &[&str]) -> String {
             &key[..12],
             &lumen_server::api::guard::hash_key(&key),
             &groups,
+            role,
         )
         .unwrap();
     key
+}
+
+#[tokio::test]
+async fn key_roles_decide_who_can_change_what() {
+    use lumen_store::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let reader = key_as(&engine, "reader", &["*"], Some(Role::Reader));
+    let editor = key_as(&engine, "editor", &["team"], None);
+    let admin = key_in(&engine, "admin", &["*"]);
+
+    let (status, listed) = call_as(&engine, &reader, "GET", "/v1/collections", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(names(&listed, "name"), ["docs"]);
+    let search = json!({ "collection": "docs", "query": "ownership", "k": 1 });
+    let (status, _) = call_as(&engine, &reader, "POST", "/v1/retrieve", Some(search)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let create = json!({ "name": "notes" });
+    let (status, denied) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections",
+        Some(create.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert!(
+        denied["detail"].as_str().unwrap().contains("editor"),
+        "{denied}"
+    );
+    let urls = json!({ "urls": ["https://example.com/a"] });
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections/docs/ingest",
+        Some(urls),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections/docs/upload",
+        Some(json!({ "files": [{ "name": "a.md", "text": "# A" }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, made) = call_as(&engine, &editor, "POST", "/v1/collections", Some(create)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["read_groups"], json!(["team"]));
+    let (_, listed) = call_as(&engine, &reader, "GET", "/v1/collections", None).await;
+    assert_eq!(names(&listed, "name"), ["docs", "notes"]);
+    let outsider = key_in(&engine, "outsider", &["eng"]);
+    let (status, _) = call_as(&engine, &outsider, "GET", "/v1/collections/notes", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let path = json!({ "source": dir.path().to_string_lossy() });
+    let (status, _) = call_as(
+        &engine,
+        &editor,
+        "POST",
+        "/v1/collections/notes/ingest",
+        Some(path.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let policy = json!({ "llm_policy": "no_llm" });
+    let (status, _) = call_as(
+        &engine,
+        &editor,
+        "PATCH",
+        "/v1/collections/notes",
+        Some(policy.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call_as(&engine, &editor, "GET", "/v1/keys", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = call_as(
+        &engine,
+        &editor,
+        "POST",
+        "/mcp",
+        Some(tool(
+            "index_source",
+            json!({ "source": dir.path().to_string_lossy(), "collection": "notes" }),
+        )),
+    )
+    .await;
+    assert_eq!(body["result"]["isError"], true, "{status} {body}");
+    let message = body["result"]["structuredContent"]["error"]
+        .as_str()
+        .unwrap();
+    assert!(message.contains("admin"), "{message}");
+
+    let (status, body) = call_as(
+        &engine,
+        &admin,
+        "PATCH",
+        "/v1/collections/notes",
+        Some(policy),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["llm_policy"], "no_llm");
+    let (status, created) = call_as(
+        &engine,
+        &admin,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "ro", "groups": ["*"], "role": "reader" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["role"], "reader");
+    let (_, created) = call_as(
+        &engine,
+        &admin,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "team", "groups": ["team"] })),
+    )
+    .await;
+    assert_eq!(created["role"], "editor");
+    let (status, _) = call_as(
+        &engine,
+        &admin,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "bad", "role": "owner" })),
+    )
+    .await;
+    assert!(status.is_client_error());
 }
 
 fn names(list: &Value, field: &str) -> Vec<String> {
@@ -2324,4 +2467,49 @@ async fn an_unknown_api_key_names_the_command_that_makes_one() {
     assert!(detail.contains("lumen key create <name>"), "{detail}");
     let fix = format!("{}#wrong-token", lumen_core::TROUBLESHOOTING);
     assert!(detail.contains(&fix), "{detail}");
+}
+
+#[tokio::test]
+async fn changes_through_the_api_are_audited() {
+    use lumen_store::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let editor = key_as(&engine, "auditor-editor", &["*"], Some(Role::Editor));
+    let reader = key_as(&engine, "auditor-reader", &["*"], Some(Role::Reader));
+    let admin = key_in(&engine, "auditor-admin", &["*"]);
+    let editor_id = engine
+        .store
+        .api_keys()
+        .unwrap()
+        .into_iter()
+        .find(|k| k.name == "auditor-editor")
+        .unwrap()
+        .id;
+
+    let (status, _) = call_as(&engine, &editor, "GET", "/v1/collections", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let create = json!({ "name": "audited" });
+    let (status, _) = call_as(&engine, &editor, "POST", "/v1/collections", Some(create)).await;
+    assert!(status.is_success(), "{status}");
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections",
+        Some(json!({ "name": "refused" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, denied) = call_as(&engine, &reader, "GET", "/v1/audit", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    let (status, events) = call_as(&engine, &admin, "GET", "/v1/audit?limit=10", None).await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    let events = events.as_array().unwrap();
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[0]["status"], 403);
+    assert_eq!(events[1]["actor"], editor_id.as_str());
+    assert_eq!(events[1]["method"], "POST");
+    assert_eq!(events[1]["path"], "/v1/collections");
+    assert!(events.iter().all(|e| e["method"] != "GET"));
 }

@@ -86,7 +86,7 @@ pub async fn verify(
     Extension(caller): Extension<Caller>,
     raw: Result<Bytes, BytesRejection>,
 ) -> ApiResult<Json<Report>> {
-    if !e.config.verify_open && !matches!(caller, Caller::Key(_)) {
+    if !e.config.verify_open && !matches!(caller, Caller::Key { .. }) {
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, NEEDS_KEY));
     }
     let limits = limits(&e);

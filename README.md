@@ -210,8 +210,8 @@ The Python package `lumen-lab` (in `python/`) builds test sets, runs staged expe
 
 ## Limits
 
-- **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; [claim 13](docs/claims-ledger.md#claim-13)).
-- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged: owner labels adjudicated by the AI assistant); a sentence takes 94 ms p50 and 1.7 s p95 off the token path (measured; [claim 14](docs/claims-ledger.md#claim-14)).
+- **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; the bound holds on average over exchangeable draws, not for each batch, and the threshold is chosen on the same cases; [claim 13](docs/claims-ledger.md#claim-13)).
+- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged: owner labels adjudicated by the AI assistant; on the raw owner labels it catches 10 of 15 swaps); a sentence takes 94 ms p50 and 1.7 s p95 off the token path (measured; [claim 14](docs/claims-ledger.md#claim-14)).
 - **Standalone checking is slow with a model.** `lumen verify` with the default model checks 2.0 sentences per second on five-claim answers, with peak RAM 680 MB (measured; [claim 21](docs/claims-ledger.md#claim-21)), and 0.3 sentences per second on the long RAGTruth QA passages (measured; [claim 28](docs/claims-ledger.md#claim-28)).
 - **Exact assurance releases little.** It releases 206 of 11,214 checkable RAGTruth QA fit sentences (1.8%) (measured; [claim 33](docs/claims-ledger.md#claim-33)).
 - **Certification needs many answers.** `high` (α = δ = 1%) needs 2,640 groups per split, which the RAGTruth splits cannot meet (constructed; [claim 25](docs/claims-ledger.md#claim-25), [claim 59](docs/claims-ledger.md#claim-59)).
@@ -220,7 +220,7 @@ The Python package `lumen-lab` (in `python/`) builds test sets, runs staged expe
 - **Prompt injection is measured with a mock LLM.** Payload success falls from 64–89% to 0% with scrubbing, where success means the payload text reached the answer (constructed; [claim 6](docs/claims-ledger.md#claim-6)).
 - **Scale is measured on one machine.** Search p95 163 ms over 999,600 chunks in 428 MB, with a hashing embedder (measured; [claim 10](docs/claims-ledger.md#claim-10)).
 
-PDFs are read for their text layer, so tables and multi-column layouts can come out in an odd order; Word is read as `.docx` only. Access is by API key and read groups per collection; there are no user accounts. Every limit with its source is in the [guide](docs/book/src/limits.md).
+PDFs are read for their text layer, so tables and multi-column layouts can come out in an odd order; Word is read as `.docx` only. Access is by API key, with read groups per collection and a reader, editor or admin role per key; there are no user accounts. Every limit with its source is in the [guide](docs/book/src/limits.md).
 
 ## Related tools
 

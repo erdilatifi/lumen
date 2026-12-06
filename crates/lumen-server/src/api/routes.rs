@@ -21,8 +21,8 @@ use lumen_core::types::{
 use lumen_core::{Error, now_ms};
 use lumen_ingest::IngestSource;
 use lumen_store::{
-    ApiKey, EvalCase, EvalSet, Experiment, Feedback, Job, RunResult, TraceRecord, TraceSummary,
-    new_id,
+    ApiKey, EvalCase, EvalSet, Experiment, Feedback, Job, Role, RunResult, TraceRecord,
+    TraceSummary, new_id,
 };
 use serde::{Deserialize, Serialize};
 use tokio_stream::StreamExt;
@@ -78,7 +78,7 @@ pub async fn create_collection(
     }
     Ok((
         StatusCode::CREATED,
-        Json(e.store.create_collection(name, body.llm_policy)?),
+        Json(e.create_owned(&caller, name, body.llm_policy)?),
     ))
 }
 
@@ -97,7 +97,7 @@ pub async fn update_collection(
     Path(id): Path<String>,
     Json(body): Json<UpdateCollection>,
 ) -> ApiResult<Json<Collection>> {
-    let c = e.readable(&caller, &id)?;
+    let c = e.administrable(&caller, &id)?;
     if let Some(p) = body.llm_policy {
         e.store.set_policy(&c.id, p)?;
     }
@@ -293,6 +293,9 @@ pub async fn ingest(
         (None, false) => IngestSource::Urls(body.urls.clone()),
         (None, true) => return Err(ApiError::bad_request("provide `source` or `urls`")),
     };
+    if !matches!(source, IngestSource::Urls(_)) {
+        caller.require(Role::Admin)?;
+    }
     let scratch = e.config.data_dir.join("scratch");
     start_ingest(
         &e,
@@ -391,7 +394,7 @@ fn start_ingest<F>(
 where
     F: Future<Output = lumen_core::Result<lumen_ingest::Loaded>> + Send + 'static,
 {
-    let c = e.readable(caller, id)?;
+    let c = e.writable(caller, id)?;
     let pipeline = e.pipeline(pipeline)?;
     let key = headers.get("idempotency-key").and_then(|v| v.to_str().ok());
     let (job, created) = e.start_ingest(c, pipeline, key, sources)?;
@@ -769,6 +772,7 @@ pub async fn put_projection(
     Json(body): Json<ProjectionUpload>,
 ) -> ApiResult<StatusCode> {
     e.readable_index(&caller, &id)?;
+    caller.require(Role::Editor)?;
     let n = body.chunk_pks.len();
     if body.positions.len() != n
         || body.assignment.len() != n
@@ -867,6 +871,7 @@ pub async fn embed(
         return Err(ApiError::bad_request("at most 256 texts per call"));
     }
     let info = e.readable_index(&caller, &id)?;
+    caller.require(Role::Editor)?;
     let embedder = e.embedder(&info.embedder).await?;
     let kind = if body.query {
         lumen_core::traits::EmbedKind::Query
@@ -915,7 +920,7 @@ pub async fn create_eval_set(
     Extension(caller): C,
     Json(body): Json<CreateEvalSet>,
 ) -> ApiResult<(StatusCode, Json<EvalSet>)> {
-    let c = e.readable(&caller, &body.collection)?;
+    let c = e.writable(&caller, &body.collection)?;
     Ok((
         StatusCode::CREATED,
         Json(
@@ -994,6 +999,7 @@ pub async fn put_eval_cases(
     Json(cases): Json<Vec<CaseInput>>,
 ) -> ApiResult<Json<Vec<EvalCase>>> {
     e.readable_eval_set(&caller, &id)?;
+    caller.require(Role::Editor)?;
     let mut out = Vec::with_capacity(cases.len());
     for c in cases {
         let (gold_spans, anchors) = pin(&e, &caller, c.gold_spans)?;
@@ -1036,6 +1042,7 @@ pub async fn patch_eval_case(
         .eval_case(&id)?
         .filter(|c| e.readable_eval_set(&caller, &c.eval_set_id).is_ok())
         .ok_or_else(|| ApiError::not_found("eval case"))?;
+    caller.require(Role::Editor)?;
     if let Some(q) = p.question {
         case.question = q;
     }
@@ -1088,6 +1095,7 @@ pub async fn reanchor_set(
     Path(id): Path<String>,
 ) -> ApiResult<Json<ReanchorReport>> {
     e.readable_eval_set(&caller, &id)?;
+    caller.require(Role::Editor)?;
     let mut report = ReanchorReport::default();
     let mut documents: HashMap<String, Current> = HashMap::new();
     let mut diffs: HashMap<(String, u32), Option<DiffMap>> = HashMap::new();
@@ -1216,6 +1224,7 @@ pub async fn promote(
     Json(body): Json<PromoteBody>,
 ) -> ApiResult<(StatusCode, Json<EvalCase>)> {
     let trace = e.readable_trace(&caller, &id)?;
+    caller.require(Role::Editor)?;
     if trace.status == Some(AnswerStatus::Failed) {
         return Err(ApiError::bad_request(
             "trace failed: a failed answer cannot become an eval case",
@@ -1299,13 +1308,7 @@ fn readable_experiment(e: &Engine, caller: &Caller, id: &str) -> ApiResult<Exper
 }
 
 fn owner_only(caller: &Caller) -> ApiResult<()> {
-    match caller.sees_everything() {
-        true => Ok(()),
-        false => Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            "this route needs the owner or a key in group '*'",
-        )),
-    }
+    Ok(caller.require_everything()?)
 }
 
 pub async fn list_experiments(
@@ -1329,6 +1332,7 @@ pub async fn put_experiment(
     if !e.sees(&caller, body.experiment.collection_id.as_deref()) {
         return Err(ApiError::not_found("collection"));
     }
+    caller.require(Role::Editor)?;
     if readable_experiment(&e, &Caller::Owner, &body.experiment.id).is_ok() {
         readable_experiment(&e, &caller, &body.experiment.id)?;
     }
@@ -1450,7 +1454,9 @@ pub async fn put_calibration(
         ));
     }
     match q.collection {
-        Some(name) => e.set_collection_calibration(&e.readable(&caller, &name)?.id, c.clone())?,
+        Some(name) => {
+            e.set_collection_calibration(&e.administrable(&caller, &name)?.id, c.clone())?
+        }
         None => {
             owner_only(&caller)?;
             e.set_calibration(c.clone())?
@@ -1586,6 +1592,7 @@ pub struct CreateKey {
     pub name: String,
     #[serde(default)]
     pub groups: Vec<String>,
+    pub role: Option<Role>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -1593,6 +1600,23 @@ pub struct CreatedKey {
     pub key: String,
     #[serde(flatten)]
     pub record: ApiKey,
+}
+
+#[derive(Deserialize)]
+pub struct AuditQuery {
+    limit: Option<usize>,
+    before: Option<i64>,
+}
+
+pub async fn list_audit(
+    State(e): S,
+    Extension(caller): C,
+    Query(q): Query<AuditQuery>,
+) -> ApiResult<Json<Vec<lumen_store::AuditEvent>>> {
+    owner_only(&caller)?;
+    Ok(Json(
+        e.store.audit_events(q.limit.unwrap_or(100), q.before)?,
+    ))
 }
 
 pub async fn list_keys(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<ApiKey>>> {
@@ -1607,9 +1631,13 @@ pub async fn create_key(
 ) -> ApiResult<(StatusCode, Json<CreatedKey>)> {
     owner_only(&caller)?;
     let key = generate_key();
-    let record =
-        e.store
-            .insert_api_key(body.name.trim(), &key[..12], &hash_key(&key), &body.groups)?;
+    let record = e.store.insert_api_key(
+        body.name.trim(),
+        &key[..12],
+        &hash_key(&key),
+        &body.groups,
+        body.role,
+    )?;
     Ok((StatusCode::CREATED, Json(CreatedKey { key, record })))
 }
 

@@ -1047,6 +1047,9 @@
           },
           "revoked": {
             "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
           }
         }
       },
@@ -1065,6 +1068,41 @@
           },
           "labels": {
             "$ref": "#/components/schemas/Labels"
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "method",
+          "path",
+          "status"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "method": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -3859,6 +3897,14 @@
             "format": "float"
           }
         }
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "reader",
+          "editor",
+          "admin"
+        ]
       },
       "RunResult": {
         "type": "object",

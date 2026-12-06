@@ -214,6 +214,23 @@ enum Command {
         about = "Run an OpenAI-compatible proxy on port 7702 that verifies each reply against the evidence in its request"
     )]
     Proxy(proxy::Args),
+    #[command(
+        about = "Copy the data directory into an empty folder; the database is copied consistently while the server runs"
+    )]
+    Backup {
+        #[arg(help = "An empty or missing folder outside the data directory")]
+        dir: PathBuf,
+    },
+    #[command(about = "Restore a backup into an empty data directory")]
+    Restore {
+        #[arg(help = "A folder written by `lumen backup`")]
+        dir: PathBuf,
+    },
+    #[command(about = "Show the latest changes made through the API: who, what and the status")]
+    Audit {
+        #[arg(long, default_value_t = 50, help = "How many events to show")]
+        limit: usize,
+    },
     #[command(about = "Create, list and revoke API keys")]
     Key {
         #[command(subcommand)]
@@ -398,6 +415,11 @@ enum KeyAction {
             help = "Read groups, comma separated [default: open collections only]"
         )]
         groups: Vec<String>,
+        #[arg(
+            long,
+            help = "reader, editor or admin [default: admin in group '*', editor otherwise]"
+        )]
+        role: Option<lumen_store::Role>,
     },
     #[command(about = "List keys")]
     List,
@@ -409,6 +431,8 @@ enum KeyAction {
         #[arg(value_delimiter = ',', help = "Read groups, comma separated")]
         groups: Vec<String>,
     },
+    #[command(about = "Set the role of a key: reader, editor or admin")]
+    Role { id: String, role: lumen_store::Role },
 }
 
 #[derive(Subcommand)]
@@ -945,19 +969,74 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             0 => Ok(()),
             code => std::process::exit(i32::from(code)),
         },
+        Command::Backup { dir } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            anyhow::ensure!(
+                !dir.exists() || std::fs::read_dir(&dir)?.next().is_none(),
+                "{} is not empty",
+                dir.display()
+            );
+            std::fs::create_dir_all(&dir)?;
+            anyhow::ensure!(
+                !dir.canonicalize()?
+                    .starts_with(config.data_dir.canonicalize()?),
+                "{} is inside the data directory",
+                dir.display()
+            );
+            lumen_store::Store::open(&db)?.backup_into(&dir.join("lumen.db"))?;
+            let files = copy_tree(
+                &config.data_dir,
+                &dir,
+                &["lumen.db", "lumen.db-wal", "lumen.db-shm"],
+            )?;
+            println!(
+                "backed up {} and {files} index and calibration files into {}",
+                db.display(),
+                dir.display()
+            );
+            Ok(())
+        }
+        Command::Restore { dir } => {
+            anyhow::ensure!(
+                dir.join("lumen.db").is_file(),
+                "{} holds no lumen.db",
+                dir.display()
+            );
+            anyhow::ensure!(
+                !config.db_path().exists(),
+                "{} already holds a database; restore into an empty data directory",
+                config.data_dir.display()
+            );
+            let files = copy_tree(&dir, &config.data_dir, &[])?;
+            println!("restored {files} files into {}", config.data_dir.display());
+            Ok(())
+        }
+        Command::Audit { limit } => {
+            let engine = Engine::new(config)?;
+            for ev in engine.store.audit_events(limit, None)? {
+                println!(
+                    "{}  {}  {}  {} {}  {}",
+                    ev.id, ev.at, ev.actor, ev.method, ev.path, ev.status
+                );
+            }
+            Ok(())
+        }
         Command::Key { action } => {
             let engine = Engine::new(config)?;
             match action {
-                KeyAction::Create { name, groups } => {
+                KeyAction::Create { name, groups, role } => {
                     let key = lumen_server::api::guard::generate_key();
                     let record = engine.store.insert_api_key(
                         &name,
                         &key[..12],
                         &lumen_server::api::guard::hash_key(&key),
                         &groups,
+                        role,
                     )?;
                     eprintln!(
-                        "created key {} ({}) in groups [{}]; it is shown once:",
+                        "created {} key {} ({}) in groups [{}]; it is shown once:",
+                        record.role.as_str(),
                         record.id,
                         record.name,
                         record.groups.join(",")
@@ -967,11 +1046,12 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 KeyAction::List => {
                     for k in engine.store.api_keys()? {
                         println!(
-                            "{}  {}  {}…  {}  [{}]",
+                            "{}  {}  {}…  {}  {}  [{}]",
                             k.id,
                             k.name,
                             k.prefix,
                             if k.revoked { "revoked" } else { "active" },
+                            k.role.as_str(),
                             k.groups.join(",")
                         );
                     }
@@ -983,6 +1063,10 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 KeyAction::Groups { id, groups } => {
                     let key = engine.store.set_key_groups(&id, &groups)?;
                     println!("{}  [{}]", key.id, key.groups.join(","));
+                }
+                KeyAction::Role { id, role } => {
+                    let key = engine.store.set_key_role(&id, role)?;
+                    println!("{}  {}", key.id, key.role.as_str());
                 }
             }
             Ok(())
@@ -1477,6 +1561,27 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<i32>
     }
     tokio::time::sleep(Duration::from_millis(50)).await;
     Ok(rendered.code)
+}
+
+fn copy_tree(from: &Path, to: &Path, skip: &[&str]) -> Result<u64> {
+    std::fs::create_dir_all(to)?;
+    let mut files = 0;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if skip.iter().any(|s| name.to_str() == Some(*s)) {
+            continue;
+        }
+        let target = to.join(&name);
+        if entry.file_type()?.is_dir() {
+            files += copy_tree(&entry.path(), &target, &[])?;
+        } else {
+            std::fs::copy(entry.path(), &target)
+                .with_context(|| format!("copy {}", entry.path().display()))?;
+            files += 1;
+        }
+    }
+    Ok(files)
 }
 
 #[cfg(test)]

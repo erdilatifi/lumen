@@ -113,6 +113,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         lumen_store::Experiment,
         lumen_store::RunResult,
         lumen_store::ApiKey,
+        lumen_store::AuditEvent,
         crate::gaps::GapReport,
         DocumentDetail,
         Passage,
@@ -226,6 +227,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/settings", get(settings))
         .route("/v1/system", get(system))
         .route("/v1/keys", get(list_keys).post(create_key))
+        .route("/v1/audit", get(list_audit))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))

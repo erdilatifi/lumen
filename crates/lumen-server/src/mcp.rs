@@ -5,7 +5,7 @@ use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
 use lumen_core::types::Verdict;
 use lumen_core::{Error, Result};
 use lumen_ingest::IngestSource;
-use lumen_store::Job;
+use lumen_store::{Job, Role};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -424,6 +424,9 @@ async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Ou
         (Err(_), false) => IngestSource::Urls(urls),
         (Err(_), true) => return Err(Error::Invalid("pass `source` or `urls`".into())),
     };
+    if !matches!(source, IngestSource::Urls(_)) {
+        caller.require(Role::Admin)?;
+    }
     if let IngestSource::Path(path) = &source {
         if !path.is_absolute() {
             return Err(Error::Invalid(format!(
@@ -440,8 +443,8 @@ async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Ou
     }
     let name = text_arg(args, "collection")?;
     let collection = match engine.store.collection(&name)? {
-        Some(_) => engine.readable(caller, &name)?,
-        None => engine.collection_or_create(&name)?,
+        Some(_) => engine.writable(caller, &name)?,
+        None => engine.collection_or_create(caller, &name)?,
     };
     let pipeline = engine.pipeline(None)?;
     let scratch = engine.config.data_dir.join("scratch");

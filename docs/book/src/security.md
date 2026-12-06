@@ -10,6 +10,8 @@ Report vulnerabilities as described in `SECURITY.md`.
 - **Provider keys.** They live in `.env` or the environment, never in `configs/` or the database.
 - **API keys.** Stored as SHA-256 hashes; the key itself is printed once by `lumen key create`.
 - **Collections per group.** A key reads only collections that are open (no read groups) or that list one of its groups. A hidden collection answers `404`, the same as a missing one, on every route, MCP tool and OpenAI-compatible model list. The group `*` reads everything; the migration gives it to keys that existed before groups, so nothing they could read disappears. See the runbook's "Access groups".
+- **Roles per key.** A `reader` key only reads, an `editor` also writes inside its collections, an `admin` also changes settings and ingests from server paths (ADR 0018). Too low a role answers `403`.
+- **Audit log.** Every request to `/v1/*` or `/mcp` that is not `GET`, `HEAD` or `OPTIONS` and passes authentication is recorded after it answers: time, key id (or `owner`), method, path and status, including refusals such as `403`. Request bodies and query strings are not stored. Read it with `GET /v1/audit` or `lumen audit`. Requests the guard itself refuses (`401`, the browser checks, `429`) are not logged; `429` is counted in metrics. MCP calls all arrive as `POST /mcp`, so each one is logged without the tool name.
 
 ## Who is in scope
 
@@ -50,16 +52,19 @@ What it does not cover:
 
 ## Out of scope
 
-- **Anyone who holds a key is trusted with the server's files.** `POST /v1/collections/{id}/ingest` accepts a path on the server and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
-- **Git URLs are not checked against private addresses.** A key holder can make the server clone from an internal git host.
+- **Admin keys are trusted with the server's files.** `POST /v1/collections/{id}/ingest` with a server path or git repository needs an admin key and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
+- **Git URLs are not checked against private addresses.** An admin key can make the server clone from an internal git host.
 - **Groups are per collection, not per document.** A key that can read a collection reads every document in it.
 - **Other users and processes on the same machine** can reach a keyless server on loopback. Create a key on shared machines.
+- **Encryption at rest.** The database, indexes and vectors are plain files, protected only by file-system permissions. Put the data directory on an encrypted volume (BitLocker, LUKS or an encrypted cloud disk); backups made with `lumen backup` need the same protection.
 - **TLS.** Lumen speaks plain HTTP. Put a reverse proxy in front for anything beyond loopback.
 - `/health`, `/ready`, `/metrics` and `/openapi.json` are open. Metrics hold counts and latencies, no document text.
 
 ## Verifying a release
 
 Each release publishes a `SHA256SUMS.txt`, a CycloneDX SBOM (`lumen-<tag>-sbom.cdx.json`) and a signed build provenance attestation for every file, made by the release workflow on GitHub Actions.
+
+Every third-party action in the workflows is pinned to a full commit SHA, and CI fails when a `uses:` line names a tag or branch instead. To update an action, resolve the new tag to its commit (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`) and replace the SHA.
 
 Check the checksum:
 
