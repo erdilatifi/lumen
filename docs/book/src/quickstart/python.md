@@ -14,6 +14,6 @@ Call the verifier from Python, with no server and no port.
    print(report["status"], [s["verdict"] for s in report["sentences"]])
    ```
 
-5. Reuse the process: later calls go to the same `lumen verify --stdio` sidecar, which holds the model, about 1 GB on the lite profile.
+5. Reuse the process: later calls go to the same `lumen verify --stdio` sidecar, which holds the model: a peak of 455 to 489 MB with the default `nli-deberta-v3-xsmall` on long passages (`benchmarks/results/verify-baseline.md`).
 
 `examples/python-check/run.sh` runs two calls and checks that one sidecar served both. Exceptions and timeouts are in `sdk/python/README.md`.

@@ -17,7 +17,7 @@ Lumen is ready for a single team that runs it on its own hardware and trusts its
 | Rate limiter | Bucket map grew with every distinct key and address (SEC-5). | Map capped at 4,096 buckets; idle buckets are dropped first. | `idle_buckets_are_dropped_and_busy_ones_kept` |
 | SSRF filter | IPv6 transition addresses (NAT64, 6to4, Teredo, IPv4-compatible) passed (SEC-6). | The embedded IPv4 address is checked; Teredo and local-use NAT64 are refused. | `net.rs` unit tests |
 | Backup and restore | `sqlite3 .backup` copied the database but not the indexes; no restore was tested (ENT-3). | `lumen backup <dir>` writes a consistent database copy (`VACUUM INTO`) plus the index files; `lumen restore <dir>` refuses a data directory that already holds a database. | `a_restored_backup_answers_like_the_original` in `crates/lumen-cli/tests/backup_cli.rs` |
-| CI supply chain | Third-party actions pinned by moving tags while the release job holds signing rights (SUP-1). | Every third-party action is pinned to a full commit SHA; a CI step fails on any tag or branch reference. | `ci.yml`, step "Actions are pinned to commits" |
+| CI supply chain | Third-party actions pinned by moving tags while the release job holds signing rights (SUP-1). | Every third-party action, in the workflows and in the root `action.yml`, is pinned to a full commit SHA; a CI step fails on any tag or branch reference. | `ci.yml`, step "Actions are pinned to commits" |
 | Calibration record | The chosen operating point was not stored (STAT-1). | New calibration files store it. Existing result files are left as written under the evaluation freeze. | commit `04b5e46` |
 | Claim wording | Coverage bound and swap count stated without their caveats (STAT-2, VER-1). | The ledger and README state that the bound is marginal and give the raw-label swap count beside the adjudicated one. | `docs/claims-ledger.md` rows 13 and 14, corrections log |
 
@@ -48,9 +48,9 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 | `cargo test --workspace` | 645 passed, 0 failed |
 | `uv run pytest` | 1,040 passed |
 | `ruff check`, `ruff format --check`, `mypy lumen_lab` | clean |
-| `pnpm lint`, `pnpm test`, `pnpm build` | clean; 108 tests passed |
+| `pnpm lint`, `pnpm test`, `pnpm build` | clean; 25 files, 111 tests passed |
 | `cargo deny` / `cargo audit` | not run locally (tools not installed); the `cargo-deny` CI job covers them |
-| Benchmarks against baselines | not rerun: no commit in this remediation touches retrieval, reranking, verification or calibration code, and the evaluation freeze forbids retuning |
+| Benchmarks against baselines | not rerun: no commit in this remediation touches retrieval, reranking or verification code; the one calibration change (`04b5e46`) stores the chosen point in new files and changes no threshold, and the evaluation freeze forbids retuning |
 
 The audit write adds one SQLite insert to each non-read request; reads are unchanged. Its latency cost was not measured (UNKNOWN).
 

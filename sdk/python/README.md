@@ -14,7 +14,7 @@ print(report["status"])
 
 `passages` is a list of strings (ids `p1`, `p2`, ...) or of `{"id", "text"}` dicts. The report is the `lumen-verify/0.1` report as a dict.
 
-The first `check()` starts one `lumen verify --stdio` process over pipes and later calls reuse it. It opens no port. It exits when your Python process ends. Each Python process holds its own verifier model, about 1 GB on the lite profile; two processes hold two.
+The first `check()` starts one `lumen verify --stdio` process over pipes and later calls reuse it. It opens no port. It exits when your Python process ends. Each Python process holds its own verifier model, a peak of 455 to 489 MB with the default `nli-deberta-v3-xsmall` on long passages (`benchmarks/results/verify-baseline.md`); two processes hold two.
 
 The `lumen` binary is found at `lumen_verify/bin/lumen` inside the package, else at `LUMEN_BIN`, else on `PATH`. Download the verifier once with `python -m lumen_verify pull nli-deberta-v3-xsmall`; `python -m lumen_verify` passes any arguments to that binary. The platform wheels carry the binary and its `configs/`; the sdist carries neither.
 

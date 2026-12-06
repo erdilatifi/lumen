@@ -18,7 +18,7 @@ Three assurance presets trade coverage for strictness: `standard`, `high` and `e
 ### What the evaluation found
 
 - Sentence AUROC 0.720 for the default verifier on the registered RAGTruth QA fit sample (human-labelled; [claim 38](../claims-ledger.md#claim-38)).
-- κ 0.81 supported vs not against labels from one person (human-labelled; [claim 4](../claims-ledger.md#claim-4)).
+- κ 0.51 over three classes and 0.81 supported vs not against labels from one person (human-labelled; [claim 4](../claims-ledger.md#claim-4)).
 - The citation re-check agrees with the constructed verdict on 2,511 of 2,511 scored spans (constructed; [claim 69](../claims-ledger.md#claim-69)).
 - Target T10 for exact quotes was missed: 13 of 70 released quotes were context errors (constructed; [claim 29](../claims-ledger.md#claim-29)).
 - Target T9 for certification was missed: 1 error in 50 released answers, upper bound 0.0914 (human-labelled; [claim 58](../claims-ledger.md#claim-58)).

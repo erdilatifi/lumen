@@ -75,12 +75,12 @@ Every number below links to its row in the [claims ledger](docs/claims-ledger.md
 
 | Check | What Lumen does | Evidence |
 | --- | --- | --- |
-| **Support** | A local NLI model reads each sentence against the passages it cites and gives a verdict: `supported`, `partial`, `unsupported`, `contradicted`, or `uncertain` inside a margin fitted on dev claims. | Sentence AUROC 0.720 for the default `nli-deberta-v3-xsmall` on the registered RAGTruth QA fit sample; no candidate backend beat it (human-labelled; [claim 38](docs/claims-ledger.md#claim-38), [claim 42](docs/claims-ledger.md#claim-42)). |
+| **Support** | A local NLI model reads each sentence against the passages it cites and gives a verdict: `supported`, `partial`, `unsupported`, `contradicted`, or `uncertain` inside a margin fitted on dev claims. | Sentence AUROC 0.720 for the default `nli-deberta-v3-xsmall` on the registered RAGTruth QA fit sample; no candidate backend beat it under the registered default-backend rule (human-labelled; [claim 38](docs/claims-ledger.md#claim-38), [claim 42](docs/claims-ledger.md#claim-42)). |
 | **Agreement with a person** | Verdicts are compared with labels written by a person. | κ 0.51 over three classes and 0.81 supported vs not, raw labels from one labeller (human-labelled; [claim 4](docs/claims-ledger.md#claim-4)). |
 | **Exact quotes** | `--assurance exact` releases only verbatim quotes that pass context rules, with no model. | The registered target T10 was missed: 13 of 70 released quotes were context errors (constructed; [claim 29](docs/claims-ledger.md#claim-29)). |
 | **Certificates** | `lumen certify` samples answers for blind human review and issues a certificate with a Clopper-Pearson bound on the released error rate. | The registered target T9 was missed at `certified`: 50 of 360 answers released with 1 error, upper bound 0.0914 (human-labelled; [claim 58](docs/claims-ledger.md#claim-58)). |
 | **Citation rot** | Stored evidence records are re-checked against the next revision of each document. | Agrees with the constructed verdict on 2,511 of 2,511 scored spans (constructed; [claim 69](docs/claims-ledger.md#claim-69)). |
-| **Refusals** | Lumen answers "not found" when the question names a term the documents never mention or retrieval confidence is below a threshold fitted by conformal risk control. | At a 5% risk target it answers 27.9% of Rust docs questions (synthetic-retrieval-labelled; [claim 13](docs/claims-ledger.md#claim-13)). |
+| **Refusals** | Lumen answers "not found" when the question names a specific term the documents never mention, when retrieval is too weak, or when the checked answer's confidence is below a threshold that `lumen-lab calibrate` fits by conformal risk control. | At a 5% risk target it answers 27.9% of Rust docs questions (synthetic-retrieval-labelled; [claim 13](docs/claims-ledger.md#claim-13)). |
 
 ## Four ways in
 
@@ -137,7 +137,7 @@ flowchart LR
     G -- yes --> A1([Not found:<br/>unmentioned_term])
     G -- no --> R[Hybrid retrieval<br/>dense + BM25<br/>fused by RRF]
     R --> P[Pack sources<br/>to a token budget]
-    P --> C{Calibrated<br/>confidence?}
+    P --> C{Retrieval<br/>strong enough?}
     C -- too weak --> A2([Not found:<br/>weak_retrieval])
     C -- ok --> L[LLM writes the answer<br/>citing its sources]
     L -- tokens stream --> U([Reader])
@@ -212,7 +212,7 @@ The Python package `lumen-lab` (in `python/`) builds test sets, runs staged expe
 
 - **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; the bound holds on average over exchangeable draws, not for each batch, and the threshold is chosen on the same cases; [claim 13](docs/claims-ledger.md#claim-13)).
 - **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged: owner labels adjudicated by the AI assistant; on the raw owner labels it catches 10 of 15 swaps); a sentence takes 94 ms p50 and 1.7 s p95 off the token path (measured; [claim 14](docs/claims-ledger.md#claim-14)).
-- **Standalone checking is slow with a model.** `lumen verify` with the default model checks 2.0 sentences per second on five-claim answers, with peak RAM 680 MB (measured; [claim 21](docs/claims-ledger.md#claim-21)), and 0.3 sentences per second on the long RAGTruth QA passages (measured; [claim 28](docs/claims-ledger.md#claim-28)).
+- **Standalone checking is slow with a model.** `lumen verify` with the default model checks 2.0 sentences per second on five-claim answers, with peak RAM 455 MB (measured; [claim 21](docs/claims-ledger.md#claim-21)), and 0.3 sentences per second on the long RAGTruth QA passages (measured; [claim 28](docs/claims-ledger.md#claim-28)).
 - **Exact assurance releases little.** It releases 206 of 11,214 checkable RAGTruth QA fit sentences (1.8%) (measured; [claim 33](docs/claims-ledger.md#claim-33)).
 - **Certification needs many answers.** `high` (α = δ = 1%) needs 2,640 groups per split, which the RAGTruth splits cannot meet (constructed; [claim 25](docs/claims-ledger.md#claim-25), [claim 59](docs/claims-ledger.md#claim-59)).
 - **Answer quality is judged by models.** 87% / 84% of shown answers were judged correct by model judges against model-written references (model-judged; [claim 15](docs/claims-ledger.md#claim-15)).

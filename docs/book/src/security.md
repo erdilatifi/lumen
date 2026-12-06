@@ -64,7 +64,7 @@ What it does not cover:
 
 Each release publishes a `SHA256SUMS.txt`, a CycloneDX SBOM (`lumen-<tag>-sbom.cdx.json`) and a signed build provenance attestation for every file, made by the release workflow on GitHub Actions.
 
-Every third-party action in the workflows is pinned to a full commit SHA, and CI fails when a `uses:` line names a tag or branch instead. To update an action, resolve the new tag to its commit (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`) and replace the SHA.
+Every third-party action in the workflows and in the root `action.yml` is pinned to a full commit SHA, and CI fails when a `uses:` line names a tag or branch instead. To update an action, resolve the new tag to its commit (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`) and replace the SHA.
 
 Check the checksum:
 

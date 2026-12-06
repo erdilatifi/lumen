@@ -32,7 +32,7 @@ The step fails when `lumen verify` exits non-zero; the codes are on the [command
 ## Limits
 
 - The verifier is cached with `actions/cache` per version, runner and preset; the first run downloads it.
-- The step runs in bash and needs `curl`, `sed`, `awk`, `sha256sum` or `shasum`, and `tar` or `unzip`. GitHub-hosted Linux, macOS and Windows runners and Git Bash include them all; it does not need `jq`.
+- The step runs in bash and needs `curl`, `sed`, `awk`, `sha256sum` or `shasum`, and `tar` or `unzip`. GitHub-hosted Linux, macOS and Windows runners and Git Bash include them all; it does not need `jq`. Release binaries exist for Linux x86_64, macOS arm64 and Windows x86_64; on another runner, give the step a binary you built with the `binary` input.
 
 ## Ledger rows
 

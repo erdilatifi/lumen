@@ -1,6 +1,6 @@
 # Models and licences
 
-`lumen pull <id>` downloads ONNX weights from Hugging Face at a fixed revision and checks their hashes. Lumen's own code is Apache-2.0; each model keeps the licence of its upstream checkpoint, and the data it was trained on can carry terms of its own. The table lists every model in the registry (`crates/lumen-models/src/registry.rs`); a test fails when a registry entry is missing here.
+`lumen pull <id>` downloads ONNX weights, tokenizer and config from Hugging Face at a fixed revision and checks each file against a SHA-256 pinned in the registry (`crates/lumen-models/src/registry.rs`); on a mismatch it writes nothing and stops. Lumen's own code is Apache-2.0; each model keeps the licence of its upstream checkpoint, and the data it was trained on can carry terms of its own. The table lists every model in the registry (`crates/lumen-models/src/registry.rs`); a test fails when a registry entry is missing here.
 
 | id | Hugging Face repo | revision | upstream | licence | training data |
 | --- | --- | --- | --- | --- | --- |

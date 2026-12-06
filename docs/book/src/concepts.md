@@ -53,14 +53,16 @@ With `--assurance exact` no model runs. A sentence is `supported` only when its 
 
 ## Abstention
 
-Lumen answers "not found" instead of guessing, for one of four reasons:
+Lumen answers "not found" instead of guessing, for one of six reasons:
 
 | Reason | When |
 | --- | --- |
 | `no_evidence` | retrieval returned nothing usable, or the generator found nothing in the passages to answer with |
-| `weak_retrieval` | the retrieval signals fall below the calibrated threshold |
+| `weak_retrieval` | the top retrieval score is below the retrieval floor (`retrieval_floor`, 0.35 by default), checked before generation |
 | `unmentioned_term` | the question names a specific term (an identifier such as `select_related`, `useEffect` or `std::variant`, a dotted path, a code with digits, or a capitalised name such as Kubernetes) that no retrieved passage and no keyword match in the collection contains |
-| `unsupported_answer` | the generated answer is not supported by its citations, or, in strict mode, not one of its sentences is |
+| `unsupported_answer` | the checked answer's confidence is below the calibrated threshold, or, in strict mode, not one of its sentences is supported |
+| `off_topic` | the supported sentences do not answer the question: the cross-encoder's best relevance score is below `verify.relevance_min` |
+| `missing_slot` | the question asks for a value of a given kind (a version, number, date, size, path and so on) and the evidence holds none |
 
 `unmentioned_term` runs before generation, so a question about something the documents never mention is refused without calling the LLM. It looks at identifiers and at capitalised names that do not start a sentence, so "How does Kubernetes autoscaling work?" is refused by a collection that never says Kubernetes. Lowercase topic words are left to the retrieval threshold, because a collection can discuss a topic without the question's exact word.
 
@@ -68,7 +70,7 @@ Lumen answers "not found" instead of guessing, for one of four reasons:
 
 With `verify.strict: true` (the default) the final answer keeps only the sentences the verifier marked `supported`. The `done` event carries a `status`, the full draft `answer` and the `verified_answer`. `verified` means only checked sentences are shown; `provisional` means the verifier did not run, and the text is shown with the prefix "Unverified draft: unsupported sentences are not removed."; `abstained` shows the refusal; `failed` shows an error. The CLI, the MCP tool and both forms of the OpenAI endpoint return only that final text; a streaming OpenAI call sends it in one chunk when checking is done. The web app shows the draft while it streams, then the final text, and keeps withheld sentences and refused drafts behind a control marked unverified.
 
-The threshold comes from conformal risk control on a labelled calibration set, for a chosen risk target. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
+The confidence threshold behind `unsupported_answer` comes from conformal risk control on a labelled calibration set, for a chosen risk target: `lumen-lab calibrate` fits it and sends it to the server (`PUT /v1/calibration`), which keeps it for one collection or as the default. Until a collection is calibrated, Lumen uses fixed defaults (threshold 0.5) and `GET /v1/calibration` reports `"calibrated": false`. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
 
 ## Traces
 

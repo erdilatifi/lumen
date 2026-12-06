@@ -76,7 +76,7 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | --- | --- |
 | `retrieval` | `trace_id`, ranked `hits`, numbered `sources` with document spans, retrieval `signals`, stage timings |
 | `token` | answer text as it is generated |
-| `citation` | a finished sentence and the source tags it cites |
+| `citation` | the index of a finished sentence and the source tags it cites; the sentence text is in its `claim_check` |
 | `claim_check` | the verifier's verdict for that sentence: `supported`, `partial` or `unsupported` |
 | `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unmentioned_term`, `unsupported_answer`, `off_topic`, `missing_slot`), confidence and a message |
 | `done` | `status` (`verified`, `provisional`, `abstained` or `failed`), the full draft `answer`, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings, and `error` when it failed |

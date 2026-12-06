@@ -123,6 +123,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O37 | Live in-band `/v1/verify` check with `assurance: high`: HTTP 200, `escalated` > 0, a non-null `backend_sha256` | at least 1.1 GB free memory held for the whole check; 0.63 GB free on 2026-12-01 (M45), 0.93 to 1.26 GB on 2026-12-06 (M46) | M36, M37, M38 |
 | O38 | Confirm `Design` gives the same λ, threshold and window on another machine | a second machine | M38 |
 | O39 | Merge `docs/contributing/dco.md` into `CONTRIBUTING.md` | none since M46: the owner's edits to `CONTRIBUTING.md` were committed in 7164906; the merge is left to the documentation and governance session | M42, M46 |
+| O40 | Blind human validation of the synthetic gold spans behind claims 1, 2 and 12: label the 150 sheets in `benchmarks/audit/2026-11-20-span-validation/`; until then the Lab screen says the check is pending | owner naming two reviewers | M48 |
 | O40 | Enable a DCO check on pull requests | repository admin (a GitHub App or a ruleset); the existing commits carry no `Signed-off-by`, so the owner first decides from which commit sign-off is required | M42 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |

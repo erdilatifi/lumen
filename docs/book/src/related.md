@@ -1,6 +1,6 @@
 # Related tools
 
-Many tools evaluate or build retrieval-augmented generation. This page says how Lumen's approach to ground truth differs, and where others got there first. Descriptions were checked against each project's documentation in November 2026; corrections are welcome.
+Many tools evaluate or build retrieval-augmented generation. This page says how Lumen's approach to ground truth differs, and where others got there first. Descriptions follow each project's public documentation; no dated record of that reading is kept, so treat them as a summary and send corrections.
 
 ## How the ground truth is stored
 

@@ -1,6 +1,6 @@
 # Installing and releases
 
-Every release ships the same `lumen` binary three ways. Pick the one that fits.
+Every release ships the same `lumen` binary three ways. Pick the one that fits. No release is tagged yet (open items O3, O5 and O6): until `v0.1.0` is published, build from source as in the [quickstart](quickstart.md); the script, archives, wheels and image below exist from that release on.
 
 ## Install script
 

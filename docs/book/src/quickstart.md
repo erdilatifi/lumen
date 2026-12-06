@@ -39,7 +39,7 @@ pnpm --dir web install && pnpm --dir web build
 
 ### First run
 
-- Models download on first use into `~/.cache/lumen/models` (`LUMEN_MODELS_DIR` overrides it): the embedder (34 MB) at the first ingest, then the NLI verifier (92 MB) and the `ms-marco-minilm-l6` cross-encoder (23 MB) at the first answer. The default pipeline uses the cross-encoder to judge whether each answer sentence is relevant to the question (`verify.relevance_min`), so it is downloaded even with reranking off; `--rerank` uses the same model. After that Lumen works offline.
+- Models download on first use into `~/.cache/lumen/models` (`LUMEN_MODELS_DIR` overrides it): the embedder (35 MB with its tokenizer) at the first ingest, then the NLI verifier (96 MB) and the `ms-marco-minilm-l6` cross-encoder (24 MB) at the first answer. The default pipeline uses the cross-encoder to judge whether each answer sentence is relevant to the question (`verify.relevance_min`), so it is downloaded even with reranking off; `--rerank` uses the same model. After that Lumen works offline.
 - Plan for about 1 GB of free RAM while ingesting and answering.
 - Data lives in `./.lumen`; `--data-dir` or `LUMEN_DATA_DIR` changes it. `lumen serve` prints the data, config and model directories it uses.
 

@@ -15,10 +15,10 @@ Lumen is also a self-hosted question-answering engine: one Rust binary with SQLi
 | --- | --- | --- |
 | `lumen` binary | Rust | ingest, index, retrieve, answer, verify; HTTP API, MCP server and the web app |
 | `lumen-lab` | Python | test sets, staged experiments, external scoring, quality gate, calibration |
-| Web app | TypeScript, React | Ask, Corpus, Lab and the Observatory (a 3D map of the index and query replay) |
+| Web app | TypeScript, React | Ask, Trace, the Observatory (a 3D map of the index and query replay), Lab, Corpus and Certify |
 
 Everything runs on a 6 GB laptop without a GPU. Nothing leaves the machine unless a collection is set to `remote_allowed` and a hosted LLM is configured.
 
 ## Where the numbers are
 
-Every number in these pages comes from a file in `benchmarks/results/` or `docs/devlog/` in the repository, labelled with the data it was measured on. Read [Limits](limits.md) before relying on any of them.
+Every number in these pages comes from a committed file under `benchmarks/` or `docs/` in the repository, labelled with the data it was measured on. `docs/claims-ledger.md` names the file and label type behind each headline number, and `docs/claims-audit.md` records how every claim was checked. Read [Limits](limits.md) before relying on any of them.
