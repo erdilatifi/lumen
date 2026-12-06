@@ -14,12 +14,39 @@ jobs:
     outputs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
+      pr: ${{ steps.release.outputs.pr }}
     steps:
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071
         id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  lockfiles:
+    needs: release
+    if: needs.release.outputs.pr != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ fromJSON(needs.release.outputs.pr).headBranchName }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - name: Bring Cargo.lock and the SDK's uv.lock to the release version
+        run: |
+          cargo update --workspace
+          uv lock --directory sdk/python
+      - name: Commit the lock files when they changed
+        run: |
+          git diff --quiet -- Cargo.lock sdk/python/uv.lock && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update lock files to the release version" -- Cargo.lock sdk/python/uv.lock
+          git push
 
   binaries:
     needs: release

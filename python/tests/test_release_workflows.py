@@ -108,6 +108,19 @@ def test_the_action_meets_the_marketplace_limits() -> None:
     assert set(action["branding"]) == {"icon", "color"}
 
 
+def test_the_release_pull_request_carries_updated_lock_files() -> None:
+    workflow = load("release-please.yml")
+    assert workflow["jobs"]["release"]["outputs"]["pr"] == "${{ steps.release.outputs.pr }}"
+    job = workflow["jobs"]["lockfiles"]
+    assert job["if"] == "needs.release.outputs.pr != ''"
+    runs = " ".join(step.get("run", "") for step in steps(job))
+    assert "cargo update --workspace" in runs
+    assert "uv lock --directory sdk/python" in runs
+    assert "Cargo.lock sdk/python/uv.lock" in runs
+    release = load("release.yml")["jobs"]["binaries"]
+    assert any("--locked" in step.get("run", "") for step in steps(release))
+
+
 def test_expected_files_match_the_build_matrix() -> None:
     matrix = load("release.yml")["jobs"]["binaries"]["strategy"]["matrix"]["include"]
     expected = set((ROOT / "deploy" / "release" / "expected-files.txt").read_text(encoding="utf-8").split())
