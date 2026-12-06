@@ -474,11 +474,12 @@ pub fn prompt(
 
 fn entailment_index(config: &str) -> Option<usize> {
     let start = config.find("\"id2label\"")?;
-    let body = &config[start..config[start..].find('}')? + start];
+    let open = config[start..].find('{')? + start + 1;
+    let body = &config[open..config[open..].find('}')? + open];
     body.split(',').find_map(|pair| {
         let (k, v) = pair.split_once(':')?;
         let label = v.trim().trim_matches('"').to_ascii_lowercase();
-        let key = k.rsplit('{').next()?.trim().trim_matches('"');
+        let key = k.trim().trim_matches('"');
         (label == "entailment").then(|| key.parse().ok()).flatten()
     })
 }
@@ -617,6 +618,20 @@ mod tests {
         let config =
             r#"{"id2label": {"0": "contradiction", "1": "entailment", "2": "neutral"}, "x": 1}"#;
         assert_eq!(entailment_index(config), Some(1));
+    }
+
+    #[test]
+    fn finds_entailment_label_listed_first() {
+        let config = "{
+  \"id2label\": {
+    \"0\": \"entailment\",
+    \"1\": \"neutral\",
+    \"2\": \"contradiction\"
+  },
+  \"x\": 1
+}";
+        assert_eq!(entailment_index(config), Some(0));
+        assert_eq!(entailment_index(r#"{"id2label": {"0": "neutral"}}"#), None);
     }
 
     #[test]

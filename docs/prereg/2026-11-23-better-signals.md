@@ -204,3 +204,10 @@ Read once, on the registered sample of the fit split (`benchmarks/bakeoff-v2/sam
 - Section 7: the combiner (bias 2.057, weights 0.643 NLI and 0.386 lexical) reached an out-of-fold AUROC of 0.704 [0.659, 0.753], below `xsmall` with guards at 0.718. Exploratory; not adopted.
 
 Not run: `mdeberta` and HHEM. HHEM's training data overlaps RAGTruth, and its export, like the other candidates beyond `small`, needs more free RAM than the laptop had. Full numbers are in `benchmarks/bakeoff-v2/report.md` and ledger rows 38 to 44.
+
+## Addendum C: exports and mdeberta off the laptop (2026-12-06, M48)
+
+The laptop never had the free RAM, so `machine-checks.yml` ran both on a 16 GB GitHub runner (run 47701933089). `backend-export` exported all four candidates and each loaded in `lumen verify` on one constructed request; `exports.json` now holds their records, and the contamination flags match Addendum A. Getting there took three fixes: `onnxscript` for torch's ONNX exporter, the tied T5 encoder embedding for HHEM, and the TorchScript exporter for HHEM. The exports are not scored.
+
+`mdeberta-v3-base-xnli` was scored once on the registered sample, rebuilt from a logged fit read (milestone M48) with the same sha256. It needed a fix first: `lumen-models` missed the entailment label when it is listed first in `id2label`, so the registry model had never loaded. Sentence AUROC 0.719 [0.670, 0.774], AURC 0.032 [0.018, 0.050], reported only and unpaired against xsmall's 0.720, since xsmall was not rerun. An earlier attempt, run 47701026088, made the same fit read and stopped at that load error before scoring; its log entries stayed on the runner and are recorded in `docs/devlog/M48.md`. Full numbers are in `benchmarks/bakeoff-v2/mdeberta/`. No calibration or lock split was read.
+

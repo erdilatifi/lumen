@@ -1,14 +1,160 @@
 {
-  "minicheck-roberta-large": {
-    "refused": "minicheck-roberta-large: free RAM 1.36 GB is below 2.5x the fp32 weights (3.55 GB)"
-  },
-  "minicheck-deberta-v3-large": {
-    "refused": "minicheck-deberta-v3-large: free RAM 1.36 GB is below 2.5x the fp32 weights (4.35 GB)"
-  },
   "factcg-deberta-v3-large": {
-    "refused": "factcg-deberta-v3-large: free RAM 1.36 GB is below 2.5x the fp32 weights (4.35 GB)"
+    "name": "factcg-deberta-v3-large",
+    "input": "pair",
+    "template": null,
+    "output": "sequence",
+    "supported_index": 1,
+    "max_tokens": 512,
+    "thresholds": {
+      "supported": 0.5,
+      "partial": 0.2
+    },
+    "margin": 0.45,
+    "licence": "MIT",
+    "source": "https://huggingface.co/yaxili96/FactCG-DeBERTa-v3-Large",
+    "revision": "0430e3509dbd28d2dff7a117c0eae25359ff3e80",
+    "onnx_sha256": "8fd7cc2860e0b1137c2538cbae9a2ba7755a4459fef1fae12ad4d9d24fff3823",
+    "upstream_sha256": {
+      "model.safetensors": "379a343d1ca25c9dfe24ae149f76cc958ea4f09c00dae88bd49bbbf58c749d5e",
+      "config.json": "6cd7a7f11c44516a4a8e4378514ee0c18e4bf5fa252857fd56254db2e4279184",
+      "tokenizer.json": "05402ffae6dd382a8491b1d29bfc139bec5d332662e86a026f433ce54c25c202",
+      "README.md": "133ac0d64db295f235264ec8faba70dc1de1509d04f433c2038388db4df7eb4e"
+    },
+    "export": {
+      "opset": 17,
+      "weights_only": true,
+      "trust_remote_code": false
+    },
+    "training_data": {
+      "card_excerpt": "Multi-Hop Data**](https://arxiv.org/pdf/2501.17144) (NAACL2025, [GitHub Repo](https://github.com/derenlei/FactCG))\nconfig = AutoConfig.from_pretrained(\"yaxili96/FactCG-DeBERTa-v3-Large\", num_labels=2, finetuning_task=\"text-classification\", revision='main', token=None, cache_dir=\"./cache\")\ntokenizer = AutoTokenizer.from_pretrained(\"yaxili96/FactCG-DeBERTa-v3-Large\", use_fast=True, revision='main', token=None, cache_dir=\"./cache\")\nmodel = AutoModelForSequenceClassification.from_pretrained(\ntitle={FactCG: Enhancing Fact Checkers with Graph-Based Multi-Hop Data},",
+      "card_sha256": "133ac0d64db295f235264ec8faba70dc1de1509d04f433c2038388db4df7eb4e",
+      "mentions": [],
+      "disclosed": true,
+      "includes_ragtruth": false,
+      "benchmark_tuned": false,
+      "note": "the card names neither RAGTruth nor LLM-AggreFact"
+    },
+    "contaminated": false
   },
   "hhem-2.1-open": {
-    "refused": "hhem-2.1-open: free RAM 1.36 GB is below 2.5x the fp32 weights (2.48 GB)"
+    "name": "hhem-2.1-open",
+    "input": "template",
+    "template": "<pad> Determine if the hypothesis is true given the premise?\n\nPremise: {premise}\n\nHypothesis: {claim}",
+    "output": "first_token",
+    "supported_index": 1,
+    "max_tokens": 512,
+    "thresholds": {
+      "supported": 0.5,
+      "partial": 0.2
+    },
+    "margin": 0.45,
+    "licence": "Apache-2.0",
+    "source": "https://huggingface.co/vectara/hallucination_evaluation_model",
+    "revision": "de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8",
+    "onnx_sha256": "169bca5de21c5c02939e1f6b3c32e5a70a61eb853483922bb9db6fcd75d3cc45",
+    "upstream_sha256": {
+      "model.safetensors": "634de18a38cf1e991c1acd0f7a9e0d30f7ea187fba42bb4798f862d3edd31e72",
+      "config.json": "773139fe764fe20e146ab14e627b188ccafae35f93cf6f5258dc6c237016b870",
+      "README.md": "85f87c95ca2ced124cc3a2f2ff27ea00874787d460b684ab12755b9eac0f677c"
+    },
+    "export": {
+      "opset": 17,
+      "weights_only": true,
+      "trust_remote_code": false
+    },
+    "training_data": {
+      "card_excerpt": "By \"hallucinated\" or \"factually inconsistent\", we mean that a text (hypothesis, to be judged) is not supported by another text (evidence/premise, given). You **always need two** pieces of text to determine whether a text is hallucinated or not. When applied to RAG or AI Agents, the LLM is provided with several pieces of text (often called facts or context) retrieved from some dataset, and a hallucination would indicate that the summary (hypothesis) is not supported by those facts (evidence).\nFor example, given the premise _\"The capital of France is Berlin\"_, the hypothesis _\"The capital of France is Paris\"_ is hallucinated -- although it is true in the world knowledge. This happens when LLMs do not generate content based on the textual data provided to them as part of the RAG retrieval process, but rather generate content based on their pre-trained knowledge.\npairs = [ # Test data, List[Tuple[str, str]]\nmodel = AutoModelForSequenceClassification.from_pretrained(\nIn the popular  `pipeline` class of the `transformers` library, you have to manually prepare the data using the prompt template in which we trained the model. HHEM-2.1-Open has two output neurons, corresponding to the labels `hallucinated` and `consistent` respectively. In the example below, we will ask `pipeline` to return the scores for both labels (by setting `top_k=None`, formerly `return_all_scores=True`) and then extract the score for the `consistent` label.\npairs = [ # Test data, List[Tuple[str, str]]\ntokenizer=AutoTokenizer.from_pretrained('google/flan-t5-base'),\n**See how LLMs compare**: HHEM-2.3, our latest commercial hallucination detection model, powers our [live leaderboard](https://huggingface.co/spaces/vectara/leaderboard) that continuously benchmarks leading LLMs for hallucination rates. Compare the latest models including GPT-6, GPT-5.x, Claude Opus 4.7 and Sonnet 4.6, Gemini 3.1, Grok 4.1, Gemma 4, Llama 4, Mistral, DeepSeek, Qwen 3, and many others.\n\ud83d\udd0d **Track AI safety across the industry**: The leaderboard updates regularly as new models are released, giving the community insights into which LLMs are most reliable for factual tasks. All data and methodology are [open source](https://github.com/vectara/hallucination-leaderboard).\nThe tables below compare the two models on the [AggreFact](https://arxiv.org/pdf/2205.12854) and [RAGTruth](https://arxiv.org/abs/2401.00396) benchmarks, as well as GPT-3.5-Turbo and GPT-4. In particular, on AggreFact, we focus on its SOTA subset (denoted as `AggreFact-SOTA`) which contains summaries generated by Google's T5, Meta's BART, and Google's Pegasus, which are the three latest models in the AggreFact benchmark. The results on RAGTruth's summarization (denoted as `RAGTruth-Summ`) and QA (denoted as `RAGTruth-QA`) subsets are reported separately. The GPT-3.5-Turbo and GPT-4 versions are 01-25 and 06-13 respectively. The zero-shot results of the two GPT models were obtained using the prompt template in [this paper](https://arxiv.org/pdf/2303.15621).\nThe tables above show that HHEM-2.1-Open has a significant improvement over HHEM-1.0 in the RAGTruth-Summ and RAGTruth-QA benchmarks, while it has a slight decrease in the AggreFact-SOTA benchmark. However, when interpreting these results, please note that AggreFact-SOTA is evaluated on relatively older types of LLMs:\nFrom the tables above we can also conclude that HHEM-2.1-Open outperforms both GPT-3.5-Turbo and GPT-4 in all three benchmarks. The quantitative advantage of HHEM-2.1-Open over GPT-3.5-Turbo and GPT-4 is summarized in Table 4 below.",
+      "card_sha256": "85f87c95ca2ced124cc3a2f2ff27ea00874787d460b684ab12755b9eac0f677c",
+      "mentions": [
+        "ragtruth",
+        "aggrefact"
+      ],
+      "disclosed": true,
+      "includes_ragtruth": true,
+      "benchmark_tuned": true,
+      "note": "the card reports RAGTruth-QA and RAGTruth-Summ results and does not disclose its training data"
+    },
+    "contaminated": true
+  },
+  "minicheck-deberta-v3-large": {
+    "name": "minicheck-deberta-v3-large",
+    "input": "pair",
+    "template": null,
+    "output": "sequence",
+    "supported_index": 1,
+    "max_tokens": 512,
+    "thresholds": {
+      "supported": 0.5,
+      "partial": 0.2
+    },
+    "margin": 0.45,
+    "licence": "MIT",
+    "source": "https://huggingface.co/lytang/MiniCheck-DeBERTa-v3-Large",
+    "revision": "2f2d01a54fa022a7ffadb76260e1ea8bc88c82bb",
+    "onnx_sha256": "59eafea3afcf29c6f0a3a9545683db5e20c67f1e94cfc23ab9f93b31673924b0",
+    "upstream_sha256": {
+      "pytorch_model.bin": "32ced784f4831d5f324a072e43b96d4072cac4bf41042bc42243605ffbbccbdf",
+      "config.json": "8a8eabb5f1bc47c9f221486964d208064f6649eafd6cf992020a200a4e1a4f8d",
+      "tokenizer.json": "8bfb874b90f3b3ea9481289bf351eef77462f0935f526ea107f53789708cc5d4",
+      "README.md": "b5b57b1ba37a3c7dde8b169b40ce12977679303e8507a6d5e3f8bf785c34e81d"
+    },
+    "export": {
+      "opset": 17,
+      "weights_only": true,
+      "trust_remote_code": false
+    },
+    "training_data": {
+      "card_excerpt": "on the combination of 35K data:\n- 21K ANLI data ([Nie et al., 2020](https://aclanthology.org/2020.acl-main.441.pdf))\n- 14K synthetic data generated from scratch in a structed way (more details in the paper).\nThe performance of these models is evaluated on our new collected benchmark (unseen by our models during training), [LLM-AggreFact](https://huggingface.co/datasets/lytang/LLM-AggreFact),\nfrom 11 recent human annotated datasets on fact-checking and grounding LLM generations. MiniCheck-DeBERTa-v3-Large outperform all\n### Test on our [LLM-AggreFact](https://huggingface.co/datasets/lytang/LLM-AggreFact) Benchmark\nfrom datasets import load_dataset\n# load 29K test data\ndf = pd.DataFrame(load_dataset(\"lytang/LLM-AggreFact\")['test'])\nTo evalaute the result on the benchmark\nresult_df = pd.DataFrame(columns=['Dataset', 'BAcc'])\nfor dataset in df.dataset.unique():",
+      "card_sha256": "b5b57b1ba37a3c7dde8b169b40ce12977679303e8507a6d5e3f8bf785c34e81d",
+      "mentions": [
+        "aggrefact"
+      ],
+      "disclosed": true,
+      "includes_ragtruth": false,
+      "benchmark_tuned": false,
+      "note": "the card names LLM-AggreFact only as an evaluation set unseen during training"
+    },
+    "contaminated": false
+  },
+  "minicheck-roberta-large": {
+    "name": "minicheck-roberta-large",
+    "input": "pair",
+    "template": null,
+    "output": "sequence",
+    "supported_index": 1,
+    "max_tokens": 512,
+    "thresholds": {
+      "supported": 0.5,
+      "partial": 0.2
+    },
+    "margin": 0.45,
+    "licence": "MIT",
+    "source": "https://huggingface.co/lytang/MiniCheck-RoBERTa-Large",
+    "revision": "74c8919647e61ed0f71bc177d94f10930f090068",
+    "onnx_sha256": "ec6f97b1af3d80a12539977b82aa342426641cd913335898fd9cd8798928f934",
+    "upstream_sha256": {
+      "pytorch_model.bin": "67af45a2d5a2706283821049232c7d7c81cea22e81dfdbb7097487a98bc61b53",
+      "config.json": "680d1963926c3fee862eea599ab6f00907e8b4e57de00c3a7055d23b443a15c4",
+      "tokenizer.json": "1f325de61b2d8f48f2580c234ef57f927ffb952ea8617a9820559ec6b7b687e5",
+      "README.md": "63b5beaa0368e5e6ea8f6c49687de301e1eedb935fbaa91a0bf47bb39eefbfa0"
+    },
+    "export": {
+      "opset": 17,
+      "weights_only": true,
+      "trust_remote_code": false
+    },
+    "training_data": {
+      "card_excerpt": "MiniCheck-RoBERTa-Large is fine tuned from the trained RoBERTA-Large model from AlignScore ([Zha et al., 2023](https://aclanthology.org/2023.acl-long.634.pdf))\non 14K synthetic data generated from scratch in a structed way (more details in the paper).\nThe performance of these models is evaluated on our new collected benchmark (unseen by our models during training), [LLM-AggreFact](https://huggingface.co/datasets/lytang/LLM-AggreFact),\nfrom 11 recent human annotated datasets on fact-checking and grounding LLM generations. MiniCheck-RoBERTa-Large outperform all\n### Test on our [LLM-AggreFact](https://huggingface.co/datasets/lytang/LLM-AggreFact) Benchmark\nfrom datasets import load_dataset\n# load 29K test data\ndf = pd.DataFrame(load_dataset(\"lytang/LLM-AggreFact\")['test'])\nTo evalaute the result on the benchmark\nresult_df = pd.DataFrame(columns=['Dataset', 'BAcc'])\nfor dataset in df.dataset.unique():\nsub_df = df[df.dataset == dataset]",
+      "card_sha256": "63b5beaa0368e5e6ea8f6c49687de301e1eedb935fbaa91a0bf47bb39eefbfa0",
+      "mentions": [
+        "aggrefact"
+      ],
+      "disclosed": true,
+      "includes_ragtruth": false,
+      "benchmark_tuned": false,
+      "note": "the card names LLM-AggreFact only as an evaluation set unseen during training"
+    },
+    "contaminated": false
   }
 }

@@ -14,7 +14,7 @@ dependencies = [
 [project.optional-dependencies]
 projection = ["umap-learn>=0.5.7"]
 channels = ["onnxruntime>=1.20", "tokenizers>=0.21"]
-backends = ["torch>=2.5", "transformers>=4.46", "safetensors>=0.4", "onnx>=1.17"]
+backends = ["torch>=2.5", "transformers>=4.46", "safetensors>=0.4", "onnx>=1.17", "onnxscript>=0.5"]
 
 [project.scripts]
 lumen-lab = "lumen_lab.cli:main"

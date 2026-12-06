@@ -2,12 +2,19 @@ name: machine-checks
 
 on:
   workflow_dispatch:
+    inputs:
+      job:
+        description: the job to run, or all
+        type: choice
+        default: all
+        options: [all, high-assurance, stats-fixtures, backend-exports]
 
 permissions:
   contents: read
 
 jobs:
   high-assurance:
+    if: inputs.job == 'all' || inputs.job == 'high-assurance'
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -58,3 +65,135 @@ jobs:
           assert escalation["backend_sha256"]
           EOF
           free -m
+
+  stats-fixtures:
+    if: inputs.job == 'all' || inputs.job == 'stats-fixtures'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install the reference packages
+        run: |
+          sudo apt-get install -y libboost-dev
+          export CONFSEQ_FETCH_BOOST=ON
+          python -m pip install numpy scipy ppi-python "confseq @ git+https://github.com/gostevehoward/confseq@c08c6a66f77fbb2797c4d54e8b226fe8c42a5b67"
+          python -m pip freeze | grep -iE "^(numpy|scipy|ppi.python|confseq)( |==)"
+      - name: Regenerate the PPI++ and betting fixtures from the packages
+        run: |
+          python crates/lumen-stats/tests/fixtures/generate.py --out "$RUNNER_TEMP/fixtures" ppi betting
+          for name in ppi betting; do
+            python -c "import json,sys; d=json.load(open(sys.argv[1])); print(sys.argv[2], d['source'], '|', d['note'])" "$RUNNER_TEMP/fixtures/$name.json" "$name"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stats-fixtures
+          path: ${{ runner.temp }}/fixtures
+      - name: The committed fixtures are the regenerated ones
+        run: |
+          for name in ppi betting; do
+            diff -u "crates/lumen-stats/tests/fixtures/$name.json" "$RUNNER_TEMP/fixtures/$name.json" | head -40
+            cmp "crates/lumen-stats/tests/fixtures/$name.json" "$RUNNER_TEMP/fixtures/$name.json"
+          done
+
+  backend-exports:
+    if: inputs.job == 'all' || inputs.job == 'backend-exports'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      CARGO_TERM_COLOR: always
+      MDEBERTA: mdeberta-v3-base-xnli
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - name: Free disk for the exports
+        run: |
+          sudo apt-get install -y time
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+          free -m
+          echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/o28" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/models/backends" "$RUNNER_TEMP/o28"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - run: cargo build --release --locked -p lumen-cli
+      - run: uv sync --frozen --extra backends
+        working-directory: python
+      - name: Export each refused candidate, check it loads, then free its disk
+        working-directory: python
+        run: |
+          cat > "$OUT/smoke.jsonl" <<'EOF'
+          {"format": "lumen-verify/0.1", "id": "smoke", "question": "What changed about the retry limit?", "answer": "Version 2.3 raised the retry limit to five. The retry limit was removed.", "passages": [{"id": "p1", "text": "Version 2.3 raised the retry limit from 3 to 5. Clients that set their own limit keep it."}]}
+          EOF
+          for name in minicheck-roberta-large minicheck-deberta-v3-large factcg-deberta-v3-large hhem-2.1-open; do
+            free -m | sed -n 2p
+            uv run --extra backends lumen-lab backend-export --name "$name" --root "$LUMEN_MODELS_DIR/backends" --out "$OUT/export-$name.json"
+            python3 -c "import json,sys; r=json.load(open(sys.argv[1]))[sys.argv[2]]; assert 'refused' not in r, r; print(r['name'], r['onnx_sha256'], 'contaminated', r['contaminated'])" "$OUT/export-$name.json" "$name"
+            cp "$LUMEN_MODELS_DIR/backends/$name/backend.json" "$OUT/backend-$name.json"
+            /usr/bin/time -v ../target/release/lumen verify "$OUT/smoke.jsonl" --backend "$name" --out "$OUT/smoke-$name.jsonl" 2> "$OUT/smoke-$name.stderr.txt" || { cat "$OUT/smoke-$name.stderr.txt"; exit 1; }
+            grep -E "verify: |Maximum resident" "$OUT/smoke-$name.stderr.txt"
+            python3 -c "import json,sys; r=json.loads(open(sys.argv[1]).readline()); print([(s['verdict'], s['score']) for s in r['sentences']]); assert r['verifier']['backend']==sys.argv[2]; assert all(s['score'] is not None for s in r['sentences'])" "$OUT/smoke-$name.jsonl" "$name"
+            rm -rf "$LUMEN_MODELS_DIR/backends/$name"
+            df -h / | sed -n 2p
+          done
+          python3 -c "import json,glob,sys; m={}; [m.update(json.load(open(p))) for p in sorted(glob.glob(sys.argv[1]+'/export-*.json'))]; json.dump(m, open(sys.argv[1]+'/exports.json','w'), indent=2); open(sys.argv[1]+'/exports.json','a').write('\n')" "$OUT"
+      - name: Read the fit split once and rebuild the registered bake-off sample
+        working-directory: python
+        run: |
+          uv run lumen-lab reference-export --split fit --milestone M48 --purpose "O28: ${MDEBERTA} on the registered bake-off v2 sample" --out "$OUT/fit.jsonl"
+          uv run lumen-lab bakeoff-sample --records "$OUT/fit.jsonl" --out "$OUT/sample.json" --requests "$OUT/sample.requests.jsonl"
+          python3 -c "import json,sys; a=json.load(open(sys.argv[1])); b=json.load(open(sys.argv[2])); assert a==b, 'the rebuilt sample differs from the committed one'; print('sample', a['sha256'], a['answers'], 'answers')" "$OUT/sample.json" ../benchmarks/bakeoff-v2/sample.json
+          cp ../benchmarks/reference/ragtruth-qa.reads.jsonl "$OUT/ragtruth-qa.reads.jsonl"
+      - name: Score mdeberta on the sample within the registered time budget
+        run: |
+          target/release/lumen pull "$MDEBERTA"
+          head -n 20 "$OUT/sample.requests.jsonl" > "$OUT/probe.requests.jsonl"
+          start=$(date +%s); target/release/lumen verify "$OUT/probe.requests.jsonl" --backend "$MDEBERTA" --out "$OUT/probe.reports.jsonl" 2> "$OUT/probe.stderr.txt" || { cat "$OUT/probe.stderr.txt"; exit 1; }
+          probe=$(( $(date +%s) - start ))
+          count=$(python3 -c "import sys; n, p = 198, int(sys.argv[1]); b = 270 * 60; print(n if p * n / 20 <= b else max(50, int(b / (p / 20) // 50 * 50)))" "$probe")
+          echo "probe ${probe} s for 20 answers; scoring the first ${count} answers"
+          head -n "$count" "$OUT/sample.requests.jsonl" > "$OUT/run.requests.jsonl"
+          start=$(date +%s)
+          /usr/bin/time -v target/release/lumen verify "$OUT/run.requests.jsonl" --backend "$MDEBERTA" --out "$OUT/$MDEBERTA.reports.jsonl" 2> "$OUT/$MDEBERTA.stderr.txt" || { tail -50 "$OUT/$MDEBERTA.stderr.txt"; exit 1; }
+          wall=$(( $(date +%s) - start ))
+          python3 - "$OUT" "$MDEBERTA" "$wall" "$count" "$LUMEN_MODELS_DIR" <<'EOF'
+          import json, os, re, sys
+          out, name, wall, count, models = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+          log = open(f"{out}/{name}.stderr.txt", encoding="utf-8").read()
+          m = re.findall(r"verify: (\d+) requests, (\d+) sentences, ([\d.]+) s, ([\d.]+) sentences/s, p50 ([\d.]+) ms, p95 ([\d.]+) ms", log)[-1]
+          peak = int(re.search(r"Maximum resident set size \(kbytes\): (\d+)", log).group(1)) * 1024
+          disk = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(models) for f in fs if name in d)
+          timing = {
+              "backend": name, "requests": int(m[0]), "sentences": int(m[1]), "seconds": float(m[2]),
+              "wall_seconds": wall, "sentences_per_s": float(m[3]), "p50_ms": float(m[4]), "p95_ms": float(m[5]),
+              "peak_working_set_bytes": peak, "disk_bytes": disk, "weights": "int8", "exit_code": 0,
+              "label_type": "measured", "runner": "github ubuntu-latest", "peak_source": "maximum resident set size",
+          }
+          json.dump(timing, open(f"{out}/{name}.timing.json", "w"), indent=2)
+          print(json.dumps(timing, indent=2))
+          sample = json.load(open(f"{out}/sample.json"))
+          ids = [json.loads(line)["id"] for line in open(f"{out}/run.requests.jsonl", encoding="utf-8")]
+          if count < sample["answers"]:
+              sample = {**sample, "ids": ids, "answers": len(ids), "prefix_of": sample["sha256"]}
+          json.dump(sample, open(f"{out}/scored-sample.json", "w"), indent=2)
+          EOF
+      - name: Report mdeberta alone, unpaired, beside the committed xsmall numbers
+        working-directory: python
+        run: |
+          uv run lumen-lab bakeoff-report --records "$OUT/fit.jsonl" --sample "$OUT/scored-sample.json" --reports "$MDEBERTA=$OUT/$MDEBERTA.reports.jsonl" --timings "$MDEBERTA=$OUT/$MDEBERTA.timing.json" --base "$MDEBERTA" --eligible --out "$OUT/mdeberta"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: o28-backend-exports
+          path: |
+            ${{ runner.temp }}/o28
+            !${{ runner.temp }}/o28/fit.jsonl
+            !${{ runner.temp }}/o28/*.requests.jsonl
+            !${{ runner.temp }}/o28/*.reports.jsonl
+          if-no-files-found: error
