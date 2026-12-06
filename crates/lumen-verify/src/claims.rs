@@ -1909,6 +1909,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn extractive_answer_quotes_python_docstrings() {
+        let (s, _) = source(
+            "S1",
+            "c1",
+            "def boiler_pressure():\n    \"\"\"Return the boiler target pressure of 1.7 bar.\"\"\"\n    return 1.7\n",
+        );
+        let answer = extractive_answer("What is the boiler target pressure?", &[s]);
+        assert!(
+            answer.starts_with("Return the boiler target pressure of 1.7 bar. [S1]"),
+            "{answer}"
+        );
+    }
+
     const CACHE: &str = "```rust\nlet config = CacheConfig {\n    // Upper bound on cached entries.\n    max_entries: 512,\n    ttl: None,\n};\n```";
 
     #[test]
