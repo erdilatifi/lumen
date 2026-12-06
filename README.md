@@ -228,7 +228,7 @@ Evaluation tools such as Ragas, DeepEval, Phoenix, Langfuse and promptfoo score 
 
 ## Status
 
-Lumen runs end to end from a source build: ingest, ask, verify, proxy, certify, the web app and the Observatory. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/). What still needs a person, an account or another machine (the first release, the PyPI and Marketplace listings, human labels, a real TLS domain) is in [`docs/open-items.md`](docs/open-items.md), each with its blocker. The method, its protocol and its results tables are in [`docs/method/`](docs/method/paper.md). Governance and the contributor sign-off are in [`GOVERNANCE.md`](GOVERNANCE.md) and [`docs/contributing/dco.md`](docs/contributing/dco.md).
+Lumen runs end to end from a source build: ingest, ask, verify, proxy, certify, the web app and the Observatory. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/). What still needs a person, an account or another machine (the Marketplace listing, human labels, a real TLS domain) is in [`docs/open-items.md`](docs/open-items.md), each with its blocker. The method, its protocol and its results tables are in [`docs/method/`](docs/method/paper.md). Governance and the contributor sign-off are in [`GOVERNANCE.md`](GOVERNANCE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md#sign-off).
 
 ## Repository
 

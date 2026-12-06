@@ -120,7 +120,6 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | an idle machine; the processes named in M45 were gone on 2026-12-06 (M46), but other sessions still shared the machine | M36, M37, M38 |
 | O37 | Live in-band `/v1/verify` check with `assurance: high`: HTTP 200, `escalated` > 0, a non-null `backend_sha256` | at least 1.1 GB free memory held for the whole check; 0.63 GB free on 2026-12-01 (M45), 0.93 to 1.26 GB on 2026-12-06 (M46) | M36, M37, M38 |
 | O38 | Confirm `Design` gives the same λ, threshold and window on another machine | a second machine | M38 |
-| O39 | Merge `docs/contributing/dco.md` into `CONTRIBUTING.md` | none since M46: the owner's edits to `CONTRIBUTING.md` were committed in 7164906; the merge is left to the documentation and governance session | M42, M46 |
 | O40 | Enable a DCO check on pull requests | repository admin (a GitHub App or a ruleset); the existing commits carry no `Signed-off-by`, so the owner first decides from which commit sign-off is required | M42 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
@@ -150,6 +149,7 @@ Dropped from the devlog lists:
 - O43, the book on GitHub Pages: resolved in M48. Pages was never enabled while the repository was private; after it was made public on 2026-12-06, Pages was enabled with Actions as the source and docs run 47669117735 deployed the book and the replay demo (https://erdilatifi.github.io/lumen/, https://erdilatifi.github.io/lumen/demo/).
 - O6, the public GHCR image: resolved in M48. The package took the repository's public visibility on 2026-12-06; an anonymous registry token pulls the manifests of `ghcr.io/erdilatifi/lumen:latest` and `:v0.1.0` (HTTP 200).
 - O3, `lumen-verify` on PyPI: resolved in M48. After the owner added the publisher for `pypi.yml`, run 47677148402 published 0.1.0 with the three platform wheels and the sdist (https://pypi.org/project/lumen-verify/0.1.0/); `pip install lumen-verify==0.1.0` in a fresh environment installed the bundled binary and `check(...)` returned `supported`.
+- O39, the DCO text: resolved in M48. The sign-off rule and the certificate moved into a "Sign-off" section of `CONTRIBUTING.md`, which also gained the three crates and the Python SDK its layout table lacked; `docs/contributing/dco.md` was removed and `GOVERNANCE.md`, the README and the pull-request template link the new section.
 
 ## Rule for new work
 
