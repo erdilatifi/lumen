@@ -33,7 +33,7 @@ Indexes record the revision of each document they chunked and are reported as `o
 
 ## Retrieval
 
-The default pipeline (`configs/pipelines/default.yaml`) splits documents into 256-token recursive chunks with 32 tokens of overlap and a short context header, embeds them with `bge-small-en-v1.5`, and fuses dense and keyword (BM25) results with reciprocal rank fusion. An optional cross-encoder reranks the top results. The packer then fills the token budget in rank order.
+The default pipeline (`configs/pipelines/default.yaml`) splits documents into 256-token recursive chunks with 32 tokens of overlap and a short context header, embeds them with `granite-embedding-small-english-r2`, and fuses dense and keyword (BM25) results with reciprocal rank fusion. An optional cross-encoder reranks the top results. The packer then fills the token budget in rank order.
 
 ## Answers and citations
 

@@ -18,9 +18,15 @@ def test_guard_allows_only_the_factor_under_test() -> None:
         record.guard(a, b | {"commit": "x"}, "config")
 
 
-def test_a_model_comparison_allows_the_cross_encoder_and_its_threshold_to_change() -> None:
+def test_a_model_comparison_allows_the_models_and_the_relevance_threshold_to_change() -> None:
     def run(model: str, minimum: float, budget: int) -> dict[str, Any]:
-        pipeline = {"rerank": {"model": model, "top_n": 10}, "verify": {"relevance_min": minimum}, "pack": budget}
+        pipeline = {
+            "name": model,
+            "embedder": model,
+            "rerank": {"model": model, "top_n": 10},
+            "verify": {"relevance_min": minimum},
+            "pack": budget,
+        }
         return base() | {"models": {"value": model}, "config": {"pipeline": pipeline}}
 
     record.guard(run("a", 0.05, 2000), run("b", 0.3, 2000), "models")

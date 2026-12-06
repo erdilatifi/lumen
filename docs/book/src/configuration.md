@@ -116,7 +116,7 @@ chunker:
   max_tokens: 256
   overlap_tokens: 32
   context: true          # index each chunk with its document path and heading path in front
-embedder: bge-small-en-v1.5
+embedder: granite-embedding-small-english-r2
 retrieval:
   dense_k: 40            # candidates from the vector index
   keyword_k: 40          # candidates from the keyword index
@@ -124,7 +124,7 @@ retrieval:
   rrf_k: 10
 rerank:
   enabled: false
-  model: ms-marco-minilm-l6
+  model: granite-reranker-english-r2   # also judges relevance unless verify.relevance_model is set
   top_n: 10
 pack:
   budget_tokens: 2000    # evidence handed to the LLM
@@ -137,13 +137,16 @@ verify:
   enabled: true
   model: nli-deberta-v3-xsmall
   strict: true
+  relevance_min: 0.825   # withdraw an answer whose supported sentences do not answer the question
 ```
 
 `verify.strict` (default `true`) keeps only supported sentences in the final answer and abstains when none is supported ([Concepts](concepts.md)).
 
-`verify.cascade` sets the second model used by `assurance: "high"` on `lumen verify` and `POST /v1/verify`: `model` (default `nli-deberta-v3-small`, and it must differ from `verify.model`), `low` and `high` (default `0.3` and `0.9`, with `0 <= low < high <= 1.01`). Sentences whose first score is in `[low, high)` are judged again by `model`. The default band was chosen on the RAGTruth QA fit split (`benchmarks/cascade/band.json`). Leaving the key out uses the defaults; standard requests never load the second model.
+`verify.relevance_min` turns on the relevance check: a cross-encoder scores the supported sentences against the question until one reaches the threshold, and when none does the answer is withdrawn as `off_topic`. The cross-encoder is `verify.relevance_model`, or `rerank.model` when that is unset. A threshold belongs to its model: 0.825 was fitted for `granite-reranker-english-r2` on dev questions (ADR 0019) and 0.05 for `ms-marco-minilm-l6` (ADR 0017).
 
-The repository ships `default`, `tuned`, `code`, `semantic`, `fixed-256`, `recursive-512` and `recursive-bge-base`, plus `probe-*` pipelines used by the experiments.
+`verify.cascade` sets the second model used by `assurance: "high"` on `lumen verify` and `POST /v1/verify`: `model` (default `nli-deberta-v3-small`, and it must differ from `verify.model`), `low` and `high` (default `0.3` and `0.9`, with `0 <= low < high <= 1.01`). Sentences whose first score is in `[low, high)` are judged again by `model`. The default band was chosen on the RAGTruth QA fit split (`benchmarks/cascade/band.json`), and the same rule picks the same band on the dev half of the swap set, which holds no MS MARCO text (`benchmarks/cascade/band-swaps.json`). Leaving the key out uses the defaults; standard requests never load the second model.
+
+The repository ships `default` and `commercial`, which load only commercially cleared models ([Models and licences](models.md#commercial-use)), and `m48-default`, the default before M49, which loads `bge-small-en-v1.5` and `ms-marco-minilm-l6` and is for non-commercial research use. `tuned`, `code`, `semantic`, `fixed-256`, `recursive-512`, `recursive-bge-base` and the `probe-*` pipelines are experiment configs measured with the earlier models.
 
 ## Prompts
 

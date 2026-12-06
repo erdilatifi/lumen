@@ -116,6 +116,7 @@ def server_profile(client: Lumen) -> dict[str, Any] | None:
 def models_of(pipeline: Mapping[str, Any]) -> list[str]:
     found = [pipeline.get("embedder"), (pipeline.get("rerank") or {}).get("model")]
     found.append((pipeline.get("verify") or {}).get("model"))
+    found.append((pipeline.get("verify") or {}).get("relevance_model"))
     return [m for m in found if isinstance(m, str)]
 
 
@@ -185,12 +186,15 @@ def load(kind: str, name: str) -> dict[str, Any]:
     return record
 
 
-MODEL_KEYS = (("rerank", "model"), ("verify", "relevance_min"))
+MODEL_KEYS = (("rerank", "model"), ("verify", "relevance_min"), ("verify", "relevance_model"))
+MODEL_FIELDS = ("name", "embedder")
 
 
 def without_models(record: Mapping[str, Any]) -> dict[str, Any]:
     config = dict(record.get("config") or {})
     pipeline = {k: dict(v) if isinstance(v, Mapping) else v for k, v in (config.get("pipeline") or {}).items()}
+    for name in MODEL_FIELDS:
+        pipeline.pop(name, None)
     for section, key in MODEL_KEYS:
         if isinstance(pipeline.get(section), dict):
             pipeline[section].pop(key, None)

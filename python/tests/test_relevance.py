@@ -32,9 +32,10 @@ def test_the_gate_withdraws_answers_below_the_threshold_only() -> None:
     assert by_id["e"]["reason"] == "low_support"
 
 
-def test_the_fitted_threshold_keeps_every_correct_answer() -> None:
+def test_the_fitted_threshold_spends_at_most_the_budget_of_correct_answers() -> None:
     score = {"a": 0.42, "b": 0.073, "c": 0.01, "d": 0.03}
-    threshold = relevance.fit(BASE, score)
+    assert relevance.fit(BASE, score, 1) == 0.42
+    threshold = relevance.fit(BASE, score, 0)
     assert threshold == 0.07
     rows = relevance.gated(BASE, score, threshold)
     assert sum(r["correct"] for r in rows) == 2
@@ -50,8 +51,16 @@ def test_gate_quality_counts_withdrawn_answers_by_correctness() -> None:
 
 def test_a_candidate_that_loses_correct_answers_is_reported_worse() -> None:
     many = [row(f"q{i}", True) for i in range(40)]
-    base_arm, _ = relevance.arm("base", many, scored({f"q{i}": 0.9 for i in range(40)}), 0.05)
-    worse_arm, _ = relevance.arm("worse", many, scored({f"q{i}": 0.01 for i in range(40)}), 0.05)
-    same_arm, _ = relevance.arm("same", many, scored({f"q{i}": 0.8 for i in range(40)}), 0.05)
+    base_arm, _ = relevance.arm("base", many, scored({f"q{i}": 0.9 for i in range(40)}), 0.05, 0)
+    worse_arm, _ = relevance.arm("worse", many, scored({f"q{i}": 0.01 for i in range(40)}), 0.05, 0)
+    same_arm, _ = relevance.arm("same", many, scored({f"q{i}": 0.8 for i in range(40)}), 0.05, 0)
     paired = relevance.compare(base_arm, [worse_arm, same_arm], ["s"])
     assert relevance.verdicts(paired) == {"worse": "significantly worse", "same": "no significant loss"}
+
+
+def test_the_auroc_change_is_positive_when_the_candidate_separates_better() -> None:
+    rows = [row(f"r{i}", True) for i in range(20)] + [row(f"w{i}", False) for i in range(20)]
+    weak = {**{f"r{i}": 0.5 + (i % 2) * 0.1 for i in range(20)}, **{f"w{i}": 0.55 for i in range(20)}}
+    strong = {**{f"r{i}": 0.9 for i in range(20)}, **{f"w{i}": 0.1 for i in range(20)}}
+    change = relevance.auroc_delta(rows, weak, strong, resamples=200)
+    assert change["delta"] > 0.4 and change["low"] > 0

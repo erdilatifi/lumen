@@ -61,6 +61,7 @@ jobs:
 
   reranker-parity:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.control }}
     env:
       CARGO_TERM_COLOR: always
     strategy:
@@ -70,9 +71,11 @@ jobs:
           - id: granite-reranker-english-r2
             upstream: ibm-granite/granite-embedding-reranker-english-r2
             revision: d09d3d6971b689bf9c23839e45a470874d46e13a
+            control: false
           - id: ms-marco-minilm-l6
             upstream: cross-encoder/ms-marco-MiniLM-L6-v2
             revision: 233902d25c440f23af6f7d6e94d2946bac0bee0a
+            control: true
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca

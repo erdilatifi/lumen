@@ -1943,23 +1943,35 @@ def cmd_compare(args: argparse.Namespace) -> None:
     print("\n".join(lines))
 
 
+def trust_rows(runs: Sequence[str]) -> list[dict[str, Any]]:
+    return [r for run in runs for f in sorted((RUNS / "trust" / run).glob("*.jsonl")) for r in read_jsonl(f)]
+
+
 def cmd_relevance_replay(args: argparse.Namespace) -> None:
-    base_dir = RUNS / "trust" / args.base
-    base = [r for f in sorted(base_dir.glob("*.jsonl")) for r in read_jsonl(f)]
+    base = trust_rows(args.base)
     fixed = dict(spec.split("=", 1) for spec in args.shipped)
-    arms, bodies = [], []
+    arms: list[relevance.Arm] = []
+    bodies: list[dict[str, Any]] = []
+    budget = 0
+    baseline_scores: dict[str, float | None] = {}
     for spec in args.scored:
-        label, run = spec.split("=", 1)
-        scored = [r for f in sorted((RUNS / "trust" / run).glob("*.jsonl")) for r in read_jsonl(f)]
+        label, runs = spec.split("=", 1)
+        scored = trust_rows(runs.split(","))
         threshold = float(fixed[label]) if label in fixed else None
-        a, body = relevance.arm(label, base, scored, threshold)
+        a, body = relevance.arm(label, base, scored, threshold, budget)
+        if not arms:
+            budget = body["gate"]["withdrawn_right"]
+            baseline_scores = relevance.scores(scored)
+        else:
+            body["auroc_delta"] = relevance.auroc_delta(base, baseline_scores, relevance.scores(scored))
         arms.append(a)
-        bodies.append({**body, "run": run})
+        bodies.append({**body, "runs": runs.split(",")})
     sets = sorted({r["set"] for r in base})
     paired = relevance.compare(arms[0], arms[1:], sets)
     body = {
         "base": args.base,
         "baseline": arms[0].label,
+        "budget": budget,
         "sets": sets,
         "arms": bodies,
         "paired": paired,
@@ -2683,6 +2695,14 @@ def cmd_cascade_band(args: argparse.Namespace) -> None:
     print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']}, written to {args.out}")
 
 
+def cmd_cascade_band_swaps(args: argparse.Namespace) -> None:
+    claims = read_jsonl(Path(args.claims))
+    rows = cascade.swap_sentences(claims, read_jsonl(Path(args.scores)))
+    band = cascade.choose_band([[s] for s in rows], cascade.SWAP_LABELS)
+    write_json(Path(args.out), band)
+    print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']} on {len(rows)} dev claims")
+
+
 def primary_of_read(path: Path, split: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     try:
         return reference.primary_read(path, split)
@@ -3342,12 +3362,12 @@ def main() -> None:
 
     p = sub.add_parser("relevance-replay", help="replay the relevance gate offline for several cross-encoders")
     p.add_argument("--name", required=True)
-    p.add_argument("--base", required=True, help="trust run with the gate off (--no-relevance)")
+    p.add_argument("--base", nargs="+", required=True, help="trust runs with the gate off (--no-relevance)")
     p.add_argument(
         "--scored",
         nargs="+",
         required=True,
-        metavar="LABEL=RUN",
+        metavar="LABEL=RUN[,RUN]",
         help="trust runs that log the best relevance; the first is the baseline",
     )
     p.add_argument(
@@ -3451,6 +3471,12 @@ def main() -> None:
     p.add_argument("--eligible", nargs="*", default=["nli-deberta-v3-small"])
     p.add_argument("--out", default=str(BAKEOFF))
     p.set_defaults(func=cmd_bakeoff_report)
+
+    p = sub.add_parser("cascade-band-swaps", help="choose the cascade band on the dev half of the constructed swap set")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
+    p.add_argument("--scores", required=True, help="lumen lab verify-bench output for the xsmall and small backends")
+    p.add_argument("--out", default=str(CASCADE_DIR / "band-swaps.json"))
+    p.set_defaults(func=cmd_cascade_band_swaps)
 
     p = sub.add_parser("cascade-band", help="choose the cascade escalation band on the bake-off fit sample")
     p.add_argument("--records", required=True, help="reference-export output for the fit split, milestone M34")

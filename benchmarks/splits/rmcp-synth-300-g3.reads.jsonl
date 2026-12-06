@@ -15,3 +15,12 @@
 {"at": 1794877257, "tier": "dev", "purpose": "trust m16-rb", "candidate": null, "milestone": null}
 {"at": 1794877543, "tier": "dev", "purpose": "trust m16-rr", "candidate": null, "milestone": null}
 {"at": 1794886322, "tier": "dev", "purpose": "novelty m16-novelty-rmcp", "candidate": null, "milestone": null}
+{"at": 1796592729, "tier": "dev", "purpose": "trust o1-base-rmcp", "candidate": null, "milestone": null}
+{"at": 1796592821, "tier": "dev", "purpose": "trust o1-base-rmcp", "candidate": null, "milestone": null}
+{"at": 1796592901, "tier": "dev", "purpose": "trust o1-ms-marco-rmcp", "candidate": null, "milestone": null}
+{"at": 1796593008, "tier": "dev", "purpose": "trust o1-granite-rmcp", "candidate": null, "milestone": null}
+{"at": 1796593133, "tier": "dev", "purpose": "trust o1-mxbai-rmcp", "candidate": null, "milestone": null}
+{"at": 1796593219, "tier": "dev", "purpose": "trust o1-jina-rmcp", "candidate": null, "milestone": null}
+{"at": 1796595183, "tier": "dev", "purpose": "trust o1-default-rmcp", "candidate": null, "milestone": null}
+{"at": 1796595260, "tier": "dev", "purpose": "trust o1-commercial-rmcp", "candidate": null, "milestone": null}
+{"at": 1796595372, "tier": "dev", "purpose": "trust o1-default-rmcp", "candidate": null, "milestone": null}

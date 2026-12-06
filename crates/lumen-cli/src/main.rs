@@ -388,7 +388,7 @@ Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs l
     Pull {
         #[arg(
             default_value = lumen_models::DEFAULT_READER,
-            help = "Model id, such as nli-deberta-v3-xsmall (the verifier) or bge-small-en-v1.5 (the embedder); the default is the extractive reader"
+            help = "Model id, such as nli-deberta-v3-xsmall (the verifier) or granite-embedding-small-english-r2 (the embedder); the default is the extractive reader"
         )]
         model: String,
     },
@@ -600,7 +600,11 @@ enum LabAction {
     #[command(about = "Embed the lines of a text file")]
     Embed {
         input: PathBuf,
-        #[arg(long, default_value = "bge-small-en-v1.5", help = "Embedding model")]
+        #[arg(
+            long,
+            default_value = "granite-embedding-small-english-r2",
+            help = "Embedding model"
+        )]
         model: String,
         #[arg(long, help = "Embed as queries rather than passages")]
         query: bool,
@@ -612,7 +616,11 @@ enum LabAction {
     )]
     Rerank {
         input: PathBuf,
-        #[arg(long, default_value = "ms-marco-minilm-l6", help = "Cross-encoder")]
+        #[arg(
+            long,
+            default_value = "granite-reranker-english-r2",
+            help = "Cross-encoder"
+        )]
         model: String,
         #[arg(long, help = "Write one {score, ms} JSON line per pair here")]
         out: PathBuf,

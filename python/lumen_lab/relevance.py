@@ -76,10 +76,37 @@ def gated(
     return out
 
 
-def fit(base: Sequence[Mapping[str, Any]], score: Mapping[str, float | None]) -> float:
+def fit(base: Sequence[Mapping[str, Any]], score: Mapping[str, float | None], budget: int) -> float:
     kept = [s for r in base if r["correct"] and (s := score.get(r["case_id"])) is not None]
-    floor = min(kept, default=1.0)
-    return max((t for t in GRID if t <= floor), default=GRID[0])
+    return max((t for t in GRID if sum(s < t for s in kept) <= budget), default=GRID[0])
+
+
+def auroc_delta(
+    base: Sequence[Mapping[str, Any]],
+    baseline: Mapping[str, float | None],
+    candidate: Mapping[str, float | None],
+    resamples: int = 2000,
+    seed: int = 7,
+) -> dict[str, float]:
+    rows = [
+        (x, y, not r["wrong"])
+        for r in base
+        if r["answered"]
+        and (x := baseline.get(r["case_id"])) is not None
+        and (y := candidate.get(r["case_id"])) is not None
+    ]
+    a, b, right = (np.asarray(column) for column in zip(*rows, strict=True))
+    rng = np.random.default_rng(seed)
+    draws = []
+    for _ in range(resamples):
+        i = rng.integers(0, len(rows), len(rows))
+        draws.append(stats.auroc(b[i].tolist(), right[i].tolist()) - stats.auroc(a[i].tolist(), right[i].tolist()))
+    low, high = np.nanpercentile(draws, [2.5, 97.5])
+    return {
+        "delta": stats.auroc(b.tolist(), right.tolist()) - stats.auroc(a.tolist(), right.tolist()),
+        "low": float(low),
+        "high": float(high),
+    }
 
 
 def gate_quality(
@@ -116,15 +143,16 @@ def arm(
     base: Sequence[Mapping[str, Any]],
     scored: Sequence[Mapping[str, Any]],
     fixed: float | None,
+    budget: int,
 ) -> tuple[Arm, dict[str, Any]]:
     score = scores(scored)
-    threshold = fit(base, score) if fixed is None else fixed
+    threshold = fit(base, score, budget) if fixed is None else fixed
     rows = gated(base, score, threshold)
     body = {
         "label": label,
         "threshold": threshold,
         "fitted": fixed is None,
-        "rule_threshold": fit(base, score),
+        "rule_threshold": fit(base, score, budget),
         "gate": gate_quality(base, score, threshold),
         "outcome": outcome(rows),
     }
@@ -172,22 +200,31 @@ def verdicts(paired: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     }
 
 
+def auroc_cell(a: Mapping[str, Any]) -> str:
+    d = a.get("auroc_delta")
+    return "baseline" if d is None else f"{d['delta']:+.3f} [{d['low']:+.3f}, {d['high']:+.3f}]"
+
+
 def markdown(body: Mapping[str, Any]) -> str:
     lines = [
-        "| Model | Threshold | Gate accuracy | Gate AUROC | Wrong withdrawn | Right withdrawn | "
+        "| Model | Threshold | AUROC change [95%] | Gate accuracy | Gate AUROC | Wrong withdrawn | Right withdrawn | "
         "Answered correct | Shown incorrect | Abstention |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for a in body["arms"]:
         g, o = a["gate"], a["outcome"]
         how = "fitted" if a["fitted"] else "shipped"
         lines.append(
-            f"| `{a['label']}` | {a['threshold']:.3f} ({how}; rule {a['rule_threshold']:.3f}) | "
+            f"| `{a['label']}` | {a['threshold']:.3f} ({how}; rule {a['rule_threshold']:.3f}) | {auroc_cell(a)} | "
             f"{g['accuracy']:.3f} | {g['auroc']:.3f} | {g['withdrawn_wrong']}/{g['wrong']} | "
             f"{g['withdrawn_right']}/{g['answers'] - g['wrong']} | {o['answered_correct']}/{o['questions']} | "
             f"{o['shown_incorrect']}/{o['questions']} | {o['abstention_rate']:.1%} |"
         )
     lines += [
+        "",
+        f"A fitted threshold is the largest on a 0.005 grid that withdraws at most {body['budget']} correct answers, "
+        f"as many as `{body['baseline']}` withdraws at its shipped threshold. The AUROC change is threshold-free, over "
+        "answers both models scored, with a 2,000-resample paired bootstrap.",
         "",
         f"Paired against `{body['baseline']}`, per question; 95% bootstrap intervals, permutation p, "
         "Benjamini-Hochberg at 5% across every row.",
