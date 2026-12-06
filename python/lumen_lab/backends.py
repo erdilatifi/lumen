@@ -297,6 +297,17 @@ def export(name: str, root: Path, available: int | None = None, get: Fetch = dow
     return body
 
 
+def t5_state(state: Mapping[str, Any]) -> dict[str, Any]:
+    out = {k.removeprefix("t5."): v for k, v in state.items()}
+    if "transformer.shared.weight" in out:
+        out.setdefault("transformer.encoder.embed_tokens.weight", out["transformer.shared.weight"])
+    return out
+
+
+def uses_dynamo(candidate: Candidate) -> bool:
+    return candidate.output != "first_token"
+
+
 def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> None:
     import torch
     import transformers
@@ -308,9 +319,7 @@ def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> 
         model = transformers.T5ForTokenClassification(base)
         from safetensors.torch import load_file
 
-        state = load_file(str(upstream / candidate.weights))
-        state = {k.removeprefix("t5."): v for k, v in state.items()}
-        model.load_state_dict(state, strict=True)
+        model.load_state_dict(t5_state(load_file(str(upstream / candidate.weights))), strict=True)
     else:
         model = transformers.AutoModelForSequenceClassification.from_pretrained(upstream, **kwargs)
     model.eval()
@@ -323,6 +332,7 @@ def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> 
         output_names=["logits"],
         dynamic_axes={"input_ids": {0: "batch", 1: "seq"}, "attention_mask": {0: "batch", 1: "seq"}},
         opset_version=OPSET,
+        dynamo=uses_dynamo(candidate),
     )
 
 

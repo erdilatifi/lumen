@@ -1,6 +1,6 @@
 {
- "source": "self-implemented reference",
- "note": "written from Angelopoulos et al. 2023; estimate and interval match ppi-python 0.2.3 within 1.1e-16",
+ "source": "ppi-python 0.2.3",
+ "note": "estimate and interval from ppi-python 0.2.3 ppi_mean_pointestimate and ppi_mean_ci; lambda is the power-tuned value the package's estimate reproduces and std_error the package's half-width over the normal quantile; the formulas of Angelopoulos et al. 2023 agree within 1.1e-16",
  "cases": [
   {
    "y": [
@@ -492,9 +492,9 @@
    "level": 0.95,
    "estimate": 0.45169179862672704,
    "lambda": 0.5889352171015018,
-   "std_error": 0.07161831637799325,
-   "lower": 0.31132247789246514,
-   "upper": 0.5920611193609889
+   "std_error": 0.07161831637799322,
+   "lower": 0.3113224778924652,
+   "upper": 0.5920611193609888
   },
   {
    "y": [
@@ -5906,7 +5906,7 @@
    "level": 0.95,
    "estimate": 0.5568743829691885,
    "lambda": 0.85976344677922,
-   "std_error": 0.02950288666254368,
+   "std_error": 0.02950288666254369,
    "lower": 0.49904978767063574,
    "upper": 0.6146989782677412
   },
@@ -7968,11 +7968,11 @@
     0.9891824883585757
    ],
    "level": 0.95,
-   "estimate": 0.5292085527798502,
+   "estimate": 0.5292085527798501,
    "lambda": 0.8071308060742617,
    "std_error": 0.07568976885863324,
-   "lower": 0.38085933181876774,
-   "upper": 0.6775577737409327
+   "lower": 0.38085933181876763,
+   "upper": 0.6775577737409326
   }
  ]
 }
