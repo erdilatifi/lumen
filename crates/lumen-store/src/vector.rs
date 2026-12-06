@@ -603,7 +603,7 @@ pub mod conformance {
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "needs LUMEN_CODES_DIR and LUMEN_CODES_DIM pointing at a built index"]
     fn codes_on_a_real_index() {
         let dir = std::path::PathBuf::from(std::env::var("LUMEN_CODES_DIR").unwrap());
         let dim: usize = std::env::var("LUMEN_CODES_DIM").unwrap().parse().unwrap();
