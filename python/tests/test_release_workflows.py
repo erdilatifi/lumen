@@ -102,6 +102,12 @@ def test_release_please_grants_what_the_release_needs() -> None:
     }
 
 
+def test_the_action_meets_the_marketplace_limits() -> None:
+    action: dict[str, Any] = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
+    assert len(action["description"]) <= 125
+    assert set(action["branding"]) == {"icon", "color"}
+
+
 def test_expected_files_match_the_build_matrix() -> None:
     matrix = load("release.yml")["jobs"]["binaries"]["strategy"]["matrix"]["include"]
     expected = set((ROOT / "deploy" / "release" / "expected-files.txt").read_text(encoding="utf-8").split())
