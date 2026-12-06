@@ -243,6 +243,31 @@ async fn query_streams_cited_and_checked_answer() {
 }
 
 #[tokio::test]
+async fn reingesting_unchanged_documents_skips_them_by_content_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.store.collection("docs").unwrap().unwrap();
+    let docs: Vec<SourceDoc> = DOCS
+        .iter()
+        .map(|(uri, text)| SourceDoc {
+            uri: (*uri).into(),
+            title: (*uri).into(),
+            kind: DocKind::Markdown,
+            language: None,
+            text: (*text).into(),
+        })
+        .collect();
+    let pipeline = engine.pipeline(None).unwrap();
+    let report = engine
+        .ingest(&collection, docs.into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(report.unchanged, DOCS.len());
+    assert_eq!((report.inserted, report.updated), (0, 0));
+    assert_eq!((report.chunks, report.embedded), (0, 0));
+}
+
+#[tokio::test]
 async fn off_topic_question_abstains() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;

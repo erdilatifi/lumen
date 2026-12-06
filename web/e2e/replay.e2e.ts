@@ -28,6 +28,11 @@ const percentile = (values: number[], p: number) => {
 };
 
 test("a recorded answer streams with verdicts, opens its trace and replays in the Observatory", async ({ page }) => {
+  const apiCalls: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.includes("/v1/") || pathname.endsWith("/mcp")) apiCalls.push(request.url());
+  });
   await page.goto("./");
   await page.getByRole("button", { name: QUESTION }).first().click();
 
@@ -44,6 +49,7 @@ test("a recorded answer streams with verdicts, opens its trace and replays in th
 
   await expect(page).toHaveURL(/observatory.*mode=replay/);
   await expect(page.locator("canvas").first()).toBeVisible();
+  expect(apiCalls).toEqual([]);
 });
 
 async function measureExplore(page: Page, label: string) {
