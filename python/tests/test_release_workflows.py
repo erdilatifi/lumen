@@ -128,6 +128,7 @@ def test_machine_checks_run_only_by_hand_and_require_the_cascade() -> None:
     job = workflow["jobs"]["high-assurance"]
     runs = " ".join(step.get("run", "") for step in steps(job))
     assert "lumen pull nli-deberta-v3-small" in runs
+    assert "LUMEN_VERIFY_OPEN=1" in runs
     assert '"assurance": "high"' in runs
     assert 'escalation["escalated"] > 0' in runs
     assert 'escalation["backend_sha256"]' in runs
