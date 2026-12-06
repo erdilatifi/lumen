@@ -1,6 +1,7 @@
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -140,13 +141,27 @@ def test_every_versioned_file_follows_the_release() -> None:
     assert files == {
         "Cargo.toml": "$.workspace.package.version",
         "sdk/python/pyproject.toml": "$.project.version",
-        "web/src/api/openapi.json": "$.info.version",
         "web/package.json": "$.version",
     }
     version = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))["."]
     openapi = json.loads((ROOT / "web/src/api/openapi.json").read_text(encoding="utf-8"))
     package = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
     assert openapi["info"]["version"] == package["version"] == version
+
+
+def test_the_release_sets_the_contract_version_and_nothing_else(tmp_path: Path) -> None:
+    job = load("release-please.yml")["jobs"]["lockfiles"]
+    run = next(s["run"] for s in steps(job) if "openapi.json" in s.get("run", "") and "python3" in s["run"])
+    script = run.split("<<'EOF'\n", 1)[1].rsplit("EOF", 1)[0]
+    contract = (ROOT / "web/src/api/openapi.json").read_text(encoding="utf-8")
+    (tmp_path / "web/src/api").mkdir(parents=True)
+    (tmp_path / "web/src/api/openapi.json").write_text(contract, encoding="utf-8")
+    (tmp_path / ".release-please-manifest.json").write_text('{".":"9.8.7"}', encoding="utf-8")
+    subprocess.run([sys.executable, "-c", script], cwd=tmp_path, check=True)
+    updated = (tmp_path / "web/src/api/openapi.json").read_text(encoding="utf-8")
+    version = json.loads(contract)["info"]["version"]
+    assert json.loads(updated)["info"]["version"] == "9.8.7"
+    assert updated == contract.replace(f'"version": "{version}"', '"version": "9.8.7"', 1)
 
 
 def test_expected_files_match_the_build_matrix() -> None:
