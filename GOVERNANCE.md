@@ -21,7 +21,7 @@ Targets are pre-registered in [`docs/prereg/`](docs/prereg/) before the data tha
 
 ## Contributions
 
-Contributions are accepted under the Apache-2.0 licence with a Developer Certificate of Origin sign-off on every commit; see [`docs/contributing/dco.md`](docs/contributing/dco.md). There is no contributor licence agreement.
+Contributions are accepted under the Apache-2.0 licence with a Developer Certificate of Origin sign-off on every commit; see [Sign-off](CONTRIBUTING.md#sign-off) in `CONTRIBUTING.md`. There is no contributor licence agreement.
 
 ## Conduct and security
 
