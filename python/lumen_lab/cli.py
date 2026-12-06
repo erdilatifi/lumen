@@ -24,6 +24,7 @@ import numpy as np
 import yaml
 
 from lumen_lab import (
+    aggrefact,
     attack,
     audit,
     autolab,
@@ -254,6 +255,13 @@ def cmd_margin(args: argparse.Namespace) -> None:
     fits = margin.fit(margin.read_jsonl(Path(args.scores)), labelled)
     print(margin.table(fits))
     print(f"label type: {margin.LABEL_TYPE}")
+
+
+def cmd_aggrefact(args: argparse.Namespace) -> None:
+    summary = aggrefact.write_report(
+        Path(args.shards), Path(args.out), Path(args.charts) if args.charts else None
+    )
+    print(json.dumps({"macro_bacc": summary["macro_bacc"]}, indent=2))
 
 
 def cmd_verify_input(args: argparse.Namespace) -> None:
@@ -2821,6 +2829,12 @@ def main() -> None:
     p.add_argument("--scores", required=True, help="JSONL written by lumen lab verify-bench --out")
     p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
     p.set_defaults(func=cmd_margin)
+
+    p = sub.add_parser("aggrefact", help="summarise LLM-AggreFact shards into the result files and charts")
+    p.add_argument("--shards", required=True, help="directory of shard JSON files")
+    p.add_argument("--out", required=True, help="path prefix; .json and .md are added")
+    p.add_argument("--charts", help="directory for the SVG charts")
+    p.set_defaults(func=cmd_aggrefact)
 
     p = sub.add_parser("verify-input", help="write the verifier baseline input from labelled claims")
     p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))

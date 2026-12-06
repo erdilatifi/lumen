@@ -1,0 +1,112 @@
+name: aggrefact
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_per_subset:
+        description: Claims scored per subset, drawn at random with the seed (0 scores every claim)
+        default: "500"
+      seed:
+        description: Seed of the draw
+        default: "0"
+      systems:
+        description: Systems to score, space separated
+        default: lumen hhem minicheck-roberta minicheck-flan-t5
+      time_budget_minutes:
+        description: Stop scoring a subset after this long and report the claims scored so far
+        default: "300"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aggrefact-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        subset:
+          - AggreFact-CNN
+          - AggreFact-XSum
+          - TofuEval-MediaS
+          - TofuEval-MeetB
+          - Wice
+          - Reveal
+          - ClaimVerify
+          - FactCheck-GPT
+          - ExpertQA
+          - Lfqa
+          - RAGTruth
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      LUMEN_PROFILE: lite
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: The dataset needs a Hugging Face token that has accepted its terms
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted https://huggingface.co/datasets/lytang/LLM-AggreFact" >&2; exit 1; }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.11"
+      - name: Install the three checkers
+        run: |
+          uv venv .venv-aggrefact
+          uv pip install --python .venv-aggrefact/bin/python --index-strategy unsafe-best-match -r benchmarks/aggrefact/requirements.txt
+          .venv-aggrefact/bin/python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+          .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
+      - name: Score ${{ matrix.subset }}
+        env:
+          SUBSET: ${{ matrix.subset }}
+          MAX_PER_SUBSET: ${{ inputs.max_per_subset || '500' }}
+          SEED: ${{ inputs.seed || '0' }}
+          SYSTEMS: ${{ inputs.systems || 'lumen hhem minicheck-roberta minicheck-flan-t5' }}
+          BUDGET: ${{ inputs.time_budget_minutes || '300' }}
+        run: |
+          .venv-aggrefact/bin/python benchmarks/aggrefact/run.py \
+            --subset "$SUBSET" \
+            --max-per-subset "$MAX_PER_SUBSET" \
+            --seed "$SEED" \
+            --systems $SYSTEMS \
+            --time-budget-minutes "$BUDGET" \
+            --out shards
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shard-${{ matrix.subset }}
+          path: shards/*.json
+          if-no-files-found: error
+
+  report:
+    needs: score
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: shard-*
+          path: shards
+          merge-multiple: true
+      - name: Summarise the shards
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv run lumen-lab aggrefact --shards ../shards --out ../report/aggrefact --charts ../report/charts
+          cat ../report/aggrefact.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aggrefact-report
+          path: |
+            report
+            shards
