@@ -2,12 +2,19 @@ name: machine-checks
 
 on:
   workflow_dispatch:
+    inputs:
+      job:
+        description: the job to run, or all
+        type: choice
+        default: all
+        options: [all, high-assurance, stats-fixtures, backend-exports]
 
 permissions:
   contents: read
 
 jobs:
   high-assurance:
+    if: inputs.job == 'all' || inputs.job == 'high-assurance'
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -60,6 +67,7 @@ jobs:
           free -m
 
   stats-fixtures:
+    if: inputs.job == 'all' || inputs.job == 'stats-fixtures'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -69,8 +77,9 @@ jobs:
       - name: Install the reference packages
         run: |
           sudo apt-get install -y libboost-dev
-          python -m pip install numpy scipy ppi-python confseq
-          python -m pip freeze | grep -iE "^(numpy|scipy|ppi.python|confseq)=="
+          export CONFSEQ_FETCH_BOOST=ON
+          python -m pip install numpy scipy ppi-python "confseq @ git+https://github.com/gostevehoward/confseq@c08c6a66f77fbb2797c4d54e8b226fe8c42a5b67"
+          python -m pip freeze | grep -iE "^(numpy|scipy|ppi.python|confseq)"
       - name: Regenerate the PPI++ and betting fixtures from the packages
         run: |
           python crates/lumen-stats/tests/fixtures/generate.py --out "$RUNNER_TEMP/fixtures" ppi betting
@@ -89,6 +98,7 @@ jobs:
           done
 
   backend-exports:
+    if: inputs.job == 'all' || inputs.job == 'backend-exports'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:

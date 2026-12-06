@@ -138,10 +138,19 @@ def test_machine_checks_run_only_by_hand_and_require_the_cascade() -> None:
 def test_stats_fixtures_are_regenerated_from_the_reference_packages() -> None:
     job = load("machine-checks.yml")["jobs"]["stats-fixtures"]
     runs = " ".join(step.get("run", "") for step in steps(job))
-    assert "pip install numpy scipy ppi-python confseq" in runs
+    assert "pip install numpy scipy ppi-python" in runs
+    assert re.search(r"confseq @ git\+https://github\.com/gostevehoward/confseq@[0-9a-f]{40}", runs)
     assert "generate.py --out" in runs and "ppi betting" in runs
     assert 'cmp "crates/lumen-stats/tests/fixtures/$name.json"' in runs
     assert any(str(step.get("uses", "")).startswith("actions/upload-artifact@") for step in steps(job))
+
+
+def test_each_machine_check_can_be_dispatched_alone() -> None:
+    workflow = load("machine-checks.yml")
+    options = workflow["on"]["workflow_dispatch"]["inputs"]["job"]["options"]
+    assert options == ["all", *workflow["jobs"]]
+    for name, job in workflow["jobs"].items():
+        assert job["if"] == f"inputs.job == 'all' || inputs.job == '{name}'"
 
 
 def test_backend_exports_score_mdeberta_without_held_out_reads() -> None:
