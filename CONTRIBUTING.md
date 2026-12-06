@@ -41,6 +41,8 @@ pnpm lint
 pnpm build
 ```
 
+`pnpm dev` proxies the API to `http://127.0.0.1:7700`. Set `LUMEN_API` to point it at a server on another address, such as a second `lumen serve --port 7710` with its own `--data-dir`.
+
 Dependency checks use `deny.toml` at the repository root: advisories (with each ignored advisory named and explained), licences, bans and sources. CI runs it on every push through `cargo-deny-action`. To run it locally:
 
 ```
