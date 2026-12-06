@@ -18,6 +18,18 @@ def test_guard_allows_only_the_factor_under_test() -> None:
         record.guard(a, b | {"commit": "x"}, "config")
 
 
+def test_a_model_comparison_allows_the_cross_encoder_and_its_threshold_to_change() -> None:
+    def run(model: str, minimum: float, budget: int) -> dict[str, Any]:
+        pipeline = {"rerank": {"model": model, "top_n": 10}, "verify": {"relevance_min": minimum}, "pack": budget}
+        return base() | {"models": {"value": model}, "config": {"pipeline": pipeline}}
+
+    record.guard(run("a", 0.05, 2000), run("b", 0.3, 2000), "models")
+    with pytest.raises(record.Mismatch, match="config"):
+        record.guard(run("a", 0.05, 2000), run("b", 0.3, 1000), "models")
+    with pytest.raises(record.Mismatch, match="config"):
+        record.guard(run("a", 0.05, 2000), run("b", 0.3, 2000), "commit")
+
+
 def test_dataset_hash_separates_questions_from_gold() -> None:
     cases = [{"id": "c1", "question": "q", "gold_spans": [{"document_id": "d", "start": 0, "end": 3}]}]
     moved = [{**cases[0], "gold_spans": [{"document_id": "d", "start": 1, "end": 3}]}]

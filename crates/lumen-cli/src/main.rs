@@ -607,6 +607,16 @@ enum LabAction {
         #[arg(long, help = "Write vectors as JSONL here")]
         out: PathBuf,
     },
+    #[command(
+        about = "Score the {query, passage} lines of a JSONL file with a cross-encoder, one pair at a time"
+    )]
+    Rerank {
+        input: PathBuf,
+        #[arg(long, default_value = "ms-marco-minilm-l6", help = "Cross-encoder")]
+        model: String,
+        #[arg(long, help = "Write one {score, ms} JSON line per pair here")]
+        out: PathBuf,
+    },
     #[command(about = "Run the typed guards on a JSONL file of {id, claim, evidence} items")]
     Guards {
         input: PathBuf,
@@ -1155,6 +1165,14 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         } => {
             let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
             bench::embed_file(&model, &input, query, &config.models_dir, &mut sink).await?;
+            sink.flush()?;
+            Ok(())
+        }
+        Command::Lab {
+            action: LabAction::Rerank { input, model, out },
+        } => {
+            let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
+            bench::rerank_file(&model, &input, &config.models_dir, &mut sink).await?;
             sink.flush()?;
             Ok(())
         }

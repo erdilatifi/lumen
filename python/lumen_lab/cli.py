@@ -61,6 +61,7 @@ from lumen_lab import (
     readme_claims,
     record,
     reference,
+    relevance,
     replay,
     revbench,
     revisions,
@@ -1942,6 +1943,54 @@ def cmd_compare(args: argparse.Namespace) -> None:
     print("\n".join(lines))
 
 
+def cmd_relevance_replay(args: argparse.Namespace) -> None:
+    base_dir = RUNS / "trust" / args.base
+    base = [r for f in sorted(base_dir.glob("*.jsonl")) for r in read_jsonl(f)]
+    fixed = dict(spec.split("=", 1) for spec in args.shipped)
+    arms, bodies = [], []
+    for spec in args.scored:
+        label, run = spec.split("=", 1)
+        scored = [r for f in sorted((RUNS / "trust" / run).glob("*.jsonl")) for r in read_jsonl(f)]
+        threshold = float(fixed[label]) if label in fixed else None
+        a, body = relevance.arm(label, base, scored, threshold)
+        arms.append(a)
+        bodies.append({**body, "run": run})
+    sets = sorted({r["set"] for r in base})
+    paired = relevance.compare(arms[0], arms[1:], sets)
+    body = {
+        "base": args.base,
+        "baseline": arms[0].label,
+        "sets": sets,
+        "arms": bodies,
+        "paired": paired,
+        "verdicts": relevance.verdicts(paired),
+    }
+    out = ROOT / "benchmarks" / "results" / args.name
+    write_json(out.with_suffix(".json"), body)
+    report = f"# {args.name}\n\n{args.notes}\n\n{relevance.markdown(body)}\n"
+    out.with_suffix(".md").write_text(report, encoding="utf-8", newline="\n")
+    print(report)
+
+
+def cmd_rerank_pairs(args: argparse.Namespace) -> None:
+    labels_dir = ROOT / "benchmarks" / "labels"
+    pairs = relevance.parity_pairs(
+        read_jsonl(labels_dir / "rust-learner-60.jsonl"),
+        [q for q in read_jsonl(labels_dir / "out-of-scope-45.jsonl") if q["collection"] == "rust"],
+    )
+    write_jsonl(Path(args.out), pairs)
+    print(f"{len(pairs)} pairs written to {args.out}")
+
+
+def cmd_rerank_parity(args: argparse.Namespace) -> None:
+    reference = [r["score"] for r in read_jsonl(Path(args.reference))]
+    candidate = [r["score"] for r in read_jsonl(Path(args.scores))]
+    result = relevance.parity(reference, candidate)
+    print(json.dumps(result, indent=1))
+    if not result["passed"]:
+        sys.exit(1)
+
+
 def open_tier(
     args: argparse.Namespace, set_name: str, tier: str, cases: list[dict[str, Any]], purpose: str
 ) -> list[dict[str, Any]]:
@@ -3290,6 +3339,31 @@ def main() -> None:
     p.add_argument("--factor", required=True, choices=record.FACTORS)
     p.add_argument("--metrics", nargs="+", default=["correct", "cites_gold", "timings.engine_ms"])
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("relevance-replay", help="replay the relevance gate offline for several cross-encoders")
+    p.add_argument("--name", required=True)
+    p.add_argument("--base", required=True, help="trust run with the gate off (--no-relevance)")
+    p.add_argument(
+        "--scored",
+        nargs="+",
+        required=True,
+        metavar="LABEL=RUN",
+        help="trust runs that log the best relevance; the first is the baseline",
+    )
+    p.add_argument(
+        "--shipped", nargs="*", default=[], metavar="LABEL=THRESHOLD", help="use this threshold instead of fitting one"
+    )
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_relevance_replay)
+
+    p = sub.add_parser("rerank-pairs", help="write question-passage pairs from the learner and out-of-scope labels")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_rerank_pairs)
+
+    p = sub.add_parser("rerank-parity", help="compare cross-encoder scores with reference scores for the same pairs")
+    p.add_argument("--reference", required=True, help="JSONL with one {score} per pair from the upstream model")
+    p.add_argument("--scores", required=True, help="JSONL from lumen lab rerank")
+    p.set_defaults(func=cmd_rerank_parity)
 
     p = sub.add_parser("reference-fetch", help="download the pinned RAGTruth files and check their hashes")
     p.set_defaults(func=cmd_reference_fetch)

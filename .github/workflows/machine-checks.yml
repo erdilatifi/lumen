@@ -58,3 +58,53 @@ jobs:
           assert escalation["backend_sha256"]
           EOF
           free -m
+
+  reranker-parity:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: granite-reranker-english-r2
+            upstream: ibm-granite/granite-embedding-reranker-english-r2
+            revision: d09d3d6971b689bf9c23839e45a470874d46e13a
+          - id: ms-marco-minilm-l6
+            upstream: cross-encoder/ms-marco-MiniLM-L6-v2
+            revision: 233902d25c440f23af6f7d6e94d2946bac0bee0a
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Scores from the int8 ONNX weights Lumen downloads
+        run: target/release/lumen lab rerank benchmarks/relevance/parity-pairs.jsonl --model ${{ matrix.id }} --out "$RUNNER_TEMP/onnx.jsonl"
+      - name: Scores from the upstream PyTorch checkpoint
+        run: |
+          uv venv "$RUNNER_TEMP/torch"
+          VIRTUAL_ENV="$RUNNER_TEMP/torch" uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.15.0 transformers==5.26.0
+          "$RUNNER_TEMP/torch/bin/python" - "${{ matrix.upstream }}" "${{ matrix.revision }}" "$RUNNER_TEMP/reference.jsonl" <<'EOF'
+          import json, sys
+          import torch
+          from transformers import AutoModelForSequenceClassification, AutoTokenizer
+          repo, revision, out = sys.argv[1:4]
+          tokenizer = AutoTokenizer.from_pretrained(repo, revision=revision)
+          model = AutoModelForSequenceClassification.from_pretrained(repo, revision=revision).eval()
+          pairs = [json.loads(line) for line in open("benchmarks/relevance/parity-pairs.jsonl", encoding="utf-8")]
+          with open(out, "w", encoding="utf-8") as sink, torch.no_grad():
+              for p in pairs:
+                  batch = tokenizer(p["query"], p["passage"], truncation=True, max_length=512, return_tensors="pt")
+                  score = torch.sigmoid(model(**batch).logits[0, 0]).item()
+                  sink.write(json.dumps({"score": score}) + "\n")
+          EOF
+      - name: The ONNX scores match the upstream scores
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv run lumen-lab rerank-parity --reference "$RUNNER_TEMP/reference.jsonl" --scores "$RUNNER_TEMP/onnx.jsonl"

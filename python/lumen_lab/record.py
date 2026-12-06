@@ -185,11 +185,25 @@ def load(kind: str, name: str) -> dict[str, Any]:
     return record
 
 
+MODEL_KEYS = (("rerank", "model"), ("verify", "relevance_min"))
+
+
+def without_models(record: Mapping[str, Any]) -> dict[str, Any]:
+    config = dict(record.get("config") or {})
+    pipeline = {k: dict(v) if isinstance(v, Mapping) else v for k, v in (config.get("pipeline") or {}).items()}
+    for section, key in MODEL_KEYS:
+        if isinstance(pipeline.get(section), dict):
+            pipeline[section].pop(key, None)
+    return {**record, "config": {**config, "pipeline": pipeline}}
+
+
 def differences(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
     return [f for f in FACTORS if a.get(f) != b.get(f)]
 
 
 def guard(a: Mapping[str, Any], b: Mapping[str, Any], factor: str) -> None:
+    if factor == "models":
+        a, b = without_models(a), without_models(b)
     extra = [f for f in differences(a, b) if f != factor]
     if extra:
         raise Mismatch(f"runs differ in {', '.join(extra)} besides {factor}; not comparable")
