@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.2](https://github.com/erdilatifi/lumen/compare/v0.1.1...v0.1.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **ci:** open /v1/verify in the machine check, which runs without API keys ([5a16fdc](https://github.com/erdilatifi/lumen/commit/5a16fdcc0053fb5807b7f0bbe8401e1c858fd856))
+* **ci:** open /v1/verify in the machine check; resolve O9, O37, O38 ([3c32468](https://github.com/erdilatifi/lumen/commit/3c324682895036b82a18e31fe6eb735863ef6ce9))
+* **release:** bump the OpenAPI contract and web package versions with each release ([4062026](https://github.com/erdilatifi/lumen/commit/406202659657389e0d287844462ea7e32617c8cc))
+* **release:** bump the OpenAPI contract and web package versions with each release ([930e988](https://github.com/erdilatifi/lumen/commit/930e98874223eef542b73e6259ecada374e100c2))
+* **release:** set the OpenAPI version by text so the contract keeps its number format ([bb511e5](https://github.com/erdilatifi/lumen/commit/bb511e540f2ef58b6b929b4f2fa8a4432d7a4199))
+* **release:** set the OpenAPI version by text so the contract keeps its number format ([bc2f83d](https://github.com/erdilatifi/lumen/commit/bc2f83dcb5baaef19529030c6057712ea2358482))
+
 ## [0.1.1](https://github.com/erdilatifi/lumen/compare/v0.1.0...v0.1.1) (2026-12-06)
 
 
