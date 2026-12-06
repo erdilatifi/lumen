@@ -28,5 +28,4 @@ What Lumen does not do yet, and where its numbers are weaker than they look. The
 - One user or team per server: API keys with a reader, editor or admin role, read groups per collection and rate limits, but no user accounts.
 - Measured up to one million chunks (roughly 200,000 to 330,000 short documents, `docs/scaling.md`) on a 5.8 GB laptop: p95 retrieval 163 ms, 428 MB of server memory, 8.5 GB on disk. That run used a fast hashing embedder of the same dimension as the default; with the default embedder on a CPU, embedding is the slow part of ingest ([Running and scaling](operations.md#scaling-out)).
 - The default vector index is an exact scan, linear in the number of chunks: about 0.1 s per question at a million chunks, an estimated 0.55 s at five million (`docs/scaling.md`). Past that, use Qdrant (`LUMEN_VECTOR_BACKEND=qdrant`).
-- No container image is published until the first release is tagged (open item O6); `deploy/docker-compose.yml` builds one locally.
 - Plain HTTP only; see [Security model](security.md).

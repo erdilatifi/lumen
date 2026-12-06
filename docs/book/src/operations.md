@@ -54,7 +54,7 @@ LUMEN_VECTOR_BACKEND=qdrant QDRANT_URL=http://qdrant:6333 \
   docker compose -f deploy/docker-compose.yml --profile stack --profile observability up --build
 ```
 
-The image is built by these files but has not been built on the development machine yet ([Limits](limits.md)).
+Every release builds the image from these files, starts it with the default `LUMEN_HOST` and checks `/health` through the published port before pushing it.
 
 Inside the container the server listens on all interfaces. Requests through the published loopback port carry a loopback `Host`, so the keyless mode still works from the same machine. To publish the port beyond loopback, create a key first ([Security model](security.md)).
 
