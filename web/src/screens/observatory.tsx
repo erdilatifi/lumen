@@ -36,6 +36,7 @@ import { usePalette, useProjection } from "@/observatory/data";
 import { applyDetail, detailWeights, tints } from "@/observatory/detail";
 import { NO_FOCUS, isFocused, litFocus, pinPoint, pinRegion, type Focus } from "@/observatory/focus";
 import { HoverTip } from "@/observatory/hover-tip";
+import { ModeEmpty } from "@/observatory/mode-empty";
 import { clusterCells, skylinePillars, type Pillar, type Vec3 } from "@/observatory/geometry";
 import type { Tag } from "@/observatory/labels";
 import { citedChunks, layoutCorpus, relevanceTiers } from "@/observatory/layouts";
@@ -538,7 +539,9 @@ export default function ObservatoryScreen() {
           </label>
         )}
 
-        {mode === "replay" && (
+        {mode === "replay" && traces.isSuccess && !traceList.length && <ModeEmpty mode="replay" />}
+
+        {mode === "replay" && traceList.length > 0 && (
           <label className="grid gap-1 text-xs text-muted">
             Recorded question
             <Select value={traceId ?? ""} onChange={(e) => setSearch({ trace: e.target.value })}>
@@ -549,7 +552,9 @@ export default function ObservatoryScreen() {
           </label>
         )}
 
-        {mode === "eval" && (
+        {mode === "eval" && experiments.isSuccess && !expList.length && <ModeEmpty mode="eval" />}
+
+        {mode === "eval" && expList.length > 0 && (
           <div className="grid gap-3">
             <label className="grid gap-1 text-xs text-muted">
               Experiment
@@ -755,6 +760,7 @@ export default function ObservatoryScreen() {
                   <button
                     type="button"
                     onClick={() => setStage(i)}
+                    aria-label={s.label}
                     aria-current={i === stage ? "step" : undefined}
                     className={cn("group w-full pt-2 text-left font-mono text-[10px] uppercase tracking-[0.14em] transition-colors", i <= stage ? "text-fg" : "text-faint hover:text-muted")}
                   >
@@ -764,7 +770,7 @@ export default function ObservatoryScreen() {
                     </span>
                     <span className="flex items-baseline gap-2 pr-2">
                       <span className="text-[9px] text-faint">0{i + 1}</span>
-                      {s.label}
+                      <span className="hidden sm:inline">{s.label}</span>
                       {s.key === "dense" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.dense_rank != null).length}</span>}
                       {s.key === "keyword" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.keyword_rank != null).length}</span>}
                       {s.key === "fusion" && <span className="tabular ml-auto text-faint">{trace.data.hits.length}</span>}
@@ -774,6 +780,9 @@ export default function ObservatoryScreen() {
                 </li>
               ))}
             </ol>
+            <p className="mt-2 font-mono text-[11px] leading-4 text-muted lg:hidden">
+              <span className="uppercase tracking-[0.14em] text-fg">{STAGES[stage]?.label}</span> · {STAGES[stage]?.hint}
+            </p>
             {trace.data.index_id === indexId && !located.length && trace.data.hits.length > 0 && (
               <p className="mt-2 text-[11px] text-partial">This trace was recorded before hits carried chunk ids, so its points cannot be placed. Ask the question again to replay it.</p>
             )}
