@@ -135,6 +135,29 @@ def test_machine_checks_run_only_by_hand_and_require_the_cascade() -> None:
     assert 'escalation["backend_sha256"]' in runs
 
 
+def test_stats_fixtures_are_regenerated_from_the_reference_packages() -> None:
+    job = load("machine-checks.yml")["jobs"]["stats-fixtures"]
+    runs = " ".join(step.get("run", "") for step in steps(job))
+    assert "pip install numpy scipy ppi-python confseq" in runs
+    assert "generate.py --out" in runs and "ppi betting" in runs
+    assert 'cmp "crates/lumen-stats/tests/fixtures/$name.json"' in runs
+    assert any(str(step.get("uses", "")).startswith("actions/upload-artifact@") for step in steps(job))
+
+
+def test_backend_exports_score_mdeberta_without_held_out_reads() -> None:
+    job = load("machine-checks.yml")["jobs"]["backend-exports"]
+    runs = " ".join(step.get("run", "") for step in steps(job))
+    for name in ("minicheck-roberta-large", "minicheck-deberta-v3-large", "factcg-deberta-v3-large", "hhem-2.1-open"):
+        assert name in runs
+    assert "reference-export --split fit" in runs
+    assert "--split calibration" not in runs and "--split lock" not in runs
+    assert "the rebuilt sample differs from the committed one" in runs
+    assert '--base "$MDEBERTA" --eligible --out' in runs
+    upload = next(step for step in steps(job) if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+    assert "!${{ runner.temp }}/o28/fit.jsonl" in upload["with"]["path"]
+    assert "!${{ runner.temp }}/o28/*.reports.jsonl" in upload["with"]["path"]
+
+
 def test_every_versioned_file_follows_the_release() -> None:
     config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
     files = {entry["path"]: entry["jsonpath"] for entry in config["packages"]["."]["extra-files"]}

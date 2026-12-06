@@ -14,8 +14,8 @@ SPLIT = 0.05
 MAX_BET = 0.5
 
 
-def write(name: str, payload: dict) -> None:
-    (HERE / name).write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+def write(path: Path, payload: dict) -> None:
+    path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
 
 
 def special_fixture() -> dict:
@@ -90,7 +90,13 @@ def ppi_reference(y: np.ndarray, f: np.ndarray, fu: np.ndarray, level: float) ->
     estimate = lam * fu.mean() + residual.mean()
     std_error = math.sqrt(lam * lam * np.var(fu) / big_n + np.var(residual) / n)
     half = stats.norm.ppf((1 + level) / 2) * std_error
-    return {"estimate": estimate, "lambda": lam, "std_error": std_error, "lower": estimate - half, "upper": estimate + half}
+    return {
+        "estimate": estimate,
+        "lambda": lam,
+        "std_error": std_error,
+        "lower": estimate - half,
+        "upper": estimate + half,
+    }
 
 
 def ppi_fixture() -> dict:
@@ -103,24 +109,38 @@ def ppi_fixture() -> dict:
         f, fu = predictions[:n], predictions[n:]
         result = ppi_reference(y, f, fu, 0.95)
         cases.append({"y": y.tolist(), "f_labelled": f.tolist(), "f_unlabelled": fu.tolist(), "level": 0.95, **result})
-    return {"source": SELF_IMPLEMENTED, "note": ppi_source_note(cases), "cases": cases}
-
-
-def ppi_source_note(cases: list[dict]) -> str:
     if importlib.util.find_spec("ppi_py") is None:
-        return "ppi-python did not install; PPI++ mean written from Angelopoulos et al. 2023 (power tuning, clipped lambda)"
-    import ppi_py
-
-    worst = 0.0
+        note = "ppi-python did not install; PPI++ mean written from Angelopoulos et al. 2023 (power tuning, clipped "
+        note += "lambda)"
+        return {"source": SELF_IMPLEMENTED, "note": note, "cases": cases}
+    cases, worst = [ppi_package(case) for case in cases], 0.0
     for case in cases:
         y, f, fu = (np.array(case[k]) for k in ("y", "f_labelled", "f_unlabelled"))
-        estimate = float(np.ravel(ppi_py.ppi_mean_pointestimate(y, f, fu))[0])
-        lower, upper = (float(np.ravel(v)[0]) for v in ppi_py.ppi_mean_ci(y, f, fu, alpha=1 - case["level"]))
-        worst = max(worst, abs(estimate - case["estimate"]), abs(lower - case["lower"]), abs(upper - case["upper"]))
+        own = ppi_reference(y, f, fu, case["level"])
+        worst = max(worst, *(abs(own[k] - case[k]) for k in own))
     if worst > 1e-12:
         raise SystemExit(f"ppi-python disagrees with the reference by {worst}")
     version = importlib.metadata.version("ppi-python")
-    return f"written from Angelopoulos et al. 2023; estimate and interval match ppi-python {version} within {worst:.1e}"
+    note = (
+        f"estimate and interval from ppi-python {version} ppi_mean_pointestimate and ppi_mean_ci; lambda is the "
+        "power-tuned value the package's estimate reproduces and std_error the package's half-width over the normal "
+        f"quantile; the formulas of Angelopoulos et al. 2023 agree within {worst:.1e}"
+    )
+    return {"source": f"ppi-python {version}", "note": note, "cases": cases}
+
+
+def ppi_package(case: dict) -> dict:
+    import ppi_py
+
+    y, f, fu = (np.array(case[k]) for k in ("y", "f_labelled", "f_unlabelled"))
+    alpha = 1 - case["level"]
+    estimate = float(np.ravel(ppi_py.ppi_mean_pointestimate(y, f, fu))[0])
+    tuned = float(np.ravel(ppi_py.ppi_mean_pointestimate(y, f, fu, case["lambda"]))[0])
+    if abs(tuned - estimate) > 1e-12:
+        raise SystemExit(f"ppi-python does not reproduce its estimate at lambda {case['lambda']}")
+    lower, upper = (float(np.ravel(v)[0]) for v in ppi_py.ppi_mean_ci(y, f, fu, alpha=alpha))
+    std_error = (upper - lower) / 2 / float(stats.norm.ppf(1 - alpha / 2))
+    return {**case, "estimate": estimate, "std_error": std_error, "lower": lower, "upper": upper}
 
 
 def candidate_means(points: int) -> list[float]:
@@ -147,9 +167,28 @@ def hedged_log_capital(xs: list[float], delta: float, points: int) -> list[float
         squared += (x - mean) ** 2
         variance = (0.25 + squared) / (t + 1)
     out = []
-    for long, short in zip(log_long, log_short):
+    for long, short in zip(log_long, log_short, strict=True):
         top = max(long, short)
         out.append(top + math.log(0.5 * math.exp(long - top) + 0.5 * math.exp(short - top)))
+    return out
+
+
+def package_log_capital(xs: list[float], delta: float, points: int) -> list[float]:
+    from confseq.betting import betting_mart
+    from confseq.betting_strategies import lambda_predmix_eb
+
+    x = np.array(xs)
+    bets = lambda_predmix_eb(x, alpha=delta / 2)
+    out = []
+    for m in candidate_means(points):
+        log_long = float(np.sum(np.log1p(np.minimum(bets, MAX_BET / m) * (x - m))))
+        log_short = float(np.sum(np.log1p(-np.minimum(bets, MAX_BET / (1 - m)) * (x - m))))
+        top = max(log_long, log_short)
+        hedged = top + math.log(0.5 * math.exp(log_long - top) + 0.5 * math.exp(log_short - top))
+        capital = float(betting_mart(x, m, alpha=delta, convex_comb=True, theta=0.5, trunc_scale=MAX_BET)[-1])
+        if 0 < capital < math.inf and abs(math.log(capital) - hedged) > 1e-9:
+            raise SystemExit(f"confseq betting_mart disagrees with its own bets at m={m}: {math.log(capital)} {hedged}")
+        out.append(hedged)
     return out
 
 
@@ -159,20 +198,39 @@ def betting_fixture() -> dict:
     for p, steps in ((0.01, 300), (0.3, 200), (0.05, 500)):
         xs = (rng.uniform(size=steps) < p).astype(float).tolist()
         streams.append({"p": p, "delta": 0.05, "points": 40, "xs": xs, "log_capital": hedged_log_capital(xs, 0.05, 40)})
+    if importlib.util.find_spec("confseq") is None:
+        note = "confseq did not install; hedged capital written from Waudby-Smith and Ramdas 2024, eq. (24)-(27)"
+        return {"source": SELF_IMPLEMENTED, "note": note, "streams": streams}
+    worst = 0.0
+    for stream in streams:
+        own = stream["log_capital"]
+        stream["log_capital"] = package_log_capital(stream["xs"], stream["delta"], stream["points"])
+        worst = max(worst, *(abs(a - b) for a, b in zip(own, stream["log_capital"], strict=True)))
+    if worst > 1e-9:
+        raise SystemExit(f"confseq disagrees with the reference by {worst}")
+    version = importlib.metadata.version("confseq")
     note = (
-        "confseq did not install"
-        if importlib.util.find_spec("confseq") is None
-        else "confseq installed but its predictable-plug-in bets differ from this grid hedge"
+        f"bets from confseq {version} lambda_predmix_eb at alpha delta/2, hedged as betting_mart with convex_comb, "
+        "theta 1/2 and trunc_scale 1/2, summed in log space because betting_mart's product overflows; checked against "
+        "betting_mart wherever its capital is finite and positive, and against Waudby-Smith and Ramdas 2024, "
+        f"eq. (24)-(27), within {worst:.1e}"
     )
-    return {
-        "source": SELF_IMPLEMENTED,
-        "note": note + "; hedged capital written from Waudby-Smith and Ramdas 2024, eq. (24)-(27)",
-        "streams": streams,
-    }
+    return {"source": f"confseq {version}", "note": note, "streams": streams}
+
+
+FIXTURES = {"special": special_fixture, "binomial": binomial_fixture, "ppi": ppi_fixture, "betting": betting_fixture}
+
+
+def main(argv: list[str]) -> None:
+    out = HERE
+    if argv[:1] == ["--out"]:
+        out, argv = Path(argv[1]), argv[2:]
+    out.mkdir(parents=True, exist_ok=True)
+    for name in argv or list(FIXTURES):
+        write(out / f"{name}.json", FIXTURES[name]())
 
 
 if __name__ == "__main__":
-    write("special.json", special_fixture())
-    write("binomial.json", binomial_fixture())
-    write("ppi.json", ppi_fixture())
-    write("betting.json", betting_fixture())
+    import sys
+
+    main(sys.argv[1:])
