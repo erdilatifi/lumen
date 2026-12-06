@@ -11,6 +11,14 @@ def lumen_with(handler: httpx.MockTransport) -> Lumen:
     return lumen
 
 
+def test_sends_the_key_from_lumen_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LUMEN_KEY", "lmn_test")
+    assert Lumen().http.headers["authorization"] == "Bearer lmn_test"
+    assert Lumen(api_key="lmn_given").http.headers["authorization"] == "Bearer lmn_given"
+    monkeypatch.delenv("LUMEN_KEY")
+    assert "authorization" not in Lumen().http.headers
+
+
 def test_waits_out_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps: list[float] = []
     monkeypatch.setattr(client.time, "sleep", sleeps.append)

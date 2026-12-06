@@ -1,3 +1,4 @@
+import os
 import sys
 import time
 from typing import Any
@@ -16,7 +17,8 @@ class Lumen:
         timeout: float = 60.0,
         rpm: float | None = None,
     ) -> None:
-        headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
+        key = api_key or os.environ.get("LUMEN_KEY")
+        headers = {"authorization": f"Bearer {key}"} if key else {}
         self.http = httpx.Client(base_url=base_url, headers=headers, timeout=timeout)
         self.interval = 60.0 / rpm if rpm else 0.0
         self.last_post = 0.0
