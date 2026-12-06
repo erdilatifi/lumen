@@ -1,0 +1,60 @@
+name: machine-checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  high-assurance:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-cli
+      - name: Download the verifier and the cascade model
+        run: |
+          target/release/lumen pull nli-deberta-v3-xsmall
+          target/release/lumen pull nli-deberta-v3-small
+      - name: A pipeline with the default cascade
+        run: |
+          cp configs/pipelines/default.yaml configs/pipelines/machine-check-high.yaml
+          sed -i '/^verify:/a\  cascade: {}' configs/pipelines/machine-check-high.yaml
+          grep -A3 '^verify:' configs/pipelines/machine-check-high.yaml
+      - name: Serve
+        run: |
+          free -m
+          LUMEN_PIPELINE=machine-check-high target/release/lumen serve --port 7700 --data-dir "$RUNNER_TEMP/data" > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:7700/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:7700/health
+      - name: An answer with sentences inside the cascade band is judged again by the cascade model
+        run: |
+          cat > "$RUNNER_TEMP/request.json" <<'EOF'
+          {
+            "format": "lumen-verify/0.1",
+            "id": "in-band",
+            "question": "What changed about the retry limit?",
+            "answer": "The retry limit roughly doubled in version 2.3. The default retry limit is now higher than before. The new limit is five retries.",
+            "passages": [{ "id": "p1", "text": "Version 2.3 raised the retry limit from 3 to 5. Clients that set their own limit keep it." }],
+            "options": { "assurance": "high" }
+          }
+          EOF
+          code=$(curl -sS -o "$RUNNER_TEMP/report.json" -w '%{http_code}' -H 'content-type: application/json' --data @"$RUNNER_TEMP/request.json" http://127.0.0.1:7700/v1/verify)
+          cat "$RUNNER_TEMP/report.json"; echo
+          [ "$code" = 200 ] || { echo "HTTP $code" >&2; cat "$RUNNER_TEMP/serve.log" >&2; exit 1; }
+          python3 - "$RUNNER_TEMP/report.json" <<'EOF'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          escalation = report["verifier"]["escalation"]
+          print({key: escalation[key] for key in ("backend", "backend_sha256", "low", "high", "escalated")})
+          assert report["verifier"]["assurance"] == "high"
+          assert escalation["escalated"] > 0
+          assert escalation["backend_sha256"]
+          EOF
+          free -m

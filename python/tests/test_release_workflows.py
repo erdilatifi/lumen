@@ -122,6 +122,17 @@ def test_the_release_pull_request_carries_updated_lock_files() -> None:
     assert any("--locked" in step.get("run", "") for step in steps(release))
 
 
+def test_machine_checks_run_only_by_hand_and_require_the_cascade() -> None:
+    workflow = load("machine-checks.yml")
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    job = workflow["jobs"]["high-assurance"]
+    runs = " ".join(step.get("run", "") for step in steps(job))
+    assert "lumen pull nli-deberta-v3-small" in runs
+    assert '"assurance": "high"' in runs
+    assert 'escalation["escalated"] > 0' in runs
+    assert 'escalation["backend_sha256"]' in runs
+
+
 def test_every_versioned_file_follows_the_release() -> None:
     config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
     files = {entry["path"]: entry["jsonpath"] for entry in config["packages"]["."]["extra-files"]}

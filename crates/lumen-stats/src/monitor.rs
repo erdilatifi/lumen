@@ -340,6 +340,17 @@ mod tests {
     }
 
     #[test]
+    fn the_certified_design_is_bit_stable() {
+        let null_mean = 0.05 * (1.0 - 0.05);
+        let design = Design::new(null_mean, 3.0 * null_mean, 0.05).unwrap();
+        assert_eq!(design.bet.to_bits(), 0x3ff7_845e_1178_45e2);
+        assert_eq!(design.log_threshold.to_bits(), 0x4005_a07c_da6f_8028);
+        assert_eq!(design.false_alarm.to_bits(), 0x3fa9_9905_1a23_9561);
+        assert_eq!(design.power.to_bits(), 0x3fec_d516_1944_94a1);
+        assert_eq!(design.window, 93);
+    }
+
+    #[test]
     fn design_refuses_an_alternative_below_the_null() {
         assert!(Design::new(0.05, 0.04, 0.05).is_err());
     }
