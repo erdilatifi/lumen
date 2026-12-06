@@ -114,7 +114,6 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O25 | Independent check of the pre-freeze base-rate disclosure | independent review | M32 |
 | O26 | Whether `nli-deberta-v3-xsmall` saw MS MARCO or RAGTruth text in training | the model's upstream training records | M32 |
 | O28 | Export the four refused backend candidates and run `mdeberta` | free memory: 0.63 GB free on 2026-12-01 (M45) against 2.48 to 4.35 GB needed | M34 |
-| O34 | Regenerate the PPI++ and betting fixtures from `ppi_python` and `confseq` | a machine where `confseq` installs; unchanged on 2026-12-01 (M45) | M35 |
 | O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | an idle machine; the processes named in M45 were gone on 2026-12-06 (M46), but other sessions still shared the machine | M36, M37, M38 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
@@ -150,6 +149,7 @@ Dropped from the devlog lists:
 - O9, the Docker image with the `LUMEN_HOST` default: resolved in M48. The `image` job of release run 47679109768 (v0.1.1, 52a2c60) built the image, ran it with port 7700 published and no `LUMEN_HOST`, and `/health` answered `{"status":"ok"}` through the published port (https://github.com/erdilatifi/lumen/actions/runs/47679109768).
 - O37, the live `assurance: high` check: resolved in M48 on a GitHub runner with 16 GB, since this machine never holds 1.1 GB free. `machine-checks.yml` run 47683129099 served the default pipeline with the cascade band set; the in-band request returned HTTP 200, `assurance` `high`, `escalated` 2 and the `nli-deberta-v3-small` `backend_sha256` (https://github.com/erdilatifi/lumen/actions/runs/47683129099).
 - O38, `Design` on another machine: resolved in M48. `the_certified_design_is_bit_stable` pins λ, the threshold, the false-alarm bound and the power to their bits and the window to 93; it passed on Ubuntu, macOS and Windows in the `cross-os` jobs of CI run 47682014537 (https://github.com/erdilatifi/lumen/actions/runs/47682014537).
+- O34, the PPI++ and betting fixtures: resolved in M48 on a GitHub runner, since `confseq` never installed here. The `stats-fixtures` job of `machine-checks.yml` installs `ppi-python` 0.2.3 and `confseq` from commit c08c6a6 (both passed a SkillSpector review: every HIGH finding was in example notebooks' PNG output, a dataset downloader the fixtures never call, or confseq's vendored googletest) and regenerates both fixtures with `generate.py`. Run 47697182919 showed the packages agree with the earlier formula-based fixtures within 1.1e-16 and 2.0e-13, so the package values were committed; run 47697448900 regenerated them byte for byte (https://github.com/erdilatifi/lumen/actions/runs/47697448900).
 
 ## Rule for new work
 
