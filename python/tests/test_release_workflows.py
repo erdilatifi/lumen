@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -119,6 +120,21 @@ def test_the_release_pull_request_carries_updated_lock_files() -> None:
     assert "Cargo.lock sdk/python/uv.lock" in runs
     release = load("release.yml")["jobs"]["binaries"]
     assert any("--locked" in step.get("run", "") for step in steps(release))
+
+
+def test_every_versioned_file_follows_the_release() -> None:
+    config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
+    files = {entry["path"]: entry["jsonpath"] for entry in config["packages"]["."]["extra-files"]}
+    assert files == {
+        "Cargo.toml": "$.workspace.package.version",
+        "sdk/python/pyproject.toml": "$.project.version",
+        "web/src/api/openapi.json": "$.info.version",
+        "web/package.json": "$.version",
+    }
+    version = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))["."]
+    openapi = json.loads((ROOT / "web/src/api/openapi.json").read_text(encoding="utf-8"))
+    package = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
+    assert openapi["info"]["version"] == package["version"] == version
 
 
 def test_expected_files_match_the_build_matrix() -> None:
