@@ -93,7 +93,7 @@ Each path runs the same checker. The guide has one page per path with its input,
 | Python | `pip install ./sdk/python` from a checkout, then `lumen_verify.check(answer, passages)` | [Python](docs/book/src/paths/python.md) |
 | GitHub Action | `uses: erdilatifi/lumen@v0.1.0` with `input: answers.jsonl` | [Action](docs/book/src/paths/action.md) |
 
-Each path needs the `lumen` binary ([installing](docs/book/src/install.md)) and, except for `exact`, the verifier model: `lumen pull nli-deberta-v3-xsmall`. No release is tagged yet: until `v0.1.0`, build the binary from source as in the quickstart below, install the Python package from the checkout, and give the Action a binary you built with its `binary` input, since its download needs a release tag.
+Each path needs the `lumen` binary ([installing](docs/book/src/install.md)) and, except for `exact`, the verifier model: `lumen pull nli-deberta-v3-xsmall`. [`v0.1.0`](https://github.com/erdilatifi/lumen/releases/tag/v0.1.0) ships the binaries for Linux x86_64, macOS arm64 and Windows x86_64, the image `ghcr.io/erdilatifi/lumen` and the Action's download. Until `lumen-verify` is on PyPI (open item O3), install the Python package from the wheel for your platform on the release page.
 
 ## Assurance presets
 
