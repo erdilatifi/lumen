@@ -304,6 +304,10 @@ def t5_state(state: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def uses_dynamo(candidate: Candidate) -> bool:
+    return candidate.output != "first_token"
+
+
 def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> None:
     import torch
     import transformers
@@ -328,6 +332,7 @@ def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> 
         output_names=["logits"],
         dynamic_axes={"input_ids": {0: "batch", 1: "seq"}, "attention_mask": {0: "batch", 1: "seq"}},
         opset_version=OPSET,
+        dynamo=uses_dynamo(candidate),
     )
 
 

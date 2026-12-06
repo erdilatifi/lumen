@@ -113,3 +113,10 @@ def test_t5_weights_get_the_tied_encoder_embedding() -> None:
     }
     kept = backends.t5_state({"transformer.shared.weight": "w", "transformer.encoder.embed_tokens.weight": "e"})
     assert kept["transformer.encoder.embed_tokens.weight"] == "e"
+
+
+def test_only_the_t5_backend_uses_the_torchscript_exporter() -> None:
+    chosen = {name: backends.uses_dynamo(c) for name, c in backends.CANDIDATES.items()}
+    assert chosen == {name: c.output != "first_token" for name, c in backends.CANDIDATES.items()}
+    assert chosen["hhem-2.1-open"] is False
+    assert chosen["minicheck-roberta-large"] is True
