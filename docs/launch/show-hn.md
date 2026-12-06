@@ -20,4 +20,4 @@ What we measured, with the label type of each number:
 
 Every public number is a row in a claims ledger with its source file and label type, and CI fails when the README states a number without a ledger row. The method write-up regenerates its tables from committed data.
 
-Licence: Apache-2.0. The default relevance cross-encoder, `ms-marco-minilm-l6`, was trained on MS MARCO, whose terms allow non-commercial research use only; a commercial option is open item O1. Feedback on the method is most welcome.
+Licence: Apache-2.0. The default relevance cross-encoder, `ms-marco-minilm-l6`, was trained on MS MARCO, whose terms allow non-commercial research use only; for commercial use, remove `verify.relevance_min` from the pipeline and the model never runs. Feedback on the method is most welcome.
