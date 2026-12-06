@@ -98,9 +98,8 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | # | Item | Blocker | From |
 | --- | --- | --- | --- |
 | O1 | Commercial use of RAGTruth-fitted thresholds and of the `ms-marco-minilm-l6` reranker: MS MARCO allows non-commercial research use only. M47 found the default pipeline runs this model on every checked answer (`verify.relevance_min`), so it is in use without `--rerank` | owner licence decision | M32, M33, M36, M37, M38, M41, M47 |
-| O3 | Publish `lumen-verify` to PyPI with the platform wheels: create the pending publishers for `release-please.yml` and `release.yml` and the `pypi` environment | owner PyPI and GitHub accounts | M39, M41 |
-| O5 | Cut the first release (`v0.1.0` tag or the release-please pull request) and list the Action on the GitHub Marketplace | owner push and the Marketplace terms, which only the owner can accept | M39, M41 |
-| O6 | Make the GHCR package `lumen` public after its first push | owner GitHub account | M41 |
+| O3 | Publish `lumen-verify` 0.1.0 to PyPI: add the pending publisher for workflow `pypi.yml` (project `lumen-verify`, environment `pypi`), then run Actions → pypi with tag `v0.1.0`. The first upload from `release.yml` was refused because PyPI cannot match an attestation made inside a reusable workflow; uploads now run from the top-level `pypi.yml`, which `release.yml` starts | owner PyPI account | M39, M41, M48 |
+| O5 | List the Action on the GitHub Marketplace. `v0.1.0` was released on 2026-12-06 with binaries for three platforms, wheels, sdist, SBOM, replay demo and checksums (https://github.com/erdilatifi/lumen/releases/tag/v0.1.0) | the Marketplace terms, which only the owner can accept | M39, M41, M48 |
 | O9 | Build and run the Docker image with the `LUMEN_HOST` default | Docker stays stopped on this 5.8 GB machine; owner run | M39 |
 | O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
 | O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | a release build and a run on an otherwise idle machine; the processes that held `target/release/lumen.exe` (M45) were gone on 2026-12-06 (M46), so this waits only for a session that runs it | M39 |
@@ -126,7 +125,6 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O40 | Enable a DCO check on pull requests | repository admin (a GitHub App or a ruleset); the existing commits carry no `Signed-off-by`, so the owner first decides from which commit sign-off is required | M42 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
-| O43 | Check that the book with the Paths and Troubleshooting pages deploys to GitHub Pages; docs run 46638622325 built the book and the replay demo on 2026-12-01 (M45) | the docs build job builds the book and the replay demo without Pages; only the deploy job needs Pages; Pages on a private repository needs a paid plan, so the owner makes the repository public or pays | M42, M43 |
 | O44 | Organizations and tenants, SSO or OIDC, per-key quotas (ENT-1 in `docs/audit/ENTERPRISE_READINESS.md`) | owner decision: the project plan lists multi-tenant SaaS and SSO as non-goals, and adding them changes the data, auth and threat models | M46 |
 | O45 | Encryption at rest (ENT-2) | owner decision between SQLCipher (a C dependency plus key management) and volume encryption; the security guide recommends volume encryption until then | M46 |
 | O46 | Whether a real LLM obeys unscrubbed injected instructions (INJ-1) | owner approval for a paid hosted-LLM run; a local LLM is excluded on this machine | M46 |
@@ -150,6 +148,8 @@ Dropped from the devlog lists:
 - O8, the quickstarts on macOS and Windows: resolved in M45. The `cross-os` job ran all five quickstart scripts on Ubuntu, macOS and Windows and passed in CI run 46614321489 on 73bd2e6.
 - O33, the optional 10-hour fit rerun: decided in M44 under the owner's approval of every step that costs no money. It is declined; the M32 results stand with their recorded build.
 - O35, the cascade band: decided in M44 under the owner's approval of every step that costs no money. `configs/pipelines/default.yaml` keeps `verify.cascade` unset, so a `high` request does not load `nli-deberta-v3-small` (about 1 GB peak) on the lite profile; a pipeline can still set the band.
+- O43, the book on GitHub Pages: resolved in M48. Pages was never enabled while the repository was private; after it was made public on 2026-12-06, Pages was enabled with Actions as the source and docs run 47669117735 deployed the book and the replay demo (https://erdilatifi.github.io/lumen/, https://erdilatifi.github.io/lumen/demo/).
+- O6, the public GHCR image: resolved in M48. The package took the repository's public visibility on 2026-12-06; an anonymous registry token pulls the manifests of `ghcr.io/erdilatifi/lumen:latest` and `:v0.1.0` (HTTP 200).
 
 ## Rule for new work
 

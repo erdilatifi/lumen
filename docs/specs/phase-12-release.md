@@ -46,7 +46,7 @@ R10. T7, clean-container time to first verified answer, by path. `benchmarks/t7/
 ## Owner items
 
 - Run the dry run (Actions → release → Run workflow) and attach its result; it is the acceptance check and records T7.
-- Create the PyPI pending publisher for project `lumen-verify` and the `pypi` environment. PyPI checks the top-level workflow, so register two: `release-please.yml` (it calls `release.yml`, because a tag made with `GITHUB_TOKEN` starts no workflow) and `release.yml` (a tag pushed by hand). Make the GHCR package public after the first push.
+- Create the PyPI pending publisher for project `lumen-verify` and the `pypi` environment. PyPI checks the top-level workflow, so register two: `release-please.yml` (it calls `release.yml`, because a tag made with `GITHUB_TOKEN` starts no workflow) and `release.yml` (a tag pushed by hand). Superseded in M48: PyPI refused the attestation made inside the reusable `release.yml`, so uploads run from the top-level `pypi.yml`, which `release.yml` starts, and only `pypi.yml` needs a publisher. Make the GHCR package public after the first push.
 - Push the `v0.1.0` tag (or merge the release-please PR) to publish.
 
 ## Review

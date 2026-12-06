@@ -69,13 +69,25 @@ def test_image_is_pushed_only_when_publishing() -> None:
 
 
 def test_pypi_uses_trusted_publishing_without_a_token() -> None:
-    job = load("release.yml")["jobs"]["pypi"]
+    workflow = load("pypi.yml")
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    job = workflow["jobs"]["pypi"]
     assert job["environment"] == "pypi"
-    assert job["permissions"] == {"id-token": "write"}
+    assert job["permissions"] == {"contents": "read", "id-token": "write"}
     publish = [s for s in steps(job) if s.get("uses", "").startswith("pypa/gh-action-pypi-publish")]
     assert len(publish) == 1
     assert "password" not in publish[0].get("with", {})
     assert "secrets." not in str(job)
+    assert any("sha256sum --check --strict" in s.get("run", "") for s in steps(job))
+
+
+def test_the_release_starts_pypi_as_a_top_level_workflow() -> None:
+    job = load("release.yml")["jobs"]["pypi"]
+    assert job["needs"] == ["meta", "publish"]
+    assert job["permissions"] == {"actions": "write"}
+    assert "id-token" not in str(job)
+    assert [s["run"].split()[:3] for s in steps(job)] == [["gh", "workflow", "run"]]
+    assert "pypi.yml" in steps(job)[0]["run"]
 
 
 def test_release_please_grants_what_the_release_needs() -> None:
@@ -86,6 +98,7 @@ def test_release_please_grants_what_the_release_needs() -> None:
         "id-token": "write",
         "attestations": "write",
         "packages": "write",
+        "actions": "write",
     }
 
 

@@ -1,0 +1,48 @@
+name: pypi
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose lumen-verify wheels and sdist go to PyPI, for example v0.1.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi-${{ inputs.tag }}
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - name: The tag matches the package version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="$(python3 -c "import tomllib; print(tomllib.load(open('sdk/python/pyproject.toml', 'rb'))['project']['version'])")"
+          [ "$TAG" = "v$version" ] || { echo "tag $TAG does not match lumen-verify $version" >&2; exit 1; }
+      - name: Download the release's lumen-verify files and check them against SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pypi"
+          cd "$RUNNER_TEMP/pypi"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'lumen_verify-*' --pattern SHA256SUMS.txt
+          grep ' lumen_verify-' SHA256SUMS.txt | sha256sum --check --strict
+          [ "$(ls lumen_verify-* | wc -l)" = "$(grep -c ' lumen_verify-' SHA256SUMS.txt)" ]
+          rm SHA256SUMS.txt
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: ${{ runner.temp }}/pypi
