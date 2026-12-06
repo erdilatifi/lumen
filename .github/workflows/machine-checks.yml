@@ -30,7 +30,7 @@ jobs:
       - name: Serve
         run: |
           free -m
-          LUMEN_PIPELINE=machine-check-high target/release/lumen serve --port 7700 --data-dir "$RUNNER_TEMP/data" > "$RUNNER_TEMP/serve.log" 2>&1 &
+          LUMEN_VERIFY_OPEN=1 LUMEN_PIPELINE=machine-check-high target/release/lumen serve --port 7700 --data-dir "$RUNNER_TEMP/data" > "$RUNNER_TEMP/serve.log" 2>&1 &
           for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:7700/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:7700/health
       - name: An answer with sentences inside the cascade band is judged again by the cascade model
