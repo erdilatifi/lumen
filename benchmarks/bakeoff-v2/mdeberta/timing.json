@@ -1,0 +1,17 @@
+{
+  "backend": "mdeberta-v3-base-xnli",
+  "requests": 198,
+  "sentences": 1265,
+  "seconds": 1402.718,
+  "wall_seconds": 1404,
+  "sentences_per_s": 0.9,
+  "p50_ms": 6645.9,
+  "p95_ms": 13915.0,
+  "peak_working_set_bytes": 1303982080,
+  "disk_bytes": 354996377,
+  "weights": "int8",
+  "exit_code": 0,
+  "label_type": "measured",
+  "runner": "github ubuntu-latest",
+  "peak_source": "maximum resident set size"
+}

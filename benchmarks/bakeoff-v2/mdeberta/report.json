@@ -1,0 +1,80 @@
+{
+  "sample": {
+    "answers": 198,
+    "groups": 33,
+    "sha256": "c459a6db2de2f7cd2d0868bb210ddd1cb3f104b2cd24ee5783e0b2d489c73608"
+  },
+  "label_type": "human-labelled (RAGTruth annotators), fit split, registered sample",
+  "sentences": 1265,
+  "unsupported": 94,
+  "backends": {
+    "mdeberta-v3-base-xnli": {
+      "sentences": 1265,
+      "unsupported": 94,
+      "missing": 8,
+      "auroc": {
+        "value": 0.718598397441721,
+        "low": 0.6699338663686326,
+        "high": 0.7737816274289773,
+        "clusters": 33
+      },
+      "aurc": {
+        "value": 0.03165359319212507,
+        "low": 0.018163485130406744,
+        "high": 0.04963848523099142,
+        "clusters": 33
+      },
+      "guarded_auroc": {
+        "value": 0.7210740047604339,
+        "low": 0.6710007482232847,
+        "high": 0.776351009500592,
+        "clusters": 33
+      },
+      "guarded_aurc": {
+        "value": 0.031392173724655865,
+        "low": 0.017737979064770794,
+        "high": 0.04967137036420849,
+        "clusters": 33
+      }
+    }
+  },
+  "cost": {
+    "mdeberta-v3-base-xnli": {
+      "backend": "mdeberta-v3-base-xnli",
+      "requests": 198,
+      "sentences": 1265,
+      "seconds": 1402.718,
+      "wall_seconds": 1404,
+      "sentences_per_s": 0.9,
+      "p50_ms": 6645.9,
+      "p95_ms": 13915.0,
+      "peak_working_set_bytes": 1303982080,
+      "disk_bytes": 354996377,
+      "weights": "int8",
+      "exit_code": 0,
+      "label_type": "measured",
+      "runner": "github ubuntu-latest",
+      "peak_source": "maximum resident set size"
+    }
+  },
+  "fires": [
+    {
+      "backend": "mdeberta-v3-base-xnli",
+      "human_supported": 1163,
+      "false_fires": 6,
+      "share": 0.005159071367153913,
+      "low": 0.002366529469402772,
+      "high": 0.01120982977027046,
+      "within_limit": true,
+      "by_reason": {
+        "number_mismatch": 2,
+        "entity_mismatch": 4
+      },
+      "fired_on_unsupported": 3
+    }
+  ],
+  "default": {
+    "decision": "No backend is eligible by result; mdeberta-v3-base-xnli stays the default.",
+    "checks": []
+  }
+}
