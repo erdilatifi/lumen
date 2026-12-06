@@ -1,6 +1,9 @@
 name: aggrefact
 
 on:
+  push:
+    branches: [bench/aggrefact]
+    paths: [.github/workflows/aggrefact.yml]
   workflow_dispatch:
     inputs:
       max_per_subset:
