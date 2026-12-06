@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Cpu, KeyRound, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { backend } from "@/api/backend-context";
+import { backend, setApiKey, storedApiKey } from "@/api/backend-context";
+import { KeyForm } from "@/components/key-prompt";
 import { keys, useCollection, useKeys, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
@@ -140,6 +141,7 @@ function ApiKeys() {
   const create = useMutation({
     mutationFn: () => backend().createKey(name.trim()),
     onSuccess: (k) => {
+      if (!storedApiKey()) setApiKey(k.key);
       setCreated(k.key);
       setName("");
       client.invalidateQueries({ queryKey: keys.keys });
@@ -175,6 +177,10 @@ function ApiKeys() {
           </div>
         )}
         <ErrorNote error={create.error ?? revoke.error} />
+        <div className="space-y-2">
+          <p className="text-xs text-muted">{storedApiKey() ? "This browser sends a saved key. Replace it:" : "This browser sends no key. Save one to use a server with keys:"}</p>
+          <KeyForm label="Save key" />
+        </div>
         {list.data?.length ? (
           <ul className="divide-y divide-line border border-line">
             {list.data.map((k) => (
