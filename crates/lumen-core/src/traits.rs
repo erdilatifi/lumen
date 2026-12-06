@@ -23,9 +23,30 @@ pub trait Reranker: Send + Sync {
     fn score(&self, query: &str, passages: &[String]) -> Result<Vec<f32>>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tuning {
+    pub supported: f32,
+    pub partial: f32,
+    pub margin: f32,
+}
+
 pub trait Verifier: Send + Sync {
     fn id(&self) -> &str;
     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>>;
+
+    fn tuning(&self) -> Option<Tuning> {
+        None
+    }
+
+    fn entailment_pairs(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
+        pairs
+            .iter()
+            .map(|(claim, premise)| {
+                let scores = self.entailment(claim, std::slice::from_ref(premise))?;
+                Ok(scores.first().copied().unwrap_or(0.0))
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

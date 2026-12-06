@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from lumen_lab import audit, stage2, stats
+from lumen_lab.shown import graded
 
 RISKS = (0.05, 0.10)
 FLOOR = 10
@@ -87,7 +88,7 @@ def outcomes(
         if not answerable and case_id in moved:
             dropped["labelled unanswerable, audited answerable"] += 1
             continue
-        answer = row.get("answer") or ""
+        answer = graded(row)
         candidate = not row.get("error") and bool(answer.strip()) and row.get("abstain_reason") not in REFUSALS
         label = stage2.verdict(dict(row))
         if candidate and answerable and label is None:

@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lumen.dev/schemas/certificate-1.json",
+  "title": "lumen-certificate/1",
+  "description": "A risk certificate written by lumen certify. certificate_sha256 is the SHA-256 of the file with that field empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "binding", "binding_sha256", "preset", "verdict", "released_share", "target", "miss", "sequence", "sensitivity", "counts", "reviewers", "run_sha256", "prior_runs", "issued_at"],
+  "properties": {
+    "format": { "const": "lumen-certificate/1" },
+    "binding": { "$ref": "#/$defs/binding" },
+    "binding_sha256": { "$ref": "#/$defs/sha256" },
+    "preset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "alpha", "delta"],
+      "properties": {
+        "name": { "type": "string" },
+        "alpha": { "$ref": "#/$defs/share" },
+        "delta": { "$ref": "#/$defs/share" }
+      }
+    },
+    "verdict": { "$ref": "#/$defs/verdict" },
+    "released_share": { "oneOf": [{ "$ref": "#/$defs/share" }, { "type": "null" }] },
+    "target": { "type": "number" },
+    "miss": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["upper", "binding_tier", "per_tier", "assumption"],
+      "properties": {
+        "upper": { "$ref": "#/$defs/share" },
+        "binding_tier": { "type": "string" },
+        "per_tier": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "controls", "missed", "upper"],
+            "properties": {
+              "name": { "type": "string" },
+              "controls": { "$ref": "#/$defs/count" },
+              "missed": { "$ref": "#/$defs/count" },
+              "upper": { "$ref": "#/$defs/share" }
+            }
+          }
+        },
+        "assumption": { "type": "string" }
+      }
+    },
+    "sequence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["threshold", "released", "errors", "upper", "passed"],
+        "properties": {
+          "threshold": { "type": "number" },
+          "released": { "$ref": "#/$defs/count" },
+          "errors": { "$ref": "#/$defs/count" },
+          "upper": { "oneOf": [{ "$ref": "#/$defs/share" }, { "type": "null" }] },
+          "passed": { "type": "boolean" }
+        }
+      }
+    },
+    "sensitivity": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["assumed_miss", "verdict"],
+        "properties": {
+          "assumed_miss": { "$ref": "#/$defs/share" },
+          "verdict": { "$ref": "#/$defs/verdict" }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "answers", "released", "errors", "controls", "missed", "disagreements"],
+      "properties": {
+        "items": { "$ref": "#/$defs/count" },
+        "answers": { "$ref": "#/$defs/count" },
+        "released": { "$ref": "#/$defs/count" },
+        "errors": { "$ref": "#/$defs/count" },
+        "controls": { "$ref": "#/$defs/pair" },
+        "missed": { "$ref": "#/$defs/pair" },
+        "disagreements": { "$ref": "#/$defs/count" }
+      }
+    },
+    "reviewers": { "type": "array", "items": { "type": "string" } },
+    "run_sha256": { "$ref": "#/$defs/sha256" },
+    "prior_runs": { "type": "array", "items": { "type": "string" } },
+    "issued_at": { "type": "string" },
+    "generator": { "type": "string" },
+    "certificate_sha256": { "type": "string", "pattern": "^([0-9a-f]{64})?$" }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "share": { "type": "number", "minimum": 0, "maximum": 1 },
+    "count": { "type": "integer", "minimum": 0 },
+    "pair": { "type": "array", "items": { "$ref": "#/$defs/count" }, "minItems": 2, "maxItems": 2 },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "verifier", "backend_sha256", "calibration", "mode", "uncertain_margin", "assurance", "escalation"],
+      "properties": {
+        "format": { "const": "lumen-certificate-binding/1" },
+        "verifier": { "type": "string" },
+        "backend_sha256": { "type": ["string", "null"] },
+        "calibration": { "type": ["string", "null"] },
+        "mode": { "type": "string" },
+        "uncertain_margin": { "type": "number" },
+        "assurance": { "type": ["string", "null"] },
+        "escalation": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["backend", "backend_sha256", "band"],
+              "properties": {
+                "backend": { "type": "string" },
+                "backend_sha256": { "type": ["string", "null"] },
+                "band": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "verdict": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "threshold", "released_share"],
+          "properties": {
+            "status": { "const": "certified" },
+            "threshold": { "type": "number" },
+            "released_share": { "$ref": "#/$defs/share" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "certifiable_alpha"],
+          "properties": {
+            "status": { "const": "not_certifiable" },
+            "certifiable_alpha": { "oneOf": [{ "$ref": "#/$defs/share" }, { "type": "null" }] }
+          }
+        }
+      ]
+    }
+  }
+}

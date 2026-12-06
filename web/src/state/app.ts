@@ -8,10 +8,12 @@ interface AppState {
   theme: Theme;
   traceId: string | null;
   paletteOpen: boolean;
+  needsKey: boolean;
   setCollection: (collection: string) => void;
   toggleTheme: () => void;
   openTrace: (id: string | null) => void;
   setPaletteOpen: (open: boolean) => void;
+  setNeedsKey: (needsKey: boolean) => void;
 }
 
 interface Persisted {
@@ -41,10 +43,12 @@ export const useApp = create<AppState>()(
       theme: DEFAULT_THEME,
       traceId: null,
       paletteOpen: false,
+      needsKey: false,
       setCollection: (collection) => set({ collection }),
       toggleTheme: () => set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),
       openTrace: (traceId) => set({ traceId }),
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+      setNeedsKey: (needsKey) => set({ needsKey }),
     }),
     {
       name: "lumen.app",

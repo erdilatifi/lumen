@@ -1,0 +1,85 @@
+{
+  "format": "lumen-certify-labels/1",
+  "reviewer": "claude-a",
+  "items": {
+    "016fcd140c9bd447": {
+      "flagged": [
+        1
+      ],
+      "seconds": 5.1
+    },
+    "21df28ad99ec4062": {
+      "flagged": [
+        4,
+        5
+      ],
+      "seconds": 8.1
+    },
+    "21dfb0e110c3cb19": {
+      "flagged": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "seconds": 13.5
+    },
+    "43080d02ebd7586a": {
+      "flagged": [
+        0
+      ],
+      "seconds": 3.6
+    },
+    "45ee782243bd8fbd": {
+      "flagged": [
+        8,
+        11
+      ],
+      "seconds": 6.1
+    },
+    "a84b99e4f6a45288": {
+      "flagged": [
+        2,
+        3,
+        4,
+        6
+      ],
+      "seconds": 7.5
+    },
+    "b8114bae5b9977e7": {
+      "flagged": [
+        0,
+        2,
+        5,
+        7,
+        8
+      ],
+      "seconds": 7.3
+    },
+    "c5b4405fcfceed9d": {
+      "flagged": [
+        1,
+        3,
+        7,
+        9
+      ],
+      "seconds": 6.4
+    },
+    "dca2974aa0ff3fde": {
+      "flagged": [],
+      "seconds": 58.7
+    },
+    "f67356b1dd97dd56": {
+      "flagged": [
+        3,
+        5,
+        10,
+        12,
+        13
+      ],
+      "seconds": 8.4
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "r_star": 0.219551,
+  "interval": [
+    0.18147,
+    0.219551
+  ],
+  "pool_sha256": "e7a35f8bf2ff4e1d1b5f6d08ba122a77d5446086af6d013122d66d2eb11c1746",
+  "pool_items": 10473,
+  "shares": {
+    "exact": 0.00017985611510791367,
+    "trim": 0.0019216910881575786,
+    "format-number": 0.00546448087431694,
+    "format-version": 0.0,
+    "format-date": 0.0
+  },
+  "counts": {
+    "exact": 5560,
+    "trim": 4163,
+    "format-number": 366,
+    "format-version": 75,
+    "format-date": 4
+  },
+  "label_type": "constructed"
+}

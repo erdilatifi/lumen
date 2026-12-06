@@ -12,6 +12,8 @@ pub enum Error {
     Storage(String),
     #[error("llm policy: {0}")]
     Policy(String),
+    #[error("forbidden: {0}")]
+    Forbidden(String),
     #[error("upstream: {0}")]
     Upstream(String),
     #[error(transparent)]

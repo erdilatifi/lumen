@@ -23,3 +23,10 @@ python/runs
 /data/revisions
 /docs/book/book
 /.lumen-demo
+# Added by code-review-graph
+.code-review-graph/
+# >>> code-review-graph install files >>>
+# Added by `code-review-graph install --gitignore`. `uninstall` removes this block.
+/.mcp.json
+# <<< code-review-graph install files <<<
+/docs/strategy/

@@ -1,20 +1,32 @@
 mod bench;
+mod certify;
+mod doctor;
+mod evidence;
+mod proxy;
+mod settings;
+mod stats;
+mod verify;
 
 use std::cell::Cell;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
-use clap::{Parser, Subcommand};
-use lumen_core::events::QueryEvent;
+use clap::parser::ValueSource;
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
 use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
 use lumen_server::answer::AnswerRequest;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
+
+const NO_COLLECTIONS: &str =
+    "no collections yet; index one with `lumen ingest <path> --collection <name>`";
+const NO_INDEXES: &str = "no indexes yet; build one with `lumen ingest <path> --collection <name>`";
 
 #[derive(Parser)]
 #[command(
@@ -38,6 +50,18 @@ struct Cli {
         help = "Let no LLM read document text; answers copy cited sentences from the sources (also LUMEN_NO_LLM=1)"
     )]
     no_llm: bool,
+    #[arg(
+        long,
+        global = true,
+        help = "A TSV of alias<TAB>canonical names that the typed guards treat as equal (verify, serve and query)"
+    )]
+    glossary: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "Read settings from this lumen.toml (also LUMEN_CONFIG) [default: ./lumen.toml when it exists]"
+    )]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -110,10 +134,52 @@ enum Command {
     },
     #[command(about = "Run the web app, the HTTP API and /mcp")]
     Serve {
-        #[arg(long, default_value = "127.0.0.1", help = "Address to listen on")]
+        #[arg(
+            long,
+            env = "LUMEN_HOST",
+            default_value = "127.0.0.1",
+            help = "Address to listen on"
+        )]
         host: String,
         #[arg(long, short, default_value_t = 7700, help = "Port to listen on")]
         port: u16,
+        #[arg(
+            long,
+            visible_alias = "verifier",
+            help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
+        )]
+        backend: Option<String>,
+        #[arg(
+            long,
+            help = "Enforce a certificate.json: refuse to start on a configuration mismatch, release only sentences at its threshold"
+        )]
+        certificate: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "FILE",
+            requires = "certificate",
+            help = "Watch this monitor.json from certify monitor init: an alarm changes what is released"
+        )]
+        monitor: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "ACTION",
+            requires = "monitor",
+            help = "What an alarm does: abstain releases nothing, exact releases only verbatim quotes, annotate releases as certified with a notice [default: abstain, with a notice at start]"
+        )]
+        on_alarm: Option<lumen_certify::OnAlarm>,
+        #[arg(
+            long,
+            value_name = "RUN_DIR",
+            help = "Mount a certification run for blind labelling at /certify"
+        )]
+        certify: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "FILE",
+            help = "Append every /v1/verify request and report to a local lumen-record/1 log"
+        )]
+        record: Option<PathBuf>,
     },
     #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
@@ -127,6 +193,43 @@ enum Command {
         fail_every: Option<u64>,
         #[arg(long, default_value_t = 15, help = "Delay between streamed tokens")]
         delay_ms: u64,
+        #[arg(
+            long,
+            default_value_t = 0,
+            help = "Delay before a whole reply; a streamed reply spreads it evenly over its words instead of --delay-ms"
+        )]
+        generation_ms: u64,
+        #[arg(
+            long,
+            help = "Model id every reply carries, whatever the request asked for"
+        )]
+        reply_model: Option<String>,
+        #[arg(
+            long,
+            help = "File whose text is every reply, instead of the extractive answer"
+        )]
+        reply_file: Option<PathBuf>,
+    },
+    #[command(
+        about = "Run an OpenAI-compatible proxy on port 7702 that verifies each reply against the evidence in its request"
+    )]
+    Proxy(proxy::Args),
+    #[command(
+        about = "Copy the data directory into an empty folder; the database is copied consistently while the server runs"
+    )]
+    Backup {
+        #[arg(help = "An empty or missing folder outside the data directory")]
+        dir: PathBuf,
+    },
+    #[command(about = "Restore a backup into an empty data directory")]
+    Restore {
+        #[arg(help = "A folder written by `lumen backup`")]
+        dir: PathBuf,
+    },
+    #[command(about = "Show the latest changes made through the API: who, what and the status")]
+    Audit {
+        #[arg(long, default_value_t = 50, help = "How many events to show")]
+        limit: usize,
     },
     #[command(about = "Create, list and revoke API keys")]
     Key {
@@ -148,11 +251,145 @@ enum Command {
         #[command(subcommand)]
         action: LabAction,
     },
+    #[command(
+        about = "Check the setup: config, profile, data folder, models, memory and proxy secrets; exit 1 when a check fails"
+    )]
+    Doctor {
+        #[arg(long, help = "Print the checks as JSON")]
+        json: bool,
+    },
+    #[command(about = "Show the settings in effect and where each one came from")]
+    Config {
+        #[command(subcommand)]
+        action: ConfigAction,
+    },
+    #[command(about = "Write ./lumen.toml for a hardware profile")]
+    Init {
+        #[arg(long, value_parser = parse_profile, help = "lite, standard, workstation or server")]
+        preset: lumen_models::Profile,
+    },
+    #[command(
+        about = "Check an answer against its passages, sentence by sentence, with no network and no LLM",
+        long_about = "Check an answer against its passages, sentence by sentence, with no network and no LLM.
+
+INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line; Ragas rows (response, retrieved_contexts) and DeepEval rows (actual_output, retrieval_context) are read as they are. Reports are written as JSONL. With --assurance exact a sentence is released only when it is a verbatim quote of a passage in a safe context, and no model is loaded. With --assurance high the uncertain band of verify.cascade is judged again by the larger cascade model, loaded on first use; it never falls back to the small model. Exit codes: 0 done, 1 a --fail-on expression is true, 2 input error, 3 a verifier model is not downloaded or cannot load, 4 the cascade model does not fit in free memory, 5 --certificate does not match the running configuration, is not certifiable, or does not cover a request's assurance, or --monitor is bound to another certificate or does not replay."
+    )]
+    Verify {
+        #[arg(
+            help = "A JSON or JSONL file, or - for stdin",
+            conflicts_with = "answer"
+        )]
+        input: Option<String>,
+        #[arg(long, help = "Check this answer instead of reading INPUT")]
+        answer: Option<String>,
+        #[arg(
+            long = "passage",
+            requires = "answer",
+            help = "A passage for --answer; repeat for more (ids p1, p2, ...)"
+        )]
+        passages: Vec<String>,
+        #[arg(long, requires = "answer", help = "The question for --answer")]
+        question: Option<String>,
+        #[arg(
+            long,
+            help = "Read request fields from other keys, such as answer=response,passages=contexts"
+        )]
+        map: Vec<String>,
+        #[arg(long, help = "Write JSONL reports here instead of stdout")]
+        out: Option<PathBuf>,
+        #[arg(long, help = "Print the JSON report for --answer instead of a table")]
+        json: bool,
+        #[arg(
+            long,
+            help = "Exit 1 when METRIC > N or METRIC >= N holds; METRIC is a verdict count or <verdict>_rate, comma separated"
+        )]
+        fail_on: Vec<String>,
+        #[arg(
+            long,
+            value_parser = ["standard", "exact", "high"],
+            help = "standard checks entailment with the verifier model; high also sends the uncertain band to the cascade model; exact releases only verbatim quotes in a safe context and needs no model [default: each request's options.assurance]"
+        )]
+        assurance: Option<String>,
+        #[arg(
+            long,
+            help = "Enforce this certificate.json: release only sentences at its threshold, exit 5 when it does not match"
+        )]
+        certificate: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "FILE",
+            requires = "certificate",
+            help = "Watch this monitor.json from certify monitor init: an alarm changes what is released"
+        )]
+        monitor: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "ACTION",
+            requires = "monitor",
+            help = "What an alarm does: abstain releases nothing, exact releases only verbatim quotes, annotate releases as certified with a notice [default: abstain, with a notice at start]"
+        )]
+        on_alarm: Option<lumen_certify::OnAlarm>,
+        #[arg(
+            long,
+            help = "Most passages per request [default: LUMEN_VERIFY_MAX_PASSAGES or 64]"
+        )]
+        max_passages: Option<usize>,
+        #[arg(
+            long,
+            help = "Most answer sentences per request [default: LUMEN_VERIFY_MAX_SENTENCES or 200]"
+        )]
+        max_sentences: Option<usize>,
+        #[arg(
+            long,
+            help = "Most bytes per request [default: LUMEN_VERIFY_MAX_BYTES or 1048576]"
+        )]
+        max_bytes: Option<usize>,
+        #[arg(
+            long,
+            visible_alias = "verifier",
+            help = "Verifier backend: a registry id, a directory under <models>/backends, or onnx:<dir> [default: the pipeline's verify model]"
+        )]
+        backend: Option<String>,
+        #[arg(
+            long,
+            conflicts_with_all = ["input", "answer", "out", "json", "fail_on", "certificate"],
+            help = "Read one request per line from stdin and write one report or error line per request to stdout"
+        )]
+        stdio: bool,
+    },
+    #[command(
+        about = "Certify a verifier configuration from blind human labels",
+        long_about = "Certify a verifier configuration from blind human labels.
+
+Sample answers uniformly from a collection's traces or a --record log, build blind items with planted controls, label them in lumen serve --certify, then issue certificate.json. verify --certificate and serve --certificate enforce it. Exit codes: 0 done, 2 input error, 3 verifier error."
+    )]
+    Certify {
+        #[command(subcommand)]
+        action: CertifyAction,
+    },
+    #[command(
+        about = "Portable evidence records: build, re-check and export",
+        long_about = "Portable evidence records: build, re-check and export.
+
+Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs locally and sends nothing. Exit codes: 0 done, 2 input error."
+    )]
+    Evidence {
+        #[command(subcommand)]
+        action: evidence::EvidenceAction,
+    },
+    #[command(about = "Statistics over exported reference answers")]
+    Stats {
+        #[command(subcommand)]
+        action: StatsAction,
+    },
     #[command(about = "Print the OpenAPI document")]
     Openapi,
     #[command(about = "Download a model ahead of first use")]
     Pull {
-        #[arg(default_value = lumen_models::DEFAULT_READER, help = "Model name")]
+        #[arg(
+            default_value = lumen_models::DEFAULT_READER,
+            help = "Model id, such as nli-deberta-v3-xsmall (the verifier) or bge-small-en-v1.5 (the embedder); the default is the extractive reader"
+        )]
         model: String,
     },
     #[command(about = "Delete old document revisions that nothing cites")]
@@ -178,6 +415,11 @@ enum KeyAction {
             help = "Read groups, comma separated [default: open collections only]"
         )]
         groups: Vec<String>,
+        #[arg(
+            long,
+            help = "reader, editor or admin [default: admin in group '*', editor otherwise]"
+        )]
+        role: Option<lumen_store::Role>,
     },
     #[command(about = "List keys")]
     List,
@@ -189,6 +431,8 @@ enum KeyAction {
         #[arg(value_delimiter = ',', help = "Read groups, comma separated")]
         groups: Vec<String>,
     },
+    #[command(about = "Set the role of a key: reader, editor or admin")]
+    Role { id: String, role: lumen_store::Role },
 }
 
 #[derive(Subcommand)]
@@ -212,6 +456,126 @@ enum IndexAction {
 }
 
 #[derive(Subcommand)]
+enum StatsAction {
+    #[command(
+        about = "Learn-then-test over a threshold path, printed as JSON",
+        long_about = "Learn-then-test over a threshold path, printed as JSON.
+
+ANSWERS is JSONL with one {\"sentences\": [{\"support\", \"flagged\"}]} object per answer. An answer is released at a threshold when one of its sentences has support at or above it, and it is an error when any released sentence is flagged. Grid points are tested in order with a binomial test at the target; a point that releases no answer is skipped, and the walk stops at the first point that fails; chosen is the last point that passed. Exit codes: 0 done, 2 input error."
+    )]
+    Ltt {
+        #[arg(help = "A JSONL file of answers")]
+        answers: PathBuf,
+        #[arg(
+            long,
+            help = "Largest tolerated flagged share among released sentences"
+        )]
+        target: f64,
+        #[arg(long, help = "Error level of the whole walk")]
+        delta: f64,
+        #[arg(
+            long,
+            default_value = "1,0.95,0.9,0.85,0.8,0.75,0.7,0.65,0.6,0.55,0.5",
+            help = "Support thresholds, strictly decreasing, comma separated"
+        )]
+        grid: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum CertifyAction {
+    #[command(about = "Sample answers into a new run directory")]
+    Sample {
+        #[arg(long, help = "Run directory to create")]
+        out: PathBuf,
+        #[arg(
+            long,
+            conflicts_with = "from_log",
+            required_unless_present = "from_log",
+            help = "Sample from this collection's stored traces"
+        )]
+        collection: Option<String>,
+        #[arg(
+            long,
+            help = "Sample from a lumen-record/1 log written by serve --record"
+        )]
+        from_log: Option<PathBuf>,
+        #[arg(long, help = "Natural controls: JSONL of known unsupported sentences")]
+        natural: Option<PathBuf>,
+        #[arg(long, default_value = "certified", help = "Preset: certified or high")]
+        preset: String,
+        #[arg(long, help = "Sampling seed [default: random, recorded in run.json]")]
+        seed: Option<u64>,
+        #[arg(long, help = "Answers to sample [default: from the preset]")]
+        answers: Option<usize>,
+        #[arg(long, help = "Assurance the certificate binds to")]
+        assurance: Option<String>,
+    },
+    #[command(about = "Verify the sampled answers and write blind items")]
+    Build {
+        #[arg(help = "Run directory")]
+        run: PathBuf,
+    },
+    #[command(about = "Issue certificate.json from the reviewers' labels")]
+    Issue {
+        #[arg(help = "Run directory")]
+        run: PathBuf,
+        #[arg(
+            long = "prior",
+            help = "Earlier run directories whose controls estimate the miss rate"
+        )]
+        priors: Vec<PathBuf>,
+        #[arg(
+            long,
+            help = "Model id that generated the certified answers; lumen proxy needs it"
+        )]
+        generator: Option<String>,
+    },
+    #[command(about = "Show labelling progress, the certificate and its monitor")]
+    Status {
+        #[arg(help = "Run directory")]
+        run: PathBuf,
+    },
+    #[command(about = "Watch a certificate with a sampled label stream")]
+    Monitor {
+        #[command(subcommand)]
+        action: MonitorAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ConfigAction {
+    #[command(
+        about = "Print each setting with its value and source: flag, env, lumen.toml, .env, auto or default"
+    )]
+    Show {
+        #[arg(long, help = "Print JSON")]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum MonitorAction {
+    #[command(about = "Start RUN/monitor.json for the run's certificate")]
+    Init {
+        #[arg(help = "Run directory holding certificate.json")]
+        run: PathBuf,
+        #[arg(
+            long,
+            help = "Labels per day the stream will deliver; the stated detection delay is window / rate days"
+        )]
+        label_rate: f64,
+    },
+    #[command(about = "Add a labelled batch run to the stream and update the alarm")]
+    Add {
+        #[arg(help = "Run directory holding certificate.json and monitor.json")]
+        run: PathBuf,
+        #[arg(help = "A labelled run sampled after the certificate")]
+        batch: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
 enum LabAction {
     #[command(about = "Turn a trace into a test case")]
     Promote {
@@ -225,8 +589,9 @@ enum LabAction {
         #[arg(
             long,
             value_delimiter = ',',
+            visible_alias = "backend",
             default_value = "lexical,nli-deberta-v3-xsmall,nli-deberta-v3-small",
-            help = "Verifiers to score, comma separated"
+            help = "Verifier backends to score, comma separated"
         )]
         verifiers: Vec<String>,
         #[arg(long, help = "Write scores as JSONL here")]
@@ -240,6 +605,12 @@ enum LabAction {
         #[arg(long, help = "Embed as queries rather than passages")]
         query: bool,
         #[arg(long, help = "Write vectors as JSONL here")]
+        out: PathBuf,
+    },
+    #[command(about = "Run the typed guards on a JSONL file of {id, claim, evidence} items")]
+    Guards {
+        input: PathBuf,
+        #[arg(long, help = "Write one {id, fired} JSON line per item here")]
         out: PathBuf,
     },
     #[command(about = "Re-anchor spans across revision pairs with every method")]
@@ -321,6 +692,17 @@ fn load_dotenv() {
     }
 }
 
+fn init(preset: lumen_models::Profile) -> Result<()> {
+    let path = Path::new("lumen.toml");
+    if path.exists() {
+        eprintln!("error: lumen.toml already exists; edit it or remove it first");
+        std::process::exit(2);
+    }
+    std::fs::write(path, settings::template(preset))?;
+    println!("wrote lumen.toml with profile = \"{}\"", preset.name());
+    Ok(())
+}
+
 fn parse_profile(text: &str) -> std::result::Result<lumen_models::Profile, String> {
     lumen_models::Profile::parse(text)
         .ok_or_else(|| "expected lite, standard, workstation or server".to_string())
@@ -338,9 +720,39 @@ fn profile_var() -> Option<lumen_models::Profile> {
 fn main() -> Result<()> {
     let from_process = std::env::var_os("LUMEN_PROFILE").is_some();
     let env_profile = profile_var();
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches)?;
+    let typed = |id: &str| matches.value_source(id) == Some(ValueSource::CommandLine);
+    let flags: Vec<(&'static str, String)> = [
+        (
+            "LUMEN_PROFILE",
+            cli.profile
+                .filter(|_| typed("profile"))
+                .map(|p| p.name().to_string()),
+        ),
+        (
+            "LUMEN_DATA_DIR",
+            cli.data_dir
+                .as_ref()
+                .filter(|_| typed("data_dir"))
+                .map(|d| d.display().to_string()),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(variable, value)| Some((variable, value?)))
+    .collect();
+    let mut settings = settings::load(cli.config.as_deref(), &flags);
+    if let Err(e) = &settings
+        && !matches!(cli.command, Command::Doctor { .. })
+    {
+        eprintln!("error: {e:#}");
+        std::process::exit(2);
+    }
     load_dotenv();
+    if let Ok(s) = &mut settings {
+        s.mark_dotenv();
+    }
     let config_profile = if from_process { None } else { profile_var() };
-    let cli = Cli::parse();
     lumen_models::init_system(cli.profile, env_profile, config_profile);
     let budget = lumen_models::cpu_budget();
     if std::env::var_os("RAYON_NUM_THREADS").is_none() {
@@ -350,10 +762,10 @@ fn main() -> Result<()> {
         .worker_threads(budget.tokio)
         .enable_all()
         .build()?
-        .block_on(run(cli))
+        .block_on(run(cli, settings))
 }
 
-async fn run(cli: Cli) -> Result<()> {
+async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -361,8 +773,29 @@ async fn run(cli: Cli) -> Result<()> {
         )
         .with_writer(std::io::stderr)
         .init();
+    match &cli.command {
+        Command::Init { preset } => return init(*preset),
+        Command::Evidence { action } => std::process::exit(i32::from(evidence::run(action))),
+        Command::Config {
+            action: ConfigAction::Show { json },
+        } => return settings?.show(*json),
+        Command::Doctor { json } => {
+            let first = doctor::config(&settings);
+            let config = ServerConfig::load(cli.data_dir.as_deref());
+            let code = doctor::run(first, config.as_ref().ok(), *json)?;
+            if let Err(e) = config {
+                eprintln!("error: {e:#}");
+                std::process::exit(1);
+            }
+            std::process::exit(i32::from(code));
+        }
+        _ => {}
+    }
     let mut config = ServerConfig::load(cli.data_dir.as_deref())?;
     config.no_llm |= cli.no_llm;
+    if let Some(path) = &cli.glossary {
+        config.glossary = Arc::new(lumen_verify::typed::Glossary::load(path)?);
+    }
     match cli.command {
         Command::Ingest {
             source,
@@ -455,14 +888,45 @@ async fn run(cli: Cli) -> Result<()> {
             if let Some(c) = engine.store.collection(&req.retrieve.collection)? {
                 engine.admit_provider(&c, req.provider.as_deref())?;
             }
-            ask(engine, req, json).await
+            let code = ask(engine, req, json).await?;
+            std::io::stdout().flush()?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+            Ok(())
         }
-        Command::Serve { host, port } => {
+        Command::Serve {
+            host,
+            port,
+            backend,
+            certificate,
+            monitor,
+            on_alarm,
+            certify,
+            record,
+        } => {
+            if let Some(backend) = backend {
+                config.pipeline.verify.model = backend;
+            }
             let addr = format!("{host}:{port}")
                 .parse()
                 .context("invalid host or port")?;
             eprintln!("{}", serve_banner(&config, &host, port));
             let engine = Engine::new(config)?;
+            let mount = lumen_server::certify::Mount {
+                certificate,
+                monitor,
+                on_alarm,
+                run: certify,
+                record,
+            };
+            match lumen_server::certify::mount(&engine, mount).await {
+                Ok(()) => {}
+                Err(lumen_server::certify::MountError::Certify(e)) => {
+                    std::process::exit(i32::from(verify::certificate_refusal(&e)));
+                }
+                Err(e) => return Err(e.into()),
+            }
             lumen_server::api::serve(engine, addr).await?;
             Ok(())
         }
@@ -475,29 +939,104 @@ async fn run(cli: Cli) -> Result<()> {
             port,
             fail_every,
             delay_ms,
+            generation_ms,
+            reply_model,
+            reply_file,
         } => {
+            let reply = match reply_file {
+                Some(path) => Some(std::fs::read_to_string(&path).with_context(|| {
+                    format!(
+                        "cannot read --reply-file {}; check the path",
+                        path.display()
+                    )
+                })?),
+                None => None,
+            };
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
             eprintln!("mock LLM (OpenAI-compatible, extractive) on http://127.0.0.1:{port}/v1");
             let options = lumen_server::mock::MockOptions {
                 fail_every,
                 delay_ms,
+                generation_ms,
+                reply_model,
+                reply,
+                ..Default::default()
             };
             axum::serve(listener, lumen_server::mock::router(options)).await?;
+            Ok(())
+        }
+        Command::Proxy(args) => match proxy::run(args, &config).await? {
+            0 => Ok(()),
+            code => std::process::exit(i32::from(code)),
+        },
+        Command::Backup { dir } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            anyhow::ensure!(
+                !dir.exists() || std::fs::read_dir(&dir)?.next().is_none(),
+                "{} is not empty",
+                dir.display()
+            );
+            std::fs::create_dir_all(&dir)?;
+            anyhow::ensure!(
+                !dir.canonicalize()?
+                    .starts_with(config.data_dir.canonicalize()?),
+                "{} is inside the data directory",
+                dir.display()
+            );
+            lumen_store::Store::open(&db)?.backup_into(&dir.join("lumen.db"))?;
+            let files = copy_tree(
+                &config.data_dir,
+                &dir,
+                &["lumen.db", "lumen.db-wal", "lumen.db-shm"],
+            )?;
+            println!(
+                "backed up {} and {files} index and calibration files into {}",
+                db.display(),
+                dir.display()
+            );
+            Ok(())
+        }
+        Command::Restore { dir } => {
+            anyhow::ensure!(
+                dir.join("lumen.db").is_file(),
+                "{} holds no lumen.db",
+                dir.display()
+            );
+            anyhow::ensure!(
+                !config.db_path().exists(),
+                "{} already holds a database; restore into an empty data directory",
+                config.data_dir.display()
+            );
+            let files = copy_tree(&dir, &config.data_dir, &[])?;
+            println!("restored {files} files into {}", config.data_dir.display());
+            Ok(())
+        }
+        Command::Audit { limit } => {
+            let engine = Engine::new(config)?;
+            for ev in engine.store.audit_events(limit, None)? {
+                println!(
+                    "{}  {}  {}  {} {}  {}",
+                    ev.id, ev.at, ev.actor, ev.method, ev.path, ev.status
+                );
+            }
             Ok(())
         }
         Command::Key { action } => {
             let engine = Engine::new(config)?;
             match action {
-                KeyAction::Create { name, groups } => {
+                KeyAction::Create { name, groups, role } => {
                     let key = lumen_server::api::guard::generate_key();
                     let record = engine.store.insert_api_key(
                         &name,
                         &key[..12],
                         &lumen_server::api::guard::hash_key(&key),
                         &groups,
+                        role,
                     )?;
                     eprintln!(
-                        "created key {} ({}) in groups [{}]; it is shown once:",
+                        "created {} key {} ({}) in groups [{}]; it is shown once:",
+                        record.role.as_str(),
                         record.id,
                         record.name,
                         record.groups.join(",")
@@ -507,11 +1046,12 @@ async fn run(cli: Cli) -> Result<()> {
                 KeyAction::List => {
                     for k in engine.store.api_keys()? {
                         println!(
-                            "{}  {}  {}…  {}  [{}]",
+                            "{}  {}  {}…  {}  {}  [{}]",
                             k.id,
                             k.name,
                             k.prefix,
                             if k.revoked { "revoked" } else { "active" },
+                            k.role.as_str(),
                             k.groups.join(",")
                         );
                     }
@@ -524,6 +1064,10 @@ async fn run(cli: Cli) -> Result<()> {
                     let key = engine.store.set_key_groups(&id, &groups)?;
                     println!("{}  [{}]", key.id, key.groups.join(","));
                 }
+                KeyAction::Role { id, role } => {
+                    let key = engine.store.set_key_role(&id, role)?;
+                    println!("{}  {}", key.id, key.role.as_str());
+                }
             }
             Ok(())
         }
@@ -531,7 +1075,11 @@ async fn run(cli: Cli) -> Result<()> {
             let engine = Engine::new(config)?;
             match action {
                 CollectionAction::List => {
-                    for c in engine.store.collections()? {
+                    let collections = engine.store.collections()?;
+                    if collections.is_empty() {
+                        eprintln!("{NO_COLLECTIONS}");
+                    }
+                    for c in collections {
                         println!("{}", collection_line(&c));
                     }
                 }
@@ -548,7 +1096,11 @@ async fn run(cli: Cli) -> Result<()> {
             let engine = Engine::new(config)?;
             match action {
                 IndexAction::List => {
-                    for row in index_rows(&engine.store)? {
+                    let rows = index_rows(&engine.store)?;
+                    if rows.is_empty() {
+                        eprintln!("{NO_INDEXES}");
+                    }
+                    for row in rows {
                         println!("{row}");
                     }
                 }
@@ -607,6 +1159,14 @@ async fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Command::Lab {
+            action: LabAction::Guards { input, out },
+        } => {
+            let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
+            bench::guards_file(&input, &config.glossary, &mut sink)?;
+            sink.flush()?;
+            Ok(())
+        }
+        Command::Lab {
             action: LabAction::Remap { input, out },
         } => {
             let mut sink = std::io::BufWriter::new(std::fs::File::create(out)?);
@@ -614,6 +1174,148 @@ async fn run(cli: Cli) -> Result<()> {
             sink.flush()?;
             Ok(())
         }
+        Command::Verify {
+            input,
+            answer,
+            passages,
+            question,
+            map,
+            out,
+            json,
+            fail_on,
+            assurance,
+            certificate,
+            monitor,
+            on_alarm,
+            max_passages,
+            max_sentences,
+            max_bytes,
+            backend,
+            stdio,
+        } => {
+            let defaults = config.verify_limits;
+            let args = verify::Args {
+                input,
+                answer,
+                passages,
+                question,
+                map,
+                out,
+                json,
+                fail_on,
+                assurance,
+                certificate,
+                monitor,
+                on_alarm,
+                stdio,
+                limits: lumen_verify::Limits {
+                    max_passages: max_passages.unwrap_or(defaults.max_passages),
+                    max_sentences: max_sentences.unwrap_or(defaults.max_sentences),
+                    max_bytes: max_bytes.unwrap_or(defaults.max_bytes),
+                },
+            };
+            let id = backend.unwrap_or_else(|| config.pipeline.verify.model.clone());
+            let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
+            let code = verify::run(
+                args,
+                &id,
+                &config.models_dir,
+                config.glossary.clone(),
+                cascade,
+            )
+            .await?;
+            if code != 0 {
+                std::process::exit(i32::from(code));
+            }
+            Ok(())
+        }
+        Command::Doctor { .. }
+        | Command::Config { .. }
+        | Command::Init { .. }
+        | Command::Evidence { .. } => unreachable!(),
+        Command::Certify { action } => {
+            let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
+            let verifying = certify::Verifying {
+                verifier_id: config.pipeline.verify.model.clone(),
+                models_dir: config.models_dir.clone(),
+                glossary: config.glossary.clone(),
+                cascade,
+                limits: config.verify_limits,
+            };
+            let outcome = match action {
+                CertifyAction::Sample {
+                    out,
+                    collection,
+                    from_log,
+                    natural,
+                    preset,
+                    seed,
+                    answers,
+                    assurance,
+                } => {
+                    let origin = match (collection, from_log) {
+                        (_, Some(path)) => certify::Origin::Log(path),
+                        (Some(name), None) => certify::Origin::Collection(name),
+                        (None, None) => anyhow::bail!("give --collection or --from-log"),
+                    };
+                    let store = match &origin {
+                        certify::Origin::Collection(_) => {
+                            Some(lumen_store::Store::open(&config.db_path())?)
+                        }
+                        certify::Origin::Log(_) => None,
+                    };
+                    let args = certify::SampleArgs {
+                        out,
+                        origin,
+                        natural,
+                        preset,
+                        seed,
+                        answers,
+                        assurance,
+                    };
+                    certify::sample(args, store.as_ref(), verifying).await
+                }
+                CertifyAction::Build { run } => certify::build_run(&run, verifying).await,
+                CertifyAction::Issue {
+                    run,
+                    priors,
+                    generator,
+                } => certify::issue_run(&run, &priors, generator.as_deref()),
+                CertifyAction::Status { run } => certify::status(&run),
+                CertifyAction::Monitor {
+                    action: MonitorAction::Init { run, label_rate },
+                } => certify::monitor_init(&run, label_rate),
+                CertifyAction::Monitor {
+                    action: MonitorAction::Add { run, batch },
+                } => certify::monitor_add(&run, &batch),
+            };
+            match outcome {
+                Ok(0) => Ok(()),
+                Ok(code) => std::process::exit(i32::from(code)),
+                Err(e) => {
+                    eprintln!("error: {e:#}");
+                    std::process::exit(i32::from(verify::INPUT_ERROR));
+                }
+            }
+        }
+        Command::Stats {
+            action:
+                StatsAction::Ltt {
+                    answers,
+                    target,
+                    delta,
+                    grid,
+                },
+        } => match stats::ltt(&answers, target, delta, &grid) {
+            Ok(body) => {
+                println!("{body}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                std::process::exit(i32::from(verify::INPUT_ERROR));
+            }
+        },
         Command::Openapi => {
             println!("{}", lumen_server::api::openapi_json());
             Ok(())
@@ -730,14 +1432,6 @@ async fn ingest(
 ) -> Result<()> {
     let engine = Engine::new(config)?;
     let pipeline = engine.pipeline(pipeline.as_deref())?;
-    let wanted = policy.map(LlmPolicy::parse);
-    let c = engine
-        .store
-        .create_collection(collection, wanted.unwrap_or_default())?;
-    if let Some(policy) = wanted.filter(|p| *p != c.llm_policy) {
-        engine.store.set_policy(&c.id, policy)?;
-        eprintln!("collection {collection} is now {}", policy.as_str());
-    }
     let scratch = engine.config.data_dir.join("scratch");
     let loaded = lumen_ingest::load(&IngestSource::parse(source), &scratch, &|done, total| {
         if done == total || done.is_multiple_of(25) {
@@ -747,6 +1441,14 @@ async fn ingest(
     .await
     .with_context(|| format!("loading {source}"))?;
     let loaded = Loaded { validity, ..loaded };
+    let wanted = policy.map(LlmPolicy::parse);
+    let c = engine
+        .store
+        .create_collection(collection, wanted.unwrap_or_default())?;
+    if let Some(policy) = wanted.filter(|p| *p != c.llm_policy) {
+        engine.store.set_policy(&c.id, policy)?;
+        eprintln!("collection {collection} is now {}", policy.as_str());
+    }
     let total = loaded.total;
     eprintln!("found {total} documents in {source}");
     let printed = Cell::new(Instant::now());
@@ -762,69 +1464,135 @@ async fn ingest(
     Ok(())
 }
 
-async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<()> {
+#[derive(Debug, PartialEq, Eq)]
+struct Rendered {
+    stdout: String,
+    stderr: String,
+    code: i32,
+}
+
+fn render(events: &[QueryEvent]) -> Rendered {
+    let mut stderr = String::new();
+    for event in events {
+        match event {
+            QueryEvent::ClaimCheck(c) => {
+                let mark = match c.verdict {
+                    Verdict::Supported => "supported",
+                    Verdict::Partial => "partial",
+                    Verdict::Unsupported => "UNSUPPORTED",
+                };
+                stderr.push_str(&format!(
+                    "  [claim {}] {mark} ({:.2})\n",
+                    c.sentence_index + 1,
+                    c.score
+                ));
+            }
+            QueryEvent::Abstain {
+                reason, message, ..
+            } => stderr.push_str(&format!("abstain ({}): {message}\n", reason.name())),
+            QueryEvent::Done {
+                confidence,
+                coverage,
+                generator,
+                timings,
+                status,
+                ..
+            } => {
+                stderr.push_str(&format!(
+                    "{}  confidence {:.2}  coverage {}  generator {generator}  total {:.0} ms\n",
+                    status.as_str(),
+                    confidence,
+                    coverage.map(|c| format!("{c:.2}")).unwrap_or("-".into()),
+                    timings.total_ms
+                ));
+                if let Some(hint) = fallback_hint(generator) {
+                    stderr.push_str(&format!("{hint}\n"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let (stdout, code) = match final_answer(events) {
+        Ok(answer) if answer.status == AnswerStatus::Abstained => {
+            (format!("Not answered: {}\n", answer.text), 2)
+        }
+        Ok(answer) => (format!("{}\n", answer.display()), 0),
+        Err(e) => {
+            stderr.push_str(&format!("error: {e}\n"));
+            (String::new(), 1)
+        }
+    };
+    Rendered {
+        stdout,
+        stderr,
+        code,
+    }
+}
+
+fn progress(phase: &str) {
+    if std::io::stderr().is_terminal() {
+        eprint!("\r\x1b[2K{phase}");
+    }
+}
+
+async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<i32> {
     let mut rx = engine.answer(req, "cli");
     let mut events = Vec::new();
+    if !json {
+        progress("searching…");
+    }
     while let Some(event) = rx.recv().await {
         if !json {
             match &event {
-                QueryEvent::Retrieval { sources, .. } => {
-                    eprintln!("retrieved {} sources", sources.len());
-                }
-                QueryEvent::Token { text } => print!("{text}"),
-                QueryEvent::ClaimCheck(c) => {
-                    let mark = match c.verdict {
-                        Verdict::Supported => "supported",
-                        Verdict::Partial => "partial",
-                        Verdict::Unsupported => "UNSUPPORTED",
-                    };
-                    eprintln!(
-                        "\n  [claim {}] {mark} ({:.2})",
-                        c.sentence_index + 1,
-                        c.score
-                    );
-                }
-                QueryEvent::Abstain {
-                    reason, message, ..
-                } => eprintln!("\nabstain ({reason:?}): {message}"),
-                QueryEvent::Done {
-                    confidence,
-                    coverage,
-                    generator,
-                    timings,
-                    ..
-                } => {
-                    println!();
-                    eprintln!(
-                        "confidence {:.2}  coverage {}  generator {generator}  total {:.0} ms",
-                        confidence,
-                        coverage.map(|c| format!("{c:.2}")).unwrap_or("-".into()),
-                        timings.total_ms
-                    );
-                    if let Some(hint) = fallback_hint(generator) {
-                        eprintln!("{hint}");
-                    }
-                }
-                QueryEvent::Error { message } => eprintln!("\nerror: {message}"),
-                QueryEvent::Citation { .. } => {}
+                QueryEvent::Retrieval { .. } => progress("drafting…"),
+                QueryEvent::ClaimCheck(_) => progress("checking…"),
+                _ => {}
             }
         }
         events.push(event);
     }
+    let rendered = render(&events);
     if json {
         println!("{}", serde_json::to_string_pretty(&events)?);
+    } else {
+        progress("");
+        eprint!("{}", rendered.stderr);
+        print!("{}", rendered.stdout);
     }
     tokio::time::sleep(Duration::from_millis(50)).await;
-    Ok(())
+    Ok(rendered.code)
+}
+
+fn copy_tree(from: &Path, to: &Path, skip: &[&str]) -> Result<u64> {
+    std::fs::create_dir_all(to)?;
+    let mut files = 0;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if skip.iter().any(|s| name.to_str() == Some(*s)) {
+            continue;
+        }
+        let target = to.join(&name);
+        if entry.file_type()?.is_dir() {
+            files += copy_tree(&entry.path(), &target, &[])?;
+        } else {
+            std::fs::copy(entry.path(), &target)
+                .with_context(|| format!("copy {}", entry.path().display()))?;
+            files += 1;
+        }
+    }
+    Ok(files)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
         Cli, Command, IndexAction, collection_line, dotenv_pairs, fallback_hint, index_rows,
-        web_build_is_stale,
+        render, web_build_is_stale,
     };
     use clap::{CommandFactory, Parser};
+    use lumen_core::abstain::AbstainReason;
+    use lumen_core::events::{AnswerStatus, PROVISIONAL_PREFIX, QueryEvent, StageTimings};
     use lumen_core::temporal::parse_time;
     use lumen_core::types::{Collection, LlmPolicy};
     use std::time::{Duration, SystemTime};
@@ -978,5 +1746,84 @@ mod tests {
             collection_line(&c),
             "c1  docs  4 documents  local_only  [open]"
         );
+    }
+
+    fn done(status: AnswerStatus, verified: Option<&str>, error: Option<&str>) -> QueryEvent {
+        QueryEvent::Done {
+            trace_id: "t1".into(),
+            answer: "Draft [S1]. Invented [S1].".into(),
+            verified_answer: verified.map(String::from),
+            abstained: status == AnswerStatus::Abstained,
+            confidence: 0.8,
+            coverage: Some(0.5),
+            relevance: None,
+            generator: "mock".into(),
+            timings: StageTimings::default(),
+            status,
+            error: error.map(String::from),
+            support: None,
+            completeness: None,
+            reader: None,
+            dropped: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_verified_answer_prints_only_the_checked_text() {
+        let out = render(&[done(AnswerStatus::Verified, Some("Draft [S1]."), None)]);
+        assert_eq!(
+            out.stdout,
+            "Draft [S1].
+"
+        );
+        assert_eq!(out.code, 0);
+        assert!(out.stderr.starts_with("verified"), "{}", out.stderr);
+    }
+
+    #[test]
+    fn a_provisional_answer_says_it_is_unchecked() {
+        let out = render(&[done(AnswerStatus::Provisional, None, None)]);
+        assert!(out.stdout.starts_with(PROVISIONAL_PREFIX), "{}", out.stdout);
+        assert!(out.stdout.contains("Invented [S1]."));
+        assert_eq!(out.code, 0);
+    }
+
+    #[test]
+    fn an_abstained_answer_prints_the_notice_and_exits_two() {
+        let abstain = QueryEvent::Abstain {
+            reason: AbstainReason::WeakRetrieval,
+            confidence: 0.1,
+            message: "The retrieved evidence is too weak.".into(),
+        };
+        let out = render(&[abstain, done(AnswerStatus::Abstained, None, None)]);
+        assert_eq!(
+            out.stdout,
+            "Not answered: The retrieved evidence is too weak.
+"
+        );
+        assert!(!out.stdout.contains("Draft"));
+        assert!(out.stderr.contains("abstain (weak_retrieval)"));
+        assert_eq!(out.code, 2);
+    }
+
+    #[test]
+    fn a_failed_answer_prints_nothing_and_exits_one() {
+        let out = render(&[done(AnswerStatus::Failed, None, Some("upstream closed"))]);
+        assert_eq!(out.stdout, "");
+        assert!(
+            out.stderr
+                .contains("error: generation failed: upstream closed"),
+            "{}",
+            out.stderr
+        );
+        assert_eq!(out.code, 1);
+    }
+
+    #[test]
+    fn a_stream_without_done_is_an_error() {
+        let out = render(&[]);
+        assert_eq!(out.stdout, "");
+        assert!(out.stderr.starts_with("error: "));
+        assert_eq!(out.code, 1);
     }
 }

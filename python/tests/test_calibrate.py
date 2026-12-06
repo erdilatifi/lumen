@@ -7,6 +7,7 @@ from lumen_lab.calibrate import (
     crc_threshold,
     examples,
     fit_logistic,
+    payload,
     risk_curve,
 )
 
@@ -85,3 +86,13 @@ def test_answer_calibration_learns_coverage_and_never_answers_forced_abstentions
     assert result.model.w_coverage > 1
     assert result.chosen.risk_upper <= 0.1
     assert 0 < result.chosen.coverage < 600 / 700
+
+
+def test_payload_stores_the_chosen_point() -> None:
+    rng = np.random.default_rng(5)
+    rows = [Example(float(t), 0.05, bool(t > 0.55), f"c{i}") for i, t in enumerate(rng.uniform(0.2, 0.95, 400))]
+    result = calibrate(rows, target=0.05)
+    body = payload(result, 0.05, 0.1, "test")
+    assert body["chosen"] == result.chosen.__dict__
+    assert body["chosen"]["threshold"] == body["threshold"]
+    assert set(body["chosen"]) == {"threshold", "coverage", "risk", "risk_upper"}

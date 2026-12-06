@@ -1,0 +1,29 @@
+name: Documentation
+description: Docs are missing, unclear or out of date
+labels: [docs]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: File path or book page.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing or wrong
+      description: What you tried to do and where the docs fell short.
+    validations:
+      required: true
+  - type: dropdown
+    id: path
+    attributes:
+      label: Path
+      options:
+        - command line
+        - OpenAI proxy
+        - Python
+        - GitHub Action
+        - server and web app
+        - not path-specific

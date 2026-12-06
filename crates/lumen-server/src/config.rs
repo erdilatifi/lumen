@@ -1,8 +1,11 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::{Error, Result};
 use lumen_llm::ProviderConfig;
+use lumen_verify::Limits;
+use lumen_verify::typed::Glossary;
 use serde::Deserialize;
 
 #[derive(Debug, Clone)]
@@ -19,6 +22,9 @@ pub struct ServerConfig {
     pub rate_per_minute: u32,
     pub latency_budget_ms: u64,
     pub no_llm: bool,
+    pub verify_open: bool,
+    pub verify_limits: Limits,
+    pub glossary: Arc<Glossary>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +54,17 @@ pub fn configs_dir_from(cwd: &Path, exe_dir: Option<&Path>) -> PathBuf {
         .chain(exe_dir)
         .find(|dir| has_configs(dir))
         .map_or_else(|| PathBuf::from("configs"), |dir| dir.join("configs"))
+}
+
+fn verify_limits() -> Limits {
+    let default = Limits::default();
+    let read =
+        |name: &str, fallback: usize| env(name).and_then(|v| v.parse().ok()).unwrap_or(fallback);
+    Limits {
+        max_passages: read("LUMEN_VERIFY_MAX_PASSAGES", default.max_passages),
+        max_sentences: read("LUMEN_VERIFY_MAX_SENTENCES", default.max_sentences),
+        max_bytes: read("LUMEN_VERIFY_MAX_BYTES", default.max_bytes),
+    }
 }
 
 impl ServerConfig {
@@ -104,6 +121,9 @@ impl ServerConfig {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(lumen_models::system().settings.latency_budget_ms),
             no_llm: env("LUMEN_NO_LLM").is_some_and(|v| v == "1" || v == "true"),
+            verify_open: env("LUMEN_VERIFY_OPEN").is_some_and(|v| v == "1" || v == "true"),
+            verify_limits: verify_limits(),
+            glossary: Arc::default(),
         })
     }
 

@@ -1,0 +1,107 @@
+# Statistics and certificates
+
+The `lumen-stats` crate holds the statistics behind risk-controlled release. It is pure Rust, its only runtime dependency is `thiserror`, and its values match SciPy and published examples to 1e-9. This page says what a certificate claims, what it needs, and how far it was checked.
+
+## What a certificate claims
+
+A certificate says: among answers released at the chosen support threshold, the share with at least one wrong shown sentence is at most α, with probability at least 1 − δ over the labelled sample and the review controls. Two presets exist:
+
+| Preset | α | δ |
+| --- | --- | --- |
+| `Plan::certified()` | 5% | 5% |
+| `Plan::high()` | 1% | 1% |
+
+## The risk unit is the answer
+
+The certificate counts answers, not sentences. An answer is released at threshold τ when at least one of its sentences has support ≥ τ. It is an error when any shown sentence is flagged by a reviewer. Errors inside one answer are correlated, so a sentence-level bound would claim more than the data support; the coverage simulation measures that difference.
+
+## Where δ goes
+
+| Part | Share of δ |
+| --- | --- |
+| Synthetic control tier (reviewer miss bound) | δ/4 |
+| Natural control tier (reviewer miss bound) | δ/4 |
+| Fixed-sequence test over the threshold grid | δ/2 |
+
+The chance that any part fails is at most δ/4 + δ/4 + δ/2 = δ.
+
+## Reviewer controls
+
+Reviewers miss errors. To bound how often, each review batch hides control sentences that are known to be unsupported: synthetic controls from the swap generator and natural controls from errors found earlier. With two reviewers and the union rule, a control is missed when neither flags it.
+
+- Each tier's miss bound is the Clopper-Pearson upper bound at δ/4 over its batches. The larger of the two, m_u, is used.
+- A threshold must then keep the answer bound below the target α(1 − m_u). If the true miss rate on real errors is at most m_u, the flagged error rate understates the true rate by at most that factor, so the target makes up for it. False flags only make the bound more conservative.
+- A tier needs at least 60 controls. Controls may make up at most 20% of the sentences in any batch.
+- The assumption is that the miss rate on real errors is at most the larger tier rate. The certificate states it, and the simulation runs a setting that breaks it.
+
+With no misses, the miss bound is 13.6%, 7.0% and 4.3% for 30, 60 and 100 controls at the `certified` preset, and 18.1%, 9.5% and 5.8% at `high`.
+
+## Fixed-sequence testing
+
+The threshold grid is fixed before labelling, strictest first. Each threshold is tested in order with an exact binomial test at δ/2, and testing stops at the first failure. A threshold that releases no answer is skipped: it carries no evidence and cannot fail. The certificate uses the last threshold that passed. Fixed-sequence testing (Learn then Test, Bates et al. 2021) needs no multiplicity penalty, because nothing after the first failure is tested.
+
+Every sampled answer is labelled, even if the strictest threshold does not release it, because a looser threshold may.
+
+If no threshold passes, the result is `NotCertifiable`, with the α the data support at the strictest threshold that releases an answer. That figure is itself a 1 − δ upper bound.
+
+## Planning the sample
+
+`required_n(e, α, δ)` is the smallest number of released answers whose upper bound with e errors is at most α. `Plan::sample_size(c₁, e, m)` divides it by c₁, the share of answers released at the strictest threshold, which can be read from unlabelled traffic.
+
+| Plan | 0 errors | 1 | 2 | 5 |
+| --- | --- | --- | --- | --- |
+| α = δ = 5% | 59 | 93 | 124 | 208 |
+| α = δ = 1% | 459 | 662 | 838 | 1,307 |
+
+With the answer bound at δ/2 and an assumed miss rate:
+
+| Plan | Assumed miss rate | 0 errors | 1 | 2 |
+| --- | --- | --- | --- | --- |
+| `certified` | 0 | 72 | 110 | 142 |
+| `certified` | 5% | 76 | 115 | 150 |
+| `certified` | 10% | 81 | 122 | 158 |
+| `high` | 0 | 528 | 740 | 924 |
+| `high` | 5% | 556 | 779 | 973 |
+| `high` | 10% | 587 | 823 | 1,027 |
+
+If the first step releases fewer answers than the 0-error figure, it cannot pass. That is by design: it is what an under-sampled run looks like.
+
+Every certificate carries a sensitivity table: the same procedure with the miss rate fixed at 0, 5%, 10% and 20%, labelled "assumed miss rate".
+
+## What may enter a certificate
+
+- Answers drawn uniformly at random and independently from the traffic (or a uniform sample from a population much larger than the sample). A batch drawn per document or per user breaks the binomial model; the simulation shows how much.
+- Labels from reviewers, with controls in every batch.
+- Nothing from the prediction-powered estimate. `ppi_mean` gives a point estimate with a normal interval for reporting; its type cannot be passed to `certify`.
+
+## Strata
+
+`certify_strata` gives each stratum (for example, a language or a document type) its own sample, controls and certificate. With `simultaneous = true` each runs at δ/K, so all K hold together. Strata are fixed before labelling, and every stratum is reported. The feature is off by default.
+
+## Watching after release
+
+- `ConfidenceSequence` is a betting confidence sequence for the mean of a [0, 1] stream. It is valid at every step, so it can be read as often as wanted.
+- `EProcess` tests "the mean is at most θ₀" over a stream and raises an alarm when its wealth reaches 1/δ. Under the null it alarms with probability at most δ, however long it runs.
+- The certificate monitor (`lumen certify monitor`) is a fixed-bet e-process W = Π(1 + λ(x − θ₀)) on the flagged-sentence outcomes of a sampled label stream. θ₀ = α(1 − m_u) is the certificate's own target, with the same miss-rate correction, so a stream that looks like the certified data does not alarm. `Design` picks λ from fractions of the Kelly bet for the alternative 3θ₀ and calibrates the alarm level c exactly: the lifetime probability of ever crossing c under θ₀ is computed by first passage and kept at or below δ. This gives a lower alarm level than Ville's 1/δ (14.93 against 20 at `certified`) and a shorter window. The window is the first label count at which the alarm has fired with probability 0.9 under 3θ₀ (93 labels at `certified`, 712 at `high`); at a stated rate of r labels per day the stated delay is window / r days. A stream with no batch inside that delay is `unmonitored` again.
+- Limits. Reviewers who miss fewer flagged sentences than m_u make the stream look worse than the certificate assumed, so a stream at α with good reviewers can alarm, and that alarm is correct for the flagged rate. A fixed bet loses wealth on every healthy label, so a shift after a long healthy stretch is caught late: after 200 healthy labels only 34% of shifts to 3θ₀ were caught within 100 labels in simulation (ledger row 65). Start a new stream epoch (a new `monitor init` after each re-certification) rather than running one monitor for ever. Results of the T4 simulation are ledger rows 62 to 65.
+
+## How far it was checked
+
+The crate's values are checked against SciPy and published examples to 1e-9, with property tests for monotonicity and edge cases. The whole procedure, from sampling and review to the verdict, is checked by simulation: `cargo run --release -p lumen-stats --example coverage` writes `benchmarks/stats-coverage/`. The populations are constructed, so the coverage figures are measured on them, not on real traffic.
+
+Each setting runs 10,000 times. A certificate is wrong when the true risk at its threshold is above α. The rules were fixed before the run: the 99.9% upper bound on the share of wrong certificates must be at most δ in every setting, and the settings where certificates should be possible must certify in at least half the runs.
+
+| Setting | Wrong certificates (99.9% upper) | δ |
+| --- | --- | --- |
+| `certified`, risk above α at every threshold | 0.74% (1.04%) | 5% |
+| `high`, risk above α at every threshold | 0.13% (0.28%) | 1% |
+| `certified`, three strata, simultaneous | 0.18% (0.35%) | 5% |
+| All informative, correlated and dip settings | 0 (0.07%) | 5% or 1% |
+
+Certification rates were 89.92% (`certified`) and 83.07% (`high`) on the informative population, and 56.47% and 64.90% when errors cluster within answers. Reviewer misses lower these rates, not the coverage.
+
+Two settings break the assumptions and are reported, not judged: a real miss rate four times the control rate, and a batch drawn by cluster. Neither produced a wrong certificate, but only because the constructed population has slack; the guarantee does not cover them.
+
+Counting sentences instead of answers would bound a different quantity: in the clustered setting the true sentence error rate was 2.75% while the answer risk was 5.00%.
+
+For the streams, the e-process raised a false alarm in 0.09% of 10,000 runs at the `certified` preset and none at `high`. At twice the target risk it alarmed in 96.78% of 1,000-label runs at `certified` (median 338 labels) but only 6.55% at `high`, whose null sits close to 2α. The confidence sequence missed the true mean at some step in at most 2.90% of 1,000 runs at δ = 5%.

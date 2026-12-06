@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 import yaml
 
@@ -26,44 +27,62 @@ from lumen_lab import (
     attack,
     audit,
     autolab,
+    backends,
+    bakeoff,
     calibrate,
+    cascade,
     chunkgold,
     citeaudit,
     claimaudit,
     claims,
+    claims_guard,
     contract,
     corpora,
     drift,
     encoders,
+    evidence,
+    exactmeasure,
+    exactset,
     external,
     gate,
+    guardsets,
     htmlclean,
     labels,
     latency,
     load,
+    margin,
+    method_tables,
     mutate,
     novelty,
     optimize,
     parity,
     projection,
     public_sets,
+    readme_claims,
     record,
+    reference,
     replay,
     revbench,
     revisions,
     runner,
     selective,
+    shown,
     slots,
     spanaudit,
+    spangold,
     stage2,
     stats,
     survival,
+    swapeval,
+    swapset,
+    t9,
     temporal,
     testset,
     tiers,
     traffic,
     training,
     trust,
+    verify_input,
 )
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, providers
@@ -228,6 +247,18 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
         f"({experiment['name']}, {args.config}); answers not judged by an LLM"
     )
     publish_calibration(client, experiment["collection_id"], fitted, args, source, experiment["name"])
+
+
+def cmd_margin(args: argparse.Namespace) -> None:
+    labelled = margin.labels(margin.read_jsonl(Path(args.claims)))
+    fits = margin.fit(margin.read_jsonl(Path(args.scores)), labelled)
+    print(margin.table(fits))
+    print(f"label type: {margin.LABEL_TYPE}")
+
+
+def cmd_verify_input(args: argparse.Namespace) -> None:
+    single, five = verify_input.write(verify_input.read_claims(Path(args.claims)), Path(args.out))
+    print(f"wrote {single} single requests and {five} five-claim requests to {args.out}")
 
 
 def cmd_calibrate_answers(args: argparse.Namespace) -> None:
@@ -557,6 +588,13 @@ def cmd_training_data(args: argparse.Namespace) -> None:
     print(f"{len(rows)} pairs {splits} and {len(chunks)} corpus chunks -> {out}")
 
 
+def stage2_cases(args: argparse.Namespace, cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    scored = runner.scored(cases)
+    if args.tier:
+        scored = open_tier(args, args.eval_set, args.tier, scored, f"stage2 {args.name}")
+    return [c for c in scored if c["split"] in args.splits]
+
+
 def cmd_stage2(args: argparse.Namespace) -> None:
     client = Lumen(args.url, timeout=300)
     public = {c.name for c in corpora.load_corpora()} | set(args.public)
@@ -564,8 +602,7 @@ def cmd_stage2(args: argparse.Namespace) -> None:
     if any(not p.is_local for p in chosen) and args.collection not in public:
         sys.exit(f"refusing to send collection '{args.collection}' to a hosted provider")
     eval_set = find_eval_set(client, args.collection, args.eval_set)
-    cases = client.cases(eval_set["id"])
-    cases = [c for c in runner.scored(cases) if c["split"] in args.splits]
+    cases = stage2_cases(args, client.cases(eval_set["id"]))
     path = RUNS / "stage2" / f"{args.name}.jsonl"
     rows = stage2.load_rows(path)
     if args.rejudge:
@@ -592,7 +629,7 @@ def cmd_stage2(args: argparse.Namespace) -> None:
             row = stage2.answer(client, args.collection, case, args.generator, args.index)
             rows[case["id"]] = row
             budget -= 1
-        needs_judge = row["answer"] and not row.get("error") and case["gold_spans"] and "judge" not in row
+        needs_judge = shown.graded(row) and not row.get("error") and case["gold_spans"] and "judge" not in row
         if needs_judge and row.get("abstain_reason") != "no_evidence":
             if graded := stage2.judge(judge, case, row, stage2.evidence(text, case)):
                 row["judge"] = graded
@@ -664,18 +701,18 @@ def audit_records(
             case = cases.get(case_id)
             if case is None or case["split"] not in splits:
                 continue
-            shown = not row.get("error") and not row["abstained"] and bool(row["answer"])
+            visible = not row.get("error") and not row["abstained"] and bool(shown.graded(row))
             if case["split"] == "test":
-                outcome = "error" if row.get("error") else "shown" if shown else "held"
+                outcome = "error" if row.get("error") else "shown" if visible else "held"
                 outcomes[run][case_id] = {"answerable": bool(case["gold_spans"]), "outcome": outcome}
-            if not shown:
+            if not visible:
                 continue
             hits = db.execute(
                 "select sources, confidence, generator, claims from traces where query = ? and answer = ?",
                 (case["question"], row["answer"]),
             ).fetchall()
             try:
-                cited = audit.cited_only(row["answer"], audit.citations(hits, row))
+                cited = audit.cited_only(shown.graded(row), audit.citations(hits, row))
             except audit.Invalid as e:
                 if case["split"] != "test":
                     continue
@@ -697,7 +734,7 @@ def audit_records(
                     {"path": paths[s["document_id"]], "text": text(s["document_id"])[s["start"] : s["end"]]}
                     for s in case["gold_spans"] or []
                 ],
-                "answer": row["answer"],
+                "answer": shown.graded(row),
                 "sources": [{"tag": s["tag"], "path": paths[s["document_id"]], "text": s["text"]} for s in cited],
             }
             if case["split"] == "test":
@@ -733,6 +770,22 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def typed_labels(out: Path, names: Iterable[str]) -> list[str]:
+    def typed(path: Path) -> bool:
+        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))[1:]
+        return any(cell.strip() for row in rows for cell in row[1:])
+
+    return [n for n in names if n.endswith(".csv") and (out / n).is_file() and typed(out / n)]
+
+
+def write_sheets(out: Path, files: Mapping[str, str]) -> None:
+    if typed := typed_labels(out, files):
+        sys.exit(f"refusing to overwrite {out}: {', '.join(typed)} already hold labels")
+    out.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (out / name).write_text(content, encoding="utf-8", newline="\n")
+
+
 def cmd_audit_sheets(args: argparse.Namespace) -> None:
     out = Path(args.out)
     if out.exists():
@@ -761,7 +814,6 @@ def cmd_audit_sheets(args: argparse.Namespace) -> None:
     pins = "\n".join(f"- {c.name}: {c.repo} at `{c.commit}`" for c in corpora.load_corpora())
     preface = f"Source corpora at the pinned revisions:\n\n{pins}"
     second = [items[i] for i in audit.order(len(items), audit.SEEDS[1])]
-    out.mkdir(parents=True)
     files = {
         "sheet-r1.md": audit.sheet("Answer audit, reviewer 1", preface, items),
         "sheet-r2.md": audit.sheet("Answer audit, reviewer 2", preface, second),
@@ -779,8 +831,7 @@ def cmd_audit_sheets(args: argparse.Namespace) -> None:
         )
         + "\n",
     }
-    for name, content in files.items():
-        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    write_sheets(out, files)
     sha, dirty = git_state()
     manifest_out = {
         "created": datetime.now(UTC).date().isoformat(),
@@ -869,9 +920,7 @@ def cmd_span_sheets(args: argparse.Namespace) -> None:
         sys.exit(f"span-sheets: {e}")
     pins = "\n".join(f"- {c.name}: {c.repo} at `{c.commit}`" for c in corpora.load_corpora())
     files = spanaudit.sheets(items, trial, f"Source corpora at the pinned revisions:\n\n{pins}")
-    out.mkdir(parents=True)
-    for name, content in files.items():
-        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    write_sheets(out, files)
     sha, dirty = git_state()
     populations = {
         p.eval_set: {
@@ -982,7 +1031,7 @@ def cmd_risk_coverage(args: argparse.Namespace) -> None:
     fixes = read_jsonl(Path(args.judge_audit))
     lines = ["# Answer quality: coverage at fixed risk", "", *provenance(selective.SEED, "dev")]
     lines += ["## Model-judged, dev tier", ""]
-    for run in selective.DESIGN:
+    for run in args.runs:
         items, dropped = judged(db, run, fixes, "risk-coverage")
         lines += selective.curve_section(f"{run}, dev tier", items, selective.MODEL_JUDGED)
         lines += [f"Left out: {dict(dropped) or 'none'}.", ""]
@@ -1069,9 +1118,7 @@ def cmd_claim_sheets(args: argparse.Namespace) -> None:
         "key.json": json.dumps({"items": items}, indent=1, ensure_ascii=False) + "\n",
         "README.md": claimaudit.README,
     }
-    out.mkdir(parents=True)
-    for name, content in files.items():
-        (out / name).write_text(content, encoding="utf-8", newline="\n")
+    write_sheets(out, files)
     sha, dirty = git_state()
     manifest_out = {
         "created": datetime.now(UTC).date().isoformat(),
@@ -1368,6 +1415,62 @@ def validate_citation_audit(data: Path, name: str, out_dir: Path) -> None:
     print(f"-> {target}")
 
 
+def cmd_evidence_recheck(args: argparse.Namespace) -> None:
+    data, lumen = Path(args.validate), Path(args.lumen)
+    spans = read_jsonl(data / "spans.jsonl")
+    pairs = {d["id"]: d for d in read_jsonl(data / "pairs.jsonl")}
+    citations, files, expected = citeaudit.validation_set(spans, pairs)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for source, text in files.items():
+            path = root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="")
+        records = root / "evidence.jsonl"
+        evidence.write_records(citations, records)
+        try:
+            rust = evidence.check(lumen, records, root)
+        except (OSError, RuntimeError) as e:
+            print(f"evidence-recheck: {e}", file=sys.stderr)
+            sys.exit(2)
+        python = citeaudit.audit(citations, citeaudit.file_reader(root))
+    body, data_summary = citeaudit.validation_report(rust, expected)
+    same = evidence.parity(rust, python)
+    sha, dirty = git_state()
+    provenance = {
+        "Date": datetime.now(UTC).date().isoformat(),
+        "Commit": sha + (" (working tree had changes)" if dirty else ""),
+        "spans.jsonl SHA-256": sha256(data / "spans.jsonl"),
+        "pairs.jsonl SHA-256": sha256(data / "pairs.jsonl"),
+        "Checker": f"`lumen evidence check` ({lumen.name}) over `lumen-evidence/0.1` records",
+        "Labels": "constructed (T0, T1, T4); T2 and T3 counted only, human labels pending",
+        "Models": "none; no learned model at any step",
+    }
+    head = [
+        "# Evidence re-check on the revision corpus",
+        "",
+        "Each span of the corpus becomes one `lumen-evidence/0.1` record that cites the old revision. "
+        "The new revision is written to a temporary root and `lumen evidence check --json` re-checks every record. "
+        "Agreement is scored with the citation audit's expectations; parity compares each finding "
+        "with the Python audit.",
+        "",
+        *(f"- {k}: {v}" for k, v in provenance.items()),
+        "",
+        f"Parity with the Python citation audit: {same['equal']} of {same['items']} findings equal.",
+        *([f"Differ: {', '.join(same['differ'][:20])}"] if same["differ"] else []),
+        "",
+    ]
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / f"{args.name}.md"
+    target.write_text("\n".join([*head, *body]).rstrip() + "\n", encoding="utf-8", newline="\n")
+    summary = {"provenance": provenance, "parity": same, **data_summary}
+    (out_dir / f"{args.name}.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(target.read_text(encoding="utf-8"))
+    print(f"-> {target}")
+    sys.exit(0 if not same["differ"] else 1)
+
+
 def find_eval_set(client: Lumen, collection: str, name: str) -> dict[str, Any]:
     sets = client.get("/v1/eval-sets", collection=collection)
     found: dict[str, Any] | None = next((s for s in sets if name in (s["name"], s["id"])), None)
@@ -1401,6 +1504,20 @@ def eval_bundle(client: Lumen, collection: str, name: str) -> dict[str, Any]:
         ],
         "cases": [{k: c[k] for k in keys} for c in cases],
     }
+
+
+def cmd_span_gold_check(args: argparse.Namespace) -> None:
+    path = Path(args.file)
+    try:
+        items = spangold.read_items(path)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        print(f"span-gold: {e}", file=sys.stderr)
+        sys.exit(2)
+    found = spangold.problems(items, Path(args.root) if args.root else None)
+    for problem in found:
+        print(f"{path}:{problem.line} {problem.item}: {problem.message}")
+    print(f"{len(items)} items, {len({p.line for p in found})} with problems")
+    sys.exit(1 if found else 0)
 
 
 def cmd_export_eval_set(args: argparse.Namespace) -> None:
@@ -2047,6 +2164,594 @@ def split_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--milestone", help="name of the milestone reading the sealed tier")
 
 
+def reference_records() -> list[dict[str, Any]]:
+    return reference.load(*reference.files())
+
+
+def cmd_reference_fetch(args: argparse.Namespace) -> None:
+    for path in reference.files():
+        print(f"{path} {path.stat().st_size} bytes, sha256 {reference.digest(path.read_bytes())}")
+
+
+def cmd_reference_plan(args: argparse.Namespace) -> None:
+    records = reference_records()
+    grouped, merges = reference.components(records)
+    p = reference.plan(len(grouped), len(records))
+    print(json.dumps({"plan": asdict(p), "merges": merges, "reach": reference.reach(p.planned_groups)}, indent=2))
+
+
+def cmd_reference_freeze(args: argparse.Namespace) -> None:
+    try:
+        commit = reference.commitments(Path(args.prereg), ROOT)
+        drawn = reference.beacon(commit.beacon_round)
+        without = reference.unanswered(*reference.files())
+        manifest = reference.freeze(reference_records(), args.secret, commit, drawn, without_responses=without)
+    except (reference.DataError, reference.ReadRefused, httpx.HTTPError) as e:
+        sys.exit(f"refused: {e}")
+    print(json.dumps({"plan": manifest["plan"], "fit": manifest["counts"][reference.FIT]}, indent=2))
+    print(f"written to {reference.manifest_path()}")
+
+
+def cmd_reference_check(args: argparse.Namespace) -> None:
+    bad = reference.check(reference_records())
+    print("ok" if not bad else f"mismatch: {', '.join(bad)}")
+    sys.exit(1 if bad else 0)
+
+
+def cmd_reference_export(args: argparse.Namespace) -> None:
+    prereg = Path(args.prereg) if args.prereg else None
+    out = Path(args.out)
+    try:
+        done = reference.export(reference_records(), args.split, args.purpose, out, args.milestone, prereg)
+    except (reference.DataError, reference.ReadRefused) as e:
+        sys.exit(f"refused: {e}")
+    print(f"{done['answers']} {args.split} answers to {out}, sha256 {done['output_sha256']}")
+
+
+def interval(e: dict[str, Any]) -> str:
+    return "n/a" if e["value"] is None else f"{e['value']:.3f} [{e['low']:.3f}, {e['high']:.3f}]"
+
+
+def ratio(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.3f}"
+
+
+def curve_table(rows: list[dict[str, Any]]) -> list[str]:
+    lines = ["| Threshold | Released | Errors | Coverage | Risk |", "| --- | --- | --- | --- | --- |"]
+    for c in rows:
+        cells = [c["threshold"], c["released"], c["errors"], ratio(c["coverage"]), ratio(c["risk"])]
+        lines.append("| " + " | ".join(str(x) for x in cells) + " |")
+    return lines
+
+
+def reference_run_markdown(label: str, r: dict[str, Any]) -> list[str]:
+    v, vp, mass, controls = r["verifier"], r["verdict_point"], r["score_mass"], r["controls"]
+    lines = [
+        f"## {label}: {v['backend']} (margin {v['uncertain_margin']})",
+        "",
+        f"{r['answers']} answers in {r['groups']} groups; {r['sentences']} sentences, "
+        f"{r['checkable_sentences']} checkable.",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Hallucinated answer share | {interval(r['hallucinated_share'])} |",
+        f"| Unsupported sentence share | {interval(r['unsupported_sentence_share'])} |",
+        f"| Answer AUROC | {interval(r['answer_auroc'])} |",
+        f"| Sentence AUROC (checkable) | {interval(r['sentence_auroc'])} |",
+        f"| Supported-verdict coverage | {interval(vp['coverage_ci'])} |",
+        f"| Supported-verdict risk | {interval(vp['risk_ci'])} |",
+        f"| Primary responses released / errors | {vp['primary']['released']} / {vp['primary']['errors']} |",
+        f"| Primary responses risk upper 95%, one-sided Clopper-Pearson, descriptive | "
+        f"{ratio(vp['primary']['risk_upper_95_one_sided'])} |",
+        f"| Control: shorter answer by sentence count, AUROC | "
+        f"{interval(controls['shorter_answer_auroc_by_sentences'])} |",
+        f"| Control: shorter answer by characters, AUROC | {interval(controls['shorter_answer_auroc_by_chars'])} |",
+        f"| Control: answer AUROC within sentence-count bins | "
+        f"{interval(controls['answer_auroc_within_length_bins'])} |",
+        f"| Control: answer AUROC within generating model | {interval(controls['answer_auroc_within_model'])} |",
+        f"| Unchecked sentences / labelled unsupported | {r['unchecked_sentences']['count']} / "
+        f"{r['unchecked_sentences']['unsupported']} |",
+        f"| Hallucinated answers with spans only in unchecked sentences | {r['label_unchecked_only']} |",
+    ]
+    for kind in ("clean", "hallucinated"):
+        m = mass[kind]
+        lines.append(
+            f"| {kind.capitalize()} answers below zero / no checkable | "
+            f"{m['below_zero']} / {m['no_checkable']} of {m['answers']} |"
+        )
+    lines += [
+        "",
+        "Thresholds selected on fit (descriptive, not a guarantee):",
+        "",
+        "| Target risk | Threshold | Coverage | Risk |",
+        "| --- | --- | --- | --- |",
+    ]
+    for level, row in r["at_risk"].items():
+        t = "none meets it" if row["threshold"] is None else row["threshold"]
+        lines.append(f"| {level} | {t} | {interval(row['coverage'])} | {interval(row['risk'])} |")
+    lines += ["", "Answer AUROC by generating model:", "", "| Model | Answers | Hallucinated | AUROC |"]
+    lines.append("| --- | --- | --- | --- |")
+    for model, m in controls["by_model"].items():
+        lines.append(f"| {model} | {m['answers']} | {m['hallucinated']} | {interval(m['answer_auroc'])} |")
+    lines += [
+        "",
+        "Hypothetical threshold curve: released when any checkable sentence has support at or above the threshold, "
+        "whatever its verdict. Lumen does not release answers this way today.",
+        "",
+        *curve_table(r["curve"]),
+        "",
+        "Supported-only curve: released when a sentence with verdict `supported` has support at or above the "
+        "threshold.",
+        "",
+        *curve_table(r["supported_curve"]),
+    ]
+    return [*lines, ""]
+
+
+def reference_markdown(result: dict[str, Any]) -> str:
+    lines = [
+        "# RAGTruth QA fit-split baseline",
+        "",
+        f"Label type: {reference.LABEL_TYPE}, exploratory. Split: fit only. Input sha256 `{result['input_sha256']}`, "
+        f"commit `{result['commit']}`. Intervals are 95% cluster-bootstrap intervals over question groups "
+        f"({reference.RESAMPLES} resamples, seed {reference.SEED}). Largest share of resamples dropped as "
+        f"undefined, among reported intervals: {result['dropped']['share']:.3f} "
+        f"(`{result['dropped']['metric']}`).",
+        "",
+    ]
+    for label, r in result["runs"].items():
+        lines += reference_run_markdown(label, r)
+    return "\n".join(lines)
+
+
+def dropped_shares(value: Any, path: str = "") -> list[tuple[float, str]]:
+    if isinstance(value, dict):
+        shown = "dropped_share" in value and value.get("value") is not None
+        own = [(float(value["dropped_share"]), path)] if shown else []
+        return own + [x for k, v in value.items() for x in dropped_shares(v, f"{path}/{k}")]
+    if isinstance(value, list):
+        return [x for i, v in enumerate(value) for x in dropped_shares(v, f"{path}/{i}")]
+    return []
+
+
+def cmd_reference_baseline(args: argparse.Namespace) -> None:
+    path = Path(args.records)
+    try:
+        sha = reference.baseline_input(path)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    records = reference.read_jsonl(path)
+    primaries = reference.load_manifest()["primary"][reference.FIT]
+    runs = {}
+    for spec in args.reports:
+        label, file = spec.split("=", 1)
+        runs[label] = reference.baseline(records, reference.read_jsonl(Path(file)), primaries)
+    commit = reference.git(ROOT, "rev-parse", "HEAD").strip()
+    share, metric = max(dropped_shares(runs), default=(0.0, "none"))
+    result = {
+        "split": reference.FIT,
+        "input_sha256": sha,
+        "commit": commit,
+        "dropped": {"share": share, "metric": metric},
+        "runs": runs,
+    }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    body = json.dumps(reference.jsonable(result), indent=2, allow_nan=False)
+    out.with_suffix(".json").write_text(body + "\n", encoding="utf-8", newline="\n")
+    out.with_suffix(".md").write_text(reference_markdown(result), encoding="utf-8", newline="\n")
+    print(f"written to {out.with_suffix('.md')} and {out.with_suffix('.json')}")
+
+
+def cmd_reference_audit(args: argparse.Namespace) -> None:
+    drand = reference.beacon if args.beacon else None
+    problems = reference.audit(against=args.against, heldout=not args.no_heldout, drand=drand)
+    print("\n".join(problems) or "ok")
+    sys.exit(1 if problems else 0)
+
+
+def cmd_exact_set(args: argparse.Namespace) -> None:
+    report = exactset.build([Path(x) for x in args.sources], Path(args.out))
+    print(json.dumps(report, indent=1))
+
+
+def cmd_swapset(args: argparse.Namespace) -> None:
+    pool = Path(args.pool) if args.pool else None
+    report = swapset.generate(Path(args.corpora), Path(args.out), args.seed, pool_out=pool)
+    print(json.dumps(report, indent=1))
+
+
+def cmd_backend_export(args: argparse.Namespace) -> None:
+    names = list(backends.CANDIDATES) if args.name == "all" else [args.name]
+    results: dict[str, dict[str, Any]] = {}
+    for name in names:
+        try:
+            results[name] = backends.export(name, Path(args.root))
+        except backends.ExportRefused as refused:
+            results[name] = {"refused": str(refused)}
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(backends.markdown(results))
+
+
+def cmd_swap_t1(args: argparse.Namespace) -> None:
+    items = [i for i in read_jsonl(Path(args.claims)) if i["split"] == "test"]
+    rows = read_jsonl(Path(args.scores))
+    legacy = swapeval.verdicts(rows, f"{args.verifier} legacy")
+    guarded = swapeval.verdicts(rows, args.verifier)
+    systems = {"(a) legacy": legacy, "(b) typed guards": guarded}
+    t1 = [swapeval.report(name, items, s, legacy) for name, s in systems.items()]
+    parts = [
+        f"# swap-t1\n\nTest half of `{Path(args.claims).name}`, {len(items)} items, verifier `{args.verifier}`. "
+        "Label type: constructed. Rates in percent with 95% document-bootstrap intervals "
+        f"({swapeval.RESAMPLES} resamples, seed {swapeval.SEED}).",
+        swapeval.table(t1, items),
+        "## T1 against (a)",
+        swapeval.verdict_table(t1, "(a)"),
+    ]
+    body = "\n\n".join(parts) + "\n"
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(body, encoding="utf-8")
+    print(body)
+
+
+BAKEOFF = ROOT / "benchmarks" / "bakeoff-v2"
+
+
+def bakeoff_records(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    path = Path(args.records)
+    try:
+        reference.baseline_input(path)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    chosen = json.loads(Path(args.sample).read_text(encoding="utf-8"))
+    ids = set(chosen["ids"])
+    records = [r for r in reference.read_jsonl(path) if r["id"] in ids]
+    if len(records) != len(ids):
+        sys.exit(f"refused: {len(ids) - len(records)} sample ids are not in {path}")
+    return records, chosen
+
+
+def bakeoff_runs(specs: list[str]) -> dict[str, list[dict[str, Any]]]:
+    return {label: reference.read_jsonl(Path(file)) for label, file in (s.split("=", 1) for s in specs)}
+
+
+def write_json(path: Path, body: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(reference.jsonable(body), indent=2, allow_nan=False)
+    path.write_text(text + "\n", encoding="utf-8", newline="\n")
+
+
+def cmd_bakeoff_sample(args: argparse.Namespace) -> None:
+    path = Path(args.records)
+    try:
+        sha = reference.baseline_input(path)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+    records = reference.read_jsonl(path)
+    chosen = bakeoff.sample(records)
+    write_json(Path(args.out), {**chosen, "input_sha256": sha})
+    ids = set(chosen["ids"])
+    requests = Path(args.requests)
+    requests.parent.mkdir(parents=True, exist_ok=True)
+    requests.write_bytes(reference.jsonl(reference.request(r) for r in records if r["id"] in ids))
+    print(f"{chosen['answers']} answers in {chosen['groups']} groups, sha256 {chosen['sha256']}")
+
+
+def cmd_bakeoff_power(args: argparse.Namespace) -> None:
+    records, _ = bakeoff_records(args)
+    runs = bakeoff_runs(args.reports)
+    label = next(iter(runs))
+    body = bakeoff.power(bakeoff.table(records, runs), label, args.k)
+    write_json(Path(args.out), body)
+    print(json.dumps(body, indent=2))
+
+
+def interval_cell(e: dict[str, Any]) -> str:
+    return "n/a" if e["value"] is None else f"{e['value']:.3f} [{e['low']:.3f}, {e['high']:.3f}]"
+
+
+def bakeoff_markdown(body: dict[str, Any]) -> str:
+    lines = [
+        "# Bake-off v2",
+        "",
+        f"Fit sample: {body['sample']['answers']} answers in {body['sample']['groups']} RAGTruth groups, "
+        f"{body['sentences']} sentences, {body['unsupported']} RAGTruth-unsupported. "
+        f"Label type: {body['label_type']}. 95% cluster-bootstrap intervals over groups "
+        f"({bakeoff.RESAMPLES} resamples, seed {bakeoff.SEED}).",
+        "",
+        "| Backend | Sentence AUROC | AURC | Guarded AUROC | AUROC gain vs base | AURC change vs base | Missing |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for label, m in body["backends"].items():
+        gain = interval_cell(m["auroc_gain"]) if "auroc_gain" in m else "base"
+        change = interval_cell(m["aurc_change"]) if "aurc_change" in m else "base"
+        lines.append(
+            f"| {label} | {interval_cell(m['auroc'])} | {interval_cell(m['aurc'])} "
+            f"| {interval_cell(m['guarded_auroc'])} | {gain} | {change} | {m['missing']} |"
+        )
+    lines += [
+        "",
+        "Cost, label type measured:",
+        "",
+        "| Backend | p50 ms | p95 ms | Sentences/s | Peak working set | Disk | Weights |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for label, c in body["cost"].items():
+        lines.append(
+            f"| {label} | {c['p50_ms']:.1f} | {c['p95_ms']:.1f} | {c['sentences_per_s']:.1f} "
+            f"| {c['peak_working_set_bytes'] / 2**30:.2f} GB | {c['disk_bytes'] / 2**20:.0f} MB | {c['weights']} |"
+        )
+    lines += ["", "Typed-guard false fires on human-supported sentences:", ""]
+    for f in body["fires"]:
+        lines.append(
+            f"- {f['backend']}: {f['false_fires']} of {f['human_supported']} "
+            f"({100 * f['share']:.2f}% [{100 * f['low']:.2f}, {100 * f['high']:.2f}]), "
+            f"{'within' if f['within_limit'] else 'over'} the 2% limit; "
+            f"{f['fired_on_unsupported']} fires on RAGTruth-unsupported sentences."
+        )
+    d = body["default"]
+    lines += ["", "## Default-backend rule", "", d["decision"], ""]
+    lines += [f"- {c}" for c in d["checks"]]
+    return "\n".join(lines) + "\n"
+
+
+def default_rule(
+    body: dict[str, Any], clusters: list[list[bakeoff.Sentence]], base: str, eligible: list[str]
+) -> dict[str, Any]:
+    checks = []
+    passing = []
+    base_cost = body["cost"][base]
+    for label in eligible:
+        if label not in body["backends"]:
+            checks.append(f"{label}: not run")
+            continue
+        cost = body["cost"][label]
+        ram = cost["peak_working_set_bytes"] <= 2.0 * 2**30
+        speed = cost["p50_ms"] <= 4 * base_cost["p50_ms"]
+        checks.append(
+            f"{label}: peak {cost['peak_working_set_bytes'] / 2**30:.2f} GB ({'ok' if ram else 'over 2.0 GB'}), "
+            f"p50 {cost['p50_ms']:.1f} ms against {4 * base_cost['p50_ms']:.1f} ms allowed "
+            f"({'ok' if speed else 'too slow'})"
+        )
+        if ram and speed:
+            passing.append(label)
+    if not passing:
+        return {"decision": f"No backend is eligible by result; {base} stays the default.", "checks": checks}
+    pick = max(passing, key=lambda x: body["backends"][x]["auroc"]["value"])
+    low, high = bakeoff.gain_interval(clusters, pick, base, len(eligible))
+    pick_aurc = body["backends"][pick]["aurc"]["value"]
+    base_aurc = body["backends"][base]["aurc"]["value"]
+    checks.append(
+        f"{pick}: paired AUROC gain interval at two-sided level 1 - 0.05/{len(eligible)}: [{low:.3f}, {high:.3f}]; "
+        f"AURC {pick_aurc:.4f} against {base_aurc:.4f}"
+    )
+    if low > 0 and pick_aurc <= base_aurc:
+        return {"decision": f"{pick} replaces {base} as the default.", "replace": pick, "checks": checks}
+    return {"decision": f"{base} stays the default: {pick} does not clear step 4.", "checks": checks}
+
+
+def cmd_bakeoff_report(args: argparse.Namespace) -> None:
+    records, chosen = bakeoff_records(args)
+    runs = bakeoff_runs(args.reports)
+    clusters = bakeoff.table(records, runs)
+    rows = [s for c in clusters for s in c]
+    timings = (t.split("=", 1) for t in args.timings)
+    checked = [label for label in runs if label != "lexical"]
+    body: dict[str, Any] = {
+        "sample": {k: chosen[k] for k in ("answers", "groups", "sha256")},
+        "label_type": "human-labelled (RAGTruth annotators), fit split, registered sample",
+        "sentences": len(rows),
+        "unsupported": sum(s.unsupported for s in rows),
+        "backends": {label: bakeoff.metrics(clusters, label, args.base) for label in runs},
+        "cost": {label: json.loads(Path(f).read_text(encoding="utf-8")) for label, f in timings},
+        "fires": [bakeoff.fires(clusters, label) for label in checked],
+    }
+    body["default"] = default_rule(body, clusters, args.base, args.eligible)
+    out = Path(args.out)
+    write_json(out / "report.json", body)
+    fired = [{"backend": label, **row} for label in checked for row in bakeoff.fired_rows(clusters, label)]
+    (out / "fired.jsonl").write_bytes(reference.jsonl(fired))
+    lexical = [bakeoff.Feature("l", 1.0, bakeoff.plain("lexical"))] if "lexical" in runs else []
+    scored = [args.base, *([body["default"]["replace"]] if body["default"].get("replace") else [])]
+    fits = {
+        label: bakeoff.combiner(clusters, [bakeoff.Feature("s", 1.0, bakeoff.plain(label)), *lexical], label)
+        for label in scored
+    }
+    write_json(out / "combiner.json", {"label_type": "exploratory", "fits": fits})
+    text = bakeoff_markdown(body)
+    (out / "report.md").write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+
+
+def cmd_guards_set(args: argparse.Namespace) -> None:
+    report = guardsets.build(Path(args.raw), Path(args.out), args.seed)
+    print(json.dumps(report, indent=1))
+
+
+def cmd_guards_check(args: argparse.Namespace) -> None:
+    body = guardsets.check(ROOT, Path(args.lumen), Path(args.labels), Path(args.out))
+    print(guardsets.markdown(body))
+
+
+def cmd_exact_natural(args: argparse.Namespace) -> None:
+    report = exactset.sample_natural(Path(args.fit), reference.manifest_path(), Path(args.out))
+    print(json.dumps(report, indent=1))
+
+
+def cmd_exact_recheck(args: argparse.Namespace) -> None:
+    differences = exactmeasure.recheck_files(Path(args.requests), Path(args.reports))
+    print("\n".join(differences) or "ok")
+    sys.exit(1 if differences else 0)
+
+
+def cmd_check_readme(args: argparse.Namespace) -> None:
+    findings = readme_claims.check_files(Path(args.readme), Path(args.ledger))
+    print("\n".join(findings) or "ok")
+    sys.exit(1 if findings else 0)
+
+
+def cmd_check_claims(args: argparse.Namespace) -> None:
+    findings = claims_guard.check(ROOT)
+    print("\n".join(findings) or "ok")
+    sys.exit(1 if findings else 0)
+
+
+def cmd_method_tables(args: argparse.Namespace) -> None:
+    if args.check:
+        findings = method_tables.check(Path(args.check).read_text(encoding="utf-8"), ROOT)
+        print("\n".join(findings) or "ok")
+        sys.exit(1 if findings else 0)
+    for name, body in method_tables.render(ROOT).items():
+        print(f"<!-- table:{name} -->\n{body}<!-- /table -->\n")
+
+
+def cmd_exact_measure(args: argparse.Namespace) -> None:
+    context = ROOT / "benchmarks" / "context"
+    raw = sorted((context / "raw").glob("test-*.jsonl"))
+    body, cover = exactmeasure.measure(
+        ROOT, Path(args.lumen), context / "constructed-test.jsonl", raw, context / "natural.json", Path(args.fit)
+    )
+    out = Path(args.out)
+    exactmeasure.write(out, "exact-context", body, exactmeasure.context_markdown(body))
+    exactmeasure.write(out, "exact-coverage", cover, exactmeasure.coverage_markdown(cover))
+    print(exactmeasure.context_markdown(body))
+    print(exactmeasure.coverage_markdown(cover))
+
+
+CASCADE_DIR = ROOT / "benchmarks" / "cascade"
+CASCADE_RUNS = RUNS / "cascade"
+REFERENCE_OUT = ROOT / "benchmarks" / "reference"
+
+
+def cmd_cascade_band(args: argparse.Namespace) -> None:
+    records, _ = bakeoff_records(args)
+    clusters = bakeoff.table(records, bakeoff_runs(args.reports))
+    band = cascade.choose_band(clusters)
+    write_json(Path(args.out), band)
+    print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']}, written to {args.out}")
+
+
+def primary_of_read(path: Path, split: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    try:
+        return reference.primary_read(path, split)
+    except reference.ReadRefused as e:
+        sys.exit(f"refused: {e}")
+
+
+def cmd_cascade_primary(args: argparse.Namespace) -> None:
+    records, requests = primary_of_read(Path(args.records), args.split)
+    out = Path(args.out)
+    write_jsonl(out, records)
+    write_jsonl(reference.requests_path(out), requests)
+    print(f"{len(records)} primary {args.split} answers to {out}")
+
+
+def cmd_t9(args: argparse.Namespace) -> None:
+    records, _ = primary_of_read(Path(args.records), reference.LOCK)
+    prereg = Path(args.prereg).read_text(encoding="utf-8")
+    threshold = float(reference.field(prereg, "threshold"))
+    items = reference.answers(records, reference.read_jsonl(Path(args.reports)))
+    body = t9.t9(items, threshold) | {"label_type": "human (RAGTruth annotators)", "prereg": args.prereg}
+    out = Path(args.out)
+    write_json(out / "t9.json", body)
+    (out / "t9.md").write_text(t9.markdown(body), encoding="utf-8")
+    print(f"T9 {'met' if body['met'] else 'missed'}: {body['released']} released, {body['errors']} errors")
+
+
+def cmd_verdict_check(args: argparse.Namespace) -> None:
+    splits = {}
+    for spec in args.split:
+        name, paths = spec.split("=", 1)
+        requests, reports = paths.split(",", 1)
+        splits[name] = (Path(requests).as_posix(), reference.read_jsonl(Path(reports)))
+    path = Path(args.verdicts)
+    if args.freeze:
+        write_json(path, t9.freeze(splits))
+        print(f"froze {', '.join(splits)} to {path}")
+        return
+    frozen = json.loads(path.read_text(encoding="utf-8"))
+    problems = [p for name, (_, reports) in splits.items() for p in t9.differences(frozen, name, reports)]
+    for p in problems:
+        print(p)
+    if problems:
+        sys.exit(f"verdict regression: {len(problems)} differences")
+    print(f"verdicts match the frozen run on {', '.join(splits)}")
+
+
+def cascade_markdown(body: dict[str, Any]) -> str:
+    t5 = body["t5"]
+    lines = [
+        "# Cascade on the calibration split",
+        "",
+        f"{body['sentences']} checkable sentences ({body['unsupported']} unsupported) in {body['clusters']} clusters. "
+        f"Labels: {body['label_type']}. Band [{body['band']['low']}, {body['band']['high']}), chosen on the fit split.",
+        "",
+        "| Backend | AUROC [95% CI] | p50 ms | p95 ms | Peak working set | Load ms |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for label, e in body["auroc"].items():
+        t = body["timing"][label]
+        load = t.get("escalation_load_ms")
+        lines.append(
+            f"| {label} | {interval(e)} | {t['p50_ms']:.1f} | {t['p95_ms']:.1f} "
+            f"| {t['peak_working_set_bytes'] / 2**30:.2f} GB | {'n/a' if load is None else f'{load:.0f}'} |"
+        )
+    lines += [
+        "",
+        f"Cascade minus large AUROC: {interval(body['cascade_minus_large'])}. "
+        f"Escalated {body['escalated']} sentences ({body['escalated_share']:.3f}).",
+        "",
+        f"T5 latency: cascade p50 is {t5['latency_ratio']:.2f}x the xsmall p50, limit 3x: "
+        f"{'met' if t5['latency_met'] else 'missed'}.",
+        f"T5 accuracy: cascade AUROC against floor {t5['accuracy_floor']:.3f}: "
+        f"{'met' if t5['accuracy_met'] else 'missed'}.",
+        f"T5: {'met' if t5['met'] else 'missed'}.",
+    ]
+    for name, tables in body["ltt"].items():
+        lines += [
+            "",
+            f"## LTT, {name}",
+            "",
+            "| Preset | m_u | Target | Chosen | Released at chosen |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for t in tables:
+            steps = {s["threshold"]: s for s in t["steps"]}
+            chosen = t["chosen"]
+            shown = ("none", "n/a") if chosen is None else (chosen, steps[chosen]["released"])
+            lines.append(f"| {t['preset']} | {t['m_u']} | {t['target']:.4f} | {shown[0]} | {shown[1]} |")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_cascade_report(args: argparse.Namespace) -> None:
+    records = reference.read_jsonl(Path(args.records))
+    runs = bakeoff_runs(args.reports)
+    timings = {
+        label: json.loads(Path(f).read_text(encoding="utf-8-sig"))
+        for label, f in (s.split("=", 1) for s in args.timings)
+    }
+    clusters = bakeoff.table(records, runs)
+    body = cascade.report(clusters, runs, timings)
+    body["band"] = json.loads(Path(args.band).read_text(encoding="utf-8"))
+    body["band"] = {k: body["band"][k] for k in ("low", "high", "fallback")}
+    body["ltt"] = {}
+    for name, label in (
+        ("cascade path (bound for Phase 8)", cascade.CASCADE),
+        ("xsmall only (descriptive)", cascade.SMALL),
+    ):
+        answers = cascade.ltt_answers(reference.answers(records, runs[label]))
+        path = CASCADE_RUNS / f"{label}.ltt.jsonl"
+        write_jsonl(path, answers)
+        body["ltt"][name] = cascade.ltt_tables(args.lumen, path)
+    out = Path(args.out)
+    write_json(out / "report.json", body)
+    (out / "report.md").write_text(cascade_markdown(body), encoding="utf-8", newline="\n")
+    print(cascade_markdown(body))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
@@ -2111,6 +2816,16 @@ def main() -> None:
     p.add_argument("--target-risk", type=float, default=0.05)
     p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
     p.set_defaults(func=cmd_calibrate)
+
+    p = sub.add_parser("margin", help="fit the verifier's uncertain margin on scored, labelled claims")
+    p.add_argument("--scores", required=True, help="JSONL written by lumen lab verify-bench --out")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
+    p.set_defaults(func=cmd_margin)
+
+    p = sub.add_parser("verify-input", help="write the verifier baseline input from labelled claims")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-human.jsonl"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "verify-baseline"))
+    p.set_defaults(func=cmd_verify_input)
 
     p = sub.add_parser("calibrate-answers", help="calibrate abstention on LLM-judged stage 2 answers")
     p.add_argument("--collection", required=True)
@@ -2215,6 +2930,8 @@ def main() -> None:
     p.add_argument("--rpm", type=float, default=2.0, help="answer calls and judge calls per minute, each")
     p.add_argument("--rejudge", action="store_true", help="judge every answer again, for example after a judge change")
     p.add_argument("--public", nargs="*", default=["rust", "rmcp"])
+    p.add_argument("--tier", choices=tiers.TIERS, help="only this tier of the frozen split; the read is logged")
+    split_arguments(p)
     p.set_defaults(func=cmd_stage2)
 
     p = sub.add_parser(
@@ -2269,6 +2986,7 @@ def main() -> None:
     p.add_argument("--judge-audit", default=judge_audit)
     p.add_argument("--audit-dir", default=str(blind))
     p.add_argument("--adjudication", help="adjudicated blind answer audit; adds the human-labelled section")
+    p.add_argument("--runs", nargs="+", default=list(selective.DESIGN), help="saved stage-2 runs, named <corpus>-...")
     p.add_argument("--name", default="answer-quality-risk-coverage")
     p.set_defaults(func=cmd_risk_coverage)
 
@@ -2339,6 +3057,22 @@ def main() -> None:
     p.add_argument("--name", default="m25-citation-audit")
     p.add_argument("--out-dir", default=str(ROOT / "benchmarks" / "results"))
     p.set_defaults(func=cmd_audit_citations)
+
+    p = sub.add_parser(
+        "evidence-recheck", help="re-check evidence records on a revision corpus with lumen evidence check"
+    )
+    p.add_argument("--validate", metavar="DATA", required=True, help="revision corpus folder (data/revisions)")
+    p.add_argument("--lumen", default=str(ROOT / "target" / "debug" / ("lumen.exe" if os.name == "nt" else "lumen")))
+    p.add_argument("--name", default="m40-evidence-recheck")
+    p.add_argument("--out-dir", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_evidence_recheck)
+
+    p = sub.add_parser("span-gold", help="span-gold annotation files (lumen-span-gold/0.1)")
+    gold = p.add_subparsers(required=True)
+    p = gold.add_parser("check", help="validate items against the schema and, with --root, their offsets")
+    p.add_argument("file")
+    p.add_argument("--root", help="folder the span sources are relative to")
+    p.set_defaults(func=cmd_span_gold_check)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)
@@ -2556,6 +3290,169 @@ def main() -> None:
     p.add_argument("--factor", required=True, choices=record.FACTORS)
     p.add_argument("--metrics", nargs="+", default=["correct", "cites_gold", "timings.engine_ms"])
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("reference-fetch", help="download the pinned RAGTruth files and check their hashes")
+    p.set_defaults(func=cmd_reference_fetch)
+
+    p = sub.add_parser("reference-plan", help="size the RAGTruth QA splits by the floor rule, before any freeze")
+    p.set_defaults(func=cmd_reference_plan)
+
+    p = sub.add_parser("reference-freeze", help="freeze the grouped fit/calibration/lock split once")
+    p.add_argument("--secret", required=True, help="the secret whose sha256 the committed preregistration records")
+    p.add_argument("--prereg", required=True)
+    p.set_defaults(func=cmd_reference_freeze)
+
+    p = sub.add_parser("reference-check", help="check the data against the frozen fingerprints; exit 1 on a mismatch")
+    p.set_defaults(func=cmd_reference_check)
+
+    p = sub.add_parser("reference-export", help="read one split, logged, as records and lumen-verify requests")
+    p.add_argument("--split", required=True, choices=reference.SPLITS)
+    p.add_argument("--purpose", required=True)
+    p.add_argument("--milestone")
+    p.add_argument("--prereg", help="committed preregistration; required for calibration and lock")
+    p.add_argument("--out", required=True, help="records file; requests go next to it as <stem>.requests.jsonl")
+    p.set_defaults(func=cmd_reference_export)
+
+    p = sub.add_parser("reference-baseline", help="fit-split AUROC and risk-coverage from lumen verify reports")
+    p.add_argument("--records", required=True, help="the fit records file a completed read wrote")
+    p.add_argument("--reports", nargs="+", required=True, help="label=reports.jsonl pairs")
+    p.add_argument("--out", required=True, help="output stem; writes .md and .json")
+    p.set_defaults(func=cmd_reference_baseline)
+
+    p = sub.add_parser("reference-audit", help="check the access log chain, the freeze and the lock-read rules")
+    p.add_argument("--against", help="git ref whose log must be a prefix of the current one")
+    p.add_argument("--no-heldout", action="store_true", help="fail if any calibration or lock read is logged")
+    p.add_argument("--beacon", action="store_true", help="fetch the drand round and compare it")
+    p.set_defaults(func=cmd_reference_audit)
+
+    p = sub.add_parser("exact-set", help="validate context-error items into a set; prints counts only")
+    p.add_argument("sources", nargs="+")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_exact_set)
+
+    p = sub.add_parser("swapset", help="build the extended constructed swap set from committed corpora")
+    p.add_argument("--corpora", default=str(CORPORA_DIR))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
+    p.add_argument("--seed", type=int, default=swapset.SEED)
+    p.add_argument("--pool", help="also write the quota-free dev control pool that sets r* to this path")
+    p.set_defaults(func=cmd_swapset)
+
+    p = sub.add_parser(
+        "backend-export", help="fetch a pinned NLI backend, check its hashes and export it to ONNX with backend.json"
+    )
+    p.add_argument("--name", default="all", choices=[*backends.CANDIDATES, "all"])
+    p.add_argument("--root", required=True, help="the models backends directory, <models>/backends")
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "bakeoff-v2" / "exports.json"))
+    p.set_defaults(func=cmd_backend_export)
+
+    p = sub.add_parser("swap-t1", help="T1 on the test half of the swap set")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
+    p.add_argument("--scores", required=True)
+    p.add_argument("--verifier", default="nli-deberta-v3-xsmall")
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "results" / "swap-t1.md"))
+    p.set_defaults(func=cmd_swap_t1)
+
+    p = sub.add_parser("bakeoff-sample", help="pick the registered bake-off v2 sample from a logged fit read")
+    p.add_argument("--records", required=True, help="reference-export output for the fit split, milestone M34")
+    p.add_argument("--out", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--requests", default=str(RUNS / "bakeoff" / "sample.requests.jsonl"))
+    p.set_defaults(func=cmd_bakeoff_sample)
+
+    p = sub.add_parser("bakeoff-power", help="minimum detectable AUROC gain from the incumbent alone")
+    p.add_argument("--records", required=True)
+    p.add_argument("--sample", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--reports", nargs=1, required=True, metavar="LABEL=FILE")
+    p.add_argument("--k", type=int, default=1)
+    p.add_argument("--out", default=str(BAKEOFF / "power.json"))
+    p.set_defaults(func=cmd_bakeoff_power)
+
+    p = sub.add_parser(
+        "bakeoff-report", help="rank backends, bound guard false fires, fit the combiner, apply the rule"
+    )
+    p.add_argument("--records", required=True)
+    p.add_argument("--sample", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--reports", nargs="+", required=True, metavar="LABEL=FILE")
+    p.add_argument("--timings", nargs="+", required=True, metavar="LABEL=FILE")
+    p.add_argument("--base", default="nli-deberta-v3-xsmall")
+    p.add_argument("--eligible", nargs="*", default=["nli-deberta-v3-small"])
+    p.add_argument("--out", default=str(BAKEOFF))
+    p.set_defaults(func=cmd_bakeoff_report)
+
+    p = sub.add_parser("cascade-band", help="choose the cascade escalation band on the bake-off fit sample")
+    p.add_argument("--records", required=True, help="reference-export output for the fit split, milestone M34")
+    p.add_argument("--sample", default=str(BAKEOFF / "sample.json"))
+    p.add_argument("--reports", nargs=2, required=True, metavar="LABEL=FILE")
+    p.add_argument("--out", default=str(CASCADE_DIR / "band.json"))
+    p.set_defaults(func=cmd_cascade_band)
+
+    p = sub.add_parser("cascade-primary", help="keep the primary answers of a logged split read")
+    p.add_argument("--records", required=True, help="reference-export output for the split")
+    p.add_argument("--split", choices=reference.SPLITS, default=reference.CALIBRATION)
+    p.add_argument("--out", default=str(CASCADE_RUNS / "primary.jsonl"))
+    p.set_defaults(func=cmd_cascade_primary)
+
+    p = sub.add_parser("t9", help="the single pre-registered T9 analysis of the lock read")
+    p.add_argument("--records", required=True, help="reference-export output of the logged lock read")
+    p.add_argument("--reports", required=True)
+    p.add_argument("--prereg", required=True)
+    p.add_argument("--out", default=str(REFERENCE_OUT))
+    p.set_defaults(func=cmd_t9)
+
+    p = sub.add_parser("verdict-check", help="compare verdicts with the frozen run, or freeze them")
+    p.add_argument("--split", action="append", required=True, help="name=requests,reports")
+    p.add_argument("--verdicts", default=str(REFERENCE_OUT / "verdicts.json"))
+    p.add_argument("--freeze", action="store_true")
+    p.set_defaults(func=cmd_verdict_check)
+
+    p = sub.add_parser("cascade-report", help="T5 verdict and LTT tables for the cascade on calibration")
+    p.add_argument("--records", default=str(CASCADE_RUNS / "primary.jsonl"))
+    p.add_argument("--reports", nargs=3, required=True, metavar="LABEL=FILE")
+    p.add_argument("--timings", nargs=3, required=True, metavar="LABEL=FILE")
+    p.add_argument("--band", default=str(CASCADE_DIR / "band.json"))
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen.exe"))
+    p.add_argument("--out", default=str(CASCADE_DIR))
+    p.set_defaults(func=cmd_cascade_report)
+
+    p = sub.add_parser("guards-set", help="cluster and split the typed-guard check sets; prints counts only")
+    p.add_argument("--raw", default=str(ROOT / "benchmarks" / "labels" / "guards" / "raw"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "labels" / "guards"))
+    p.add_argument("--seed", type=int, default=guardsets.SEED)
+    p.set_defaults(func=cmd_guards_set)
+
+    p = sub.add_parser(
+        "guards-check", help="read the typed-guard test half once and report per-kind fire and hold rates"
+    )
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
+    p.add_argument("--labels", default=str(ROOT / "benchmarks" / "labels" / "guards"))
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_guards_check)
+
+    p = sub.add_parser("exact-natural", help="sample one verbatim answer sentence per fit question group")
+    p.add_argument("--fit", required=True, help="the fit records file a completed read wrote")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_exact_natural)
+
+    p = sub.add_parser("exact-recheck", help="re-derive exact reports in Python; exit 1 on any difference")
+    p.add_argument("--requests", required=True)
+    p.add_argument("--reports", required=True)
+    p.set_defaults(func=cmd_exact_recheck)
+
+    p = sub.add_parser("check-claims", help="claim evidence exists, launch and limit numbers match, audit rows resolve")
+    p.set_defaults(func=cmd_check_claims)
+    p = sub.add_parser("check-readme", help="every README number links a ledger row or test that states it")
+    p.add_argument("readme", nargs="?", default=str(ROOT / "README.md"))
+    p.add_argument("--ledger", default=str(ROOT / "docs" / "claims-ledger.md"))
+    p.set_defaults(func=cmd_check_readme)
+
+    p = sub.add_parser("method-tables", help="method paper tables from committed results; --check compares the paper")
+    p.add_argument("--check", metavar="PAPER")
+    p.set_defaults(func=cmd_method_tables)
+
+    p = sub.add_parser("exact-measure", help="T10 and coverage of --assurance exact, as pre-registered")
+    p.add_argument("--lumen", default=str(ROOT / "target" / "release" / "lumen"))
+    p.add_argument("--fit", required=True, help="the fit records file the natural sample was drawn from")
+    p.add_argument("--out", default=str(ROOT / "benchmarks" / "results"))
+    p.set_defaults(func=cmd_exact_measure)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")

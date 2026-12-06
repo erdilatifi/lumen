@@ -110,6 +110,26 @@ pub struct VerifyConfig {
     pub complete: bool,
     pub staged: bool,
     pub partial: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<CascadeConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct CascadeConfig {
+    pub model: String,
+    pub low: f32,
+    pub high: f32,
+}
+
+impl Default for CascadeConfig {
+    fn default() -> Self {
+        Self {
+            model: "nli-deberta-v3-small".into(),
+            low: 0.3,
+            high: 0.9,
+        }
+    }
 }
 
 impl Default for PipelineConfig {
@@ -200,6 +220,7 @@ impl Default for VerifyConfig {
             complete: false,
             staged: false,
             partial: false,
+            cascade: None,
         }
     }
 }
@@ -241,6 +262,9 @@ impl PipelineConfig {
                 "pack.lambda must be within 0..=1 and pack.cap positive".into(),
             ));
         }
+        if let Some(cascade) = &self.verify.cascade {
+            cascade.validate(&self.verify.model)?;
+        }
         Ok(())
     }
 
@@ -255,6 +279,22 @@ impl PipelineConfig {
             }
             kind => format!("{}-{}-{}", kind.as_str(), c.max_tokens, c.overlap_tokens),
         }
+    }
+}
+
+impl CascadeConfig {
+    pub fn validate(&self, small: &str) -> Result<()> {
+        if !(0.0 <= self.low && self.low < self.high && self.high <= 1.01) {
+            return Err(Error::Config(
+                "verify.cascade needs 0 <= low < high <= 1.01".into(),
+            ));
+        }
+        if self.model == small {
+            return Err(Error::Config(
+                "verify.cascade.model must differ from verify.model".into(),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -282,5 +322,35 @@ mod tests {
     #[test]
     fn rejects_unknown_chunker() {
         assert!(PipelineConfig::from_yaml("chunker:\n  kind: magic\n").is_err());
+    }
+
+    #[test]
+    fn cascade_defaults_and_validation() {
+        let c = PipelineConfig::from_yaml(
+            "verify:
+  model: nli-deberta-v3-xsmall
+  cascade: {}
+",
+        )
+        .unwrap();
+        assert_eq!(c.verify.cascade, Some(CascadeConfig::default()));
+        assert!(PipelineConfig::default().verify.cascade.is_none());
+        let same = "verify:
+  model: nli-deberta-v3-small
+  cascade: {}
+";
+        assert!(PipelineConfig::from_yaml(same).is_err());
+        let inverted = "verify:
+  cascade:
+    low: 0.9
+    high: 0.3
+";
+        assert!(PipelineConfig::from_yaml(inverted).is_err());
+        let wide = "verify:
+  cascade:
+    low: 0.0
+    high: 1.01
+";
+        assert!(PipelineConfig::from_yaml(wide).is_ok());
     }
 }

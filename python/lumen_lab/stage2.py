@@ -7,6 +7,7 @@ from typing import Any
 from lumen_lab import stats
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, parse_json
+from lumen_lab.shown import graded, shown_answer
 
 VERDICTS = ("correct", "partial", "incorrect")
 
@@ -43,11 +44,15 @@ def answer(client: Lumen, collection: str, case: dict[str, Any], provider: str, 
     retrieval = next((e for e in events if e["type"] == "retrieval"), None)
     checks = [e for e in events if e["type"] == "claim_check"]
     abstain = next((e for e in events if e["type"] == "abstain"), None)
+    final = shown_answer(events)
+    failure = None if final else error or (done or {}).get("error") or "the answer stream ended before it finished"
     return {
         "case_id": case["id"],
         "kind": case["kind"],
         "split": case["split"],
         "answer": done["answer"] if done else "",
+        "shown": final.text if final and final.answered else "",
+        "status": final.status if final else "failed",
         "abstained": bool(done and done["abstained"]),
         "abstain_reason": abstain["reason"] if abstain else None,
         "confidence": done["confidence"] if done else None,
@@ -55,7 +60,7 @@ def answer(client: Lumen, collection: str, case: dict[str, Any], provider: str, 
         "generator": done["generator"] if done else None,
         "signals": retrieval["signals"] if retrieval else None,
         "verdicts": [c["verdict"] for c in checks],
-        "error": error or fallback_error(done),
+        "error": failure or fallback_error(done),
     }
 
 
@@ -70,7 +75,7 @@ def evidence(document_text: Callable[[str], str], case: dict[str, Any]) -> str:
 
 def judge(llm: Llm, case: dict[str, Any], row: dict[str, Any], source: str) -> dict[str, Any] | None:
     prompt = JUDGE.format(
-        question=case["question"], reference=case.get("answer") or "", evidence=source, answer=row["answer"]
+        question=case["question"], reference=case.get("answer") or "", evidence=source, answer=graded(row)
     )
     reply = None
     for limit in (200, 800):

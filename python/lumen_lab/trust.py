@@ -8,6 +8,7 @@ import numpy as np
 
 from lumen_lab import correctness, stats
 from lumen_lab.client import Lumen
+from lumen_lab.shown import shown_answer
 
 STAGES = (
     "embed_ms",
@@ -86,8 +87,9 @@ def row(set_name: str, case: dict[str, Any], events: list[dict[str, Any]]) -> di
     claims = [e for e in events if e["type"] == "claim_check"]
     supported = [c for c in claims if c["verdict"] == "supported"]
     gold = case.get("gold_spans") or []
-    answered = abstain is None and bool(done)
-    shown = (done.get("verified_answer") or done.get("answer", "")) if answered else ""
+    final = shown_answer(events)
+    answered = final is not None and final.answered
+    shown = final.text if final is not None and final.answered else ""
     gold_cited = answered and bool(gold) and cites_gold(claims, gold)
     question = retrieval.get("question") or {}
     slots = slot_rows(done.get("completeness") or {})
@@ -105,7 +107,7 @@ def row(set_name: str, case: dict[str, Any], events: list[dict[str, Any]]) -> di
         "split": case.get("tier", ""),
         "question": case["question"],
         "class": question.get("class"),
-        "reason": "answered" if answered else (abstain["reason"] if abstain else "error"),
+        "reason": "answered" if answered else (abstain["reason"] if abstain and final else "error"),
         "shown": shown,
         "claims": [
             {"verdict": c["verdict"], "status": c.get("status"), "score": c["score"], "sentence": c["sentence"]}

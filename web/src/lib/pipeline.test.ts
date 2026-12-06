@@ -4,7 +4,7 @@ import { sourceVerdicts } from "@/observatory/model";
 import { phaseOf, stagesOf } from "./pipeline";
 import type { AskState } from "./use-ask";
 
-const base: AskState = { status: "idle", query: "", retrieval: null, answer: "", claims: {}, citations: {}, abstain: null, done: null, error: null, events: [] };
+const base: AskState = { status: "idle", query: "", retrieval: null, answer: "", claims: {}, citations: {}, abstain: null, done: null, final: null, error: null, events: [] };
 const timings = { total_ms: 12, first_token_ms: 300 };
 const retrieval = { hits: [{}, {}, {}], sources: [{}, {}], timings } as unknown as EventOf<"retrieval">;
 const claim = (verdict: ClaimCheck["verdict"], cited: string[]) => ({ verdict, cited }) as ClaimCheck;
@@ -26,6 +26,11 @@ describe("pipeline", () => {
     const s = { ...base, status: "done" as const, retrieval, abstain };
     expect(phaseOf(s)).toBe("abstained");
     expect(states(s)).toEqual(["done", "done", "skipped", "skipped", "done"]);
+  });
+
+  it("calls a stream that stopped before its end interrupted", () => {
+    expect(phaseOf({ ...base, status: "incomplete", retrieval, answer: "A" })).toBe("interrupted");
+    expect(phaseOf({ ...base, status: "error", error: "boom" })).toBe("interrupted");
   });
 
   it("gives each source the best verdict among the sentences citing it", () => {

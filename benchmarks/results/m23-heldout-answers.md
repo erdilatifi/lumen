@@ -79,3 +79,7 @@ Audited: questions labelled unanswerable but answered in the corpus, left out: 1
 | --- | --- | --- | --- | --- | --- |
 | rmcp-synth-stage2-m23-test | 131 | shown and correct | 40 | 4 | 1.71e-08 |
 | rmcp-synth-stage2-m23-test | 131 | shown and wrong | 7 | 1 | 0.0703 |
+
+## Note (2026-11-22)
+
+These answers were graded on the full draft, not the shown text. In strict mode Lumen shows only the sentences the verifier marked supported, so the shown answer can be shorter than what was graded. The stored rows hold no claim spans, so nothing here is recomputed; a regrade of the shown text needs a hosted-model run and is on the owner list. From 2026-11-22 the lab grades the shown text (`python/lumen_lab/shown.py`).

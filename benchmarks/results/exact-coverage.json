@@ -1,0 +1,38 @@
+{
+ "commit": "8fee701a7b1ab0918c7be62ed65723cfe2c35b67",
+ "rule_freeze": "529ae3dff765b751ee18aa77f8c58aaff75c51ed",
+ "requests": "ragtruth-fit-m33.requests.jsonl",
+ "requests_sha256": "55fd75cc3553e952a7455327882fc30215d3d3f3c32b8dc840a5dc3e2b07929e",
+ "label_type": "measured",
+ "all": {
+  "answers": 1590,
+  "answers_checkable": 1590,
+  "answers_excluded": 0,
+  "answers_failed": 0,
+  "sentences_checkable": 11214,
+  "sentences_released": 206,
+  "answers_fully_released": 0,
+  "answers_some_released": 132,
+  "share_sentences_released": 0.018369894774389155,
+  "share_answers_fully_released": 0.0,
+  "share_answers_some_released": 0.0830188679245283
+ },
+ "primary": {
+  "answers": 264,
+  "answers_checkable": 264,
+  "answers_excluded": 0,
+  "answers_failed": 0,
+  "sentences_checkable": 1882,
+  "sentences_released": 34,
+  "answers_fully_released": 0,
+  "answers_some_released": 21,
+  "share_sentences_released": 0.018065887353878853,
+  "share_answers_fully_released": 0.0,
+  "share_answers_some_released": 0.07954545454545454
+ },
+ "parity": {
+  "agree": 1590,
+  "items": 1590,
+  "failures": []
+ }
+}

@@ -1,0 +1,30 @@
+{
+  "format": "lumen-cascade-config/1",
+  "split": "calibration",
+  "answers": "primary",
+  "small": {
+    "backend": "nli-deberta-v3-xsmall",
+    "weights": "int8",
+    "onnx_sha256": "3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6"
+  },
+  "large": {
+    "backend": "nli-deberta-v3-small",
+    "weights": "int8",
+    "onnx_sha256": "4edae6adf6ef735d3983a052113e8a235da2e9ac6a6cadf33f3fc088117e6051"
+  },
+  "band": { "low": 0.3, "high": 0.9, "rule": "low <= rounded xsmall score < high", "source": "benchmarks/cascade/band.json" },
+  "path": "diagonal a = b = t",
+  "grid": [1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.15, 0.1, 0.05],
+  "presets": [
+    { "name": "high", "alpha": 0.01, "delta": 0.01, "ltt_delta": 0.005 },
+    { "name": "certified", "alpha": 0.05, "delta": 0.05, "ltt_delta": 0.025 }
+  ],
+  "m_u": [0.0, 0.05, 0.1],
+  "target": "alpha * (1 - m_u)",
+  "support": "score for supported and uncertain, score - 1 otherwise, not-checkable sentences excluded, clamped at 0",
+  "release": "an answer is released at t if some checkable sentence has support >= t; it is an error if a released sentence is labelled unsupported",
+  "bound_for_phase_8": "cascade",
+  "descriptive_only": ["nli-deberta-v3-xsmall"],
+  "t5": { "latency": "cascade p50 <= 3 x xsmall p50", "accuracy": "cascade sentence AUROC >= nli-deberta-v3-small AUROC - 0.02, point estimate" },
+  "bootstrap": { "resamples": 2000, "seed": 7, "unit": "question group" }
+}

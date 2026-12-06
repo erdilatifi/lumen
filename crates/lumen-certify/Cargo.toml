@@ -1,0 +1,20 @@
+[package]
+name = "lumen-certify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lumen-stats.workspace = true
+lumen-verify.workspace = true
+fastrand.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

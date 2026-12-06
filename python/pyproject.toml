@@ -4,14 +4,17 @@ version = "0.1.0"
 description = "Evaluation lab for Lumen: test sets, span metrics, experiments and calibration"
 requires-python = ">=3.13"
 dependencies = [
+    "eth-typing>=6.0.0",
     "httpx>=0.28",
     "numpy>=2.1",
+    "py-ecc>=8.0.0",
     "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
 projection = ["umap-learn>=0.5.7"]
 channels = ["onnxruntime>=1.20", "tokenizers>=0.21"]
+backends = ["torch>=2.5", "transformers>=4.46", "safetensors>=0.4", "onnx>=1.17"]
 
 [project.scripts]
 lumen-lab = "lumen_lab.cli:main"
@@ -19,7 +22,9 @@ lumen-lab = "lumen_lab.cli:main"
 [dependency-groups]
 dev = [
     "diff-match-patch>=20241021",
+    "jsonschema>=4.23",
     "mypy>=1.14",
+    "openai>=1.50",
     "pytest>=8.3",
     "ruff>=0.9",
     "types-pyyaml>=6.0",
@@ -45,7 +50,7 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-module = ["umap", "umap.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch"]
+module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch", "jsonschema", "jsonschema.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

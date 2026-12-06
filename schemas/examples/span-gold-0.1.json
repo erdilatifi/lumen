@@ -1,0 +1,25 @@
+{
+  "format": "lumen-span-gold/0.1",
+  "id": "handbook-1",
+  "question": "How many approvals does a release need?",
+  "answerable": true,
+  "label_type": "constructed",
+  "spans": [
+    {
+      "source": "python/tests/fixtures/span-gold/handbook.md",
+      "selector": [
+        {
+          "type": "TextQuoteSelector",
+          "exact": "A release needs two approvals from the maintainers list.",
+          "prefix": "eleases are cut from main every second Tuesday.\n",
+          "suffix": "\nHotfixes skip the schedule but still need one a"
+        },
+        {
+          "type": "TextPositionSelector",
+          "start": 69,
+          "end": 125
+        }
+      ]
+    }
+  ]
+}

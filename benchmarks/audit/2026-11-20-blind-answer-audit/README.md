@@ -40,3 +40,7 @@ uv run lumen-lab audit-analyse --dir ../benchmarks/audit/2026-11-20-blind-answer
 ```
 
 writes `benchmarks/results/m23-human-audit.md`.
+
+## Note (2026-11-22)
+
+The sheets show each answer's full draft, not the text Lumen shows a reader. In strict mode the shown text keeps only the sentences the verifier marked supported. Labels made on these sheets measure draft correctness. Before anyone labels, the owner decides whether to label them as they are or to regenerate them from a new hosted run, which would show the shown text. The sheet tool now refuses to overwrite a labels file that holds any label.

@@ -2,6 +2,7 @@ import { readSse } from "@/lib/sse";
 import { verifiedText } from "@/lib/verified";
 import type {
   ApiKey,
+  Assignment,
   Calibration,
   Collection,
   DocumentDetail,
@@ -14,6 +15,7 @@ import type {
   GapReport,
   IndexInfo,
   Job,
+  Labels,
   Passage,
   Problem,
   ProjectionMeta,
@@ -74,6 +76,8 @@ export interface Backend {
   revokeKey(id: string): Promise<void>;
   prompts(): Promise<Prompt[]>;
   pipelines(): Promise<string[]>;
+  certifyItems(reviewer: string): Promise<Assignment>;
+  saveLabels(labels: Labels): Promise<void>;
 }
 
 export class ApiError extends Error {
@@ -193,6 +197,8 @@ export class LiveBackend implements Backend {
   keys = () => this.request<ApiKey[]>("GET", "/v1/keys");
   createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
   revokeKey = (id: string) => this.request<undefined>("DELETE", `/v1/keys/${id}`);
+  certifyItems = (reviewer: string) => this.request<Assignment>("GET", `/v1/certify/items${qs({ reviewer })}`);
+  saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
   prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
 }
@@ -276,6 +282,7 @@ export function eventsFromTrace(t: TraceRecord): QueryEvent[] {
     trace_id: t.id,
     answer: t.answer ?? "",
     verified_answer: t.abstained ? null : verifiedText(t.answer ?? "", t.claims),
+    status: t.status ?? (t.abstained ? "abstained" : t.claims.length ? "verified" : "provisional"),
     abstained: t.abstained,
     confidence: t.confidence ?? 0,
     coverage: t.coverage ?? null,
@@ -432,4 +439,10 @@ export class ReplayBackend implements Backend {
   };
   prompts = async () => (await this.manifest()).prompts ?? [];
   pipelines = async () => [] as string[];
+  certifyItems = async (): Promise<Assignment> => {
+    throw new ReadOnlyError();
+  };
+  saveLabels = async () => {
+    throw new ReadOnlyError();
+  };
 }

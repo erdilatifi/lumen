@@ -1,0 +1,207 @@
+{
+  "sample": {
+    "answers": 198,
+    "groups": 33,
+    "sha256": "c459a6db2de2f7cd2d0868bb210ddd1cb3f104b2cd24ee5783e0b2d489c73608"
+  },
+  "label_type": "human-labelled (RAGTruth annotators), fit split, registered sample",
+  "sentences": 1265,
+  "unsupported": 94,
+  "backends": {
+    "nli-deberta-v3-xsmall": {
+      "sentences": 1265,
+      "unsupported": 94,
+      "missing": 8,
+      "auroc": {
+        "value": 0.7203245089666951,
+        "low": 0.6793319450026901,
+        "high": 0.7684683029551719,
+        "clusters": 33
+      },
+      "aurc": {
+        "value": 0.031234513212017683,
+        "low": 0.01830480662267141,
+        "high": 0.0478523971935336,
+        "clusters": 33
+      },
+      "guarded_auroc": {
+        "value": 0.7178988680342315,
+        "low": 0.6765440589107017,
+        "high": 0.7657343056373848,
+        "clusters": 33
+      },
+      "guarded_aurc": {
+        "value": 0.0314915413548106,
+        "low": 0.018467785257570153,
+        "high": 0.04825726157102804,
+        "clusters": 33
+      }
+    },
+    "nli-deberta-v3-small": {
+      "sentences": 1265,
+      "unsupported": 94,
+      "missing": 8,
+      "auroc": {
+        "value": 0.7451078365463234,
+        "low": 0.6992211336037961,
+        "high": 0.7925704439133209,
+        "clusters": 33
+      },
+      "aurc": {
+        "value": 0.02789207336119363,
+        "low": 0.015411427970166135,
+        "high": 0.04500481924020617,
+        "clusters": 33
+      },
+      "guarded_auroc": {
+        "value": 0.7464251321838036,
+        "low": 0.7008993566754764,
+        "high": 0.794223218392247,
+        "clusters": 33
+      },
+      "guarded_aurc": {
+        "value": 0.027811247293164698,
+        "low": 0.015246562862564306,
+        "high": 0.04508866667106109,
+        "clusters": 33
+      },
+      "auroc_gain": {
+        "value": 0.02478332757962831,
+        "low": -0.01609492758081081,
+        "high": 0.07086986098787336,
+        "clusters": 33
+      },
+      "aurc_change": {
+        "value": -0.0033424398508240527,
+        "low": -0.009239924542179348,
+        "high": 0.0023625058894058792,
+        "clusters": 33
+      }
+    },
+    "lexical": {
+      "sentences": 1265,
+      "unsupported": 94,
+      "missing": 8,
+      "auroc": {
+        "value": 0.7080691171393789,
+        "low": 0.6364313555513426,
+        "high": 0.7660483498174615,
+        "clusters": 33
+      },
+      "aurc": {
+        "value": 0.03237989422190331,
+        "low": 0.02189999105570064,
+        "high": 0.044517111340897454,
+        "clusters": 33
+      },
+      "guarded_auroc": {
+        "value": 0.711003506731835,
+        "low": 0.6453626840232334,
+        "high": 0.7655629112622304,
+        "clusters": 33
+      },
+      "guarded_aurc": {
+        "value": 0.03205833274274631,
+        "low": 0.021559287580487942,
+        "high": 0.044390469190458616,
+        "clusters": 33
+      },
+      "auroc_gain": {
+        "value": -0.012255391827316164,
+        "low": -0.09668592183106063,
+        "high": 0.05446759310284065,
+        "clusters": 33
+      },
+      "aurc_change": {
+        "value": 0.0011453810098856244,
+        "low": -0.009441601052086477,
+        "high": 0.010988583596729228,
+        "clusters": 33
+      }
+    }
+  },
+  "cost": {
+    "nli-deberta-v3-xsmall": {
+      "backend": "nli-deberta-v3-xsmall",
+      "requests": 198,
+      "sentences": 1265,
+      "seconds": 687.911,
+      "wall_seconds": 689.9325433,
+      "sentences_per_s": 1.8,
+      "p50_ms": 3275.8,
+      "p95_ms": 6842.6,
+      "peak_working_set_bytes": 502784000,
+      "disk_bytes": 95904176,
+      "weights": "int8",
+      "exit_code": null,
+      "label_type": "measured"
+    },
+    "nli-deberta-v3-small": {
+      "backend": "nli-deberta-v3-small",
+      "requests": 198,
+      "sentences": 1265,
+      "seconds": 1252.22,
+      "wall_seconds": 1255.2038238999999,
+      "sentences_per_s": 1,
+      "p50_ms": 5635,
+      "p95_ms": 13908.6,
+      "peak_working_set_bytes": 746205184,
+      "disk_bytes": 181098231,
+      "weights": "int8",
+      "exit_code": 0,
+      "label_type": "measured"
+    },
+    "lexical": {
+      "backend": "lexical",
+      "requests": 198,
+      "sentences": 1265,
+      "seconds": 2.502,
+      "wall_seconds": 2.9899530999999997,
+      "sentences_per_s": 505.6,
+      "p50_ms": 10.4,
+      "p95_ms": 33.8,
+      "peak_working_set_bytes": 18079744,
+      "disk_bytes": 0,
+      "weights": "none",
+      "exit_code": 0,
+      "label_type": "measured"
+    }
+  },
+  "fires": [
+    {
+      "backend": "nli-deberta-v3-xsmall",
+      "human_supported": 1163,
+      "false_fires": 5,
+      "share": 0.004299226139294927,
+      "low": 0.0018377282943932158,
+      "high": 0.010024602029971023,
+      "within_limit": true,
+      "by_reason": {
+        "number_mismatch": 2,
+        "entity_mismatch": 3
+      },
+      "fired_on_unsupported": 2
+    },
+    {
+      "backend": "nli-deberta-v3-small",
+      "human_supported": 1163,
+      "false_fires": 5,
+      "share": 0.004299226139294927,
+      "low": 0.0018377282943932158,
+      "high": 0.010024602029971023,
+      "within_limit": true,
+      "by_reason": {
+        "number_mismatch": 2,
+        "entity_mismatch": 3
+      },
+      "fired_on_unsupported": 3
+    }
+  ],
+  "default": {
+    "decision": "nli-deberta-v3-xsmall stays the default: nli-deberta-v3-small does not clear step 4.",
+    "checks": [
+      "nli-deberta-v3-small: peak 0.69 GB (ok), p50 5635.0 ms against 13103.2 ms allowed (ok)",
+      "nli-deberta-v3-small: paired AUROC gain interval at two-sided level 1 - 0.05/1: [-0.016, 0.071]; AURC 0.0279 against 0.0312"
+    ]
+  }
+}

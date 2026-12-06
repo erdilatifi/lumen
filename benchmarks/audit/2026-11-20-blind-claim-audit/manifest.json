@@ -1,0 +1,61 @@
+{
+ "created": "2026-11-21",
+ "git_sha": "a8942aac6693f327d14abdb906cbc7d847af5198",
+ "git_dirty": true,
+ "seeds": [
+  20261120,
+  20261121
+ ],
+ "prereg": "docs/prereg/2026-11-20-answer-quality.md",
+ "population": {
+  "rust-synth-300": {
+   "split": "rust-synth-300-g1:dev",
+   "runs": [
+    "rust-synth-stage2-m23-test",
+    "rust-synth-stage2-v2",
+    "rust-synth-stage2-v3",
+    "rust-synth-stage2-v4",
+    "rust-synth-stage2-v5",
+    "rust-synth-stage2"
+   ],
+   "sentences": {
+    "supported": 118,
+    "unsupported": 53,
+    "partial": 19
+   }
+  },
+  "rmcp-synth-300": {
+   "split": "rmcp-synth-300-g4:dev",
+   "runs": [
+    "rmcp-synth-stage2-m23-test",
+    "rmcp-synth-stage2-v2",
+    "rmcp-synth-stage2-v3",
+    "rmcp-synth-stage2-v4",
+    "rmcp-synth-stage2-v5",
+    "rmcp-synth-stage2"
+   ],
+   "sentences": {
+    "supported": 202,
+    "unsupported": 136,
+    "partial": 62
+   }
+  }
+ },
+ "skipped": {
+  "sentences without a resolving citation": 24,
+  "no single matching trace": 17
+ },
+ "sample": {
+  "unsupported": 189,
+  "supported": 130,
+  "partial": 81
+ },
+ "files": {
+  "sheet-r1.md": "68abda0a6a12dfea05c13a70aa56d1c4bea9a6f068f38c7039eef60e832a2b0c",
+  "sheet-r2.md": "bd6794665af49abe497969511dbad918e862ebb57fb34d2a37ef6bad49d4df3e",
+  "labels-r1.csv": "8b62f0434a33e993d1f5ffb92fdeff40b1b74d1ca9d2da327fb289f361bd5b91",
+  "labels-r2.csv": "e830c9500caa4534fb69c27ce5210b3eb404e4ed4ef12bbf27d8a7f163d85331",
+  "key.json": "63ef6c6a82e7c7bcbd405b64418dd5cdc1ba514cc8b162de5cf889d21c1b3ab0",
+  "README.md": "bea8e09f713a2ba05da7fff6d67164939d9d22c4fe58eb165c0d6da75e50872c"
+ }
+}

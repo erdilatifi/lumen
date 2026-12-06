@@ -196,7 +196,7 @@ function Documents({ collectionId, defaultIndex }: { collectionId: string; defau
     [docs.data, filter],
   );
   return (
-    <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
       <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" />

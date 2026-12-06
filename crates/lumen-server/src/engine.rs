@@ -8,10 +8,13 @@ use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
-use lumen_models::EmbedBatcher;
+use lumen_models::{EmbedBatcher, ModelsError};
 use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, VectorIndex};
+use lumen_verify::{Loaded, VerifyError};
 
+use crate::access::Caller;
 use crate::admission::Admission;
+use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 
@@ -35,15 +38,19 @@ pub struct Engine {
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
+    verifier_hashes: tokio::sync::Mutex<HashMap<String, Option<String>>>,
+    pub verify_permits: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     calibration: RwLock<Calibration>,
     collection_calibrations: RwLock<HashMap<String, Calibration>>,
     query_vectors: Mutex<QueryCache>,
     pub started_at: std::time::Instant,
+    pub certification: std::sync::OnceLock<Certification>,
 }
 
 const QUERY_CACHE: usize = 2048;
+const VERIFY_PERMITS: usize = 2;
 
 type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 
@@ -68,12 +75,15 @@ impl Engine {
             embedders: Default::default(),
             rerankers: Default::default(),
             verifiers: Default::default(),
+            verifier_hashes: Default::default(),
+            verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
             readers: Default::default(),
             indexes: Default::default(),
             calibration: RwLock::new(calibration),
             collection_calibrations: RwLock::new(collection_calibrations),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             started_at: std::time::Instant::now(),
+            certification: std::sync::OnceLock::new(),
         }))
     }
 
@@ -126,10 +136,15 @@ impl Engine {
     pub fn collection(&self, id_or_name: &str) -> Result<Collection> {
         self.store
             .collection(id_or_name)?
-            .ok_or_else(|| Error::NotFound(format!("collection '{id_or_name}'")))
+            .ok_or_else(|| {
+                Error::NotFound(format!(
+                    "collection '{id_or_name}'; index it with `lumen ingest <path> --collection {id_or_name}` and list collections with `lumen collection list`, see {}#bad-input",
+                    lumen_core::TROUBLESHOOTING
+                ))
+            })
     }
 
-    pub fn collection_or_create(&self, name: &str) -> Result<Collection> {
+    pub fn collection_or_create(&self, caller: &Caller, name: &str) -> Result<Collection> {
         if let Some(c) = self.store.collection(name)? {
             return Ok(c);
         }
@@ -138,7 +153,7 @@ impl Engine {
                 "collection name must be 1-64 characters of letters, digits, '-' or '_'".into(),
             ));
         }
-        self.store.create_collection(name, LlmPolicy::default())
+        self.create_owned(caller, name, LlmPolicy::default())
     }
 
     pub fn admit_provider(&self, collection: &Collection, provider: Option<&str>) -> Result<()> {
@@ -194,6 +209,47 @@ impl Engine {
         };
         map.insert(id.to_string(), v.clone());
         Ok(v)
+    }
+
+    pub async fn strict_verifier(&self, id: &str) -> Result<(Arc<dyn Verifier>, Option<String>)> {
+        let root = &self.config.models_dir;
+        let mut map = self.verifiers.lock().await;
+        let mut hashes = self.verifier_hashes.lock().await;
+        if let Some(v) = map
+            .get(id)
+            .filter(|v| id == "lexical" || v.id() != "lexical")
+            .cloned()
+        {
+            let sha256 = match hashes.get(id) {
+                Some(known) => known.clone(),
+                None => lumen_models::weights_sha256(id, root).await?,
+            };
+            hashes.insert(id.to_string(), sha256.clone());
+            return Ok((v, sha256));
+        }
+        let (v, sha256) = lumen_models::open_verifier(id, root).await?;
+        map.insert(id.to_string(), v.clone());
+        hashes.insert(id.to_string(), sha256.clone());
+        Ok((v, sha256))
+    }
+
+    pub async fn escalation_verifier(&self, id: &str) -> std::result::Result<Loaded, VerifyError> {
+        if !self.verifiers.lock().await.contains_key(id) {
+            let hardware = lumen_models::Hardware::detect();
+            lumen_models::admit_verifier(id, &self.config.models_dir, &hardware).map_err(|e| {
+                match e {
+                    ModelsError::DoesNotFit { .. } => VerifyError::DoesNotFit(e.to_string()),
+                    ModelsError::Weights { .. } => {
+                        VerifyError::Unavailable(format!("{e}; run `lumen pull {id}`"))
+                    }
+                }
+            })?;
+        }
+        self.strict_verifier(id).await.map_err(|e| {
+            VerifyError::Unavailable(format!(
+                "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+            ))
+        })
     }
 
     pub async fn reader(&self, id: &str) -> Option<Arc<dyn Reader>> {

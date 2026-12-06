@@ -198,6 +198,7 @@ def payload(result: Result, target: float, floor: float, source: str) -> dict[st
         "w_coverage": result.model.w_coverage,
         "w_reader": result.model.w_reader,
         "threshold": result.chosen.threshold,
+        "chosen": result.chosen.__dict__,
         "retrieval_floor": floor,
         "target_risk": target,
         "calibrated": True,

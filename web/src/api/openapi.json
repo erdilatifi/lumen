@@ -10,6 +10,110 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/certify/items": {
+      "get": {
+        "tags": [
+          "certify"
+        ],
+        "operationId": "items",
+        "parameters": [
+          {
+            "name": "reviewer",
+            "in": "query",
+            "description": "reviewer name, [a-z0-9-]{1,32}",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the blind items in this reviewer's order and this reviewer's saved labels; no verdict, score or control marker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "certify/invalid: the reviewer name is not [a-z0-9-]{1,32}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "certify/no-run: the server was not started with --certify",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/certify/labels/{reviewer}": {
+      "put": {
+        "tags": [
+          "certify"
+        ],
+        "operationId": "save_labels",
+        "parameters": [
+          {
+            "name": "reviewer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Labels"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "the whole label file is written atomically"
+          },
+          "400": {
+            "description": "certify/invalid: bad reviewer name, a reviewer that does not match the path, an unknown item or a sentence out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "certify/no-run: the server was not started with --certify",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/collections": {
       "get": {
         "tags": [],
@@ -675,6 +779,86 @@
           }
         }
       }
+    },
+    "/v1/verify": {
+      "post": {
+        "tags": [
+          "verify"
+        ],
+        "operationId": "verify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Request"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "a lumen-verify/0.1 report; options.assurance \"exact\" needs no verifier model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "verify/invalid-request: the body is not a valid lumen-verify/0.1 request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "verify/certificate-stale: the server enforces a certificate and the request asks for another assurance; verify/certificate-refused: the report cannot be bound to the certificate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance \"high\" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -816,6 +1000,15 @@
           }
         ]
       },
+      "AnswerStatus": {
+        "type": "string",
+        "enum": [
+          "verified",
+          "provisional",
+          "abstained",
+          "failed"
+        ]
+      },
       "ApiKey": {
         "type": "object",
         "required": [
@@ -854,6 +1047,62 @@
           },
           "revoked": {
             "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "Assignment": {
+        "type": "object",
+        "required": [
+          "items",
+          "labels"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "method",
+          "path",
+          "status"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "method": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -931,6 +1180,70 @@
             "format": "float"
           }
         }
+      },
+      "CascadeConfig": {
+        "type": "object",
+        "properties": {
+          "high": {
+            "type": "number",
+            "format": "float",
+            "default": 0.8999999761581421
+          },
+          "low": {
+            "type": "number",
+            "format": "float",
+            "default": 0.30000001192092896
+          },
+          "model": {
+            "type": "string",
+            "default": "nli-deberta-v3-small"
+          }
+        }
+      },
+      "CertificateInfo": {
+        "type": "object",
+        "required": [
+          "sha256",
+          "preset",
+          "alpha",
+          "delta",
+          "threshold",
+          "released"
+        ],
+        "properties": {
+          "alpha": {
+            "type": "number",
+            "format": "double"
+          },
+          "delta": {
+            "type": "number",
+            "format": "double"
+          },
+          "monitor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MonitorInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preset": {
+            "type": "string"
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
       },
       "Chunk": {
         "type": "object",
@@ -1044,6 +1357,26 @@
           "code"
         ]
       },
+      "Citation": {
+        "type": "object",
+        "required": [
+          "sentence",
+          "passages"
+        ],
+        "properties": {
+          "passages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sentence": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "ClaimCheck": {
         "type": "object",
         "required": [
@@ -1072,6 +1405,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "clause_decided": {
+            "type": "boolean"
           },
           "end": {
             "type": "integer",
@@ -1397,6 +1733,38 @@
           }
         }
       },
+      "EscalationInfo": {
+        "type": "object",
+        "required": [
+          "backend",
+          "low",
+          "high",
+          "escalated"
+        ],
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "backend_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "escalated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "high": {
+            "type": "number",
+            "format": "double"
+          },
+          "low": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "EvalCase": {
         "type": "object",
         "required": [
@@ -1516,6 +1884,62 @@
             "items": {
               "$ref": "#/components/schemas/TextEdit"
             }
+          }
+        }
+      },
+      "EvidenceReport": {
+        "type": "object",
+        "required": [
+          "passage",
+          "start",
+          "end",
+          "quote",
+          "score"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "passage": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_end": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "source_start": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -2025,6 +2449,36 @@
           }
         }
       },
+      "Item": {
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "passages",
+          "sentences"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "question": {
+            "type": "string"
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "Job": {
         "type": "object",
         "required": [
@@ -2071,6 +2525,53 @@
           }
         }
       },
+      "Label": {
+        "type": "object",
+        "required": [
+          "flagged",
+          "seconds"
+        ],
+        "properties": {
+          "flagged": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "seconds": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Labels": {
+        "type": "object",
+        "required": [
+          "format",
+          "reviewer",
+          "items"
+        ],
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "reviewer": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "LlmPolicy": {
         "type": "string",
         "enum": [
@@ -2078,6 +2579,65 @@
           "remote_allowed",
           "no_llm"
         ]
+      },
+      "MonitorInfo": {
+        "type": "object",
+        "required": [
+          "state",
+          "labels",
+          "e_value"
+        ],
+        "properties": {
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "e_value": {
+            "type": "number",
+            "format": "double"
+          },
+          "labels": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Options": {
+        "type": "object",
+        "properties": {
+          "assurance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PackConfig": {
         "type": "object",
@@ -2159,6 +2719,16 @@
             "type": "string"
           }
         }
+      },
+      "PassageInput": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/VerifyPassage"
+          }
+        ]
       },
       "PipelineConfig": {
         "type": "object",
@@ -2589,6 +3159,12 @@
                   "minimum": 0
                 }
               },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "generator": {
                 "type": "string"
               },
@@ -2608,6 +3184,9 @@
                   "null"
                 ],
                 "format": "float"
+              },
+              "status": {
+                "$ref": "#/components/schemas/AnswerStatus"
               },
               "support": {
                 "oneOf": [
@@ -2750,6 +3329,31 @@
             "format": "double"
           }
         }
+      },
+      "Reason": {
+        "type": "string",
+        "enum": [
+          "not_checkable",
+          "unsupported_language",
+          "low_margin",
+          "weakest_clause",
+          "no_entailing_passage",
+          "number_mismatch",
+          "entity_mismatch",
+          "negation_mismatch",
+          "unit_mismatch",
+          "date_mismatch",
+          "version_mismatch",
+          "identifier_mismatch",
+          "not_verbatim",
+          "context_partial",
+          "context_entity",
+          "context_attribution",
+          "context_condition",
+          "context_negation",
+          "context_scope",
+          "context_repeated"
+        ]
       },
       "Remap": {
         "oneOf": [
@@ -2907,6 +3511,113 @@
             }
           }
         }
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "format",
+          "verifier",
+          "status",
+          "sentences",
+          "summary",
+          "verified_text"
+        ],
+        "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CertificateInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "format": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceReport"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/VerdictName"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "verified_text": {
+            "type": "string"
+          },
+          "verifier": {
+            "$ref": "#/components/schemas/VerifierInfo"
+          }
+        }
+      },
+      "Request": {
+        "type": "object",
+        "required": [
+          "format",
+          "answer",
+          "passages"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "answer_sentences": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            }
+          },
+          "format": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "$ref": "#/components/schemas/Options"
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PassageInput"
+            }
+          },
+          "question": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "RerankConfig": {
         "type": "object",
@@ -3187,6 +3898,14 @@
           }
         }
       },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "reader",
+          "editor",
+          "admin"
+        ]
+      },
       "RunResult": {
         "type": "object",
         "required": [
@@ -3290,6 +4009,68 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "SentenceReport": {
+        "type": "object",
+        "required": [
+          "index",
+          "start",
+          "end",
+          "text",
+          "verdict",
+          "score",
+          "reasons",
+          "evidence"
+        ],
+        "properties": {
+          "backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceReport"
+            }
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "probability": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/VerdictName"
           }
         }
       },
@@ -3584,6 +4365,38 @@
           }
         }
       },
+      "Summary": {
+        "type": "object",
+        "required": [
+          "supported",
+          "partial",
+          "unsupported",
+          "contradicted",
+          "uncertain"
+        ],
+        "properties": {
+          "contradicted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "partial": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "supported": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "uncertain": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unsupported": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "SupportStatus": {
         "type": "string",
         "enum": [
@@ -3737,11 +4550,27 @@
           "query": {
             "type": "string"
           },
+          "shown_answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sources": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Source"
             }
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "timings": {
             "$ref": "#/components/schemas/StageTimings"
@@ -3811,6 +4640,16 @@
           },
           "query": {
             "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "top_score": {
             "type": [
@@ -3901,9 +4740,86 @@
           "unsupported"
         ]
       },
+      "VerdictName": {
+        "type": "string",
+        "enum": [
+          "supported",
+          "partial",
+          "unsupported",
+          "contradicted",
+          "uncertain"
+        ]
+      },
+      "VerifierInfo": {
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "backend",
+          "mode",
+          "uncertain_margin"
+        ],
+        "properties": {
+          "assurance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backend": {
+            "type": "string"
+          },
+          "backend_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calibration": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "escalation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EscalationInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uncertain_margin": {
+            "type": "number",
+            "format": "double"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "VerifyConfig": {
         "type": "object",
         "properties": {
+          "cascade": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CascadeConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "complete": {
             "type": "boolean",
             "default": false
@@ -3948,6 +4864,41 @@
             "default": true
           }
         }
+      },
+      "VerifyPassage": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

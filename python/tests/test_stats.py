@@ -2,7 +2,20 @@ import math
 
 import numpy as np
 
-from lumen_lab.stats import benjamini_hochberg, bootstrap, detectable, needed, paired, scores, sweep, wilson
+from lumen_lab.stats import (
+    auroc,
+    benjamini_hochberg,
+    bootstrap,
+    clopper_pearson,
+    clopper_pearson_upper,
+    cluster_bootstrap,
+    detectable,
+    needed,
+    paired,
+    scores,
+    sweep,
+    wilson,
+)
 
 
 def test_bootstrap_interval_contains_mean() -> None:
@@ -70,3 +83,34 @@ def test_wilson_interval_brackets_the_share_and_stays_in_range() -> None:
     assert wilson(10, 10)[1] == 1.0
     assert wilson(0, 0) == (0.0, 1.0)
     assert round(wilson(50, 100)[0], 3) == 0.404
+
+
+def test_auroc_counts_ties_as_half() -> None:
+    assert auroc([0.1, 0.4, 0.5, 0.8], [False, True, False, True]) == 0.75
+    assert auroc([0.5, 0.5], [True, False]) == 0.5
+    assert auroc([0.9, 0.1], [True, False]) == 1.0
+    assert math.isnan(auroc([0.1, 0.2], [True, True]))
+
+
+def test_clopper_pearson_upper_matches_closed_form_and_known_values() -> None:
+    assert math.isclose(clopper_pearson_upper(0, 528, 0.005), 1 - 0.005 ** (1 / 528), rel_tol=1e-9)
+    assert clopper_pearson_upper(0, 528, 0.005) <= 0.01 < clopper_pearson_upper(0, 527, 0.005)
+    assert math.isclose(clopper_pearson_upper(1, 10, 0.025), 0.4450, abs_tol=1e-4)
+    assert clopper_pearson_upper(5, 5, 0.05) == 1.0
+
+
+def test_clopper_pearson_two_sided_known_values() -> None:
+    low, high = clopper_pearson(8, 10)
+    assert math.isclose(low, 0.4439, abs_tol=1e-4) and math.isclose(high, 0.9748, abs_tol=1e-4)
+    assert clopper_pearson(0, 10)[0] == 0.0 and clopper_pearson(10, 10)[1] == 1.0
+    assert clopper_pearson(0, 0) == (0.0, 1.0)
+
+
+def test_cluster_bootstrap_is_reproducible_and_brackets_the_point() -> None:
+    clusters = [[1.0, 1.0], [0.0], [1.0, 0.0, 1.0], [0.0, 0.0]] * 5
+    mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
+    a = cluster_bootstrap(clusters, mean, resamples=500, seed=3)
+    b = cluster_bootstrap(clusters, mean, resamples=500, seed=3)
+    assert a == b
+    assert a.low <= a.mean <= a.high
+    assert a.n == 20

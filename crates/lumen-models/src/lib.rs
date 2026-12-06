@@ -1,6 +1,8 @@
+mod backend;
 mod batcher;
 mod cpu;
 mod download;
+mod guard;
 mod hardware;
 mod hash;
 mod lexical;
@@ -10,9 +12,11 @@ mod profile;
 mod registry;
 mod wait;
 
+pub use backend::{BackendRecord, Input, Output, RECORD, backend_dir};
 pub use batcher::{EmbedBatcher, Queued};
 pub use cpu::{CpuBudget, OrtPool, cpu_budget, ort_pool};
 pub use download::models_dir;
+pub use guard::{ModelsError, admit_verifier, fits, need_mb};
 pub use hardware::Hardware;
 pub use hash::HashEmbedder;
 pub use lexical::{LexicalReranker, LexicalVerifier};
@@ -21,6 +25,6 @@ pub use profile::{
 };
 pub use registry::{
     DEFAULT_READER, ModelKind, SPECS, Spec, load_embedder, load_reader, load_reranker,
-    load_verifier, pull, spec,
+    load_verifier, open_verifier, pull, sha256_file, spec, verifier_weights, weights_sha256,
 };
 pub use wait::{add_lock_wait_ms, take_lock_wait_ms};

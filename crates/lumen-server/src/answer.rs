@@ -4,8 +4,8 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
 use lumen_core::events::{
-    ClaimCheck, Completeness, CompletenessStatus, QueryEvent, ReaderOutcome, SlotCheck,
-    SupportStatus,
+    AnswerStatus, ClaimCheck, Completeness, CompletenessStatus, Outcome, QueryEvent, ReaderOutcome,
+    SlotCheck, SupportStatus, settle,
 };
 use lumen_core::question::analyze;
 use lumen_core::types::Verdict;
@@ -32,7 +32,7 @@ type VerifyModels = (
     Option<(Arc<dyn lumen_core::traits::Reranker>, f32)>,
 );
 
-pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
+pub use crate::verify::REFUSAL;
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 pub struct AnswerRequest {
@@ -65,7 +65,9 @@ pub struct AnswerRequest {
 struct Finished {
     answer: String,
     verified_answer: Option<String>,
-    abstained: bool,
+    status: AnswerStatus,
+    error: Option<String>,
+    abstain_message: Option<String>,
     confidence: f32,
     coverage: Option<f32>,
     relevance: Option<f32>,
@@ -177,6 +179,7 @@ impl Engine {
         let slots = verify && req.slots.unwrap_or(pipeline.verify.slots);
         let complete = verify && req.complete.unwrap_or(pipeline.verify.complete);
         let staged = req.staged.unwrap_or(pipeline.verify.staged);
+        let glossary = self.config.glossary.clone();
         let relevance_min = pipeline
             .verify
             .relevance_min
@@ -242,6 +245,8 @@ impl Engine {
             sources: retrieval.sources.clone(),
             claims: vec![],
             abstain: None,
+            status: None,
+            shown_answer: None,
             created_at: now_ms(),
         };
         let unmentioned = match pre.reason {
@@ -285,7 +290,9 @@ impl Engine {
                 Finished {
                     answer: String::new(),
                     verified_answer: None,
-                    abstained: true,
+                    status: AnswerStatus::Abstained,
+                    error: None,
+                    abstain_message: Some(message),
                     confidence: pre.confidence,
                     coverage: None,
                     relevance: None,
@@ -352,12 +359,14 @@ impl Engine {
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
         let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
         let verify_ms: Arc<Mutex<(f64, f64)>> = Arc::default();
+        let verify_failed: Arc<Mutex<Option<String>>> = Arc::default();
         let (vtx, mut vrx) = mpsc::unbounded_channel::<(usize, String, (usize, usize))>();
         let verify_task = {
             let tx = tx.clone();
             let claims = claims.clone();
             let relevance = relevance.clone();
             let verify_ms = verify_ms.clone();
+            let verify_failed = verify_failed.clone();
             let read = read.clone();
             let question = Arc::new(retrieval.query.clone());
             let sources = Arc::new(retrieval.sources.clone());
@@ -381,6 +390,8 @@ impl Engine {
                     }
                     Err(e) => {
                         let message = e.to_string();
+                        *verify_failed.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some(message.clone());
                         let _ = tx.send(QueryEvent::Error { message }).await;
                         while vrx.recv().await.is_some() {}
                         return;
@@ -389,6 +400,7 @@ impl Engine {
                 while let Some((index, sentence, offsets)) = vrx.recv().await {
                     let t = Instant::now();
                     let (v, s, c) = (verifier.clone(), sources.clone(), chunks.clone());
+                    let g = glossary.clone();
                     let settled = {
                         let best = relevance.lock().unwrap_or_else(|e| e.into_inner());
                         judge
@@ -407,7 +419,11 @@ impl Engine {
                             sources: &s,
                             chunks: &c,
                         };
-                        let result = check(v.as_ref(), index, &sentence, offsets, evidence, staged);
+                        let result = lumen_verify::typed::apply(
+                            check(v.as_ref(), index, &sentence, offsets, evidence, staged),
+                            &g,
+                            &lumen_verify::typed::SHIPPED,
+                        );
                         let score = j
                             .filter(|_| result.verdict == Verdict::Supported)
                             .and_then(|j| {
@@ -468,17 +484,32 @@ impl Engine {
                 }
             }
         }
-        if let Some(message) = failed {
-            let _ = tx.send(QueryEvent::Error { message }).await;
+        match &failed {
+            Some(message) => {
+                let _ = tx
+                    .send(QueryEvent::Error {
+                        message: message.clone(),
+                    })
+                    .await;
+                verify_task.abort();
+            }
+            None => {
+                self.flush_sentences(&answer, sent, true, tx, &vtx).await;
+            }
         }
-        self.flush_sentences(&answer, sent, true, tx, &vtx).await;
         drop(vtx);
         timings.first_token_ms = first_token.unwrap_or_default();
         timings.generate_ms = ms(generation_started);
         let _ = verify_task.await;
         (timings.verify_ms, timings.verify_queue_ms) =
             *verify_ms.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(served) = &served {
+        let failure = failed.or_else(|| {
+            verify_failed
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+        });
+        if let (Some(served), None) = (&served, &failure) {
             self.llm.remember(served, policy, &request, &answer);
         }
 
@@ -514,90 +545,79 @@ impl Engine {
         let off_topic = relevance_min
             .zip(relevance)
             .is_some_and(|(min, best)| best < min);
-        let (abstained, confidence) = if refused {
-            let _ = tx
-                .send(QueryEvent::Abstain {
-                    reason: AbstainReason::NoEvidence,
-                    confidence: post.confidence,
-                    message: "The generator found no answer in the sources.".into(),
-                })
-                .await;
-            trace.abstain = Some(
+        let abstain = if failure.is_some() {
+            None
+        } else if refused {
+            Some((
+                AbstainReason::NoEvidence,
+                "The generator found no answer in the sources.".to_string(),
                 serde_json::json!({ "reason": AbstainReason::NoEvidence, "stage": "generation" }),
-            );
-            (true, post.confidence)
-        } else if verify && !post.answer {
-            let message =
-                "Most of this answer is not supported by the retrieved evidence.".to_string();
-            let _ = tx
-                .send(QueryEvent::Abstain {
-                    reason: AbstainReason::UnsupportedAnswer,
-                    confidence: post.confidence,
-                    message: message.clone(),
-                })
-                .await;
-            trace.abstain = Some(
-                serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }),
-            );
-            (true, post.confidence)
-        } else if strict && none_supported {
-            let message =
+            ))
+        } else if (verify && !post.answer) || (strict && none_supported) {
+            let message = if verify && !post.answer {
+                "Most of this answer is not supported by the retrieved evidence."
+            } else {
                 "No sentence of this answer is fully supported by the retrieved evidence."
-                    .to_string();
-            let _ = tx
-                .send(QueryEvent::Abstain {
-                    reason: AbstainReason::UnsupportedAnswer,
-                    confidence: post.confidence,
-                    message: message.clone(),
-                })
-                .await;
-            trace.abstain = Some(
-                serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message }),
-            );
-            (true, post.confidence)
+            }
+            .to_string();
+            let record = serde_json::json!({ "reason": AbstainReason::UnsupportedAnswer, "stage": "verification", "message": message });
+            Some((AbstainReason::UnsupportedAnswer, message, record))
         } else if off_topic {
             let message =
                 "The evidence supports this text, but it does not answer the question.".to_string();
-            let _ = tx
-                .send(QueryEvent::Abstain {
-                    reason: AbstainReason::OffTopic,
-                    confidence: post.confidence,
-                    message: message.clone(),
-                })
-                .await;
-            trace.abstain = Some(
-                serde_json::json!({ "reason": AbstainReason::OffTopic, "stage": "verification", "message": message, "relevance": relevance }),
-            );
-            (true, post.confidence)
-        } else if let Some(gap) = missing {
-            let message = format!(
-                "The question asks for {}; the evidence has none.",
-                gap.slot.describe()
-            );
-            let _ = tx
-                .send(QueryEvent::Abstain {
-                    reason: AbstainReason::MissingSlot,
-                    confidence: post.confidence,
-                    message: message.clone(),
-                })
-                .await;
-            trace.abstain = Some(
-                serde_json::json!({ "reason": AbstainReason::MissingSlot, "stage": "completeness", "message": message, "slot": gap.slot }),
-            );
-            (true, post.confidence)
+            let record = serde_json::json!({ "reason": AbstainReason::OffTopic, "stage": "verification", "message": message, "relevance": relevance });
+            Some((AbstainReason::OffTopic, message, record))
         } else {
-            (false, post.confidence)
+            missing.map(|gap| {
+                let message = format!(
+                    "The question asks for {}; the evidence has none.",
+                    gap.slot.describe()
+                );
+                let record = serde_json::json!({ "reason": AbstainReason::MissingSlot, "stage": "completeness", "message": message, "slot": gap.slot });
+                (AbstainReason::MissingSlot, message, record)
+            })
         };
-        let verified_answer = (strict && !abstained).then(|| verified_text(&answer, &claims));
+        let confidence = post.confidence;
+        let abstain_message = match abstain {
+            Some((reason, message, record)) => {
+                let _ = tx
+                    .send(QueryEvent::Abstain {
+                        reason,
+                        confidence,
+                        message: message.clone(),
+                    })
+                    .await;
+                trace.abstain = Some(record);
+                Some(message)
+            }
+            None => None,
+        };
+        let abstained = abstain_message.is_some();
+        let status = match (&failure, abstained, strict) {
+            (Some(_), _, _) => AnswerStatus::Failed,
+            (None, true, _) => AnswerStatus::Abstained,
+            (None, false, true) => AnswerStatus::Verified,
+            (None, false, false) => AnswerStatus::Provisional,
+        };
+        let verified_answer =
+            (status == AnswerStatus::Verified).then(|| verified_text(&answer, &claims));
         let dropped = if verified_answer.is_some() {
             dropped(&claims)
         } else {
             Vec::new()
         };
         let verified_answer = match &completeness {
-            Some(c) if complete && !abstained && c.status == CompletenessStatus::Partial => Some(
-                partial_note(verified_answer.as_deref().unwrap_or(&answer), c),
-            ),
+            Some(c)
+                if complete
+                    && !abstained
+                    && failure.is_none()
+                    && c.status == CompletenessStatus::Partial =>
+            {
+                Some(partial_note(
+                    verified_answer.as_deref().unwrap_or(&answer),
+                    c,
+                ))
+            }
             _ => verified_answer,
         };
         timings.total_ms = ms(started);
@@ -613,7 +633,6 @@ impl Engine {
         }
         trace.timings = timings;
         trace.claims = claims;
-        trace.abstained = abstained;
         trace.coverage = coverage;
         self.finish(
             tx,
@@ -621,7 +640,9 @@ impl Engine {
             Finished {
                 answer,
                 verified_answer,
-                abstained,
+                status,
+                error: failure,
+                abstain_message,
                 confidence,
                 coverage,
                 relevance,
@@ -697,7 +718,9 @@ impl Engine {
         let Finished {
             answer,
             verified_answer,
-            abstained,
+            status,
+            error,
+            abstain_message,
             confidence,
             coverage,
             relevance,
@@ -707,6 +730,18 @@ impl Engine {
             reader,
             dropped,
         } = done;
+        let abstained = status == AnswerStatus::Abstained;
+        trace.shown_answer = settle(Outcome {
+            status,
+            answer: &answer,
+            verified_answer: verified_answer.as_deref(),
+            abstain_message: abstain_message.as_deref(),
+            error: error.as_deref(),
+        })
+        .ok()
+        .map(|shown| shown.text);
+        trace.status = Some(status);
+        trace.abstained = abstained;
         trace.answer = Some(answer.clone());
         trace.confidence = Some(confidence);
         trace.generator = Some(generator.clone());
@@ -727,6 +762,8 @@ impl Engine {
                 completeness,
                 reader,
                 dropped,
+                status,
+                error,
             })
             .await;
         let store = self.store.clone();
@@ -760,6 +797,8 @@ impl Engine {
             sources: retrieval.sources.clone(),
             claims: vec![],
             abstain: None,
+            status: None,
+            shown_answer: None,
             created_at: now_ms(),
         };
         let store = self.store.clone();

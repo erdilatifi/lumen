@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc eba0a0c669be0bbf1c23ab30167295a0cb53574e1f24d1e952e1c82204ecfde0 # shrinks to answers = [Answer { sentences: [Sentence { support: 0.0, flagged: false }] }], target = 0.01

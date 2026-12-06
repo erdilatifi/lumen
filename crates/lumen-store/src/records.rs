@@ -1,4 +1,4 @@
-use lumen_core::events::{ClaimCheck, StageTimings};
+use lumen_core::events::{AnswerStatus, ClaimCheck, StageTimings};
 use lumen_core::pack::Source;
 use lumen_core::span::{Anchor, Span};
 use lumen_core::types::Hit;
@@ -24,6 +24,8 @@ pub struct TraceRecord {
     pub sources: Vec<Source>,
     pub claims: Vec<ClaimCheck>,
     pub abstain: Option<serde_json::Value>,
+    pub status: Option<AnswerStatus>,
+    pub shown_answer: Option<String>,
     pub created_at: i64,
 }
 
@@ -35,6 +37,7 @@ pub struct TraceSummary {
     pub origin: String,
     pub query: String,
     pub abstained: bool,
+    pub status: Option<AnswerStatus>,
     pub confidence: Option<f32>,
     pub coverage: Option<f32>,
     pub top_score: Option<f32>,
@@ -119,6 +122,16 @@ pub struct RunResult {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AuditEvent {
+    pub id: i64,
+    pub at: i64,
+    pub actor: String,
+    pub method: String,
+    pub path: String,
+    pub status: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ApiKey {
     pub id: String,
     pub name: String,
@@ -128,6 +141,52 @@ pub struct ApiKey {
     pub created_at: i64,
     #[serde(default)]
     pub groups: Vec<String>,
+    #[serde(default)]
+    pub role: Role,
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Reader,
+    #[default]
+    Editor,
+    Admin,
+}
+
+impl Role {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Reader => "reader",
+            Role::Editor => "editor",
+            Role::Admin => "admin",
+        }
+    }
+
+    pub fn default_for(groups: &[String]) -> Role {
+        if groups.iter().any(|g| g == "*") {
+            Role::Admin
+        } else {
+            Role::Editor
+        }
+    }
+}
+
+impl std::str::FromStr for Role {
+    type Err = lumen_core::Error;
+
+    fn from_str(s: &str) -> lumen_core::Result<Role> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "reader" => Ok(Role::Reader),
+            "editor" => Ok(Role::Editor),
+            "admin" => Ok(Role::Admin),
+            other => Err(lumen_core::Error::Invalid(format!(
+                "role `{other}` is not one of reader, editor, admin"
+            ))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

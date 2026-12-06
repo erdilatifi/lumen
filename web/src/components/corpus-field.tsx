@@ -19,7 +19,7 @@ import type { Flow } from "@/observatory/threads";
 const PACKED = 4;
 const CONTEXT_ALPHA = 0.2;
 const HOME: [number, number, number] = [0, 0.3, 2.3];
-const FLOW: Record<Phase, Flow> = { idle: "none", search: "none", generate: "in", verify: "out", answered: "none", abstained: "none" };
+const FLOW: Record<Phase, Flow> = { idle: "none", search: "none", generate: "in", verify: "out", answered: "none", abstained: "none", interrupted: "none" };
 
 function Ladder({ stages }: { stages: Stage[] }) {
   return (
@@ -133,7 +133,7 @@ export function CorpusField({
     const settled = phase === "answered" || phase === "abstained";
     return {
       arcs: settled ? [confidence ?? 0, ...(done?.coverage != null ? [done.coverage] : [])] : [],
-      busy: !settled,
+      busy: !settled && phase !== "interrupted",
       open: phase === "abstained",
     };
   }, [located.length, phase, confidence, done]);

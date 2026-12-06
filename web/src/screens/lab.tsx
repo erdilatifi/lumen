@@ -26,7 +26,7 @@ const METRICS = [
 
 const SOURCES: Record<string, { tone: "supported" | "partial" | "unsupported" | "neutral"; text: string }> = {
   real: { tone: "supported", text: "Hand-written questions with hand-picked gold spans." },
-  synthetic: { tone: "neutral", text: "LLM-generated questions, filtered; at least 10% reviewed by hand." },
+  synthetic: { tone: "neutral", text: "LLM-generated questions, filtered; the blind human check of their gold spans is pending." },
   template: {
     tone: "partial",
     text: "Template fallback: questions built from sentence keywords without an LLM. They overlap the gold wording, so keyword retrieval is favoured. Use for plumbing checks, not for headline numbers.",

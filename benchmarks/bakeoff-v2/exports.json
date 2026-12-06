@@ -1,0 +1,14 @@
+{
+  "minicheck-roberta-large": {
+    "refused": "minicheck-roberta-large: free RAM 1.36 GB is below 2.5x the fp32 weights (3.55 GB)"
+  },
+  "minicheck-deberta-v3-large": {
+    "refused": "minicheck-deberta-v3-large: free RAM 1.36 GB is below 2.5x the fp32 weights (4.35 GB)"
+  },
+  "factcg-deberta-v3-large": {
+    "refused": "factcg-deberta-v3-large: free RAM 1.36 GB is below 2.5x the fp32 weights (4.35 GB)"
+  },
+  "hhem-2.1-open": {
+    "refused": "hhem-2.1-open: free RAM 1.36 GB is below 2.5x the fp32 weights (2.48 GB)"
+  }
+}

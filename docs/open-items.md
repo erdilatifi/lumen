@@ -2,7 +2,7 @@
 
 Everything in the research plan (`docs/research/research-atlas.md` §7) that is built but not finished, measured or wired up. An item leaves this list only when its code path is complete, tested and measured, or when it is removed. Owner-only chores (accounts, labelling sessions, Docker) live in `docs/HUMAN-TASKS.md`; this file links to them where they block code.
 
-Status as of 2026-11-19 (M21).
+Status as of 2026-11-19 (M21). The owner items of Phases 2 to 14 (M31 to M43) are listed as of 2026-11-30 (M43).
 
 ## Phase A: measurement foundation
 
@@ -90,6 +90,66 @@ Status as of 2026-11-19 (M21).
 | — | IO error message repeated on `ingest` of a missing path | done (M18): `Error::Io` is transparent, tested by `io_errors_name_their_cause_once` | — | — |
 | — | Pareto labels overlap in Lab | done (M18): labels are placed around their point without overlapping a label or a point; ones with no free spot appear on hover | — | — |
 | — | Served web app can be stale | done (M18): `lumen serve` prints a STALE line when `web/src` is newer than `web/dist/index.html` | — | — |
+
+## Owner items, Phases 2 to 14 (M31 to M43)
+
+One deduplicated list of the "Owner items" and "Waiting on the owner" sections of M31 to M43. Each row names the one thing that blocks it; the code side of each is done.
+
+| # | Item | Blocker | From |
+| --- | --- | --- | --- |
+| O1 | Commercial use of RAGTruth-fitted thresholds and of the `ms-marco-minilm-l6` reranker: MS MARCO allows non-commercial research use only. M47 found the default pipeline runs this model on every checked answer (`verify.relevance_min`), so it is in use without `--rerank` | owner licence decision | M32, M33, M36, M37, M38, M41, M47 |
+| O3 | Publish `lumen-verify` to PyPI with the platform wheels: create the pending publishers for `release-please.yml` and `release.yml` and the `pypi` environment | owner PyPI and GitHub accounts | M39, M41 |
+| O5 | Cut the first release (`v0.1.0` tag or the release-please pull request) and list the Action on the GitHub Marketplace | owner push and the Marketplace terms, which only the owner can accept | M39, M41 |
+| O6 | Make the GHCR package `lumen` public after its first push | owner GitHub account | M41 |
+| O9 | Build and run the Docker image with the `LUMEN_HOST` default | Docker stays stopped on this 5.8 GB machine; owner run | M39 |
+| O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
+| O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | a release build and a run on an otherwise idle machine; the processes that held `target/release/lumen.exe` (M45) were gone on 2026-12-06 (M46), so this waits only for a session that runs it | M39 |
+| O12 | Run the LangChain page against a hosted model; regrade the M30 answers with a hosted model | a hosted LLM key the owner approves | M31, M39 |
+| O13 | Point a live collector (Phoenix, Langfuse or Jaeger) at an exported trace file | a running collector of the owner's choosing | M40 |
+| O15 | A real certificate and a measured miss rate m_u: run `lumen certify` on the owner's answers and label at `/certify` with hidden controls | two human reviewers | M35, M37, M38 |
+| O16 | Human labelling speed (the A4 figure is an AI agent's pace) | a human reviewer | M37 |
+| O17 | A real label stream and label rate for the monitor | human reviewers and the owner's deployment | M38 |
+| O18 | A second labeller for the margin set, and a larger human-labelled set for `high` (2,640 groups per held-out split; RAGTruth QA has 984) | owner funding labels or naming a second labeller | M31, M32 |
+| O19 | Human spot check of the model-built sets: the 40 T10 test ids named in the pre-registration, the guard check sets and the swap set | a human labeller | M33, M34 |
+| O20 | Two reviewers judge the 45 released natural sentences as context errors | owner naming two reviewers | M33 |
+| O22 | Label the T2 (111) and T3 (678) strata of the revision corpus | human labellers | M40 |
+| O23 | Near-duplicate questions across groups | a hosted LLM or human review to judge paraphrase | M32 |
+| O24 | External timestamp anchor for the freeze commit, and the window of an uncommitted access-log tail | owner push, or OpenTimestamps, which is a new third-party tool; and a commit-after-read routine | M32 |
+| O25 | Independent check of the pre-freeze base-rate disclosure | independent review | M32 |
+| O26 | Whether `nli-deberta-v3-xsmall` saw MS MARCO or RAGTruth text in training | the model's upstream training records | M32 |
+| O28 | Export the four refused backend candidates and run `mdeberta` | free memory: 0.63 GB free on 2026-12-01 (M45) against 2.48 to 4.35 GB needed | M34 |
+| O34 | Regenerate the PPI++ and betting fixtures from `ppi_python` and `confseq` | a machine where `confseq` installs; unchanged on 2026-12-01 (M45) | M35 |
+| O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | an idle machine; the processes named in M45 were gone on 2026-12-06 (M46), but other sessions still shared the machine | M36, M37, M38 |
+| O37 | Live in-band `/v1/verify` check with `assurance: high`: HTTP 200, `escalated` > 0, a non-null `backend_sha256` | at least 1.1 GB free memory held for the whole check; 0.63 GB free on 2026-12-01 (M45), 0.93 to 1.26 GB on 2026-12-06 (M46) | M36, M37, M38 |
+| O38 | Confirm `Design` gives the same λ, threshold and window on another machine | a second machine | M38 |
+| O39 | Merge `docs/contributing/dco.md` into `CONTRIBUTING.md` | none since M46: the owner's edits to `CONTRIBUTING.md` were committed in 7164906; the merge is left to the documentation and governance session | M42, M46 |
+| O40 | Enable a DCO check on pull requests | repository admin (a GitHub App or a ruleset); the existing commits carry no `Signed-off-by`, so the owner first decides from which commit sign-off is required | M42 |
+| O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
+| O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
+| O43 | Check that the book with the Paths and Troubleshooting pages deploys to GitHub Pages; docs run 46638622325 built the book and the replay demo on 2026-12-01 (M45) | the docs build job builds the book and the replay demo without Pages; only the deploy job needs Pages; Pages on a private repository needs a paid plan, so the owner makes the repository public or pays | M42, M43 |
+| O44 | Organizations and tenants, SSO or OIDC, per-key quotas (ENT-1 in `docs/audit/ENTERPRISE_READINESS.md`) | owner decision: the project plan lists multi-tenant SaaS and SSO as non-goals, and adding them changes the data, auth and threat models | M46 |
+| O45 | Encryption at rest (ENT-2) | owner decision between SQLCipher (a C dependency plus key management) and volume encryption; the security guide recommends volume encryption until then | M46 |
+| O46 | Whether a real LLM obeys unscrubbed injected instructions (INJ-1) | owner approval for a paid hosted-LLM run; a local LLM is excluded on this machine | M46 |
+| O47 | Blind human validation of the synthetic gold spans behind claims 1, 2 and 12: label the 150 sheets in `benchmarks/audit/2026-11-20-span-validation/`; until then the Lab screen says the check is pending | owner naming two reviewers | M48 |
+
+Dropped from the devlog lists:
+
+- Wiring `lumen-stats` into the server (M35): resolved in Phase 8 (M37), where `lumen-server` serves the certification workflow and `crates/lumen-server/tests/api.rs` covers it.
+- The Phase 8 lock read (M36): resolved in Phase 8 (M37), the preregistered reference run.
+- The locked release binary and the protected processes (M36, M37, M38): a note about this machine, not work; it blocked O11 until the processes were gone on 2026-12-06 (M46).
+- O14, `reference-audit --no-heldout` in CI: resolved in M44 (f769ef2). The Phase 3 spec already drops the flag once calibration may be read; CI now audits the preregistered reads, and `test_ci_reference_audit_passes_on_the_committed_log` checks it.
+- O2, the name check: decided in M44 under the owner's approval of every step that costs no money. On 2026-11-30 `lumen-verify` returned 404 on both PyPI and crates.io, so the name is free and stays.
+- O21, after the missed T10: decided in M44 under the owner's approval of every step that costs no money. T10 stays reported as missed; no revised rule is adopted without a new pre-registration and a fresh test set.
+- O27, the drand BLS signature: resolved in M44 (b6c0188). `py_ecc` passed a SkillSpector review (every HIGH finding was in CI scripts, Makefiles or hex test vectors, none in the package), and `reference-audit --beacon` verifies the round's signature against the default chain's public key; it passes on the committed manifest.
+- O29, HHEM: decided in M44 under the owner's approval of every step that costs no money. HHEM is not scored, because no human-labelled set without RAGTruth overlap is available; M34 discloses the reason.
+- O30, `small` versus `xsmall`: decided in M44 under the owner's approval of every step that costs no money. `xsmall` stays, and the limit that the fit sample detects only gains of 0.075 or more stays disclosed; no lock read is spent on it.
+- O31, the 46 malformed swap-set controls: decided in M44 under the owner's approval of every step that costs no money. The frozen set stays unchanged, as M34 discloses; changing it would need a new registration.
+- O32, the bake-off results: decided in M44 under the owner's approval of every step that costs no money. They are published with the repository in `benchmarks/bakeoff-v2/` and ADR 0012.
+- O4, the release dry run and T7: resolved in M45. Dry run 46649694785 on 353c25a passed every job with publish and PyPI skipped (https://github.com/erdilatifi/lumen/actions/runs/46649694785); T7 is claim 70 in the claims ledger, labelled as a GitHub runner.
+- O7, `cargo audit` and `cargo deny`: resolved in M45. Both jobs passed with no finding in CI run 46614321489 on 73bd2e6 (https://github.com/erdilatifi/lumen/actions/runs/46614321489).
+- O8, the quickstarts on macOS and Windows: resolved in M45. The `cross-os` job ran all five quickstart scripts on Ubuntu, macOS and Windows and passed in CI run 46614321489 on 73bd2e6.
+- O33, the optional 10-hour fit rerun: decided in M44 under the owner's approval of every step that costs no money. It is declined; the M32 results stand with their recorded build.
+- O35, the cascade band: decided in M44 under the owner's approval of every step that costs no money. `configs/pipelines/default.yaml` keeps `verify.cascade` unset, so a `high` request does not load `nli-deberta-v3-small` (about 1 GB peak) on the lite profile; a pipeline can still set the band.
 
 ## Rule for new work
 

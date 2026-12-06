@@ -1,0 +1,61 @@
+{
+  "threshold": 1.0,
+  "answers": 360,
+  "released": 50,
+  "errors": 1,
+  "primary": {
+    "preset": "certified",
+    "alpha": 0.05,
+    "delta": 0.05,
+    "upper": 0.09139813071969753,
+    "sensitivity": [
+      {
+        "m_u": 0.0,
+        "target": 0.05,
+        "certified": false,
+        "certifiable_alpha": 0.09139813071969753
+      },
+      {
+        "m_u": 0.05,
+        "target": 0.0475,
+        "certified": false,
+        "certifiable_alpha": 0.09620855865231319
+      },
+      {
+        "m_u": 0.1,
+        "target": 0.045000000000000005,
+        "certified": false,
+        "certifiable_alpha": 0.1015534785774417
+      }
+    ]
+  },
+  "descriptive": {
+    "preset": "high",
+    "alpha": 0.01,
+    "delta": 0.01,
+    "upper": 0.12552371645855287,
+    "sensitivity": [
+      {
+        "m_u": 0.0,
+        "target": 0.01,
+        "certified": false,
+        "certifiable_alpha": 0.12552371645855287
+      },
+      {
+        "m_u": 0.05,
+        "target": 0.0095,
+        "certified": false,
+        "certifiable_alpha": 0.13213022785110828
+      },
+      {
+        "m_u": 0.1,
+        "target": 0.009000000000000001,
+        "certified": false,
+        "certifiable_alpha": 0.13947079606505874
+      }
+    ]
+  },
+  "met": false,
+  "label_type": "human (RAGTruth annotators)",
+  "prereg": "../docs/prereg/2026-11-29-reference-run.md"
+}

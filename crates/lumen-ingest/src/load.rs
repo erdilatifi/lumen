@@ -250,6 +250,13 @@ fn hidden(entry: &walkdir::DirEntry) -> bool {
 }
 
 pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
+    if !root.exists() {
+        return Err(Error::NotFound(format!(
+            "path {}; check the path, which is relative to the current folder, see {}#bad-input",
+            root.display(),
+            lumen_core::TROUBLESHOOTING
+        )));
+    }
     if root.is_file() {
         let (kind, language) = classify(root)
             .ok_or_else(|| Error::Invalid(format!("unsupported file {}", root.display())))?;
@@ -303,11 +310,17 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
     })
 }
 
+fn is_remote_git(url: &str) -> bool {
+    ["https://", "ssh://", "git@"]
+        .iter()
+        .any(|scheme| url.starts_with(scheme))
+}
+
 pub fn clone_repo(url: &str, rev: Option<&str>, dest: &Path) -> Result<()> {
-    if !(url.starts_with("https://") || url.starts_with("git@")) {
-        return Err(Error::Invalid(
-            "git sources must use https:// or ssh".into(),
-        ));
+    if !is_remote_git(url) {
+        return Err(Error::Invalid(format!(
+            "git source '{url}' must be an https://, ssh:// or git@ URL; to index a local repository, ingest its working folder"
+        )));
     }
     std::fs::create_dir_all(dest)?;
     git(dest, &["init", "--quiet"])?;
@@ -470,6 +483,18 @@ mod tests {
             }
         }
         (docs, skipped)
+    }
+
+    #[test]
+    fn git_sources_must_be_remote_urls() {
+        assert!(is_remote_git("https://github.com/rust-lang/log.git"));
+        assert!(is_remote_git("ssh://git@example.com/team/repo.git"));
+        assert!(is_remote_git("git@github.com:rust-lang/log.git"));
+        assert!(!is_remote_git("file:///srv/repo.git"));
+        assert!(!is_remote_git("C:/work/repo.git"));
+        let dest = tempfile::tempdir().unwrap();
+        let err = clone_repo("C:/work/repo.git", None, dest.path()).unwrap_err();
+        assert!(err.to_string().contains("ingest its working folder"));
     }
 
     #[test]

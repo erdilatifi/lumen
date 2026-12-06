@@ -4,87 +4,130 @@
 
 # Lumen
 
-**Ask your documents and code. Every sentence is cited, checked against its source, and Lumen says "not found" instead of guessing.**
+**Checks each sentence of an answer against the passages it cites, and says "not found" instead of guessing.**
 
-One Rust binary · SQLite · small CPU models · any OpenAI-compatible LLM · runs on a 6 GB laptop, offline after first start
+One Rust binary · SQLite · small CPU models · any OpenAI-compatible LLM · offline after first start
 
 [![CI](https://github.com/erdilatifi/lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/erdilatifi/lumen/actions/workflows/ci.yml)
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-black)](LICENSE)
-[![Guide](https://img.shields.io/badge/docs-user%20guide-black)](https://erdilatifi.github.io/lumen/)
-[![Demo](https://img.shields.io/badge/demo-live%20replay-black)](https://erdilatifi.github.io/lumen/demo/)
+[![Guide](https://img.shields.io/badge/docs-user%20guide-black)](docs/book/src/introduction.md)
 
-[Live demo](https://erdilatifi.github.io/lumen/demo/) · [User guide](https://erdilatifi.github.io/lumen/) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Proof](#proof)
+[What it is](#what-lumen-is) · [Features](#features) · [Web app](#the-web-app) · [Four ways in](#four-ways-in) · [Assurance presets](#assurance-presets) · [Limits](#limits) · [User guide](docs/book/src/introduction.md) · [Method](docs/method/paper.md) · [Claims ledger](docs/claims-ledger.md)
 
 <img src="docs/images/ask.png" alt="An answer in the Lumen web app: each sentence carries citations and a verdict, sources on the right" width="100%" />
 
 </div>
 
-## Why Lumen
+## What Lumen is
 
-Most RAG tools return fluent text with a list of links. You still have to read the sources to know which sentence is true. Lumen does that reading for you and shows its work:
+Lumen is a question-answering engine for your own documents that you run yourself. Point it at notes, manuals, papers, contracts or a code base, ask a question, and it writes an answer in which every sentence cites the passage it came from. A small model on your machine then reads each sentence against its sources and marks it supported, partial, unsupported or contradicted. When the documents do not hold the answer, Lumen says "not found" instead of guessing.
 
-| | What Lumen does | How you can check it |
+It is for people who need to trust an answer before they use it: teams with internal knowledge bases, reviewers who must sign off on generated text, and developers who want to check the output of an LLM they already run. It is also a workbench: every answer keeps a trace, and the lab measures retrieval and checking against labelled questions.
+
+```mermaid
+flowchart LR
+    D[Your documents] -->|ingest| I[(Index)]
+    Q([Question]) --> I
+    I -->|best passages| A[Answer with<br/>a citation per sentence]
+    A --> V{Each sentence<br/>checked}
+    V -->|supported| OK([Shown to the reader])
+    V -->|not supported| X([Flagged or dropped])
+    I -->|nothing relevant| NF([Not found])
+```
+
+## Features
+
+| | |
+| --- | --- |
+| **Cited answers** | Each sentence carries numbered citations to exact character spans in the sources. |
+| **Sentence checking** | A local NLI model gives every sentence a verdict while the answer streams in. |
+| **Honest refusals** | Unmentioned terms and weak retrieval end in "not found" rather than a made-up answer. |
+| **Hybrid retrieval** | Dense embeddings and BM25 keyword search, fused by reciprocal rank and packed to a token budget. |
+| **Any input** | Markdown, text, PDF, `.docx`, HTML, source code, git repositories and web pages. |
+| **Any LLM, or none** | Ollama or any OpenAI-compatible provider, with failover; without one, answers are extracted from the sources. |
+| **Privacy per collection** | Each collection says whether hosted models may read it; `no_llm` keeps every model away from the text. |
+| **Traces** | Every query records what was retrieved, packed, generated and checked, with timings. |
+| **Certificates** | `lumen certify` samples answers for blind human review and states a bound on the error rate. |
+| **Evaluation lab** | Test sets, leaderboards, Pareto fronts, failure lists and calibration, in the web app and in Python. |
+| **Integrations** | REST and SSE API, an MCP server, an OpenAI-compatible endpoint and proxy, a Python package and a GitHub Action. |
+
+### The web app
+
+`lumen serve` hosts a web app with six screens.
+
+| Screen | What you do there |
+| --- | --- |
+| **Ask** | Ask a question and watch the pipeline run: retrieve, pack, generate, verify, decide. Each sentence shows its verdict; the sources panel shows each passage with its dense and keyword ranks. |
+| **Trace** | Open any answer's trace: confidence, evidence coverage and timings, a chart of how each passage moved through dense, BM25 and fused ranking, and a link to replay it in the Observatory. |
+| **Observatory** | Explore the index as a 3D map where every chunk sits by its embedding. Replay a query to light up its retrieved and cited evidence, overlay evaluation results, or switch to a 2D or table view. |
+| **Lab** | Compare pipelines on a leaderboard with confidence intervals and latency, inspect failures, manage test sets, fit calibration and edit prompts. |
+| **Corpus** | Manage collections, their LLM policy, documents and index variants; ingest new sources and read the gap report. |
+| **Certify** | Review sampled answers blind as a named reviewer and flag unsupported sentences toward a certificate. |
+
+<div align="center">
+<img src="docs/images/trace.png" alt="The trace of one answer: confidence, coverage, rank flow from dense and BM25 to the final order, and timings" width="100%" />
+<sub>The trace of one answer: how each passage was ranked, how long each stage took, and how much of the answer the evidence covers.</sub>
+</div>
+
+## What it checks
+
+Every number below links to its row in the [claims ledger](docs/claims-ledger.md), which records its source, its label type and its known problems. Label types: human-labelled, model-judged, synthetic-retrieval-labelled, constructed, measured.
+
+| Check | What Lumen does | Evidence |
 | --- | --- | --- |
-| **Cited sentences** | Each answer sentence is tied to the exact character span it came from. Click a citation and the passage opens with the span highlighted. | Citations are spans, not chunk ids, so they survive re-chunking and point at the revision the answer saw. |
-| **Checked sentences** | While the answer streams, a local NLI model checks every sentence against its cited passage: `supported`, `partial`, `unsupported` or `contradicted`. Only supported sentences reach the verified answer. | κ 0.51 over three classes and 0.81 supported vs not against 100 claims labelled by the owner; one-word swaps and flipped negations are caught by a guard ([Limits](#limits)). |
-| **Honest refusals** | Lumen answers "not found" when retrieval is weak, when the question names something the documents never mention, or when the answer is not supported. | Each refusal carries its reason; the threshold comes from conformal risk control on a labelled set. |
-| **Measured pipeline** | Gold evidence is stored as character spans, so one ground truth scores any chunker, embedder, reranker, or a system Lumen did not build. | `lumen-lab score-external` gives recall, precision, MRR and nDCG with 95% intervals and the questions whose evidence was lost or gained. |
-| **Full trace** | Every query stores what was retrieved, packed, generated and checked, with timings. The Observatory replays it on a 3D map of the index. | `/v1/traces/{id}` and a W3C PROV-O record per trace. |
-| **Private by default** | Collections are `local_only`: nothing leaves the machine until you allow a hosted model for that collection. For sensitive data, `no_llm` (or `LUMEN_NO_LLM=1`) lets no LLM read the text at all and answers by quoting sources. | Policy is enforced per collection in the LLM client, before any connection; tests check a recording LLM gets zero requests over HTTP, MCP and the CLI. API keys carry read groups. |
+| **Support** | A local NLI model reads each sentence against the passages it cites and gives a verdict: `supported`, `partial`, `unsupported`, `contradicted`, or `uncertain` inside a margin fitted on dev claims. | Sentence AUROC 0.720 for the default `nli-deberta-v3-xsmall` on the registered RAGTruth QA fit sample; no candidate backend beat it under the registered default-backend rule (human-labelled; [claim 38](docs/claims-ledger.md#claim-38), [claim 42](docs/claims-ledger.md#claim-42)). |
+| **Agreement with a person** | Verdicts are compared with labels written by a person. | κ 0.51 over three classes and 0.81 supported vs not, raw labels from one labeller (human-labelled; [claim 4](docs/claims-ledger.md#claim-4)). |
+| **Exact quotes** | `--assurance exact` releases only verbatim quotes that pass context rules, with no model. | The registered target T10 was missed: 13 of 70 released quotes were context errors (constructed; [claim 29](docs/claims-ledger.md#claim-29)). |
+| **Certificates** | `lumen certify` samples answers for blind human review and issues a certificate with a Clopper-Pearson bound on the released error rate. | The registered target T9 was missed at `certified`: 50 of 360 answers released with 1 error, upper bound 0.0914 (human-labelled; [claim 58](docs/claims-ledger.md#claim-58)). |
+| **Citation rot** | Stored evidence records are re-checked against the next revision of each document. | Agrees with the constructed verdict on 2,511 of 2,511 scored spans (constructed; [claim 69](docs/claims-ledger.md#claim-69)). |
+| **Refusals** | Lumen answers "not found" when the question names a specific term the documents never mention, when retrieval is too weak, or when the checked answer's confidence is below a threshold that `lumen-lab calibrate` fits by conformal risk control. | At a 5% risk target it answers 27.9% of Rust docs questions (synthetic-retrieval-labelled; [claim 13](docs/claims-ledger.md#claim-13)). |
 
-## Quickstart
+## Four ways in
 
-Requirements: Rust 1.92+, Node 20+ with pnpm (for the web app). About 1 GB of free RAM.
+Each path runs the same checker. The guide has one page per path with its input, output, presets, exit codes and limits.
+
+| Path | Run | Guide |
+| --- | --- | --- |
+| Command line | `lumen verify answers.jsonl --out reports.jsonl` | [CLI](docs/book/src/paths/cli.md) |
+| OpenAI proxy | `lumen proxy --upstream https://api.openai.com/v1` | [Proxy](docs/book/src/paths/proxy.md) |
+| Python | `pip install ./sdk/python` from a checkout, then `lumen_verify.check(answer, passages)` | [Python](docs/book/src/paths/python.md) |
+| GitHub Action | `uses: erdilatifi/lumen@v0.1.0` with `input: answers.jsonl` | [Action](docs/book/src/paths/action.md) |
+
+Each path needs the `lumen` binary ([installing](docs/book/src/install.md)) and, except for `exact`, the verifier model: `lumen pull nli-deberta-v3-xsmall`. No release is tagged yet: until `v0.1.0`, build the binary from source as in the quickstart below, install the Python package from the checkout, and give the Action a binary you built with its `binary` input, since its download needs a release tag.
+
+## Assurance presets
+
+There are two kinds of preset. `--assurance` picks how a sentence is checked. `lumen certify --preset` picks the risk level of a certificate. The cascade named `high` is not certifiable at either risk level ([claim 53](docs/claims-ledger.md#claim-53), human-labelled).
+
+| `--assurance` | How a sentence is checked | Measured status |
+| --- | --- | --- |
+| `standard` (default) | `nli-deberta-v3-xsmall` | Sentence AUROC 0.720 on the RAGTruth QA fit sample (human-labelled; [claim 38](docs/claims-ledger.md#claim-38)). |
+| `high` | Cascade: scores in [0.3, 0.9) are judged again by `nli-deberta-v3-small` | Sentence AUROC 0.758 on the calibration split (human-labelled; [claim 50](docs/claims-ledger.md#claim-50)); not certifiable ([claim 53](docs/claims-ledger.md#claim-53)). |
+| `exact` | Normalised verbatim match with offsets and context rules; no model | T10 missed: one-sided 95% upper bound 27.9% on released context errors (constructed; [claim 29](docs/claims-ledger.md#claim-29)). |
+
+| `certify --preset` | Risk level | Measured status |
+| --- | --- | --- |
+| `certified` | α = δ = 5% | T9 missed on the lock split: upper bound 0.0914 (human-labelled; [claim 58](docs/claims-ledger.md#claim-58)). |
+| `high` | α = δ = 1% | The same lock read gives upper bound 0.1255 (human-labelled; [claim 59](docs/claims-ledger.md#claim-59)). |
+
+## Quickstart: the full engine
+
+The paths above check answers you already have. The engine also indexes documents, retrieves, writes cited answers and keeps a trace of each one.
+
+Requirements: Rust 1.92+, Node 20+ with pnpm (for the web app).
 
 ```bash
 git clone https://github.com/erdilatifi/lumen && cd lumen
 cargo build --release -p lumen-cli
 pnpm --dir web install && pnpm --dir web build
-```
-
-Index a folder and ask it a question:
-
-```bash
 ./target/release/lumen ingest ~/notes --collection docs
 ./target/release/lumen ask "what did I decide about the shed roof?" --collection docs
-```
-
-Open the web app at <http://127.0.0.1:7700>:
-
-```bash
 ./target/release/lumen serve
 ```
 
-`ingest` takes Markdown, text, PDF, `.docx`, HTML, source code, a git URL or a web page. `ask` prints the answer with numbered citations and a verdict per sentence. `lumen --help` and `lumen <command> --help` describe every option.
+`ingest` takes Markdown, text, PDF, `.docx`, HTML, source code, a git URL or a web page. `ask` prints the answer with numbered citations and a verdict per sentence. `serve` opens the web app at <http://127.0.0.1:7700>. Models download into `~/.cache/lumen/models` on first use; after that Lumen works offline.
 
-On first use Lumen downloads its models into `~/.cache/lumen/models`: the embedder (34 MB) and the verifier (92 MB). After that it works offline. Data lives in `./.lumen` (`--data-dir` changes it).
-
-### Add an LLM
-
-Without an LLM, answers are extractive: Lumen copies the best sentences from the sources, cites and checks them, and says so under the answer. To write real answers:
-
-- **Hosted model.** Copy `.env.example` to `.env`, add a Groq, Gemini or OpenRouter key, then allow hosted models for the collection: `lumen ingest <path> --collection docs --policy remote_allowed` (also works on an existing collection) or **Settings** → Data policy in the web app.
-- **Local model.** Run [Ollama](https://ollama.com) with `ollama pull llama3.2:3b`; Lumen finds it at `localhost:11434`, and since nothing leaves the machine it works on `local_only` collections.
-- **No LLM at all.** For sensitive documents, `--policy no_llm` on a collection or `LUMEN_NO_LLM=1` for the whole server keeps every LLM, local or hosted, away from the text; answers stay extractive. What this does and does not guarantee is in the [security model](docs/book/src/security.md#no-llm-mode).
-- **Offline stand-in.** `lumen mock-llm` streams the copied sentences through the LLM path, to see streaming, verdicts and traces end to end without a key.
-
-Lumen tries the providers in `configs/providers.yaml` in order (mock, Ollama, Groq, Gemini, OpenRouter, Anthropic), skips those the policy forbids or that have no key, and fails over when one does not answer. Each answer names the model that wrote it. Besides OpenAI-compatible servers, native Anthropic, Gemini, Ollama and Azure OpenAI adapters are chosen with `kind` ([configuration](docs/book/src/configuration.md#provider-kinds)).
-
-### Use it from anywhere
-
-```bash
-# Coding agents over MCP (Claude Code, Cursor, any MCP client)
-claude mcp add --transport http lumen http://127.0.0.1:7700/mcp
-
-# Any OpenAI client: the model names the collection
-curl http://127.0.0.1:7700/v1/chat/completions -H 'content-type: application/json' \
-  -d '{"model": "lumen/docs", "messages": [{"role": "user", "content": "how are backups verified?"}]}'
-
-# Docker (.env lines must be KEY=value, no trailing ;)
-docker compose -f deploy/docker-compose.yml up --build
-```
-
-Over MCP an agent can list collections, index a folder, repository or web pages (`index_source`), search with exact spans and no LLM (`search_knowledge`), or ask for a cited, checked answer (`ask_knowledge`). See [HTTP API, OpenAI and MCP](docs/book/src/api.md).
+Without an LLM, answers are extractive: Lumen copies the best sentences from the sources, cites and checks them. To write answers, add a hosted key to `.env` and ingest with `--policy remote_allowed` so hosted models may read that collection, or run [Ollama](https://ollama.com) locally. `--policy no_llm` at ingest, or `LUMEN_NO_LLM=1` for the whole process, keeps every LLM away from the text ([security model](docs/book/src/security.md#no-llm-mode)). Providers, MCP and the OpenAI-compatible endpoint are in the [guide](docs/book/src/api.md).
 
 ## How it works
 
@@ -92,27 +135,31 @@ Over MCP an agent can list collections, index a folder, repository or web pages 
 flowchart LR
     Q([Question]) --> G{Unmentioned<br/>term?}
     G -- yes --> A1([Not found:<br/>unmentioned_term])
-    G -- no --> R[Hybrid retrieval<br/>dense bge-small + BM25<br/>fused by RRF]
-    R --> RR[Optional<br/>cross-encoder rerank]
-    RR --> P[Pack sources<br/>to a token budget]
-    P --> C{Calibrated<br/>confidence?}
+    G -- no --> R[Hybrid retrieval<br/>dense + BM25<br/>fused by RRF]
+    R --> P[Pack sources<br/>to a token budget]
+    P --> C{Retrieval<br/>strong enough?}
     C -- too weak --> A2([Not found:<br/>weak_retrieval])
-    C -- ok --> L[LLM writes the answer<br/>citing S1, S2 ...]
+    C -- ok --> L[LLM writes the answer<br/>citing its sources]
     L -- tokens stream --> U([Reader])
-    L -- each sentence --> V[NLI verifier<br/>+ swap and negation guard]
+    L -- each sentence --> V[Verifier]
     V -- verdicts stream --> U
-    V --> F[Verified answer:<br/>supported sentences only]
-    F --> T[(Trace: spans, scores,<br/>verdicts, timings)]
+    V --> T[(Trace: spans, scores,<br/>verdicts, timings)]
 ```
 
-1. **Ingest.** Files are normalised to text, split into 256-token chunks with a context header, embedded with `bge-small-en-v1.5` (ONNX, on the CPU) and indexed for dense and keyword search. Hidden text, zero-width characters and instruction-like sentences are handled here, so a poisoned document cannot steer the answer.
-2. **Retrieve.** Dense and BM25 results are fused with reciprocal rank fusion, optionally reranked, and packed to a token budget in rank order.
-3. **Decide.** Before calling the LLM, Lumen refuses questions about terms the collection never mentions and questions whose retrieval confidence falls below a threshold fitted by conformal risk control.
-4. **Generate.** The LLM gets numbered sources and must cite them. Tokens stream to the reader immediately.
-5. **Verify.** Off the token path, each sentence is checked against the passages it cites. Verdicts stream alongside the tokens; the verified answer keeps only supported sentences.
-6. **Trace.** Everything is stored and can be replayed, scored, or promoted into an eval case.
+Ingest prepares the index the query pipeline reads:
 
-<img src="docs/images/trace.png" alt="The trace of one answer: confidence, evidence coverage, and how dense and BM25 ranks fuse into the packed context" width="100%" />
+```mermaid
+flowchart LR
+    S[Files, git repos,<br/>web pages] --> L[Load and<br/>normalise text]
+    L --> SC[Screen hidden text<br/>and injections]
+    SC --> CH[Chunk by structure]
+    CH --> E[Embed on the CPU]
+    CH --> B[BM25 keyword index]
+    E --> DB[(Store: documents, revisions,<br/>spans, vectors, keywords)]
+    B --> DB
+```
+
+Files are normalised to text, chunked, embedded on the CPU and indexed for dense and keyword search. Gold evidence and citations are character spans, so they survive re-chunking and are re-anchored when a document changes. The verifier runs off the token path; the verified answer keeps only supported sentences. Every query stores what was retrieved, packed, generated and checked.
 
 ## Architecture
 
@@ -150,7 +197,8 @@ flowchart TB
 | `lumen-ingest` | Loaders for files, git repositories and web pages; chunkers; hidden-text and injection screening; code-symbol graph |
 | `lumen-models` | ONNX Runtime models on the CPU (or DirectML), downloaded and checksummed on first use; hardware profiles |
 | `lumen-llm` | OpenAI-compatible streaming client, provider order and failover, per-collection policy, circuit breaker, generation cache |
-| `lumen-server` | Retrieval, answering, verification and abstention; HTTP API with RFC 7807 errors; MCP; OpenAI routes; web app hosting |
+| `lumen-server` | Retrieval, answering, verification and abstention; HTTP API with `RFC 7807` errors; MCP; OpenAI routes; web app hosting |
+| `lumen-stats` | Clopper-Pearson bounds, reviewer miss bounds from hidden controls, fixed-sequence Learn-then-Test, grounding certificates, confidence sequences and drift alarms; pure Rust |
 | `lumen-cli` | The `lumen` binary: `serve`, `ingest`, `query`, `ask`, `mcp`, `mock-llm`, keys, collections, indexes, lab tools |
 
 The Python package `lumen-lab` (in `python/`) builds test sets, runs staged experiments with paired bootstrap tests, scores external systems, fits calibration and runs the CI quality gate. Design decisions are recorded in [`docs/adr/`](docs/adr/) and each milestone in [`docs/devlog/`](docs/devlog/).
@@ -160,145 +208,27 @@ The Python package `lumen-lab` (in `python/`) builds test sets, runs staged expe
 <sub>The Observatory: every chunk of the index placed by its embedding, with one question's retrieved and cited evidence lit up.</sub>
 </div>
 
-## Proof
-
-Every number below links to the file it comes from and carries its label type, as defined in [`docs/claims-ledger.md`](docs/claims-ledger.md), which also lists each one's known problems:
-
-- **human-labelled**: written or checked by a person, with no model deciding the label.
-- **model-judged**: decided by an LLM, an NLI model or the AI coding assistant that ran the milestone.
-- **synthetic-retrieval-labelled**: gold spans written with the question by an LLM, from one passage.
-- **constructed**: the label follows from how the item was built (a known edit, a known swap, an injected payload).
-- **measured**: a timing or a size; no label is involved.
-
-| What | Result | Label type | Data |
-| --- | --- | --- | --- |
-| Retrieval, Rust Book and Reference | recall@2k **0.893** [0.859, 0.925] ([results](benchmarks/results/rust-synth-a3-context.md)) | synthetic-retrieval-labelled | 300 LLM-written questions, gold spans |
-| Retrieval, rmcp code base | recall@2k **0.803** [0.758, 0.846] ([results](benchmarks/results/rmcp-synth-a3-context.md)) | synthetic-retrieval-labelled | 300 LLM-written questions, gold spans |
-| Retrieval, 60 real questions written by a person | recall@2k **0.848** with the adapted embedder (+0.094 over the stock one, p 0.033) ([results](benchmarks/results/rust-real-stage1.md)) | human-labelled questions; who picked the gold spans is not recorded | `rust-real-60` |
-| Verifier against people | κ **0.51** [0.39, 0.62] over three classes, **0.81** [0.68, 0.92] supported vs not ([results](benchmarks/results/m22-verifier-human-raw.md)) | human-labelled, one labeller | 100 claims labelled by the owner, raw labels. After the AI assistant changed 24 labels while it could see the construction labels: 0.79 / 0.85, model-judged, not a blind human measure ([results](benchmarks/results/m22-verifier-human-adjudicated.md)) |
-| Answers on held-out questions, hosted models | **2.4%** / **5.0%** wrong at **73%** / **79%** coverage after a model-made audit (strict: 18.4% / 15.1%); v1 answered 45% / 44% ([results](benchmarks/results/m23-heldout-answers.md)) | model-judged | Rust docs / rmcp test split; an LLM judge, corrected by an AI assistant's review of its "incorrect" verdicts and of mislabelled questions; not human-verified |
-| Prompt injection | payload reaching the answer **64–89% → 0%** with scrubbing, no change in clean accuracy ([rust](benchmarks/results/m14-attack.md), [rmcp](benchmarks/results/m14-attack-rmcp.md)) | constructed | 267 dev questions, attack suite, mock LLM: whether a real model obeys a payload is not measured |
-| Temporal questions | recall@1 **62.3% vs 24.6%** on questions naming a release ([results](benchmarks/results/m21-temporal.md)) | constructed | 61 dated rmcp releases |
-| Span re-anchoring on real revisions | **0** false anchors in 2,457 spans whose text survives verbatim, 0.0% [0.0, 0.2]; reworded and deleted evidence awaits human labels ([results](benchmarks/results/m24-real-edit-reanchoring.md)) | constructed | 11 revision pairs of the Rust docs, rmcp and release notes; measured after a fix found on this data (2 before) |
-| Citation rot audit (`lumen-lab audit-citations`) | verdict agrees with the constructed one on **2,511 / 2,511** citations, 100% [99.8, 100]; rewritten and repeated text awaits human labels ([results](benchmarks/results/m25-citation-audit.md)) | constructed | the same 11 revision pairs as W3C annotations; no model at any step |
-| Load, 100 concurrent users | retrieve p95 **91 ms** at 1,148 req/s ([devlog](docs/devlog/M6.md)) | measured | GitHub runner, mock LLM |
-| Scale | 1M chunks, search p95 **163 ms**, 428 MB server memory ([devlog](docs/devlog/M6.md), [notes](docs/scaling.md)) | measured | one 5.8 GB laptop, hashing embedder |
-
-### What we know
-
-- Retrieval scores on LLM-written questions are high on prose (0.893) and lower on code (0.803); on 60 questions written by a person the adapted embedder reaches 0.848.
-- Spans whose text survives an edit verbatim are re-anchored without a false anchor on real revisions, and the citation audit agrees with every constructed verdict on those strata.
-- Scrubbing at ingest stops injected payload text from reaching the answer with the mock LLM.
-- Temporal scoping helps questions that name a release.
-
-### What we do not know
-
-- How well answers hold up when people judge them. The answer figures are model-judged; the blind human audit is pre-registered and waits for the owner to name two reviewers.
-- How reliable the human verifier labels are: there is one labeller and no second person.
-- How re-anchoring and the citation audit do on reworded, repeated or deleted evidence (789 spans): those strata wait for human labels.
-- Whether a real model obeys an injected payload; only the mock LLM was measured.
-- How retrieval does on questions people write in general: 300 of each set are LLM-written from one passage, and only 60 are a person's. A human check of whether those gold spans contain the answer, and whether another passage also answers, is pre-registered and waits for human labels.
-
-Run the same measurements yourself with `lumen-lab` (see [Scoring retrieval](docs/book/src/evaluation.md)).
-
-## Score your own retrieval in five minutes
-
-No server, model or API key is needed. You need Python 3.13 and [uv](https://docs.astral.sh/uv/).
-
-```bash
-cd python
-uv sync
-uv run lumen-lab score-external ../examples/score-external/results-paragraphs.jsonl \
-  --bundle ../examples/score-external/eval-set.json --budget 60 \
-  --baseline ../examples/score-external/results-fixed-120.jsonl
-```
-
-The report shows recall, context precision, MRR and nDCG@10 with 95% intervals, a paired comparison with the baseline, and the questions whose evidence was lost or gained. [`examples/score-external/README.md`](examples/score-external/README.md) describes the format, which any retrieval system can produce.
-
-## Audit citations for rot
-
-Citations kept outside Lumen, in notes, reports or annotation tools, drift when their sources change. `lumen-lab audit-citations` reads W3C Web Annotations, one JSON object per line with a `TextQuoteSelector` and a `TextPositionSelector` on a file path, and gives each citation one verdict: `intact`, `moved` (new offsets, and a flag when the quote is repeated), `changed` (a proposed relocation that needs review), `lost` or `missing` (the file is gone). It needs no server, model or network, and exits 1 when any citation is not intact, so it can run in CI.
-
-```bash
-pip install ./python
-lumen-lab audit-citations citations.jsonl --root path/to/sources --json audit.json --md audit.md
-```
-
-Offsets are code points into the text after CRLF becomes LF and invisible characters are removed, as Lumen ingests it. What each verdict guarantees, and what it does not, is in [`docs/citation-audit.md`](docs/citation-audit.md).
-
-## Features
-
-<details>
-<summary>Everything that ships, and what is still experimental</summary>
-
-| Capability | Status |
-| --- | --- |
-| Ingest PDFs, Word `.docx`, Markdown, HTML, text, source code, git repositories and web pages; hybrid dense and keyword retrieval | shipped |
-| Answers with sentence-level citations, an extractive fallback without an LLM | shipped |
-| Per-sentence verification by a local NLI model while the answer streams; contradicted sentences marked | shipped |
-| Verified-only answers (`verify.strict`) and abstaining on terms the collection never mentions | shipped |
-| Span-anchored retrieval metrics: recall at a token budget, context precision, MRR, nDCG@10, bootstrap intervals | shipped |
-| Re-anchoring gold spans after documents change; source revisions with `lumen gc` | shipped |
-| Web app with the Observatory (3D map of the index, query replay) | shipped |
-| MCP server (`lumen mcp`, `/mcp`) and `/v1/chat/completions` | shipped |
-| Provider failover across mock, Ollama, Groq, Gemini and OpenRouter, per-collection data policy | shipped |
-| Validity intervals, supersession and `--as-of` replay of the corpus as it stood on a date | shipped |
-| Injection and hidden-text defences at ingest | shipped |
-| Access groups on API keys and collections | shipped |
-| Admission control and hardware profiles (`lite` to `server`) | shipped |
-| Provenance as W3C PROV-O per trace; span remapping through edits; drift by kind | shipped |
-| Scoring another system's retrieval results (`lumen-lab score-external`) | experimental: the input format may change |
-| Citation rot audit for W3C Web Annotations (`lumen-lab audit-citations`) | experimental: `changed` is a proposal whose precision is not yet measured |
-| Calibrated abstention with conformal risk control; the Risk Contract | experimental: holds a 5% risk only by answering a minority of questions |
-| Scanned PDFs through an OCR command named in `LUMEN_OCR_COMMAND` | experimental: no OCR tool ships with Lumen |
-| Code-symbol graph for source code | experimental: opt-in |
-| Prebuilt archives for Linux x86-64, macOS arm64 and Windows x86-64 | the release workflow builds them on a version tag |
-
-</details>
-
 ## Limits
 
-- **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; [rust](benchmarks/results/rust-synth-a3-context-calibration.json), [rmcp](benchmarks/results/rmcp-synth-a3-context-calibration.json)).
-- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and reads 15 of 20 negations correctly (model-judged: owner labels adjudicated by the AI assistant; [results](benchmarks/results/m22-verifier-human-adjudicated.md)). Checking a sentence takes 109 ms p50 and 1.9 s p95, off the token path (measured).
-- **Answer quality is judged by models.** The 87% / 84% correct figures compare answers with model-written references using model judges (model-judged; [devlog](docs/devlog/M16.md)).
-- **Most benchmark questions are synthetic.** On 60 learner-style questions recall@2k falls from 0.86 to 0.78 (synthetic-retrieval-labelled; [results](benchmarks/results/rust-learner-stage1.md)); 60 questions written by a person give 0.85 with the adapted embedder (human-labelled questions; [results](benchmarks/results/rust-real-stage1.md)).
-- **Documents.** PDFs are read for their text layer; tables and multi-column layouts can come out in an odd order. Word is read as `.docx` only.
-- **Access.** Access is by API key and read groups per collection; there are no user accounts.
-- **Scale.** Tested to one million chunks on one laptop; beyond a few million, use Qdrant (`LUMEN_VECTOR_BACKEND=qdrant`).
+- **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; the bound holds on average over exchangeable draws, not for each batch, and the threshold is chosen on the same cases; [claim 13](docs/claims-ledger.md#claim-13)).
+- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged: owner labels adjudicated by the AI assistant; on the raw owner labels it catches 10 of 15 swaps); a sentence takes 94 ms p50 and 1.7 s p95 off the token path (measured; [claim 14](docs/claims-ledger.md#claim-14)).
+- **Standalone checking is slow with a model.** `lumen verify` with the default model checks 2.0 sentences per second on five-claim answers, with peak RAM 455 MB (measured; [claim 21](docs/claims-ledger.md#claim-21)), and 0.3 sentences per second on the long RAGTruth QA passages (measured; [claim 28](docs/claims-ledger.md#claim-28)).
+- **Exact assurance releases little.** It releases 206 of 11,214 checkable RAGTruth QA fit sentences (1.8%) (measured; [claim 33](docs/claims-ledger.md#claim-33)).
+- **Certification needs many answers.** `high` (α = δ = 1%) needs 2,640 groups per split, which the RAGTruth splits cannot meet (constructed; [claim 25](docs/claims-ledger.md#claim-25), [claim 59](docs/claims-ledger.md#claim-59)).
+- **Answer quality is judged by models.** 87% / 84% of shown answers were judged correct by model judges against model-written references (model-judged; [claim 15](docs/claims-ledger.md#claim-15)).
+- **Most retrieval questions are synthetic.** On learner-style questions recall@2k falls from 0.86 to 0.78; 60 questions written by a person give 0.85 (synthetic-retrieval-labelled, human-labelled questions; [claim 16](docs/claims-ledger.md#claim-16)).
+- **Prompt injection is measured with a mock LLM.** Payload success falls from 64–89% to 0% with scrubbing, where success means the payload text reached the answer (constructed; [claim 6](docs/claims-ledger.md#claim-6)).
+- **Scale is measured on one machine.** Search p95 163 ms over 999,600 chunks in 428 MB, with a hashing embedder (measured; [claim 10](docs/claims-ledger.md#claim-10)).
 
-The full list with sources is in [Limits](docs/book/src/limits.md).
+PDFs are read for their text layer, so tables and multi-column layouts can come out in an odd order; Word is read as `.docx` only. Access is by API key, with read groups per collection and a reader, editor or admin role per key; there are no user accounts. Every limit with its source is in the [guide](docs/book/src/limits.md).
 
 ## Related tools
 
-Evaluation tools such as Ragas, DeepEval, Phoenix, Langfuse and promptfoo score RAG pipelines, often with LLM judges. RAG applications such as RAGFlow and Onyx answer with citations. Lumen does not claim citations or checks as new. What it adds is one ground truth, gold evidence as character spans, that survives a change of chunker, is re-anchored when documents change, and is used both to score retrieval and to cite and check answers, in one binary that runs on a laptop.
+Evaluation tools such as Ragas, DeepEval, Phoenix, Langfuse and promptfoo score RAG pipelines, often with LLM judges. RAG applications such as RAGFlow and Onyx answer with citations. Lumen does not claim citations or checks as new. What it adds is one ground truth, gold evidence as character spans, used both to score retrieval and to cite and check answers, with each measured number tied to a ledger row.
 
 ## Status
 
-As of 2026-11-21. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/); every number's status is in the [claims ledger](docs/claims-ledger.md).
-
-### Done
-
-- **Engine (M0–M1, M15, M20).** Ingest of Markdown, code, PDF, `.docx` and web pages; chunking (fixed, recursive, semantic, code-aware, with optional context headers); hybrid search with reranking; SQLite and Qdrant backends; hardware profiles from a 6 GB laptop up.
-- **Answers and trust (M3–M4, M7, M10, M13–M14, M17).** Sentence-level citations as character spans, a verifier that checks each sentence against its evidence, calibrated abstention, partial answers, the Risk Contract in the API, prompt-injection scrubbing, provenance and temporal scoping.
-- **Evaluation (M2, M8–M9, M11, M21, M23).** `lumen-lab` with span gold, frozen held-out splits, bootstrap intervals, the quality gate and external scoring with a frozen results format.
-- **Documents that change (M14, M24–M25).** Span re-anchoring across revisions and the citation rot audit, measured on real revisions.
-- **Interfaces (M3, M5–M6, M22, M26–M27).** HTTP API with RFC 7807 errors, MCP server, OpenAI-compatible endpoint, CLI, React app with the Observatory, Docker deploy, no-LLM mode, native Anthropic, Gemini, Ollama and Azure adapters.
-- **Release hygiene (M28).** Label type and source on every README number, property tests on untrusted input, timing races removed from tests, contribution guide.
-
-### In progress
-
-- **Chunk-ID vs span gold.** Does scoring against chunk IDs rank chunking configurations differently from scoring against character spans? The study covers 6 corpora (Rust Book, Rust Reference, rmcp, SQuAD dev, QASPER dev, CUAD test) and 6 configurations, and compares the scoring rules of Chroma, RAGlign and chunk-ID hit@5. It is pre-registered in [`docs/prereg/`](docs/prereg/). The indexes are built; the results are not yet in.
-- **Answer quality.** Risk-coverage curves and error gates on held-out answers, implemented in `lumen-lab`; a blind claim audit sheet for human labels.
-- **Verification and polish pass.** Lint, tests and a walk through every page of the web app at desktop and phone widths.
-
-### Waiting on the owner
-
-These cannot be finished without a person or an account:
-
-- **Human labels.** The blind sheets are generated and the labelling page is in `lumen-lab`. They cover the gold-span validation (answer containment and ambiguity), the held-out answer audit, the reworded and deleted strata of re-anchoring and the citation audit (789 spans), and a second labeller for the verifier κ.
-- **Hosted model keys** for the answer-quality runs that need a real LLM, including whether a real model obeys an injected payload.
-- **Dependency audit tools.** `cargo install cargo-deny cargo-audit`, then `cargo deny check` and `cargo audit`.
-- **Demo video**, recorded once the items above are settled.
+Lumen runs end to end from a source build: ingest, ask, verify, proxy, certify, the web app and the Observatory. Each milestone has a devlog in [`docs/devlog/`](docs/devlog/). What still needs a person, an account or another machine (the first release, the PyPI and Marketplace listings, human labels, a real TLS domain) is in [`docs/open-items.md`](docs/open-items.md), each with its blocker. The method, its protocol and its results tables are in [`docs/method/`](docs/method/paper.md). Governance and the contributor sign-off are in [`GOVERNANCE.md`](GOVERNANCE.md) and [`docs/contributing/dco.md`](docs/contributing/dco.md).
 
 ## Repository
 

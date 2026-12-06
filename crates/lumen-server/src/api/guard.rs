@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
@@ -26,15 +26,23 @@ pub fn generate_key() -> String {
     )
 }
 
+const MAX_BUCKETS: usize = 4096;
+
 pub struct RateLimiter {
     per_minute: f64,
+    max_buckets: usize,
     buckets: Mutex<HashMap<String, (f64, Instant)>>,
 }
 
 impl RateLimiter {
     pub fn new(per_minute: u32) -> Self {
+        Self::bounded(per_minute, MAX_BUCKETS)
+    }
+
+    fn bounded(per_minute: u32, max_buckets: usize) -> Self {
         Self {
             per_minute: per_minute.max(1) as f64,
+            max_buckets,
             buckets: Mutex::new(HashMap::new()),
         }
     }
@@ -44,6 +52,11 @@ impl RateLimiter {
         let rate = self.per_minute / 60.0;
         let mut buckets = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
+        if buckets.len() >= self.max_buckets && !buckets.contains_key(key) {
+            buckets.retain(|_, (tokens, last)| {
+                *tokens + now.duration_since(*last).as_secs_f64() * rate < capacity
+            });
+        }
         let (tokens, last) = buckets.entry(key.to_string()).or_insert((capacity, now));
         *tokens = (*tokens + now.duration_since(*last).as_secs_f64() * rate).min(capacity);
         *last = now;
@@ -142,8 +155,7 @@ pub async fn guard(
         Some(token) => match engine.store.api_key_by_hash(&hash_key(token)) {
             Ok(Some(k)) => Some(k),
             Ok(None) => {
-                return ApiError::new(StatusCode::UNAUTHORIZED, "unknown or revoked API key")
-                    .into_response();
+                return ApiError::new(StatusCode::UNAUTHORIZED, unknown_key()).into_response();
             }
             Err(e) => return ApiError::from(e).into_response(),
         },
@@ -175,16 +187,32 @@ pub async fn guard(
         e.retry_after = Some(retry);
         return e.into_response();
     }
-    request.extensions_mut().insert(
-        key.as_ref()
-            .map_or(Caller::Owner, |k| Caller::Key(k.groups.clone())),
-    );
+    request
+        .extensions_mut()
+        .insert(key.as_ref().map_or(Caller::Owner, |k| Caller::Key {
+            groups: k.groups.clone(),
+            role: k.role,
+        }));
+    let method = request.method().clone();
+    let actor = key.as_ref().map_or("owner".to_string(), |k| k.id.clone());
     if let Some(k) = key {
         let store = engine.store.clone();
         tokio::task::spawn_blocking(move || store.touch_api_key(&k.id));
     }
     let started = Instant::now();
     let response = next.run(request).await;
+    if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        let store = engine.store.clone();
+        let status = response.status().as_u16();
+        let audit_path = path.clone();
+        let written = tokio::task::spawn_blocking(move || {
+            store.record_audit(&actor, method.as_str(), &audit_path, status)
+        })
+        .await;
+        if !matches!(written, Ok(Ok(()))) {
+            engine.metrics.inc("audit_write_failures_total", "");
+        }
+    }
     let route = path.split('/').take(3).collect::<Vec<_>>().join("/");
     engine.metrics.inc(
         "http_requests_total",
@@ -200,6 +228,13 @@ pub async fn guard(
     response
 }
 
+fn unknown_key() -> String {
+    format!(
+        "unknown or revoked API key; send Authorization: Bearer <key> with a key from `lumen key create <name>`, list keys with `lumen key list`, see {}#wrong-token",
+        lumen_core::TROUBLESHOOTING
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +248,27 @@ mod tests {
         let retry = l.check("a").unwrap_err();
         assert!(retry >= 1);
         assert!(l.check("b").is_ok());
+    }
+
+    #[test]
+    fn idle_buckets_are_dropped_and_busy_ones_kept() {
+        let l = RateLimiter::bounded(60, 8);
+        for _ in 0..15 {
+            assert!(l.check("busy").is_ok());
+        }
+        {
+            let mut buckets = l.buckets.lock().unwrap();
+            let past = Instant::now() - std::time::Duration::from_secs(120);
+            for i in 0..7 {
+                buckets.insert(format!("idle{i}"), (5.0, past));
+            }
+        }
+        assert!(l.check("new").is_ok());
+        let buckets = l.buckets.lock().unwrap();
+        assert_eq!(buckets.len(), 2);
+        assert!(buckets.contains_key("busy"));
+        drop(buckets);
+        assert!(l.check("busy").is_err());
     }
 
     fn headers(pairs: &[(header::HeaderName, &str)]) -> HeaderMap {

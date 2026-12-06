@@ -1,15 +1,17 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use lumen_core::events::{ClaimCheck, ClaimStatus, EvidenceSpan};
+use lumen_core::events::{ClaimCheck, ClaimStatus, Contradiction, EvidenceSpan};
 use lumen_core::pack::Source;
 use lumen_core::text::{
     CharMap, code_block_ranges, content_words, is_content_word, lexical_overlap,
     prose_sentence_ranges, prose_text, sentence_ranges,
 };
-use lumen_core::traits::Verifier;
+use lumen_core::traits::{Tuning, Verifier};
 use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
+
+pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
 static CITATION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[(S\d+)\]").expect("citation regex"));
@@ -124,8 +126,13 @@ pub struct Thresholds {
     pub partial: f32,
 }
 
-pub fn thresholds(verifier_id: &str) -> Thresholds {
-    if verifier_id == "lexical" {
+pub fn thresholds(verifier_id: &str, tuning: Option<Tuning>) -> Thresholds {
+    if let Some(t) = tuning {
+        Thresholds {
+            supported: t.supported,
+            partial: t.partial,
+        }
+    } else if verifier_id == "lexical" {
         Thresholds {
             supported: 0.6,
             partial: 0.35,
@@ -262,7 +269,18 @@ pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
         let swap = (check.verdict == Verdict::Supported)
             .then(|| swapped(&claim, &found))
             .flatten();
-        if swap.is_some() || flipped(&claim, &found) {
+        let flip = flipped(&claim, &found);
+        if swap.is_some() || flip {
+            if let Some(word) = &swap {
+                check.contradictions.push(if is_number_token(word) {
+                    Contradiction::Number
+                } else {
+                    Contradiction::Entity
+                });
+            }
+            if flip {
+                check.contradictions.push(Contradiction::Negation);
+            }
             if let Some(word) =
                 swap.filter(|w| !check.unmatched.iter().any(|u| u.eq_ignore_ascii_case(w)))
             {
@@ -382,8 +400,25 @@ pub fn contradiction(
     sources: &[Source],
     chunks: &HashMap<String, Chunk>,
 ) -> Option<ClaimCheck> {
-    let cited = citations(sentence);
-    let claim = strip_citations(sentence);
+    contradiction_cited(
+        sentence_index,
+        &strip_citations(sentence),
+        offsets,
+        sources,
+        chunks,
+        citations(sentence),
+    )
+}
+
+pub fn contradiction_cited(
+    sentence_index: usize,
+    claim: &str,
+    offsets: (usize, usize),
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+    cited: Vec<String>,
+) -> Option<ClaimCheck> {
+    let claim = claim.to_string();
     let premise = premises(sources, chunks, &cited)
         .into_iter()
         .max_by(|a, b| {
@@ -407,6 +442,13 @@ pub fn contradiction(
     conflicts.sort();
     let values = overlap >= CONSISTENCY_OVERLAP && !conflicts.is_empty();
     let negation = overlap >= NEGATION_OVERLAP && negated(&claim) != negated(&premise.text);
+    let mut contradictions = Vec::new();
+    if values {
+        contradictions.push(Contradiction::Number);
+    }
+    if negation {
+        contradictions.push(Contradiction::Negation);
+    }
     (values || negation).then(|| ClaimCheck {
         sentence_index,
         sentence: claim,
@@ -427,6 +469,8 @@ pub fn contradiction(
         unmatched: conflicts,
         status: Some(ClaimStatus::Contradicted),
         answer_span: None,
+        clause_decided: false,
+        contradictions,
     })
 }
 
@@ -437,13 +481,30 @@ pub fn assess(
     offsets: (usize, usize),
     evidence: Evidence,
 ) -> ClaimCheck {
+    assess_cited(
+        verifier,
+        sentence_index,
+        &strip_citations(sentence),
+        offsets,
+        evidence,
+        citations(sentence),
+    )
+}
+
+pub fn assess_cited(
+    verifier: &dyn Verifier,
+    sentence_index: usize,
+    claim: &str,
+    offsets: (usize, usize),
+    evidence: Evidence,
+    mut cited: Vec<String>,
+) -> ClaimCheck {
     let Evidence {
         question,
         sources,
         chunks,
     } = evidence;
-    let mut cited = citations(sentence);
-    let claim = strip_citations(sentence);
+    let claim = claim.to_string();
     let exact = match quoted_code(&claim) {
         Some(code) => code_line(code, sources, chunks, &cited),
         None => verbatim(&claim, sources, chunks, &cited),
@@ -464,9 +525,11 @@ pub fn assess(
             unmatched: Vec::new(),
             status: Some(ClaimStatus::Quoted),
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         };
     }
-    let t = thresholds(verifier.id());
+    let t = thresholds(verifier.id(), verifier.tuning());
     let all = premises(sources, chunks, &cited);
     let mut candidates = closest(&claim, all.clone(), PREMISES);
     let mut scores = entail(verifier, &claim, &candidates);
@@ -499,39 +562,61 @@ pub fn assess(
     } else {
         Verdict::Unsupported
     };
+    let mut score = best;
+    let mut held: Option<Vec<(f32, usize)>> = None;
     if verdict != Verdict::Supported && !texts.is_empty() {
         let parts = clauses(&claim);
         if parts.len() > 1 {
-            let held = parts
+            let bests: Vec<(f32, usize)> = parts
                 .iter()
-                .filter(|part| {
-                    verifier
-                        .entailment(part, &texts)
-                        .unwrap_or_default()
-                        .into_iter()
-                        .any(|s| s >= t.supported)
-                })
-                .count();
-            if held == parts.len() {
-                verdict = Verdict::Supported;
-            } else if held > 0 {
-                verdict = Verdict::Partial;
+                .map(|part| best_premise(verifier, part, &texts))
+                .collect();
+            let holding: Vec<(f32, usize)> = bests
+                .iter()
+                .copied()
+                .filter(|(s, _)| *s >= t.supported)
+                .collect();
+            if !holding.is_empty() {
+                verdict = if holding.len() == parts.len() {
+                    Verdict::Supported
+                } else {
+                    Verdict::Partial
+                };
+                score = bests.iter().map(|b| b.0).fold(f32::INFINITY, f32::min);
+                held = Some(holding);
             }
         }
     }
-    let support: Vec<&str> = ranked
-        .iter()
-        .filter(|(s, _)| *s >= t.partial)
-        .map(|(_, p)| p.text.as_str())
-        .collect();
+    let clause_decided = held.is_some();
+    let chosen: Vec<(f32, &Premise)> = match held {
+        Some(mut holding) => {
+            holding.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+            holding
+                .into_iter()
+                .map(|(s, i)| (s, &candidates[i]))
+                .collect()
+        }
+        None => ranked
+            .iter()
+            .copied()
+            .filter(|(s, _)| *s >= t.partial)
+            .collect(),
+    };
+    let support: Vec<&str> = chosen.iter().map(|(_, p)| p.text.as_str()).collect();
     if cited.is_empty() && verdict == Verdict::Supported {
-        cited.extend(ranked.first().map(|(_, p)| p.tag.clone()));
+        cited.extend(chosen.first().map(|(_, p)| p.tag.clone()));
     }
     let scope = cited_text(sources, chunks, &cited);
     let unmatched = unmatched(&claim, &support.join("\n"), &scope, question);
-    let evidence = ranked
+    let mut spans: Vec<(&str, usize, usize)> = Vec::new();
+    let evidence = chosen
         .iter()
-        .filter(|(s, _)| *s >= t.partial)
+        .filter(|(_, p)| {
+            let span = (p.tag.as_str(), p.start, p.end);
+            let fresh = !spans.contains(&span);
+            spans.push(span);
+            fresh
+        })
         .take(2)
         .map(|(score, p)| EvidenceSpan {
             source_tag: p.tag.clone(),
@@ -550,12 +635,27 @@ pub fn assess(
         end: offsets.1,
         cited,
         verdict,
-        score: best,
+        score,
         evidence,
         unmatched,
         status: None,
         answer_span: None,
+        clause_decided,
+        contradictions: Vec::new(),
     }
+}
+
+fn best_premise(verifier: &dyn Verifier, claim: &str, texts: &[String]) -> (f32, usize) {
+    verifier
+        .entailment(claim, texts)
+        .unwrap_or_default()
+        .into_iter()
+        .take(texts.len())
+        .enumerate()
+        .fold(
+            (0.0, 0),
+            |found, (i, s)| if s > found.0 { (s, i) } else { found },
+        )
 }
 
 fn in_context(
@@ -728,6 +828,14 @@ fn enumerator(text: &str, start: usize, end: usize) -> bool {
     let before = text[..start].trim_end();
     text[end..].trim_end().trim_end_matches('.').is_empty()
         && (before.is_empty() || before.ends_with(['.', '!', '?', ':']))
+}
+
+pub fn is_number_token(token: &str) -> bool {
+    let digits = token.chars().any(|c| c.is_ascii_digit())
+        && token
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '_'));
+    digits || NUMBER_WORDS.contains(&token.to_lowercase().as_str())
 }
 
 fn numbers(text: &str) -> HashSet<String> {
@@ -1008,13 +1116,14 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
     let mut chosen: Vec<Candidate> = Vec::new();
     for candidate in scored {
         let code_taken = chosen.iter().any(|c| c.code);
-        if chosen.len() == 3 || (candidate.code && code_taken) {
+        let repeated = chosen.iter().any(|c| same_words(&c.text, &candidate.text));
+        if chosen.len() == 3 || (candidate.code && code_taken) || repeated {
             continue;
         }
         chosen.push(candidate);
     }
     if chosen.is_empty() {
-        return crate::answer::REFUSAL.to_string();
+        return REFUSAL.to_string();
     }
     chosen.sort_by_key(|c| (c.source, c.at));
     let mut answer = String::new();
@@ -1033,6 +1142,10 @@ pub fn extractive_answer(query: &str, sources: &[Source]) -> String {
         ));
     }
     answer
+}
+
+fn same_words(a: &str, b: &str) -> bool {
+    a.split_whitespace().eq(b.split_whitespace())
 }
 
 pub fn verified_text(answer: &str, claims: &[ClaimCheck]) -> String {
@@ -1093,6 +1206,21 @@ pub fn dropped(claims: &[ClaimCheck]) -> Vec<usize> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn thresholds_read_a_backend_record_and_keep_registry_values() {
+        let registry = thresholds("nli-deberta-v3-xsmall", None);
+        assert_eq!((registry.supported, registry.partial), (0.5, 0.2));
+        let lexical = thresholds("lexical", None);
+        assert_eq!((lexical.supported, lexical.partial), (0.6, 0.35));
+        let tuning = Tuning {
+            supported: 0.7,
+            partial: 0.3,
+            margin: 0.05,
+        };
+        let record = thresholds("minicheck-roberta-large", Some(tuning));
+        assert_eq!((record.supported, record.partial), (0.7, 0.3));
+    }
+
     fn claim(start: usize, end: usize, verdict: Verdict) -> ClaimCheck {
         ClaimCheck {
             sentence_index: 0,
@@ -1106,6 +1234,8 @@ mod tests {
             unmatched: vec![],
             status: None,
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         }
     }
 
@@ -1131,6 +1261,8 @@ mod tests {
             unmatched: vec![],
             status: Some(status),
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         };
         let stale = ["old".to_string()];
         assert_eq!(
@@ -1246,7 +1378,7 @@ mod tests {
         assert_eq!(strip_citations(sentences[2]), "Move by value.");
         assert_eq!(strip_citations("3 threads run [S1]."), "3 threads run.");
     }
-    use lumen_models::LexicalVerifier;
+    use lumen_core::lexical::LexicalVerifier;
 
     fn ev<'a>(sources: &'a [Source], chunks: &'a HashMap<String, Chunk>) -> Evidence<'a> {
         Evidence {
@@ -1419,6 +1551,8 @@ mod tests {
             unmatched: unmatched.iter().map(|s| s.to_string()).collect(),
             status: None,
             answer_span: None,
+            clause_decided: false,
+            contradictions: Vec::new(),
         };
         assert_eq!(
             guard(claim(Verdict::Supported, &["12"])).verdict,
@@ -1694,6 +1828,16 @@ mod tests {
     }
 
     #[test]
+    fn extractive_answer_quotes_a_sentence_found_in_two_sources_once() {
+        let text = "Hotel stays are reimbursed up to 180 euros per night in Berlin.";
+        let (a, _) = source("S1", "c1", text);
+        let (b, _) = source("S2", "c2", &format!("{text} Meals are separate."));
+        let answer = extractive_answer("What is the hotel limit in Berlin?", &[a, b]);
+        assert_eq!(answer.matches("Hotel stays").count(), 1);
+        assert!(answer.contains("[S1]"));
+    }
+
+    #[test]
     fn extractive_answer_drops_list_markers() {
         let (s, _) = source(
             "S1",
@@ -1762,6 +1906,20 @@ mod tests {
         assert_eq!(
             answer,
             "Override the maximum size of a single incoming line. [S1] Lines longer than this are dropped and logged rather than buffered. [S1]\n`pub fn with_max_line_length(mut self, max: usize) -> Self {` [S1]"
+        );
+    }
+
+    #[test]
+    fn extractive_answer_quotes_python_docstrings() {
+        let (s, _) = source(
+            "S1",
+            "c1",
+            "def boiler_pressure():\n    \"\"\"Return the boiler target pressure of 1.7 bar.\"\"\"\n    return 1.7\n",
+        );
+        let answer = extractive_answer("What is the boiler target pressure?", &[s]);
+        assert!(
+            answer.starts_with("Return the boiler target pressure of 1.7 bar. [S1]"),
+            "{answer}"
         );
     }
 
@@ -2056,5 +2214,80 @@ It is false that the cache is shared across threads.";
             result.status,
             Some(ClaimStatus::Quoted | ClaimStatus::Entailed)
         ));
+    }
+
+    struct ByClaim(Vec<(&'static [&'static str], &'static str, f32)>);
+
+    impl Verifier for ByClaim {
+        fn id(&self) -> &str {
+            "by-claim"
+        }
+
+        fn entailment(&self, claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+            Ok(premises
+                .iter()
+                .map(|premise| {
+                    self.0
+                        .iter()
+                        .find(|(words, inside, _)| {
+                            words.iter().all(|w| claim.contains(w)) && premise.contains(inside)
+                        })
+                        .map_or(0.0, |(_, _, score)| *score)
+                })
+                .collect())
+        }
+    }
+
+    fn clause_check(verifier: &ByClaim, sentence: &str, text: &str) -> ClaimCheck {
+        let (src, chunk) = source("S1", "c1", text);
+        let sources = vec![src];
+        let chunks = HashMap::from([(chunk.id.clone(), chunk)]);
+        assess(verifier, 0, sentence, (0, 0), ev(&sources, &chunks))
+    }
+
+    const CACHE_CLAIM: &str =
+        "The cache stores every entry on disk, and the server reloads them at startup.";
+    const CACHE_TEXT: &str =
+        "The cache keeps each entry in a file. The server reads those files when it boots.";
+
+    #[test]
+    fn a_sentence_held_by_its_clauses_scores_its_weakest_clause() {
+        let verifier = ByClaim(vec![
+            (&["cache", "server"], "", 0.1),
+            (&["cache"], "cache", 0.9),
+            (&["server"], "server", 0.6),
+        ]);
+        let check = clause_check(&verifier, CACHE_CLAIM, CACHE_TEXT);
+        assert_eq!(check.score, 0.6);
+        assert!(!check.evidence.is_empty());
+        assert!(check.clause_decided);
+    }
+
+    #[test]
+    fn a_partly_held_sentence_scores_its_weakest_clause() {
+        let verifier = ByClaim(vec![
+            (&["cache", "server"], "", 0.3),
+            (&["cache"], "cache", 0.9),
+            (&["server"], "server", 0.1),
+        ]);
+        let check = clause_check(&verifier, CACHE_CLAIM, CACHE_TEXT);
+        assert_eq!(check.verdict, Verdict::Partial);
+        assert_eq!(check.score, 0.1);
+    }
+
+    #[test]
+    fn clause_evidence_keeps_a_numbered_claim_supported() {
+        let verifier = ByClaim(vec![
+            (&["pool", "queue"], "", 0.1),
+            (&["pool"], "pool", 0.9),
+            (&["queue"], "queue", 0.9),
+        ]);
+        let check = guard(clause_check(
+            &verifier,
+            "The pool has 4 workers, and each worker owns a queue.",
+            "The pool runs 4 workers in total. Every worker owns a queue of jobs.",
+        ));
+        assert_eq!(check.verdict, Verdict::Supported);
+        assert!(check.unmatched.is_empty(), "{:?}", check.unmatched);
     }
 }

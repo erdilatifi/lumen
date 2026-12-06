@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
@@ -24,6 +24,7 @@ pub struct Spec {
     pub dim: usize,
     pub query_prefix: &'static str,
     pub weights: &'static str,
+    pub sha256: [&'static str; 3],
 }
 
 const BGE_PREFIX: &str = "Represent this sentence for searching relevant passages: ";
@@ -39,6 +40,11 @@ pub const SPECS: &[Spec] = &[
         dim: 384,
         query_prefix: BGE_PREFIX,
         weights: INT8,
+        sha256: [
+            "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4",
+            "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "fa73f90bf92c8cace1fbcb709626306f2bdbc9ea3e5b5f94b440df9b6aa56350",
+        ],
     },
     Spec {
         id: "bge-base-en-v1.5",
@@ -48,6 +54,11 @@ pub const SPECS: &[Spec] = &[
         dim: 768,
         query_prefix: BGE_PREFIX,
         weights: INT8,
+        sha256: [
+            "c9729cc84cbd0e9fecc759505d2be65916c9fe05222d7ea26c65fcb3382af38d",
+            "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "d83c21fa7366994560727112ef0a31d8a2ec1c280c2a3e66326fdb877f64c91e",
+        ],
     },
     Spec {
         id: "ms-marco-minilm-l6",
@@ -57,6 +68,11 @@ pub const SPECS: &[Spec] = &[
         dim: 1,
         query_prefix: "",
         weights: INT8,
+        sha256: [
+            "e9d8ebf845c413e981c175bfe49a3bfa9b3dcce2a3ba54875ee5df5a58639fbe",
+            "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "d827779a72d27ae68cf878a6fc2e954542663fe21ca515d9f4783fc96be2d37e",
+        ],
     },
     Spec {
         id: "nli-deberta-v3-xsmall",
@@ -66,6 +82,11 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: INT8,
+        sha256: [
+            "3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6",
+            "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
+            "ec0bd14cc28640326474399cd61d38ccd52b64900228799d0f81debda8c4bc53",
+        ],
     },
     Spec {
         id: "nli-deberta-v3-small",
@@ -75,6 +96,11 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: INT8,
+        sha256: [
+            "4edae6adf6ef735d3983a052113e8a235da2e9ac6a6cadf33f3fc088117e6051",
+            "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
+            "95300a238aaea78dfa0b100a3b53bf8bc233da8e7f3da54dc077135340d76b4f",
+        ],
     },
     Spec {
         id: "nli-deberta-v3-xsmall-fp32",
@@ -84,6 +110,11 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: FP32,
+        sha256: [
+            "2fd05dda1dd5a078b85857dfa23b751a680d8cc621e2450ea6d50d028eaaf104",
+            "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
+            "ec0bd14cc28640326474399cd61d38ccd52b64900228799d0f81debda8c4bc53",
+        ],
     },
     Spec {
         id: "nli-deberta-v3-small-fp32",
@@ -93,6 +124,25 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: FP32,
+        sha256: [
+            "59e082152f6e45f60be35ada23a4bfe57648ea8b7572c068916bec03ff1def11",
+            "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
+            "95300a238aaea78dfa0b100a3b53bf8bc233da8e7f3da54dc077135340d76b4f",
+        ],
+    },
+    Spec {
+        id: "mdeberta-v3-base-xnli",
+        repo: "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7",
+        revision: "b5113eb38ab63efdd7f280f8c144ea8b13f978ce",
+        kind: ModelKind::Nli,
+        dim: 3,
+        query_prefix: "",
+        weights: INT8,
+        sha256: [
+            "18307c3bcb5d896a624c077af061b259d341829f3d13c8b3d49a044e28d4fe6a",
+            "e23095eb61ba944c7be3a5d3e8ec19e37ce7ced0daa03550bde03e83c21b3f8a",
+            "bc7b85f164a17c1b007d87fb99d3676f4a4d2e6511d2288dd3f5334dc0f34e6b",
+        ],
     },
     Spec {
         id: "tinyroberta-squad2",
@@ -102,6 +152,11 @@ pub const SPECS: &[Spec] = &[
         dim: 2,
         query_prefix: "",
         weights: INT8,
+        sha256: [
+            "4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd",
+            "7b62d797c95d1563d3467f48daad0eca3e150f2d587e7e687b557c9ef1b25473",
+            "c2321a2d8d4945ef0f26abfbb4aa9dded2a7ce14aa35bb8daa2eb94765629538",
+        ],
     },
 ];
 
@@ -112,7 +167,12 @@ pub fn spec(id: &str) -> Option<&'static Spec> {
 }
 
 fn unknown(kind: &str, id: &str) -> Error {
-    Error::Config(format!("unknown {kind} '{id}'"))
+    let known: Vec<&str> = SPECS.iter().map(|s| s.id).collect();
+    Error::Config(format!(
+        "unknown {kind} '{id}'; known models are lexical, {}, or a backend under <models dir>/backends; see {}#unknown-model",
+        known.join(", "),
+        lumen_core::TROUBLESHOOTING
+    ))
 }
 
 #[cfg(not(feature = "onnx"))]
@@ -180,17 +240,77 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
     }
     #[cfg(feature = "onnx")]
     {
-        let s = spec(id)
-            .filter(|s| s.kind == ModelKind::Nli)
-            .ok_or_else(|| unknown("verifier", id))?;
-        let dir = crate::download::ensure(s, root).await?;
-        Ok(Arc::new(crate::onnx::OnnxNli::load(s.id, &dir)?))
+        match nli_spec(id) {
+            Some(s) => {
+                let dir = crate::download::ensure(s, root).await?;
+                Ok(Arc::new(crate::onnx::OnnxNli::load(s.id, &dir)?))
+            }
+            None => Ok(Arc::new(crate::onnx::OnnxNli::from_record(&backend(
+                id, root,
+            )?)?)),
+        }
     }
     #[cfg(not(feature = "onnx"))]
     {
         let _ = root;
         Err(onnx_disabled(id))
     }
+}
+
+pub fn verifier_weights(id: &str, root: &Path) -> Result<Option<PathBuf>> {
+    if id == "lexical" {
+        return Ok(None);
+    }
+    let Some(s) = nli_spec(id) else {
+        return backend(id, root).map(|dir| Some(dir.join("model.onnx")));
+    };
+    crate::download::present(s, root)
+        .map(|dir| Some(dir.join("model.onnx")))
+        .ok_or_else(|| {
+            Error::Model(format!(
+                "verifier '{id}' is not downloaded to the models folder {} (LUMEN_MODELS_DIR); run `lumen pull {id}`",
+                root.display()
+            ))
+        })
+}
+
+fn nli_spec(id: &str) -> Option<&'static Spec> {
+    spec(id).filter(|s| s.kind == ModelKind::Nli)
+}
+
+fn backend(id: &str, root: &Path) -> Result<PathBuf> {
+    let dir = crate::backend::backend_dir(id, root).ok_or_else(|| unknown("verifier", id))?;
+    crate::backend::BackendRecord::load(&dir)?;
+    Ok(dir)
+}
+
+pub fn sha256_file(path: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            return Ok(hex::encode(hasher.finalize()));
+        }
+        hasher.update(&buffer[..n]);
+    }
+}
+
+pub async fn weights_sha256(id: &str, root: &Path) -> Result<Option<String>> {
+    match verifier_weights(id, root)? {
+        Some(path) => tokio::task::spawn_blocking(move || sha256_file(&path).map(Some))
+            .await
+            .map_err(|e| Error::Model(e.to_string()))?,
+        None => Ok(None),
+    }
+}
+
+pub async fn open_verifier(id: &str, root: &Path) -> Result<(Arc<dyn Verifier>, Option<String>)> {
+    let sha256 = weights_sha256(id, root).await?;
+    Ok((load_verifier(id, root).await?, sha256))
 }
 
 pub async fn pull(id: &str, root: &Path) -> Result<std::path::PathBuf> {
@@ -213,5 +333,58 @@ pub fn load_reader(id: &str, root: &Path) -> Result<Option<Arc<dyn Reader>>> {
     {
         let _ = dir;
         Err(onnx_disabled(id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RECORD: &str = r#"{"name": "fixture", "input": "pair", "output": "sequence", "supported_index": 1,
+        "max_tokens": 64, "thresholds": {"supported": 0.5, "partial": 0.2}, "margin": 0.45,
+        "licence": "MIT", "source": "https://huggingface.co/example/fixture", "revision": "0", "onnx_sha256": "0"}"#;
+
+    #[test]
+    fn every_registry_model_has_a_licence_row() {
+        let table = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/book/src/models.md");
+        let table = std::fs::read_to_string(table).unwrap();
+        for spec in SPECS {
+            let row = table
+                .lines()
+                .find(|line| line.starts_with(&format!("| `{}` |", spec.id)))
+                .unwrap_or_else(|| panic!("{} has no row in models.md", spec.id));
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            assert_eq!(cells[2], format!("`{}`", spec.repo), "{row}");
+            assert_eq!(cells[3], format!("`{}`", spec.revision), "{row}");
+            assert!(!cells[5].is_empty(), "{} has no licence", spec.id);
+        }
+    }
+
+    #[test]
+    fn backend_directories_need_a_record_and_registry_ids_win() {
+        let root = std::env::temp_dir().join(format!("lumen-registry-{}", std::process::id()));
+        let dir = root.join("backends").join("fixture");
+        std::fs::create_dir_all(&dir).unwrap();
+        let error = verifier_weights("fixture", &root).unwrap_err().to_string();
+        assert!(error.contains("backend.json"), "{error}");
+        std::fs::write(dir.join("backend.json"), RECORD).unwrap();
+        assert_eq!(
+            verifier_weights("fixture", &root).unwrap(),
+            Some(dir.join("model.onnx"))
+        );
+        let direct = format!("onnx:{}", dir.display());
+        assert_eq!(
+            verifier_weights(&direct, &root).unwrap(),
+            Some(dir.join("model.onnx"))
+        );
+        let shadow = root.join("backends").join("nli-deberta-v3-xsmall");
+        std::fs::create_dir_all(&shadow).unwrap();
+        std::fs::write(shadow.join("backend.json"), RECORD).unwrap();
+        let error = verifier_weights("nli-deberta-v3-xsmall", &root)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("lumen pull"), "{error}");
+        assert!(verifier_weights("missing", &root).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -11,9 +11,9 @@ lumen key create ci
 curl -H "Authorization: Bearer $LUMEN_KEY" http://127.0.0.1:7700/v1/collections
 ```
 
-`/health`, `/ready`, `/metrics` and `/openapi.json` are open.
+`/health`, `/ready`, `/metrics` and `/openapi.json` are open. A body that is not valid JSON, or that misses a required field, is also answered as problem details (`400` or `422`).
 
-Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in `POST /v1/keys`), and collections list the groups that may read them (`lumen collection groups <name> hr`). A collection with no groups is open to every key. A key outside a collection's groups gets `404` for it on every route below, as if it did not exist.
+Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in `POST /v1/keys`), and collections list the groups that may read them (`lumen collection groups <name> hr`). A collection with no groups is open to every key. A key outside a collection's groups gets `404` for it on every route below, as if it did not exist. Each key also has a role, `reader`, `editor` or `admin` (`"role"` in `POST /v1/keys`); a write the role does not allow answers `403` (ADR 0018).
 
 ## Routes
 
@@ -29,13 +29,38 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
 | `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries with every stage. `POST /v1/traces/{id}/promote` turns one into an eval case. |
+| `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. |
 | `POST /v1/feedback` | Record `helpful`, `wrong` or `wrong_source` on a traced answer, with an optional note. |
 | `/v1/eval-sets`, `/v1/eval-cases/{id}`, `/v1/eval-sets/{id}/reanchor` | Test sets, case edits, re-anchoring after documents change. |
 | `/v1/experiments`, `/v1/calibration` | Lab results and the abstention threshold. |
 | `/v1/indexes/{id}/chunks`, `/vectors`, `/projection`, `/embed` | Index contents for the Observatory and the lab. |
-| `/v1/keys` | Create, list and revoke API keys. Needs the owner or a key in group `*`. |
+| `/v1/keys` | Create, list and revoke API keys. Needs the owner or an admin key in group `*`. |
+| `/v1/audit` | Latest changes, newest first: `id`, `at` (ms), `actor` (key id or `owner`), `method`, `path`, `status`. `?limit=` (default 100, at most 1000) and `?before=<id>` page back. Needs the owner or an admin key in group `*`. |
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
+| `GET /v1/system` | Hardware, the active profile, runtime threads and the quality settings it picked. |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
+| `POST /v1/verify` | Check an answer against passages sent with it, with no collection: a `lumen-verify/0.1` report. Needs a key (below). |
+| `GET /v1/certify/items?reviewer=`, `PUT /v1/certify/labels/{reviewer}` | Blind labelling for a certification run mounted with `lumen serve --certify <run-dir>`: the items in the reviewer's own order with no verdict, score or control marker, and an atomic write of the reviewer's whole label file. Without a mounted run both answer `404 certify/no-run`; a reviewer name outside `[a-z0-9-]{1,32}` is `400 certify/invalid`. |
+
+## Checking an answer you already have
+
+`POST /v1/verify` takes a `lumen-verify/0.1` request, an answer and the passages it was written from, and returns a verdict, reasons and evidence offsets for every sentence. The format is in `docs/verify-format.md`.
+
+```
+curl -H "Authorization: Bearer $LUMEN_KEY" -H "Content-Type: application/json" \
+  -d '{"format":"lumen-verify/0.1","answer":"The cache is flushed when the server stops.","passages":["The cache is flushed when the server stops."]}' \
+  http://127.0.0.1:7700/v1/verify
+```
+
+- It needs an API key even on localhost, unless the server starts with `LUMEN_VERIFY_OPEN=1`. Creating a key turns authentication on for every `/v1` route and `/mcp`.
+- The verifier is the active pipeline's `verify.model`, and it is never replaced by another model. If it is not downloaded or does not load, the answer is `503 verify/model-unavailable` naming `lumen pull <id>`. Nothing is downloaded.
+- Limits: 64 passages, 200 sentences and 1 MB per request (`LUMEN_VERIFY_MAX_PASSAGES`, `LUMEN_VERIFY_MAX_SENTENCES`, `LUMEN_VERIFY_MAX_BYTES`, the last capped at the 8 MB body limit). Over a limit is `413 verify/too-large`; a malformed request is `400 verify/invalid-request`.
+- With `options.assurance: "exact"` no model runs, so `verify/model-unavailable` cannot happen; the check still takes one of the two slots.
+- With `options.assurance: "high"` the sentences inside the `verify.cascade` band are judged again by the cascade backend, loaded once on first need. It answers `503 verify/backend-unavailable` when that backend is not downloaded and `503 verify/does-not-fit` when it needs more free memory than there is; it never falls back to the first verdict. Without a cascade in the pipeline, `high` is `400 verify/invalid-request`.
+- At most two checks run at once. A third gets `503 verify/busy` with `Retry-After: 1` straight away.
+- Under `lumen serve --certificate <file>` every report carries a `certificate` field and `verified_text` holds only sentences at or above the certified threshold. A request for another assurance preset is `409 verify/certificate-stale`. A certificate that does not match the running configuration stops the server from starting (exit 5).
+- Under `--monitor <monitor.json>` the `certificate` field carries `monitor`: `state` (`unmonitored`, `healthy` or `alarm`), `labels`, `e_value`, and in alarm the `action` taken and a `notice`. With `--on-alarm abstain` (the default) an alarmed server returns no `verified_text`; `exact` returns only verbatim quotes with `released: false`; `annotate` releases as usual. `monitor.json` is reloaded when it changes, and a file that no longer loads fails the request closed.
+- `/metrics` exports `lumen_monitor_state` (0 unmonitored, 1 healthy, 2 alarm) whenever a certificate is enforced, and with a monitor also `lumen_monitor_labels`, `lumen_monitor_flagged`, `lumen_monitor_e_value`, `lumen_monitor_alarm_e_value`, `lumen_monitor_null_mean`, `lumen_monitor_window` and `lumen_monitor_label_rate`.
 
 ## Asking a question
 
@@ -51,15 +76,15 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | --- | --- |
 | `retrieval` | `trace_id`, ranked `hits`, numbered `sources` with document spans, retrieval `signals`, stage timings |
 | `token` | answer text as it is generated |
-| `citation` | a finished sentence and the source tags it cites |
+| `citation` | the index of a finished sentence and the source tags it cites; the sentence text is in its `claim_check` |
 | `claim_check` | the verifier's verdict for that sentence: `supported`, `partial` or `unsupported` |
-| `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unmentioned_term`, `unsupported_answer`), confidence and a message |
-| `done` | full answer, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings |
+| `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unmentioned_term`, `unsupported_answer`, `off_topic`, `missing_slot`), confidence and a message |
+| `done` | `status` (`verified`, `provisional`, `abstained` or `failed`), the full draft `answer`, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings, and `error` when it failed |
 | `error` | a message |
 
 ## OpenAI-compatible endpoint
 
-`/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged. A non-streaming call returns the verified answer, or the abstain message; a streaming call sends tokens as they are generated and cannot take back a sentence the verifier later rejects.
+`/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged. Both forms return only the final text: the verified answer, the abstain message, or a provisional answer that starts with "Unverified draft: unsupported sentences are not removed." A streaming call sends that text in one chunk once checking is done, so it never carries a sentence the verifier rejects. A failed answer is an error, and a failed stream ends without `[DONE]`. The native `/v1/query` stream is the one that sends draft tokens as they are generated, followed by `done` with its `status`.
 
 ```
 curl http://127.0.0.1:7700/v1/chat/completions \

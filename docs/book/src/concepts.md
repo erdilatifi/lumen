@@ -43,24 +43,34 @@ The generator receives numbered sources and must cite them as `[S1]`, `[S2]`. Ea
 
 While the answer streams, each sentence is checked against the passages it cites by a local NLI model (`nli-deberta-v3-xsmall`), off the token path. The verdict is `supported`, `partial`, `unsupported` or `contradicted`. A guard marks a sentence `contradicted` when it matches an evidence window except for one swapped content word or a dropped or added negation, and downgrades a `supported` sentence to `partial` when its numbers are missing from the cited passages, or its names and identifiers are missing from the cited chunks. Against 100 claims labelled by the owner the verifier reaches κ 0.51 over three classes and 0.81 for supported vs not; see [Limits](limits.md).
 
+### Checking an answer from elsewhere
+
+`lumen verify` and `POST /v1/verify` run the same checks through the `lumen-verify` crate on an answer and passages you supply, and give each sentence one of five verdicts: `supported`, `partial`, `unsupported`, `contradicted` or `uncertain`. A sentence entailed only just above the supported threshold is `uncertain` with reason `low_margin`; the margin is 0.45 for NLI models and 0.30 for `lexical`, an exploratory fit on 100 dev claims labelled by one person. A sentence with no checkable content ("Thanks!") and an answer that is not English are `uncertain` too, without a model call. Verdicts carry reasons and evidence offsets in code points that slice the passages exactly as sent; the format is in `docs/verify-format.md`. The answer engine does not apply the margin.
+
+A long sentence checked clause by clause scores its weakest clause and takes its evidence from the clauses, so a numbered claim held by its clauses stays supported.
+
+With `--assurance exact` no model runs. A sentence is `supported` only when its words appear verbatim in a passage (after folding quotes, dashes, invisible characters and whitespace) and no context rule fires on any occurrence: the match must be a whole passage sentence, and nothing around it may attribute, condition, negate, refute or limit it, or name a different entity. Everything else is `uncertain` with `not_verbatim` or a `context_*` reason; the score is 1 when the words were found and 0 when not. A pure-Python re-checker gives the same report for every request, so a third party can check a release without Lumen. The rules missed their pre-registered target (see [Limits](limits.md)), so a released quote is evidence, not a guarantee.
+
 ## Abstention
 
-Lumen answers "not found" instead of guessing, for one of four reasons:
+Lumen answers "not found" instead of guessing, for one of six reasons:
 
 | Reason | When |
 | --- | --- |
 | `no_evidence` | retrieval returned nothing usable, or the generator found nothing in the passages to answer with |
-| `weak_retrieval` | the retrieval signals fall below the calibrated threshold |
+| `weak_retrieval` | the top retrieval score is below the retrieval floor (`retrieval_floor`, 0.35 by default), checked before generation |
 | `unmentioned_term` | the question names a specific term (an identifier such as `select_related`, `useEffect` or `std::variant`, a dotted path, a code with digits, or a capitalised name such as Kubernetes) that no retrieved passage and no keyword match in the collection contains |
-| `unsupported_answer` | the generated answer is not supported by its citations, or, in strict mode, not one of its sentences is |
+| `unsupported_answer` | the checked answer's confidence is below the calibrated threshold, or, in strict mode, not one of its sentences is supported |
+| `off_topic` | the supported sentences do not answer the question: the cross-encoder's best relevance score is below `verify.relevance_min` |
+| `missing_slot` | the question asks for a value of a given kind (a version, number, date, size, path and so on) and the evidence holds none |
 
 `unmentioned_term` runs before generation, so a question about something the documents never mention is refused without calling the LLM. It looks at identifiers and at capitalised names that do not start a sentence, so "How does Kubernetes autoscaling work?" is refused by a collection that never says Kubernetes. Lowercase topic words are left to the retrieval threshold, because a collection can discuss a topic without the question's exact word.
 
 ### Verified answers
 
-With `verify.strict: true` (the default) the final answer keeps only the sentences the verifier marked `supported`. The `done` event carries both the full `answer` and the `verified_answer`; the web app shows the withheld sentences dimmed, and the MCP tool and the non-streaming OpenAI endpoint return the verified text. A streaming OpenAI client has already received every token by the time the verdicts arrive, so it gets the full text; use the non-streaming call or the MCP tool when only checked sentences may reach the reader.
+With `verify.strict: true` (the default) the final answer keeps only the sentences the verifier marked `supported`. The `done` event carries a `status`, the full draft `answer` and the `verified_answer`. `verified` means only checked sentences are shown; `provisional` means the verifier did not run, and the text is shown with the prefix "Unverified draft: unsupported sentences are not removed."; `abstained` shows the refusal; `failed` shows an error. The CLI, the MCP tool and both forms of the OpenAI endpoint return only that final text; a streaming OpenAI call sends it in one chunk when checking is done. The web app shows the draft while it streams, then the final text, and keeps withheld sentences and refused drafts behind a control marked unverified.
 
-The threshold comes from conformal risk control on a labelled calibration set, for a chosen risk target. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
+The confidence threshold behind `unsupported_answer` comes from conformal risk control on a labelled calibration set, for a chosen risk target: `lumen-lab calibrate` fits it and sends it to the server (`PUT /v1/calibration`), which keeps it for one collection or as the default. Until a collection is calibrated, Lumen uses fixed defaults (threshold 0.5) and `GET /v1/calibration` reports `"calibrated": false`. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
 
 ## Traces
 

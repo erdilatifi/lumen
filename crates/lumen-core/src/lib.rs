@@ -4,6 +4,7 @@ pub mod error;
 pub mod events;
 pub mod fusion;
 pub mod injection;
+pub mod lexical;
 pub mod pack;
 pub mod question;
 pub mod remap;
@@ -14,6 +15,8 @@ pub mod traits;
 pub mod types;
 
 pub use error::{Error, Result};
+
+pub const TROUBLESHOOTING: &str = "https://erdilatifi.github.io/lumen/troubleshooting.html";
 
 pub fn content_hash(text: &str) -> String {
     use sha2::{Digest, Sha256};

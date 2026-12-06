@@ -48,3 +48,64 @@ uv run lumen-lab score-external results.jsonl --bundle my-set.json \
 ## The quality gate
 
 `.github/workflows/eval-gate.yml` runs on pull requests. It scores a fixed, seeded template test set over the pinned Rust Book and compares recall@2k per question with `benchmarks/gate/baseline.json`, using a paired bootstrap with 10,000 resamples. It fails when the branch is probably worse (P(not worse) < 0.05), when mean recall drops by more than 3 points, or when more than 10% of the baseline questions are missing (ADR 0011). A pull request that changes retrieval on purpose regenerates the baseline with `lumen-lab gate --update`, so the change is visible in its diff.
+
+## Reference data: RAGTruth QA
+
+The verifier is measured against labels written by people outside the project. `lumen-lab reference-*` imports the QA task of RAGTruth (Niu et al., ACL 2024): 5,934 answers to 984 question groups, with hallucinated spans marked by human annotators. The labels are never edited. The passages come from MS MARCO, whose terms allow non-commercial research use, so thresholds fitted on these labels are not shipped until that is decided.
+
+The data is split once into three parts by question group, so no question, and no passage, appears in two parts:
+
+- **fit**: 264 groups, read freely for analysis and model selection.
+- **calibration**: 360 groups, read once in total, only through a committed pre-registration that fixes the method before the read.
+- **lock**: 360 groups, read once, at the Phase 8 milestone, through a pre-registration that names it and fixes every threshold.
+
+The sizes follow the floor rule for the `certified` level: 72 independent answers give a 95% upper bound under 5% with no error, and the plan assumes a fifth of answers are released. One response per group is the primary, so the bound counts independent units.
+
+The split cannot be chosen after the fact. The pre-registration commits the hash of a secret, the hash of the code that freezes the split and a future round of the drand public randomness beacon. The salt is the hash of the secret and that round's randomness, which nobody knew when the commitment was made. `reference-check` re-derives the split from the salt, and `reference-audit` re-derives the salt from the beacon. With `--beacon` it fetches that round from drand, checks that it matches the manifest and verifies its BLS signature against the default chain's public key, so a made-up round fails.
+
+Every read goes through `reference-export` and is written to `benchmarks/reference/ragtruth-qa.reads.jsonl`, a hash-chained log. CI runs `reference-audit --against <freeze commit>`, so a rewritten log, a held-out read without a preregistration, a second calibration or lock read, or a lock read outside its milestone fails the build. Until the calibration milestone, CI also passed `--no-heldout`, which fails on any held-out read; the spec drops it once that milestone is reached, and the preregistered calibration and lock reads of 2026-11-29 reached it. The guard is procedural: the raw files are on disk, and a deleted uncommitted tail of the log cannot be detected.
+
+To reproduce the fit baseline:
+
+```
+uv run lumen-lab reference-fetch
+uv run lumen-lab reference-export --split fit --purpose "fit baseline" --out runs/ragtruth-fit.jsonl
+lumen verify runs/ragtruth-fit.requests.jsonl --out runs/ragtruth-fit-nli.jsonl
+uv run lumen-lab reference-baseline --records runs/ragtruth-fit.jsonl --reports nli=runs/ragtruth-fit-nli.jsonl --out ../benchmarks/results/ragtruth-fit-baseline
+```
+
+Every fit number is exploratory and descriptive: it is computed on the split it describes. An answer AUROC is always shown with the length controls beside it, because longer RAGTruth answers are more often hallucinated.
+
+### Fit baseline, M32
+
+On the 1,590 fit answers, 27.2% contain a hallucinated span and 8.3% of sentences are unsupported. The full tables are in `benchmarks/results/ragtruth-fit-baseline.md`; 95% intervals are cluster-bootstrap intervals over question groups.
+
+| | NLI (`nli-deberta-v3-xsmall`) | `lexical` |
+| --- | --- | --- |
+| Sentence AUROC | 0.764 [0.738, 0.788] | 0.747 [0.721, 0.773] |
+| Answer AUROC | 0.694 [0.664, 0.723] | 0.654 [0.624, 0.682] |
+| Answer AUROC within generating model | 0.623 [0.588, 0.657] | 0.560 [0.527, 0.594] |
+| Released with a `supported` sentence: coverage | 0.718 [0.687, 0.750] | 0.461 [0.422, 0.498] |
+| Released with a `supported` sentence: risk | 0.025 [0.014, 0.036] | 0.020 [0.009, 0.034] |
+
+Answer length alone, by characters, ranks hallucinated answers at AUROC 0.700 [0.668, 0.731], level with the NLI answer score. Part of what the answer score sees is that long answers are more often wrong. Within one generating model it falls to 0.623, so part also comes from which model wrote the answer. The sentence score is the better guide to what the verifier checks. No fit threshold reaches 1% risk.
+
+The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. The lexical run took 19 seconds.
+
+### Bake-off v2, M34
+
+The pre-registered bake-off (`docs/prereg/2026-11-23-better-signals.md`, sections 5 to 7) compared three backends on a registered sample of the fit split: 198 answers in 33 question groups, 1,265 sentences, 94 of them unsupported. Labels are the RAGTruth annotators'. Intervals are cluster-bootstrap intervals over question groups, 2,000 resamples. The full report is `benchmarks/bakeoff-v2/report.md`.
+
+| Backend | Sentence AUROC | AURC | With guards | Gain over xsmall |
+| --- | --- | --- | --- | --- |
+| `nli-deberta-v3-xsmall` | 0.720 [0.679, 0.768] | 0.031 [0.018, 0.048] | 0.718 [0.677, 0.766] | |
+| `nli-deberta-v3-small` | 0.745 [0.699, 0.793] | 0.028 [0.015, 0.045] | 0.746 [0.701, 0.794] | 0.025 [-0.016, 0.071] |
+| `lexical` | 0.708 [0.636, 0.766] | 0.032 [0.022, 0.045] | 0.711 [0.645, 0.766] | -0.012 [-0.097, 0.054] |
+
+The sample and the scoring differ from M32, so these numbers are not comparable with the table above. With 33 groups the smallest AUROC gain the sample can detect is 0.075, so the 0.025 gain of `small` is inconclusive.
+
+Cost on the laptop, CPU only, int8 ONNX: `xsmall` p50 3,275.8 ms, 1.8 sentences per second, 0.47 GB peak; `small` p50 5,635.0 ms, 1.0 sentences per second, 0.69 GB peak; `lexical` p50 10.4 ms, 505.6 sentences per second.
+
+The typed guards fired on 5 of 1,163 human-supported sentences (0.43% [0.18, 1.00]) with either NLI backend, inside the 2% limit.
+
+`small` passes the cost limits of the default-backend rule but would replace the default only if the lower bound of its gain were above 0. It is -0.016, so `nli-deberta-v3-xsmall` stays the default. A monotone combiner of the NLI and lexical scores, fitted out of fold by question group, reached 0.704 [0.659, 0.753], below `xsmall` with guards; it is exploratory and not used.

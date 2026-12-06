@@ -1,7 +1,9 @@
+pub mod certify;
 pub mod error;
 pub mod guard;
 pub mod openai;
 pub mod routes;
+pub mod verify;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -21,6 +23,7 @@ use guard::{GuardState, RateLimiter};
 use routes::*;
 
 const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
+pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -52,10 +55,31 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         list_chunks,
         frontier,
         settings,
-        system
+        system,
+        verify::verify,
+        certify::items,
+        certify::save_labels
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
+        lumen_verify::Request,
+        lumen_verify::format::PassageInput,
+        lumen_verify::format::Passage,
+        lumen_verify::format::Citation,
+        lumen_verify::format::Options,
+        lumen_verify::Report,
+        lumen_verify::format::VerifierInfo,
+        lumen_verify::format::CertificateInfo,
+        lumen_verify::format::MonitorInfo,
+        lumen_certify::Item,
+        lumen_certify::Label,
+        lumen_certify::Labels,
+        certify::Assignment,
+        lumen_verify::format::SentenceReport,
+        lumen_verify::format::EvidenceReport,
+        lumen_verify::VerdictName,
+        lumen_verify::Reason,
+        lumen_verify::format::Summary,
         lumen_core::events::ClaimCheck,
         lumen_core::events::EvidenceSpan,
         lumen_core::events::StageTimings,
@@ -89,6 +113,7 @@ const UPLOAD_LIMIT_BYTES: usize = 48 * 1024 * 1024;
         lumen_store::Experiment,
         lumen_store::RunResult,
         lumen_store::ApiKey,
+        lumen_store::AuditEvent,
         crate::gaps::GapReport,
         DocumentDetail,
         Passage,
@@ -188,6 +213,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/eval-sets/{id}/reanchor", post(reanchor_set))
         .route("/v1/remap", post(remap_spans))
+        .route("/v1/verify", post(verify::verify))
+        .route("/v1/certify/items", get(certify::items))
+        .route(
+            "/v1/certify/labels/{reviewer}",
+            axum::routing::put(certify::save_labels),
+        )
         .route("/v1/eval-cases/{id}", axum::routing::patch(patch_eval_case))
         .route("/v1/experiments", get(list_experiments).put(put_experiment))
         .route("/v1/experiments/{id}", get(get_experiment))
@@ -196,6 +227,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/settings", get(settings))
         .route("/v1/system", get(system))
         .route("/v1/keys", get(list_keys).post(create_key))
+        .route("/v1/audit", get(list_audit))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))
@@ -203,11 +235,14 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/chat/completions", post(openai::chat))
         .route("/v1/{*rest}", any(unknown_route))
         .with_state(engine.clone())
+        .layer(axum::middleware::map_response(
+            error::problem_for_rejections,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             guard_state,
             guard::guard,
         ))
-        .layer(DefaultBodyLimit::max(8 * 1024 * 1024));
+        .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES));
     match &engine.config.web_dir {
         Some(dir) => {
             let index = dir.join("index.html");

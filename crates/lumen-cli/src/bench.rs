@@ -6,6 +6,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use lumen_core::pack::Source;
 use lumen_core::types::Chunk;
+use lumen_verify::typed::Glossary;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -88,9 +89,13 @@ struct Scored<'a> {
     id: &'a str,
     verifier: &'a str,
     verdict: lumen_core::types::Verdict,
+    status: Option<lumen_core::events::ClaimStatus>,
+    contradicted: bool,
     score: f32,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     unmatched: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence: Option<&'a str>,
     ms: f64,
 }
 
@@ -158,19 +163,36 @@ pub async fn verify_bench(
                     chunks: &case.chunks,
                 },
             );
-            let check = lumen_server::verify::guard(unguarded.clone());
+            let legacy = lumen_server::verify::guard(unguarded.clone());
+            let check = lumen_verify::typed::apply(
+                legacy.clone(),
+                &Glossary::default(),
+                &lumen_verify::typed::SHIPPED,
+            );
+            let contradicted = lumen_server::verify::contradiction(
+                0,
+                &case.sentence,
+                case.offsets,
+                &case.sources,
+                &case.chunks,
+            )
+            .is_some();
             let ms = started.elapsed().as_secs_f64() * 1000.0;
             total += ms;
             for (name, c) in [
                 (id.clone(), &check),
+                (format!("{id} legacy"), &legacy),
                 (format!("{id} unguarded"), &unguarded),
             ] {
                 let row = Scored {
                     id: &case.id,
                     verifier: &name,
                     verdict: c.verdict,
+                    status: c.status,
+                    contradicted,
                     score: c.score,
                     unmatched: &c.unmatched,
+                    evidence: c.evidence.first().map(|e| e.text.as_str()),
                     ms,
                 };
                 writeln!(out, "{}", serde_json::to_string(&row)?)?;
@@ -273,6 +295,40 @@ pub fn remap_file(input: &Path, out: &mut dyn Write) -> Result<()> {
     Ok(())
 }
 
+#[derive(Deserialize)]
+struct GuardItem {
+    id: String,
+    claim: String,
+    evidence: String,
+}
+
+pub fn guards_file(input: &Path, glossary: &Glossary, out: &mut dyn Write) -> Result<()> {
+    let file =
+        std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
+    for (n, line) in std::io::BufReader::new(file).lines().enumerate() {
+        let item: GuardItem =
+            serde_json::from_str(&line?).with_context(|| format!("line {}", n + 1))?;
+        let span = lumen_core::events::EvidenceSpan {
+            source_tag: "S1".into(),
+            document_id: item.id.clone(),
+            revision: 1,
+            start: 0,
+            end: item.evidence.len(),
+            text: item.evidence,
+            score: 1.0,
+        };
+        let fired =
+            lumen_verify::typed::check(&item.claim, &[span], glossary, &lumen_verify::typed::ALL)
+                .map(|kind| format!("{kind:?}").to_lowercase());
+        writeln!(
+            out,
+            "{}",
+            serde_json::json!({ "id": item.id, "fired": fired })
+        )?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,6 +348,31 @@ mod tests {
         assert_eq!(ids, ["a1#0", "a1#1"]);
         assert_eq!(cases[1].sentence, "Values drop at scope end [S1].");
         assert!(cases[1].chunks.contains_key("k"));
+    }
+
+    #[tokio::test]
+    async fn verify_rows_carry_the_best_evidence_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("claims.jsonl");
+        std::fs::write(
+            &input,
+            r#"{"id":"c1","claim":"Rust has owners.","premise":{"document_id":"d","start":0,"text":"Rust has owners."}}"#,
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        verify_bench(&input, &["lexical".into()], dir.path(), &mut out)
+            .await
+            .unwrap();
+        let rows: Vec<serde_json::Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 3);
+        assert!(
+            rows.iter()
+                .all(|r| r["evidence"].as_str().unwrap().contains("Rust has owners"))
+        );
     }
 
     #[test]
@@ -349,5 +430,31 @@ Delta epsilon.
         .unwrap();
         let error = remap_file(&input, &mut Vec::new()).unwrap_err();
         assert!(error.to_string().contains("outside the old text"));
+    }
+
+    #[test]
+    fn guard_rows_name_the_kind_that_fired() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("items.jsonl");
+        let rows = [
+            serde_json::json!({"id": "f", "claim": "The job takes 15 hours.", "evidence": "The job takes 15 minutes."}),
+            serde_json::json!({"id": "h", "claim": "The job takes 15 minutes.", "evidence": "The job takes 15 minutes."}),
+        ];
+        std::fs::write(
+            &input,
+            rows.map(|r| r.to_string()).join(
+                "
+",
+            ),
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        guards_file(&input, &Glossary::default(), &mut out).unwrap();
+        let fired: Vec<serde_json::Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["fired"].clone())
+            .collect();
+        assert_eq!(fired, [serde_json::json!("unit"), serde_json::Value::Null]);
     }
 }

@@ -58,6 +58,22 @@ pub struct ClaimCheck {
     pub status: Option<ClaimStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_span: Option<EvidenceSpan>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clause_decided: bool,
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub contradictions: Vec<Contradiction>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Contradiction {
+    Number,
+    Negation,
+    Entity,
+    Unit,
+    Date,
+    Version,
+    Identifier,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -78,6 +94,38 @@ pub enum SupportStatus {
     Partial,
     Unsupported,
     Contradicted,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerStatus {
+    Verified,
+    #[default]
+    Provisional,
+    Abstained,
+    Failed,
+}
+
+impl AnswerStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Verified => "verified",
+            Self::Provisional => "provisional",
+            Self::Abstained => "abstained",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [
+            Self::Verified,
+            Self::Provisional,
+            Self::Abstained,
+            Self::Failed,
+        ]
+        .into_iter()
+        .find(|s| s.as_str() == value)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -153,6 +201,10 @@ pub enum QueryEvent {
         relevance: Option<f32>,
         generator: String,
         timings: StageTimings,
+        #[serde(default)]
+        status: AnswerStatus,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         support: Option<SupportStatus>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -177,6 +229,185 @@ impl QueryEvent {
             Self::Abstain { .. } => "abstain",
             Self::Done { .. } => "done",
             Self::Error { .. } => "error",
+        }
+    }
+}
+
+pub const PROVISIONAL_PREFIX: &str = "Unverified draft: unsupported sentences are not removed.";
+pub const DEFAULT_ABSTAIN: &str = "No answer: the evidence was too weak.";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinalAnswer {
+    pub text: String,
+    pub status: AnswerStatus,
+}
+
+impl FinalAnswer {
+    pub fn display(&self) -> String {
+        match self.status {
+            AnswerStatus::Provisional => format!("{PROVISIONAL_PREFIX}\n\n{}", self.text),
+            _ => self.text.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FinalError {
+    #[error("generation failed: {0}")]
+    Failed(String),
+    #[error("the answer stream ended before it finished")]
+    Incomplete,
+}
+
+pub fn final_answer(events: &[QueryEvent]) -> Result<FinalAnswer, FinalError> {
+    let mut abstain_message = None;
+    for event in events {
+        match event {
+            QueryEvent::Error { message } => return Err(FinalError::Failed(message.clone())),
+            QueryEvent::Abstain { message, .. } => abstain_message = Some(message.clone()),
+            QueryEvent::Done {
+                answer,
+                verified_answer,
+                status,
+                error,
+                ..
+            } => {
+                return settle(Outcome {
+                    status: *status,
+                    answer,
+                    verified_answer: verified_answer.as_deref(),
+                    abstain_message: abstain_message.as_deref(),
+                    error: error.as_deref(),
+                });
+            }
+            _ => {}
+        }
+    }
+    Err(FinalError::Incomplete)
+}
+
+pub struct Outcome<'a> {
+    pub status: AnswerStatus,
+    pub answer: &'a str,
+    pub verified_answer: Option<&'a str>,
+    pub abstain_message: Option<&'a str>,
+    pub error: Option<&'a str>,
+}
+
+pub fn settle(outcome: Outcome) -> Result<FinalAnswer, FinalError> {
+    let text = match outcome.status {
+        AnswerStatus::Failed => {
+            return Err(FinalError::Failed(
+                outcome.error.unwrap_or("unknown error").into(),
+            ));
+        }
+        AnswerStatus::Abstained => outcome.abstain_message.unwrap_or(DEFAULT_ABSTAIN),
+        AnswerStatus::Verified => outcome.verified_answer.unwrap_or_default(),
+        AnswerStatus::Provisional => outcome.verified_answer.unwrap_or(outcome.answer),
+    };
+    Ok(FinalAnswer {
+        text: text.into(),
+        status: outcome.status,
+    })
+}
+
+#[cfg(test)]
+mod final_tests {
+    use super::*;
+
+    fn done(status: AnswerStatus, verified: Option<&str>) -> QueryEvent {
+        QueryEvent::Done {
+            trace_id: "t".into(),
+            answer: "draft. extra.".into(),
+            verified_answer: verified.map(String::from),
+            abstained: status == AnswerStatus::Abstained,
+            confidence: 0.5,
+            coverage: None,
+            relevance: None,
+            generator: "mock".into(),
+            timings: StageTimings::default(),
+            status,
+            error: (status == AnswerStatus::Failed).then(|| "boom".into()),
+            support: None,
+            completeness: None,
+            reader: None,
+            dropped: Vec::new(),
+        }
+    }
+
+    fn error(message: &str) -> QueryEvent {
+        QueryEvent::Error {
+            message: message.into(),
+        }
+    }
+
+    #[test]
+    fn verified_uses_the_verified_text() {
+        let out = final_answer(&[done(AnswerStatus::Verified, Some("draft."))]).unwrap();
+        assert_eq!(out.text, "draft.");
+        assert_eq!(out.display(), "draft.");
+    }
+
+    #[test]
+    fn provisional_falls_back_to_the_draft_and_is_prefixed() {
+        let out = final_answer(&[done(AnswerStatus::Provisional, None)]).unwrap();
+        assert_eq!(out.text, "draft. extra.");
+        assert!(out.display().starts_with(PROVISIONAL_PREFIX));
+    }
+
+    #[test]
+    fn abstained_uses_the_abstain_message() {
+        let abstain = QueryEvent::Abstain {
+            reason: crate::abstain::AbstainReason::WeakRetrieval,
+            confidence: 0.1,
+            message: "too weak".into(),
+        };
+        let out = final_answer(&[abstain, done(AnswerStatus::Abstained, None)]).unwrap();
+        assert_eq!(out.text, "too weak");
+        let out = final_answer(&[done(AnswerStatus::Abstained, None)]).unwrap();
+        assert_eq!(out.text, DEFAULT_ABSTAIN);
+    }
+
+    #[test]
+    fn the_first_error_is_terminal() {
+        let events = [error("cut"), done(AnswerStatus::Verified, Some("draft."))];
+        assert_eq!(final_answer(&events), Err(FinalError::Failed("cut".into())));
+    }
+
+    #[test]
+    fn a_failed_done_carries_its_error() {
+        let events = [done(AnswerStatus::Failed, None)];
+        assert_eq!(
+            final_answer(&events),
+            Err(FinalError::Failed("boom".into()))
+        );
+    }
+
+    #[test]
+    fn no_done_is_incomplete() {
+        assert_eq!(final_answer(&[]), Err(FinalError::Incomplete));
+    }
+
+    #[test]
+    fn a_missing_status_reads_as_provisional() {
+        let mut value = serde_json::to_value(done(AnswerStatus::Verified, Some("a"))).unwrap();
+        value.as_object_mut().unwrap().remove("status");
+        let event: QueryEvent = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            final_answer(&[event]).unwrap().status,
+            AnswerStatus::Provisional
+        );
+    }
+
+    #[test]
+    fn status_names_round_trip() {
+        for s in [
+            AnswerStatus::Verified,
+            AnswerStatus::Provisional,
+            AnswerStatus::Abstained,
+            AnswerStatus::Failed,
+        ] {
+            assert_eq!(AnswerStatus::parse(s.as_str()), Some(s));
         }
     }
 }

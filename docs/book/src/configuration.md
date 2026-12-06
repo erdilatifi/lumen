@@ -2,6 +2,35 @@
 
 Lumen reads YAML from a `configs/` directory and settings from the environment. A `.env` file next to the `configs/` directory is loaded at start; variables already set in the environment win.
 
+## lumen.toml
+
+`lumen init --preset lite` writes a `lumen.toml` in the working directory; `lite`, `standard`, `workstation` and `server` are the presets. Lumen reads `./lumen.toml` when it exists, or the file named by `--config FILE` or `LUMEN_CONFIG`; a named file that does not exist is an error.
+
+```toml
+profile = "lite"
+data_dir = "C:\\lumen\\data"
+cpu_budget = 4
+```
+
+The file holds `key = value` lines and `#` comments, nothing else: no tables, no arrays. Strings are double-quoted with `\\` and `\"` as the only escapes. A BOM and CRLF line ends are accepted.
+
+| Key | Type | Variable |
+| --- | --- | --- |
+| `profile` | `lite`, `standard`, `workstation` or `server` | `LUMEN_PROFILE` |
+| `data_dir` | string | `LUMEN_DATA_DIR` |
+| `configs_dir` | string | `LUMEN_CONFIGS_DIR` |
+| `pipeline` | string | `LUMEN_PIPELINE` |
+| `llm_provider` | string | `LUMEN_LLM_PROVIDER` |
+| `host` | string | `LUMEN_HOST` |
+| `cpu_budget` | integer 1 to 256 | `LUMEN_CPU_BUDGET` |
+| `onnx_threads` | integer 1 to 256 | `LUMEN_ONNX_THREADS` |
+
+Secrets do not belong in the file: a key ending in `_key` or `_token` is refused. An unknown key, a wrong type, a value out of range or a duplicate key stops Lumen with exit 2 and names the line and the key.
+
+A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml` over `.env`, and `.env` over the default. `lumen config show` prints each setting with its value and where it came from (`flag`, `env`, `lumen.toml`, `.env`, `auto` or `default`); `--json` prints the same as JSON. Secrets show as `set` or `unset`, never their value.
+
+`lumen doctor` checks the config file, the hardware profile, that the data folder is writable, that the verifier and cascade weights are downloaded, the available memory, and that the proxy token differs from the upstream key. Each failed check prints its fix; the exit code is 1 when a check fails. `--json` prints `{ok, checks}`.
+
 ## Environment
 
 | Variable | Default | What it sets |
@@ -14,8 +43,8 @@ Lumen reads YAML from a `configs/` directory and settings from the environment. 
 | `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the fallback order. |
 | `LUMEN_NO_LLM` | off | `1` or `true` lets no LLM, local or hosted, read any collection; answers are extractive. Same as `--no-llm`. See [no-LLM mode](security.md#no-llm-mode). |
 | `LUMEN_REQUIRE_AUTH` | off | `1` or `true` requires a bearer key even before one exists. |
-| `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. |
-| `LUMEN_ONNX_THREADS` | half the cores | Threads per ONNX session. |
+| `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. A burst of a quarter of the rate (at least 10) passes at once; over it the answer is `429` with `Retry-After`. |
+| `LUMEN_ONNX_THREADS` | the profile's CPU budget less the async and parallel worker threads | Threads per ONNX session. The budget is half the logical cores on `lite`; async workers take a quarter of it (1 to 2, up to 4 on `workstation` and `server`) and parallel workers an eighth (at least 1). |
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
 
@@ -111,6 +140,8 @@ verify:
 ```
 
 `verify.strict` (default `true`) keeps only supported sentences in the final answer and abstains when none is supported ([Concepts](concepts.md)).
+
+`verify.cascade` sets the second model used by `assurance: "high"` on `lumen verify` and `POST /v1/verify`: `model` (default `nli-deberta-v3-small`, and it must differ from `verify.model`), `low` and `high` (default `0.3` and `0.9`, with `0 <= low < high <= 1.01`). Sentences whose first score is in `[low, high)` are judged again by `model`. The default band was chosen on the RAGTruth QA fit split (`benchmarks/cascade/band.json`). Leaving the key out uses the defaults; standard requests never load the second model.
 
 The repository ships `default`, `tuned`, `code`, `semantic`, `fixed-256`, `recursive-512` and `recursive-bge-base`, plus `probe-*` pipelines used by the experiments.
 

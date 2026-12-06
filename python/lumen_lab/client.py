@@ -1,7 +1,6 @@
-import json
+import os
 import sys
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -18,7 +17,8 @@ class Lumen:
         timeout: float = 60.0,
         rpm: float | None = None,
     ) -> None:
-        headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
+        key = api_key or os.environ.get("LUMEN_KEY")
+        headers = {"authorization": f"Bearer {key}"} if key else {}
         self.http = httpx.Client(base_url=base_url, headers=headers, timeout=timeout)
         self.interval = 60.0 / rpm if rpm else 0.0
         self.last_post = 0.0
@@ -65,14 +65,6 @@ class Lumen:
             "/v1/retrieve", {"collection": collection, "query": query, **options}, idempotent=True
         )
         return result
-
-    def query_events(self, collection: str, query: str, **options: Any) -> Iterator[dict[str, Any]]:
-        body = {"collection": collection, "query": query, "stream": True, **options}
-        with self.http.stream("POST", "/v1/query", json=body) as response:
-            response.raise_for_status()
-            for line in response.iter_lines():
-                if line.startswith("data:"):
-                    yield json.loads(line[5:])
 
     def cases(self, eval_set_id: str) -> list[dict[str, Any]]:
         moved = self.post(f"/v1/eval-sets/{eval_set_id}/reanchor", {})

@@ -10,7 +10,7 @@
 | `indexes/<id>/vectors/vectors.f32` | the vectors of one index, read into memory as int8 codes at start-up |
 | `indexes/<id>/keyword/` | the tantivy keyword index of one index |
 
-Back it up by stopping the server and copying the directory, or with `sqlite3 lumen.db ".backup lumen-backup.db"` while it runs. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
+Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are, so take the backup while no ingest job runs, or stop the server first. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
 
 The server stops on Ctrl-C or SIGTERM. It stops taking new connections and lets running requests finish, including answers that are still streaming.
 

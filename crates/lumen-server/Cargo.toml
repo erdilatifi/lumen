@@ -15,6 +15,8 @@ lumen-store.workspace = true
 lumen-ingest.workspace = true
 lumen-models = { workspace = true, default-features = false }
 lumen-llm.workspace = true
+lumen-verify.workspace = true
+lumen-certify.workspace = true
 anyhow.workspace = true
 async-stream.workspace = true
 axum.workspace = true
@@ -23,6 +25,7 @@ bytes.workspace = true
 futures.workspace = true
 hex.workspace = true
 regex.workspace = true
+reqwest.workspace = true
 serde_yaml_ng.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -37,5 +40,5 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-reqwest.workspace = true
 tempfile.workspace = true
+tracing-subscriber.workspace = true

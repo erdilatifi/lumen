@@ -7,6 +7,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_llm::{ProviderConfig, ProviderKind};
+use lumen_server::mock::MockOptions;
 use lumen_server::{Engine, ServerConfig};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -26,13 +27,10 @@ const DOCS: &[(&str, &str)] = &[
     ),
 ];
 
-async fn mock_llm() -> String {
+async fn mock_llm_with(options: MockOptions) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = lumen_server::mock::router(lumen_server::mock::MockOptions {
-        fail_every: None,
-        delay_ms: 0,
-    });
+    let app = lumen_server::mock::router(options);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     format!("http://{addr}/v1")
 }
@@ -41,7 +39,19 @@ async fn engine(dir: &std::path::Path) -> Arc<Engine> {
     engine_with(dir, |_| {}).await
 }
 
+async fn engine_with_mock(dir: &std::path::Path, options: MockOptions) -> Arc<Engine> {
+    build_engine(dir, options, |_| {}).await
+}
+
 async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig)) -> Arc<Engine> {
+    build_engine(dir, MockOptions::default(), tweak).await
+}
+
+async fn build_engine(
+    dir: &std::path::Path,
+    options: MockOptions,
+    tweak: impl FnOnce(&mut ServerConfig),
+) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
@@ -50,7 +60,7 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
     pipeline.rerank.model = "lexical".into();
     let provider = ProviderConfig {
         name: "mock".into(),
-        base_url: mock_llm().await,
+        base_url: mock_llm_with(options).await,
         model: "lumen-mock".into(),
         api_key_env: None,
         local: Some(true),
@@ -73,6 +83,9 @@ async fn engine_with(dir: &std::path::Path, tweak: impl FnOnce(&mut ServerConfig
         rate_per_minute: 6000,
         latency_budget_ms: 20_000,
         no_llm: false,
+        verify_open: false,
+        verify_limits: lumen_verify::Limits::default(),
+        glossary: Default::default(),
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();
@@ -230,6 +243,31 @@ async fn query_streams_cited_and_checked_answer() {
 }
 
 #[tokio::test]
+async fn reingesting_unchanged_documents_skips_them_by_content_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.store.collection("docs").unwrap().unwrap();
+    let docs: Vec<SourceDoc> = DOCS
+        .iter()
+        .map(|(uri, text)| SourceDoc {
+            uri: (*uri).into(),
+            title: (*uri).into(),
+            kind: DocKind::Markdown,
+            language: None,
+            text: (*text).into(),
+        })
+        .collect();
+    let pipeline = engine.pipeline(None).unwrap();
+    let report = engine
+        .ingest(&collection, docs.into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(report.unchanged, DOCS.len());
+    assert_eq!((report.inserted, report.updated), (0, 0));
+    assert_eq!((report.chunks, report.embedded), (0, 0));
+}
+
+#[tokio::test]
 async fn off_topic_question_abstains() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
@@ -295,6 +333,36 @@ async fn errors_are_problem_details() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn malformed_bodies_are_problem_details() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    for (body, expected) in [
+        ("not json", StatusCode::BAD_REQUEST),
+        (r#"{"query": "x"}"#, StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let request = Request::post("/v1/query")
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let response = lumen_server::api::router(engine.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        let problem: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(problem["status"], expected.as_u16());
+        assert!(!problem["detail"].as_str().unwrap().is_empty());
+    }
 }
 
 #[tokio::test]
@@ -1117,6 +1185,10 @@ async fn call_as(
 }
 
 fn key_in(engine: &Engine, name: &str, groups: &[&str]) -> String {
+    key_as(engine, name, groups, None)
+}
+
+fn key_as(engine: &Engine, name: &str, groups: &[&str], role: Option<lumen_store::Role>) -> String {
     let key = lumen_server::api::guard::generate_key();
     let groups: Vec<String> = groups.iter().map(|g| g.to_string()).collect();
     engine
@@ -1126,9 +1198,148 @@ fn key_in(engine: &Engine, name: &str, groups: &[&str]) -> String {
             &key[..12],
             &lumen_server::api::guard::hash_key(&key),
             &groups,
+            role,
         )
         .unwrap();
     key
+}
+
+#[tokio::test]
+async fn key_roles_decide_who_can_change_what() {
+    use lumen_store::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let reader = key_as(&engine, "reader", &["*"], Some(Role::Reader));
+    let editor = key_as(&engine, "editor", &["team"], None);
+    let admin = key_in(&engine, "admin", &["*"]);
+
+    let (status, listed) = call_as(&engine, &reader, "GET", "/v1/collections", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(names(&listed, "name"), ["docs"]);
+    let search = json!({ "collection": "docs", "query": "ownership", "k": 1 });
+    let (status, _) = call_as(&engine, &reader, "POST", "/v1/retrieve", Some(search)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let create = json!({ "name": "notes" });
+    let (status, denied) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections",
+        Some(create.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert!(
+        denied["detail"].as_str().unwrap().contains("editor"),
+        "{denied}"
+    );
+    let urls = json!({ "urls": ["https://example.com/a"] });
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections/docs/ingest",
+        Some(urls),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections/docs/upload",
+        Some(json!({ "files": [{ "name": "a.md", "text": "# A" }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, made) = call_as(&engine, &editor, "POST", "/v1/collections", Some(create)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["read_groups"], json!(["team"]));
+    let (_, listed) = call_as(&engine, &reader, "GET", "/v1/collections", None).await;
+    assert_eq!(names(&listed, "name"), ["docs", "notes"]);
+    let outsider = key_in(&engine, "outsider", &["eng"]);
+    let (status, _) = call_as(&engine, &outsider, "GET", "/v1/collections/notes", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let path = json!({ "source": dir.path().to_string_lossy() });
+    let (status, _) = call_as(
+        &engine,
+        &editor,
+        "POST",
+        "/v1/collections/notes/ingest",
+        Some(path.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let policy = json!({ "llm_policy": "no_llm" });
+    let (status, _) = call_as(
+        &engine,
+        &editor,
+        "PATCH",
+        "/v1/collections/notes",
+        Some(policy.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call_as(&engine, &editor, "GET", "/v1/keys", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = call_as(
+        &engine,
+        &editor,
+        "POST",
+        "/mcp",
+        Some(tool(
+            "index_source",
+            json!({ "source": dir.path().to_string_lossy(), "collection": "notes" }),
+        )),
+    )
+    .await;
+    assert_eq!(body["result"]["isError"], true, "{status} {body}");
+    let message = body["result"]["structuredContent"]["error"]
+        .as_str()
+        .unwrap();
+    assert!(message.contains("admin"), "{message}");
+
+    let (status, body) = call_as(
+        &engine,
+        &admin,
+        "PATCH",
+        "/v1/collections/notes",
+        Some(policy),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["llm_policy"], "no_llm");
+    let (status, created) = call_as(
+        &engine,
+        &admin,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "ro", "groups": ["*"], "role": "reader" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["role"], "reader");
+    let (_, created) = call_as(
+        &engine,
+        &admin,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "team", "groups": ["team"] })),
+    )
+    .await;
+    assert_eq!(created["role"], "editor");
+    let (status, _) = call_as(
+        &engine,
+        &admin,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "bad", "role": "owner" })),
+    )
+    .await;
+    assert!(status.is_client_error());
 }
 
 fn names(list: &Value, field: &str) -> Vec<String> {
@@ -1523,4 +1734,837 @@ async fn collections_accept_and_report_the_no_llm_policy() {
     assert_eq!(made["llm_policy"], "no_llm");
     let stored = engine.store.collection("private").unwrap().unwrap();
     assert_eq!(stored.llm_policy, LlmPolicy::NoLlm);
+}
+
+const SUPPORTED: &str = "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1].";
+const FABRICATED: &str = "Lifetimes were introduced in 1850 by the Royal Society [S1].";
+
+fn reply(text: &str) -> MockOptions {
+    MockOptions {
+        reply: Some(text.into()),
+        ..Default::default()
+    }
+}
+
+async fn native(engine: &Arc<Engine>, question: &str, extra: Value) -> Vec<Value> {
+    let mut body = json!({ "collection": "docs", "query": question, "stream": false });
+    body.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let (status, events) = call_json(engine, "POST", "/v1/query", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    events.as_array().unwrap().clone()
+}
+
+fn done_of(events: &[Value]) -> &Value {
+    events.iter().find(|e| e["type"] == "done").unwrap()
+}
+
+fn verdicts(events: &[Value]) -> Vec<String> {
+    events
+        .iter()
+        .filter(|e| e["type"] == "claim_check")
+        .map(|e| format!("{}: {}", e["verdict"], e["sentence"]))
+        .collect()
+}
+
+fn chat(question: &str, stream: bool) -> Value {
+    json!({ "model": "lumen/docs", "stream": stream, "messages": [{ "role": "user", "content": question }] })
+}
+
+async fn chat_stream(engine: &Arc<Engine>, question: &str) -> (String, Vec<Value>) {
+    let (status, bytes) = call(
+        engine,
+        "POST",
+        "/v1/chat/completions",
+        Some(chat(question, true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let raw = String::from_utf8(bytes).unwrap();
+    let events = sse_events(raw.as_bytes());
+    (raw, events)
+}
+
+fn streamed_content(events: &[Value]) -> String {
+    events
+        .iter()
+        .filter_map(|e| e["choices"][0]["delta"]["content"].as_str())
+        .collect()
+}
+
+fn stop_meta(events: &[Value]) -> &Value {
+    &events
+        .iter()
+        .find(|e| e["choices"][0]["finish_reason"] == "stop")
+        .unwrap()["lumen"]
+}
+
+#[tokio::test]
+async fn a_partly_unsupported_answer_is_never_streamed_unchecked() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with_mock(dir.path(), reply(&format!("{SUPPORTED} {FABRICATED}"))).await;
+    let question = "Do lifetimes ensure that references are valid as long as we need them to be?";
+    let events = native(&engine, question, json!({})).await;
+    let checks = verdicts(&events);
+    assert!(
+        checks.iter().any(|c| c.starts_with("\"supported\"")),
+        "{checks:?}"
+    );
+    assert!(
+        checks
+            .iter()
+            .any(|c| c.contains("1850") && !c.starts_with("\"supported\"")),
+        "{checks:?}"
+    );
+    let done = done_of(&events);
+    assert_eq!(done["status"], "verified", "{done}");
+    let (raw, streamed) = chat_stream(&engine, question).await;
+    let content = streamed_content(&streamed);
+    assert!(!content.contains("1850"), "{content}");
+    assert!(content.contains("Lifetimes ensure"), "{content}");
+    assert_eq!(stop_meta(&streamed)["status"], "verified");
+    assert!(raw.trim_end().ends_with("data: [DONE]"), "{raw}");
+    let (status, whole) = call_json(
+        &engine,
+        "POST",
+        "/v1/chat/completions",
+        Some(chat(question, false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{whole}");
+    assert_eq!(whole["choices"][0]["message"]["content"], content.as_str());
+    assert_eq!(whole["lumen"]["status"], "verified");
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(asked["result"]["structuredContent"]["status"], "verified");
+    let text = asked["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(!text.contains("1850"), "{text}");
+    assert!(text.contains("1 sentence was withheld"), "{text}");
+    let trace_id = done["trace_id"].as_str().unwrap();
+    trace_written(&engine, trace_id).await;
+    let (_, prov) = call_json(
+        &engine,
+        "GET",
+        &format!("/v1/traces/{trace_id}/provenance"),
+        None,
+    )
+    .await;
+    let id = format!("lumen:trace/{trace_id}/answer");
+    let node = prov["@graph"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["@id"] == id.as_str())
+        .unwrap();
+    assert!(!node["prov:value"].as_str().unwrap().contains("1850"));
+    assert!(node["lumen:draft"].as_str().unwrap().contains("1850"));
+    assert_eq!(node["lumen:status"], "verified");
+}
+
+#[tokio::test]
+async fn an_unsupported_answer_abstains_without_streaming_the_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let fabricated =
+        format!("{FABRICATED} The Royal Society renamed lifetimes to scopes in 1851 [S1].");
+    let engine = engine_with_mock(dir.path(), reply(&fabricated)).await;
+    let question = "Which scope is a reference valid for in Rust?";
+    let events = native(&engine, question, json!({})).await;
+    let checks = verdicts(&events);
+    assert!(!checks.is_empty(), "{events:?}");
+    assert!(
+        !checks.iter().any(|c| c.starts_with("\"supported\"")),
+        "{checks:?}"
+    );
+    assert_eq!(done_of(&events)["status"], "abstained");
+    let notice = events
+        .iter()
+        .find(|e| e["type"] == "abstain")
+        .and_then(|e| e["message"].as_str())
+        .unwrap()
+        .to_string();
+    let (_, streamed) = chat_stream(&engine, question).await;
+    let content = streamed_content(&streamed);
+    assert!(!content.contains("1850"), "{content}");
+    assert!(content.starts_with(&notice), "{content}");
+    assert_eq!(stop_meta(&streamed)["status"], "abstained");
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(asked["result"]["structuredContent"]["status"], "abstained");
+    let text = asked["result"]["content"][0]["text"].as_str().unwrap();
+    let expected = format!("Not found: {}", notice.trim_end_matches('.'));
+    assert!(text.starts_with(&expected), "{text}");
+}
+
+async fn assert_failed(options: MockOptions, question: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with_mock(dir.path(), options).await;
+    let events = native(&engine, question, json!({})).await;
+    let done = done_of(&events);
+    assert_eq!(done["status"], "failed", "{done}");
+    assert!(done["error"].is_string(), "{done}");
+    assert!(done["verified_answer"].is_null(), "{done}");
+    let repeat = native(&engine, question, json!({})).await;
+    assert_eq!(done_of(&repeat)["status"], "failed");
+    let (raw, streamed) = chat_stream(&engine, question).await;
+    assert!(!raw.contains("[DONE]"), "{raw}");
+    assert_eq!(streamed.last().unwrap()["error"]["type"], "server_error");
+    assert!(streamed_content(&streamed).is_empty(), "{raw}");
+    let (status, _) = call_json(
+        &engine,
+        "POST",
+        "/v1/chat/completions",
+        Some(chat(question, false)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(asked["result"]["isError"], true, "{asked}");
+    let trace_id = done["trace_id"].as_str().unwrap();
+    trace_written(&engine, trace_id).await;
+    let (status, refused) = call_json(
+        &engine,
+        "POST",
+        &format!("/v1/traces/{trace_id}/promote"),
+        Some(json!({ "eval_set": "promoted" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert!(refused["detail"].as_str().unwrap().contains("failed"));
+}
+
+#[tokio::test]
+async fn an_upstream_error_mid_answer_fails_every_surface() {
+    let options = MockOptions {
+        fail_after: Some(3),
+        ..reply(SUPPORTED)
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with_mock(dir.path(), options.clone()).await;
+    let events = native(
+        &engine,
+        "Do lifetimes ensure that references are valid as long as we need them to be?",
+        json!({}),
+    )
+    .await;
+    assert!(events.iter().any(|e| e["type"] == "error"), "{events:?}");
+    assert_failed(
+        options,
+        "Do lifetimes ensure that references are valid as long as we need them to be?",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_body_cut_without_an_end_signal_fails() {
+    let options = MockOptions {
+        drop_after: Some(3),
+        ..reply(SUPPORTED)
+    };
+    assert_failed(
+        options,
+        "Do lifetimes ensure that references are valid as long as we need them to be?",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_unchecked_answer_is_provisional_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = build_engine(dir.path(), reply(SUPPORTED), |c| {
+        c.pipeline.verify.strict = false;
+    })
+    .await;
+    let question = "What is the scope of a reference?";
+    let events = native(&engine, question, json!({ "verify": false })).await;
+    assert_eq!(done_of(&events)["status"], "provisional");
+    let (_, streamed) = chat_stream(&engine, question).await;
+    let content = streamed_content(&streamed);
+    assert!(
+        content.starts_with(lumen_core::events::PROVISIONAL_PREFIX),
+        "{content}"
+    );
+    assert_eq!(stop_meta(&streamed)["status"], "provisional");
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    assert_eq!(
+        asked["result"]["structuredContent"]["status"],
+        "provisional"
+    );
+    assert_eq!(
+        asked["result"]["structuredContent"]["withheld_sentences"],
+        0
+    );
+}
+
+fn verify_body() -> Value {
+    json!({
+        "format": lumen_verify::FORMAT,
+        "answer": "Each value in Rust has an owner.",
+        "passages": ["Each value in Rust has an owner. There can only be one owner at a time."]
+    })
+}
+
+async fn verify_as(engine: &Arc<Engine>, key: Option<&str>) -> (StatusCode, Value) {
+    verify_with(engine, key, verify_body()).await
+}
+
+async fn verify_with(engine: &Arc<Engine>, key: Option<&str>, body: Value) -> (StatusCode, Value) {
+    let app = lumen_server::api::router(engine.clone());
+    let mut request = Request::post("/v1/verify").header("content-type", "application/json");
+    if let Some(key) = key {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
+    let response = app
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn verify_needs_a_key_unless_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, problem) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{problem}");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("LUMEN_VERIFY_OPEN")),
+        "{problem}"
+    );
+    let (_, created) = call_json(
+        &engine,
+        "POST",
+        "/v1/keys",
+        Some(json!({ "name": "verify" })),
+    )
+    .await;
+    let key = created["key"].as_str().unwrap().to_string();
+    let (status, report) = verify_as(&engine, Some(&key)).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["status"], "supported");
+    let open_dir = tempfile::tempdir().unwrap();
+    let open = engine_with(open_dir.path(), |c| c.verify_open = true).await;
+    let (status, report) = verify_as(&open, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+}
+
+#[tokio::test]
+async fn high_assurance_never_falls_back_to_the_small_backend() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.pipeline.verify.cascade = Some(lumen_core::config::CascadeConfig {
+            model: "nli-deberta-v3-small".into(),
+            low: 0.0,
+            high: 1.01,
+        });
+    })
+    .await;
+    let mut body = verify_body();
+    body["options"] = json!({ "assurance": "high" });
+    let (status, problem) = verify_with(&engine, None, body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/backend-unavailable");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("lumen pull nli-deberta-v3-small")),
+        "{problem}"
+    );
+    let (status, report) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert!(report["verifier"].get("escalation").is_none(), "{report}");
+}
+
+#[tokio::test]
+async fn verify_never_falls_back_to_another_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.pipeline.verify.model = "nli-deberta-v3-xsmall".into();
+    })
+    .await;
+    let (status, problem) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/model-unavailable");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("lumen pull nli-deberta-v3-xsmall")),
+        "{problem}"
+    );
+}
+
+#[tokio::test]
+async fn exact_verify_needs_no_model_but_takes_a_permit() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.pipeline.verify.model = "nli-deberta-v3-xsmall".into();
+    })
+    .await;
+    let exact = json!({
+        "format": lumen_verify::FORMAT,
+        "answer": "Each value in Rust has an owner.",
+        "passages": ["Each value in Rust has an owner. Ownership moves on assignment."],
+        "options": { "assurance": "exact" }
+    });
+    let body = exact.to_string().into_bytes();
+    let (status, _, report) = verify_raw(&engine, body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["status"], "supported");
+    assert_eq!(report["verifier"]["backend"], "exact");
+    assert_eq!(report["verifier"]["assurance"], "exact");
+    let (status, _, problem) = verify_raw(&engine, verify_body().to_string().into_bytes()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/model-unavailable");
+    let held = engine
+        .verify_permits
+        .clone()
+        .acquire_many_owned(2)
+        .await
+        .unwrap();
+    let (status, _, problem) = verify_raw(&engine, body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/busy");
+    drop(held);
+}
+
+async fn verify_raw(engine: &Arc<Engine>, body: Vec<u8>) -> (StatusCode, Option<String>, Value) {
+    let app = lumen_server::api::router(engine.clone());
+    let request = Request::post("/v1/verify")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    let status = response.status();
+    let retry = response
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .map(String::from);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        retry,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn verify_rejects_oversized_bodies_and_bursts() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| c.verify_open = true).await;
+    let (status, _, problem) = verify_raw(&engine, vec![b' '; 9 * 1024 * 1024]).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/too-large");
+    let (status, _, problem) = verify_raw(&engine, b"{\"answer\": 1}".to_vec()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/invalid-request");
+    let held = engine
+        .verify_permits
+        .clone()
+        .acquire_many_owned(2)
+        .await
+        .unwrap();
+    let (status, retry, problem) =
+        verify_raw(&engine, verify_body().to_string().into_bytes()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/busy");
+    assert_eq!(retry.as_deref(), Some("1"));
+    drop(held);
+    let (status, _, report) = verify_raw(&engine, verify_body().to_string().into_bytes()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["verifier"]["backend"], "lexical");
+    assert!(report["verifier"].get("assurance").is_none(), "{report}");
+    assert_eq!(report["verifier"]["backend_sha256"], Value::Null);
+}
+
+fn certified_run(root: &std::path::Path) -> lumen_certify::CertificateFile {
+    let trial = lumen_certify::Trial {
+        preset: lumen_certify::Preset::named("certified").unwrap(),
+        answers: 1000,
+        unsupported: 0.0,
+        misses: [0.0, 0.0],
+        seed: 11,
+    };
+    lumen_certify::run_trial(root, &trial).unwrap();
+    lumen_certify::CertificateFile::load(&root.join("certificate.json")).unwrap()
+}
+
+async fn open_engine(dir: &std::path::Path) -> Arc<Engine> {
+    engine_with(dir, |c| c.verify_open = true).await
+}
+
+#[tokio::test]
+async fn certify_routes_need_a_mounted_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, problem) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ana", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{problem}");
+    assert_eq!(
+        problem["type"]
+            .as_str()
+            .map(|t| t.ends_with("certify/no-run")),
+        Some(true),
+        "{problem}"
+    );
+}
+
+#[tokio::test]
+async fn a_reviewer_reads_blind_items_and_saves_labels() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    certified_run(run.path());
+    let engine = engine(dir.path()).await;
+    let mount = lumen_server::certify::Mount {
+        run: Some(run.path().to_path_buf()),
+        ..Default::default()
+    };
+    lumen_server::certify::mount(&engine, mount).await.unwrap();
+
+    let (status, ana) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ana", None).await;
+    assert_eq!(status, StatusCode::OK, "{ana}");
+    let items = ana["items"].as_array().unwrap();
+    assert!(!items.is_empty());
+    let text = ana["items"].to_string();
+    for hidden in ["verdict", "score", "tier", "control"] {
+        assert!(!text.contains(&format!("\"{hidden}\"")), "{hidden} leaked");
+    }
+    let (_, ben) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ben", None).await;
+    assert_ne!(ana["items"][0]["id"], ben["items"][0]["id"]);
+
+    let first = items[0]["id"].as_str().unwrap();
+    let labels = json!({
+        "format": ana["labels"]["format"],
+        "reviewer": "ana",
+        "items": { first: { "flagged": [0], "seconds": 4.5 } }
+    });
+    let (status, _) = call(
+        &engine,
+        "PUT",
+        "/v1/certify/labels/ana",
+        Some(labels.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, again) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ana", None).await;
+    assert_eq!(again["labels"], labels);
+    let (_, still_blank) = call_json(&engine, "GET", "/v1/certify/items?reviewer=ben", None).await;
+    assert_eq!(still_blank["labels"]["items"], json!({}));
+
+    let (status, problem) = call_json(&engine, "PUT", "/v1/certify/labels/ben", Some(labels)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    let (status, problem) =
+        call_json(&engine, "GET", "/v1/certify/items?reviewer=Ana%20B", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+}
+
+#[tokio::test]
+async fn a_certificate_refuses_another_assurance_with_409() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let file = certified_run(run.path());
+    let engine = open_engine(dir.path()).await;
+    let mut certification = lumen_server::certify::Certification::default();
+    certification.enforcer =
+        Some(lumen_certify::Enforcer::new(file.clone(), &file.binding).unwrap());
+    assert!(engine.certification.set(certification).is_ok());
+    let mut body = verify_body();
+    body["options"] = json!({ "assurance": "high" });
+    let (status, problem) = verify_with(&engine, None, body).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{problem}");
+    assert_eq!(
+        problem["type"]
+            .as_str()
+            .map(|t| t.ends_with("verify/certificate-stale")),
+        Some(true),
+        "{problem}"
+    );
+}
+
+#[tokio::test]
+async fn a_certificate_from_another_configuration_does_not_mount() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    certified_run(run.path());
+    let engine = open_engine(dir.path()).await;
+    let mount = lumen_server::certify::Mount {
+        certificate: Some(run.path().join("certificate.json")),
+        ..Default::default()
+    };
+    let refused = lumen_server::certify::mount(&engine, mount)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            lumen_server::certify::MountError::Certify(lumen_certify::CertifyError::Refused { .. })
+        ),
+        "{refused:?}"
+    );
+    assert!(engine.certification.get().is_none());
+}
+
+#[tokio::test]
+async fn record_appends_one_line_per_verified_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("record.jsonl");
+    let engine = open_engine(dir.path()).await;
+    let mount = lumen_server::certify::Mount {
+        record: Some(log.clone()),
+        ..Default::default()
+    };
+    lumen_server::certify::mount(&engine, mount).await.unwrap();
+    for _ in 0..2 {
+        let (status, report) = verify_as(&engine, None).await;
+        assert_eq!(status, StatusCode::OK, "{report}");
+    }
+    let lines: Vec<lumen_certify::RecordLine> = lumen_certify::read_jsonl(&log).unwrap();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].format, lumen_certify::RECORD_FORMAT);
+    assert_eq!(lines[0].request.answer, "Each value in Rust has an owner.");
+    assert_ne!(lines[0].id, lines[1].id);
+}
+
+fn alarmed_monitor(run: &std::path::Path, stream: &std::path::Path) -> std::path::PathBuf {
+    let trial = lumen_certify::Trial {
+        preset: lumen_certify::Preset::named("certified").unwrap(),
+        answers: 1000,
+        unsupported: 0.5,
+        misses: [0.0, 0.0],
+        seed: 61,
+    };
+    lumen_certify::run_trial(stream, &trial).unwrap();
+    let batch = lumen_certify::RunDir::new(stream);
+    let key_path = batch.path("key.json");
+    let mut key: lumen_certify::Key = lumen_certify::read_json(&key_path).unwrap();
+    for entry in &mut key.entries {
+        match entry {
+            lumen_certify::KeyEntry::Answer { request, .. }
+            | lumen_certify::KeyEntry::Control { request, .. } => {
+                *request = format!("stream-{request}");
+            }
+        }
+    }
+    lumen_certify::write_json(&key_path, &key).unwrap();
+    let certificate =
+        lumen_certify::CertificateFile::load(&run.join(lumen_certify::CERTIFICATE_FILE)).unwrap();
+    let now = lumen_core::now_ms();
+    let mut monitor = lumen_certify::Monitor::init(&certificate, 100.0, now).unwrap();
+    monitor
+        .add(&lumen_certify::RunDir::new(run), &batch, now)
+        .unwrap();
+    assert!(monitor.alarm.is_some());
+    let path = run.join(lumen_certify::MONITOR_FILE);
+    monitor.save(&path).unwrap();
+    path
+}
+
+fn exact_body() -> Value {
+    let mut body = verify_body();
+    body["options"] = json!({ "assurance": "exact" });
+    body["passages"] = json!(["Each value in Rust has an owner. The owner drops the value."]);
+    body
+}
+
+async fn watched_engine(
+    dir: &std::path::Path,
+    run: &std::path::Path,
+    stream: &std::path::Path,
+    on_alarm: lumen_certify::OnAlarm,
+) -> Arc<Engine> {
+    let mut file = certified_run(run);
+    let monitor = alarmed_monitor(run, stream);
+    file.binding.assurance = Some("exact".into());
+    let engine = open_engine(dir).await;
+    let mut certification = lumen_server::certify::Certification::default();
+    certification.monitor =
+        Some(lumen_server::certify::Monitored::open(monitor, &file, on_alarm).unwrap());
+    certification.enforcer =
+        Some(lumen_certify::Enforcer::new(file.clone(), &file.binding).unwrap());
+    assert!(engine.certification.set(certification).is_ok());
+    engine
+}
+
+#[tokio::test]
+async fn an_alarmed_monitor_applies_each_action_on_verify() {
+    for (action, text, released) in [
+        (lumen_certify::OnAlarm::Abstain, false, false),
+        (lumen_certify::OnAlarm::Exact, true, false),
+        (lumen_certify::OnAlarm::Annotate, true, true),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let run = tempfile::tempdir().unwrap();
+        let stream = tempfile::tempdir().unwrap();
+        let engine = watched_engine(dir.path(), run.path(), stream.path(), action).await;
+        let (status, report) = verify_with(&engine, None, exact_body()).await;
+        assert_eq!(status, StatusCode::OK, "{report}");
+        let certificate = &report["certificate"];
+        assert_eq!(certificate["monitor"]["state"], "alarm", "{report}");
+        assert_eq!(certificate["monitor"]["action"], action.name(), "{report}");
+        assert_eq!(certificate["released"], released, "{action}: {report}");
+        assert_eq!(
+            report["verified_text"]
+                .as_str()
+                .is_some_and(|t| !t.is_empty()),
+            text,
+            "{action}: {report}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_server_reloads_a_changed_monitor_and_exports_its_gauges() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let stream = tempfile::tempdir().unwrap();
+    let engine = watched_engine(
+        dir.path(),
+        run.path(),
+        stream.path(),
+        lumen_certify::OnAlarm::Abstain,
+    )
+    .await;
+    let (_, body) = call(&engine, "GET", "/metrics", None).await;
+    let text = String::from_utf8_lossy(&body).to_string();
+    for gauge in [
+        "lumen_monitor_state 2",
+        "lumen_monitor_labels ",
+        "lumen_monitor_flagged ",
+        "lumen_monitor_e_value ",
+        "lumen_monitor_alarm_e_value ",
+        "lumen_monitor_null_mean ",
+        "lumen_monitor_window ",
+        "lumen_monitor_label_rate 100",
+    ] {
+        assert!(text.contains(gauge), "{gauge} missing in {text}");
+    }
+
+    let path = run.path().join(lumen_certify::MONITOR_FILE);
+    let certificate =
+        lumen_certify::CertificateFile::load(&run.path().join(lumen_certify::CERTIFICATE_FILE))
+            .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    lumen_certify::Monitor::init(&certificate, 50.0, lumen_core::now_ms())
+        .unwrap()
+        .save(&path)
+        .unwrap();
+    let (status, report) = verify_with(&engine, None, exact_body()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        report["certificate"]["monitor"]["state"], "unmonitored",
+        "{report}"
+    );
+    let (_, body) = call(&engine, "GET", "/metrics", None).await;
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert!(text.contains("lumen_monitor_state 0"), "{text}");
+    assert!(text.contains("lumen_monitor_label_rate 50"), "{text}");
+}
+
+#[tokio::test]
+async fn a_certificate_without_a_monitor_reports_unmonitored() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let mut file = certified_run(run.path());
+    file.binding.assurance = Some("exact".into());
+    let engine = open_engine(dir.path()).await;
+    let mut certification = lumen_server::certify::Certification::default();
+    certification.enforcer =
+        Some(lumen_certify::Enforcer::new(file.clone(), &file.binding).unwrap());
+    assert!(engine.certification.set(certification).is_ok());
+    let (status, report) = verify_with(&engine, None, exact_body()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["certificate"]["monitor"]["state"], "unmonitored");
+    let (_, body) = call(&engine, "GET", "/metrics", None).await;
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert!(text.contains("lumen_monitor_state 0"), "{text}");
+    assert!(!text.contains("lumen_monitor_labels"), "{text}");
+}
+
+#[tokio::test]
+async fn an_unknown_api_key_names_the_command_that_makes_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, problem) = verify_as(&engine, Some("lk_not_a_real_key")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{problem}");
+    let detail = problem["detail"].as_str().unwrap();
+    assert!(detail.contains("unknown or revoked API key"), "{detail}");
+    assert!(detail.contains("lumen key create <name>"), "{detail}");
+    let fix = format!("{}#wrong-token", lumen_core::TROUBLESHOOTING);
+    assert!(detail.contains(&fix), "{detail}");
+}
+
+#[tokio::test]
+async fn changes_through_the_api_are_audited() {
+    use lumen_store::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let editor = key_as(&engine, "auditor-editor", &["*"], Some(Role::Editor));
+    let reader = key_as(&engine, "auditor-reader", &["*"], Some(Role::Reader));
+    let admin = key_in(&engine, "auditor-admin", &["*"]);
+    let editor_id = engine
+        .store
+        .api_keys()
+        .unwrap()
+        .into_iter()
+        .find(|k| k.name == "auditor-editor")
+        .unwrap()
+        .id;
+
+    let (status, _) = call_as(&engine, &editor, "GET", "/v1/collections", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let create = json!({ "name": "audited" });
+    let (status, _) = call_as(&engine, &editor, "POST", "/v1/collections", Some(create)).await;
+    assert!(status.is_success(), "{status}");
+    let (status, _) = call_as(
+        &engine,
+        &reader,
+        "POST",
+        "/v1/collections",
+        Some(json!({ "name": "refused" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, denied) = call_as(&engine, &reader, "GET", "/v1/audit", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    let (status, events) = call_as(&engine, &admin, "GET", "/v1/audit?limit=10", None).await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    let events = events.as_array().unwrap();
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[0]["status"], 403);
+    assert_eq!(events[1]["actor"], editor_id.as_str());
+    assert_eq!(events[1]["method"], "POST");
+    assert_eq!(events[1]["path"], "/v1/collections");
+    assert!(events.iter().all(|e| e["method"] != "GET"));
 }

@@ -9,6 +9,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { applyTheme, useApp } from "@/state/app";
 import { CommandPalette } from "./command-palette";
+import { KeyPrompt } from "./key-prompt";
 import { screens } from "./screens";
 import { TraceDrawer } from "./trace-drawer";
 
@@ -216,6 +217,7 @@ export function Shell() {
             <div aria-hidden className="grid-field pointer-events-none absolute inset-0" />
             <div aria-hidden className="atmosphere pointer-events-none absolute inset-0" />
             <main className="absolute inset-0 overflow-y-auto">
+              <KeyPrompt />
               <div key={active.to} className="animate-rise h-full">
                 <Outlet />
               </div>

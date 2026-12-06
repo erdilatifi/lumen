@@ -149,21 +149,60 @@ fn comment_marker(line: &str) -> Option<usize> {
     Some(line.len() - body.len() + marker.len())
 }
 
+const DOCSTRING_QUOTES: [&str; 2] = ["\"\"\"", "'''"];
+
+fn closing_quote(line: &str, quote: &str) -> Option<usize> {
+    let end = line.trim_end();
+    end.ends_with(quote)
+        .then(|| line.len() - end.len() + quote.len())
+}
+
+fn comment_spans(text: &str) -> Vec<Option<(usize, usize)>> {
+    let mut open: Option<&str> = None;
+    text.split('\n')
+        .map(|line| {
+            if let Some(quote) = open {
+                let close = closing_quote(line, quote);
+                if close.is_some() {
+                    open = None;
+                }
+                return Some((0, close.unwrap_or(0)));
+            }
+            if let Some(n) = comment_marker(line) {
+                return Some((n, 0));
+            }
+            let body = line.trim_start();
+            let quote = DOCSTRING_QUOTES.into_iter().find(|q| body.starts_with(q))?;
+            let n = line.len() - body.len() + quote.len();
+            match closing_quote(&line[n..], quote) {
+                Some(close) => Some((n, close)),
+                None => {
+                    open = Some(quote);
+                    Some((n, 0))
+                }
+            }
+        })
+        .collect()
+}
+
 pub fn prose_text(text: &str) -> String {
     text.split('\n')
-        .map(|line| match comment_marker(line) {
-            Some(n) => format!("{}{}", " ".repeat(n), &line[n..]),
-            None => line.to_string(),
+        .zip(comment_spans(text))
+        .map(|(line, span)| match span {
+            Some((head, tail)) if head + tail <= line.len() => format!(
+                "{}{}{}",
+                " ".repeat(head),
+                &line[head..line.len() - tail],
+                " ".repeat(tail)
+            ),
+            _ => line.to_string(),
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 pub fn prose_sentence_ranges(text: &str) -> Vec<(usize, usize)> {
-    let comment: Vec<bool> = text
-        .split('\n')
-        .map(|l| comment_marker(l).is_some())
-        .collect();
+    let comment: Vec<bool> = comment_spans(text).iter().map(Option::is_some).collect();
     let prose = prose_text(text);
     let lines: Vec<&str> = prose.split('\n').collect();
     let code = code_lines(&lines);
@@ -528,6 +567,27 @@ mod tests {
                 "A plain comment ends here.",
                 "pub fn new() -> Self {"
             ]
+        );
+    }
+
+    #[test]
+    fn prose_sentences_read_python_docstrings_as_prose() {
+        let text = "def pressure():\n    \"\"\"Return the target pressure of 1.7 bar.\"\"\"\n    return 1.7\n\ndef reset():\n    '''Reset the valve. It closes\n    within two seconds.\n    '''\n    pass";
+        let prose = prose_text(text);
+        assert_eq!(prose.len(), text.len());
+        let got: Vec<String> = prose_sentence_ranges(text)
+            .into_iter()
+            .map(|(s, e)| prose[s..e].split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|s| !s.is_empty())
+            .collect();
+        assert!(
+            got.contains(&"Return the target pressure of 1.7 bar.".to_string()),
+            "{got:?}"
+        );
+        assert!(got.contains(&"Reset the valve.".to_string()), "{got:?}");
+        assert!(
+            got.contains(&"It closes within two seconds.".to_string()),
+            "{got:?}"
         );
     }
 
