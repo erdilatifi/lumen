@@ -30,8 +30,8 @@ const fieldFallback = (
 
 const PRINCIPLES = [
   { icon: Quote, title: "Cited", body: "Every sentence carries the tags of the passages it came from, and the sources arrive before the first token." },
-  { icon: ShieldCheck, title: "Checked", body: "A verifier marks each sentence supported, partly supported or unsupported, with an icon beside the underline." },
-  { icon: ScanSearch, title: "Abstains", body: "When the evidence falls below the calibrated threshold, Lumen says so instead of guessing." },
+  { icon: ShieldCheck, title: "Checked", body: "A verifier marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline." },
+  { icon: ScanSearch, title: "Abstains", body: "When retrieval is weak, the question names something the documents never mention, or the checked answer falls below the confidence threshold, Lumen says so instead of guessing." },
 ];
 
 function highlight(text: string, needles: string[]) {
