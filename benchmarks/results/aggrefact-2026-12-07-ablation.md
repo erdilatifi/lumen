@@ -1,8 +1,8 @@
 # LLM-AggreFact dev-split ablations for the verifier (M57)
 
-Every choice below was made on the **dev** split of LLM-AggreFact (revision `981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4`), never on test. Up to 1,000 claims per subset drawn with seed 0, 9,585 claims in all, each scored by every variant. Label type: measured against the benchmark's human labels. Per-subset figures and 95% bootstrap intervals of each change: `benchmarks/results/aggrefact-dev-ablation-runs.md` and `.json`, made by `benchmarks/aggrefact/ablation.py`.
+Every choice below was made on the **dev** split of LLM-AggreFact (revision `981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4`), never on test. Up to 1,000 claims per subset drawn with seed 0, 9,585 claims in all, each scored by every variant. Label type: measured against the benchmark's human labels. Per-subset figures and 95% bootstrap intervals of each change: `benchmarks/results/aggrefact-dev-ablation-runs.md` and `.json`, and for the swap fix `aggrefact-dev-swapfix-run.md` and `.json`, made by `benchmarks/aggrefact/ablation.py`.
 
-Each variant is one commit, built from source by the `aggrefact` workflow (`lumen@<ref>`) and scored on GitHub-hosted 4-CPU runners in runs 47878411449, 47880566179, 47886031400 and 47891015689. Latency compares variants within a run only; runners differ in CPU model.
+Each variant is one commit, built from source by the `aggrefact` workflow (`lumen@<ref>`) and scored on GitHub-hosted 4-CPU runners in runs 47878411449, 47880566179, 47886031400, 47891015689 and 47908833988. Latency compares variants within a run only; runners differ in CPU model.
 
 ## Rules fixed before reading the later runs
 
@@ -29,11 +29,18 @@ Average of 11 subsets. AUROC uses each claim's lowest sentence score. Margins ot
 | 5a. `nli-deberta-v3-small` as the verifier | `main` | 63.7 (+2.5) | 0.717 (+0.001) | 154 | measured; default not switched, see below |
 | 5b. Chunks with `nli-deberta-v3-small` | 5a | 64.9 (+1.2) | 0.728 (+0.011) | 500 | as 5a |
 | 5c. 5b at margin 0.25 (its rule value) | 5b | 67.3 (+2.4) | 0.727 | 381 | as 5a |
+| 1c. Change 1 read only when the closest sentence covers under 75% of the claim's content words (the gate windows already use), at margin 0.05 | 1 at margin 0.05 | 65.7 (-0.3) | 0.720 (-0.006) | 263 | **kept**: fixes a swap regression, see below; +0.6 over `main` replayed at margin 0.05 (65.2) |
 | 5d. Shipped code at `assurance: "high"` (uncertain band sent to small), margin 0.45 | 1 | 63.7 (+2.0) | 0.727 | 392 | published as an option |
 
 ## Shipped
 
-Change 1 and change 3c: the whole document is read in overlapping chunks when no single sentence or window is decisive, and the NLI uncertain margin is 0.05. Dev average 66.2 against 61.3 for `main`.
+Change 1c and change 3c: the whole document is read in overlapping chunks when no single sentence or window is decisive and no sentence is close to the claim word for word, and the NLI uncertain margin is 0.05. Dev average 65.7 against 61.2 for `main` in run 47908833988, and against 65.2 for `main` replayed at margin 0.05: the margin carries most of the gain, whole-document reading adds 0.6 points and roughly doubles the p50 per claim (124 ms to 263 ms on dev).
+
+## Why change 1 was gated
+
+The verify-speed run on change 1 at margin 0.05 found one swap that passed: a claim that copies a sentence but names `rustdoc_include` where the sentence says Rust (`benchmarks/labels/claims-swaps.jsonl`, w085). Alone, the sentence scores 0.001; the 1,500-character chunk around it also holds a `{{#rustdoc_include ...}}` line, and the model scored the chunk 0.86. The swap guard does not fire because one word starts with the other. Reading the whole document only when no sentence covers 75% or more of the claim's content words, the same gate windows use, brings swaps back to 101 of 106 (run 47908818729) at a cost of 0.35 points on dev.
+
+A test run of the ungated code (47903949525) had already finished when the regression was found. Its results were never downloaded or read; it is logged in `benchmarks/aggrefact/reads.jsonl`, and the published test figures come from one later run of the gated code.
 
 ## What was not shipped and why
 
