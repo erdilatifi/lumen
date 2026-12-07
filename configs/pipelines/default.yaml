@@ -23,5 +23,5 @@ generation:
   prompt: answer
 verify:
   enabled: true
-  model: nli-deberta-v3-xsmall
+  model: nli-deberta-v3-base
   relevance_min: 0.825
