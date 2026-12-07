@@ -26,6 +26,7 @@ MINICHECK = {
 }
 THRESHOLD = 0.5
 LUMEN_TIMEOUT_SECONDS = 900.0
+OVERHEAD_CALLS = 21
 MEMORY_CAP_BYTES = 13 * 1024**3
 
 
@@ -54,6 +55,12 @@ class Lumen:
         report = lumen_verify.check("The cache is flushed.", ["The cache is flushed."], timeout=LUMEN_TIMEOUT_SECONDS)
         self.meta["verifier"] = report["verifier"]
         self.meta["package"] = importlib_version("lumen-verify")
+        overhead = []
+        for _ in range(OVERHEAD_CALLS):
+            started = time.perf_counter()
+            lumen_verify.check("The cache is flushed.", ["The cache is flushed."], timeout=LUMEN_TIMEOUT_SECONDS)
+            overhead.append((time.perf_counter() - started) * 1000)
+        self.meta["call_overhead_ms_p50"] = round(sorted(overhead)[OVERHEAD_CALLS // 2], 2)
         if ref:
             self.meta["ref"] = ref
             self.meta["commit"] = os.environ.get("LUMEN_COMMIT", "unknown")
