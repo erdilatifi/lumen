@@ -29,7 +29,9 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - name: Build head
-        run: cargo build --release --locked -p lumen-cli
+        run: |
+          cargo build --release --locked -p lumen-cli
+          cp target/release/lumen "$RUNNER_TEMP/lumen-head"
       - name: Download the verifier
         run: target/release/lumen pull nli-deberta-v3-xsmall
       - name: Scores do not depend on composition or order
@@ -39,11 +41,11 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
           CARGO_TARGET_DIR=target cargo build --release --locked -p lumen-cli --manifest-path "$RUNNER_TEMP/base/Cargo.toml"
           cp target/release/lumen "$RUNNER_TEMP/lumen-base"
-          cargo build --release --locked -p lumen-cli
+          cmp -s "$RUNNER_TEMP/lumen-head" "$RUNNER_TEMP/lumen-base" && echo "head and base binaries are identical" || true
       - name: Measure
         run: |
           python3 benchmarks/verify-speed/speed.py run --lumen "$RUNNER_TEMP/lumen-base" --commit "$BASE_SHA" --out "$RUNNER_TEMP/out/base"
-          python3 benchmarks/verify-speed/speed.py run --lumen target/release/lumen --commit "$HEAD_SHA" --out "$RUNNER_TEMP/out/head"
+          python3 benchmarks/verify-speed/speed.py run --lumen "$RUNNER_TEMP/lumen-head" --commit "$HEAD_SHA" --out "$RUNNER_TEMP/out/head"
           python3 benchmarks/verify-speed/speed.py report --base "$RUNNER_TEMP/out/base" --head "$RUNNER_TEMP/out/head" --out "$RUNNER_TEMP/out/results.md"
           cat "$RUNNER_TEMP/out/results.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
