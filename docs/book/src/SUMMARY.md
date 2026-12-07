@@ -14,6 +14,7 @@
   - [Python](paths/python.md)
   - [GitHub Action](paths/action.md)
 - [Concepts](concepts.md)
+- [Architecture](architecture.md)
 - [Scoring retrieval](evaluation.md)
 - [Statistics and certificates](statistics.md)
 - [Evidence records](evidence.md)

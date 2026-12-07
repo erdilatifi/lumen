@@ -124,6 +124,19 @@ jobs:
           for py in 3.11 3.13; do
             uv run --frozen --python "$py" pytest -q
           done
+      - name: README snippet with this checkout
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/debug/lumen
+          PYTHONPATH: ${{ github.workspace }}/sdk/python
+        run: |
+          "$LUMEN_BIN" pull nli-deberta-v3-xsmall
+          python3 examples/readme-check/readme_check.py
+      - name: README snippet with the published package
+        run: |
+          uv venv "$RUNNER_TEMP/pypi"
+          uv pip install --python "$RUNNER_TEMP/pypi" lumen-verify
+          "$RUNNER_TEMP/pypi/bin/python" -m lumen_verify pull nli-deberta-v3-xsmall
+          "$RUNNER_TEMP/pypi/bin/python" examples/readme-check/readme_check.py
       - name: Quickstart pages
         run: cargo test -p lumen-cli --test quickstart
 
