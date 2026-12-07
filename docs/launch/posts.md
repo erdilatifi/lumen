@@ -34,7 +34,7 @@ Title: A local sentence-level grounding check for RAG answers (small ONNX model,
 
 `lumen-verify` takes an answer and its passages and marks each sentence supported, partial, unsupported, contradicted or uncertain. It is quick, local and needs no LLM. It also runs as an OpenAI-compatible proxy, so it can sit in front of a local server.
 
-- Speed with the default model: 6.0 sentences per second on one-claim requests on a 4-core GitHub runner (measured; [claim 80](../claims-ledger.md#claim-80)). That is slow for large batches.
+- Speed with the default model: 10.0 sentences per second on one-claim requests on a 4-core GitHub runner (measured; [claim 80](../claims-ledger.md#claim-80)). That is slow for large batches.
 - Sentence AUROC 0.720 on a RAGTruth QA sample (human-labelled; [claim 38](../claims-ledger.md#claim-38)).
 - It catches 7 of 15 one-word swaps (model-judged; [claim 14](../claims-ledger.md#claim-14)). Do not treat it as a guarantee.
 

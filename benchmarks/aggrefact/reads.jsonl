@@ -9,3 +9,4 @@
 {"at":"2026-12-07","tier":"test","purpose":"single paired test result for M57","candidate":"lumen@47760a5, lumen@47760a5:high, lumen@main","milestone":"M57","run":47912281515}
 {"at":"2026-12-07","tier":"dev","purpose":"stronger checkpoint, cancelled at once: a mistyped commit in the systems list","candidate":"lumen@8e893b2c (bad ref), lumen@abl-base, lumen@abl-large","milestone":"M57","run":47914223091}
 {"at":"2026-12-07","tier":"dev","purpose":"stronger checkpoint: nli-deberta-v3-base and -large, SNLI and MultiNLI like the ADR 0019 models","candidate":"lumen@8e893b2, lumen@abl-base, lumen@abl-large","milestone":"M57","run":47914315465}
+{"at":"2026-12-07","tier":"dev","purpose":"bring-your-own checker: Lumen pipeline with exported factcg-deberta-v3-large, minicheck-roberta-large, hhem-2.1-open","candidate":"lumen@6c78c95 and the same +factcg-deberta-v3-large, +minicheck-roberta-large, +hhem-2.1-open","milestone":"M57","run":47918351704}

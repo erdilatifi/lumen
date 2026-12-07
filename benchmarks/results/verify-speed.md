@@ -3,6 +3,50 @@
 Label type: measured. One run per binary, same runner, base then head.
 
 - Backend: `nli-deberta-v3-xsmall` (INT8 ONNX, CPU).
+- Base commit: `cd05f963f0222e1eb89ca416904765f7c0cf3abc`. Head commit: `6c78c955ed7f70678188f3690802eac6172614c7`.
+- Hardware: AMD EPYC 9V45 96-Core Processor, 4 logical cores; Linux-7.0.0-1020-azure-x86_64-with-glibc2.43.
+- From run 47918363722 of the `verify-speed` workflow, on PR #30 (M57): `main` before M57 against M57. Per-run files: `benchmarks/verify-speed/results/`. Runners differ in CPU model between runs, so compare base and head within a run, not across runs.
+- Release builds. Times exclude model loading.
+
+| Set | Path | n sentences | Base sentences/s | Head sentences/s | Base p50 / p95 ms | Head p50 / p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| human-adjudicated | server (lab verify-bench) | 100 | 13.13 | 9.23 | 30.5 / 316.1 | 29.8 / 426.7 |
+| swaps | server (lab verify-bench) | 106 | 37.47 | 37.74 | 25.1 / 85.4 | 23.8 / 85.2 |
+| construction | server (lab verify-bench) | 100 | 13.51 | 9.39 | 29.1 / 304.5 | 29.6 / 408.5 |
+| short | batch (lumen verify) | 104 | 14.47 | 10.04 | 26.5 / 316.0 | 24.6 / 422.6 |
+| long | batch (lumen verify) | 92 | 12.42 | 5.00 | 350.6 / 566.0 | 773.0 / 1365.0 |
+| long-question | batch (lumen verify) | 92 | 8.86 | 3.72 | 489.0 / 733.4 | 1015.9 / 1862.8 |
+
+p50 and p95 are per claim on the server path and per request on the batch path (`short`: one claim per request; `long`: five claims and five passages).
+
+## Verdicts, base against head
+
+8 of 594 sentences change verdict. Largest score difference 0.1485; 39 sentences differ by more than 0.02.
+
+| Labelled set | Supported-or-not agreement, base | head |
+| --- | ---: | ---: |
+| human-adjudicated | 94 of 100 | 94 of 100 |
+| swaps | 101 of 106 | 101 of 106 |
+| construction | 94 of 100 | 94 of 100 |
+
+| Set | Id | Base | Head |
+| --- | --- | --- | --- |
+| short | 53.0 | uncertain 0.9307 | supported 0.9307 |
+| short | 91.0 | uncertain 0.7068 | supported 0.7068 |
+| long | 10.3 | uncertain 0.9307 | supported 0.9307 |
+| long | 14.3 | uncertain 0.6347 | supported 0.6347 |
+| long | 18.1 | uncertain 0.7441 | supported 0.7441 |
+| long-question | 10.3 | uncertain 0.9307 | supported 0.9307 |
+| long-question | 14.3 | uncertain 0.6347 | supported 0.6347 |
+| long-question | 18.1 | uncertain 0.7441 | supported 0.7441 |
+
+The 8 changes are all `uncertain` to `supported` from the M57 margin (0.45 to 0.05). Five-claim requests take about twice as long, because a claim no sentence settles now reads the whole passage in chunks.
+
+## M54, run 47806801562
+
+Label type: measured. One run per binary, same runner, base then head.
+
+- Backend: `nli-deberta-v3-xsmall` (INT8 ONNX, CPU).
 - Base commit: `47f086991b0789d5d93c2e5017a55d6e4ca7223e`. Head commit: `0aacace8fea90c9185d56822acbcfbc16d1e7e05`.
 - Hardware: AMD EPYC 9V74 80-Core Processor, 4 logical cores; Linux-7.0.0-1020-azure-x86_64-with-glibc2.43.
 - From run 47806801562 of the `verify-speed` workflow. The head commit was amended to `7693536` to add the sign-off and documentation; the code is identical. Per-run files: `benchmarks/verify-speed/results/`.
