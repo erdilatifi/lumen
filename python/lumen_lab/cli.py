@@ -1570,11 +1570,39 @@ def trust_options(args: argparse.Namespace) -> dict[str, Any]:
     return {**trust.OPTIONS, "provider": args.provider, "verify": not args.no_verify, **arms, **gate}
 
 
+def tier_retrieval(
+    client: Lumen, collection: str, pipeline: str, cases: list[dict[str, Any]], out: Path
+) -> dict[str, Any]:
+    built = [i for i in client.indexes(collection) if i["status"] == "ready" and i.get("pipeline") == pipeline]
+    if not built:
+        sys.exit(f"no ready {pipeline} index in {collection}")
+    latest = max(built, key=lambda i: i["created_at"])
+    arm = runner.Arm(f"{pipeline}/hybrid", latest["id"], pipeline)
+    metrics, intervals, _, _ = runner.summarize(runner.run_arm(client, collection, arm, cases, out))
+    return {"metrics": metrics, "intervals": intervals}
+
+
+def retrieval_table(found: dict[str, dict[str, Any]]) -> str:
+    lines = [
+        "| Set | Answerable | Recall@2k [95%] | Context precision [95%] | MRR [95%] | nDCG@10 [95%] |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for name, result in found.items():
+        cells = []
+        for m in runner.METRICS:
+            interval = result["intervals"][m]
+            cells.append(f"{result['metrics'][m]:.3f} [{interval['low']:.3f}, {interval['high']:.3f}]")
+        n = result["intervals"][runner.METRICS[0]]["n"]
+        lines.append(f"| {name} | {n} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
 def cmd_trust(args: argparse.Namespace) -> None:
     client = Lumen(args.url, timeout=600, rpm=args.rpm)
     options = trust_options(args)
     groups: dict[str, list[dict[str, Any]]] = {}
     sets: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+    retrieved: dict[str, dict[str, Any]] = {}
     for spec in args.sets:
         collection, name = spec.split(":", 1)
         cases = runner.scored(client.cases(find_eval_set(client, collection, name)["id"]))
@@ -1585,6 +1613,9 @@ def cmd_trust(args: argparse.Namespace) -> None:
             groups[f"{name} {tier}"] = trust.probe(
                 client, collection, name, chosen, out, progress(f"{name} {tier}"), options
             )
+            if args.retrieval:
+                ranked = out.with_name(f"{name}-{tier}.retrieval.jsonl")
+                retrieved[f"{name} {tier}"] = tier_retrieval(client, collection, args.retrieval, chosen, ranked)
     if args.out_of_scope:
         questions = read_jsonl(Path(args.out_of_scope))
         rows = []
@@ -1600,6 +1631,9 @@ def cmd_trust(args: argparse.Namespace) -> None:
     table = trust.table(groups)
     if dev:
         table += f"\n\nCalibration per question class, dev tier\n\n{trust.calibration(dev)}"
+    if retrieved:
+        heading = f"Retrieval, hybrid, `{args.retrieval}` index, same cases"
+        table += f"\n\n{heading}\n\n{retrieval_table(retrieved)}"
     report = ROOT / "benchmarks" / "results" / f"{args.name}.md"
     report.write_text(f"# {args.name}\n\n{args.notes}\n\n{table}\n", encoding="utf-8")
     print(f"\n{table}\n\nwritten to {report}")
@@ -3176,6 +3210,7 @@ def main() -> None:
     p.add_argument("--tiers", nargs="+", default=[tiers.DEV], choices=tiers.TIERS)
     split_arguments(p)
     p.add_argument("--no-verify", action="store_true", help="skip sentence verification; measures the bare pipeline")
+    p.add_argument("--retrieval", help="also score hybrid retrieval of this index pipeline on the same cases")
     p.add_argument("--slots", action="store_true", help="abstain when a typed slot of the question is not answered")
     p.add_argument("--reader", action="store_true", help="run the extractive reader; its null margin joins the signals")
     p.add_argument(

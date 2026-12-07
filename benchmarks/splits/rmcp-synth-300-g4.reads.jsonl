@@ -11,3 +11,4 @@
 {"at": 1795223009, "tier": "dev", "purpose": "blind claim audit sheets", "candidate": null, "milestone": null}
 {"at": 1795223065, "tier": "dev", "purpose": "error-gates", "candidate": null, "milestone": null}
 {"at": 1795223070, "tier": "dev", "purpose": "error-gates", "candidate": null, "milestone": null}
+{"at": 1796649057, "tier": "dev", "purpose": "trust m56-dryrun-rmcp", "candidate": "m49-granite-default", "milestone": "M56"}

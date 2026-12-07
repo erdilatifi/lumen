@@ -45,3 +45,4 @@
 {"at": 1796595170, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}
 {"at": 1796595239, "tier": "dev", "purpose": "trust o1-commercial-rust", "candidate": null, "milestone": null}
 {"at": 1796595359, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}
+{"at": 1796648945, "tier": "dev", "purpose": "trust m56-dryrun-rust", "candidate": "m49-granite-default", "milestone": "M56"}
