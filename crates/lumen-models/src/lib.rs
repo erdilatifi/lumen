@@ -5,6 +5,7 @@ mod download;
 mod guard;
 mod hardware;
 mod hash;
+mod judge;
 mod lexical;
 #[cfg(feature = "onnx")]
 mod onnx;
@@ -19,6 +20,7 @@ pub use download::models_dir;
 pub use guard::{ModelsError, admit_verifier, fits, need_mb};
 pub use hardware::Hardware;
 pub use hash::HashEmbedder;
+pub use judge::{JudgeRecord, LlmJudge};
 pub use lexical::{LexicalReranker, LexicalVerifier};
 pub use profile::{
     OVERRIDES, Profile, ProfileSettings, ProfileSource, System, init_system, resolve, system,

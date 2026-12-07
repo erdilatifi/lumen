@@ -27,3 +27,28 @@
 The `hash-256` embedder and the `lexical` reranker and verifier are code, not downloaded weights, and ship under Lumen's Apache-2.0 licence.
 
 A verifier added with `lumen-lab backend-export` records its own `licence` and `source` in `backend.json`; check them before you share the directory.
+
+## Bring your own checker
+
+`verify.model` can name any checker in `<models folder>/backends/<name>/`, so a stronger model than the shipped one can do the checking. Two kinds are read:
+
+- An ONNX cross-encoder with a `backend.json`, as written by `lumen-lab backend-export --name <candidate> --root <models folder>/backends`. It runs locally like the default verifier.
+- An LLM judge with a `judge.json`. Lumen sends the claim and up to eight numbered passages per request to an OpenAI-compatible, Anthropic, Gemini, Azure or Ollama endpoint, asks for a score from 0 to 100 per passage, and reads the scores as entailment probabilities. The rest of the pipeline (premise selection, the margin, the `supported` and `partial` thresholds, the report) is unchanged.
+
+```json
+{
+  "name": "my-judge",
+  "provider": {
+    "name": "judge",
+    "kind": "openai",
+    "base_url": "https://api.example.com/v1",
+    "model": "model-name",
+    "api_key_env": "JUDGE_API_KEY"
+  },
+  "supported": 0.5,
+  "partial": 0.2,
+  "margin": 0.05
+}
+```
+
+The provider fields are those of `configs/providers.yaml` ([Configuration](./configuration.md)). `supported`, `partial` and `margin` default to 0.5, 0.2 and 0.05; they are not fitted for any model, so fit them on labelled claims of your own. A judge sends document text to the endpoint: `LUMEN_NO_LLM` stops it, and only a provider marked `local` keeps text on the machine. Each sentence costs one request per eight passages, so a judge is much slower than the ONNX verifier and is billed by the provider. Lumen has published no accuracy figure for any LLM judge.

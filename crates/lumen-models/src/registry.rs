@@ -311,6 +311,9 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
     if id == "lexical" {
         return Ok(Arc::new(LexicalVerifier));
     }
+    if let Some(dir) = judge_dir(id, root) {
+        return Ok(Arc::new(crate::judge::LlmJudge::load(&dir)?));
+    }
     #[cfg(feature = "onnx")]
     {
         match nli_spec(id) {
@@ -331,7 +334,7 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
 }
 
 pub fn verifier_weights(id: &str, root: &Path) -> Result<Option<PathBuf>> {
-    if id == "lexical" {
+    if id == "lexical" || judge_dir(id, root).is_some() {
         return Ok(None);
     }
     let Some(s) = nli_spec(id) else {
@@ -349,6 +352,13 @@ pub fn verifier_weights(id: &str, root: &Path) -> Result<Option<PathBuf>> {
 
 fn nli_spec(id: &str) -> Option<&'static Spec> {
     spec(id).filter(|s| s.kind == ModelKind::Nli)
+}
+
+fn judge_dir(id: &str, root: &Path) -> Option<PathBuf> {
+    if nli_spec(id).is_some() {
+        return None;
+    }
+    crate::backend::backend_dir(id, root).filter(|dir| crate::judge::is_judge(dir))
 }
 
 fn backend(id: &str, root: &Path) -> Result<PathBuf> {
@@ -431,6 +441,26 @@ mod tests {
             assert_eq!(cells[3], format!("`{}`", spec.revision), "{row}");
             assert!(!cells[5].is_empty(), "{} has no licence", spec.id);
         }
+    }
+
+    #[test]
+    fn a_judge_record_makes_a_backend_an_llm_verifier() {
+        let root = std::env::temp_dir().join(format!("lumen-judge-{}", std::process::id()));
+        let dir = root.join("backends").join("my-judge");
+        std::fs::create_dir_all(&dir).unwrap();
+        let record = serde_json::json!({
+            "name": "my-judge",
+            "provider": {"name": "judge", "base_url": "http://127.0.0.1:9/v1", "model": "m", "local": true},
+        });
+        std::fs::write(dir.join(crate::judge::RECORD), record.to_string()).unwrap();
+        assert_eq!(verifier_weights("my-judge", &root).unwrap(), None);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let verifier = runtime.block_on(load_verifier("my-judge", &root)).unwrap();
+        assert_eq!(verifier.id(), "my-judge");
+        assert_eq!(verifier.tuning().unwrap().margin, 0.05);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
