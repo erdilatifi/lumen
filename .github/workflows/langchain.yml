@@ -1,0 +1,39 @@
+name: langchain
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+  pull_request:
+    paths:
+      - docs/book/src/langchain.md
+      - examples/langchain/**
+      - examples/lib/lexical.sh
+      - crates/lumen-server/src/proxy/**
+      - crates/lumen-cli/src/proxy.rs
+      - .github/workflows/langchain.yml
+
+permissions:
+  contents: read
+  models: read
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: The LangChain page against GitHub Models
+        env:
+          LUMEN_UPSTREAM_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+        run: examples/langchain/run.sh
