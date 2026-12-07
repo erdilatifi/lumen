@@ -18,7 +18,7 @@ Sources are the upstream model and dataset cards, read on 2026-12-06. A verdict 
 | `nli-deberta-v3-small` (`cross-encoder/nli-deberta-v3-small`) | second-stage verifier, only with `assurance: "high"` | Apache-2.0 | SNLI and MultiNLI, as above | as above |
 | `tinyroberta-squad2` (`deepset/tinyroberta-squad2`) | not loaded by `default.yaml`; the default model of `lumen pull` and the optional `verify.reader` | CC-BY-4.0 | SQuAD 2.0 (CC BY-SA 4.0), distilled from `deepset/roberta-base-squad2` and `roberta-large-squad2` on "an augmented version" of SQuAD 2.0 | commercial use allowed by the data licence; credit deepset |
 
-Pretraining corpora. The two DeBERTa-v3 verifiers and the RoBERTa-based reader start from encoders pretrained on large web and book corpora (the DeBERTa-v3 card cites "the 160GB data as DeBERTa V2" without naming it). The cards give no licence for those corpora, as is the case for almost every published encoder; IBM's granite encoders are the exception, pretrained on GneissWeb, which IBM describes as built from commercial-friendly sources. This ADR records the fact and takes no legal position on whether pretraining text carries terms into the weights; the owner decides (open item O48).
+Pretraining corpora. The two DeBERTa-v3 verifiers and the RoBERTa-based reader start from encoders pretrained on large web and book corpora (the DeBERTa-v3 card cites "the 160GB data as DeBERTa V2" without naming it). The cards give no licence for those corpora, as is the case for almost every published encoder; IBM's granite encoders are the exception, pretrained on GneissWeb, which IBM describes as built from commercial-friendly sources. This ADR records the fact and takes no legal position on whether pretraining text carries terms into the weights; the project's policy is under "Decision: pretraining corpora" below (settled by owner policy, M56).
 
 ## Relevance cross-encoder candidates
 
@@ -88,9 +88,17 @@ Proposed, for the owner to accept or reject:
 - `configs/pipelines/default.yaml` loads `granite-embedding-small-english-r2` and `granite-reranker-english-r2`, with `relevance_min` 0.825. Both candidates match the current models within the paired intervals on every dev set, which is the switching rule of the M49 brief. `PipelineConfig::default()` follows.
 - `configs/pipelines/commercial.yaml` is the same set of models under a name that stays commercial if the owner later reverts `default.yaml`; a test pins its models.
 - `configs/pipelines/m48-default.yaml` keeps the default before M49, so results measured before M49 can be reproduced. It is for non-commercial research use only.
-- The verifiers stay: their fine-tuning data allows commercial use. The pretraining question for every non-granite encoder is open item O48.
+- The verifiers stay: their fine-tuning data allows commercial use. Pretraining corpora are covered by the policy below.
 - The cascade band stays at `[0.3, 0.9)`, now fitted on commercially usable data as well.
 - `verify.relevance_model` lets a pipeline choose the gate's cross-encoder apart from `rerank.model`; it defaults to `rerank.model`.
+
+## Decision: pretraining corpora
+
+Project policy, set by the owner on 2026-12-07 (M56). It is not legal advice and not a legal opinion.
+
+- Lumen relies on each default model's published licence for its weights.
+- It takes no legal position on whether the pretraining corpora behind DeBERTa-v3, RoBERTa or the bge encoder carry terms into the weights.
+- Users with strict compliance needs should get their own legal review.
 
 ## Consequences
 
