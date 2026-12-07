@@ -161,7 +161,9 @@ def golden_path() -> Path:
         flags = Path("/proc/cpuinfo").read_text()
     except OSError:
         flags = ""
-    return Path(__file__).parent / f"golden-{'vnni' if 'vnni' in flags else 'avx2'}.jsonl"
+    words = set(flags.split())
+    name = "vnni" if "avx_vnni" in words else "avx512-vnni" if "avx512_vnni" in words else "avx2"
+    return Path(__file__).parent / f"golden-{name}.jsonl"
 
 
 def check(args: argparse.Namespace) -> None:
@@ -171,7 +173,8 @@ def check(args: argparse.Namespace) -> None:
     flips, gaps = differences(golden, got)
     for k in flips:
         print(f"{k}: {golden[k]['verdict']} -> {got[k]['verdict']} ({golden[k]['score']} -> {got[k]['score']})")
-    print(f"{len(golden)} sentences, {len(flips)} verdict changes, largest score difference {max(gaps):.4f}")
+    largest = max(gaps)
+    print(f"{len(golden)} sentences against {path.name}, {len(flips)} verdict changes, largest gap {largest:.4f}")
     if flips or max(gaps) > args.epsilon:
         sys.exit(f"verdicts differ from {path.name} (epsilon {args.epsilon})")
 
