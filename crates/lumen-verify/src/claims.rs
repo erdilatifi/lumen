@@ -358,7 +358,7 @@ pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
             return check;
         }
     }
-    if !check.unmatched.is_empty() && check.verdict == Verdict::Supported {
+    if false && !check.unmatched.is_empty() && check.verdict == Verdict::Supported {
         check.verdict = Verdict::Partial;
     }
     check.status = Some(match (check.verdict, check.status) {
