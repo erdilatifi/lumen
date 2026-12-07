@@ -207,6 +207,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TERM_COLOR: always
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
@@ -245,7 +246,7 @@ jobs:
       - name: A container's memory limit is reported instead of the host's memory
         if: runner.os == 'Linux'
         run: |
-          docker run -d --name limited --network host --memory 4g -v "$PWD:/lumen" -w /lumen ubuntu:24.04 \
+          docker run -d --name limited --network host --memory 4g -v "$PWD:/lumen" -w /lumen "ubuntu:$(. /etc/os-release && echo "$VERSION_ID")" \
             target/release/lumen serve --port 7701 --data-dir /tmp/data
           for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:7701/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:7701/v1/system > "$RUNNER_TEMP/limited.json" || { docker logs limited; exit 1; }
