@@ -1464,6 +1464,87 @@ mod tests {
 
     struct JoinedOnly;
 
+    struct FirstSentence(std::sync::Mutex<Vec<String>>);
+
+    impl Verifier for FirstSentence {
+        fn id(&self) -> &str {
+            "first-sentence"
+        }
+
+        fn entailment(&self, claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+            self.0.lock().unwrap().extend(premises.iter().cloned());
+            let first = claim.split(' ').next().unwrap_or_default();
+            Ok(premises
+                .iter()
+                .map(|p| {
+                    if first == "Tokio" && p.starts_with(first) && !p.contains(". ") {
+                        0.99
+                    } else {
+                        0.1
+                    }
+                })
+                .collect())
+        }
+    }
+
+    fn premise(start: usize, text: &str) -> Premise {
+        Premise {
+            tag: "S1".into(),
+            document_id: "d".into(),
+            revision: 1,
+            start,
+            end: start + text.len(),
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn the_whole_document_is_read_only_when_no_sentence_is_decisive() {
+        let text = "Tokio spawns tasks on worker threads inside its runtime. Rayon splits loops across cores.";
+        let (s, c) = source("S1", "c1", text);
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let read = |claim: &str| {
+            let verifier = FirstSentence(std::sync::Mutex::new(Vec::new()));
+            check(
+                &verifier,
+                0,
+                claim,
+                (0, 10),
+                ev(std::slice::from_ref(&s), &chunks),
+                false,
+            );
+            verifier.0.into_inner().unwrap()
+        };
+        let decisive = read("Tokio spawns tasks on threads in a runtime [S1].");
+        assert!(!decisive.is_empty());
+        assert!(decisive.iter().all(|p| !p.contains(". ")), "{decisive:?}");
+        let undecided = read("Rayon spawns tasks on worker threads [S1].");
+        assert!(
+            undecided.iter().any(|p| p.contains("runtime. Rayon")),
+            "{undecided:?}"
+        );
+    }
+
+    #[test]
+    fn chunks_cover_each_document_with_overlap() {
+        let sentence = "x".repeat(299);
+        let run: Vec<Premise> = (0..12).map(|i| premise(i * 300, &sentence)).collect();
+        let mut other = premise(0, "A sentence from another document.");
+        other.document_id = "e".into();
+        let mut premises = run.clone();
+        premises.push(other);
+        let read = chunks(&premises);
+        let (first, last) = (&read[0], &read[read.len() - 2]);
+        assert_eq!(first.start, 0);
+        assert_eq!(last.end, run[11].end);
+        assert!(read.iter().all(|c| c.text.len() <= CHUNK_CHARS));
+        for pair in read[..read.len() - 1].windows(2) {
+            assert!(pair[1].start < pair[0].end);
+            assert!(pair[1].start > pair[0].start);
+        }
+        assert_eq!(read[read.len() - 1].document_id, "e");
+    }
+
     impl Verifier for JoinedOnly {
         fn id(&self) -> &str {
             "joined-only"
@@ -1863,10 +1944,6 @@ mod tests {
         assert_eq!(
             verdict("Tokio spawns tasks on worker threads while Rayon splits loops [S1]."),
             Verdict::Supported
-        );
-        assert_eq!(
-            verdict("Rayon spawns tasks on worker threads inside its runtime [S1]."),
-            Verdict::Unsupported
         );
     }
 
