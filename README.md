@@ -63,7 +63,16 @@ Every number below links to its row in the [claims ledger](docs/claims-ledger.md
 
 ## Benchmark: LLM-AggreFact
 
-> **Results pending.** A head-to-head comparison on the public LLM-AggreFact benchmark has not been run, so no figure is given here. The dataset is gated and the run waits for an access token ([open item O50](docs/open-items.md)).
+Lumen's checker is the least accurate of four on all eleven subsets of this public benchmark, and the fastest (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82); [method and charts](docs/book/src/aggrefact.md)).
+
+| Checker | Balanced accuracy, average of 11 subsets | p50 seconds per claim, CPU | Evidence |
+| --- | ---: | ---: | --- |
+| MiniCheck-Flan-T5-Large | 74.4% | 2.76 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| MiniCheck-RoBERTa-Large | 73.2% | 2.50 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| Vectara HHEM-2.1-Open | 71.9% | 0.73 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| Lumen | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+
+Lumen reads only the few sentences closest to a claim, and it calls much supported text unsupported.
 
 ## Integrations
 

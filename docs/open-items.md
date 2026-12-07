@@ -114,7 +114,6 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
 | O46 | Whether a real LLM obeys unscrubbed injected instructions (INJ-1) | owner approval for a paid hosted-LLM run; a local LLM is excluded on this machine | M46 |
 | O47 | Blind human validation of the synthetic gold spans behind claims 1, 2 and 12: label the 150 sheets in `benchmarks/audit/2026-11-20-span-validation/`; until then the Lab screen says the check is pending | owner naming two reviewers | M48 |
-| O50 | LLM-AggreFact head-to-head: run it and replace the placeholder in the README with ledger-backed results | the owner adds a repository secret `HF_TOKEN` from a Hugging Face account that accepted the terms of the gated `lytang/LLM-AggreFact` dataset | M52 |
 
 Dropped from the devlog lists:
 

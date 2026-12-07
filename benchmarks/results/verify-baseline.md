@@ -38,6 +38,8 @@ The one `uncertain` sentence in each run is not checkable; no sentence fell insi
 
 ## Reading
 
+Correction, 2026-12-07: the first bullet is wrong. A sentence is not scored against every window of every passage; `crates/lumen-verify/src/claims.rs` scores the three passage sentences with the most word overlap, plus at most two windows when no overlap is strong.
+
 - The NLI time is dominated by long premises: the dev premises are whole sections, and each sentence is scored against every window of every passage. Short passages, as a RAG system usually sends, will be faster; that is not measured here.
 - Batching scores the recorded superset of pairs; 4–8% of NLI pairs and 23–29% of lexical pairs were scored and not read (`pairs_unused`).
 - Batched and unbatched checks give the same verdicts on `single.jsonl` with INT8 xsmall: 0 of 104 sentences flip (`crates/lumen-cli/tests/verify_batching.rs`, run once, `#[ignore]` because it needs the model).

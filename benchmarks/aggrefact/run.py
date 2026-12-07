@@ -1,0 +1,236 @@
+import argparse
+import json
+import os
+import platform
+import random
+import resource
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+DATASET = {
+    "repo": "lytang/LLM-AggreFact",
+    "revision": "981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4",
+    "license": "cc-by-nd-4.0",
+}
+SPLIT_FILE = "data/test-00000-of-00001.parquet"
+SHARD_FORMAT = "lumen-aggrefact-shard/1"
+HHEM = {"repo": "vectara/hallucination_evaluation_model", "revision": "de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8"}
+MINICHECK = {
+    "minicheck-roberta": ("roberta-large", "lytang/MiniCheck-RoBERTa-Large", "mit"),
+    "minicheck-flan-t5": ("flan-t5-large", "lytang/MiniCheck-Flan-T5-Large", "mit"),
+}
+THRESHOLD = 0.5
+LUMEN_TIMEOUT_SECONDS = 900.0
+MEMORY_CAP_BYTES = 13 * 1024**3
+
+
+@dataclass(frozen=True)
+class Verdict:
+    pred: int
+    score: float | None
+    verdicts: list[str] | None = None
+
+
+class System(Protocol):
+    meta: dict[str, Any]
+
+    def check(self, doc: str, claim: str) -> Verdict: ...
+
+
+class Lumen:
+    def __init__(self) -> None:
+        import lumen_verify
+
+        self.module = lumen_verify
+        self.meta = {"name": "Lumen verifier (nli-deberta-v3-xsmall, as shipped)", "license": "Apache-2.0"}
+        report = lumen_verify.check("The cache is flushed.", ["The cache is flushed."], timeout=LUMEN_TIMEOUT_SECONDS)
+        self.meta["verifier"] = report["verifier"]
+        self.meta["package"] = importlib_version("lumen-verify")
+
+    def check(self, doc: str, claim: str) -> Verdict:
+        report = self.module.check(claim, [doc], timeout=LUMEN_TIMEOUT_SECONDS)
+        sentences = report["sentences"]
+        verdicts = [s["verdict"] for s in sentences]
+        scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in sentences]
+        return Verdict(
+            int(bool(sentences) and all(v == "supported" for v in verdicts)), min(scores, default=0.0), verdicts
+        )
+
+
+class Hhem:
+    def __init__(self) -> None:
+        import torch
+        from transformers import AutoModelForSequenceClassification
+
+        self.torch = torch
+        self.model = AutoModelForSequenceClassification.from_pretrained(
+            HHEM["repo"], revision=HHEM["revision"], trust_remote_code=True
+        ).eval()
+        self.meta = {"name": "Vectara HHEM-2.1-Open", "license": "apache-2.0", **HHEM}
+
+    def check(self, doc: str, claim: str) -> Verdict:
+        with self.torch.inference_mode():
+            score = float(self.model.predict([(doc, claim)])[0])
+        return Verdict(int(score >= THRESHOLD), score)
+
+
+class MiniCheck:
+    def __init__(self, system: str) -> None:
+        from huggingface_hub import model_info
+        from minicheck.minicheck import MiniCheck as Scorer
+
+        name, repo, license_id = MINICHECK[system]
+        self.scorer = Scorer(model_name=name, cache_dir=str(Path("ckpts").resolve()))
+        self.meta = {
+            "name": f"MiniCheck {name}",
+            "license": license_id,
+            "repo": repo,
+            "revision": model_info(repo).sha,
+        }
+
+    def check(self, doc: str, claim: str) -> Verdict:
+        pred, probability, _, _ = self.scorer.score(docs=[doc], claims=[claim])
+        return Verdict(int(pred[0]), float(probability[0]))
+
+
+def importlib_version(package: str) -> str:
+    from importlib.metadata import version
+
+    return version(package)
+
+
+def build(names: list[str]) -> dict[str, System]:
+    makers = {
+        "lumen": Lumen,
+        "hhem": Hhem,
+        "minicheck-roberta": lambda: MiniCheck("minicheck-roberta"),
+        "minicheck-flan-t5": lambda: MiniCheck("minicheck-flan-t5"),
+    }
+    return {name: makers[name]() for name in names}
+
+
+def hardware() -> str:
+    cpu = platform.processor() or platform.machine()
+    try:
+        cpu = next(line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo") if line.startswith("model name"))
+        memory = next(int(line.split()[1]) // 1024 for line in open("/proc/meminfo") if line.startswith("MemTotal"))
+    except (OSError, StopIteration):
+        memory = 0
+    image = os.environ.get("ImageVersion", "")
+    return f"{platform.platform()}, {cpu}, {os.cpu_count()} logical CPUs, {memory} MB RAM, runner image {image}".strip()
+
+
+def load_subset(subset: str, token: str | None) -> list[dict[str, Any]]:
+    import pandas
+    from huggingface_hub import hf_hub_download
+
+    path = hf_hub_download(DATASET["repo"], SPLIT_FILE, repo_type="dataset", revision=DATASET["revision"], token=token)
+    frame = pandas.read_parquet(path)
+    rows = frame[frame["dataset"] == subset][["doc", "claim", "label"]].to_dict("records")
+    if not rows:
+        raise SystemExit(f"subset {subset!r} is not in {sorted(frame['dataset'].unique())}")
+    return rows
+
+
+def sample(rows: list[dict[str, Any]], limit: int, seed: int) -> list[int]:
+    order = list(range(len(rows)))
+    random.Random(seed).shuffle(order)
+    return order[:limit] if limit else order
+
+
+def peak_rss_mb() -> int:
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    for child in Path(f"/proc/{os.getpid()}/task/{os.getpid()}/children").read_text().split():
+        status = Path(f"/proc/{child}/status").read_text().splitlines()
+        peak += next((int(line.split()[1]) for line in status if line.startswith("VmHWM")), 0)
+    return peak // 1024
+
+
+def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for name, system in systems.items():
+        started = time.perf_counter()
+        error = None
+        try:
+            verdict = system.check(row["doc"], row["claim"])
+        except Exception as failure:
+            verdict = Verdict(0, None)
+            error = type(failure).__name__
+        entry: dict[str, Any] = {
+            "pred": verdict.pred,
+            "score": verdict.score,
+            "ms": round((time.perf_counter() - started) * 1000, 2),
+            "error": error,
+        }
+        if verdict.verdicts is not None:
+            entry["verdicts"] = verdict.verdicts
+        out[name] = entry
+    return out
+
+
+def run(args: argparse.Namespace) -> None:
+    resource.setrlimit(resource.RLIMIT_DATA, (MEMORY_CAP_BYTES, MEMORY_CAP_BYTES))
+    rows = load_subset(args.subset, os.environ.get("HF_TOKEN"))
+    chosen = sample(rows, args.max_per_subset, args.seed)[args.chunk :: args.chunks]
+    systems = build(args.systems)
+    deadline = time.monotonic() + args.time_budget_minutes * 60
+    records = []
+    for index in chosen:
+        if time.monotonic() > deadline:
+            break
+        row = rows[index]
+        records.append(
+            {
+                "i": index,
+                "label": int(row["label"]),
+                "doc_chars": len(row["doc"]),
+                "claim_chars": len(row["claim"]),
+                "systems": score_claim(systems, row),
+            }
+        )
+        if len(records) % 25 == 0:
+            print(f"{args.subset}: {len(records)} of {len(chosen)}, peak RSS {peak_rss_mb()} MB", flush=True)
+    shard = {
+        "format": SHARD_FORMAT,
+        "dataset": DATASET,
+        "split": "test",
+        "seed": args.seed,
+        "subset": args.subset,
+        "n_test": len(rows),
+        "run": {
+            "id": os.environ.get("GITHUB_RUN_ID", "local"),
+            "commit": os.environ.get("GITHUB_SHA", "local"),
+            "hardware": hardware(),
+            "max_per_subset": args.max_per_subset,
+            "time_budget_minutes": args.time_budget_minutes,
+            "peak_rss_mb": peak_rss_mb(),
+        },
+        "systems": {name: system.meta for name, system in systems.items()},
+        "records": records,
+    }
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{args.subset}.{'-'.join(args.systems)}.{args.chunk}.json").write_text(
+        json.dumps(shard) + "\n", encoding="utf-8"
+    )
+    print(f"{args.subset}: wrote {len(records)} records, peak RSS {peak_rss_mb()} MB", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Score one LLM-AggreFact subset with every system")
+    parser.add_argument("--subset", required=True)
+    parser.add_argument("--systems", nargs="+", default=["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"])
+    parser.add_argument("--max-per-subset", type=int, default=0, help="0 scores every claim")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--chunk", type=int, default=0)
+    parser.add_argument("--chunks", type=int, default=1)
+    parser.add_argument("--time-budget-minutes", type=float, default=300)
+    parser.add_argument("--out", required=True)
+    run(parser.parse_args())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
