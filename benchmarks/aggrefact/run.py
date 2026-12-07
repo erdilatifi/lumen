@@ -49,9 +49,12 @@ class Lumen:
         import lumen_verify
 
         self.module = lumen_verify
-        ref, _, assurance = system.partition("@")[2].partition(":")
+        spec, _, assurance = system.partition("@")[2].partition(":")
+        ref, _, backend = spec.partition("+")
         self.assurance = assurance or "standard"
         built = f"built from {ref} at {os.environ.get('LUMEN_COMMIT', 'unknown')}" if ref else "as shipped"
+        if backend:
+            built += f" with backend {backend}"
         self.meta = {
             "name": f"Lumen verifier ({built}, assurance {self.assurance})",
             "license": "Apache-2.0",
@@ -66,6 +69,8 @@ class Lumen:
             lumen_verify.check("The cache is flushed.", ["The cache is flushed."], timeout=LUMEN_TIMEOUT_SECONDS)
             overhead.append((time.perf_counter() - started) * 1000)
         self.meta["call_overhead_ms_p50"] = round(sorted(overhead)[OVERHEAD_CALLS // 2], 2)
+        if backend:
+            self.meta["backend"] = backend
         if ref:
             self.meta["ref"] = ref
             self.meta["commit"] = os.environ.get("LUMEN_COMMIT", "unknown")
