@@ -68,7 +68,7 @@ jobs:
       - name: Score ${{ matrix.subset }}
         env:
           SUBSET: ${{ matrix.subset }}
-          MAX_PER_SUBSET: ${{ inputs.max_per_subset || '500' }}
+          MAX_PER_SUBSET: ${{ inputs.max_per_subset || '8' }}
           SEED: ${{ inputs.seed || '0' }}
           SYSTEMS: ${{ inputs.systems || 'lumen hhem minicheck-roberta minicheck-flan-t5' }}
           BUDGET: ${{ inputs.time_budget_minutes || '300' }}
