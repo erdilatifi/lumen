@@ -64,7 +64,7 @@ impl Engine {
         store.save_prompt("answer", &config.prompt("answer"))?;
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
-            llm: match LlmClient::new(config.providers.clone()) {
+            llm: match LlmClient::new(config.providers.clone())? {
                 llm if config.no_llm => llm.without_generation(),
                 llm => llm,
             },

@@ -246,7 +246,12 @@ jobs:
       - name: A container's memory limit is reported instead of the host's memory
         if: runner.os == 'Linux'
         run: |
-          docker run -d --name limited --network host --memory 4g -v "$PWD:/lumen" -w /lumen "ubuntu:$(. /etc/os-release && echo "$VERSION_ID")" \
+          image="ubuntu:$(. /etc/os-release && echo "$VERSION_ID")"
+          if docker run --rm -v "$PWD:/lumen" -w /lumen "$image" target/release/lumen serve --port 7702 --data-dir /tmp/data > "$RUNNER_TEMP/no-ca.log" 2>&1; then exit 1; fi
+          cat "$RUNNER_TEMP/no-ca.log"
+          grep "cannot build the HTTP client" "$RUNNER_TEMP/no-ca.log"
+          ! grep panicked "$RUNNER_TEMP/no-ca.log"
+          docker run -d --name limited --network host --memory 4g -v "$PWD:/lumen" -v /etc/ssl/certs:/etc/ssl/certs:ro -w /lumen "ubuntu:$(. /etc/os-release && echo "$VERSION_ID")" \
             target/release/lumen serve --port 7701 --data-dir /tmp/data
           for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:7701/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:7701/v1/system > "$RUNNER_TEMP/limited.json" || { docker logs limited; exit 1; }
