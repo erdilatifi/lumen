@@ -1,0 +1,57 @@
+name: verify-speed
+
+on:
+  pull_request:
+    paths:
+      - crates/lumen-verify/**
+      - crates/lumen-models/**
+      - benchmarks/verify-speed/**
+      - .github/workflows/verify-speed.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verdicts-and-speed:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Build head
+        run: cargo build --release --locked -p lumen-cli
+      - name: Download the verifier
+        run: target/release/lumen pull nli-deberta-v3-xsmall
+      - name: A pair scores the same alone and beside others
+        run: cargo test --release --locked -p lumen-cli --test verify_equivalence -- --ignored --nocapture
+      - name: Build base
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          CARGO_TARGET_DIR=target cargo build --release --locked -p lumen-cli --manifest-path "$RUNNER_TEMP/base/Cargo.toml"
+          cp target/release/lumen "$RUNNER_TEMP/lumen-base"
+          cargo build --release --locked -p lumen-cli
+      - name: Measure
+        run: |
+          python3 benchmarks/verify-speed/speed.py run --lumen "$RUNNER_TEMP/lumen-base" --commit "$BASE_SHA" --out "$RUNNER_TEMP/out/base"
+          python3 benchmarks/verify-speed/speed.py run --lumen target/release/lumen --commit "$HEAD_SHA" --out "$RUNNER_TEMP/out/head"
+          python3 benchmarks/verify-speed/speed.py report --base "$RUNNER_TEMP/out/base" --head "$RUNNER_TEMP/out/head" --out "$RUNNER_TEMP/out/results.md"
+          cat "$RUNNER_TEMP/out/results.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verify-speed
+          path: ${{ runner.temp }}/out
+      - name: Verdicts match the committed reference
+        run: |
+          if [ -f benchmarks/verify-speed/golden.jsonl ]; then
+            python3 benchmarks/verify-speed/speed.py check --golden benchmarks/verify-speed/golden.jsonl --verdicts "$RUNNER_TEMP/out/head/verdicts.jsonl"
+          fi

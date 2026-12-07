@@ -333,38 +333,21 @@ impl OnnxNli {
             entailment: record.supported_index,
             record: Some(record),
         };
-        me.scores(&[("probe".into(), "probe".into())])?;
+        me.score("probe", "probe")?;
         Ok(me)
     }
 
-    fn scores(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
+    fn score(&self, claim: &str, premise: &str) -> Result<f32> {
         let Some(record) = &self.record else {
-            let pairs: Vec<(&str, &str)> = pairs
-                .iter()
-                .map(|(claim, premise)| (premise.as_str(), claim.as_str()))
-                .collect();
-            return Ok(pair_logits(&self.encoder, &pairs)?
-                .iter()
-                .map(|logits| softmax_at(logits, self.entailment))
-                .collect());
+            let (_, logits) = self.encoder.run(vec![(premise, claim).into()])?;
+            return Ok(softmax_at(&logits, self.entailment));
         };
-        let tokenizer = &self.encoder.tokenizer;
-        let prompts = pairs
-            .iter()
-            .map(|(claim, premise)| prompt(tokenizer, record, premise, claim))
-            .collect::<Result<Vec<_>>>()?;
-        let lengths: Vec<usize> = prompts.iter().map(|p| p.bytes() / 3).collect();
-        let mut out = vec![0.0; prompts.len()];
-        for group in batches(&lengths) {
-            let inputs = group.iter().map(|&i| prompts[i].input()).collect();
-            let (shape, data) = self.encoder.run(inputs)?;
-            let rows = rows(&shape, &data, record.output, self.entailment)
-                .ok_or_else(|| shape_error(&self.id, &shape))?;
-            for (row, logits) in rows.enumerate() {
-                out[group[row]] = supported(logits, self.entailment);
-            }
-        }
-        Ok(out)
+        let prompt = prompt(&self.encoder.tokenizer, record, premise, claim)?;
+        let (shape, data) = self.encoder.run(vec![prompt.input()])?;
+        let logits = rows(&shape, &data, record.output, self.entailment)
+            .and_then(|mut rows| rows.next())
+            .ok_or_else(|| shape_error(&self.id, &shape))?;
+        Ok(supported(logits, self.entailment))
     }
 }
 
@@ -402,13 +385,6 @@ impl Prompt {
         match self {
             Prompt::Pair(premise, claim) => (premise.as_str(), claim.as_str()).into(),
             Prompt::Single(text) => text.as_str().into(),
-        }
-    }
-
-    fn bytes(&self) -> usize {
-        match self {
-            Prompt::Pair(premise, claim) => premise.len() + claim.len(),
-            Prompt::Single(text) => text.len(),
         }
     }
 }
@@ -490,15 +466,10 @@ impl Verifier for OnnxNli {
     }
 
     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>> {
-        let pairs: Vec<(String, String)> = premises
+        premises
             .iter()
-            .map(|p| (claim.to_string(), p.clone()))
-            .collect();
-        self.scores(&pairs)
-    }
-
-    fn entailment_pairs(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
-        self.scores(pairs)
+            .map(|premise| self.score(claim, premise))
+            .collect()
     }
 
     fn tuning(&self) -> Option<Tuning> {
@@ -583,35 +554,6 @@ impl Reader for OnnxReader {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    #[ignore = "needs nli-deberta-v3-xsmall in the models directory"]
-    fn batched_pairs_match_single_pairs() {
-        let root = crate::download::models_dir();
-        let spec = crate::registry::spec("nli-deberta-v3-xsmall").unwrap();
-        let dir = crate::download::present(spec, &root).unwrap();
-        let nli = OnnxNli::load(spec.id, &dir).unwrap();
-        let premises = [
-            "The cache is flushed when the server stops.",
-            "Logs rotate daily at midnight, and old logs are compressed after a week of storage.",
-            "The pool has 4 workers.",
-        ];
-        let claims = ["The cache is flushed on shutdown.", "Logs rotate weekly."];
-        let pairs: Vec<(String, String)> = claims
-            .iter()
-            .flat_map(|c| premises.iter().map(|p| (c.to_string(), p.to_string())))
-            .collect();
-        let batched = nli.entailment_pairs(&pairs).unwrap();
-        for ((claim, premise), score) in pairs.iter().zip(batched) {
-            let single = nli
-                .entailment(claim, std::slice::from_ref(premise))
-                .unwrap()[0];
-            assert!(
-                (single - score).abs() <= 0.02,
-                "{claim} / {premise}: {single} vs {score}"
-            );
-        }
-    }
 
     #[test]
     fn finds_entailment_label() {

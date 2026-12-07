@@ -12,7 +12,7 @@ use lumen_core::traits::Verifier;
 use lumen_models::{Hardware, ModelsError};
 use lumen_verify::typed::Glossary;
 use lumen_verify::{
-    Checker, Escalation, FORMAT, Lazy, Limits, Loaded, Outcome, Pairs, Reason, Report, Request,
+    Checker, Escalation, FORMAT, Lazy, Limits, Loaded, Outcome, Reason, Report, Request,
     VerdictName, VerifyError,
 };
 use serde_json::{Map, Value, json};
@@ -613,7 +613,6 @@ struct Checked {
     reports: Vec<Report>,
     millis: Vec<f64>,
     seconds: f64,
-    pairs: Pairs,
     quoted: usize,
 }
 
@@ -623,7 +622,6 @@ fn check_all(checker: Option<&Checker>, requests: &[Request], limits: &Limits) -
         reports: Vec::with_capacity(requests.len()),
         millis: Vec::with_capacity(requests.len()),
         seconds: 0.0,
-        pairs: Pairs::default(),
         quoted: 0,
     };
     for request in requests {
@@ -632,12 +630,10 @@ fn check_all(checker: Option<&Checker>, requests: &[Request], limits: &Limits) -
             Some(checker) => checker.check(request, limits)?,
             None => Outcome {
                 report: lumen_verify::check::check_exact(request, limits)?,
-                pairs: Pairs::default(),
                 quoted: 0,
             },
         };
         checked.millis.push(t.elapsed().as_secs_f64() * 1000.0);
-        checked.pairs += outcome.pairs;
         checked.quoted += outcome.quoted;
         checked.reports.push(outcome.report);
     }
@@ -668,14 +664,11 @@ impl Checked {
             .collect();
         let skipped = all().filter(|s| !checkable(&s.reasons)).count();
         format!(
-            "verify: {} requests, {sentences} sentences, {:.3} s, {rate:.1} sentences/s, p50 {:.1} ms, p95 {:.1} ms, pairs_batched {}, pairs_live {}, pairs_unused {}; {} (quoted {}, not checkable {skipped})",
+            "verify: {} requests, {sentences} sentences, {:.3} s, {rate:.1} sentences/s, p50 {:.1} ms, p95 {:.1} ms; {} (quoted {}, not checkable {skipped})",
             self.reports.len(),
             self.seconds,
             percentile(&millis, 0.50),
             percentile(&millis, 0.95),
-            self.pairs.batched,
-            self.pairs.live,
-            self.pairs.unused,
             mix.join(", "),
             self.quoted,
         )

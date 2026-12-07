@@ -193,7 +193,6 @@ fn typed_guards_overrule_an_entailing_score() {
     );
     let off = fixed(&[], answer, &[small]);
     assert_eq!(only(&off.report).0, VerdictName::Partial);
-    assert_eq!(on.pairs, off.pairs);
 }
 
 #[test]
