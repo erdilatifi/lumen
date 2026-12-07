@@ -172,6 +172,21 @@ pub const SPECS: &[Spec] = &[
         ],
     },
     Spec {
+        id: "nli-deberta-v3-large",
+        repo: "Xenova/nli-deberta-v3-large",
+        revision: "b3fb358d38ffce0c1bd808a76bb12456d0159b76",
+        kind: ModelKind::Nli,
+        dim: 3,
+        query_prefix: "",
+        weights: INT8,
+        data: None,
+        sha256: [
+            "21976d6cd419abae4866a821020414d44c6bbcc52468d14605cf0f91cd1e1469",
+            "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
+            "e2e5c3152a6d47f634062ae3815d8b92dd6dd1d19999b293f219620c17c48385",
+        ],
+    },
+    Spec {
         id: "nli-deberta-v3-xsmall-fp32",
         repo: "Xenova/nli-deberta-v3-xsmall",
         revision: "2a4f614a701367a02d51389039afc998faeda637",
