@@ -2745,7 +2745,7 @@
           },
           "embedder": {
             "type": "string",
-            "default": "bge-small-en-v1.5"
+            "default": "granite-embedding-small-english-r2"
           },
           "generation": {
             "$ref": "#/components/schemas/GenerationConfig",
@@ -2775,7 +2775,7 @@
             "$ref": "#/components/schemas/RerankConfig",
             "default": {
               "enabled": false,
-              "model": "ms-marco-minilm-l6",
+              "model": "granite-reranker-english-r2",
               "top_n": 10
             }
           },
@@ -3628,7 +3628,7 @@
           },
           "model": {
             "type": "string",
-            "default": "ms-marco-minilm-l6"
+            "default": "granite-reranker-english-r2"
           },
           "top_n": {
             "type": "integer",
@@ -4849,6 +4849,13 @@
               "null"
             ],
             "format": "float",
+            "default": null
+          },
+          "relevance_model": {
+            "type": [
+              "string",
+              "null"
+            ],
             "default": null
           },
           "slots": {

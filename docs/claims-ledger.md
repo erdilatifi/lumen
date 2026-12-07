@@ -10,6 +10,8 @@ Label types:
 - **constructed**: the label follows from how the item was built (a known edit, a known swap, an injected payload).
 - **measured**: a timing or a size; no label is involved.
 
+Pipeline: every claim below that depends on the pipeline was measured before M49, with the default of that time, kept as `configs/pipelines/m48-default.yaml` (`bge-small-en-v1.5` embedder, `ms-marco-minilm-l6` relevance check at 0.05). M49 made IBM's granite embedder and cross-encoder the default after dev-only measurements (`docs/adr/0019-commercial-default-models.md`); the claims are not remeasured on the frozen test splits until the owner approves the confirm-tier read in open item O49.
+
 | # | Claim (README "Proof" and "Limits") | Source | Label type | Status | Known problems |
 | --- | --- | --- | --- | --- | --- |
 | <a id="claim-1"></a>1 | Retrieval, Rust Book and Reference, recall@2k 0.893 | `benchmarks/results/rust-synth-a3-context.md` (default-context/hybrid), `docs/devlog/M2.md` | synthetic-retrieval-labelled | stands, as labelled | Questions and spans written by an LLM from one passage; another passage may also answer. |

@@ -930,7 +930,7 @@ export interface components {
              *     }
              */
             chunker: components["schemas"]["ChunkerConfig"];
-            /** @default bge-small-en-v1.5 */
+            /** @default granite-embedding-small-english-r2 */
             embedder: string;
             /**
              * @default {
@@ -957,7 +957,7 @@ export interface components {
             /**
              * @default {
              *       "enabled": false,
-             *       "model": "ms-marco-minilm-l6",
+             *       "model": "granite-reranker-english-r2",
              *       "top_n": 10
              *     }
              */
@@ -1161,7 +1161,7 @@ export interface components {
         RerankConfig: {
             /** @default false */
             enabled: boolean;
-            /** @default ms-marco-minilm-l6 */
+            /** @default granite-reranker-english-r2 */
             model: string;
             /** @default 10 */
             top_n: number;
@@ -1488,6 +1488,8 @@ export interface components {
              * @default null
              */
             relevance_min: number | null;
+            /** @default null */
+            relevance_model: string | null;
             /** @default false */
             slots: boolean;
             /** @default false */

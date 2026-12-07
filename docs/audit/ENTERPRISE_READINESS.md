@@ -4,7 +4,7 @@ Date: 2026-12-01. Companion to `docs/audit/TECHNICAL_AUDIT.md`, which holds the 
 
 ## Verdict
 
-Lumen is ready for a single team that runs it on its own hardware and trusts its administrators. It is not enterprise-ready: it has no tenants, no single sign-on, no quotas and no encryption at rest, and its default reranker and thresholds carry non-commercial terms. "Still open" lists how each was decided.
+Lumen is ready for a single team that runs it on its own hardware and trusts its administrators. It is not enterprise-ready: it has no tenants, no single sign-on, no quotas and no encryption at rest, and whether the corpora its encoders were pretrained on carry terms is a legal question left open (O48); its default models' licences and supervised training data allow commercial use (ADR 0019). "Still open" lists how each was decided.
 
 ## Before and after
 
@@ -37,7 +37,7 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 | ENT-1 | Organizations and tenants, SSO or OIDC, per-key quotas | Decided in M48: they stay non-goals, as PLAN v2 lists them; adding them changes the data, auth and threat models, so they belong to a later plan. |
 | ENT-2 | Encryption at rest | Decided in M48: volume encryption, as the security guide describes; SQLCipher is not adopted, since it adds a C dependency and key management. |
 | INJ-1 | Whether a real LLM obeys unscrubbed injected instructions | Owner approval for a paid hosted-LLM run; a local LLM is excluded on the build machine. |
-| LIC-1 | A commercially usable default reranker and thresholds | Decided in M48: the defaults stay and their terms are disclosed; a commercial deployment removes `verify.relevance_min` and does not pass `--rerank`, so the reranker never runs. |
+| LIC-1 | A commercially usable default reranker and thresholds | Fixed in M49: the default and `commercial` pipelines load IBM's granite embedder and cross-encoder, trained without MS MARCO, with no significant loss on any dev set and 57 to 108 ms more engine time (`docs/adr/0019-commercial-default-models.md`); the relevance threshold was fitted on Lumen's own dev sets and the cascade band reproduces on the swap set. Pretraining corpora: O48. |
 
 ## Checks run on 2026-12-01
 
