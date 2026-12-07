@@ -1,5 +1,30 @@
 # Quickstart
 
+## Check an answer from Python
+
+```
+pip install lumen-verify
+python -m lumen_verify pull nli-deberta-v3-xsmall
+```
+
+The second command downloads the verifier model once. Save this as `check.py` and run it:
+
+```python
+from lumen_verify import check
+
+passages = ["The server keeps traces for 30 days. Backups run every night."]
+answer = "Traces are kept for 30 days. Traces are encrypted with AES-256."
+for s in check(answer, passages)["sentences"]:
+    print(f"{s['verdict']:<12}{s['text']}")
+```
+
+```text
+supported   Traces are kept for 30 days.
+unsupported Traces are encrypted with AES-256.
+```
+
+The second sentence is rejected because the passage says nothing about encryption. Other platforms, timeouts and errors are in [Quickstart: Python](quickstart/python.md); the command line, proxy and GitHub Action have their own pages beside it.
+
 ## Score your own retrieval (five minutes, no server)
 
 You need Python 3.13 and [uv](https://docs.astral.sh/uv/). No model or API key is needed.

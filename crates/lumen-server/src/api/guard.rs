@@ -82,6 +82,16 @@ pub fn admit(engine: &Engine) -> Result<(), ApiError> {
     })
 }
 
+#[derive(Debug, Clone)]
+pub struct AuditDetail(pub Vec<String>);
+
+fn audited_path(path: &str, detail: Option<&AuditDetail>) -> String {
+    match detail {
+        Some(AuditDetail(tools)) if !tools.is_empty() => format!("{path}#{}", tools.join(",")),
+        _ => path.to_string(),
+    }
+}
+
 pub struct GuardState {
     pub engine: Arc<Engine>,
     pub limiter: RateLimiter,
@@ -204,7 +214,7 @@ pub async fn guard(
     if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
         let store = engine.store.clone();
         let status = response.status().as_u16();
-        let audit_path = path.clone();
+        let audit_path = audited_path(&path, response.extensions().get());
         let written = tokio::task::spawn_blocking(move || {
             store.record_audit(&actor, method.as_str(), &audit_path, status)
         })

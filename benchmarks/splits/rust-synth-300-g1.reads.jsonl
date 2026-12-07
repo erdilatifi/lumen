@@ -45,5 +45,8 @@
 {"at": 1796595170, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}
 {"at": 1796595239, "tier": "dev", "purpose": "trust o1-commercial-rust", "candidate": null, "milestone": null}
 {"at": 1796595359, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}
+{"at": 1796644324, "tier": "dev", "purpose": "regrade-shown", "candidate": null, "milestone": null}
+{"at": 1796644391, "tier": "dev", "purpose": "risk-coverage", "candidate": null, "milestone": null}
+{"at": 1796644414, "tier": "dev", "purpose": "regrade-shown", "candidate": null, "milestone": null}
 {"at": 1796648945, "tier": "dev", "purpose": "trust m56-dryrun-rust", "candidate": "m49-granite-default", "milestone": "M56"}
 {"at": 1796649262, "tier": "confirm", "purpose": "trust m56-confirm-rust", "candidate": "m49-granite-default", "milestone": "M56"}

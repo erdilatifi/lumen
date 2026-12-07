@@ -26,7 +26,7 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 ## What the audit log does not cover
 
 - Requests refused by the guard itself (`401`, browser-origin refusals, `429`) are not recorded; they never reach a handler.
-- MCP calls over HTTP are recorded as `POST /mcp`, without the tool name.
+- MCP calls over HTTP are recorded with the tool names (`/mcp#index_source`, since M53), without their arguments.
 - Reads are not recorded.
 - The log lives in the same SQLite file as the data, so a person with write access to the data directory can edit it.
 
@@ -34,8 +34,8 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 
 | Item | What is missing | Blocker |
 | --- | --- | --- |
-| ENT-1 | Organizations and tenants, SSO or OIDC, per-key quotas | Decided in M48: they stay non-goals, as PLAN v2 lists them; adding them changes the data, auth and threat models, so they belong to a later plan. |
-| ENT-2 | Encryption at rest | Decided in M48: volume encryption, as the security guide describes; SQLCipher is not adopted, since it adds a C dependency and key management. |
+| ENT-1 | Organizations and tenants, SSO or OIDC, per-key quotas | Owner decision: M48 keeps them non-goals; reopening them needs a new plan, since they change the data, auth and threat models. |
+| ENT-2 | Encryption at rest | Nothing to build: resolved in M48 by decision, volume encryption as the security guide describes. SQLCipher is not adopted, since it adds a C dependency and key management. |
 | INJ-1 | Whether a real LLM obeys unscrubbed injected instructions | Owner approval for a paid hosted-LLM run; a local LLM is excluded on the build machine. |
 | LIC-1 | A commercially usable default reranker and thresholds | Fixed in M49: the default and `commercial` pipelines load IBM's granite embedder and cross-encoder, trained without MS MARCO, with no significant loss on any dev set and 57 to 108 ms more engine time (`docs/adr/0019-commercial-default-models.md`); the relevance threshold was fitted on Lumen's own dev sets and the cascade band reproduces on the swap set. Pretraining corpora: settled by owner policy, M56 (ADR 0019). |
 
@@ -52,7 +52,7 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 | `cargo deny` / `cargo audit` | not run locally (tools not installed); the `cargo-deny` CI job covers them |
 | Benchmarks against baselines | not rerun: no commit in this remediation touches retrieval, reranking or verification code; the one calibration change (`04b5e46`) stores the chosen point in new files and changes no threshold, and the evaluation freeze forbids retuning |
 
-The audit write adds one SQLite insert to each non-read request; reads are unchanged. Its latency cost was not measured (UNKNOWN).
+The audit write adds one SQLite insert to each non-read request; reads are unchanged. Measured in M53 on a GitHub runner: a whole audited `POST /mcp` ping took 0.34 ms p50 and 0.37 ms p95, an upper bound on the write (`benchmarks/verify-load/results.md`).
 
 ## What a buyer can check
 
