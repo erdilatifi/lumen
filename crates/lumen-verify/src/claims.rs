@@ -11,6 +11,8 @@ use lumen_core::traits::{Tuning, Verifier};
 use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
 
+use crate::margin;
+
 pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
 static CITATION: LazyLock<Regex> =
@@ -37,6 +39,9 @@ const PREMISES: usize = 3;
 const WINDOWS: usize = 2;
 const WINDOW_CHARS: usize = 600;
 const WINDOW_BELOW: f32 = 0.75;
+const CHUNK_CHARS: usize = 1500;
+const MAX_CHUNKS: usize = 16;
+const CHUNKS_KEPT: usize = 2;
 const PROSE_MIN: f32 = 0.25;
 const CODE_MIN: f32 = 0.4;
 const MIN_CODE_LINE: usize = 8;
@@ -202,6 +207,68 @@ fn windows(premises: &[Premise]) -> Vec<Premise> {
         }
     }
     out
+}
+
+fn chunks(premises: &[Premise]) -> Vec<Premise> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while from < premises.len() {
+        let first = &premises[from];
+        let to = premises[from..]
+            .iter()
+            .position(|p| p.tag != first.tag || p.document_id != first.document_id)
+            .map_or(premises.len(), |n| from + n);
+        out.extend(spans(&premises[from..to]));
+        from = to;
+    }
+    out
+}
+
+fn spans(run: &[Premise]) -> Vec<Premise> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    loop {
+        let mut chunk = run[start].clone();
+        let mut end = start + 1;
+        let mut stride = None;
+        while end < run.len() && chunk.text.len() + 1 + run[end].text.len() <= CHUNK_CHARS {
+            if stride.is_none() && chunk.text.len() >= CHUNK_CHARS / 2 {
+                stride = Some(end);
+            }
+            chunk.text = format!("{} {}", chunk.text, run[end].text);
+            chunk.end = run[end].end;
+            end += 1;
+        }
+        out.push(chunk);
+        if end >= run.len() {
+            return out;
+        }
+        start = stride.unwrap_or(end);
+    }
+}
+
+fn read_whole(
+    verifier: &dyn Verifier,
+    claim: &str,
+    all: &[Premise],
+    candidates: &[Premise],
+) -> Vec<(f32, Premise)> {
+    let fresh: Vec<Premise> = chunks(all)
+        .into_iter()
+        .filter(|c| {
+            !candidates
+                .iter()
+                .any(|p| p.tag == c.tag && p.start == c.start && p.end == c.end)
+        })
+        .collect();
+    let read = closest(claim, fresh, MAX_CHUNKS);
+    let mut scored: Vec<(f32, Premise)> = entail(verifier, claim, &read)
+        .into_iter()
+        .zip(read)
+        .collect();
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    scored.truncate(CHUNKS_KEPT);
+    scored
 }
 
 fn closest(claim: &str, premises: Vec<Premise>, n: usize) -> Vec<Premise> {
@@ -540,6 +607,13 @@ pub fn assess_cited(
         let joined = closest(&claim, windows(&all), WINDOWS);
         scores.extend(entail(verifier, &claim, &joined));
         candidates.extend(joined);
+    }
+    let decisive = t.supported + margin::for_backend(verifier.id(), verifier.tuning());
+    if scores.iter().all(|s| *s < decisive) {
+        for (score, chunk) in read_whole(verifier, &claim, &all, &candidates) {
+            scores.push(score);
+            candidates.push(chunk);
+        }
     }
     if scores.iter().all(|s| *s < t.supported) {
         in_context(
