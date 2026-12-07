@@ -104,5 +104,5 @@ Project policy, set by the owner on 2026-12-07 (M56). It is not legal advice and
 
 - Answers cost about 60 to 110 ms more engine time and the server 133 to 162 MB more peak RAM on the 5.8 GB laptop.
 - Existing indexes keep the embedder they were built with and keep working; a new index of an existing collection is needed to use the new embedder.
-- The README's measured claims were taken with the default before M49. They are labelled with `m48-default.yaml` in the claims ledger; they are not remeasured, because the test splits are frozen. A confirm-tier read of the new default needs the owner's approval (open item O49).
+- The shipped default was read once on the confirm tier in M56 (claims 72 and 73 in the claims ledger). The older pipeline-dependent figures were taken with `m48-default.yaml` and are labelled so.
 - `machine-checks.yml` checks the granite reranker's int8 file against IBM's checkpoint on every run.

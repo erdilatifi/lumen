@@ -109,3 +109,7 @@ Cost on the laptop, CPU only, int8 ONNX: `xsmall` p50 3,275.8 ms, 1.8 sentences 
 The typed guards fired on 5 of 1,163 human-supported sentences (0.43% [0.18, 1.00]) with either NLI backend, inside the 2% limit.
 
 `small` passes the cost limits of the default-backend rule but would replace the default only if the lower bound of its gain were above 0. It is -0.016, so `nli-deberta-v3-xsmall` stays the default. A monotone combiner of the NLI and lexical scores, fitted out of fold by question group, reached 0.704 [0.659, 0.753], below `xsmall` with guards; it is exploratory and not used.
+
+## Confirm-tier read of the shipped default, M56
+
+`benchmarks/relevance/confirm.ps1` read the confirm tier of `rust-synth-300` and `rmcp-synth-300` once each with `default.yaml`; the reads are in `benchmarks/splits/*.reads.jsonl`, and a second read by the same candidate is refused. Results: `benchmarks/results/m56-confirm-rust.md` and `benchmarks/results/m56-confirm-rmcp.md`, with a reproducibility record beside each.
