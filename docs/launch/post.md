@@ -28,3 +28,7 @@ The [method write-up](../method/paper.md) gives the protocol, the frozen splits 
 ### Try it
 
 The [user guide](https://erdilatifi.github.io/lumen/) has a quickstart for each path.
+
+### Compared with other checkers
+
+On LLM-AggreFact, Lumen is the fastest of four checkers and the least accurate, lowest on every one of 11 subsets: average balanced accuracy 63.2%, against 71.9% for HHEM-2.1-Open and 73.2% to 74.4% for the two MiniCheck models. Median time per claim on CPU is 0.22 s, against 0.73 s for HHEM and 2.50 s to 2.76 s for MiniCheck (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)). Choose one of the others if accuracy matters most.

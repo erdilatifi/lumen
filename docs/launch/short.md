@@ -4,7 +4,7 @@
 
 ## 1
 
-Lumen checks each sentence of a RAG answer against the passages it cites and says "not found" instead of guessing. One Rust binary, small CPU models, Apache-2.0 code; the default relevance model is non-commercial, and one config line turns it off. Every number in the README links a row in a claims ledger.
+Lumen checks each sentence of a RAG answer against the passages it cites and says "not found" instead of guessing. One Rust binary, small CPU models, Apache-2.0 code and default model weights. Every number in the README links a row in a claims ledger.
 
 ## 2
 
