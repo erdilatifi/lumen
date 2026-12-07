@@ -116,6 +116,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O47 | Blind human validation of the synthetic gold spans behind claims 1, 2 and 12: label the 150 sheets in `benchmarks/audit/2026-11-20-span-validation/`; until then the Lab screen says the check is pending | owner naming two reviewers | M48 |
 | O48 | Whether the corpora an encoder was pretrained on (DeBERTa-v3 under both verifiers, RoBERTa under the reader, the encoder under `bge-small-en-v1.5`) carry terms into the weights; ADR 0019 records the facts and takes no legal position | owner legal judgement | M49 |
 | O49 | Read the new default (granite embedder and cross-encoder) once on the confirm tier of `rust-synth-300` and `rmcp-synth-300`; M49 measured it on dev only | owner approval for a confirm-tier read under the evaluation freeze | M49 |
+| O50 | LLM-AggreFact head-to-head: run it and replace the placeholder in the README with ledger-backed results | the owner adds a repository secret `HF_TOKEN` from a Hugging Face account that accepted the terms of the gated `lytang/LLM-AggreFact` dataset | M52 |
 
 Dropped from the devlog lists:
 
