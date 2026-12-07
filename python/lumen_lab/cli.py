@@ -61,6 +61,7 @@ from lumen_lab import (
     readme_claims,
     record,
     reference,
+    regrade,
     replay,
     revbench,
     revisions,
@@ -1024,6 +1025,82 @@ def judged(
 
 def read_db(path: str) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+
+
+def cmd_regrade_shown(args: argparse.Namespace) -> None:
+    db = read_db(args.db)
+    model = f"{args.judge}/{providers()[args.judge].model}"
+    judge = Llm(providers()[args.judge], rpm=args.rpm)
+    records: list[dict[str, Any]] = []
+    blocked: Counter[str] = Counter()
+    affected: Counter[str] = Counter()
+
+    def text(document_id: str) -> str:
+        found = db.execute("select text from documents where id = ?", (document_id,)).fetchone()
+        return str(found[0]) if found else ""
+
+    for run in args.runs:
+        corpus = run.split("-")[0]
+        eval_set, split = selective.CORPORA[corpus]
+        cases = {c["id"]: c for c in selective.load_cases(db, eval_set)}
+        opened: set[str] = set()
+        for tier in args.tiers:
+            try:
+                chosen = tiers.open_tier(
+                    split, tier, list(cases.values()), "regrade-shown", args.candidate, args.milestone
+                )
+            except tiers.ReadRefused as e:
+                sys.exit(f"refused: {e}")
+            opened |= {c["id"] for c in chosen}
+        for case_id, row in sorted(stage2.load_rows(RUNS / "stage2" / f"{run}.jsonl").items()):
+            if not regrade.differs(row):
+                continue
+            affected[run] += 1
+            if case_id not in opened:
+                blocked[run] += 1
+                continue
+            case = cases[case_id]
+            reference = db.execute("select answer from eval_cases where id = ?", (case_id,)).fetchone()
+            hits = db.execute(
+                "select sources, confidence, generator, claims from traces where query = ? and answer = ?",
+                (case["question"], row["answer"]),
+            ).fetchall()
+            try:
+                _, checked = claimaudit.trace(hits, row)
+            except audit.Invalid as e:
+                sys.exit(f"{run} {case_id}: {e}")
+            visible = regrade.shown_text(row["answer"], checked)
+            graded = stage2.judge(
+                judge,
+                {**case, "answer": reference[0] if reference else ""},
+                {**row, "shown": visible},
+                stage2.evidence(text, case),
+            )
+            if graded is None:
+                sys.exit(f"{run} {case_id}: the judge gave no verdict")
+            records.append(
+                {
+                    "run": run,
+                    "case_id": case_id,
+                    "eval_set": eval_set,
+                    "split": split,
+                    "draft_verdict": stage2.verdict(row),
+                    "shown_verdict": graded["verdict"],
+                    "reason": graded["reason"],
+                    "dropped": sum(1 for c in checked if c["verdict"] != regrade.SUPPORTED),
+                    "judge": model,
+                }
+            )
+    out = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    header = provenance(selective.SEED, "+".join(args.tiers))
+    out.write_text(
+        regrade.report(args.runs, records, blocked, affected, model, header),
+        encoding="utf-8",
+        newline="\n",
+    )
+    labels = ROOT / "benchmarks" / "labels" / f"{args.name}.jsonl"
+    labels.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8", newline="\n")
+    print(f"{len(records)} regraded, {sum(blocked.values())} outside the opened tiers -> {out}")
 
 
 def cmd_risk_coverage(args: argparse.Namespace) -> None:
@@ -2976,6 +3053,17 @@ def main() -> None:
     p.add_argument("--adjudication")
     p.add_argument("--one-labeller", action="store_true", help="both label files are one person's two passes")
     p.set_defaults(func=cmd_span_analyse)
+
+    p = sub.add_parser("regrade-shown", help="grade saved stage-2 answers again on the text a reader saw")
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--runs", nargs="+", default=list(selective.DESIGN), help="saved stage-2 runs, named <corpus>-...")
+    p.add_argument("--judge", default="groq")
+    p.add_argument("--rpm", type=float, default=10.0)
+    p.add_argument("--tiers", nargs="+", default=[tiers.DEV], choices=tiers.TIERS, help="each read is logged")
+    p.add_argument("--candidate", help="needed to open the confirmation tier")
+    p.add_argument("--milestone", help="needed to open the sealed tier")
+    p.add_argument("--name", default="answer-quality-shown-regrade")
+    p.set_defaults(func=cmd_regrade_shown)
 
     judge_audit = str(ROOT / "benchmarks" / "labels" / "judge-audit.jsonl")
     blind = ROOT / "benchmarks" / "audit" / "2026-11-20-blind-answer-audit"
