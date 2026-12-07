@@ -120,9 +120,21 @@ jobs:
           uv sync --frozen
           uv run ruff check .
           uv run ruff format --check .
-          uv run mypy lumen_verify tests hatch_build.py
+          uv run mypy lumen_verify/__init__.py lumen_verify/grounding.py lumen_verify/pytest_plugin.py tests hatch_build.py
           for py in 3.11 3.13; do
             uv run --frozen --python "$py" pytest -q
+          done
+      - name: Python SDK integrations, one extra at a time
+        working-directory: sdk/python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/debug/lumen
+          RAGAS_DO_NOT_TRACK: "true"
+          DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+        run: |
+          for extra in langchain llamaindex haystack ragas deepeval; do
+            uv sync --frozen --extra "$extra"
+            uv run --no-sync mypy "lumen_verify/$extra.py" "tests/test_$extra.py"
+            LUMEN_REQUIRE_EXTRAS="$extra" uv run --no-sync pytest -q "tests/test_$extra.py" tests/test_docs_examples.py -rs
           done
       - name: Quickstart pages
         run: cargo test -p lumen-cli --test quickstart

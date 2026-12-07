@@ -101,7 +101,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
 | O11 | Rerun `benchmarks/proxy-latency/run.py` and `benchmarks/python-sdk/run.py` on a release build | a release build and a run on an otherwise idle machine; the processes that held `target/release/lumen.exe` (M45) were gone on 2026-12-06 (M46), so this waits only for a session that runs it | M39 |
 | O12 | Run the LangChain page against a hosted model; regrade the M30 answers with a hosted model | a hosted LLM key the owner approves | M31, M39 |
-| O13 | Point a live collector (Phoenix, Langfuse or Jaeger) at an exported trace file | a running collector of the owner's choosing | M40 |
+| O13 | Point a live collector (Phoenix, Langfuse or Jaeger) at an exported trace file | a running collector of the owner's choosing; M51 added an offline OTLP contract test and the Langfuse and Phoenix pages, which do not replace it | M40, M51 |
 | O15 | A real certificate and a measured miss rate m_u: run `lumen certify` on the owner's answers and label at `/certify` with hidden controls | two human reviewers | M35, M37, M38 |
 | O16 | Human labelling speed (the A4 figure is an AI agent's pace) | a human reviewer | M37 |
 | O17 | A real label stream and label rate for the monitor | human reviewers and the owner's deployment | M38 |
