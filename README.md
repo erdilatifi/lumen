@@ -246,7 +246,7 @@ Lumen runs end to end from a source build: ingest, ask, verify, proxy, certify, 
 
 ## Licence
 
-Apache-2.0 ([`LICENSE`](LICENSE)). The default pipeline's relevance check runs `ms-marco-minilm-l6`, trained on MS MARCO, whose terms allow non-commercial research use only. For commercial use, remove `verify.relevance_min` from the pipeline and do not pass `--rerank`; the [models page](docs/book/src/models.md) lists every model's licence and training data.
+Apache-2.0 ([`LICENSE`](LICENSE)). The default pipeline loads IBM's `granite-embedding-small-english-r2` and `granite-reranker-english-r2` (Apache-2.0, trained without MS MARCO) and the `nli-deberta-v3-xsmall` verifier (Apache-2.0, fine-tuned on SNLI and MultiNLI). The pipeline before M49, `configs/pipelines/m48-default.yaml`, used `ms-marco-minilm-l6`, whose MS MARCO training data allows non-commercial research use only; the measured claims in this README were taken with it. The [models page](docs/book/src/models.md) lists every model's licence and training data, and [ADR 0019](docs/adr/0019-commercial-default-models.md) records the audit and its measured cost.
 
 The recorded demo in `web/public/replay` and the benchmark claims in `benchmarks/labels` contain text from [The Rust Programming Language](https://github.com/rust-lang/book) and [The Rust Reference](https://github.com/rust-lang/reference), both © the Rust Project Developers and licensed under MIT or Apache-2.0. Corpus B, [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk), is fetched at a pinned commit and not redistributed.
 

@@ -18,3 +18,5 @@ print(reply.content)
 ```
 
 Start the proxy first with `lumen proxy --upstream https://api.openai.com/v1` and the upstream key in `LUMEN_UPSTREAM_API_KEY`. Passages reach the proxy as system messages or tool results, so a retriever's documents must be put in the prompt that way; the evidence rules are on the [proxy page](proxy.md).
+
+To check an answer you already have against its retrieved documents, use the `GroundingCheck` runnable on the [Integrations](integrations.md#langchain) page.

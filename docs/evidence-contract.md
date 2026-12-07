@@ -68,7 +68,7 @@ The command prints one line per item that needs attention and a count per verdic
 
 ## Tracing export
 
-`lumen evidence export` writes records as an OTLP/JSON trace file, so any OpenTelemetry collector, Phoenix or Langfuse can show them. The layout is `lumen-otel/0.1`, versioned apart from the record format. The schema is [`schemas/otel-0.1.json`](../schemas/otel-0.1.json), and [`schemas/examples/otel-0.1.json`](../schemas/examples/otel-0.1.json) is the export of the example record.
+`lumen evidence export` writes records as an OTLP/JSON trace file, so an OpenTelemetry collector can show them: the `trace-collector` job of `machine-checks.yml` posts an exported file to Jaeger and checks that every span is shown (run 47800040999). Phoenix and Langfuse take OTLP/HTTP too but have not been run against it. The layout is `lumen-otel/0.1`, versioned apart from the record format. The schema is [`schemas/otel-0.1.json`](../schemas/otel-0.1.json), and [`schemas/examples/otel-0.1.json`](../schemas/examples/otel-0.1.json) is the export of the example record.
 
 ```
 lumen evidence export evidence.jsonl --otlp trace.json

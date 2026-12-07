@@ -30,7 +30,7 @@ On the revision corpus (four Rust sources, each span cited against one revision 
 
 ## Send records to a tracing tool
 
-`lumen evidence export evidence.jsonl --otlp trace.json` writes the records as an OTLP/JSON trace with OpenInference span kinds: the answer as a guardrail span, the passages as a retriever span and one evaluator span per sentence. Post the file to a collector's `/v1/traces` or point its `otlpjsonfile` receiver at it; Lumen opens no connection. `lumen evidence import trace.json` turns the trace back into the same records. See `docs/evidence-contract.md#tracing-export`.
+`lumen evidence export evidence.jsonl --otlp trace.json` writes the records as an OTLP/JSON trace with OpenInference span kinds: the answer as a guardrail span, the passages as a retriever span and one evaluator span per sentence. Post the file to a collector's `/v1/traces` or point its `otlpjsonfile` receiver at it; Lumen opens no connection. A manual CI job posts an exported file to Jaeger and checks that it shows every span (`machine-checks.yml`, job `trace-collector`). `lumen evidence import trace.json` turns the trace back into the same records. See `docs/evidence-contract.md#tracing-export`.
 
 ## Span gold
 
