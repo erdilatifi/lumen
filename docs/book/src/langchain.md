@@ -1,6 +1,6 @@
 # LangChain
 
-LangChain's `ChatOpenAI` talks to the [verifying proxy](proxy.md) like any OpenAI-compatible server. The `langchain` workflow runs the code on this page as written against a hosted model, `openai/gpt-4o-mini` on GitHub Models, and fails unless the reply comes back `verified` (`examples/langchain/run.sh`).
+LangChain's `ChatOpenAI` talks to the [verifying proxy](proxy.md) like any OpenAI-compatible server. `examples/langchain/run.sh` runs the code on this page as written against a hosted model, Groq's `openai/gpt-oss-120b` by default, and fails unless the reply comes back `verified`. The `langchain` workflow runs it weekly once the repository has a `GROQ_API_KEY` secret; the last recorded run is in `benchmarks/results/langchain-hosted-2026-12-07.md`.
 
 ```python
 import subprocess
@@ -22,4 +22,4 @@ reply = llm.invoke([
 print(reply.response_metadata["headers"]["x-lumen-status"], reply.content)
 ```
 
-Start the proxy first with `lumen proxy --upstream https://api.openai.com/v1` and the upstream key in `LUMEN_UPSTREAM_API_KEY`. `x-lumen-status` is `verified` when at least one sentence is supported, and the reply then holds only supported sentences; the other values are on the [proxy page](proxy.md). Any OpenAI-compatible upstream works the same way. For GitHub Models, use `--upstream https://models.github.ai/inference --model openai/gpt-4o-mini` with a GitHub token that has the `models` permission as the upstream key. Passages reach the proxy as system messages or tool results, so a retriever's documents must be put in the prompt that way; the evidence rules are on the [proxy page](proxy.md).
+Start the proxy first with `lumen proxy --upstream https://api.openai.com/v1` and the upstream key in `LUMEN_UPSTREAM_API_KEY`. `x-lumen-status` is `verified` when at least one sentence is supported, and the reply then holds only supported sentences; the other values are on the [proxy page](proxy.md). Any OpenAI-compatible upstream works the same way. For Groq, use `--upstream https://api.groq.com/openai/v1 --model openai/gpt-oss-120b` with a Groq key in `LUMEN_UPSTREAM_API_KEY`; `--model` sends every request to that model, whatever the client names. Passages reach the proxy as system messages or tool results, so a retriever's documents must be put in the prompt that way; the evidence rules are on the [proxy page](proxy.md).

@@ -4,8 +4,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../lib/lexical.sh"
 
 : "${LUMEN_UPSTREAM_API_KEY:?set LUMEN_UPSTREAM_API_KEY to the upstream key}"
-upstream="${LANGCHAIN_UPSTREAM:-https://models.github.ai/inference}"
-model="${LANGCHAIN_MODEL:-openai/gpt-4o-mini}"
+upstream="${LANGCHAIN_UPSTREAM:-https://api.groq.com/openai/v1}"
+model="${LANGCHAIN_MODEL:-openai/gpt-oss-120b}"
 export LUMEN_PROXY_TOKEN="proxy-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 export PATH="$(dirname "$lumen"):$PATH"
 
