@@ -32,7 +32,7 @@ jobs:
         run: cargo build --release --locked -p lumen-cli
       - name: Download the verifier
         run: target/release/lumen pull nli-deberta-v3-xsmall
-      - name: A pair scores the same alone and beside others
+      - name: Scores do not depend on composition or order
         run: cargo test --release --locked -p lumen-cli --test verify_equivalence -- --ignored --nocapture
       - name: Build base
         run: |
