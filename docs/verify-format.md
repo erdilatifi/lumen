@@ -60,17 +60,17 @@ Unknown fields are rejected, so a misspelt `citation` cannot silently drop the c
     "backend_sha256": "…",
     "calibration": null,
     "mode": "default",
-    "uncertain_margin": 0.45
+    "uncertain_margin": 0.05
   },
   "status": "unsupported",
   "sentences": [
     {
       "index": 0, "start": 0, "end": 47,
       "text": "The retry limit was raised to 5 in version 2.3.",
-      "verdict": "uncertain", "score": 0.91, "probability": null,
+      "verdict": "uncertain", "score": 0.53, "probability": null,
       "reasons": ["low_margin"],
       "evidence": [
-        { "passage": "p1", "start": 0, "end": 47, "quote": "Version 2.3 raised the retry limit from 3 to 5.", "score": 0.91,
+        { "passage": "p1", "start": 0, "end": 47, "quote": "Version 2.3 raised the retry limit from 3 to 5.", "score": 0.53,
           "source": "changelog.md", "revision": "sha256:9f2c", "source_start": 1180, "source_end": 1227 }
       ]
     },
@@ -116,7 +116,7 @@ The numbers in this example are illustrative.
 | `unsupported` | No passage entails the sentence. |
 | `contradicted` | A passage contradicts it: a conflicting number, a swapped word or a flipped negation. |
 
-The supported threshold is 0.6 for `lexical` and 0.5 for NLI backends. The margins are 0.30 for `lexical` and 0.45 for NLI backends, fitted on 100 dev claims with one labeller and labelled exploratory (`benchmarks/results/verifier-margin.md`).
+The supported threshold is 0.6 for `lexical` and 0.5 for NLI backends. The margins are 0.30 for `lexical`, fitted on 100 dev claims with one labeller and labelled exploratory (`benchmarks/results/verifier-margin.md`), and 0.05 for NLI backends, fitted on the LLM-AggreFact dev split in M57 (`benchmarks/results/aggrefact-2026-12-07-ablation.md`).
 
 ### Reasons
 

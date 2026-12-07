@@ -1,0 +1,6 @@
+{"at": 1796637741, "tier": "test", "purpose": "M50: first head-to-head", "candidate": null, "milestone": "M50", "run": "47796055456"}
+{"at": 1796656081, "tier": "test", "purpose": "M50: rerun of three subsets lost to runners", "candidate": null, "milestone": "M50", "run": "47850252289"}
+{"at": 1796664281, "tier": "dev", "purpose": "M57: baseline of main built from source", "candidate": "lumen@main", "milestone": "M57", "run": "47878411449"}
+{"at": 1796664918, "tier": "dev", "purpose": "M57: ablation, whole-document chunks and guards", "candidate": "lumen@abl-chunks, abl-chunks-nocontra, abl-chunks-nounmatched, main", "milestone": "M57", "run": "47880566179"}
+{"at": 1796666588, "tier": "dev", "purpose": "M57: ablation, nli-deberta-v3-small and chunk gate", "candidate": "lumen@abl-small, abl-chunks-small, abl-chunks-gate05, main", "milestone": "M57", "run": "47886031400"}
+{"at": 1796668102, "tier": "dev", "purpose": "M57: ablation, premise ceiling, margin build, high assurance", "candidate": "lumen@abl-chunks-small, abl-chunks:high, abl-chunks-small-allprem, abl-chunks-small-m25", "milestone": "M57", "run": "47891015689"}
