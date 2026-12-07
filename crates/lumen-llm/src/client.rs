@@ -130,8 +130,13 @@ fn up(e: impl std::fmt::Display) -> Error {
     Error::Upstream(e.to_string())
 }
 
+fn client_error(error: reqwest::Error) -> Error {
+    let cause = std::error::Error::source(&error).map_or_else(String::new, |c| format!(": {c}"));
+    Error::Config(format!("cannot build the HTTP client: {error}{cause}"))
+}
+
 impl LlmClient {
-    pub fn new(configs: Vec<ProviderConfig>) -> Self {
+    pub fn new(configs: Vec<ProviderConfig>) -> Result<Self> {
         let providers = configs
             .into_iter()
             .map(|config| {
@@ -143,30 +148,31 @@ impl LlmClient {
                 let local = config
                     .local
                     .unwrap_or_else(|| is_local_url(&config.base_url));
-                Provider {
+                let http = reqwest::Client::builder()
+                    .connect_timeout(if local {
+                        Duration::from_millis(300)
+                    } else {
+                        Duration::from_secs(5)
+                    })
+                    .timeout(Duration::from_secs(config.timeout_secs))
+                    .build()
+                    .map_err(client_error)?;
+                Ok(Provider {
                     permits: Arc::new(Semaphore::new(config.max_concurrency.max(1))),
-                    http: reqwest::Client::builder()
-                        .connect_timeout(if local {
-                            Duration::from_millis(300)
-                        } else {
-                            Duration::from_secs(5)
-                        })
-                        .timeout(Duration::from_secs(config.timeout_secs))
-                        .build()
-                        .unwrap_or_default(),
+                    http,
                     breaker: Breaker::new(5, Duration::from_secs(30)),
                     api_key,
                     local,
                     config,
-                }
+                })
             })
-            .collect();
-        Self {
+            .collect::<Result<_>>()?;
+        Ok(Self {
             providers,
             cache: GenerationCache::new(512),
             retries: 3,
             no_llm: false,
-        }
+        })
     }
 
     pub fn without_generation(self) -> Self {
@@ -478,7 +484,8 @@ mod tests {
 
     #[test]
     fn local_only_blocks_remote_providers() {
-        let client = LlmClient::new(vec![provider("hosted", "https://api.example.com/v1", None)]);
+        let client =
+            LlmClient::new(vec![provider("hosted", "https://api.example.com/v1", None)]).unwrap();
         assert!(matches!(
             client.pick("default", LlmPolicy::LocalOnly),
             Err(Error::Policy(_))
@@ -491,7 +498,8 @@ mod tests {
         let client = LlmClient::new(vec![
             provider("hosted", "https://api.example.com/v1", None),
             provider("mock", "http://127.0.0.1:7701/v1", None),
-        ]);
+        ])
+        .unwrap();
         assert_eq!(
             client
                 .pick("default", LlmPolicy::LocalOnly)
@@ -528,7 +536,7 @@ mod tests {
     #[tokio::test]
     async fn no_llm_collections_reach_no_provider_even_a_local_one() {
         let (url, seen) = recording_listener().await;
-        let client = LlmClient::new(vec![provider("local", &url, None)]);
+        let client = LlmClient::new(vec![provider("local", &url, None)]).unwrap();
         for name in ["default", "local"] {
             let refused = client.stream(name, LlmPolicy::NoLlm, ask()).await;
             assert!(matches!(refused, Err(Error::Policy(_))));
@@ -544,7 +552,9 @@ mod tests {
     #[tokio::test]
     async fn a_client_without_generation_refuses_every_policy() {
         let (url, seen) = recording_listener().await;
-        let client = LlmClient::new(vec![provider("local", &url, None)]).without_generation();
+        let client = LlmClient::new(vec![provider("local", &url, None)])
+            .unwrap()
+            .without_generation();
         for policy in [
             LlmPolicy::LocalOnly,
             LlmPolicy::RemoteAllowed,
@@ -555,7 +565,7 @@ mod tests {
             assert!(matches!(refused, Err(Error::Policy(_))));
         }
         assert_eq!(seen.load(Ordering::SeqCst), 0);
-        let open = LlmClient::new(vec![provider("local", &url, None)]);
+        let open = LlmClient::new(vec![provider("local", &url, None)]).unwrap();
         assert!(
             open.stream("local", LlmPolicy::LocalOnly, ask())
                 .await
@@ -570,7 +580,8 @@ mod tests {
             "hosted",
             "https://api.example.com/v1",
             Some("LUMEN_TEST_MISSING_KEY"),
-        )]);
+        )])
+        .unwrap();
         assert!(matches!(
             client.pick("hosted", LlmPolicy::RemoteAllowed),
             Err(Error::Upstream(_))
@@ -621,7 +632,8 @@ connection: close
         let client = LlmClient::new(vec![
             provider("down", &closed_port_url().await, None),
             provider("up", &one_reply_server("hello").await, None),
-        ]);
+        ])
+        .unwrap();
         let request = ChatRequest {
             messages: vec![],
             model: None,
@@ -683,7 +695,7 @@ connection: close
             Some("LUMEN_TEST_UNSET_KEY"),
         );
         config.kind = kind;
-        let mut client = LlmClient::new(vec![config]);
+        let mut client = LlmClient::new(vec![config]).unwrap();
         client.providers[0].api_key = Some("secret-key".into());
         let request = ChatRequest {
             messages: vec![Message::system("cite"), Message::user("q")],

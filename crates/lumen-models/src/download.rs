@@ -17,12 +17,19 @@ pub fn models_dir() -> PathBuf {
         .join("models")
 }
 
-fn files(spec: &Spec) -> [(&'static str, &'static str, &'static str); 3] {
+fn files(spec: &Spec) -> Vec<(&'static str, &'static str, &'static str)> {
+    let data = spec.data.map(|(remote, sha256)| {
+        let local = remote.rsplit('/').next().unwrap_or(remote);
+        (remote, local, sha256)
+    });
     [
         (spec.weights, "model.onnx", spec.sha256[0]),
         ("tokenizer.json", "tokenizer.json", spec.sha256[1]),
         ("config.json", "config.json", spec.sha256[2]),
     ]
+    .into_iter()
+    .chain(data)
+    .collect()
 }
 
 pub fn checked(url: &str, bytes: &[u8], expected: &str) -> Result<()> {
@@ -128,6 +135,21 @@ mod tests {
                 assert!(sha256.chars().all(|c| c.is_ascii_hexdigit()), "{}", spec.id);
             }
         }
+    }
+
+    #[test]
+    fn external_weights_land_beside_the_graph_under_their_own_name() {
+        let spec = crate::registry::spec("granite-embedding-small-english-r2").unwrap();
+        let locals: Vec<&str> = files(spec).iter().map(|(_, local, _)| *local).collect();
+        assert_eq!(
+            locals,
+            [
+                "model.onnx",
+                "tokenizer.json",
+                "config.json",
+                "model_quantized.onnx_data"
+            ]
+        );
     }
 
     #[test]

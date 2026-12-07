@@ -167,6 +167,23 @@ def test_backend_exports_score_mdeberta_without_held_out_reads() -> None:
     assert "!${{ runner.temp }}/o28/*.reports.jsonl" in upload["with"]["path"]
 
 
+def test_trace_collector_shows_the_exported_trace_in_jaeger() -> None:
+    workflow = load("machine-checks.yml")
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    job = workflow["jobs"]["trace-collector"]
+    image = job["services"]["jaeger"]["image"]
+    assert re.fullmatch(r"jaegertracing/all-in-one:[0-9.]+@sha256:[0-9a-f]{64}", image)
+    assert all(str(port).startswith("127.0.0.1:") for port in job["services"]["jaeger"]["ports"])
+    runs = " ".join(step.get("run", "") for step in steps(job))
+    assert "lumen evidence export" in runs and "--otlp" in runs
+    assert "http://127.0.0.1:4318/v1/traces" in runs
+    assert "/api/services" in runs and "/api/traces/$trace" in runs and "/api/traces?service=lumen" in runs
+    assert '"lumen" in services' in runs
+    assert 'names.count("lumen.verify") == 1' in runs
+    upload = next(step for step in steps(job) if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+    assert upload["with"]["name"] == "o13-trace-collector"
+
+
 def test_every_versioned_file_follows_the_release() -> None:
     config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
     files = {entry["path"]: entry["jsonpath"] for entry in config["packages"]["."]["extra-files"]}

@@ -45,7 +45,11 @@ def candidate(rows: Sequence[bakeoff.Sentence], low: float, high: float) -> dict
     }
 
 
-def choose_band(clusters: Sequence[Sequence[bakeoff.Sentence]]) -> dict[str, Any]:
+RAGTRUTH_LABELS = "fit split, external human labels (RAGTruth QA)"
+SWAP_LABELS = "dev half of claims-swaps-v2, constructed labels"
+
+
+def choose_band(clusters: Sequence[Sequence[bakeoff.Sentence]], label_type: str = RAGTRUTH_LABELS) -> dict[str, Any]:
     rows = [s for c in checkable(clusters, SMALL) for s in c]
     large = bakeoff.auroc(rows, bakeoff.plain(LARGE))
     small = bakeoff.auroc(rows, bakeoff.plain(SMALL))
@@ -54,7 +58,7 @@ def choose_band(clusters: Sequence[Sequence[bakeoff.Sentence]]) -> dict[str, Any
     qualifying = [c for c in grid if c["auroc"] >= floor]
     chosen = min(qualifying, key=lambda c: (c["share"], c["low"], c["high"])) if qualifying else None
     return {
-        "label_type": "fit split, external human labels (RAGTruth QA)",
+        "label_type": label_type,
         "sentences": len(rows),
         "unsupported": sum(s.unsupported for s in rows),
         "small": SMALL,
@@ -67,6 +71,24 @@ def choose_band(clusters: Sequence[Sequence[bakeoff.Sentence]]) -> dict[str, Any
         "low": chosen["low"] if chosen else FALLBACK[0],
         "high": chosen["high"] if chosen else FALLBACK[1],
     }
+
+
+def swap_sentences(claims: Sequence[Mapping[str, Any]], scored: Sequence[Mapping[str, Any]]) -> list[bakeoff.Sentence]:
+    score = {(r["id"], r["verifier"]): float(r["score"]) for r in scored}
+    return [
+        bakeoff.Sentence(
+            id=c["id"],
+            index=0,
+            text=c["claim"],
+            unsupported=c["label"] != "supported",
+            scores={m: score[(c["id"], f"{m} unguarded")] for m in (SMALL, LARGE)},
+            guarded={},
+            fired={},
+            missing={SMALL: False, LARGE: False},
+        )
+        for c in claims
+        if c["split"] == "dev"
+    ]
 
 
 def ltt_answers(items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:

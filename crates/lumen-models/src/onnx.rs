@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Instant;
 
 use lumen_core::traits::{
@@ -82,8 +83,40 @@ fn environment() -> Result<&'static Environment> {
     Ok(ENV.get_or_init(|| env))
 }
 
+fn verifier_replicas(value: Option<&str>) -> usize {
+    value.and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 4)
+}
+
+fn acquire<'a, T>(slots: &'a [Mutex<T>], next: &AtomicUsize) -> Result<MutexGuard<'a, T>> {
+    for slot in slots {
+        match slot.try_lock() {
+            Ok(guard) => return Ok(guard),
+            Err(TryLockError::WouldBlock) => {}
+            Err(e) => return Err(err(e)),
+        }
+    }
+    let turn = next.fetch_add(1, Ordering::Relaxed) % slots.len();
+    slots[turn].lock().map_err(err)
+}
+
+fn open_session(dir: &Path) -> Result<Session> {
+    let builder = Session::builder(environment()?).map_err(err)?;
+    let mut builder = match ort_pool() {
+        OrtPool::Global => builder,
+        OrtPool::Session => builder
+            .with_intra_threads(session_threads())
+            .map_err(err)?
+            .with_inter_threads(1)
+            .map_err(err)?,
+    };
+    builder
+        .commit_from_file(dir.join("model.onnx"))
+        .map_err(err)
+}
+
 struct Encoder {
-    session: Mutex<Session>,
+    sessions: Vec<Mutex<Session>>,
+    next: AtomicUsize,
     tokenizer: Tokenizer,
     type_ids: bool,
 }
@@ -93,19 +126,16 @@ impl Encoder {
         Self::open(dir, MAX_LEN, false)
     }
 
+    fn replicate(mut self, dir: &Path) -> Result<Self> {
+        let wanted = std::env::var("LUMEN_VERIFY_REPLICAS").ok();
+        for _ in 1..verifier_replicas(wanted.as_deref()) {
+            self.sessions.push(Mutex::new(open_session(dir)?));
+        }
+        Ok(self)
+    }
+
     fn open(dir: &Path, max_len: usize, own_padding: bool) -> Result<Self> {
-        let builder = Session::builder(environment()?).map_err(err)?;
-        let mut builder = match ort_pool() {
-            OrtPool::Global => builder,
-            OrtPool::Session => builder
-                .with_intra_threads(session_threads())
-                .map_err(err)?
-                .with_inter_threads(1)
-                .map_err(err)?,
-        };
-        let session = builder
-            .commit_from_file(dir.join("model.onnx"))
-            .map_err(err)?;
+        let session = open_session(dir)?;
         let type_ids = session
             .inputs()
             .iter()
@@ -123,7 +153,8 @@ impl Encoder {
             }))
             .map_err(err)?;
         Ok(Self {
-            session: Mutex::new(session),
+            sessions: vec![Mutex::new(session)],
+            next: AtomicUsize::new(0),
             tokenizer,
             type_ids,
         })
@@ -167,7 +198,7 @@ impl Encoder {
             ));
         }
         let waited = Instant::now();
-        let mut session = self.session.lock().map_err(err)?;
+        let mut session = acquire(&self.sessions, &self.next)?;
         crate::add_lock_wait_ms(waited.elapsed().as_secs_f64() * 1000.0);
         let outputs = session.run(inputs).map_err(err)?;
         (0..count)
@@ -319,7 +350,7 @@ impl OnnxNli {
             .ok_or_else(|| Error::Model(format!("{id}: no entailment label")))?;
         Ok(Self {
             id: id.into(),
-            encoder: Encoder::load(dir)?,
+            encoder: Encoder::load(dir)?.replicate(dir)?,
             entailment,
             record: None,
         })
@@ -329,42 +360,25 @@ impl OnnxNli {
         let record = BackendRecord::load(dir)?;
         let me = Self {
             id: record.name.clone(),
-            encoder: Encoder::open(dir, record.max_tokens, true)?,
+            encoder: Encoder::open(dir, record.max_tokens, true)?.replicate(dir)?,
             entailment: record.supported_index,
             record: Some(record),
         };
-        me.scores(&[("probe".into(), "probe".into())])?;
+        me.score("probe", "probe")?;
         Ok(me)
     }
 
-    fn scores(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
+    fn score(&self, claim: &str, premise: &str) -> Result<f32> {
         let Some(record) = &self.record else {
-            let pairs: Vec<(&str, &str)> = pairs
-                .iter()
-                .map(|(claim, premise)| (premise.as_str(), claim.as_str()))
-                .collect();
-            return Ok(pair_logits(&self.encoder, &pairs)?
-                .iter()
-                .map(|logits| softmax_at(logits, self.entailment))
-                .collect());
+            let (_, logits) = self.encoder.run(vec![(premise, claim).into()])?;
+            return Ok(softmax_at(&logits, self.entailment));
         };
-        let tokenizer = &self.encoder.tokenizer;
-        let prompts = pairs
-            .iter()
-            .map(|(claim, premise)| prompt(tokenizer, record, premise, claim))
-            .collect::<Result<Vec<_>>>()?;
-        let lengths: Vec<usize> = prompts.iter().map(|p| p.bytes() / 3).collect();
-        let mut out = vec![0.0; prompts.len()];
-        for group in batches(&lengths) {
-            let inputs = group.iter().map(|&i| prompts[i].input()).collect();
-            let (shape, data) = self.encoder.run(inputs)?;
-            let rows = rows(&shape, &data, record.output, self.entailment)
-                .ok_or_else(|| shape_error(&self.id, &shape))?;
-            for (row, logits) in rows.enumerate() {
-                out[group[row]] = supported(logits, self.entailment);
-            }
-        }
-        Ok(out)
+        let prompt = prompt(&self.encoder.tokenizer, record, premise, claim)?;
+        let (shape, data) = self.encoder.run(vec![prompt.input()])?;
+        let logits = rows(&shape, &data, record.output, self.entailment)
+            .and_then(|mut rows| rows.next())
+            .ok_or_else(|| shape_error(&self.id, &shape))?;
+        Ok(supported(logits, self.entailment))
     }
 }
 
@@ -402,13 +416,6 @@ impl Prompt {
         match self {
             Prompt::Pair(premise, claim) => (premise.as_str(), claim.as_str()).into(),
             Prompt::Single(text) => text.as_str().into(),
-        }
-    }
-
-    fn bytes(&self) -> usize {
-        match self {
-            Prompt::Pair(premise, claim) => premise.len() + claim.len(),
-            Prompt::Single(text) => text.len(),
         }
     }
 }
@@ -490,15 +497,10 @@ impl Verifier for OnnxNli {
     }
 
     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>> {
-        let pairs: Vec<(String, String)> = premises
+        premises
             .iter()
-            .map(|p| (claim.to_string(), p.clone()))
-            .collect();
-        self.scores(&pairs)
-    }
-
-    fn entailment_pairs(&self, pairs: &[(String, String)]) -> Result<Vec<f32>> {
-        self.scores(pairs)
+            .map(|premise| self.score(claim, premise))
+            .collect()
     }
 
     fn tuning(&self) -> Option<Tuning> {
@@ -585,32 +587,21 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "needs nli-deberta-v3-xsmall in the models directory"]
-    fn batched_pairs_match_single_pairs() {
-        let root = crate::download::models_dir();
-        let spec = crate::registry::spec("nli-deberta-v3-xsmall").unwrap();
-        let dir = crate::download::present(spec, &root).unwrap();
-        let nli = OnnxNli::load(spec.id, &dir).unwrap();
-        let premises = [
-            "The cache is flushed when the server stops.",
-            "Logs rotate daily at midnight, and old logs are compressed after a week of storage.",
-            "The pool has 4 workers.",
-        ];
-        let claims = ["The cache is flushed on shutdown.", "Logs rotate weekly."];
-        let pairs: Vec<(String, String)> = claims
-            .iter()
-            .flat_map(|c| premises.iter().map(|p| (c.to_string(), p.to_string())))
-            .collect();
-        let batched = nli.entailment_pairs(&pairs).unwrap();
-        for ((claim, premise), score) in pairs.iter().zip(batched) {
-            let single = nli
-                .entailment(claim, std::slice::from_ref(premise))
-                .unwrap()[0];
-            assert!(
-                (single - score).abs() <= 0.02,
-                "{claim} / {premise}: {single} vs {score}"
-            );
-        }
+    fn replicas_default_to_one_and_stay_in_range() {
+        assert_eq!(verifier_replicas(None), 1);
+        assert_eq!(verifier_replicas(Some("two")), 1);
+        assert_eq!(verifier_replicas(Some("0")), 1);
+        assert_eq!(verifier_replicas(Some("2")), 2);
+        assert_eq!(verifier_replicas(Some("64")), 4);
+    }
+
+    #[test]
+    fn a_busy_replica_is_passed_over() {
+        let slots = [Mutex::new(1), Mutex::new(2)];
+        let next = AtomicUsize::new(0);
+        let first = acquire(&slots, &next).unwrap();
+        let second = acquire(&slots, &next).unwrap();
+        assert_eq!((*first, *second), (1, 2));
     }
 
     #[test]

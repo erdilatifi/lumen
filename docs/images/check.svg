@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="703" height="328" viewBox="0 0 703 328" role="img" aria-label="Terminal: one sentence of an answer is supported, the other is unsupported">
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#bdbdbd}
+.cmd{fill:#fff;font-weight:700}.out{fill:#fff}.bad{fill:#000;font-weight:700}.mark{fill:#fff}
+g{opacity:0;animation:show .01s forwards}@keyframes show{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){g{opacity:1;animation:none}}
+</style>
+<rect width="703" height="328" rx="10" fill="#0a0a0a" stroke="#333"/>
+<g style="opacity:1;animation:none" fill="#444"><circle cx="24" cy="22" r="5"/><circle cx="42" cy="22" r="5"/><circle cx="60" cy="22" r="5"/></g>
+<g style="animation-delay:1.20s"><text class="cmd" x="24" y="62" xml:space="preserve">$ pip install lumen-verify</text></g>
+<g style="animation-delay:2.10s"><text class="cmd" x="24" y="84" xml:space="preserve">$ python -m lumen_verify pull nli-deberta-v3-xsmall</text></g>
+<g style="animation-delay:3.00s"><text class="cmd" x="24" y="106" xml:space="preserve">$ cat check.py</text></g>
+<g style="animation-delay:3.12s"><text class="code" x="24" y="128" xml:space="preserve">from lumen_verify import check</text></g>
+<g style="animation-delay:3.24s"><text class="code" x="24" y="150" xml:space="preserve"></text></g>
+<g style="animation-delay:3.36s"><text class="code" x="24" y="172" xml:space="preserve">passages = [&quot;The server keeps traces for 30 days. Backups run every night.&quot;]</text></g>
+<g style="animation-delay:3.48s"><text class="code" x="24" y="194" xml:space="preserve">answer = &quot;Traces are kept for 30 days. Traces are encrypted with AES-256.&quot;</text></g>
+<g style="animation-delay:3.60s"><text class="code" x="24" y="216" xml:space="preserve">for s in check(answer, passages)[&quot;sentences&quot;]:</text></g>
+<g style="animation-delay:3.72s"><text class="code" x="24" y="238" xml:space="preserve">    print(f&quot;{s[&#x27;verdict&#x27;]:&lt;12}{s[&#x27;text&#x27;]}&quot;)</text></g>
+<g style="animation-delay:4.62s"><text class="cmd" x="24" y="260" xml:space="preserve">$ python check.py</text></g>
+<g style="animation-delay:5.32s"><text class="out" x="24" y="282" xml:space="preserve">supported   Traces are kept for 30 days.</text></g>
+<g style="animation-delay:6.02s"><rect class="mark" x="18" y="289" width="398" height="21"/><text class="bad" x="24" y="304" xml:space="preserve">unsupported Traces are encrypted with AES-256.</text></g>
+</svg>

@@ -90,7 +90,7 @@ On the 1,590 fit answers, 27.2% contain a hallucinated span and 8.3% of sentence
 
 Answer length alone, by characters, ranks hallucinated answers at AUROC 0.700 [0.668, 0.731], level with the NLI answer score. Part of what the answer score sees is that long answers are more often wrong. Within one generating model it falls to 0.623, so part also comes from which model wrote the answer. The sentence score is the better guide to what the verifier checks. No fit threshold reaches 1% risk.
 
-The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. The lexical run took 19 seconds.
+The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. This was measured before the M54 speed change; after it the same sentences took 1,619.6 s, 7.0 per second, on a GitHub runner, with sentence AUROC 0.765 [0.739, 0.789] and answer AUROC 0.696 [0.666, 0.726] (`benchmarks/results/m54-ragtruth-fit.md`). The lexical run took 19 seconds.
 
 ### Bake-off v2, M34
 
@@ -106,6 +106,12 @@ The sample and the scoring differ from M32, so these numbers are not comparable 
 
 Cost on the laptop, CPU only, int8 ONNX: `xsmall` p50 3,275.8 ms, 1.8 sentences per second, 0.47 GB peak; `small` p50 5,635.0 ms, 1.0 sentences per second, 0.69 GB peak; `lexical` p50 10.4 ms, 505.6 sentences per second.
 
+These backends were compared with batched scores, which depended on batch composition. A re-run after the M54 fix gives sentence AUROC 0.722 [0.682, 0.767] for `xsmall` and 0.747 [0.704, 0.792] for `small`, with the same decision (`benchmarks/results/m54-accuracy.json`).
+
 The typed guards fired on 5 of 1,163 human-supported sentences (0.43% [0.18, 1.00]) with either NLI backend, inside the 2% limit.
 
 `small` passes the cost limits of the default-backend rule but would replace the default only if the lower bound of its gain were above 0. It is -0.016, so `nli-deberta-v3-xsmall` stays the default. A monotone combiner of the NLI and lexical scores, fitted out of fold by question group, reached 0.704 [0.659, 0.753], below `xsmall` with guards; it is exploratory and not used.
+
+## Confirm-tier read of the shipped default, M56
+
+`benchmarks/relevance/confirm.ps1` read the confirm tier of `rust-synth-300` and `rmcp-synth-300` once each with `default.yaml`; the reads are in `benchmarks/splits/*.reads.jsonl`, and a second read by the same candidate is refused. Results: `benchmarks/results/m56-confirm-rust.md` and `benchmarks/results/m56-confirm-rmcp.md`, with a reproducibility record beside each.

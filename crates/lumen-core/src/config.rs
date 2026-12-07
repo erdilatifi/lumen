@@ -104,6 +104,8 @@ pub struct VerifyConfig {
     pub strict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relevance_min: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance_model: Option<String>,
     pub slots: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reader: Option<String>,
@@ -137,7 +139,7 @@ impl Default for PipelineConfig {
         Self {
             name: "default".into(),
             chunker: ChunkerConfig::default(),
-            embedder: "bge-small-en-v1.5".into(),
+            embedder: "granite-embedding-small-english-r2".into(),
             retrieval: RetrievalConfig::default(),
             rerank: RerankConfig::default(),
             pack: PackConfig::default(),
@@ -178,7 +180,7 @@ impl Default for RerankConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            model: "ms-marco-minilm-l6".into(),
+            model: "granite-reranker-english-r2".into(),
             top_n: 10,
         }
     }
@@ -215,6 +217,7 @@ impl Default for VerifyConfig {
             model: "lexical".into(),
             strict: true,
             relevance_min: None,
+            relevance_model: None,
             slots: false,
             reader: None,
             complete: false,
@@ -226,6 +229,13 @@ impl Default for VerifyConfig {
 }
 
 impl PipelineConfig {
+    pub fn relevance_model(&self) -> &str {
+        self.verify
+            .relevance_model
+            .as_deref()
+            .unwrap_or(&self.rerank.model)
+    }
+
     pub fn from_yaml(text: &str) -> Result<Self> {
         let config: Self =
             serde_yaml_ng::from_str(text).map_err(|e| Error::Config(e.to_string()))?;
@@ -311,6 +321,53 @@ mod tests {
         assert_eq!(c.chunker.overlap_tokens, 32);
         assert_eq!(c.pack.budget_tokens, 2000);
         assert_eq!(c.chunker_signature(), "fixed-128-32");
+    }
+
+    #[test]
+    fn the_relevance_model_falls_back_to_the_rerank_model() {
+        let c = PipelineConfig::from_yaml("rerank:\n  model: a\n").unwrap();
+        assert_eq!(c.relevance_model(), "a");
+        let c = PipelineConfig::from_yaml("rerank:\n  model: a\nverify:\n  relevance_model: b\n")
+            .unwrap();
+        assert_eq!((c.rerank.model.as_str(), c.relevance_model()), ("a", "b"));
+    }
+
+    #[test]
+    fn every_shipped_pipeline_parses() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs/pipelines");
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            PipelineConfig::from_yaml(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        }
+    }
+
+    #[test]
+    fn the_default_and_commercial_pipelines_load_only_commercially_cleared_models() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs/pipelines");
+        let shipped = ["default.yaml", "commercial.yaml"]
+            .map(|name| PipelineConfig::load(&dir.join(name)).unwrap());
+        for c in shipped.iter().chain([&PipelineConfig::default()]) {
+            assert_eq!(
+                (
+                    c.embedder.as_str(),
+                    c.rerank.model.as_str(),
+                    c.relevance_model()
+                ),
+                (
+                    "granite-embedding-small-english-r2",
+                    "granite-reranker-english-r2",
+                    "granite-reranker-english-r2",
+                ),
+                "{}",
+                c.name
+            );
+            assert!(
+                ["nli-deberta-v3-xsmall", "lexical"].contains(&c.verify.model.as_str()),
+                "{}",
+                c.name
+            );
+        }
     }
 
     #[test]
