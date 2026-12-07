@@ -2198,7 +2198,17 @@ def cmd_reference_check(args: argparse.Namespace) -> None:
     sys.exit(1 if bad else 0)
 
 
+def uncommitted(path: Path) -> bool:
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--", path.name], cwd=path.parent, capture_output=True, text=True, check=True
+    )
+    return bool(status.stdout.strip())
+
+
 def cmd_reference_export(args: argparse.Namespace) -> None:
+    log = reference.log_path()
+    if log.exists() and uncommitted(log):
+        sys.exit(f"refused: {log} has uncommitted reads; commit it before the next read")
     prereg = Path(args.prereg) if args.prereg else None
     out = Path(args.out)
     try:
