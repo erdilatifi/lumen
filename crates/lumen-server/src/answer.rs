@@ -355,7 +355,7 @@ impl Engine {
         let verify_model = verify.then(|| pipeline.verify.model.clone());
         let judge_model = relevance_min
             .filter(|_| verify)
-            .map(|min| (pipeline.rerank.model.clone(), min));
+            .map(|min| (pipeline.relevance_model().to_string(), min));
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
         let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
         let verify_ms: Arc<Mutex<(f64, f64)>> = Arc::default();

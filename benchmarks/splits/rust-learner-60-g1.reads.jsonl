@@ -25,3 +25,12 @@
 {"at": 1795097037, "tier": "dev", "purpose": "trust m19-standard", "candidate": null, "milestone": null}
 {"at": 1795113865, "tier": "dev", "purpose": "htmlclean m21-htmlclean", "candidate": null, "milestone": null}
 {"at": 1795115016, "tier": "dev", "purpose": "drift-replay m21-drift-replay", "candidate": null, "milestone": null}
+{"at": 1796592720, "tier": "dev", "purpose": "trust o1-base-rust", "candidate": null, "milestone": null}
+{"at": 1796592804, "tier": "dev", "purpose": "trust o1-base-rust", "candidate": null, "milestone": null}
+{"at": 1796592881, "tier": "dev", "purpose": "trust o1-ms-marco-rust", "candidate": null, "milestone": null}
+{"at": 1796592969, "tier": "dev", "purpose": "trust o1-granite-rust", "candidate": null, "milestone": null}
+{"at": 1796593102, "tier": "dev", "purpose": "trust o1-mxbai-rust", "candidate": null, "milestone": null}
+{"at": 1796593200, "tier": "dev", "purpose": "trust o1-jina-rust", "candidate": null, "milestone": null}
+{"at": 1796595167, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}
+{"at": 1796595232, "tier": "dev", "purpose": "trust o1-commercial-rust", "candidate": null, "milestone": null}
+{"at": 1796595355, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}

@@ -1,0 +1,127 @@
+{
+  "label_type": "dev half of claims-swaps-v2, constructed labels",
+  "sentences": 256,
+  "unsupported": 173,
+  "small": "nli-deberta-v3-xsmall",
+  "large": "nli-deberta-v3-small",
+  "small_auroc": 0.9108573020405321,
+  "large_auroc": 0.8946305453025977,
+  "floor": 0.8846305453025977,
+  "grid": [
+    {
+      "low": 0.05,
+      "high": 0.9,
+      "escalated": 43,
+      "share": 0.16796875,
+      "auroc": 0.9121108712305871
+    },
+    {
+      "low": 0.05,
+      "high": 0.95,
+      "escalated": 45,
+      "share": 0.17578125,
+      "auroc": 0.9121108712305871
+    },
+    {
+      "low": 0.05,
+      "high": 0.98,
+      "escalated": 57,
+      "share": 0.22265625,
+      "auroc": 0.9142001532140122
+    },
+    {
+      "low": 0.05,
+      "high": 0.99,
+      "escalated": 79,
+      "share": 0.30859375,
+      "auroc": 0.9116930148339021
+    },
+    {
+      "low": 0.1,
+      "high": 0.9,
+      "escalated": 30,
+      "share": 0.1171875,
+      "auroc": 0.9148965805418204
+    },
+    {
+      "low": 0.1,
+      "high": 0.95,
+      "escalated": 32,
+      "share": 0.125,
+      "auroc": 0.9147572950762588
+    },
+    {
+      "low": 0.1,
+      "high": 0.98,
+      "escalated": 44,
+      "share": 0.171875,
+      "auroc": 0.9168465770596839
+    },
+    {
+      "low": 0.1,
+      "high": 0.99,
+      "escalated": 66,
+      "share": 0.2578125,
+      "auroc": 0.9143394386795738
+    },
+    {
+      "low": 0.2,
+      "high": 0.9,
+      "escalated": 20,
+      "share": 0.078125,
+      "auroc": 0.9085590918587645
+    },
+    {
+      "low": 0.2,
+      "high": 0.95,
+      "escalated": 22,
+      "share": 0.0859375,
+      "auroc": 0.9084198063932029
+    },
+    {
+      "low": 0.2,
+      "high": 0.98,
+      "escalated": 34,
+      "share": 0.1328125,
+      "auroc": 0.9105090883766279
+    },
+    {
+      "low": 0.2,
+      "high": 0.99,
+      "escalated": 56,
+      "share": 0.21875,
+      "auroc": 0.9080019499965178
+    },
+    {
+      "low": 0.3,
+      "high": 0.9,
+      "escalated": 19,
+      "share": 0.07421875,
+      "auroc": 0.9085590918587645
+    },
+    {
+      "low": 0.3,
+      "high": 0.95,
+      "escalated": 21,
+      "share": 0.08203125,
+      "auroc": 0.9084198063932029
+    },
+    {
+      "low": 0.3,
+      "high": 0.98,
+      "escalated": 33,
+      "share": 0.12890625,
+      "auroc": 0.9105090883766279
+    },
+    {
+      "low": 0.3,
+      "high": 0.99,
+      "escalated": 55,
+      "share": 0.21484375,
+      "auroc": 0.9080019499965178
+    }
+  ],
+  "fallback": false,
+  "low": 0.3,
+  "high": 0.9
+}

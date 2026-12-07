@@ -1,5 +1,30 @@
 # Quickstart
 
+## Check an answer from Python
+
+```
+pip install lumen-verify
+python -m lumen_verify pull nli-deberta-v3-xsmall
+```
+
+The second command downloads the verifier model once. Save this as `check.py` and run it:
+
+```python
+from lumen_verify import check
+
+passages = ["The server keeps traces for 30 days. Backups run every night."]
+answer = "Traces are kept for 30 days. Traces are encrypted with AES-256."
+for s in check(answer, passages)["sentences"]:
+    print(f"{s['verdict']:<12}{s['text']}")
+```
+
+```text
+supported   Traces are kept for 30 days.
+unsupported Traces are encrypted with AES-256.
+```
+
+The second sentence is rejected because the passage says nothing about encryption. Other platforms, timeouts and errors are in [Quickstart: Python](quickstart/python.md); the command line, proxy and GitHub Action have their own pages beside it.
+
 ## Score your own retrieval (five minutes, no server)
 
 You need Python 3.13 and [uv](https://docs.astral.sh/uv/). No model or API key is needed.
@@ -39,7 +64,7 @@ pnpm --dir web install && pnpm --dir web build
 
 ### First run
 
-- Models download on first use into `~/.cache/lumen/models` (`LUMEN_MODELS_DIR` overrides it): the embedder (35 MB with its tokenizer) at the first ingest, then the NLI verifier (96 MB) and the `ms-marco-minilm-l6` cross-encoder (24 MB) at the first answer. The default pipeline uses the cross-encoder to judge whether each answer sentence is relevant to the question (`verify.relevance_min`), so it is downloaded even with reranking off; `--rerank` uses the same model. After that Lumen works offline.
+- Models download on first use into `~/.cache/lumen/models` (`LUMEN_MODELS_DIR` overrides it): the embedder (55 MB with its tokenizer) at the first ingest, then the NLI verifier (96 MB) and the `granite-reranker-english-r2` cross-encoder (154 MB) at the first answer. The default pipeline uses the cross-encoder to judge whether each answer sentence is relevant to the question (`verify.relevance_min`), so it is downloaded even with reranking off; `--rerank` uses the same model. After that Lumen works offline.
 - Plan for about 1 GB of free RAM while ingesting and answering.
 - Data lives in `./.lumen`; `--data-dir` or `LUMEN_DATA_DIR` changes it. `lumen serve` prints the data, config and model directories it uses.
 

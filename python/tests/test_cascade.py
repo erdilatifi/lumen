@@ -134,3 +134,22 @@ def test_markdown_names_xsmall_and_shows_the_load_time() -> None:
     assert "the xsmall p50, limit 3x" in text
     assert "| 1095 |" in text
     assert text.count("| n/a |") == 2
+
+
+def test_swap_sentences_keep_only_the_dev_half_and_score_unguarded_checks() -> None:
+    claims = [
+        {"id": "a", "claim": "x", "label": "supported", "split": "dev"},
+        {"id": "b", "claim": "y", "label": "unsupported", "split": "dev"},
+        {"id": "c", "claim": "z", "label": "supported", "split": "test"},
+    ]
+    scored = [
+        {"id": i, "verifier": f"{m}{kind}", "score": score}
+        for i, score in (("a", 0.9), ("b", 0.2), ("c", 0.5))
+        for m in (SMALL, LARGE)
+        for kind in ("", " unguarded")
+    ]
+    rows = cascade.swap_sentences(claims, scored)
+    assert [s.id for s in rows] == ["a", "b"]
+    assert rows[1].unsupported and rows[1].scores == {SMALL: 0.2, LARGE: 0.2}
+    band = cascade.choose_band([[s] for s in rows], cascade.SWAP_LABELS)
+    assert band["label_type"] == cascade.SWAP_LABELS

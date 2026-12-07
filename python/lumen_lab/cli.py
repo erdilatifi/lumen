@@ -63,6 +63,7 @@ from lumen_lab import (
     record,
     reference,
     regrade,
+    relevance,
     replay,
     revbench,
     revisions,
@@ -2076,6 +2077,66 @@ def cmd_compare(args: argparse.Namespace) -> None:
     print("\n".join(lines))
 
 
+def trust_rows(runs: Sequence[str]) -> list[dict[str, Any]]:
+    return [r for run in runs for f in sorted((RUNS / "trust" / run).glob("*.jsonl")) for r in read_jsonl(f)]
+
+
+def cmd_relevance_replay(args: argparse.Namespace) -> None:
+    base = trust_rows(args.base)
+    fixed = dict(spec.split("=", 1) for spec in args.shipped)
+    arms: list[relevance.Arm] = []
+    bodies: list[dict[str, Any]] = []
+    budget = 0
+    baseline_scores: dict[str, float | None] = {}
+    for spec in args.scored:
+        label, runs = spec.split("=", 1)
+        scored = trust_rows(runs.split(","))
+        threshold = float(fixed[label]) if label in fixed else None
+        a, body = relevance.arm(label, base, scored, threshold, budget)
+        if not arms:
+            budget = body["gate"]["withdrawn_right"]
+            baseline_scores = relevance.scores(scored)
+        else:
+            body["auroc_delta"] = relevance.auroc_delta(base, baseline_scores, relevance.scores(scored))
+        arms.append(a)
+        bodies.append({**body, "runs": runs.split(",")})
+    sets = sorted({r["set"] for r in base})
+    paired = relevance.compare(arms[0], arms[1:], sets)
+    body = {
+        "base": args.base,
+        "baseline": arms[0].label,
+        "budget": budget,
+        "sets": sets,
+        "arms": bodies,
+        "paired": paired,
+        "verdicts": relevance.verdicts(paired),
+    }
+    out = ROOT / "benchmarks" / "results" / args.name
+    write_json(out.with_suffix(".json"), body)
+    report = f"# {args.name}\n\n{args.notes}\n\n{relevance.markdown(body)}\n"
+    out.with_suffix(".md").write_text(report, encoding="utf-8", newline="\n")
+    print(report)
+
+
+def cmd_rerank_pairs(args: argparse.Namespace) -> None:
+    labels_dir = ROOT / "benchmarks" / "labels"
+    pairs = relevance.parity_pairs(
+        read_jsonl(labels_dir / "rust-learner-60.jsonl"),
+        [q for q in read_jsonl(labels_dir / "out-of-scope-45.jsonl") if q["collection"] == "rust"],
+    )
+    write_jsonl(Path(args.out), pairs)
+    print(f"{len(pairs)} pairs written to {args.out}")
+
+
+def cmd_rerank_parity(args: argparse.Namespace) -> None:
+    reference = [r["score"] for r in read_jsonl(Path(args.reference))]
+    candidate = [r["score"] for r in read_jsonl(Path(args.scores))]
+    result = relevance.parity(reference, candidate)
+    print(json.dumps(result, indent=1))
+    if not result["passed"]:
+        sys.exit(1)
+
+
 def open_tier(
     args: argparse.Namespace, set_name: str, tier: str, cases: list[dict[str, Any]], purpose: str
 ) -> list[dict[str, Any]]:
@@ -2332,7 +2393,17 @@ def cmd_reference_check(args: argparse.Namespace) -> None:
     sys.exit(1 if bad else 0)
 
 
+def uncommitted(path: Path) -> bool:
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--", path.name], cwd=path.parent, capture_output=True, text=True, check=True
+    )
+    return bool(status.stdout.strip())
+
+
 def cmd_reference_export(args: argparse.Namespace) -> None:
+    log = reference.log_path()
+    if log.exists() and uncommitted(log):
+        sys.exit(f"refused: {log} has uncommitted reads; commit it before the next read")
     prereg = Path(args.prereg) if args.prereg else None
     out = Path(args.out)
     try:
@@ -2766,6 +2837,14 @@ def cmd_cascade_band(args: argparse.Namespace) -> None:
     band = cascade.choose_band(clusters)
     write_json(Path(args.out), band)
     print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']}, written to {args.out}")
+
+
+def cmd_cascade_band_swaps(args: argparse.Namespace) -> None:
+    claims = read_jsonl(Path(args.claims))
+    rows = cascade.swap_sentences(claims, read_jsonl(Path(args.scores)))
+    band = cascade.choose_band([[s] for s in rows], cascade.SWAP_LABELS)
+    write_json(Path(args.out), band)
+    print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']} on {len(rows)} dev claims")
 
 
 def primary_of_read(path: Path, split: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -3443,6 +3522,31 @@ def main() -> None:
     p.add_argument("--metrics", nargs="+", default=["correct", "cites_gold", "timings.engine_ms"])
     p.set_defaults(func=cmd_compare)
 
+    p = sub.add_parser("relevance-replay", help="replay the relevance gate offline for several cross-encoders")
+    p.add_argument("--name", required=True)
+    p.add_argument("--base", nargs="+", required=True, help="trust runs with the gate off (--no-relevance)")
+    p.add_argument(
+        "--scored",
+        nargs="+",
+        required=True,
+        metavar="LABEL=RUN[,RUN]",
+        help="trust runs that log the best relevance; the first is the baseline",
+    )
+    p.add_argument(
+        "--shipped", nargs="*", default=[], metavar="LABEL=THRESHOLD", help="use this threshold instead of fitting one"
+    )
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_relevance_replay)
+
+    p = sub.add_parser("rerank-pairs", help="write question-passage pairs from the learner and out-of-scope labels")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_rerank_pairs)
+
+    p = sub.add_parser("rerank-parity", help="compare cross-encoder scores with reference scores for the same pairs")
+    p.add_argument("--reference", required=True, help="JSONL with one {score} per pair from the upstream model")
+    p.add_argument("--scores", required=True, help="JSONL from lumen lab rerank")
+    p.set_defaults(func=cmd_rerank_parity)
+
     p = sub.add_parser("reference-fetch", help="download the pinned RAGTruth files and check their hashes")
     p.set_defaults(func=cmd_reference_fetch)
 
@@ -3529,6 +3633,12 @@ def main() -> None:
     p.add_argument("--eligible", nargs="*", default=["nli-deberta-v3-small"])
     p.add_argument("--out", default=str(BAKEOFF))
     p.set_defaults(func=cmd_bakeoff_report)
+
+    p = sub.add_parser("cascade-band-swaps", help="choose the cascade band on the dev half of the constructed swap set")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
+    p.add_argument("--scores", required=True, help="lumen lab verify-bench output for the xsmall and small backends")
+    p.add_argument("--out", default=str(CASCADE_DIR / "band-swaps.json"))
+    p.set_defaults(func=cmd_cascade_band_swaps)
 
     p = sub.add_parser("cascade-band", help="choose the cascade escalation band on the bake-off fit sample")
     p.add_argument("--records", required=True, help="reference-export output for the fit split, milestone M34")

@@ -24,3 +24,7 @@ The `lumen` binary is found at `lumen_verify/bin/lumen` inside the package, else
 | `SidecarTimeout` | No answer within `timeout` seconds; the first call's timeout covers the model load. |
 | `SidecarFailed` | The process died, was restarted once, and died again; the message holds its last 20 stderr lines. |
 | `VerifyError` | The request was refused; `kind` and `message` say why. The process keeps running. |
+
+## Integrations
+
+Install an extra for the framework you use: `lumen-verify[langchain]`, `[llamaindex]`, `[haystack]`, `[ragas]` or `[deepeval]`. The package also registers a pytest plugin with an `assert_grounded` fixture, and `from lumen_verify import assert_grounded, ground` works without pytest. Examples and what each adapter was tested against are in the book page `docs/book/src/integrations.md`.
