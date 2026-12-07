@@ -156,15 +156,24 @@ def agreement(rows: dict[tuple[str, str], dict], name: str, path: str) -> str:
     return f"{right} of {len(held)}"
 
 
+def golden_path() -> Path:
+    try:
+        flags = Path("/proc/cpuinfo").read_text()
+    except OSError:
+        flags = ""
+    return Path(__file__).parent / f"golden-{'vnni' if 'vnni' in flags else 'avx2'}.jsonl"
+
+
 def check(args: argparse.Namespace) -> None:
-    golden = keyed(Path(args.golden))
+    path = golden_path()
+    golden = keyed(path)
     got = keyed(Path(args.verdicts))
     flips, gaps = differences(golden, got)
     for k in flips:
         print(f"{k}: {golden[k]['verdict']} -> {got[k]['verdict']} ({golden[k]['score']} -> {got[k]['score']})")
     print(f"{len(golden)} sentences, {len(flips)} verdict changes, largest score difference {max(gaps):.4f}")
     if flips or max(gaps) > args.epsilon:
-        sys.exit(f"verdicts differ from {args.golden} (epsilon {args.epsilon})")
+        sys.exit(f"verdicts differ from {path.name} (epsilon {args.epsilon})")
 
 
 def report(args: argparse.Namespace) -> None:
@@ -227,7 +236,6 @@ def main() -> None:
     p.add_argument("--limit", type=int, default=0)
     p.set_defaults(go=run)
     p = commands.add_parser("check")
-    p.add_argument("--golden", required=True)
     p.add_argument("--verdicts", required=True)
     p.add_argument("--epsilon", type=float, default=0.02)
     p.set_defaults(go=check)

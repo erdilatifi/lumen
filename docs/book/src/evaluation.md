@@ -90,7 +90,7 @@ On the 1,590 fit answers, 27.2% contain a hallucinated span and 8.3% of sentence
 
 Answer length alone, by characters, ranks hallucinated answers at AUROC 0.700 [0.668, 0.731], level with the NLI answer score. Part of what the answer score sees is that long answers are more often wrong. Within one generating model it falls to 0.623, so part also comes from which model wrote the answer. The sentence score is the better guide to what the verifier checks. No fit threshold reaches 1% risk.
 
-The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. This was measured before the M54 speed change and has not been repeated. The lexical run took 19 seconds.
+The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. This was measured before the M54 speed change; after it the same sentences took 1,619.6 s, 7.0 per second, on a GitHub runner, with sentence AUROC 0.765 [0.739, 0.789] and answer AUROC 0.696 [0.666, 0.726] (`benchmarks/results/m54-ragtruth-fit.md`). The lexical run took 19 seconds.
 
 ### Bake-off v2, M34
 
@@ -105,6 +105,8 @@ The pre-registered bake-off (`docs/prereg/2026-11-23-better-signals.md`, section
 The sample and the scoring differ from M32, so these numbers are not comparable with the table above. With 33 groups the smallest AUROC gain the sample can detect is 0.075, so the 0.025 gain of `small` is inconclusive.
 
 Cost on the laptop, CPU only, int8 ONNX: `xsmall` p50 3,275.8 ms, 1.8 sentences per second, 0.47 GB peak; `small` p50 5,635.0 ms, 1.0 sentences per second, 0.69 GB peak; `lexical` p50 10.4 ms, 505.6 sentences per second.
+
+These backends were compared with batched scores, which depended on batch composition. A re-run after the M54 fix gives sentence AUROC 0.722 [0.682, 0.767] for `xsmall` and 0.747 [0.704, 0.792] for `small`, with the same decision (`benchmarks/results/m54-accuracy.json`).
 
 The typed guards fired on 5 of 1,163 human-supported sentences (0.43% [0.18, 1.00]) with either NLI backend, inside the 2% limit.
 

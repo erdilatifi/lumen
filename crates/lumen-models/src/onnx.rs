@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Instant;
 
 use lumen_core::traits::{
@@ -82,8 +83,40 @@ fn environment() -> Result<&'static Environment> {
     Ok(ENV.get_or_init(|| env))
 }
 
+fn verifier_replicas(value: Option<&str>) -> usize {
+    value.and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 4)
+}
+
+fn acquire<'a, T>(slots: &'a [Mutex<T>], next: &AtomicUsize) -> Result<MutexGuard<'a, T>> {
+    for slot in slots {
+        match slot.try_lock() {
+            Ok(guard) => return Ok(guard),
+            Err(TryLockError::WouldBlock) => {}
+            Err(e) => return Err(err(e)),
+        }
+    }
+    let turn = next.fetch_add(1, Ordering::Relaxed) % slots.len();
+    slots[turn].lock().map_err(err)
+}
+
+fn open_session(dir: &Path) -> Result<Session> {
+    let builder = Session::builder(environment()?).map_err(err)?;
+    let mut builder = match ort_pool() {
+        OrtPool::Global => builder,
+        OrtPool::Session => builder
+            .with_intra_threads(session_threads())
+            .map_err(err)?
+            .with_inter_threads(1)
+            .map_err(err)?,
+    };
+    builder
+        .commit_from_file(dir.join("model.onnx"))
+        .map_err(err)
+}
+
 struct Encoder {
-    session: Mutex<Session>,
+    sessions: Vec<Mutex<Session>>,
+    next: AtomicUsize,
     tokenizer: Tokenizer,
     type_ids: bool,
 }
@@ -93,19 +126,16 @@ impl Encoder {
         Self::open(dir, MAX_LEN, false)
     }
 
+    fn replicate(mut self, dir: &Path) -> Result<Self> {
+        let wanted = std::env::var("LUMEN_VERIFY_REPLICAS").ok();
+        for _ in 1..verifier_replicas(wanted.as_deref()) {
+            self.sessions.push(Mutex::new(open_session(dir)?));
+        }
+        Ok(self)
+    }
+
     fn open(dir: &Path, max_len: usize, own_padding: bool) -> Result<Self> {
-        let builder = Session::builder(environment()?).map_err(err)?;
-        let mut builder = match ort_pool() {
-            OrtPool::Global => builder,
-            OrtPool::Session => builder
-                .with_intra_threads(session_threads())
-                .map_err(err)?
-                .with_inter_threads(1)
-                .map_err(err)?,
-        };
-        let session = builder
-            .commit_from_file(dir.join("model.onnx"))
-            .map_err(err)?;
+        let session = open_session(dir)?;
         let type_ids = session
             .inputs()
             .iter()
@@ -123,7 +153,8 @@ impl Encoder {
             }))
             .map_err(err)?;
         Ok(Self {
-            session: Mutex::new(session),
+            sessions: vec![Mutex::new(session)],
+            next: AtomicUsize::new(0),
             tokenizer,
             type_ids,
         })
@@ -167,7 +198,7 @@ impl Encoder {
             ));
         }
         let waited = Instant::now();
-        let mut session = self.session.lock().map_err(err)?;
+        let mut session = acquire(&self.sessions, &self.next)?;
         crate::add_lock_wait_ms(waited.elapsed().as_secs_f64() * 1000.0);
         let outputs = session.run(inputs).map_err(err)?;
         (0..count)
@@ -319,7 +350,7 @@ impl OnnxNli {
             .ok_or_else(|| Error::Model(format!("{id}: no entailment label")))?;
         Ok(Self {
             id: id.into(),
-            encoder: Encoder::load(dir)?,
+            encoder: Encoder::load(dir)?.replicate(dir)?,
             entailment,
             record: None,
         })
@@ -329,7 +360,7 @@ impl OnnxNli {
         let record = BackendRecord::load(dir)?;
         let me = Self {
             id: record.name.clone(),
-            encoder: Encoder::open(dir, record.max_tokens, true)?,
+            encoder: Encoder::open(dir, record.max_tokens, true)?.replicate(dir)?,
             entailment: record.supported_index,
             record: Some(record),
         };
@@ -554,6 +585,24 @@ impl Reader for OnnxReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replicas_default_to_one_and_stay_in_range() {
+        assert_eq!(verifier_replicas(None), 1);
+        assert_eq!(verifier_replicas(Some("two")), 1);
+        assert_eq!(verifier_replicas(Some("0")), 1);
+        assert_eq!(verifier_replicas(Some("2")), 2);
+        assert_eq!(verifier_replicas(Some("64")), 4);
+    }
+
+    #[test]
+    fn a_busy_replica_is_passed_over() {
+        let slots = [Mutex::new(1), Mutex::new(2)];
+        let next = AtomicUsize::new(0);
+        let first = acquire(&slots, &next).unwrap();
+        let second = acquire(&slots, &next).unwrap();
+        assert_eq!((*first, *second), (1, 2));
+    }
 
     #[test]
     fn finds_entailment_label() {

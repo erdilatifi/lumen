@@ -53,6 +53,7 @@ from lumen_lab import (
     margin,
     method_tables,
     mutate,
+    neardup,
     novelty,
     optimize,
     parity,
@@ -61,6 +62,8 @@ from lumen_lab import (
     readme_claims,
     record,
     reference,
+    regrade,
+    relevance,
     replay,
     revbench,
     revisions,
@@ -1026,6 +1029,138 @@ def read_db(path: str) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
 
 
+def cmd_regrade_shown(args: argparse.Namespace) -> None:
+    db = read_db(args.db)
+    model = f"{args.judge}/{providers()[args.judge].model}"
+    judge = Llm(providers()[args.judge], rpm=args.rpm)
+    records: list[dict[str, Any]] = []
+    blocked: Counter[str] = Counter()
+    affected: Counter[str] = Counter()
+
+    def text(document_id: str) -> str:
+        found = db.execute("select text from documents where id = ?", (document_id,)).fetchone()
+        return str(found[0]) if found else ""
+
+    for run in args.runs:
+        corpus = run.split("-")[0]
+        eval_set, split = selective.CORPORA[corpus]
+        cases = {c["id"]: c for c in selective.load_cases(db, eval_set)}
+        opened: set[str] = set()
+        for tier in args.tiers:
+            try:
+                chosen = tiers.open_tier(
+                    split, tier, list(cases.values()), "regrade-shown", args.candidate, args.milestone
+                )
+            except tiers.ReadRefused as e:
+                sys.exit(f"refused: {e}")
+            opened |= {c["id"] for c in chosen}
+        for case_id, row in sorted(stage2.load_rows(RUNS / "stage2" / f"{run}.jsonl").items()):
+            if not regrade.differs(row):
+                continue
+            affected[run] += 1
+            if case_id not in opened:
+                blocked[run] += 1
+                continue
+            case = cases[case_id]
+            reference = db.execute("select answer from eval_cases where id = ?", (case_id,)).fetchone()
+            hits = db.execute(
+                "select sources, confidence, generator, claims from traces where query = ? and answer = ?",
+                (case["question"], row["answer"]),
+            ).fetchall()
+            try:
+                _, checked = claimaudit.trace(hits, row)
+            except audit.Invalid as e:
+                sys.exit(f"{run} {case_id}: {e}")
+            visible = regrade.shown_text(row["answer"], checked)
+            graded = stage2.judge(
+                judge,
+                {**case, "answer": reference[0] if reference else ""},
+                {**row, "shown": visible},
+                stage2.evidence(text, case),
+            )
+            if graded is None:
+                sys.exit(f"{run} {case_id}: the judge gave no verdict")
+            records.append(
+                {
+                    "run": run,
+                    "case_id": case_id,
+                    "eval_set": eval_set,
+                    "split": split,
+                    "draft_verdict": stage2.verdict(row),
+                    "shown_verdict": graded["verdict"],
+                    "reason": graded["reason"],
+                    "dropped": sum(1 for c in checked if c["verdict"] != regrade.SUPPORTED),
+                    "judge": model,
+                }
+            )
+    out = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    header = provenance(selective.SEED, "+".join(args.tiers))
+    out.write_text(
+        regrade.report(args.runs, records, blocked, affected, model, header),
+        encoding="utf-8",
+        newline="\n",
+    )
+    labels = ROOT / "benchmarks" / "labels" / f"{args.name}.jsonl"
+    labels.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8", newline="\n")
+    print(f"{len(records)} regraded, {sum(blocked.values())} outside the opened tiers -> {out}")
+
+
+def cmd_near_duplicates(args: argparse.Namespace) -> None:
+    entries = reference.reads()
+    by_split: dict[str, list[dict[str, Any]]] = {}
+    for name in args.exports:
+        path = Path(name)
+        try:
+            split = neardup.logged_split(reference.digest(path.read_bytes()), entries)
+        except neardup.Unlogged as e:
+            sys.exit(f"refused: {path}: {e}")
+        by_split.setdefault(split, []).extend(reference.read_jsonl(path))
+    questions, passages = neardup.items(by_split)
+    question_pairs = neardup.question_pairs(questions)
+    passage_pairs = neardup.passage_pairs(passages)
+    provider = providers()[args.judge]
+    llm = Llm(provider, rpm=args.rpm)
+
+    def chat(prompt: str) -> str:
+        return llm.chat([{"role": "user", "content": prompt}], temperature=0.0, max_tokens=800)
+
+    judged = []
+    for a, b, score in sorted(question_pairs, key=lambda p: -p[2]):
+        if score < neardup.QUESTION_CANDIDATE:
+            break
+        verdict = neardup.judge(chat, a.text, b.text)
+        judged.append(
+            {
+                "source_a": a.key,
+                "source_b": b.key,
+                "group_a": a.group,
+                "group_b": b.group,
+                "where": neardup.kind(a, b),
+                "cosine": round(score, 4),
+                **verdict,
+            }
+        )
+    groups = len({q.group for q in questions})
+    sha, dirty = git_state()
+    header = [
+        f"- Date: {datetime.now(UTC).date().isoformat()}",
+        f"- Commit: `{sha}`" + (" (working tree had changes)" if dirty else ""),
+        f"- Command: `lumen-lab near-duplicates --exports {' '.join(Path(e).name for e in args.exports)}`",
+    ]
+    splits = {s: len(rs) for s, rs in by_split.items()}
+    model = f"{args.judge}/{provider.model}"
+    out = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    text = neardup.report(header, splits, question_pairs, passage_pairs, judged, groups, model)
+    out.write_text(text, encoding="utf-8", newline="\n")
+    labels = ROOT / "benchmarks" / "labels" / f"{args.name}.jsonl"
+    public = [{k: v for k, v in j.items() if k != "reason"} for j in judged]
+    labels.write_text("".join(json.dumps(j) + "\n" for j in public), encoding="utf-8", newline="\n")
+    private = RUNS / "near-duplicates" / f"{args.name}.jsonl"
+    private.parent.mkdir(parents=True, exist_ok=True)
+    private.write_text("".join(json.dumps(j) + "\n" for j in judged), encoding="utf-8", newline="\n")
+    print(f"{len(judged)} candidate question pairs judged -> {out}; reasons, which quote the data, in {private}")
+
+
 def cmd_risk_coverage(args: argparse.Namespace) -> None:
     db = read_db(args.db)
     fixes = read_jsonl(Path(args.judge_audit))
@@ -1942,6 +2077,66 @@ def cmd_compare(args: argparse.Namespace) -> None:
     print("\n".join(lines))
 
 
+def trust_rows(runs: Sequence[str]) -> list[dict[str, Any]]:
+    return [r for run in runs for f in sorted((RUNS / "trust" / run).glob("*.jsonl")) for r in read_jsonl(f)]
+
+
+def cmd_relevance_replay(args: argparse.Namespace) -> None:
+    base = trust_rows(args.base)
+    fixed = dict(spec.split("=", 1) for spec in args.shipped)
+    arms: list[relevance.Arm] = []
+    bodies: list[dict[str, Any]] = []
+    budget = 0
+    baseline_scores: dict[str, float | None] = {}
+    for spec in args.scored:
+        label, runs = spec.split("=", 1)
+        scored = trust_rows(runs.split(","))
+        threshold = float(fixed[label]) if label in fixed else None
+        a, body = relevance.arm(label, base, scored, threshold, budget)
+        if not arms:
+            budget = body["gate"]["withdrawn_right"]
+            baseline_scores = relevance.scores(scored)
+        else:
+            body["auroc_delta"] = relevance.auroc_delta(base, baseline_scores, relevance.scores(scored))
+        arms.append(a)
+        bodies.append({**body, "runs": runs.split(",")})
+    sets = sorted({r["set"] for r in base})
+    paired = relevance.compare(arms[0], arms[1:], sets)
+    body = {
+        "base": args.base,
+        "baseline": arms[0].label,
+        "budget": budget,
+        "sets": sets,
+        "arms": bodies,
+        "paired": paired,
+        "verdicts": relevance.verdicts(paired),
+    }
+    out = ROOT / "benchmarks" / "results" / args.name
+    write_json(out.with_suffix(".json"), body)
+    report = f"# {args.name}\n\n{args.notes}\n\n{relevance.markdown(body)}\n"
+    out.with_suffix(".md").write_text(report, encoding="utf-8", newline="\n")
+    print(report)
+
+
+def cmd_rerank_pairs(args: argparse.Namespace) -> None:
+    labels_dir = ROOT / "benchmarks" / "labels"
+    pairs = relevance.parity_pairs(
+        read_jsonl(labels_dir / "rust-learner-60.jsonl"),
+        [q for q in read_jsonl(labels_dir / "out-of-scope-45.jsonl") if q["collection"] == "rust"],
+    )
+    write_jsonl(Path(args.out), pairs)
+    print(f"{len(pairs)} pairs written to {args.out}")
+
+
+def cmd_rerank_parity(args: argparse.Namespace) -> None:
+    reference = [r["score"] for r in read_jsonl(Path(args.reference))]
+    candidate = [r["score"] for r in read_jsonl(Path(args.scores))]
+    result = relevance.parity(reference, candidate)
+    print(json.dumps(result, indent=1))
+    if not result["passed"]:
+        sys.exit(1)
+
+
 def open_tier(
     args: argparse.Namespace, set_name: str, tier: str, cases: list[dict[str, Any]], purpose: str
 ) -> list[dict[str, Any]]:
@@ -2198,7 +2393,17 @@ def cmd_reference_check(args: argparse.Namespace) -> None:
     sys.exit(1 if bad else 0)
 
 
+def uncommitted(path: Path) -> bool:
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--", path.name], cwd=path.parent, capture_output=True, text=True, check=True
+    )
+    return bool(status.stdout.strip())
+
+
 def cmd_reference_export(args: argparse.Namespace) -> None:
+    log = reference.log_path()
+    if log.exists() and uncommitted(log):
+        sys.exit(f"refused: {log} has uncommitted reads; commit it before the next read")
     prereg = Path(args.prereg) if args.prereg else None
     out = Path(args.out)
     try:
@@ -2634,6 +2839,14 @@ def cmd_cascade_band(args: argparse.Namespace) -> None:
     print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']}, written to {args.out}")
 
 
+def cmd_cascade_band_swaps(args: argparse.Namespace) -> None:
+    claims = read_jsonl(Path(args.claims))
+    rows = cascade.swap_sentences(claims, read_jsonl(Path(args.scores)))
+    band = cascade.choose_band([[s] for s in rows], cascade.SWAP_LABELS)
+    write_json(Path(args.out), band)
+    print(f"band [{band['low']}, {band['high']}) fallback {band['fallback']} on {len(rows)} dev claims")
+
+
 def primary_of_read(path: Path, split: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     try:
         return reference.primary_read(path, split)
@@ -2977,6 +3190,24 @@ def main() -> None:
     p.add_argument("--one-labeller", action="store_true", help="both label files are one person's two passes")
     p.set_defaults(func=cmd_span_analyse)
 
+    p = sub.add_parser("near-duplicates", help="paraphrased questions and near-copied passages across groups")
+    p.add_argument("--exports", nargs="+", required=True, help="files written by reference-export; each must be logged")
+    p.add_argument("--judge", default="groq")
+    p.add_argument("--rpm", type=float, default=10.0)
+    p.add_argument("--name", default="ragtruth-near-duplicates")
+    p.set_defaults(func=cmd_near_duplicates)
+
+    p = sub.add_parser("regrade-shown", help="grade saved stage-2 answers again on the text a reader saw")
+    p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
+    p.add_argument("--runs", nargs="+", default=list(selective.DESIGN), help="saved stage-2 runs, named <corpus>-...")
+    p.add_argument("--judge", default="groq")
+    p.add_argument("--rpm", type=float, default=10.0)
+    p.add_argument("--tiers", nargs="+", default=[tiers.DEV], choices=tiers.TIERS, help="each read is logged")
+    p.add_argument("--candidate", help="needed to open the confirmation tier")
+    p.add_argument("--milestone", help="needed to open the sealed tier")
+    p.add_argument("--name", default="answer-quality-shown-regrade")
+    p.set_defaults(func=cmd_regrade_shown)
+
     judge_audit = str(ROOT / "benchmarks" / "labels" / "judge-audit.jsonl")
     blind = ROOT / "benchmarks" / "audit" / "2026-11-20-blind-answer-audit"
     p = sub.add_parser(
@@ -3291,6 +3522,31 @@ def main() -> None:
     p.add_argument("--metrics", nargs="+", default=["correct", "cites_gold", "timings.engine_ms"])
     p.set_defaults(func=cmd_compare)
 
+    p = sub.add_parser("relevance-replay", help="replay the relevance gate offline for several cross-encoders")
+    p.add_argument("--name", required=True)
+    p.add_argument("--base", nargs="+", required=True, help="trust runs with the gate off (--no-relevance)")
+    p.add_argument(
+        "--scored",
+        nargs="+",
+        required=True,
+        metavar="LABEL=RUN[,RUN]",
+        help="trust runs that log the best relevance; the first is the baseline",
+    )
+    p.add_argument(
+        "--shipped", nargs="*", default=[], metavar="LABEL=THRESHOLD", help="use this threshold instead of fitting one"
+    )
+    p.add_argument("--notes", default="")
+    p.set_defaults(func=cmd_relevance_replay)
+
+    p = sub.add_parser("rerank-pairs", help="write question-passage pairs from the learner and out-of-scope labels")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_rerank_pairs)
+
+    p = sub.add_parser("rerank-parity", help="compare cross-encoder scores with reference scores for the same pairs")
+    p.add_argument("--reference", required=True, help="JSONL with one {score} per pair from the upstream model")
+    p.add_argument("--scores", required=True, help="JSONL from lumen lab rerank")
+    p.set_defaults(func=cmd_rerank_parity)
+
     p = sub.add_parser("reference-fetch", help="download the pinned RAGTruth files and check their hashes")
     p.set_defaults(func=cmd_reference_fetch)
 
@@ -3377,6 +3633,12 @@ def main() -> None:
     p.add_argument("--eligible", nargs="*", default=["nli-deberta-v3-small"])
     p.add_argument("--out", default=str(BAKEOFF))
     p.set_defaults(func=cmd_bakeoff_report)
+
+    p = sub.add_parser("cascade-band-swaps", help="choose the cascade band on the dev half of the constructed swap set")
+    p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
+    p.add_argument("--scores", required=True, help="lumen lab verify-bench output for the xsmall and small backends")
+    p.add_argument("--out", default=str(CASCADE_DIR / "band-swaps.json"))
+    p.set_defaults(func=cmd_cascade_band_swaps)
 
     p = sub.add_parser("cascade-band", help="choose the cascade escalation band on the bake-off fit sample")
     p.add_argument("--records", required=True, help="reference-export output for the fit split, milestone M34")

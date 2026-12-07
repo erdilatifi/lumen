@@ -2567,4 +2567,11 @@ async fn changes_through_the_api_are_audited() {
     assert_eq!(events[1]["method"], "POST");
     assert_eq!(events[1]["path"], "/v1/collections");
     assert!(events.iter().all(|e| e["method"] != "GET"));
+
+    let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "list_collections", "arguments": {} } });
+    let (status, _) = call_as(&engine, &editor, "POST", "/mcp", Some(call)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, events) = call_as(&engine, &admin, "GET", "/v1/audit?limit=1", None).await;
+    assert_eq!(events[0]["path"], "/mcp#list_collections");
 }

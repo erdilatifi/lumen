@@ -143,6 +143,7 @@ async fn mcp_http(
     Json(body): Json<Value>,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
+    let audit = guard::AuditDetail(crate::mcp::called_tools(&body));
     let response = match body {
         Value::Array(batch) => {
             let mut out = Vec::new();
@@ -156,7 +157,7 @@ async fn mcp_http(
             None => return axum::http::StatusCode::ACCEPTED.into_response(),
         },
     };
-    Json(response).into_response()
+    (Extension(audit), Json(response)).into_response()
 }
 
 pub fn router(engine: Arc<Engine>) -> Router {

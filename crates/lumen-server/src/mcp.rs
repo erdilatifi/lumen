@@ -108,6 +108,17 @@ fn known(name: &str) -> bool {
         .is_some_and(|all| all.iter().any(|t| t["name"] == name))
 }
 
+pub fn called_tools(body: &Value) -> Vec<String> {
+    body.as_array()
+        .map_or(std::slice::from_ref(body), Vec::as_slice)
+        .iter()
+        .filter(|r| r["method"] == "tools/call" && r.get("id").is_some())
+        .filter_map(|r| r["params"]["name"].as_str())
+        .filter(|name| known(name))
+        .map(String::from)
+        .collect()
+}
+
 pub async fn handle(engine: &Arc<Engine>, caller: &Caller, request: Value) -> Option<Value> {
     let id = request.get("id").cloned()?;
     let method = request["method"].as_str().unwrap_or_default();
@@ -559,6 +570,21 @@ mod tests {
             created_at: 0,
             updated_at: 0,
         }
+    }
+
+    #[test]
+    fn only_known_tool_calls_are_named_for_the_audit() {
+        let call =
+            |name: &str| json!({ "id": 1, "method": "tools/call", "params": { "name": name } });
+        assert_eq!(called_tools(&call("index_source")), ["index_source"]);
+        let batch = json!([
+            call("list_collections"),
+            call("made up
+        POST /v1/forged"),
+            { "id": 2, "method": "initialize" },
+            { "method": "tools/call", "params": { "name": "index_source" } },
+        ]);
+        assert_eq!(called_tools(&batch), ["list_collections"]);
     }
 
     #[test]

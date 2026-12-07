@@ -51,7 +51,4 @@ jobs:
           name: verify-speed
           path: ${{ runner.temp }}/out
       - name: Verdicts match the committed reference
-        run: |
-          if [ -f benchmarks/verify-speed/golden.jsonl ]; then
-            python3 benchmarks/verify-speed/speed.py check --golden benchmarks/verify-speed/golden.jsonl --verdicts "$RUNNER_TEMP/out/head/verdicts.jsonl"
-          fi
+        run: python3 benchmarks/verify-speed/speed.py check --verdicts "$RUNNER_TEMP/out/head/verdicts.jsonl"

@@ -243,6 +243,43 @@ pub async fn embed_file(
 }
 
 #[derive(Deserialize)]
+struct RerankPair {
+    query: String,
+    passage: String,
+}
+
+#[derive(Serialize)]
+struct RerankScore {
+    score: f32,
+    ms: f64,
+}
+
+pub async fn rerank_file(
+    model: &str,
+    input: &Path,
+    models: &Path,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let reranker = lumen_models::load_reranker(model, models)
+        .await
+        .with_context(|| format!("loading reranker {model}"))?;
+    let file =
+        std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
+    let mut count = 0usize;
+    for line in std::io::BufReader::new(file).lines() {
+        let pair: RerankPair = serde_json::from_str(&line?)?;
+        let started = Instant::now();
+        let score = reranker.score(&pair.query, &[pair.passage])?[0];
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        serde_json::to_writer(&mut *out, &RerankScore { score, ms })?;
+        out.write_all(b"\n")?;
+        count += 1;
+    }
+    eprintln!("{count} pairs scored with {model}");
+    Ok(())
+}
+
+#[derive(Deserialize)]
 struct RevisionPair {
     id: String,
     old: String,
