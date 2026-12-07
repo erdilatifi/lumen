@@ -3,6 +3,7 @@ import json
 import os
 import platform
 import random
+import re
 import resource
 import sys
 import time
@@ -15,7 +16,8 @@ DATASET = {
     "revision": "981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4",
     "license": "cc-by-nd-4.0",
 }
-SPLIT_FILE = "data/test-00000-of-00001.parquet"
+SPLIT_FILE = "data/{split}-00000-of-00001.parquet"
+SPLITS = ("dev", "test")
 SHARD_FORMAT = "lumen-aggrefact-shard/1"
 HHEM = {"repo": "vectara/hallucination_evaluation_model", "revision": "de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8"}
 MINICHECK = {
@@ -32,6 +34,7 @@ class Verdict:
     pred: int
     score: float | None
     verdicts: list[str] | None = None
+    sentences: list[dict[str, Any]] | None = None
 
 
 class System(Protocol):
@@ -41,14 +44,19 @@ class System(Protocol):
 
 
 class Lumen:
-    def __init__(self) -> None:
+    def __init__(self, system: str = "lumen") -> None:
         import lumen_verify
 
         self.module = lumen_verify
-        self.meta = {"name": "Lumen verifier (nli-deberta-v3-xsmall, as shipped)", "license": "Apache-2.0"}
+        ref = system.partition("@")[2]
+        built = f"built from {ref} at {os.environ.get('LUMEN_COMMIT', 'unknown')}" if ref else "as shipped"
+        self.meta = {"name": f"Lumen verifier (nli-deberta-v3-xsmall, {built})", "license": "Apache-2.0"}
         report = lumen_verify.check("The cache is flushed.", ["The cache is flushed."], timeout=LUMEN_TIMEOUT_SECONDS)
         self.meta["verifier"] = report["verifier"]
         self.meta["package"] = importlib_version("lumen-verify")
+        if ref:
+            self.meta["ref"] = ref
+            self.meta["commit"] = os.environ.get("LUMEN_COMMIT", "unknown")
 
     def check(self, doc: str, claim: str) -> Verdict:
         report = self.module.check(claim, [doc], timeout=LUMEN_TIMEOUT_SECONDS)
@@ -56,7 +64,10 @@ class Lumen:
         verdicts = [s["verdict"] for s in sentences]
         scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in sentences]
         return Verdict(
-            int(bool(sentences) and all(v == "supported" for v in verdicts)), min(scores, default=0.0), verdicts
+            int(bool(sentences) and all(v == "supported" for v in verdicts)),
+            min(scores, default=0.0),
+            verdicts,
+            [{"verdict": s["verdict"], "score": s["score"], "reasons": s.get("reasons", [])} for s in sentences],
         )
 
 
@@ -103,13 +114,13 @@ def importlib_version(package: str) -> str:
 
 
 def build(names: list[str]) -> dict[str, System]:
-    makers = {
+    makers: dict[str, Any] = {
         "lumen": Lumen,
         "hhem": Hhem,
         "minicheck-roberta": lambda: MiniCheck("minicheck-roberta"),
         "minicheck-flan-t5": lambda: MiniCheck("minicheck-flan-t5"),
     }
-    return {name: makers[name]() for name in names}
+    return {name: Lumen(name) if name.startswith("lumen@") else makers[name]() for name in names}
 
 
 def hardware() -> str:
@@ -123,15 +134,17 @@ def hardware() -> str:
     return f"{platform.platform()}, {cpu}, {os.cpu_count()} logical CPUs, {memory} MB RAM, runner image {image}".strip()
 
 
-def load_subset(subset: str, token: str | None) -> list[dict[str, Any]]:
+def load_subset(subset: str, split: str, token: str | None) -> list[dict[str, Any]]:
     import pandas
     from huggingface_hub import hf_hub_download
 
-    path = hf_hub_download(DATASET["repo"], SPLIT_FILE, repo_type="dataset", revision=DATASET["revision"], token=token)
+    path = hf_hub_download(
+        DATASET["repo"], SPLIT_FILE.format(split=split), repo_type="dataset", revision=DATASET["revision"], token=token
+    )
     frame = pandas.read_parquet(path)
-    rows = frame[frame["dataset"] == subset][["doc", "claim", "label"]].to_dict("records")
+    rows: list[dict[str, Any]] = frame[frame["dataset"] == subset][["doc", "claim", "label"]].to_dict("records")
     if not rows:
-        raise SystemExit(f"subset {subset!r} is not in {sorted(frame['dataset'].unique())}")
+        print(f"subset {subset!r} is not in the {split} split: {sorted(frame['dataset'].unique())}", flush=True)
     return rows
 
 
@@ -167,15 +180,17 @@ def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, An
         }
         if verdict.verdicts is not None:
             entry["verdicts"] = verdict.verdicts
+        if verdict.sentences is not None:
+            entry["sentences"] = verdict.sentences
         out[name] = entry
     return out
 
 
 def run(args: argparse.Namespace) -> None:
     resource.setrlimit(resource.RLIMIT_DATA, (MEMORY_CAP_BYTES, MEMORY_CAP_BYTES))
-    rows = load_subset(args.subset, os.environ.get("HF_TOKEN"))
+    rows = load_subset(args.subset, args.split, os.environ.get("HF_TOKEN"))
     chosen = sample(rows, args.max_per_subset, args.seed)[args.chunk :: args.chunks]
-    systems = build(args.systems)
+    systems = build(args.systems) if rows else {}
     deadline = time.monotonic() + args.time_budget_minutes * 60
     records = []
     for index in chosen:
@@ -196,7 +211,7 @@ def run(args: argparse.Namespace) -> None:
     shard = {
         "format": SHARD_FORMAT,
         "dataset": DATASET,
-        "split": "test",
+        "split": args.split,
         "seed": args.seed,
         "subset": args.subset,
         "n_test": len(rows),
@@ -213,7 +228,7 @@ def run(args: argparse.Namespace) -> None:
     }
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{args.subset}.{'-'.join(args.systems)}.{args.chunk}.json").write_text(
+    (out / f"{args.subset}.{re.sub(r'[^A-Za-z0-9._-]', '_', '-'.join(args.systems))}.{args.chunk}.json").write_text(
         json.dumps(shard) + "\n", encoding="utf-8"
     )
     print(f"{args.subset}: wrote {len(records)} records, peak RSS {peak_rss_mb()} MB", flush=True)
@@ -222,6 +237,7 @@ def run(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Score one LLM-AggreFact subset with every system")
     parser.add_argument("--subset", required=True)
+    parser.add_argument("--split", choices=SPLITS, default="test")
     parser.add_argument("--systems", nargs="+", default=["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"])
     parser.add_argument("--max-per-subset", type=int, default=0, help="0 scores every claim")
     parser.add_argument("--seed", type=int, default=0)
