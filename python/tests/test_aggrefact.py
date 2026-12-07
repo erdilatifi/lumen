@@ -56,13 +56,13 @@ def test_summary_and_reports(tmp_path: Path) -> None:
     (shards / "a.json").write_text(json.dumps(shard("Alpha", records)), encoding="utf-8")
     beta = shard("Beta", [*records[:8], record(1, 1, 1, 20_000)])
     (shards / "b.json").write_text(json.dumps(beta), encoding="utf-8")
-    summary = aggrefact.write_report(shards, tmp_path / "out", tmp_path / "charts")
+    summary = aggrefact.write_report(shards, tmp_path / "report" / "out", tmp_path / "charts")
     alpha = summary["subsets"]["Alpha"]["systems"]
     assert alpha["lumen"]["bacc"] == 0.75
     assert alpha["hhem"]["bacc"] == 0.75
     assert summary["subsets"]["Alpha"]["systems"]["hhem"]["reference_gap"] is not None
     assert [b["bucket"] for b in summary["length_buckets"]] == ["under 1k chars", "over 16k"]
-    markdown = (tmp_path / "out.md").read_text(encoding="utf-8")
+    markdown = (tmp_path / "report" / "out.md").read_text(encoding="utf-8")
     assert "| Alpha | 40 of 40 |" in markdown
     for name in ("aggrefact-bacc.svg", "aggrefact-latency.svg"):
         xml.dom.minidom.parse(str(tmp_path / "charts" / name))

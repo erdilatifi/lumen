@@ -8,7 +8,7 @@ on:
     inputs:
       max_per_subset:
         description: Claims scored per subset, drawn at random with the seed (0 scores every claim)
-        default: "500"
+        default: "1000"
       seed:
         description: Seed of the draw
         default: "0"
@@ -68,7 +68,7 @@ jobs:
       - name: Score ${{ matrix.subset }}
         env:
           SUBSET: ${{ matrix.subset }}
-          MAX_PER_SUBSET: ${{ inputs.max_per_subset || '8' }}
+          MAX_PER_SUBSET: ${{ inputs.max_per_subset || '1000' }}
           SEED: ${{ inputs.seed || '0' }}
           SYSTEMS: ${{ inputs.systems || 'lumen hhem minicheck-roberta minicheck-flan-t5' }}
           BUDGET: ${{ inputs.time_budget_minutes || '300' }}

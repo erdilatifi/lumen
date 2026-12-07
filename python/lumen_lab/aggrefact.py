@@ -382,6 +382,7 @@ def render_latency_svg(summary: dict[str, Any]) -> str:
 
 def write_report(shard_dir: Path, out_prefix: Path, chart_dir: Path | None) -> dict[str, Any]:
     summary = summarise(read_shards(shard_dir))
+    out_prefix.parent.mkdir(parents=True, exist_ok=True)
     out_prefix.with_suffix(".json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     out_prefix.with_suffix(".md").write_text(render_markdown(summary), encoding="utf-8")
     if chart_dir:
