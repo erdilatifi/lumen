@@ -8,5 +8,6 @@ nltk==3.9.1
 sentencepiece==0.2.0
 protobuf==5.29.1
 einops==0.8.0
+accelerate==1.1.1
 minicheck @ git+https://github.com/Liyan06/MiniCheck.git@b58b9fa69acbd1015ec970fa65dd752413a053d2
 lumen-verify==0.1.2
