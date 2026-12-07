@@ -33,7 +33,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        subset: [smoke]
+        subset:
+          - AggreFact-CNN
+          - AggreFact-XSum
+          - TofuEval-MediaS
+          - TofuEval-MeetB
+          - Wice
+          - Reveal
+          - ClaimVerify
+          - FactCheck-GPT
+          - ExpertQA
+          - Lfqa
+          - RAGTruth
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_HUB_DISABLE_TELEMETRY: "1"
@@ -54,8 +65,51 @@ jobs:
           uv pip install --python .venv-aggrefact/bin/python --index-strategy unsafe-best-match -r benchmarks/aggrefact/requirements.txt
           .venv-aggrefact/bin/python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
           .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
-      - name: Load every checker on a made-up row again
+      - name: Score ${{ matrix.subset }}
+        env:
+          SUBSET: ${{ matrix.subset }}
+          MAX_PER_SUBSET: ${{ inputs.max_per_subset || '8' }}
+          SEED: ${{ inputs.seed || '0' }}
+          SYSTEMS: ${{ inputs.systems || 'lumen hhem minicheck-roberta minicheck-flan-t5' }}
+          BUDGET: ${{ inputs.time_budget_minutes || '300' }}
         run: |
-          cd benchmarks/aggrefact
-          ../../.venv-aggrefact/bin/python -c "import run; s = run.build(['lumen', 'hhem', 'minicheck-roberta', 'minicheck-flan-t5']); row = {'doc': 'The cache is flushed when the server stops. ' * 400, 'claim': 'The cache is flushed when the server stops.'}; print(run.score_claim(s, row)); print({k: v.meta for k, v in s.items()})"
+          .venv-aggrefact/bin/python benchmarks/aggrefact/run.py \
+            --subset "$SUBSET" \
+            --max-per-subset "$MAX_PER_SUBSET" \
+            --seed "$SEED" \
+            --systems $SYSTEMS \
+            --time-budget-minutes "$BUDGET" \
+            --out shards
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shard-${{ matrix.subset }}
+          path: shards/*.json
+          if-no-files-found: error
 
+  report:
+    needs: score
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: shard-*
+          path: shards
+          merge-multiple: true
+      - name: Summarise the shards
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv run lumen-lab aggrefact --shards ../shards --out ../report/aggrefact --charts ../report/charts
+          cat ../report/aggrefact.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aggrefact-report
+          path: |
+            report
+            shards
