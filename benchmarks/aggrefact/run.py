@@ -49,9 +49,14 @@ class Lumen:
         import lumen_verify
 
         self.module = lumen_verify
-        ref = system.partition("@")[2]
+        ref, _, assurance = system.partition("@")[2].partition(":")
+        self.assurance = assurance or "standard"
         built = f"built from {ref} at {os.environ.get('LUMEN_COMMIT', 'unknown')}" if ref else "as shipped"
-        self.meta = {"name": f"Lumen verifier (nli-deberta-v3-xsmall, {built})", "license": "Apache-2.0"}
+        self.meta = {
+            "name": f"Lumen verifier ({built}, assurance {self.assurance})",
+            "license": "Apache-2.0",
+            "assurance": self.assurance,
+        }
         report = lumen_verify.check("The cache is flushed.", ["The cache is flushed."], timeout=LUMEN_TIMEOUT_SECONDS)
         self.meta["verifier"] = report["verifier"]
         self.meta["package"] = importlib_version("lumen-verify")
@@ -66,7 +71,7 @@ class Lumen:
             self.meta["commit"] = os.environ.get("LUMEN_COMMIT", "unknown")
 
     def check(self, doc: str, claim: str) -> Verdict:
-        report = self.module.check(claim, [doc], timeout=LUMEN_TIMEOUT_SECONDS)
+        report = self.module.check(claim, [doc], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
         sentences = report["sentences"]
         verdicts = [s["verdict"] for s in sentences]
         scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in sentences]
