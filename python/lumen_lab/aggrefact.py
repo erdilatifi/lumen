@@ -136,6 +136,9 @@ def system_stats(records: list[dict[str, Any]], system: str, reference: str | No
         "errors": errors,
         **latency(records, system),
     }
+    if errors:
+        answered = [r for r in records if not r["systems"][system]["error"]]
+        out["bacc_without_errors"] = balanced_accuracy([r["label"] for r in answered], column(answered, system, "pred"))
     if reference and reference != system:
         gap = bootstrap(labels, predictions, column(records, reference, "pred"))
         ref_bacc = balanced_accuracy(labels, column(records, reference, "pred"))
@@ -209,6 +212,7 @@ def summarise(shards: list[dict[str, Any]]) -> dict[str, Any]:
         "split": first["split"],
         "seed": first["seed"],
         "run": first["run"],
+        "run_ids": sorted({i for s in shards for i in s["run_ids"]}),
         "systems": {s: first["systems"][s] for s in systems},
         "subsets": subsets,
         "macro_bacc": {s: macro(subsets, s) for s in systems},
@@ -239,8 +243,8 @@ def render_markdown(summary: dict[str, Any]) -> str:
     lines = [
         "# LLM-AggreFact head-to-head",
         "",
-        f"Label type: measured against the benchmark's human labels. Run {run['id']} on commit `{run['commit'][:12]}`, "
-        f"{run['hardware']}. Test split, seed {summary['seed']}, "
+        f"Label type: measured against the benchmark's human labels. Runs {', '.join(summary['run_ids'])} on "
+        f"GitHub-hosted runners such as {run['hardware']}. Test split, seed {summary['seed']}, "
         f"at most {run['max_per_subset'] or 'all'} claims per subset "
         "drawn at random; every system scores the same claims.",
         "",
@@ -281,6 +285,22 @@ def render_markdown(summary: dict[str, Any]) -> str:
             f"| {SYSTEM_STYLE[s][0]} | {seconds(lat['mean_ms'])} | {seconds(lat['p50_ms'])} "
             f"| {seconds(lat['p95_ms'])} | {errors} |"
         )
+    failed = [
+        f"| {name} | {SYSTEM_STYLE[s][0]} | {sub['systems'][s]['errors']} | {pct(sub['systems'][s]['bacc'])} "
+        f"| {pct(sub['systems'][s]['bacc_without_errors'])} |"
+        for name, sub in summary["subsets"].items()
+        for s in systems
+        if sub["systems"][s]["errors"]
+    ]
+    if failed:
+        lines += [
+            "",
+            "A claim a checker failed on counts as a verdict of unsupported. The effect:",
+            "",
+            "| Subset | System | errors | balanced accuracy | without the failed claims |",
+            "| --- | --- | ---: | ---: | ---: |",
+            *failed,
+        ]
     lines += [
         "",
         "## By document length",
@@ -354,7 +374,7 @@ def render_bacc_svg(summary: dict[str, Any]) -> str:
             out.append(f'<g color="{color}">{marker(kind, filled, x_of(100 * value), y)}</g>')
     for index, system in enumerate(systems):
         label, color, kind, filled = SYSTEM_STYLE[system]
-        x = left + index * 135
+        x = 40 + index * 180
         out.append(
             f'<g color="{color}">{marker(kind, filled, x, 20)}</g><text x="{x + 12}" y="24">{escape(label)}</text>'
         )

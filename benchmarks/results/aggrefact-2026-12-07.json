@@ -1,0 +1,1326 @@
+{
+  "format": "lumen-aggrefact/1",
+  "dataset": {
+    "repo": "lytang/LLM-AggreFact",
+    "revision": "981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4",
+    "license": "cc-by-nd-4.0"
+  },
+  "split": "test",
+  "seed": 0,
+  "run": {
+    "id": "47796055456",
+    "commit": "99bdd0ad1d474de911d6d6ca84f51edf882d5b95",
+    "hardware": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43, AMD EPYC 7763 64-Core Processor, 4 logical CPUs, 15983 MB RAM, runner image 20261129.15.1",
+    "max_per_subset": 1000,
+    "time_budget_minutes": 300.0
+  },
+  "run_ids": [
+    "47796055456",
+    "47850252289"
+  ],
+  "systems": {
+    "lumen": {
+      "name": "Lumen verifier (nli-deberta-v3-xsmall, as shipped)",
+      "license": "Apache-2.0",
+      "verifier": {
+        "backend": "nli-deberta-v3-xsmall",
+        "backend_sha256": "3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6",
+        "calibration": null,
+        "mode": "default",
+        "name": "lumen-verify",
+        "uncertain_margin": 0.45,
+        "version": "0.1.2"
+      },
+      "package": "0.1.2"
+    },
+    "hhem": {
+      "name": "Vectara HHEM-2.1-Open",
+      "license": "apache-2.0",
+      "repo": "vectara/hallucination_evaluation_model",
+      "revision": "de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8"
+    },
+    "minicheck-roberta": {
+      "name": "MiniCheck roberta-large",
+      "license": "mit",
+      "repo": "lytang/MiniCheck-RoBERTa-Large",
+      "revision": "74c8919647e61ed0f71bc177d94f10930f090068"
+    },
+    "minicheck-flan-t5": {
+      "name": "MiniCheck flan-t5-large",
+      "license": "mit",
+      "repo": "lytang/MiniCheck-Flan-T5-Large",
+      "revision": "96eafd01cee2d16cf81aaa2fb226b14f422a37b3"
+    }
+  },
+  "subsets": {
+    "AggreFact-CNN": {
+      "n_scored": 558,
+      "n_test": 558,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 501,
+      "systems": {
+        "lumen": {
+          "bacc": 0.5487446160310957,
+          "bacc_ci": [
+            0.5093795093795094,
+            0.5837097924662885
+          ],
+          "auroc": 0.5242497461217915,
+          "errors": 0,
+          "mean_ms": 561.1146594982079,
+          "p50_ms": 473.97,
+          "p95_ms": 1411.18
+        },
+        "hhem": {
+          "bacc": 0.6291627271772245,
+          "bacc_ci": [
+            0.5674463937621832,
+            0.6867843260846728
+          ],
+          "auroc": 0.8004342192807368,
+          "errors": 0,
+          "mean_ms": 1483.3063620071684,
+          "p50_ms": 1068.54,
+          "p95_ms": 3733.6,
+          "reference_gap": -0.08041811114612885,
+          "reference_gap_ci": [
+            -0.1435481354345451,
+            -0.017933723196881135
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.6374619182687257,
+          "bacc_ci": [
+            0.5721850713898428,
+            0.7064023485173334
+          ],
+          "auroc": 0.7181776797282627,
+          "errors": 0,
+          "mean_ms": 3709.848189964158,
+          "p50_ms": 3556.78,
+          "p95_ms": 6988.14,
+          "reference_gap": -0.08871730223762997,
+          "reference_gap_ci": [
+            -0.156397400798232,
+            -0.021073558648111335
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.6994957453514025,
+          "bacc_ci": [
+            0.6314115308151094,
+            0.7651209677419355
+          ],
+          "auroc": 0.7500087544209826,
+          "errors": 0,
+          "mean_ms": 6119.539336917563,
+          "p50_ms": 3969.07,
+          "p95_ms": 13790.89,
+          "reference_gap": -0.15075112932030676,
+          "reference_gap_ci": [
+            -0.21728346456692904,
+            -0.07855750487329438
+          ]
+        }
+      }
+    },
+    "AggreFact-XSum": {
+      "n_scored": 558,
+      "n_test": 558,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 285,
+      "systems": {
+        "lumen": {
+          "bacc": 0.5419510314247157,
+          "bacc_ci": [
+            0.5254394079555966,
+            0.5614912100339262
+          ],
+          "auroc": 0.6914272861641283,
+          "errors": 0,
+          "mean_ms": 216.01632616487456,
+          "p50_ms": 211.41,
+          "p95_ms": 293.21
+        },
+        "hhem": {
+          "bacc": 0.7055909003277424,
+          "bacc_ci": [
+            0.6697714454565309,
+            0.7409420289855072
+          ],
+          "auroc": 0.7566865882655356,
+          "errors": 0,
+          "mean_ms": 693.6452329749103,
+          "p50_ms": 495.49,
+          "p95_ms": 2026.31,
+          "reference_gap": -0.16363986890302673,
+          "reference_gap_ci": [
+            -0.2015616933402169,
+            -0.12351828255917219
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.7075766338924234,
+          "bacc_ci": [
+            0.6686028580240567,
+            0.7475694444444445
+          ],
+          "auroc": 0.7958485958485958,
+          "errors": 0,
+          "mean_ms": 1992.6237455197133,
+          "p50_ms": 1381.49,
+          "p95_ms": 4590.23,
+          "reference_gap": -0.16562560246770774,
+          "reference_gap_ci": [
+            -0.20572970195272344,
+            -0.12559450528089167
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.7426450742240216,
+          "bacc_ci": [
+            0.7056260875169169,
+            0.7798586572438162
+          ],
+          "auroc": 0.7971852708694814,
+          "errors": 0,
+          "mean_ms": 2809.1539068100356,
+          "p50_ms": 1952.44,
+          "p95_ms": 8474.47,
+          "reference_gap": -0.20069404279930592,
+          "reference_gap_ci": [
+            -0.23839808818994757,
+            -0.16214911772655327
+          ]
+        }
+      }
+    },
+    "ClaimVerify": {
+      "n_scored": 1000,
+      "n_test": 1088,
+      "dropped": 0,
+      "run_ids": [
+        "47850252289"
+      ],
+      "peak_rss_mb": {
+        "hhem": 12904,
+        "lumen": 1153,
+        "minicheck-flan-t5": 13037,
+        "minicheck-roberta": 2638
+      },
+      "positives": 728,
+      "systems": {
+        "lumen": {
+          "bacc": 0.6921662895927603,
+          "bacc_ci": [
+            0.6678781846333273,
+            0.7161291421507794
+          ],
+          "auroc": 0.7727683621525533,
+          "errors": 0,
+          "mean_ms": 307.99775,
+          "p50_ms": 224.33,
+          "p95_ms": 1115.68
+        },
+        "hhem": {
+          "bacc": 0.7396372010342598,
+          "bacc_ci": [
+            0.7082943063831484,
+            0.7712429775280899
+          ],
+          "auroc": null,
+          "errors": 35,
+          "mean_ms": 7307.75748,
+          "p50_ms": 2831.18,
+          "p95_ms": 34755.11,
+          "bacc_without_errors": 0.7446944899072558,
+          "reference_gap": -0.04747091144149951,
+          "reference_gap_ci": [
+            -0.08278927292202853,
+            -0.012297151099891823
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.7707861990950227,
+          "bacc_ci": [
+            0.7394168286006811,
+            0.8003684695354651
+          ],
+          "auroc": 0.8367556157078216,
+          "errors": 0,
+          "mean_ms": 9866.79276,
+          "p50_ms": 6249.74,
+          "p95_ms": 31252.88,
+          "reference_gap": -0.07861990950226239,
+          "reference_gap_ci": [
+            -0.10968182948048721,
+            -0.04569673415658493
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.749818196509373,
+          "bacc_ci": [
+            0.7181933842239185,
+            0.7799761457431762
+          ],
+          "auroc": null,
+          "errors": 9,
+          "mean_ms": 18669.98337,
+          "p50_ms": 11207.67,
+          "p95_ms": 71014.14,
+          "bacc_without_errors": 0.7488929583876508,
+          "reference_gap": -0.057651906916612705,
+          "reference_gap_ci": [
+            -0.09121410736579272,
+            -0.02435789609885486
+          ]
+        }
+      }
+    },
+    "ExpertQA": {
+      "n_scored": 1000,
+      "n_test": 3702,
+      "dropped": 0,
+      "run_ids": [
+        "47850252289"
+      ],
+      "peak_rss_mb": {
+        "hhem": 12889,
+        "lumen": 994,
+        "minicheck-flan-t5": 12897,
+        "minicheck-roberta": 2607
+      },
+      "positives": 826,
+      "systems": {
+        "lumen": {
+          "bacc": 0.5354290167265036,
+          "bacc_ci": [
+            0.5141598915989161,
+            0.5558269941970595
+          ],
+          "auroc": 0.5984595474659764,
+          "errors": 0,
+          "mean_ms": 377.62796000000003,
+          "p50_ms": 267.63,
+          "p95_ms": 1099.81
+        },
+        "hhem": {
+          "bacc": 0.5872923102613342,
+          "bacc_ci": [
+            0.5478766025641025,
+            0.6309720677109956
+          ],
+          "auroc": null,
+          "errors": 7,
+          "mean_ms": 1919.2591,
+          "p50_ms": 261.36,
+          "p95_ms": 9079.16,
+          "bacc_without_errors": 0.5882489778655011,
+          "reference_gap": -0.05186329353483066,
+          "reference_gap_ci": [
+            -0.0937669376693766,
+            -0.012934089298369922
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.5804180234338037,
+          "bacc_ci": [
+            0.5437311633514166,
+            0.613626929960057
+          ],
+          "auroc": 0.6261167237204642,
+          "errors": 0,
+          "mean_ms": 2435.96285,
+          "p50_ms": 781.85,
+          "p95_ms": 12241.97,
+          "reference_gap": -0.044989006707300105,
+          "reference_gap_ci": [
+            -0.07908408021903446,
+            -0.011092394685156326
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.6132796192702681,
+          "bacc_ci": [
+            0.5765794999045619,
+            0.6527175499683135
+          ],
+          "auroc": 0.6285728201274665,
+          "errors": 0,
+          "mean_ms": 4258.4044699999995,
+          "p50_ms": 1078.44,
+          "p95_ms": 21962.57,
+          "reference_gap": -0.07785060254376452,
+          "reference_gap_ci": [
+            -0.11666942225992194,
+            -0.0370736855993139
+          ]
+        }
+      }
+    },
+    "FactCheck-GPT": {
+      "n_scored": 1000,
+      "n_test": 1566,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 240,
+      "systems": {
+        "lumen": {
+          "bacc": 0.625109649122807,
+          "bacc_ci": [
+            0.5963440860215053,
+            0.6576867816091954
+          ],
+          "auroc": 0.7851946271929825,
+          "errors": 0,
+          "mean_ms": 73.86947,
+          "p50_ms": 71.19,
+          "p95_ms": 127.86
+        },
+        "hhem": {
+          "bacc": 0.7149122807017544,
+          "bacc_ci": [
+            0.6811720336524514,
+            0.7486597979234341
+          ],
+          "auroc": 0.8041200657894737,
+          "errors": 0,
+          "mean_ms": 164.08344,
+          "p50_ms": 161.69,
+          "p95_ms": 228.74,
+          "reference_gap": -0.08980263157894741,
+          "reference_gap_ci": [
+            -0.12394836089353056,
+            -0.05890696704213605
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.73125,
+          "bacc_ci": [
+            0.6988004009990995,
+            0.76409048467872
+          ],
+          "auroc": 0.8441584429824561,
+          "errors": 0,
+          "mean_ms": 456.01979,
+          "p50_ms": 452.26,
+          "p95_ms": 646.79,
+          "reference_gap": -0.10614035087719298,
+          "reference_gap_ci": [
+            -0.13853109549830867,
+            -0.07418081326490333
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.7268640350877194,
+          "bacc_ci": [
+            0.6942471804459898,
+            0.7609405542796246
+          ],
+          "auroc": 0.8294599780701755,
+          "errors": 0,
+          "mean_ms": 664.4145,
+          "p50_ms": 655.84,
+          "p95_ms": 924.04,
+          "reference_gap": -0.10175438596491237,
+          "reference_gap_ci": [
+            -0.1364315767637062,
+            -0.06820970820834471
+          ]
+        }
+      }
+    },
+    "Lfqa": {
+      "n_scored": 1000,
+      "n_test": 1911,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 572,
+      "systems": {
+        "lumen": {
+          "bacc": 0.7415365008822953,
+          "bacc_ci": [
+            0.7202183427114894,
+            0.763386752721107
+          ],
+          "auroc": 0.8776632246258415,
+          "errors": 0,
+          "mean_ms": 401.69739000000004,
+          "p50_ms": 342.64,
+          "p95_ms": 1255.84
+        },
+        "hhem": {
+          "bacc": 0.8313018756943991,
+          "bacc_ci": [
+            0.806737012987013,
+            0.8554568003307153
+          ],
+          "auroc": 0.9248251748251748,
+          "errors": 0,
+          "mean_ms": 676.9890600000001,
+          "p50_ms": 666.68,
+          "p95_ms": 981.32,
+          "reference_gap": -0.08976537481210378,
+          "reference_gap_ci": [
+            -0.11882433058881925,
+            -0.061240046059780395
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.8437030259460165,
+          "bacc_ci": [
+            0.8204225352112676,
+            0.8650639386189258
+          ],
+          "auroc": 0.9271779622246912,
+          "errors": 0,
+          "mean_ms": 2454.61263,
+          "p50_ms": 3021.72,
+          "p95_ms": 3408.74,
+          "reference_gap": -0.10216652506372126,
+          "reference_gap_ci": [
+            -0.12589846565750173,
+            -0.07408724368641972
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.8441605123848115,
+          "bacc_ci": [
+            0.8240076374233745,
+            0.868262987012987
+          ],
+          "auroc": 0.9257524018038037,
+          "errors": 0,
+          "mean_ms": 2679.11018,
+          "p50_ms": 2530.58,
+          "p95_ms": 3743.84,
+          "reference_gap": -0.10262401150251621,
+          "reference_gap_ci": [
+            -0.13267106725050648,
+            -0.07453051643192488
+          ]
+        }
+      }
+    },
+    "RAGTruth": {
+      "n_scored": 1000,
+      "n_test": 16371,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 924,
+      "systems": {
+        "lumen": {
+          "bacc": 0.6252848029163819,
+          "bacc_ci": [
+            0.5961105753776921,
+            0.6504644532327785
+          ],
+          "auroc": 0.705670426065163,
+          "errors": 0,
+          "mean_ms": 881.8648000000001,
+          "p50_ms": 494.59,
+          "p95_ms": 2018.72
+        },
+        "hhem": {
+          "bacc": 0.6675495557074504,
+          "bacc_ci": [
+            0.6128908128908129,
+            0.7296041053748707
+          ],
+          "auroc": 0.7667321713374345,
+          "errors": 0,
+          "mean_ms": 1534.87205,
+          "p50_ms": 1224.91,
+          "p95_ms": 3620.19,
+          "reference_gap": -0.04226475279106856,
+          "reference_gap_ci": [
+            -0.100548712859728,
+            0.014886521928775376
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.7282695374800638,
+          "bacc_ci": [
+            0.6745689655172413,
+            0.7804653729421502
+          ],
+          "auroc": 0.7971847231715653,
+          "errors": 0,
+          "mean_ms": 3399.95819,
+          "p50_ms": 3246.93,
+          "p95_ms": 6438.04,
+          "reference_gap": -0.10298473456368196,
+          "reference_gap_ci": [
+            -0.15211094855994434,
+            -0.04809782608695656
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.7082478924584188,
+          "bacc_ci": [
+            0.653589246691131,
+            0.757959687371452
+          ],
+          "auroc": 0.7923929141034404,
+          "errors": 0,
+          "mean_ms": 5979.10815,
+          "p50_ms": 5041.08,
+          "p95_ms": 17357.21,
+          "reference_gap": -0.0829630895420369,
+          "reference_gap_ci": [
+            -0.13274181308738542,
+            -0.027633698334589507
+          ]
+        }
+      }
+    },
+    "Reveal": {
+      "n_scored": 1000,
+      "n_test": 1710,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 230,
+      "systems": {
+        "lumen": {
+          "bacc": 0.8220496894409939,
+          "bacc_ci": [
+            0.7918882978723405,
+            0.8533333333333333
+          ],
+          "auroc": 0.9129136081309994,
+          "errors": 0,
+          "mean_ms": 80.45891999999999,
+          "p50_ms": 77.04,
+          "p95_ms": 162.42
+        },
+        "hhem": {
+          "bacc": 0.8618012422360248,
+          "bacc_ci": [
+            0.8421091096182742,
+            0.8811512212643677
+          ],
+          "auroc": 0.9380547713156409,
+          "errors": 0,
+          "mean_ms": 110.41972,
+          "p50_ms": 99.29,
+          "p95_ms": 201.16,
+          "reference_gap": -0.03975155279503095,
+          "reference_gap_ci": [
+            -0.07326938341242628,
+            -0.007290112016794303
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.8944946357989836,
+          "bacc_ci": [
+            0.876571944695338,
+            0.9127804414066172
+          ],
+          "auroc": 0.9547967250141163,
+          "errors": 0,
+          "mean_ms": 306.64216999999996,
+          "p50_ms": 282.53,
+          "p95_ms": 545.53,
+          "reference_gap": -0.0724449463579897,
+          "reference_gap_ci": [
+            -0.10474922325787839,
+            -0.041713644850892795
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.8669395821569734,
+          "bacc_ci": [
+            0.8452481076534903,
+            0.8881555594995119
+          ],
+          "auroc": 0.9405957086391868,
+          "errors": 0,
+          "mean_ms": 464.18081,
+          "p50_ms": 417.07,
+          "p95_ms": 811.86,
+          "reference_gap": -0.04488989271597954,
+          "reference_gap_ci": [
+            -0.0788808303945705,
+            -0.011756536730198164
+          ]
+        }
+      }
+    },
+    "TofuEval-MediaS": {
+      "n_scored": 726,
+      "n_test": 726,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 554,
+      "systems": {
+        "lumen": {
+          "bacc": 0.6171501133406095,
+          "bacc_ci": [
+            0.587952738515901,
+            0.647886501014522
+          ],
+          "auroc": 0.7374065989421543,
+          "errors": 0,
+          "mean_ms": 321.0559504132231,
+          "p50_ms": 247.56,
+          "p95_ms": 874.72
+        },
+        "hhem": {
+          "bacc": 0.6790151960372764,
+          "bacc_ci": [
+            0.6410724513172967,
+            0.7181647243793357
+          ],
+          "auroc": 0.7715557048106793,
+          "errors": 0,
+          "mean_ms": 1793.9629338842976,
+          "p50_ms": 1724.68,
+          "p95_ms": 2434.29,
+          "reference_gap": -0.061865082696666907,
+          "reference_gap_ci": [
+            -0.10374030814282387,
+            -0.01874547298276108
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.719282595919738,
+          "bacc_ci": [
+            0.6781332641949702,
+            0.759143109540636
+          ],
+          "auroc": 0.7904353118965662,
+          "errors": 0,
+          "mean_ms": 3075.509159779614,
+          "p50_ms": 2923.66,
+          "p95_ms": 4254.12,
+          "reference_gap": -0.10213248257912844,
+          "reference_gap_ci": [
+            -0.14426927857393268,
+            -0.06284357821089459
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.7358324238099236,
+          "bacc_ci": [
+            0.695070592010268,
+            0.7749569707401032
+          ],
+          "auroc": 0.8110884896314331,
+          "errors": 0,
+          "mean_ms": 6378.403884297521,
+          "p50_ms": 6167.87,
+          "p95_ms": 7574.36,
+          "reference_gap": -0.1186823104693141,
+          "reference_gap_ci": [
+            -0.16301903847240273,
+            -0.07289606897097212
+          ]
+        }
+      }
+    },
+    "TofuEval-MeetB": {
+      "n_scored": 772,
+      "n_test": 772,
+      "dropped": 0,
+      "run_ids": [
+        "47796055456"
+      ],
+      "peak_rss_mb": {},
+      "positives": 622,
+      "systems": {
+        "lumen": {
+          "bacc": 0.6305144694533762,
+          "bacc_ci": [
+            0.5965710843647357,
+            0.6620118845500849
+          ],
+          "auroc": 0.7401768488745981,
+          "errors": 0,
+          "mean_ms": 205.28443005181344,
+          "p50_ms": 175.17,
+          "p95_ms": 623.57
+        },
+        "hhem": {
+          "bacc": 0.7208467309753483,
+          "bacc_ci": [
+            0.6792718431071441,
+            0.7616505894962486
+          ],
+          "auroc": 0.7943676312968917,
+          "errors": 0,
+          "mean_ms": 1281.5287953367877,
+          "p50_ms": 1209.23,
+          "p95_ms": 1904.47,
+          "reference_gap": -0.09033226152197216,
+          "reference_gap_ci": [
+            -0.1319321321073682,
+            -0.04722643383698433
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.7593997856377277,
+          "bacc_ci": [
+            0.7202802488516774,
+            0.8011972604172113
+          ],
+          "auroc": 0.8307127545551983,
+          "errors": 0,
+          "mean_ms": 2587.7780569948186,
+          "p50_ms": 2524.38,
+          "p95_ms": 3553.14,
+          "reference_gap": -0.1288853161843515,
+          "reference_gap_ci": [
+            -0.1685768707482994,
+            -0.08880074754463396
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.7730439442658092,
+          "bacc_ci": [
+            0.7329738797028517,
+            0.8123267498267498
+          ],
+          "auroc": 0.8486387995712754,
+          "errors": 0,
+          "mean_ms": 5057.747668393783,
+          "p50_ms": 4638.55,
+          "p95_ms": 7279.07,
+          "reference_gap": -0.14252947481243305,
+          "reference_gap_ci": [
+            -0.18526220614828215,
+            -0.09880456650914704
+          ]
+        }
+      }
+    },
+    "Wice": {
+      "n_scored": 358,
+      "n_test": 358,
+      "dropped": 0,
+      "run_ids": [
+        "47850252289"
+      ],
+      "peak_rss_mb": {
+        "hhem": 12827,
+        "lumen": 978,
+        "minicheck-flan-t5": 10008,
+        "minicheck-roberta": 2603
+      },
+      "positives": 111,
+      "systems": {
+        "lumen": {
+          "bacc": 0.575464128095707,
+          "bacc_ci": [
+            0.540632951653944,
+            0.6139562743336329
+          ],
+          "auroc": 0.7398329503592661,
+          "errors": 0,
+          "mean_ms": 460.5996648044692,
+          "p50_ms": 301.99,
+          "p95_ms": 1406.79
+        },
+        "hhem": {
+          "bacc": 0.768154794470584,
+          "bacc_ci": [
+            0.7145925925925927,
+            0.8155336551354251
+          ],
+          "auroc": null,
+          "errors": 12,
+          "mean_ms": 6756.429525139665,
+          "p50_ms": 3401.41,
+          "p95_ms": 27860.4,
+          "bacc_without_errors": 0.7667950693374422,
+          "reference_gap": -0.19269066637487697,
+          "reference_gap_ci": [
+            -0.2458240238323226,
+            -0.1355817994822145
+          ]
+        },
+        "minicheck-roberta": {
+          "bacc": 0.6757303862567021,
+          "bacc_ci": [
+            0.6248048734056729,
+            0.7284166757850968
+          ],
+          "auroc": 0.8068351752562279,
+          "errors": 0,
+          "mean_ms": 6246.837625698325,
+          "p50_ms": 3870.92,
+          "p95_ms": 19574.86,
+          "reference_gap": -0.1002662581609951,
+          "reference_gap_ci": [
+            -0.1520654863887303,
+            -0.04975490196078425
+          ]
+        },
+        "minicheck-flan-t5": {
+          "bacc": 0.724167487325382,
+          "bacc_ci": [
+            0.6716774039608685,
+            0.7763563049853373
+          ],
+          "auroc": 0.836378889010468,
+          "errors": 0,
+          "mean_ms": 17998.177290502794,
+          "p50_ms": 10631.65,
+          "p95_ms": 59494.58,
+          "reference_gap": -0.14870335922967504,
+          "reference_gap_ci": [
+            -0.20383885020665005,
+            -0.09470975219006716
+          ]
+        }
+      }
+    }
+  },
+  "macro_bacc": {
+    "lumen": 0.6323091188206588,
+    "hhem": 0.7186604376930362,
+    "minicheck-roberta": 0.7316702492481096,
+    "minicheck-flan-t5": 0.7440449557131004
+  },
+  "latency_all": {
+    "lumen": {
+      "mean_ms": 347.0370329915292,
+      "p50_ms": 217.18,
+      "p95_ms": 1324.69
+    },
+    "hhem": {
+      "mean_ms": 1965.9695641997325,
+      "p50_ms": 725.54,
+      "p95_ms": 6779.96
+    },
+    "minicheck-roberta": {
+      "mean_ms": 3184.2309306732054,
+      "p50_ms": 2495.56,
+      "p95_ms": 9509.71
+    },
+    "minicheck-flan-t5": {
+      "mean_ms": 5871.161636201517,
+      "p50_ms": 2760.34,
+      "p95_ms": 18285.67
+    }
+  },
+  "length_buckets": [
+    {
+      "bucket": "under 1k chars",
+      "n": 2955,
+      "lumen": {
+        "bacc": 0.6251444735510963,
+        "p50_ms": 95.44,
+        "p95_ms": 621.41
+      },
+      "hhem": {
+        "bacc": 0.7357476311989397,
+        "p50_ms": 156.63,
+        "p95_ms": 333.41
+      },
+      "minicheck-roberta": {
+        "bacc": 0.7022488420921749,
+        "p50_ms": 453.29,
+        "p95_ms": 933.55
+      },
+      "minicheck-flan-t5": {
+        "bacc": 0.7179996382862681,
+        "p50_ms": 651.0,
+        "p95_ms": 1317.55
+      }
+    },
+    {
+      "bucket": "1k to 4k",
+      "n": 3434,
+      "lumen": {
+        "bacc": 0.6379131408661025,
+        "p50_ms": 327.85,
+        "p95_ms": 1538.06
+      },
+      "hhem": {
+        "bacc": 0.7589144682263149,
+        "p50_ms": 776.12,
+        "p95_ms": 1999.5
+      },
+      "minicheck-roberta": {
+        "bacc": 0.7817102206736353,
+        "p50_ms": 2999.84,
+        "p95_ms": 4642.63
+      },
+      "minicheck-flan-t5": {
+        "bacc": 0.7663451966152315,
+        "p50_ms": 2931.32,
+        "p95_ms": 9373.85
+      }
+    },
+    {
+      "bucket": "4k to 16k",
+      "n": 2363,
+      "lumen": {
+        "bacc": 0.6388387210720023,
+        "p50_ms": 233.67,
+        "p95_ms": 1050.2
+      },
+      "hhem": {
+        "bacc": 0.7328862858597023,
+        "p50_ms": 2090.51,
+        "p95_ms": 10251.58
+      },
+      "minicheck-roberta": {
+        "bacc": 0.7424487148809455,
+        "p50_ms": 3605.52,
+        "p95_ms": 11728.67
+      },
+      "minicheck-flan-t5": {
+        "bacc": 0.7649525415617415,
+        "p50_ms": 7312.7,
+        "p95_ms": 21887.51
+      }
+    },
+    {
+      "bucket": "over 16k",
+      "n": 220,
+      "lumen": {
+        "bacc": 0.6323676323676324,
+        "p50_ms": 313.12,
+        "p95_ms": 1273.36
+      },
+      "hhem": {
+        "bacc": 0.6748251748251748,
+        "p50_ms": 24118.79,
+        "p95_ms": 72928.66
+      },
+      "minicheck-roberta": {
+        "bacc": 0.7457542457542458,
+        "p50_ms": 24711.67,
+        "p95_ms": 58798.92
+      },
+      "minicheck-flan-t5": {
+        "bacc": 0.7072927072927073,
+        "p50_ms": 47709.09,
+        "p95_ms": 151146.14
+      }
+    }
+  ],
+  "lumen": {
+    "AggreFact-CNN": {
+      "recall_supported": 0.16766467065868262,
+      "recall_unsupported": 0.9298245614035088,
+      "multi_sentence_claims": 276,
+      "first_sentence_verdicts": {
+        "contradicted": {
+          "supported": 40,
+          "unsupported": 0
+        },
+        "unsupported": {
+          "supported": 160,
+          "unsupported": 25
+        },
+        "uncertain": {
+          "supported": 80,
+          "unsupported": 4
+        },
+        "partial": {
+          "supported": 80,
+          "unsupported": 15
+        },
+        "supported": {
+          "supported": 141,
+          "unsupported": 13
+        }
+      }
+    },
+    "AggreFact-XSum": {
+      "recall_supported": 0.0912280701754386,
+      "recall_unsupported": 0.9926739926739927,
+      "multi_sentence_claims": 1,
+      "first_sentence_verdicts": {
+        "unsupported": {
+          "supported": 186,
+          "unsupported": 242
+        },
+        "supported": {
+          "supported": 26,
+          "unsupported": 2
+        },
+        "uncertain": {
+          "supported": 26,
+          "unsupported": 5
+        },
+        "partial": {
+          "supported": 42,
+          "unsupported": 14
+        },
+        "contradicted": {
+          "supported": 5,
+          "unsupported": 10
+        }
+      }
+    },
+    "ClaimVerify": {
+      "recall_supported": 0.46153846153846156,
+      "recall_unsupported": 0.9227941176470589,
+      "multi_sentence_claims": 15,
+      "first_sentence_verdicts": {
+        "uncertain": {
+          "supported": 109,
+          "unsupported": 33
+        },
+        "unsupported": {
+          "supported": 175,
+          "unsupported": 180
+        },
+        "supported": {
+          "supported": 337,
+          "unsupported": 21
+        },
+        "partial": {
+          "supported": 80,
+          "unsupported": 37
+        },
+        "contradicted": {
+          "supported": 27,
+          "unsupported": 1
+        }
+      }
+    },
+    "ExpertQA": {
+      "recall_supported": 0.12832929782082325,
+      "recall_unsupported": 0.9425287356321839,
+      "multi_sentence_claims": 14,
+      "first_sentence_verdicts": {
+        "unsupported": {
+          "supported": 440,
+          "unsupported": 118
+        },
+        "supported": {
+          "supported": 107,
+          "unsupported": 10
+        },
+        "uncertain": {
+          "supported": 139,
+          "unsupported": 26
+        },
+        "partial": {
+          "supported": 128,
+          "unsupported": 20
+        },
+        "contradicted": {
+          "supported": 12,
+          "unsupported": 0
+        }
+      }
+    },
+    "FactCheck-GPT": {
+      "recall_supported": 0.2791666666666667,
+      "recall_unsupported": 0.9710526315789474,
+      "multi_sentence_claims": 60,
+      "first_sentence_verdicts": {
+        "uncertain": {
+          "supported": 57,
+          "unsupported": 84
+        },
+        "unsupported": {
+          "supported": 87,
+          "unsupported": 593
+        },
+        "partial": {
+          "supported": 24,
+          "unsupported": 54
+        },
+        "supported": {
+          "supported": 67,
+          "unsupported": 24
+        },
+        "contradicted": {
+          "supported": 5,
+          "unsupported": 5
+        }
+      }
+    },
+    "Lfqa": {
+      "recall_supported": 0.49475524475524474,
+      "recall_unsupported": 0.9883177570093458,
+      "multi_sentence_claims": 10,
+      "first_sentence_verdicts": {
+        "unsupported": {
+          "supported": 135,
+          "unsupported": 363
+        },
+        "supported": {
+          "supported": 286,
+          "unsupported": 5
+        },
+        "uncertain": {
+          "supported": 82,
+          "unsupported": 29
+        },
+        "partial": {
+          "supported": 63,
+          "unsupported": 31
+        },
+        "contradicted": {
+          "supported": 6,
+          "unsupported": 0
+        }
+      }
+    },
+    "RAGTruth": {
+      "recall_supported": 0.29004329004329005,
+      "recall_unsupported": 0.9605263157894737,
+      "multi_sentence_claims": 18,
+      "first_sentence_verdicts": {
+        "unsupported": {
+          "supported": 346,
+          "unsupported": 47
+        },
+        "contradicted": {
+          "supported": 19,
+          "unsupported": 3
+        },
+        "supported": {
+          "supported": 268,
+          "unsupported": 3
+        },
+        "uncertain": {
+          "supported": 161,
+          "unsupported": 14
+        },
+        "partial": {
+          "supported": 130,
+          "unsupported": 9
+        }
+      }
+    },
+    "Reveal": {
+      "recall_supported": 0.6869565217391305,
+      "recall_unsupported": 0.9571428571428572,
+      "multi_sentence_claims": 17,
+      "first_sentence_verdicts": {
+        "unsupported": {
+          "supported": 16,
+          "unsupported": 526
+        },
+        "contradicted": {
+          "supported": 5,
+          "unsupported": 58
+        },
+        "supported": {
+          "supported": 158,
+          "unsupported": 34
+        },
+        "uncertain": {
+          "supported": 29,
+          "unsupported": 78
+        },
+        "partial": {
+          "supported": 22,
+          "unsupported": 74
+        }
+      }
+    },
+    "TofuEval-MediaS": {
+      "recall_supported": 0.3447653429602888,
+      "recall_unsupported": 0.8895348837209303,
+      "multi_sentence_claims": 20,
+      "first_sentence_verdicts": {
+        "partial": {
+          "supported": 67,
+          "unsupported": 22
+        },
+        "supported": {
+          "supported": 192,
+          "unsupported": 20
+        },
+        "unsupported": {
+          "supported": 192,
+          "unsupported": 113
+        },
+        "uncertain": {
+          "supported": 95,
+          "unsupported": 17
+        },
+        "contradicted": {
+          "supported": 8,
+          "unsupported": 0
+        }
+      }
+    },
+    "TofuEval-MeetB": {
+      "recall_supported": 0.38102893890675243,
+      "recall_unsupported": 0.88,
+      "multi_sentence_claims": 0,
+      "first_sentence_verdicts": {
+        "supported": {
+          "supported": 237,
+          "unsupported": 18
+        },
+        "unsupported": {
+          "supported": 213,
+          "unsupported": 104
+        },
+        "uncertain": {
+          "supported": 87,
+          "unsupported": 9
+        },
+        "partial": {
+          "supported": 83,
+          "unsupported": 18
+        },
+        "contradicted": {
+          "supported": 2,
+          "unsupported": 1
+        }
+      }
+    },
+    "Wice": {
+      "recall_supported": 0.17117117117117117,
+      "recall_unsupported": 0.979757085020243,
+      "multi_sentence_claims": 11,
+      "first_sentence_verdicts": {
+        "unsupported": {
+          "supported": 56,
+          "unsupported": 202
+        },
+        "supported": {
+          "supported": 20,
+          "unsupported": 5
+        },
+        "contradicted": {
+          "supported": 4,
+          "unsupported": 4
+        },
+        "uncertain": {
+          "supported": 12,
+          "unsupported": 4
+        },
+        "partial": {
+          "supported": 19,
+          "unsupported": 32
+        }
+      }
+    }
+  }
+}

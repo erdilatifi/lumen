@@ -1,9 +1,6 @@
 name: aggrefact
 
 on:
-  push:
-    branches: [bench/aggrefact]
-    paths: [.github/workflows/aggrefact.yml]
   workflow_dispatch:
     inputs:
       max_per_subset:
@@ -14,7 +11,7 @@ on:
         default: "0"
       subsets:
         description: Subsets to score, as a JSON list
-        default: '["Wice", "ClaimVerify", "ExpertQA"]'
+        default: '["AggreFact-CNN", "AggreFact-XSum", "TofuEval-MediaS", "TofuEval-MeetB", "Wice", "Reveal", "ClaimVerify", "FactCheck-GPT", "ExpertQA", "Lfqa", "RAGTruth"]'
       systems:
         description: Checkers to score, as a JSON list; each runs in its own jobs
         default: '["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"]'
@@ -36,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        subset: ${{ fromJSON(inputs.subsets || '["Wice", "ClaimVerify", "ExpertQA"]') }}
+        subset: ${{ fromJSON(inputs.subsets || '["AggreFact-CNN", "AggreFact-XSum", "TofuEval-MediaS", "TofuEval-MeetB", "Wice", "Reveal", "ClaimVerify", "FactCheck-GPT", "ExpertQA", "Lfqa", "RAGTruth"]') }}
         system: ${{ fromJSON(inputs.systems || '["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"]') }}
         chunk: [0, 1, 2, 3]
     env:
