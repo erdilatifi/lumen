@@ -54,7 +54,7 @@ jobs:
           uv pip install --python .venv-aggrefact/bin/python --index-strategy unsafe-best-match -r benchmarks/aggrefact/requirements.txt
           .venv-aggrefact/bin/python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
           .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
-      - name: Load every checker on a made-up row
+      - name: Load every checker on a made-up row again
         run: |
           cd benchmarks/aggrefact
           ../../.venv-aggrefact/bin/python -c "import run; s = run.build(['lumen', 'hhem', 'minicheck-roberta', 'minicheck-flan-t5']); row = {'doc': 'The cache is flushed when the server stops. ' * 400, 'claim': 'The cache is flushed when the server stops.'}; print(run.score_claim(s, row)); print({k: v.meta for k, v in s.items()})"
