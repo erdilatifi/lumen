@@ -3,13 +3,18 @@ import json
 import os
 import platform
 import random
+import resource
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-DATASET = {"repo": "lytang/LLM-AggreFact", "revision": "981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4", "license": "cc-by-nd-4.0"}
+DATASET = {
+    "repo": "lytang/LLM-AggreFact",
+    "revision": "981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4",
+    "license": "cc-by-nd-4.0",
+}
 SPLIT_FILE = "data/test-00000-of-00001.parquet"
 SHARD_FORMAT = "lumen-aggrefact-shard/1"
 HHEM = {"repo": "vectara/hallucination_evaluation_model", "revision": "de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8"}
@@ -19,6 +24,7 @@ MINICHECK = {
 }
 THRESHOLD = 0.5
 LUMEN_TIMEOUT_SECONDS = 900.0
+MEMORY_CAP_BYTES = 13 * 1024**3
 
 
 @dataclass(frozen=True)
@@ -49,7 +55,9 @@ class Lumen:
         sentences = report["sentences"]
         verdicts = [s["verdict"] for s in sentences]
         scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in sentences]
-        return Verdict(int(bool(sentences) and all(v == "supported" for v in verdicts)), min(scores, default=0.0), verdicts)
+        return Verdict(
+            int(bool(sentences) and all(v == "supported" for v in verdicts)), min(scores, default=0.0), verdicts
+        )
 
 
 class Hhem:
@@ -133,6 +141,14 @@ def sample(rows: list[dict[str, Any]], limit: int, seed: int) -> list[int]:
     return order[:limit] if limit else order
 
 
+def peak_rss_mb() -> int:
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    for child in Path(f"/proc/{os.getpid()}/task/{os.getpid()}/children").read_text().split():
+        status = Path(f"/proc/{child}/status").read_text().splitlines()
+        peak += next((int(line.split()[1]) for line in status if line.startswith("VmHWM")), 0)
+    return peak // 1024
+
+
 def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for name, system in systems.items():
@@ -156,8 +172,9 @@ def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, An
 
 
 def run(args: argparse.Namespace) -> None:
+    resource.setrlimit(resource.RLIMIT_DATA, (MEMORY_CAP_BYTES, MEMORY_CAP_BYTES))
     rows = load_subset(args.subset, os.environ.get("HF_TOKEN"))
-    chosen = sample(rows, args.max_per_subset, args.seed)
+    chosen = sample(rows, args.max_per_subset, args.seed)[args.chunk :: args.chunks]
     systems = build(args.systems)
     deadline = time.monotonic() + args.time_budget_minutes * 60
     records = []
@@ -175,7 +192,7 @@ def run(args: argparse.Namespace) -> None:
             }
         )
         if len(records) % 25 == 0:
-            print(f"{args.subset}: {len(records)} of {len(chosen)}", flush=True)
+            print(f"{args.subset}: {len(records)} of {len(chosen)}, peak RSS {peak_rss_mb()} MB", flush=True)
     shard = {
         "format": SHARD_FORMAT,
         "dataset": DATASET,
@@ -189,14 +206,17 @@ def run(args: argparse.Namespace) -> None:
             "hardware": hardware(),
             "max_per_subset": args.max_per_subset,
             "time_budget_minutes": args.time_budget_minutes,
+            "peak_rss_mb": peak_rss_mb(),
         },
         "systems": {name: system.meta for name, system in systems.items()},
         "records": records,
     }
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{args.subset}.json").write_text(json.dumps(shard) + "\n", encoding="utf-8")
-    print(f"{args.subset}: wrote {len(records)} records", flush=True)
+    (out / f"{args.subset}.{'-'.join(args.systems)}.{args.chunk}.json").write_text(
+        json.dumps(shard) + "\n", encoding="utf-8"
+    )
+    print(f"{args.subset}: wrote {len(records)} records, peak RSS {peak_rss_mb()} MB", flush=True)
 
 
 def main() -> None:
@@ -205,6 +225,8 @@ def main() -> None:
     parser.add_argument("--systems", nargs="+", default=["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"])
     parser.add_argument("--max-per-subset", type=int, default=0, help="0 scores every claim")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--chunk", type=int, default=0)
+    parser.add_argument("--chunks", type=int, default=1)
     parser.add_argument("--time-budget-minutes", type=float, default=300)
     parser.add_argument("--out", required=True)
     run(parser.parse_args())

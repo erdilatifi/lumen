@@ -77,6 +77,39 @@ def read_shards(directory: Path) -> list[dict[str, Any]]:
     return shards
 
 
+def merge_parts(parts: list[dict[str, Any]]) -> dict[str, Any]:
+    first = parts[0]
+    for key in ("dataset", "split", "seed", "n_test"):
+        if any(p[key] != first[key] for p in parts):
+            raise ValueError(f"{first['subset']}: shards disagree on {key}")
+    records: dict[int, dict[str, Any]] = {}
+    systems: dict[str, Any] = {}
+    peaks: dict[str, int] = {}
+    for part in parts:
+        systems.update(part["systems"])
+        for name in part["systems"]:
+            peaks[name] = max(peaks.get(name, 0), part["run"].get("peak_rss_mb", 0))
+        for record in part["records"]:
+            merged = records.setdefault(record["i"], {**record, "systems": {}})
+            merged["systems"].update(record["systems"])
+    complete = [r for _, r in sorted(records.items()) if r["systems"].keys() == systems.keys()]
+    return {
+        **first,
+        "systems": systems,
+        "records": complete,
+        "dropped": len(records) - len(complete),
+        "run_ids": sorted({p["run"]["id"] for p in parts}),
+        "peak_rss_mb": {name: peak for name, peak in peaks.items() if peak},
+    }
+
+
+def merge_shards(shards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for shard in shards:
+        grouped.setdefault(shard["subset"], []).append(shard)
+    return [merge_parts(parts) for _, parts in sorted(grouped.items())]
+
+
 def column(records: list[dict[str, Any]], system: str, key: str) -> list[Any]:
     return [r["systems"][system][key] for r in records]
 
@@ -152,16 +185,20 @@ def length_buckets(records: list[dict[str, Any]], systems: list[str]) -> list[di
 
 
 def summarise(shards: list[dict[str, Any]]) -> dict[str, Any]:
+    shards = merge_shards(shards)
     systems = [s for s in SYSTEM_STYLE if all(s in sh["systems"] for sh in shards)]
     reference = "lumen" if "lumen" in systems else None
     subsets: dict[str, dict[str, Any]] = {}
     pooled: list[dict[str, Any]] = []
-    for shard in sorted(shards, key=lambda s: s["subset"]):
+    for shard in shards:
         records = shard["records"]
         pooled += records
         subsets[shard["subset"]] = {
             "n_scored": len(records),
             "n_test": shard["n_test"],
+            "dropped": shard["dropped"],
+            "run_ids": shard["run_ids"],
+            "peak_rss_mb": shard["peak_rss_mb"],
             "positives": sum(r["label"] for r in records),
             "systems": {s: system_stats(records, s, reference) for s in systems},
         }

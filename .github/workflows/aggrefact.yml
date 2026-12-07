@@ -12,12 +12,15 @@ on:
       seed:
         description: Seed of the draw
         default: "0"
+      subsets:
+        description: Subsets to score, as a JSON list
+        default: '["Wice", "ClaimVerify", "ExpertQA"]'
       systems:
-        description: Systems to score, space separated
-        default: lumen hhem minicheck-roberta minicheck-flan-t5
+        description: Checkers to score, as a JSON list; each runs in its own jobs
+        default: '["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"]'
       time_budget_minutes:
         description: Stop scoring a subset after this long and report the claims scored so far
-        default: "300"
+        default: "165"
 
 permissions:
   contents: read
@@ -29,26 +32,18 @@ concurrency:
 jobs:
   score:
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        subset:
-          - AggreFact-CNN
-          - AggreFact-XSum
-          - TofuEval-MediaS
-          - TofuEval-MeetB
-          - Wice
-          - Reveal
-          - ClaimVerify
-          - FactCheck-GPT
-          - ExpertQA
-          - Lfqa
-          - RAGTruth
+        subset: ${{ fromJSON(inputs.subsets || '["Wice", "ClaimVerify", "ExpertQA"]') }}
+        system: ${{ fromJSON(inputs.systems || '["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"]') }}
+        chunk: [0, 1, 2, 3]
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_HUB_DISABLE_TELEMETRY: "1"
       LUMEN_PROFILE: lite
+      OMP_NUM_THREADS: "2"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -65,29 +60,33 @@ jobs:
           uv pip install --python .venv-aggrefact/bin/python --index-strategy unsafe-best-match -r benchmarks/aggrefact/requirements.txt
           .venv-aggrefact/bin/python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
           .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
-      - name: Score ${{ matrix.subset }}
+      - name: Score ${{ matrix.subset }} with ${{ matrix.system }}, chunk ${{ matrix.chunk }}
         env:
           SUBSET: ${{ matrix.subset }}
           MAX_PER_SUBSET: ${{ inputs.max_per_subset || '1000' }}
           SEED: ${{ inputs.seed || '0' }}
-          SYSTEMS: ${{ inputs.systems || 'lumen hhem minicheck-roberta minicheck-flan-t5' }}
-          BUDGET: ${{ inputs.time_budget_minutes || '300' }}
+          SYSTEM: ${{ matrix.system }}
+          CHUNK: ${{ matrix.chunk }}
+          BUDGET: ${{ inputs.time_budget_minutes || '165' }}
         run: |
           .venv-aggrefact/bin/python benchmarks/aggrefact/run.py \
             --subset "$SUBSET" \
             --max-per-subset "$MAX_PER_SUBSET" \
             --seed "$SEED" \
-            --systems $SYSTEMS \
+            --systems "$SYSTEM" \
+            --chunk "$CHUNK" \
+            --chunks 4 \
             --time-budget-minutes "$BUDGET" \
             --out shards
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: shard-${{ matrix.subset }}
+          name: shard-${{ matrix.subset }}-${{ matrix.system }}-${{ matrix.chunk }}
           path: shards/*.json
           if-no-files-found: error
 
   report:
     needs: score
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

@@ -23,6 +23,10 @@ def record(label: int, lumen: int, other: int, doc_chars: int = 500) -> dict[str
     }
 
 
+def numbered(records: list[dict[str, object]]) -> list[dict[str, object]]:
+    return [{**r, "i": index} for index, r in enumerate(records)]
+
+
 def shard(subset: str, records: list[dict[str, object]]) -> dict[str, object]:
     meta = {"name": "x", "license": "mit", "revision": "r"}
     return {
@@ -50,11 +54,11 @@ def test_auroc_counts_ties_as_half() -> None:
 
 
 def test_summary_and_reports(tmp_path: Path) -> None:
-    records = [record(1, 1, 1), record(1, 1, 0), record(0, 0, 0), record(0, 1, 0)] * 10
+    records = numbered([record(1, 1, 1), record(1, 1, 0), record(0, 0, 0), record(0, 1, 0)] * 10)
     shards = tmp_path / "shards"
     shards.mkdir()
     (shards / "a.json").write_text(json.dumps(shard("Alpha", records)), encoding="utf-8")
-    beta = shard("Beta", [*records[:8], record(1, 1, 1, 20_000)])
+    beta = shard("Beta", numbered([*records[:8], record(1, 1, 1, 20_000)]))
     (shards / "b.json").write_text(json.dumps(beta), encoding="utf-8")
     summary = aggrefact.write_report(shards, tmp_path / "report" / "out", tmp_path / "charts")
     alpha = summary["subsets"]["Alpha"]["systems"]
@@ -66,3 +70,18 @@ def test_summary_and_reports(tmp_path: Path) -> None:
     assert "| Alpha | 40 of 40 |" in markdown
     for name in ("aggrefact-bacc.svg", "aggrefact-latency.svg"):
         xml.dom.minidom.parse(str(tmp_path / "charts" / name))
+
+
+def test_one_checker_parts_merge_on_shared_claims() -> None:
+    records = numbered([record(1, 1, 1), record(0, 0, 0), record(1, 1, 0)])
+
+    def part(system: str, rows: list[dict[str, object]]) -> dict[str, object]:
+        out = shard("Alpha", records)
+        out["systems"] = {system: {}}
+        out["records"] = [{**r, "systems": {system: r["systems"][system]}} for r in rows]  # type: ignore[index]
+        return out
+
+    (merged,) = aggrefact.merge_shards([part("lumen", records), part("hhem", records[:2])])
+    assert [r["i"] for r in merged["records"]] == [0, 1]
+    assert set(merged["records"][0]["systems"]) == {"lumen", "hhem"}
+    assert merged["dropped"] == 1

@@ -261,9 +261,7 @@ def cmd_margin(args: argparse.Namespace) -> None:
 
 
 def cmd_aggrefact(args: argparse.Namespace) -> None:
-    summary = aggrefact.write_report(
-        Path(args.shards), Path(args.out), Path(args.charts) if args.charts else None
-    )
+    summary = aggrefact.write_report(Path(args.shards), Path(args.out), Path(args.charts) if args.charts else None)
     print(json.dumps({"macro_bacc": summary["macro_bacc"]}, indent=2))
 
 
