@@ -53,6 +53,7 @@ from lumen_lab import (
     margin,
     method_tables,
     mutate,
+    neardup,
     novelty,
     optimize,
     parity,
@@ -1101,6 +1102,62 @@ def cmd_regrade_shown(args: argparse.Namespace) -> None:
     labels = ROOT / "benchmarks" / "labels" / f"{args.name}.jsonl"
     labels.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8", newline="\n")
     print(f"{len(records)} regraded, {sum(blocked.values())} outside the opened tiers -> {out}")
+
+
+def cmd_near_duplicates(args: argparse.Namespace) -> None:
+    entries = reference.reads()
+    by_split: dict[str, list[dict[str, Any]]] = {}
+    for name in args.exports:
+        path = Path(name)
+        try:
+            split = neardup.logged_split(reference.digest(path.read_bytes()), entries)
+        except neardup.Unlogged as e:
+            sys.exit(f"refused: {path}: {e}")
+        by_split.setdefault(split, []).extend(reference.read_jsonl(path))
+    questions, passages = neardup.items(by_split)
+    question_pairs = neardup.question_pairs(questions)
+    passage_pairs = neardup.passage_pairs(passages)
+    provider = providers()[args.judge]
+    llm = Llm(provider, rpm=args.rpm)
+
+    def chat(prompt: str) -> str:
+        return llm.chat([{"role": "user", "content": prompt}], temperature=0.0, max_tokens=800)
+
+    judged = []
+    for a, b, score in sorted(question_pairs, key=lambda p: -p[2]):
+        if score < neardup.QUESTION_CANDIDATE:
+            break
+        verdict = neardup.judge(chat, a.text, b.text)
+        judged.append(
+            {
+                "source_a": a.key,
+                "source_b": b.key,
+                "group_a": a.group,
+                "group_b": b.group,
+                "where": neardup.kind(a, b),
+                "cosine": round(score, 4),
+                **verdict,
+            }
+        )
+    groups = len({q.group for q in questions})
+    sha, dirty = git_state()
+    header = [
+        f"- Date: {datetime.now(UTC).date().isoformat()}",
+        f"- Commit: `{sha}`" + (" (working tree had changes)" if dirty else ""),
+        f"- Command: `lumen-lab near-duplicates --exports {' '.join(Path(e).name for e in args.exports)}`",
+    ]
+    splits = {s: len(rs) for s, rs in by_split.items()}
+    model = f"{args.judge}/{provider.model}"
+    out = ROOT / "benchmarks" / "results" / f"{args.name}.md"
+    text = neardup.report(header, splits, question_pairs, passage_pairs, judged, groups, model)
+    out.write_text(text, encoding="utf-8", newline="\n")
+    labels = ROOT / "benchmarks" / "labels" / f"{args.name}.jsonl"
+    public = [{k: v for k, v in j.items() if k != "reason"} for j in judged]
+    labels.write_text("".join(json.dumps(j) + "\n" for j in public), encoding="utf-8", newline="\n")
+    private = RUNS / "near-duplicates" / f"{args.name}.jsonl"
+    private.parent.mkdir(parents=True, exist_ok=True)
+    private.write_text("".join(json.dumps(j) + "\n" for j in judged), encoding="utf-8", newline="\n")
+    print(f"{len(judged)} candidate question pairs judged -> {out}; reasons, which quote the data, in {private}")
 
 
 def cmd_risk_coverage(args: argparse.Namespace) -> None:
@@ -3053,6 +3110,13 @@ def main() -> None:
     p.add_argument("--adjudication")
     p.add_argument("--one-labeller", action="store_true", help="both label files are one person's two passes")
     p.set_defaults(func=cmd_span_analyse)
+
+    p = sub.add_parser("near-duplicates", help="paraphrased questions and near-copied passages across groups")
+    p.add_argument("--exports", nargs="+", required=True, help="files written by reference-export; each must be logged")
+    p.add_argument("--judge", default="groq")
+    p.add_argument("--rpm", type=float, default=10.0)
+    p.add_argument("--name", default="ragtruth-near-duplicates")
+    p.set_defaults(func=cmd_near_duplicates)
 
     p = sub.add_parser("regrade-shown", help="grade saved stage-2 answers again on the text a reader saw")
     p.add_argument("--db", default=str(ROOT / ".lumen" / "lumen.db"))
