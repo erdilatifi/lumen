@@ -99,7 +99,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | --- | --- | --- | --- |
 | O5 | List the Action on the GitHub Marketplace. `v0.1.0` was released on 2026-12-06 with binaries for three platforms, wheels, sdist, SBOM, replay demo and checksums (https://github.com/erdilatifi/lumen/releases/tag/v0.1.0) | the Marketplace terms, which only the owner can accept | M39, M41, M48 |
 | O10 | Run `deploy/tls/` on a real domain and record it in `docs/book/src/tls.md` | a domain with DNS and open ports 80 and 443 | M39 |
-| O12 | Run the LangChain page against a hosted model; regrade the M30 answers with a hosted model | a hosted LLM key the owner approves | M31, M39 |
+| O12 | Run the LangChain page against a hosted model; regrade the M30 answers with a hosted model | resolved in M55 where the freeze allows, evidence: `benchmarks/results/langchain-hosted-2026-12-07.md` (page run against Groq, `verified`) and `benchmarks/results/answer-quality-shown-regrade.md` (6 dev-tier rows regraded, 5 correct → partial). Left: (1) the weekly `langchain` workflow needs the repository secret `GROQ_API_KEY`, an owner action (GitHub Models, the key-free route, was retired on 2026-07-30); (2) 8 test-split rows outside the dev tier (3 rust, 5 rmcp) are not regraded: evaluation freeze; lifting it is an owner decision, then `lumen-lab regrade-shown --tiers dev confirm sealed --candidate ID --milestone ID` regrades them in one step | M31, M39, M55 |
 | O15 | A real certificate and a measured miss rate m_u: run `lumen certify` on the owner's answers and label at `/certify` with hidden controls | two human reviewers | M35, M37, M38 |
 | O16 | Human labelling speed (the A4 figure is an AI agent's pace) | a human reviewer | M37 |
 | O17 | A real label stream and label rate for the monitor | human reviewers and the owner's deployment | M38 |
@@ -107,7 +107,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O19 | Human spot check of the model-built sets: the 40 T10 test ids named in the pre-registration, the guard check sets and the swap set | a human labeller | M33, M34 |
 | O20 | Two reviewers judge the 45 released natural sentences as context errors | owner naming two reviewers | M33 |
 | O22 | Label the T2 (111) and T3 (678) strata of the revision corpus | human labellers | M40 |
-| O23 | Near-duplicate questions across groups | a hosted LLM or human review to judge paraphrase | M32 |
+| O23 | Near-duplicate questions across groups | resolved in M55 for the fit split, evidence: `benchmarks/results/ragtruth-near-duplicates-fit.md` (0 of 70 candidate question pairs judged the same; no near-copied passage across groups). Left: fit against calibration and lock: evaluation freeze; lifting it is an owner decision, then export each split with `reference-export` (a logged read) and run `lumen-lab near-duplicates --exports <fit> <calibration> <lock>` | M32, M55 |
 | O25 | Independent check of the pre-freeze base-rate disclosure | independent review | M32 |
 | O36 | Timing-only rerun of the three `run.ps1` runs for the T5 latency ratio | the evaluation freeze: the three runs score the calibration split, and a timing rerun reads it again; needs the owner's approval of that read and an idle machine holding the request files | M36, M37, M38 |
 | O41 | Name maintainers in `GOVERNANCE.md` beyond the owner | owner decision | M42 |
