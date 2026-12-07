@@ -608,8 +608,8 @@ pub fn assess_cited(
         scores.extend(entail(verifier, &claim, &joined));
         candidates.extend(joined);
     }
-    let decisive = t.supported + margin::for_backend(verifier.id(), verifier.tuning());
-    if scores.iter().all(|s| *s < decisive) {
+
+    if scores.iter().all(|s| *s < t.supported) {
         for (score, chunk) in read_whole(verifier, &claim, &all, &candidates) {
             scores.push(score);
             candidates.push(chunk);
