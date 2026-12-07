@@ -67,7 +67,7 @@ Every number below links to its row in the [claims ledger](docs/claims-ledger.md
 
 ## Integrations
 
-On `main` today:
+The checker's own paths:
 
 | Path | Run | Guide |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ On `main` today:
 | OpenAI proxy | `lumen proxy --upstream https://api.openai.com/v1` | [Proxy](docs/book/src/paths/proxy.md), [LangChain through the proxy](docs/book/src/langchain.md) |
 | GitHub Action | `uses: erdilatifi/lumen@v0.1.0` with `input: answers.jsonl` | [Action](docs/book/src/paths/action.md) |
 
-**Coming in the next release:** a pytest plugin and adapters for LangChain, LlamaIndex, Haystack, Ragas and DeepEval. They are in review in [the integrations pull request](https://github.com/erdilatifi/lumen/pull/19) and are not in the published package yet.
+**Also on `main`, installed from source until the next release:** a pytest plugin and adapters for LangChain, LlamaIndex, Haystack, Ragas and DeepEval ([integrations guide](docs/book/src/integrations.md), [observability](docs/book/src/integrations-observability.md)). The published package does not hold them yet. From a checkout, run `pip install "./sdk/python[langchain]"` with the extra you need; a source install carries no binary, so put `lumen` on your `PATH` or set `LUMEN_BIN`.
 
 The command line, proxy and Action need the `lumen` binary ([installing](docs/book/src/install.md)) and, except for `exact`, the verifier model: `lumen pull nli-deberta-v3-xsmall`. [`v0.1.0`](https://github.com/erdilatifi/lumen/releases/tag/v0.1.0) ships the binaries, the image `ghcr.io/erdilatifi/lumen` and the Action's download.
 
@@ -153,7 +153,7 @@ PDFs are read for their text layer, so tables and multi-column layouts can come 
 
 ## Licence
 
-Apache-2.0 ([`LICENSE`](LICENSE)). The default pipeline's relevance check runs `ms-marco-minilm-l6`, trained on MS MARCO, whose terms allow non-commercial research use only. For commercial use, remove `verify.relevance_min` from the pipeline and do not pass `--rerank`; the [models page](docs/book/src/models.md) lists every model's licence and training data.
+Apache-2.0 ([`LICENSE`](LICENSE)). The default pipeline loads IBM's `granite-embedding-small-english-r2` and `granite-reranker-english-r2` (Apache-2.0, trained without MS MARCO) and the `nli-deberta-v3-xsmall` verifier (Apache-2.0, fine-tuned on SNLI and MultiNLI). The pipeline before M49, `configs/pipelines/m48-default.yaml`, used `ms-marco-minilm-l6`, whose MS MARCO training data allows non-commercial research use only; the measured claims in this README were taken with it. The [models page](docs/book/src/models.md) lists every model's licence and training data, and [ADR 0019](docs/adr/0019-commercial-default-models.md) records the audit and its measured cost.
 
 The recorded demo in `web/public/replay` and the benchmark claims in `benchmarks/labels` contain text from [The Rust Programming Language](https://github.com/rust-lang/book) and [The Rust Reference](https://github.com/rust-lang/reference), both © the Rust Project Developers and licensed under MIT or Apache-2.0. Corpus B, [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk), is fetched at a pinned commit and not redistributed.
 

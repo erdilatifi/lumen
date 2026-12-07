@@ -24,6 +24,7 @@ pub struct Spec {
     pub dim: usize,
     pub query_prefix: &'static str,
     pub weights: &'static str,
+    pub data: Option<(&'static str, &'static str)>,
     pub sha256: [&'static str; 3],
 }
 
@@ -40,6 +41,7 @@ pub const SPECS: &[Spec] = &[
         dim: 384,
         query_prefix: BGE_PREFIX,
         weights: INT8,
+        data: None,
         sha256: [
             "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4",
             "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
@@ -54,10 +56,29 @@ pub const SPECS: &[Spec] = &[
         dim: 768,
         query_prefix: BGE_PREFIX,
         weights: INT8,
+        data: None,
         sha256: [
             "c9729cc84cbd0e9fecc759505d2be65916c9fe05222d7ea26c65fcb3382af38d",
             "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
             "d83c21fa7366994560727112ef0a31d8a2ec1c280c2a3e66326fdb877f64c91e",
+        ],
+    },
+    Spec {
+        id: "granite-embedding-small-english-r2",
+        repo: "onnx-community/granite-embedding-small-english-r2-ONNX",
+        revision: "1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8",
+        kind: ModelKind::Embedder,
+        dim: 384,
+        query_prefix: "",
+        weights: INT8,
+        data: Some((
+            "onnx/model_quantized.onnx_data",
+            "1f4cf47e4adec7f7ae09db03d071ba8667e07f9a4203142c7efa8d37fe453597",
+        )),
+        sha256: [
+            "a3fad524afc3f060216a8ddbb1ac89c9b6498fba8995b5718bde879076a2e9ba",
+            "feeb83348dcb033bc6b9d2e1f7906ca9eb2d122845000c9416d894d7c2927149",
+            "1a1710c20911da8c96179716bf44058e54cca6fa7952cce77be83ef05edae3ee",
         ],
     },
     Spec {
@@ -68,10 +89,56 @@ pub const SPECS: &[Spec] = &[
         dim: 1,
         query_prefix: "",
         weights: INT8,
+        data: None,
         sha256: [
             "e9d8ebf845c413e981c175bfe49a3bfa9b3dcce2a3ba54875ee5df5a58639fbe",
             "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
             "d827779a72d27ae68cf878a6fc2e954542663fe21ca515d9f4783fc96be2d37e",
+        ],
+    },
+    Spec {
+        id: "granite-reranker-english-r2",
+        repo: "keisuke-miyako/granite-embedding-reranker-english-r2-onnx-int8",
+        revision: "f2baad9a3f22837ad81d4c6e1c39ad683c3f3aea",
+        kind: ModelKind::Reranker,
+        dim: 1,
+        query_prefix: "",
+        weights: "model_quantized.onnx",
+        data: None,
+        sha256: [
+            "28057dec1718c60ca1e2cd7302776eeb94a0cc59526130c99fdfe6c4ae726f8f",
+            "39bc3f741c62ba10b6f412f2bfaf2ee0e3241bd3801c3a056bb4e0dbdabcf416",
+            "db4d5b1e482ab17080f6771fb0051aeaf75d0aa6acca789ad9b133da148fa9a8",
+        ],
+    },
+    Spec {
+        id: "mxbai-rerank-xsmall-v1",
+        repo: "mixedbread-ai/mxbai-rerank-xsmall-v1",
+        revision: "b5c6e9da73abc3711f593f705371cdbe9e0fe422",
+        kind: ModelKind::Reranker,
+        dim: 1,
+        query_prefix: "",
+        weights: INT8,
+        data: None,
+        sha256: [
+            "15ef19a6de90be7d52b627f2c784107bd806e64826450f41fb75fa4f0179ab30",
+            "305674b4d785287feecfb5f73f24aa75e9b57c87c579cfe24fbd207987d4b4c4",
+            "470a53befc79da411cc04e466770d9f219f3c14adb276bfa0a58df28774ceade",
+        ],
+    },
+    Spec {
+        id: "jina-reranker-v1-tiny-en",
+        repo: "jinaai/jina-reranker-v1-tiny-en",
+        revision: "aca45de6945b5dc6399abcd2a9c55ded5dc9111f",
+        kind: ModelKind::Reranker,
+        dim: 1,
+        query_prefix: "",
+        weights: INT8,
+        data: None,
+        sha256: [
+            "5fa8508528828b4ad9bc97c97b6e020984e3b745fbcb53f0a907e68704f8a18a",
+            "0046da43cc8c424b317f56b092b0512aaaa65c4f925d2f16af9d9eeb4d0ef902",
+            "dc70646aa6c9e75e3c513cc9c037f35ad54308001c3961d45c0f69749bcfb022",
         ],
     },
     Spec {
@@ -82,6 +149,7 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: INT8,
+        data: None,
         sha256: [
             "3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6",
             "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
@@ -96,6 +164,7 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: INT8,
+        data: None,
         sha256: [
             "4edae6adf6ef735d3983a052113e8a235da2e9ac6a6cadf33f3fc088117e6051",
             "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
@@ -110,6 +179,7 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: FP32,
+        data: None,
         sha256: [
             "2fd05dda1dd5a078b85857dfa23b751a680d8cc621e2450ea6d50d028eaaf104",
             "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
@@ -124,6 +194,7 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: FP32,
+        data: None,
         sha256: [
             "59e082152f6e45f60be35ada23a4bfe57648ea8b7572c068916bec03ff1def11",
             "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
@@ -138,6 +209,7 @@ pub const SPECS: &[Spec] = &[
         dim: 3,
         query_prefix: "",
         weights: INT8,
+        data: None,
         sha256: [
             "18307c3bcb5d896a624c077af061b259d341829f3d13c8b3d49a044e28d4fe6a",
             "e23095eb61ba944c7be3a5d3e8ec19e37ce7ced0daa03550bde03e83c21b3f8a",
@@ -152,6 +224,7 @@ pub const SPECS: &[Spec] = &[
         dim: 2,
         query_prefix: "",
         weights: INT8,
+        data: None,
         sha256: [
             "4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd",
             "7b62d797c95d1563d3467f48daad0eca3e150f2d587e7e687b557c9ef1b25473",

@@ -24,6 +24,8 @@
 - [HTTP API, OpenAI and MCP](api.md)
 - [Verifying proxy](proxy.md)
 - [LangChain](langchain.md)
+- [Integrations](integrations.md)
+  - [Langfuse and Phoenix](integrations-observability.md)
 - [TLS](tls.md)
 - [Security model](security.md)
 - [Running and scaling](operations.md)
