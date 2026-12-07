@@ -35,7 +35,7 @@ static WORD: LazyLock<Regex> = LazyLock::new(|| {
 static FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z_][a-z0-9_]*: \S.*,$").expect("field regex"));
 
-const PREMISES: usize = 3;
+const PREMISES: usize = 64;
 const WINDOWS: usize = 2;
 const WINDOW_CHARS: usize = 600;
 const WINDOW_BELOW: f32 = 0.75;
