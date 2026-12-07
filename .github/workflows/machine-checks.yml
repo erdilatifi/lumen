@@ -7,7 +7,7 @@ on:
         description: the job to run, or all
         type: choice
         default: all
-        options: [all, high-assurance, stats-fixtures, backend-exports]
+        options: [all, high-assurance, stats-fixtures, backend-exports, trace-collector]
 
 permissions:
   contents: read
@@ -196,4 +196,84 @@ jobs:
             !${{ runner.temp }}/o28/fit.jsonl
             !${{ runner.temp }}/o28/*.requests.jsonl
             !${{ runner.temp }}/o28/*.reports.jsonl
+          if-no-files-found: error
+
+  trace-collector:
+    if: inputs.job == 'all' || inputs.job == 'trace-collector'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+      OUT: ${{ runner.temp }}/o13
+    services:
+      jaeger:
+        image: jaegertracing/all-in-one:1.76.0@sha256:ab6f1a1f0fb49ea08bcd19f6b84f6081d0d44b364b6de148e1798eb5816bacac
+        env:
+          COLLECTOR_OTLP_ENABLED: "true"
+        ports:
+          - 127.0.0.1:4318:4318
+          - 127.0.0.1:16686:16686
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-cli
+      - name: Verify an answer and export its evidence record as an OTLP/JSON trace file
+        run: |
+          mkdir -p "$OUT"
+          cat > "$OUT/requests.jsonl" <<'EOF'
+          {"format": "lumen-verify/0.1", "id": "o13", "question": "What changed about the retry limit?", "answer": "Version 2.3 raised the retry limit from 3 to 5. The retry limit was removed.", "passages": [{"id": "p1", "text": "Version 2.3 raised the retry limit from 3 to 5. Clients that set their own limit keep it."}]}
+          EOF
+          target/release/lumen verify "$OUT/requests.jsonl" --backend lexical --out "$OUT/reports.jsonl"
+          target/release/lumen evidence record --request "$OUT/requests.jsonl" --report "$OUT/reports.jsonl" --out "$OUT/evidence.jsonl"
+          target/release/lumen evidence export "$OUT/evidence.jsonl" --otlp "$OUT/trace.json"
+          target/release/lumen evidence import "$OUT/trace.json" | cmp - "$OUT/evidence.jsonl"
+          python3 -c "import json,sys; t=json.load(open(sys.argv[1])); s=t['resourceSpans'][0]['scopeSpans'][0]['spans']; print(s[0]['traceId'], [x['name'] for x in s])" "$OUT/trace.json"
+      - name: Post the trace file to the collector's OTLP/HTTP endpoint
+        run: |
+          for _ in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:16686/api/services && break; sleep 1; done
+          code=$(curl -sS -o "$OUT/post.json" -w '%{http_code}' -X POST http://127.0.0.1:4318/v1/traces -H "Content-Type: application/json" --data-binary @"$OUT/trace.json")
+          cat "$OUT/post.json"; echo
+          [ "$code" = 200 ] || { echo "HTTP $code" >&2; exit 1; }
+      - name: Jaeger shows the lumen service and every span of the exported trace
+        run: |
+          trace=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['resourceSpans'][0]['scopeSpans'][0]['spans'][0]['traceId'])" "$OUT/trace.json")
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:16686/api/services > "$OUT/services.json"
+            curl -sS "http://127.0.0.1:16686/api/traces/$trace" > "$OUT/jaeger-trace.json" || true
+            grep -q '"lumen"' "$OUT/services.json" && grep -q '"operationName":"lumen.verify"' "$OUT/jaeger-trace.json" && break
+            sleep 1
+          done
+          curl -fsS "http://127.0.0.1:16686/api/traces?service=lumen&lookback=1h&limit=20" > "$OUT/search.json"
+          curl -fsS "http://127.0.0.1:16686/api/operations?service=lumen" > "$OUT/operations.json"
+          python3 - "$OUT" "$trace" <<'EOF'
+          import json, sys
+          out, trace = sys.argv[1], sys.argv[2]
+          sent = json.load(open(f"{out}/trace.json"))["resourceSpans"][0]["scopeSpans"][0]["spans"]
+          services = json.load(open(f"{out}/services.json"))["data"]
+          shown = json.load(open(f"{out}/jaeger-trace.json"))["data"]
+          found = json.load(open(f"{out}/search.json"))["data"]
+          print("services", services)
+          assert "lumen" in services, services
+          assert len(shown) == 1 and shown[0]["traceID"] == trace, shown
+          spans = shown[0]["spans"]
+          processes = shown[0]["processes"]
+          assert {processes[s["processID"]]["serviceName"] for s in spans} == {"lumen"}
+          assert sorted((s["spanID"], s["operationName"]) for s in spans) == sorted((s["spanId"], s["name"]) for s in sent), spans
+          names = [s["operationName"] for s in spans]
+          assert names.count("lumen.verify") == 1 and names.count("lumen.sources") == 1 and names.count("lumen.claim") == 2, names
+          root = next(s for s in spans if s["operationName"] == "lumen.verify")
+          tags = {t["key"]: t["value"] for t in root["tags"]}
+          assert tags["openinference.span.kind"] == "GUARDRAIL" and tags["lumen.otel.version"] == "0.1", tags
+          children = [s for s in spans if s is not root]
+          assert all(r["refType"] == "CHILD_OF" and r["spanID"] == root["spanID"] for s in children for r in s["references"])
+          assert trace in [t["traceID"] for t in found], "the trace is not found by a search for the lumen service"
+          print("jaeger trace", trace, sorted(names))
+          EOF
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: o13-trace-collector
+          path: ${{ runner.temp }}/o13
           if-no-files-found: error
