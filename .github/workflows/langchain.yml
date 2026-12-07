@@ -4,18 +4,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 5 * * 1"
-  pull_request:
-    paths:
-      - docs/book/src/langchain.md
-      - examples/langchain/**
-      - examples/lib/lexical.sh
-      - crates/lumen-server/src/proxy/**
-      - crates/lumen-cli/src/proxy.rs
-      - .github/workflows/langchain.yml
 
 permissions:
   contents: read
-  models: read
 
 jobs:
   page:
@@ -23,7 +14,14 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always
+      LUMEN_UPSTREAM_API_KEY: ${{ secrets.GROQ_API_KEY }}
     steps:
+      - name: The upstream key is set
+        run: |
+          if [ -z "$LUMEN_UPSTREAM_API_KEY" ]; then
+            echo "::error::add the repository secret GROQ_API_KEY to run the LangChain page against a hosted model"
+            exit 1
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
@@ -33,7 +31,5 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.13"
-      - name: The LangChain page against GitHub Models
-        env:
-          LUMEN_UPSTREAM_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+      - name: The LangChain page against Groq
         run: examples/langchain/run.sh
