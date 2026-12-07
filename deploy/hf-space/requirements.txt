@@ -1,0 +1,2 @@
+gradio==6.33.0
+lumen-verify==0.1.2
