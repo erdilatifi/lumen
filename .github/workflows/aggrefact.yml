@@ -3,6 +3,13 @@ name: aggrefact
 on:
   workflow_dispatch:
     inputs:
+      split:
+        description: Split to score; choose and fit on dev, read test once per published result
+        default: test
+        type: choice
+        options:
+          - dev
+          - test
       max_per_subset:
         description: Claims scored per subset, drawn at random with the seed (0 scores every claim)
         default: "1000"
@@ -13,8 +20,11 @@ on:
         description: Subsets to score, as a JSON list
         default: '["AggreFact-CNN", "AggreFact-XSum", "TofuEval-MediaS", "TofuEval-MeetB", "Wice", "Reveal", "ClaimVerify", "FactCheck-GPT", "ExpertQA", "Lfqa", "RAGTruth"]'
       systems:
-        description: Checkers to score, as a JSON list; each runs in its own jobs
+        description: Checkers to score, as a JSON list; lumen@<ref> builds Lumen from that git ref
         default: '["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"]'
+      chunks:
+        description: Jobs per subset and checker
+        default: "4"
       time_budget_minutes:
         description: Stop scoring a subset after this long and report the claims scored so far
         default: "165"
@@ -27,20 +37,74 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      refs: ${{ steps.plan.outputs.refs }}
+      chunks: ${{ steps.plan.outputs.chunks }}
+    steps:
+      - id: plan
+        env:
+          SYSTEMS: ${{ inputs.systems }}
+          CHUNKS: ${{ inputs.chunks }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os, re
+          systems = json.loads(os.environ["SYSTEMS"])
+          refs = sorted({s.partition("@")[2] for s in systems if s.startswith("lumen@")})
+          bad = [r for r in refs if not re.fullmatch(r"[A-Za-z0-9._/-]+", r)]
+          if bad:
+              raise SystemExit(f"unusable refs: {bad}")
+          print("refs=" + json.dumps([{"ref": r, "key": r.replace("/", "-")} for r in refs]))
+          print("chunks=" + json.dumps(list(range(int(os.environ["CHUNKS"])))))
+          EOF
+
+  build:
+    needs: plan
+    if: ${{ needs.plan.outputs.refs != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        build: ${{ fromJSON(needs.plan.outputs.refs) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ matrix.build.ref }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Build lumen at ${{ matrix.build.ref }}
+        run: |
+          cargo build --release --locked -p lumen-cli
+          mkdir -p out
+          cp target/release/lumen out/lumen
+          git rev-parse HEAD > out/commit
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lumen-${{ matrix.build.key }}
+          path: out
+          if-no-files-found: error
+
   score:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        subset: ${{ fromJSON(inputs.subsets || '["AggreFact-CNN", "AggreFact-XSum", "TofuEval-MediaS", "TofuEval-MeetB", "Wice", "Reveal", "ClaimVerify", "FactCheck-GPT", "ExpertQA", "Lfqa", "RAGTruth"]') }}
-        system: ${{ fromJSON(inputs.systems || '["lumen", "hhem", "minicheck-roberta", "minicheck-flan-t5"]') }}
-        chunk: [0, 1, 2, 3]
+        subset: ${{ fromJSON(inputs.subsets) }}
+        system: ${{ fromJSON(inputs.systems) }}
+        chunk: ${{ fromJSON(needs.plan.outputs.chunks) }}
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_HUB_DISABLE_TELEMETRY: "1"
       LUMEN_PROFILE: lite
       OMP_NUM_THREADS: "2"
+      SYSTEM: ${{ matrix.system }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -48,36 +112,64 @@ jobs:
       - name: The dataset needs a Hugging Face token that has accepted its terms
         run: |
           [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted https://huggingface.co/datasets/lytang/LLM-AggreFact" >&2; exit 1; }
+      - id: key
+        run: |
+          ref="${SYSTEM#lumen@}"
+          [ "$ref" = "$SYSTEM" ] && echo "key=" >> "$GITHUB_OUTPUT" || echo "key=${ref//\//-}" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.key.outputs.key != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumen-${{ steps.key.outputs.key }}
+          path: ${{ runner.temp }}/lumen-bin
+      - if: ${{ steps.key.outputs.key != '' }}
+        name: Use the lumen built from the ref, through the SDK in this checkout
+        run: |
+          chmod +x "$RUNNER_TEMP/lumen-bin/lumen"
+          echo "LUMEN_BIN=$RUNNER_TEMP/lumen-bin/lumen" >> "$GITHUB_ENV"
+          echo "LUMEN_COMMIT=$(cat "$RUNNER_TEMP/lumen-bin/commit")" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/sdk/python" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.11"
-      - name: Install the three checkers
+      - name: Install the checker
         run: |
           uv venv .venv-aggrefact
-          uv pip install --python .venv-aggrefact/bin/python --index-strategy unsafe-best-match -r benchmarks/aggrefact/requirements.txt
-          .venv-aggrefact/bin/python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
-          .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
+          if [[ "$SYSTEM" == lumen* ]]; then
+            grep -E '^(pandas|pyarrow|huggingface_hub|lumen-verify)==' benchmarks/aggrefact/requirements.txt > "$RUNNER_TEMP/requirements.txt"
+          else
+            cp benchmarks/aggrefact/requirements.txt "$RUNNER_TEMP/requirements.txt"
+          fi
+          uv pip install --python .venv-aggrefact/bin/python --index-strategy unsafe-best-match -r "$RUNNER_TEMP/requirements.txt"
+          if [[ "$SYSTEM" == lumen* ]]; then
+            .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
+          else
+            .venv-aggrefact/bin/python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+          fi
       - name: Score ${{ matrix.subset }} with ${{ matrix.system }}, chunk ${{ matrix.chunk }}
         env:
           SUBSET: ${{ matrix.subset }}
-          MAX_PER_SUBSET: ${{ inputs.max_per_subset || '1000' }}
-          SEED: ${{ inputs.seed || '0' }}
-          SYSTEM: ${{ matrix.system }}
+          SPLIT: ${{ inputs.split }}
+          MAX_PER_SUBSET: ${{ inputs.max_per_subset }}
+          SEED: ${{ inputs.seed }}
           CHUNK: ${{ matrix.chunk }}
-          BUDGET: ${{ inputs.time_budget_minutes || '165' }}
+          CHUNKS: ${{ inputs.chunks }}
+          BUDGET: ${{ inputs.time_budget_minutes }}
         run: |
           .venv-aggrefact/bin/python benchmarks/aggrefact/run.py \
             --subset "$SUBSET" \
+            --split "$SPLIT" \
             --max-per-subset "$MAX_PER_SUBSET" \
             --seed "$SEED" \
             --systems "$SYSTEM" \
             --chunk "$CHUNK" \
-            --chunks 4 \
+            --chunks "$CHUNKS" \
             --time-budget-minutes "$BUDGET" \
             --out shards
+      - id: artifact
+        run: echo "name=shard-${{ matrix.subset }}-$(echo "$SYSTEM" | tr -c 'A-Za-z0-9._\n-' '_')-${{ matrix.chunk }}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: shard-${{ matrix.subset }}-${{ matrix.system }}-${{ matrix.chunk }}
+          name: ${{ steps.artifact.outputs.name }}
           path: shards/*.json
           if-no-files-found: error
 
@@ -99,10 +191,17 @@ jobs:
           merge-multiple: true
       - name: Summarise the shards
         working-directory: python
+        env:
+          SYSTEMS: ${{ inputs.systems }}
         run: |
           uv sync --frozen
-          uv run lumen-lab aggrefact --shards ../shards --out ../report/aggrefact --charts ../report/charts
-          cat ../report/aggrefact.md >> "$GITHUB_STEP_SUMMARY"
+          base=$(python3 -c "import json, os; print(json.loads(os.environ['SYSTEMS'])[0])")
+          uv run python ../benchmarks/aggrefact/ablation.py --shards ../shards --base "$base" --out ../report/ablation
+          cat ../report/ablation.md >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SYSTEMS" != *"lumen@"* ]]; then
+            uv run lumen-lab aggrefact --shards ../shards --out ../report/aggrefact --charts ../report/charts
+            cat ../report/aggrefact.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: aggrefact-report
