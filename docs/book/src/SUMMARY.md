@@ -16,6 +16,7 @@
 - [Concepts](concepts.md)
 - [Architecture](architecture.md)
 - [Scoring retrieval](evaluation.md)
+- [LLM-AggreFact head-to-head](aggrefact.md)
 - [Statistics and certificates](statistics.md)
 - [Evidence records](evidence.md)
 - [Command line](cli.md)

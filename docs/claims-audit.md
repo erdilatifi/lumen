@@ -6,7 +6,7 @@ Verdicts: **holds** (the evidence supports the claim as written), **fixed** (the
 
 `lumen-lab check-claims` runs in CI and fails when an evidence file or test named here is missing, when a location is past the end of its file, when an unproven row names no open item, when a ledger row names no committed file, or when a number in the launch drafts or on the Limits page is in no ledger row and no file its paragraph names. Hands-on checks of formats, citation spans, abstention, `lumen verify` and offline use are reproducible with `benchmarks/m48/capabilities.py` (`benchmarks/results/m48-capabilities.md`).
 
-698 claims: holds 660, fixed 34, reworded 2, unproven-blocked 2.
+705 claims: holds 667, fixed 34, reworded 2, unproven-blocked 2.
 
 ## README
 
@@ -735,3 +735,10 @@ Verdicts: **holds** (the evidence supports the claim as written), **fixed** (the
 | W21 | Corpus: ingest a folder, a git repository or list of URLs; git rev pin with #rev | `web/src/screens/corpus.tsx:93` | `crates/lumen-ingest/src/load.rs`; docs/devlog M47 | implementation or document read in the M48 inventory | holds |
 | M1 | Shipped default on held-out questions: 7 of 8 and 10 of 16 unanswerable answered, 57.0% and 36.5% wrong, recall@2k 0.901 and 0.949 | `README.md:133` | `benchmarks/results/m56-confirm-rust.md`; `benchmarks/results/m56-confirm-rmcp.md` | one logged confirm-tier read per set, M56 | holds |
 | M2 | The same figures in the user guide | `docs/book/src/limits.md:35` | `benchmarks/results/m56-confirm-rust.md`; `benchmarks/results/m56-confirm-rmcp.md` | compared with the result files, M56 | holds |
+| AG1 | README: four-way accuracy and speed table | `README.md:66` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50 | holds |
+| AG2 | Book: averages of 11 subsets | `docs/book/src/aggrefact.md:13` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50 | holds |
+| AG3 | Book: gaps and one-sided errors | `docs/book/src/aggrefact.md:18` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50 | holds |
+| AG4 | Book: latency table | `docs/book/src/aggrefact.md:27` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50 | holds |
+| AG5 | Book: published leaderboard rows, not rerun | `docs/book/src/aggrefact.md:40` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50; the published figures were read from the linked leaderboard | holds |
+| AG6 | Book: run method, failures and peak memory | `docs/book/src/aggrefact.md:51` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50 | holds |
+| AG7 | Book: licences | `docs/book/src/aggrefact.md:59` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50 | holds |
