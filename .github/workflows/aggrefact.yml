@@ -28,6 +28,9 @@ on:
       time_budget_minutes:
         description: Stop scoring a subset after this long and report the claims scored so far
         default: "165"
+      judge:
+        description: 'Endpoint for lumen@<ref>+judge, as JSON {"kind", "base_url", "model"}; the key comes from the secret JUDGE_API_KEY'
+        default: ""
 
 permissions:
   contents: read
@@ -85,9 +88,26 @@ jobs:
           cp target/release/lumen out/lumen
           cp -r configs out/configs
           git rev-parse HEAD > out/commit
-      - if: ${{ matrix.build.backend != '' }}
+      - if: ${{ matrix.build.backend == 'judge' }}
+        name: Write the LLM judge record
+        env:
+          JUDGE: ${{ inputs.judge }}
+        run: |
+          mkdir -p out/models/backends/judge
+          python3 - out/models/backends/judge/judge.json <<'EOF'
+          import json, os, re, sys
+          spec = json.loads(os.environ["JUDGE"] or "{}")
+          assert set(spec) <= {"kind", "base_url", "model"} and spec.get("base_url", "").startswith("https://") and spec.get("model"), "judge needs kind, an https base_url and model"
+          name = "judge-" + re.sub(r"[^A-Za-z0-9._-]", "-", spec["model"])
+          record = {"name": name, "provider": {"name": "judge", "kind": spec.get("kind", "openai"), "base_url": spec["base_url"], "model": spec["model"], "api_key_env": "JUDGE_API_KEY", "max_concurrency": 1, "timeout_secs": 120}}
+          open(sys.argv[1], "w").write(json.dumps(record, indent=2) + chr(10))
+          print(json.dumps(record))
+          EOF
+          sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: judge/" out/configs/pipelines/default.yaml
+          grep -A3 '^verify:' out/configs/pipelines/default.yaml
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' }}
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - if: ${{ matrix.build.backend != '' }}
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' }}
         name: Export ${{ matrix.build.backend }} with lumen-lab backend-export
         env:
           BACKEND: ${{ matrix.build.backend }}
@@ -119,6 +139,7 @@ jobs:
         chunk: ${{ fromJSON(needs.plan.outputs.chunks) }}
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      JUDGE_API_KEY: ${{ contains(matrix.system, '+judge') && secrets.JUDGE_API_KEY || '' }}
       HF_HUB_DISABLE_TELEMETRY: "1"
       LUMEN_PROFILE: lite
       OMP_NUM_THREADS: "2"
