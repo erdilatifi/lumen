@@ -81,6 +81,7 @@ jobs:
           cargo build --release --locked -p lumen-cli
           mkdir -p out
           cp target/release/lumen out/lumen
+          cp -r configs out/configs
           git rev-parse HEAD > out/commit
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -128,6 +129,7 @@ jobs:
           echo "LUMEN_BIN=$RUNNER_TEMP/lumen-bin/lumen" >> "$GITHUB_ENV"
           echo "LUMEN_COMMIT=$(cat "$RUNNER_TEMP/lumen-bin/commit")" >> "$GITHUB_ENV"
           echo "PYTHONPATH=$GITHUB_WORKSPACE/sdk/python" >> "$GITHUB_ENV"
+          echo "LUMEN_CONFIGS_DIR=$RUNNER_TEMP/lumen-bin/configs" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.11"
@@ -141,7 +143,9 @@ jobs:
           fi
           uv pip install --python .venv-aggrefact/bin/python --index-strategy unsafe-best-match -r "$RUNNER_TEMP/requirements.txt"
           if [[ "$SYSTEM" == lumen* ]]; then
+            model=$(sed -n '/^verify:/,/^[a-z]/s/^  model: *//p' "${LUMEN_CONFIGS_DIR:-configs}/pipelines/default.yaml")
             .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
+            [ "$model" = nli-deberta-v3-xsmall ] || .venv-aggrefact/bin/python -m lumen_verify pull "$model"
           else
             .venv-aggrefact/bin/python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
           fi
