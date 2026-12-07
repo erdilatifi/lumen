@@ -3,7 +3,6 @@ use std::process::Command;
 use std::sync::Arc;
 
 use lumen_core::lexical::LexicalVerifier;
-use lumen_core::traits::Verifier;
 use lumen_verify::check::status;
 use lumen_verify::format::SentenceReport;
 use lumen_verify::request::parse;
@@ -226,48 +225,6 @@ fn verified_text_keeps_only_supported_sentences() {
     assert_eq!(report.summary.supported, 1);
     assert_eq!(report.summary.unsupported, 1);
     assert_eq!(report.status, VerdictName::Partial);
-}
-
-struct Asymmetric;
-
-impl Verifier for Asymmetric {
-    fn id(&self) -> &str {
-        "asymmetric"
-    }
-
-    fn entailment(&self, claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
-        Ok(premises
-            .iter()
-            .map(|p| ((claim.len() * 7 + p.len() * 3) % 10) as f32 / 10.0)
-            .collect())
-    }
-}
-
-const ANSWER: &str = "The cache is flushed when the server stops, and logs rotate daily. \
-    The pool has 4 workers. Thanks! The timeout is 60 seconds.";
-const PASSAGES: [&str; 2] = [
-    "The cache is flushed when the server stops. Logs rotate daily at midnight.",
-    "The pool has 4 workers and each worker owns a queue. The timeout is 30 seconds.",
-];
-
-fn both_ways(verifier: Arc<dyn Verifier>) {
-    let body = request(json!({"answer": ANSWER, "passages": PASSAGES}));
-    let mut checker = Checker::new(verifier, None);
-    let batched = checker.check(&body, &Limits::default()).unwrap();
-    checker.batched = false;
-    let unbatched = checker.check(&body, &Limits::default()).unwrap();
-    assert_eq!(
-        serde_json::to_value(&batched.report).unwrap(),
-        serde_json::to_value(&unbatched.report).unwrap()
-    );
-    assert!(batched.pairs.batched > 0, "{:?}", batched.pairs);
-    assert_eq!(batched.pairs.live, 0, "{:?}", batched.pairs);
-}
-
-#[test]
-fn batched_checks_equal_unbatched_checks() {
-    both_ways(Arc::new(LexicalVerifier));
-    both_ways(Arc::new(Asymmetric));
 }
 
 fn package_names(metadata: &Value) -> HashMap<&str, &str> {

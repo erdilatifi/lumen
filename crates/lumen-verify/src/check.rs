@@ -7,7 +7,6 @@ use lumen_core::text::{CharMap, char_slice, content_words, token_count};
 use lumen_core::traits::Verifier;
 use lumen_core::types::Chunk;
 
-use crate::batch::{Prefetched, Recorder};
 use crate::claims::{
     Evidence, assess_cited, contradiction_cited, guard, is_number_token, strip_citations,
     thresholds,
@@ -32,24 +31,8 @@ pub const SOCIAL: [&str; 8] = [
     "good luck",
 ];
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Pairs {
-    pub batched: usize,
-    pub live: usize,
-    pub unused: usize,
-}
-
-impl std::ops::AddAssign for Pairs {
-    fn add_assign(&mut self, other: Self) {
-        self.batched += other.batched;
-        self.live += other.live;
-        self.unused += other.unused;
-    }
-}
-
 pub struct Outcome {
     pub report: Report,
-    pub pairs: Pairs,
     pub quoted: usize,
 }
 
@@ -57,7 +40,6 @@ pub struct Checker {
     pub verifier: Arc<dyn Verifier>,
     pub backend_sha256: Option<String>,
     pub margin: f32,
-    pub batched: bool,
     pub typed: Vec<Contradiction>,
     pub glossary: Arc<Glossary>,
     pub escalation: Option<Escalation>,
@@ -84,7 +66,6 @@ impl Checker {
             verifier,
             backend_sha256,
             margin,
-            batched: true,
             typed: typed::SHIPPED.to_vec(),
             glossary: Arc::default(),
             escalation: None,
@@ -112,7 +93,6 @@ impl Checker {
         if request.is_exact() {
             return Ok(Outcome {
                 report: check_exact(request, limits)?,
-                pairs: Pairs::default(),
                 quoted: 0,
             });
         }
@@ -147,8 +127,7 @@ impl Checker {
             })
             .collect();
         let question = request.question.as_deref().unwrap_or("");
-        let (mut raw, mut pairs) =
-            judge_with(&self.verifier, self.batched, &sentences, &corpus, question);
+        let mut raw = judge_all(self.verifier.as_ref(), &sentences, &corpus, question);
         let mut by_large = vec![false; sentences.len()];
         let mut large: Option<Arc<dyn Verifier>> = None;
         let mut info = None;
@@ -166,9 +145,7 @@ impl Checker {
             if !picked.is_empty() {
                 let (verifier, digest) = escalation.verifier.get()?;
                 let subset: Vec<Sentence> = picked.iter().map(|&i| sentences[i].clone()).collect();
-                let (rejudged, more) =
-                    judge_with(&verifier, self.batched, &subset, &corpus, question);
-                pairs += more;
+                let rejudged = judge_all(verifier.as_ref(), &subset, &corpus, question);
                 for (&i, check) in picked.iter().zip(rejudged) {
                     raw[i] = check;
                     by_large[i] = true;
@@ -250,7 +227,6 @@ impl Checker {
         verifier.escalation = info;
         Ok(Outcome {
             report: assemble(request, verifier, reports, summary),
-            pairs,
             quoted,
         })
     }
@@ -270,25 +246,6 @@ impl Cut {
             supported: t.supported + margin,
             partial: t.partial,
         }
-    }
-}
-
-fn judge_with(
-    verifier: &Arc<dyn Verifier>,
-    batched: bool,
-    sentences: &[Sentence],
-    corpus: &Corpus,
-    question: &str,
-) -> (Vec<Option<ClaimCheck>>, Pairs) {
-    if batched {
-        let recorder = Recorder::new(verifier.id());
-        judge_all(&recorder, sentences, corpus, question);
-        let prefetched = Prefetched::new(verifier.clone(), recorder.into_pairs());
-        let checks = judge_all(&prefetched, sentences, corpus, question);
-        (checks, prefetched.pairs())
-    } else {
-        let checks = judge_all(verifier.as_ref(), sentences, corpus, question);
-        (checks, Pairs::default())
     }
 }
 

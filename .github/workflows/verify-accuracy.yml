@@ -1,0 +1,76 @@
+name: verify-accuracy
+
+on:
+  push:
+    paths:
+      - benchmarks/verify-speed/accuracy.py
+      - .github/workflows/verify-accuracy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  BEFORE_SHA: 47f086991b0789d5d93c2e5017a55d6e4ca7223e
+
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Build after and before
+        run: |
+          cargo build --release --locked -p lumen-cli
+          cp target/release/lumen "$RUNNER_TEMP/lumen-after"
+          git worktree add "$RUNNER_TEMP/base" "$BEFORE_SHA"
+          CARGO_TARGET_DIR=target cargo build --release --locked -p lumen-cli --manifest-path "$RUNNER_TEMP/base/Cargo.toml"
+          cp target/release/lumen "$RUNNER_TEMP/lumen-before"
+          "$RUNNER_TEMP/lumen-after" pull nli-deberta-v3-xsmall
+          "$RUNNER_TEMP/lumen-after" pull nli-deberta-v3-small
+      - name: One logged read of the fit split, then the bake-off sample
+        working-directory: python
+        run: |
+          uv sync
+          uv run lumen-lab reference-fetch
+          uv run lumen-lab reference-export --split fit --purpose "M54: re-measure NLI figures after the scoring change" --milestone M54 --out runs/m54/fit.jsonl
+          uv run lumen-lab bakeoff-sample --records runs/m54/fit.jsonl --out runs/m54/sample.json --requests runs/m54/sample.requests.jsonl
+      - name: Score
+        run: |
+          for side in before after; do
+            mkdir -p "$RUNNER_TEMP/$side"
+            "$RUNNER_TEMP/lumen-$side" lab verify-bench benchmarks/labels/claims-human-adjudicated.jsonl --verifiers nli-deberta-v3-xsmall,nli-deberta-v3-small --out "$RUNNER_TEMP/$side/human.scored.jsonl"
+          done
+          run() { "$RUNNER_TEMP/lumen-$1" verify "python/runs/m54/$2.requests.jsonl" --backend "$3" --out "$RUNNER_TEMP/$1/$2.$3.reports.jsonl" 2> "$RUNNER_TEMP/$1/$2.$3.stderr.txt"; echo "$1 $2 $3: $(tail -n 1 "$RUNNER_TEMP/$1/$2.$3.stderr.txt")"; }
+          run before sample nli-deberta-v3-xsmall
+          run before sample nli-deberta-v3-small
+          run after sample nli-deberta-v3-small
+          run after sample lexical
+          run after fit nli-deberta-v3-xsmall
+      - name: Compare
+        working-directory: python
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          cp ../benchmarks/reference/ragtruth-qa.reads.jsonl "$out"
+          cat "$RUNNER_TEMP"/after/*.stderr.txt "$RUNNER_TEMP"/before/*.stderr.txt | grep "^verify:" > "$out/timings.txt"
+          uv run lumen-lab reference-baseline --records runs/m54/fit.jsonl --reports nli="$RUNNER_TEMP/after/fit.nli-deberta-v3-xsmall.reports.jsonl" --out "$out/ragtruth-fit-m54"
+          uv run python ../benchmarks/verify-speed/accuracy.py --records runs/m54/fit.jsonl --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" --out "$out/accuracy.json"
+          for side in before after; do
+            uv run lumen-lab bakeoff --claims ../benchmarks/labels/claims-human-adjudicated.jsonl --scores "$RUNNER_TEMP/$side/human.scored.jsonl" --name "m54-human-sanity-$side"
+            cp "../benchmarks/results/m54-human-sanity-$side.md" "$out"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: accuracy
+          path: ${{ runner.temp }}/out

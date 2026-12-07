@@ -106,7 +106,7 @@ async fn lexical_verify_makes_no_request() {
     assert_eq!(reports[0]["id"], "a");
     assert_eq!(reports[0]["verifier"]["backend"], "lexical");
     assert!(
-        stderr(&output).contains("pairs_batched"),
+        stderr(&output).contains("sentences/s"),
         "{}",
         stderr(&output)
     );

@@ -21,7 +21,7 @@ Human labels are the owner's work (`lumen-lab label`). To make the decision now 
 Two changes came out of the first run:
 
 - NLI never returned "partial": a claim half supported and half foreign scores low entailment as a whole. Claims are now split at clause boundaries (`;`, `, and`, `, but`, …) when the whole is not supported; some clauses supported gives partial, all gives supported. Partial accuracy went from 0.00 to 1.00 and 3-class κ from 0.41 to 0.73.
-- Premises were scored one ONNX call each. They are now batched in one call, as the reranker already was.
+- Premises were scored one ONNX call each. They are now batched in one call, as the reranker already was. (Reversed in M54: padded batches change INT8 scores and are slower on CPU, so each pair is one call again.)
 
 A third change came later: each claim is checked against the 3 lexically closest premise sentences instead of 6. Run back to back on the same machine, xsmall went from 432–477 ms to 139–180 ms at p50 and from 1.8–2.1 s to 0.56–0.81 s at p95; κ 3-class moved from 0.73 to 0.70 and binary κ from 0.72 to 0.74, both well inside their intervals. The table above is with 3 premises.
 
