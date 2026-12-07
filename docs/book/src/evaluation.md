@@ -90,7 +90,7 @@ On the 1,590 fit answers, 27.2% contain a hallucinated span and 8.3% of sentence
 
 Answer length alone, by characters, ranks hallucinated answers at AUROC 0.700 [0.668, 0.731], level with the NLI answer score. Part of what the answer score sees is that long answers are more often wrong. Within one generating model it falls to 0.623, so part also comes from which model wrote the answer. The sentence score is the better guide to what the verifier checks. No fit threshold reaches 1% risk.
 
-The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. The lexical run took 19 seconds.
+The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. This was measured before the M54 speed change and has not been repeated. The lexical run took 19 seconds.
 
 ### Bake-off v2, M34
 
