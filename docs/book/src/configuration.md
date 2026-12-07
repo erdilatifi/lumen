@@ -45,6 +45,7 @@ A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml
 | `LUMEN_REQUIRE_AUTH` | off | `1` or `true` requires a bearer key even before one exists. |
 | `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. A burst of a quarter of the rate (at least 10) passes at once; over it the answer is `429` with `Retry-After`. |
 | `LUMEN_ONNX_THREADS` | the profile's CPU budget less the async and parallel worker threads | Threads per ONNX session. The budget is half the logical cores on `lite`; async workers take a quarter of it (1 to 2, up to 4 on `workstation` and `server`) and parallel workers an eighth (at least 1). |
+| `LUMEN_VERIFY_REPLICAS` | 1 | Verifier ONNX sessions, 1 to 4. A request takes the first free one, so verification runs in parallel at the cost of one more copy of the model in memory per session. |
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
 

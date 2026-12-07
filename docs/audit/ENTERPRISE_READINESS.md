@@ -26,7 +26,7 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 ## What the audit log does not cover
 
 - Requests refused by the guard itself (`401`, browser-origin refusals, `429`) are not recorded; they never reach a handler.
-- MCP calls over HTTP are recorded as `POST /mcp`, without the tool name.
+- MCP calls over HTTP are recorded with the tool names (`/mcp#index_source`, since M53), without their arguments.
 - Reads are not recorded.
 - The log lives in the same SQLite file as the data, so a person with write access to the data directory can edit it.
 
