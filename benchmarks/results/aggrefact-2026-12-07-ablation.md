@@ -52,3 +52,12 @@ A test run of the ungated code (47903949525) had already finished when the regre
 - The margin is the largest single lever: at 0.45 a sentence needed an entailment score of 0.95 to pass, so most correct sentences were reported `uncertain`. The 0.45 value rested on 4 labelled rows (claim 18).
 - Reading the whole document helps ranking more than accuracy at the default threshold, and costs time on long documents.
 - Most remaining false rejections are sentences that no passage entails above 0.2 at all: a model limit, not a reading limit, as the premise ceiling shows.
+
+## Default verifier: rule fixed before the `nli-deberta-v3-small` run on M57 code
+
+Written on 2026-12-08, before dispatching `lumen@abl-small-m57` (M57 code, `nli-deberta-v3-small`, built at margin 0.45 so every margin on the grid can be replayed). The dev results of `nli-deberta-v3-base` and `-large` on the same code (run 47914315465: 67.5 and 68.1 against 65.7, pooled p95 2,958 and 8,697 ms against 1,399 ms) were known when this was written; small on this code was not.
+
+- Candidates: `nli-deberta-v3-small`, `-base`, `-large`, all fine-tuned on SNLI and MultiNLI like the shipped `-xsmall` (ADR 0019). Each is compared at its own margin by the margin rule above; base and large were built at 0.05, so their grid starts there.
+- The default switches to the candidate with the highest dev average balanced accuracy among those that gain at least 1.0 point over `-xsmall` on the same claims, keep the pooled p95 per claim within twice `-xsmall`'s in the same run, and keep the p50 below HHEM's test p50 (0.73 s).
+- Before it ships, the switched build must keep at least 101 of 106 swaps and no lower agreement than `-xsmall` on both human-labelled sets in `verify-speed` (ADR 0012 chose `-xsmall` on agreement), and `assurance: "high"` then escalates to the next larger model. Otherwise the default stays `-xsmall`.
+- By this rule base (p95 2.1 times) and large (6.2 times) are already out; only small can switch the default.
