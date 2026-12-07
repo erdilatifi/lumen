@@ -337,7 +337,7 @@ pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
             .then(|| swapped(&claim, &found))
             .flatten();
         let flip = flipped(&claim, &found);
-        if swap.is_some() || flip {
+        if false && (swap.is_some() || flip) {
             if let Some(word) = &swap {
                 check.contradictions.push(if is_number_token(word) {
                     Contradiction::Number

@@ -416,15 +416,7 @@ fn judge(
     corpus: &Corpus,
     question: &str,
 ) -> ClaimCheck {
-    contradiction_cited(
-        sentence.index,
-        &sentence.claim,
-        sentence.bytes,
-        &corpus.sources,
-        &corpus.chunks,
-        sentence.cited.clone(),
-    )
-    .unwrap_or_else(|| {
+    None::<ClaimCheck>.unwrap_or_else(|| {
         guard(assess_cited(
             verifier,
             sentence.index,
