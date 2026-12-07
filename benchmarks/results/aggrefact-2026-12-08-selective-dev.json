@@ -1,0 +1,275 @@
+{
+  "split": "dev",
+  "target": 0.95,
+  "z": 1.645,
+  "rounds": 2000,
+  "systems": {
+    "lumen@8e893b2e3528fd5a8872b52b26917d3ec39b27ed": {
+      "cutoffs": {
+        "supported_at": 0.9914,
+        "unsupported_at": null,
+        "claims": 9585
+      },
+      "claims": 9585,
+      "decided": 716,
+      "coverage": 0.0747000521648409,
+      "accuracy": 0.9650837988826816,
+      "ci95": {
+        "coverage": [
+          0.06948356807511737,
+          0.07991653625456442
+        ],
+        "accuracy": [
+          0.9515669515669516,
+          0.9779310344827586
+        ]
+      },
+      "subsets": {
+        "AggreFact-CNN": {
+          "claims": 459,
+          "decided": 24,
+          "coverage": 0.05228758169934641,
+          "accuracy": 0.875
+        },
+        "AggreFact-XSum": {
+          "claims": 777,
+          "decided": 4,
+          "coverage": 0.005148005148005148,
+          "accuracy": 0.75
+        },
+        "ClaimVerify": {
+          "claims": 1000,
+          "decided": 182,
+          "coverage": 0.182,
+          "accuracy": 0.989010989010989
+        },
+        "ExpertQA": {
+          "claims": 1000,
+          "decided": 19,
+          "coverage": 0.019,
+          "accuracy": 0.8947368421052632
+        },
+        "FactCheck-GPT": {
+          "claims": 1000,
+          "decided": 11,
+          "coverage": 0.011,
+          "accuracy": 0.8181818181818182
+        },
+        "Lfqa": {
+          "claims": 1000,
+          "decided": 158,
+          "coverage": 0.158,
+          "accuracy": 1.0
+        },
+        "RAGTruth": {
+          "claims": 1000,
+          "decided": 87,
+          "coverage": 0.087,
+          "accuracy": 1.0
+        },
+        "Reveal": {
+          "claims": 1000,
+          "decided": 67,
+          "coverage": 0.067,
+          "accuracy": 0.8805970149253731
+        },
+        "TofuEval-MediaS": {
+          "claims": 1000,
+          "decided": 74,
+          "coverage": 0.074,
+          "accuracy": 0.9459459459459459
+        },
+        "TofuEval-MeetB": {
+          "claims": 1000,
+          "decided": 85,
+          "coverage": 0.085,
+          "accuracy": 0.9647058823529412
+        },
+        "Wice": {
+          "claims": 349,
+          "decided": 5,
+          "coverage": 0.014326647564469915,
+          "accuracy": 1.0
+        }
+      }
+    },
+    "lumen@abl-base": {
+      "cutoffs": {
+        "supported_at": 0.9982,
+        "unsupported_at": null,
+        "claims": 9585
+      },
+      "claims": 9585,
+      "decided": 387,
+      "coverage": 0.04037558685446009,
+      "accuracy": 0.9767441860465116,
+      "ci95": {
+        "coverage": [
+          0.036515388628064686,
+          0.044444444444444446
+        ],
+        "accuracy": [
+          0.959493670886076,
+          0.9904534606205251
+        ]
+      },
+      "subsets": {
+        "AggreFact-CNN": {
+          "claims": 459,
+          "decided": 9,
+          "coverage": 0.0196078431372549,
+          "accuracy": 0.8888888888888888
+        },
+        "AggreFact-XSum": {
+          "claims": 777,
+          "decided": 3,
+          "coverage": 0.003861003861003861,
+          "accuracy": 1.0
+        },
+        "ClaimVerify": {
+          "claims": 1000,
+          "decided": 92,
+          "coverage": 0.092,
+          "accuracy": 0.9891304347826086
+        },
+        "ExpertQA": {
+          "claims": 1000,
+          "decided": 20,
+          "coverage": 0.02,
+          "accuracy": 0.9
+        },
+        "FactCheck-GPT": {
+          "claims": 1000,
+          "decided": 0,
+          "coverage": 0.0,
+          "accuracy": null
+        },
+        "Lfqa": {
+          "claims": 1000,
+          "decided": 122,
+          "coverage": 0.122,
+          "accuracy": 1.0
+        },
+        "RAGTruth": {
+          "claims": 1000,
+          "decided": 54,
+          "coverage": 0.054,
+          "accuracy": 1.0
+        },
+        "Reveal": {
+          "claims": 1000,
+          "decided": 2,
+          "coverage": 0.002,
+          "accuracy": 1.0
+        },
+        "TofuEval-MediaS": {
+          "claims": 1000,
+          "decided": 37,
+          "coverage": 0.037,
+          "accuracy": 0.918918918918919
+        },
+        "TofuEval-MeetB": {
+          "claims": 1000,
+          "decided": 46,
+          "coverage": 0.046,
+          "accuracy": 0.9565217391304348
+        },
+        "Wice": {
+          "claims": 349,
+          "decided": 2,
+          "coverage": 0.0057306590257879654,
+          "accuracy": 1.0
+        }
+      }
+    },
+    "lumen@abl-large": {
+      "cutoffs": {
+        "supported_at": 0.9984,
+        "unsupported_at": null,
+        "claims": 9585
+      },
+      "claims": 9585,
+      "decided": 355,
+      "coverage": 0.037037037037037035,
+      "accuracy": 0.971830985915493,
+      "ci95": {
+        "coverage": [
+          0.03317683881064163,
+          0.040897235263432447
+        ],
+        "accuracy": [
+          0.9541547277936963,
+          0.9877300613496932
+        ]
+      },
+      "subsets": {
+        "AggreFact-CNN": {
+          "claims": 459,
+          "decided": 1,
+          "coverage": 0.002178649237472767,
+          "accuracy": 1.0
+        },
+        "AggreFact-XSum": {
+          "claims": 777,
+          "decided": 2,
+          "coverage": 0.002574002574002574,
+          "accuracy": 1.0
+        },
+        "ClaimVerify": {
+          "claims": 1000,
+          "decided": 95,
+          "coverage": 0.095,
+          "accuracy": 0.9894736842105263
+        },
+        "ExpertQA": {
+          "claims": 1000,
+          "decided": 17,
+          "coverage": 0.017,
+          "accuracy": 0.8823529411764706
+        },
+        "FactCheck-GPT": {
+          "claims": 1000,
+          "decided": 1,
+          "coverage": 0.001,
+          "accuracy": 0.0
+        },
+        "Lfqa": {
+          "claims": 1000,
+          "decided": 120,
+          "coverage": 0.12,
+          "accuracy": 1.0
+        },
+        "RAGTruth": {
+          "claims": 1000,
+          "decided": 49,
+          "coverage": 0.049,
+          "accuracy": 1.0
+        },
+        "Reveal": {
+          "claims": 1000,
+          "decided": 7,
+          "coverage": 0.007,
+          "accuracy": 0.8571428571428571
+        },
+        "TofuEval-MediaS": {
+          "claims": 1000,
+          "decided": 35,
+          "coverage": 0.035,
+          "accuracy": 0.9142857142857143
+        },
+        "TofuEval-MeetB": {
+          "claims": 1000,
+          "decided": 26,
+          "coverage": 0.026,
+          "accuracy": 0.9230769230769231
+        },
+        "Wice": {
+          "claims": 349,
+          "decided": 2,
+          "coverage": 0.0057306590257879654,
+          "accuracy": 1.0
+        }
+      }
+    }
+  }
+}

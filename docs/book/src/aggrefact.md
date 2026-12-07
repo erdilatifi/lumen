@@ -63,3 +63,16 @@ The last row is a check on the harness: our run of the same model averages 74.4.
 | HHEM-2.1-Open, and its `google/flan-t5-base` tokenizer | Apache-2.0 |
 | MiniCheck weights; MiniCheck code | MIT; Apache-2.0 |
 | `cross-encoder/nli-deberta-v3-xsmall`, from which Lumen's ONNX export comes; Lumen | Apache-2.0 |
+
+## Deciding only when confident
+
+A checker can also leave a claim undecided when its score is not decisive, and be judged on the claims it does decide. `benchmarks/aggrefact/selective.py` fits one pair of cut-offs per checker on the dev split: a claim is called supported above the upper one and unsupported below the lower one, and a side is used only if the one-sided 95% lower bound of its accuracy on dev is at least 95%. The cut-offs were then applied once to the test records of the M57 run (`benchmarks/results/aggrefact-2026-12-08-selective-test.md`, logged in `benchmarks/aggrefact/reads.jsonl`).
+
+| Checker | Supported at score | Unsupported at score | Claims decided, test | Correct among decided |
+| --- | ---: | ---: | ---: | ---: |
+| Lumen verifier (M57, `nli-deberta-v3-xsmall`) | 0.9914 | never | 7.8% [7.3, 8.3] | 96.3% [94.7, 97.6] |
+
+- With the shipped model only the supported side qualifies: on dev no score is low enough that 95% of the claims below it are unsupported, because the model also gives near-zero scores to many supported claims it cannot match to one passage. The other 92.2% of claims are left undecided.
+- Coverage is uneven: 16.2% of ClaimVerify and 15.7% of Lfqa are decided, 0.9% of AggreFact-XSum. Accuracy among decided claims ranges from 81.2% (FactCheck-GPT, 16 claims) to 100%.
+- Larger NLI models decide fewer claims on dev, not more: `nli-deberta-v3-base` 4.0% and `-large` 3.7% (`benchmarks/results/aggrefact-2026-12-08-selective-dev.md`), because their scores crowd near 1 and the cut-off has to rise. A useful abstaining checker needs a model whose low scores mean "unsupported" as reliably as its high scores mean "supported".
+- This is not 95% accuracy on the benchmark; the headline figure above stays the average balanced accuracy over every claim.
