@@ -609,7 +609,7 @@ pub fn assess_cited(
         candidates.extend(joined);
     }
     let decisive = t.supported + margin::for_backend(verifier.id(), verifier.tuning());
-    if scores.iter().all(|s| *s < decisive) {
+    if spread && scores.iter().all(|s| *s < decisive) {
         for (score, chunk) in read_whole(verifier, &claim, &all, &candidates) {
             scores.push(score);
             candidates.push(chunk);
@@ -1499,9 +1499,14 @@ mod tests {
     }
 
     #[test]
-    fn the_whole_document_is_read_only_when_no_sentence_is_decisive() {
-        let text = "Tokio spawns tasks on worker threads inside its runtime. Rayon splits loops across cores.";
-        let (s, c) = source("S1", "c1", text);
+    fn the_whole_document_is_read_only_when_no_sentence_is_decisive_or_close() {
+        let filler: String = (0..20)
+            .map(|i| format!(" Filler line {i} adds nothing."))
+            .collect();
+        let text = format!(
+            "Tokio spawns tasks on worker threads inside its runtime.{filler} Rayon splits loops across cores."
+        );
+        let (s, c) = source("S1", "c1", &text);
         let chunks = HashMap::from([("c1".to_string(), c)]);
         let read = |claim: &str| {
             let verifier = FirstSentence(std::sync::Mutex::new(Vec::new()));
@@ -1515,14 +1520,15 @@ mod tests {
             );
             verifier.0.into_inner().unwrap()
         };
+        let whole = |premises: &[String]| premises.iter().any(|p| p.len() > WINDOW_CHARS);
         let decisive = read("Tokio spawns tasks on threads in a runtime [S1].");
         assert!(!decisive.is_empty());
-        assert!(decisive.iter().all(|p| !p.contains(". ")), "{decisive:?}");
-        let undecided = read("Rayon spawns tasks on worker threads [S1].");
-        assert!(
-            undecided.iter().any(|p| p.contains("runtime. Rayon")),
-            "{undecided:?}"
-        );
+        assert!(!whole(&decisive), "{decisive:?}");
+        let close = read("Rayon spawns tasks on worker threads inside its runtime [S1].");
+        assert!(!close.is_empty());
+        assert!(!whole(&close), "{close:?}");
+        let spread = read("Rayon handles loops while Tokio handles tasks [S1].");
+        assert!(whole(&spread), "{spread:?}");
     }
 
     #[test]
