@@ -24,7 +24,7 @@ It is far from reliable, so here is what was measured:
 - It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged; [claim 14](../claims-ledger.md#claim-14)).
 - A pre-registered certification target was missed: 1 error in 50 released answers gives an upper bound of 0.0914, above the 5% target (human-labelled; [claim 58](../claims-ledger.md#claim-58)).
 
-On LLM-AggreFact, Lumen is the fastest of four checkers and the least accurate, lowest on every one of 11 subsets: average balanced accuracy 63.2%, against 71.9% for HHEM-2.1-Open and 73.2% to 74.4% for the two MiniCheck models. Median time per claim on CPU is 0.22 s, against 0.73 s for HHEM and 2.50 s to 2.76 s for MiniCheck (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)). Choose one of the others if accuracy matters most.
+On LLM-AggreFact, Lumen is the fastest of four checkers and the least accurate, lowest on every one of 11 subsets: average balanced accuracy 67.1%, against 71.9% for HHEM-2.1-Open and 73.2% to 74.4% for the two MiniCheck models. Median time per claim on CPU is 0.16 s, against 0.73 s for HHEM and 2.50 s to 2.76 s for MiniCheck (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)). Choose one of the others if accuracy matters most.
 
 Every number links to a ledger row with its source file and known problems. I would like to hear where the method is wrong.
 
@@ -38,7 +38,7 @@ Title: A local sentence-level grounding check for RAG answers (small ONNX model,
 - Sentence AUROC 0.720 on a RAGTruth QA sample (human-labelled; [claim 38](../claims-ledger.md#claim-38)).
 - It catches 7 of 15 one-word swaps (model-judged; [claim 14](../claims-ledger.md#claim-14)). Do not treat it as a guarantee.
 
-On LLM-AggreFact, Lumen is the fastest of four checkers and the least accurate, lowest on every one of 11 subsets: average balanced accuracy 63.2%, against 71.9% for HHEM-2.1-Open and 73.2% to 74.4% for the two MiniCheck models. Median time per claim on CPU is 0.22 s, against 0.73 s for HHEM and 2.50 s to 2.76 s for MiniCheck (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)). Choose one of the others if accuracy matters most.
+On LLM-AggreFact, Lumen is the fastest of four checkers and the least accurate, lowest on every one of 11 subsets: average balanced accuracy 67.1%, against 71.9% for HHEM-2.1-Open and 73.2% to 74.4% for the two MiniCheck models. Median time per claim on CPU is 0.16 s, against 0.73 s for HHEM and 2.50 s to 2.76 s for MiniCheck (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)). Choose one of the others if accuracy matters most.
 
 Code: https://github.com/erdilatifi/lumen
 
@@ -53,7 +53,7 @@ The project checks each sentence of a retrieval-augmented answer against its pas
 - Missed: exact-quote mode released 13 of 70 quotes with context errors (constructed; [claim 29](../claims-ledger.md#claim-29)).
 - Missed: certification's upper bound was 0.0914 against a 5% target (human-labelled; [claim 58](../claims-ledger.md#claim-58)).
 
-On LLM-AggreFact, Lumen is the fastest of four checkers and the least accurate, lowest on every one of 11 subsets: average balanced accuracy 63.2%, against 71.9% for HHEM-2.1-Open and 73.2% to 74.4% for the two MiniCheck models. Median time per claim on CPU is 0.22 s, against 0.73 s for HHEM and 2.50 s to 2.76 s for MiniCheck (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)). Choose one of the others if accuracy matters most.
+On LLM-AggreFact, Lumen is the fastest of four checkers and the least accurate, lowest on every one of 11 subsets: average balanced accuracy 67.1%, against 71.9% for HHEM-2.1-Open and 73.2% to 74.4% for the two MiniCheck models. Median time per claim on CPU is 0.16 s, against 0.73 s for HHEM and 2.50 s to 2.76 s for MiniCheck (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)). Choose one of the others if accuracy matters most.
 
 Method: https://github.com/erdilatifi/lumen/blob/main/docs/method/paper.md. Criticism of the protocol is welcome, and so is a second independent labeller.
 
@@ -69,7 +69,7 @@ It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged; [claim 1
 
 Second reply:
 
-On LLM-AggreFact it is the fastest of four checkers and the least accurate: 63.2% average balanced accuracy against 71.9% to 74.4% for the others, at a median 0.22 s per claim on CPU against 0.73 s to 2.76 s (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)).
+On LLM-AggreFact it is the fastest of four checkers and the least accurate: 67.1% average balanced accuracy against 71.9% to 74.4% for the others, at a median 0.16 s per claim on CPU against 0.73 s to 2.76 s (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)).
 
 ## LinkedIn
 
@@ -77,6 +77,6 @@ Retrieval-augmented answers often mix sentences the documents back with sentence
 
 On a registered RAGTruth QA sample its default model reaches a sentence AUROC of 0.720 (human-labelled; [claim 38](../claims-ledger.md#claim-38)). That is useful for flagging sentences to review, not for approving them unread.
 
-On LLM-AggreFact it is the fastest of four checkers and the least accurate: 63.2% average balanced accuracy against 71.9% to 74.4% for the others, at a median 0.22 s per claim on CPU against 0.73 s to 2.76 s (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)).
+On LLM-AggreFact it is the fastest of four checkers and the least accurate: 67.1% average balanced accuracy against 71.9% to 74.4% for the others, at a median 0.16 s per claim on CPU against 0.73 s to 2.76 s (measured; [claim 81](../claims-ledger.md#claim-81), [claim 82](../claims-ledger.md#claim-82)).
 
 The code is Apache-2.0, and every published number links to its evidence: https://github.com/erdilatifi/lumen

@@ -63,16 +63,17 @@ Every number below links to its row in the [claims ledger](docs/claims-ledger.md
 
 ## Benchmark: LLM-AggreFact
 
-Lumen's checker is the least accurate of four on all eleven subsets of this public benchmark, and the fastest (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82); [method and charts](docs/book/src/aggrefact.md)).
+Lumen's checker is still the least accurate of four on all eleven subsets of this public benchmark, and the fastest (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82); [method and charts](docs/book/src/aggrefact.md)).
 
 | Checker | Balanced accuracy, average of 11 subsets | p50 seconds per claim, CPU | Evidence |
 | --- | ---: | ---: | --- |
 | MiniCheck-Flan-T5-Large | 74.4% | 2.76 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | MiniCheck-RoBERTa-Large | 73.2% | 2.50 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Vectara HHEM-2.1-Open | 71.9% | 0.73 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
-| Lumen | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| Lumen | 67.1% | 0.16 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| Lumen 0.1.2, before M57 | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 
-Lumen reads only the few sentences closest to a claim, and it calls much supported text unsupported.
+M57 lowered the margin a sentence needs above the supported threshold from 0.45 to 0.05 and reads the whole document when no sentence settles a claim; both were chosen on the dev split ([claim 18](docs/claims-ledger.md#claim-18)). Reading whole documents costs time: on the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95, M57 takes 0.16 s and 1.54 s. Against HHEM the paired 95% interval now includes zero on six subsets. Lumen still calls much supported text unsupported, and its ranking of claims barely moved (AUROC 0.739, was 0.735; MiniCheck-RoBERTa-L 0.812; measured, [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82), [claim 83](docs/claims-ledger.md#claim-83)).
 
 ## Integrations
 

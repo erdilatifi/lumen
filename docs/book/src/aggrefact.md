@@ -1,8 +1,8 @@
 # LLM-AggreFact head-to-head
 
-Lumen's sentence checker against three open grounding checkers on [LLM-AggreFact](https://huggingface.co/datasets/lytang/LLM-AggreFact), a public benchmark of claims labelled by people. **Lumen is the least accurate of the four on all eleven subsets, and the fastest.**
+Lumen's sentence checker against three open grounding checkers on [LLM-AggreFact](https://huggingface.co/datasets/lytang/LLM-AggreFact), a public benchmark of claims labelled by people. **Lumen is still the least accurate of the four on all eleven subsets, and the fastest.** M57 raised its average from 63.2 to 67.1.
 
-Source of every number measured here: `benchmarks/results/aggrefact-2026-12-07.md`. Per-claim records without any dataset text: `benchmarks/results/aggrefact-2026-12-07-shards/`. Label type: measured against the benchmark's human labels.
+Source of every number measured here: `benchmarks/results/aggrefact-2026-12-07-m57.md`, which pairs the M57 run with the earlier one. Per-claim records without any dataset text: `benchmarks/results/aggrefact-2026-12-07-m57-shards/`. The M57 changes were chosen on the dev split: `benchmarks/results/aggrefact-2026-12-07-ablation.md`. Label type: measured against the benchmark's human labels.
 
 ## Balanced accuracy
 
@@ -13,10 +13,12 @@ Source of every number measured here: `benchmarks/results/aggrefact-2026-12-07.m
 | MiniCheck-Flan-T5-Large | 74.4 |
 | MiniCheck-RoBERTa-Large | 73.2 |
 | Vectara HHEM-2.1-Open | 71.9 |
-| Lumen verifier (`lumen-verify` 0.1.2, `nli-deberta-v3-xsmall`) | 63.2 |
+| Lumen verifier (M57, `nli-deberta-v3-xsmall`) | 67.1 |
+| Lumen verifier before M57 (`lumen-verify` 0.1.2) | 63.2 |
 
-- Lumen trails the best checker on a subset by 7.2 to 20.1 points. The smallest gaps to any checker are 4.0 points (HHEM on Reveal) and 4.2 (HHEM on RAGTruth, whose interval includes zero). The largest is 20.1 (MiniCheck-Flan-T5-L on AggreFact-XSum).
-- The failure is one-sided. Lumen rejects between 88.0% and 99.3% of unsupported claims, and keeps only 9.1% to 68.7% of supported ones. It is a strict checker that calls much true text unsupported.
+- Lumen trails the best checker on a subset by 2.2 (FactCheck-GPT) to 16.2 points. Against HHEM the paired 95% interval includes zero on six subsets: AggreFact-CNN, FactCheck-GPT, RAGTruth, Reveal and both TofuEval subsets. The largest gap is 16.2 (MiniCheck-Flan-T5-L on AggreFact-XSum).
+- The failure is still one-sided. Lumen rejects between 77.9% and 97.8% of unsupported claims, and keeps only 18.2% to 81.3% of supported ones.
+- Most of the gain is the threshold, not the ranking: AUROC averages 0.739, against 0.735 before and 0.812 for MiniCheck-RoBERTa-L. With `assurance: "high"`, which sends uncertain sentences to `nli-deberta-v3-small`, the average is 67.6 (`benchmarks/results/aggrefact-test-m57-run.md`).
 
 ## Speed
 
@@ -24,12 +26,13 @@ Source of every number measured here: `benchmarks/results/aggrefact-2026-12-07.m
 
 | Checker | p50, seconds per claim | p95 | mean |
 | --- | ---: | ---: | ---: |
-| Lumen verifier | 0.22 | 1.32 | 0.35 |
+| Lumen verifier | 0.16 | 1.54 | 0.40 |
+| Lumen verifier before M57 (0.1.2) | 0.22 | 1.32 | 0.35 |
 | HHEM-2.1-Open | 0.73 | 6.78 | 1.97 |
 | MiniCheck-RoBERTa-L | 2.50 | 9.51 | 3.18 |
 | MiniCheck-Flan-T5-L | 2.76 | 18.29 | 5.87 |
 
-Much of the speed comes from reading less. For each claim Lumen scores the three document sentences that share the most words with it, plus at most two short windows; the other checkers read the whole document. Compare the speeds with the accuracy above in mind.
+Much of the speed comes from reading less. For each claim Lumen scores the three document sentences that share the most words with it, then at most two short windows, and only when none of those settles the claim and no sentence shares three quarters of the claim's words, the two best of up to sixteen overlapping 1,500-character chunks of the whole document. The other checkers read the whole document every time. On the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95; the chunks cost most of the difference. Compare the speeds with the accuracy above in mind.
 
 ## Larger models, published, not rerun
 
@@ -46,10 +49,10 @@ The last row is a check on the harness: our run of the same model averages 74.4.
 ## How it was run
 
 - The test split at revision `981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4`, up to 1,000 claims per subset drawn with seed 0. Every checker scored the same claims. Intervals are 95% bootstrap.
-- Each checker as published: Lumen at its default thresholds (a claim passes only when every sentence is `supported`), the others at 0.5. Nothing was fitted on this data.
-- GitHub-hosted 4-CPU runners, one claim at a time, in runs 47796055456 and 47850252289. CPU models differ between runners. Eight subsets ran the four checkers in one process. ClaimVerify, ExpertQA and Wice lost their runners that way and were run with one checker per job, so latency is not from one machine.
+- Each checker as published: Lumen at its default thresholds (a claim passes only when every sentence is `supported`), the others at 0.5. Nothing was fitted on the test split; the M57 margin and reading rules were chosen on the dev split.
+- GitHub-hosted 4-CPU runners, one claim at a time, in runs 47796055456 and 47850252289, and 47912281515 for M57. CPU models differ between runners. Eight subsets ran the four checkers in one process. ClaimVerify, ExpertQA and Wice lost their runners that way and were run with one checker per job, so latency is not from one machine.
 - In those three subsets each process was capped at 13 GB. HHEM failed on 54 claims and MiniCheck-Flan-T5-L on 9; a failure counts as unsupported, and leaving them out moves no figure by more than 0.5 points. Peak memory there was about 1.2 GB for Lumen, 2.6 GB for MiniCheck-RoBERTa-L, and 13 GB for HHEM and MiniCheck-Flan-T5-L.
-- `lumen-verify` 0.1.2 predates the M54 speed change on `main`.
+- `lumen-verify` 0.1.2 predates the M54 speed change on `main`. Every test read is logged in `benchmarks/aggrefact/reads.jsonl`; run 47903949525, of code later changed, finished but was never read.
 - Run it again with the `aggrefact` workflow. It needs a Hugging Face token for an account that accepted the dataset's terms.
 
 ## Licences
