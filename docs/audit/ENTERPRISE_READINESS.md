@@ -34,10 +34,10 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 
 | Item | What is missing | Blocker |
 | --- | --- | --- |
-| ENT-1 | Organizations and tenants, SSO or OIDC, per-key quotas | Decided in M48: they stay non-goals, as PLAN v2 lists them; adding them changes the data, auth and threat models, so they belong to a later plan. |
-| ENT-2 | Encryption at rest | Decided in M48: volume encryption, as the security guide describes; SQLCipher is not adopted, since it adds a C dependency and key management. |
+| ENT-1 | Organizations and tenants, SSO or OIDC, per-key quotas | Owner decision: M48 keeps them non-goals; reopening them needs a new plan, since they change the data, auth and threat models. |
+| ENT-2 | Encryption at rest | Nothing to build: resolved in M48 by decision, volume encryption as the security guide describes. SQLCipher is not adopted, since it adds a C dependency and key management. |
 | INJ-1 | Whether a real LLM obeys unscrubbed injected instructions | Owner approval for a paid hosted-LLM run; a local LLM is excluded on the build machine. |
-| LIC-1 | A commercially usable default reranker and thresholds | Decided in M48: the defaults stay and their terms are disclosed; a commercial deployment removes `verify.relevance_min` and does not pass `--rerank`, so the reranker never runs. |
+| LIC-1 | A commercially usable default reranker and thresholds | PR #18 (open): replaces the default embedder and cross-encoder with Apache-2.0 models. Until it merges, a commercial deployment removes `verify.relevance_min` and does not pass `--rerank`. |
 
 ## Checks run on 2026-12-01
 
@@ -52,7 +52,7 @@ The audit proposed a trailing tag comment next to each pinned SHA. The workflows
 | `cargo deny` / `cargo audit` | not run locally (tools not installed); the `cargo-deny` CI job covers them |
 | Benchmarks against baselines | not rerun: no commit in this remediation touches retrieval, reranking or verification code; the one calibration change (`04b5e46`) stores the chosen point in new files and changes no threshold, and the evaluation freeze forbids retuning |
 
-The audit write adds one SQLite insert to each non-read request; reads are unchanged. Its latency cost was not measured (UNKNOWN).
+The audit write adds one SQLite insert to each non-read request; reads are unchanged. Measured in M53 on a GitHub runner: a whole audited `POST /mcp` ping took 0.34 ms p50 and 0.37 ms p95, an upper bound on the write (`benchmarks/verify-load/results.md`).
 
 ## What a buyer can check
 
