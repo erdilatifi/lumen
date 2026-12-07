@@ -29,3 +29,7 @@ What Lumen does not do yet, and where its numbers are weaker than they look. The
 - Measured up to one million chunks (roughly 200,000 to 330,000 short documents, `docs/scaling.md`) on a 5.8 GB laptop: p95 retrieval 163 ms, 428 MB of server memory, 8.5 GB on disk. That run used a fast hashing embedder of the same dimension as the default; with the default embedder on a CPU, embedding is the slow part of ingest ([Running and scaling](operations.md#scaling-out)).
 - The default vector index is an exact scan, linear in the number of chunks: about 0.1 s per question at a million chunks, an estimated 0.55 s at five million (`docs/scaling.md`). Past that, use Qdrant (`LUMEN_VECTOR_BACKEND=qdrant`).
 - Plain HTTP only; see [Security model](security.md).
+
+## The shipped default on held-out questions
+
+One read of the confirm tier with `default.yaml` and a mock LLM: it answered 7 of 8 unanswerable questions on the Rust docs and 10 of 16 on rmcp, and 57.0% and 36.5% of shown answers counted as wrong under a lexical rule. Recall@2k was 0.901 and 0.949. The questions are synthetic, the old default was not run on them, and the other retrieval and abstention figures on this site were taken with the old default (claims 78 and 79 in the claims ledger; `benchmarks/results/m56-confirm-rust.md`, `benchmarks/results/m56-confirm-rmcp.md`).
