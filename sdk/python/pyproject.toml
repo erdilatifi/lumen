@@ -7,8 +7,18 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = []
 
+[project.optional-dependencies]
+langchain = ["langchain-core>=1.9.1,<2"]
+llamaindex = ["llama-index-core>=0.14.26,<0.15"]
+haystack = ["haystack-ai>=3.5.0,<4"]
+ragas = ["ragas>=0.4.4,<0.5"]
+deepeval = ["deepeval>=4.3.7,<5"]
+
+[project.entry-points.pytest11]
+lumen_verify = "lumen_verify.pytest_plugin"
+
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "hatchling>=1.26"]
+dev = ["pytest>=8", "opentelemetry-proto>=1.46", "ruff>=0.6", "mypy>=1.11", "hatchling>=1.26"]
 
 [build-system]
 requires = ["hatchling"]
@@ -28,3 +38,25 @@ target-version = "py311"
 [tool.mypy]
 strict = true
 python_version = "3.11"
+
+[tool.uv]
+conflicts = [
+  [
+    { extra = "langchain" },
+    { extra = "llamaindex" },
+    { extra = "haystack" },
+    { extra = "ragas" },
+    { extra = "deepeval" },
+  ],
+]
+
+[[tool.mypy.overrides]]
+module = ["ragas.*", "deepeval.*", "llama_index.*", "haystack.*", "langchain_core.*", "opentelemetry.*", "google.protobuf.*"]
+ignore_missing_imports = true
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_docs_examples.py" = ["S102"]
+
+[[tool.mypy.overrides]]
+module = ["lumen_verify.deepeval"]
+disallow_untyped_calls = false

@@ -22,3 +22,4 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0016 | [Pipeline configurations are searched offline by replaying recorded candidate lists](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0016-offline-replay-pareto-search.md) |
 | 0017 | [Relevance gate on supported claims, and a lexical correctness judge in the lab](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0017-relevance-gate-and-correctness-judge.md) |
 | 0018 | [Reader, editor and admin roles on API keys](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0018-key-roles.md) |
+| 0019 | [Commercially licensed default models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0019-commercial-default-models.md) |
