@@ -47,4 +47,4 @@ Commit 5f16610 reads the cover premise inside the verifier, behind the same gate
 
 - Dev, run 47973537721 (`aggrefact-2026-12-08-stage2-port-ablation.md`), against 47760a5 in the same run: mean BAcc 65.8 to 68.2, AUROC 0.720 to 0.737, supported kept 44.7% to 53.3%, unsupported caught 86.9% to 83.1%, p50 340 ms to 309 ms (different runners, so not a speed gain).
 - verify-speed, run 47973529942 (`aggrefact-2026-12-08-stage2-port-verify-speed.md`): swaps 101 of 106 for base and head, 0 of 594 verdicts change, largest score difference 0.0231.
-- The golden file for AVX-VNNI runners holds the new scores. The AVX2 and AVX-512 VNNI files were not measured on their hardware and still hold the old score of claim c007, so verify-speed on such a runner reports that gap.
+- The golden files for AVX-VNNI runners (run 47973529942) and AVX2 runners (run 47975796416) hold the new scores. The AVX-512 VNNI file was not measured on its hardware and still holds the old score of claim c007, so verify-speed on such a runner reports that gap.
