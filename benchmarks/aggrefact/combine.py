@@ -220,6 +220,26 @@ def apply(model: dict[str, Any], rows: dict[str, np.ndarray], mask: np.ndarray) 
     return raw, np.interp(raw, model["knots"], model["levels"])
 
 
+def two_cuts(raw: np.ndarray, labels: np.ndarray, preds: np.ndarray, groups: np.ndarray) -> tuple[float, float]:
+    cells = [
+        (np.flatnonzero((groups == g) & (labels == 1)), np.flatnonzero((groups == g) & (labels == 0)))
+        for g in np.unique(groups)
+    ]
+
+    def by_group(decided: np.ndarray) -> np.ndarray:
+        return np.array([(decided[p].mean() + 1 - decided[n].mean()) / 2 for p, n in cells])
+
+    base = by_group(preds.astype(float))
+    cuts = np.unique(np.concatenate([[0.0], np.quantile(raw, np.linspace(0, 1, 41)), [1.01]]))
+    best = (0.0, 1.01, float(base.mean()))
+    for i, low in enumerate(cuts):
+        for high in cuts[i:]:
+            values = by_group(((raw >= high) | ((preds == 1) & (raw >= low))).astype(float))
+            if (values - base).min() >= -0.01 and values.mean() > best[2]:
+                best = (float(low), float(high), float(values.mean()))
+    return best[0], best[1]
+
+
 def calibration_error(labels: np.ndarray, p: np.ndarray, weights: np.ndarray) -> float:
     ids = np.minimum((p * 10).astype(int), 9)
     total = 0.0
@@ -241,7 +261,7 @@ def fano(values: np.ndarray, labels: np.ndarray, weights: np.ndarray) -> dict[st
     return {"conditional_bits": conditional, "error_floor": fano_error(conditional)}
 
 
-def evaluate(rows: dict[str, np.ndarray]) -> dict[str, Any]:
+def evaluate(rows: dict[str, np.ndarray], override: bool = False) -> dict[str, Any]:
     labels, subsets = rows["label"], rows["subset"]
     raw, calibrated = np.zeros(len(labels)), np.zeros(len(labels))
     decided = np.zeros(len(labels))
@@ -251,6 +271,11 @@ def evaluate(rows: dict[str, np.ndarray]) -> dict[str, Any]:
         model = fit(rows, ~held)
         raw[held], calibrated[held] = apply(model, rows, held)
         decided[held] = (raw[held] >= model["cut"]).astype(float)
+        if override:
+            training, _ = apply(model, rows, ~held)
+            low, high = two_cuts(training, labels[~held], rows["pred"][~held], subsets[~held])
+            model["t_low"], model["t_high"] = low, high
+            decided[held] = ((raw[held] >= high) | ((rows["pred"][held] == 1) & (raw[held] >= low))).astype(float)
         folds[str(subset)] = model
     by_subset = {}
     for subset in np.unique(subsets):
@@ -342,6 +367,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Apply the stage 5 rule to AggreFact dev probe shards")
     parser.add_argument("--shards", nargs="+", required=True)
     parser.add_argument("--system", required=True)
+    parser.add_argument("--override", action="store_true", help="the redesigned variant")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     directories = [Path(d) for d in args.shards]
@@ -352,7 +378,7 @@ def main() -> None:
     result = {
         "system": args.system,
         "runs": sorted({h["run"]["id"] for h in heads}),
-        **evaluate(rows),
+        **evaluate(rows, args.override),
     }
     model = fit(rows, np.ones(len(rows["label"]), dtype=bool))
     result["model"] = model
