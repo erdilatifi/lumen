@@ -296,6 +296,9 @@ def markdown(result: dict[str, Any]) -> str:
         "",
         "## Signals, pooled",
         "",
+        "claim_chars and doc_chars are covariates, not evidence about support. Where one passes the gate it says "
+        "that how the score reads varies with length.",
+        "",
         "| signal | AUROC | 95% CI | I(Y;S) bits | 95% CI | added bits | 95% CI | admitted |",
         "| --- | ---: | --- | ---: | --- | ---: | --- | --- |",
     ]

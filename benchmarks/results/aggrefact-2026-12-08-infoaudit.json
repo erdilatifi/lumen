@@ -1,0 +1,5633 @@
+{
+  "split": "dev",
+  "runs": [
+    "47952506041"
+  ],
+  "commits": [
+    "47760a509a5a550230c445d2aa533b4d5d746234"
+  ],
+  "system": "lumen@47760a509a5a550230c445d2aa533b4d5d746234",
+  "resamples": 1000,
+  "seed": 0,
+  "skipped": 0,
+  "headline": {
+    "conditional_entropy_bits": 0.8792629067090162,
+    "fano_error": 0.29834863551151175,
+    "allowed_bits_at_target": 0.2863969571159563,
+    "target_accuracy": 0.95,
+    "gap_bits": 0.5928659495930599,
+    "subset_mean_conditional_entropy_bits": 0.8319750769298854
+  },
+  "pooled": {
+    "claims": 9585,
+    "supported": 5976,
+    "signals": {
+      "score": {
+        "auroc": 0.7214178904535204,
+        "information_bits": 0.1207370932909838,
+        "label_entropy_bits": 1.0,
+        "conditional_entropy_bits": 0.8792629067090162,
+        "fano_error": 0.29834863551151175,
+        "lr_curve": [
+          {
+            "from": 0.0,
+            "to": 0.0,
+            "claims": 255,
+            "lr_unsupported": 1.247433408665687
+          },
+          {
+            "from": 0.0001,
+            "to": 0.0021,
+            "claims": 737,
+            "lr_unsupported": 4.860398097624996
+          },
+          {
+            "from": 0.0022,
+            "to": 0.0065,
+            "claims": 947,
+            "lr_unsupported": 2.669110972751529
+          },
+          {
+            "from": 0.0066,
+            "to": 0.0161,
+            "claims": 938,
+            "lr_unsupported": 1.8596606834107445
+          },
+          {
+            "from": 0.0162,
+            "to": 0.0376,
+            "claims": 959,
+            "lr_unsupported": 1.7124065840941631
+          },
+          {
+            "from": 0.0378,
+            "to": 0.092,
+            "claims": 957,
+            "lr_unsupported": 1.3607800592436845
+          },
+          {
+            "from": 0.0921,
+            "to": 0.3353,
+            "claims": 958,
+            "lr_unsupported": 0.9862503515713956
+          },
+          {
+            "from": 0.3354,
+            "to": 0.7932,
+            "claims": 959,
+            "lr_unsupported": 0.6794358945624318
+          },
+          {
+            "from": 0.7935,
+            "to": 0.9583,
+            "claims": 958,
+            "lr_unsupported": 0.4663677269937752
+          },
+          {
+            "from": 0.9585,
+            "to": 0.9884,
+            "claims": 963,
+            "lr_unsupported": 0.30225521260276245
+          },
+          {
+            "from": 0.9885,
+            "to": 1.0,
+            "claims": 954,
+            "lr_unsupported": 0.15109670158865288
+          }
+        ],
+        "information_ci95": [
+          0.10624905938041684,
+          0.13573307553831926
+        ],
+        "auroc_ci95": [
+          0.7087268699624129,
+          0.7344065805290014
+        ]
+      },
+      "claim_chars": {
+        "auroc": 0.48124000366331077,
+        "information_bits": 0.003421062139767328,
+        "label_entropy_bits": 1.0,
+        "conditional_entropy_bits": 0.9965789378602327,
+        "fano_error": 0.4655803498757805,
+        "lr_curve": [
+          {
+            "from": 2.0,
+            "to": 2.0,
+            "claims": 3,
+            "lr_unsupported": 2.027711021555064
+          },
+          {
+            "from": 3.0,
+            "to": 48.0,
+            "claims": 1008,
+            "lr_unsupported": 0.6789323854175979
+          },
+          {
+            "from": 49.0,
+            "to": 66.0,
+            "claims": 913,
+            "lr_unsupported": 1.0145079385698619
+          },
+          {
+            "from": 67.0,
+            "to": 82.0,
+            "claims": 964,
+            "lr_unsupported": 1.1363827562081859
+          },
+          {
+            "from": 83.0,
+            "to": 98.0,
+            "claims": 961,
+            "lr_unsupported": 0.9383405234932648
+          },
+          {
+            "from": 99.0,
+            "to": 114.0,
+            "claims": 992,
+            "lr_unsupported": 1.0835804511792622
+          },
+          {
+            "from": 115.0,
+            "to": 129.0,
+            "claims": 942,
+            "lr_unsupported": 1.2046253858137996
+          },
+          {
+            "from": 130.0,
+            "to": 147.0,
+            "claims": 950,
+            "lr_unsupported": 1.0516653132758549
+          },
+          {
+            "from": 148.0,
+            "to": 169.0,
+            "claims": 953,
+            "lr_unsupported": 0.9214946085913956
+          },
+          {
+            "from": 170.0,
+            "to": 211.0,
+            "claims": 952,
+            "lr_unsupported": 0.9698520789770809
+          },
+          {
+            "from": 212.0,
+            "to": 712.0,
+            "claims": 947,
+            "lr_unsupported": 1.0907194257712198
+          }
+        ],
+        "information_ci95": [
+          0.0012589260955847667,
+          0.006089599286680867
+        ],
+        "auroc_ci95": [
+          0.471441764706772,
+          0.49130051198837177
+        ],
+        "added_bits": 0.012269605236274878,
+        "added_ci95": [
+          0.006375308762083356,
+          0.019148192673868598
+        ],
+        "admitted": true
+      },
+      "doc_chars": {
+        "auroc": 0.5113831155670012,
+        "information_bits": 0.002279649299009524,
+        "label_entropy_bits": 1.0,
+        "conditional_entropy_bits": 0.9977203507009905,
+        "fano_error": 0.47189928794609787,
+        "lr_curve": [
+          {
+            "from": 9.0,
+            "to": 9.0,
+            "claims": 1,
+            "lr_unsupported": 2.0460547855505875
+          },
+          {
+            "from": 10.0,
+            "to": 474.0,
+            "claims": 959,
+            "lr_unsupported": 1.1812615077081536
+          },
+          {
+            "from": 475.0,
+            "to": 700.0,
+            "claims": 960,
+            "lr_unsupported": 1.0428662273801257
+          },
+          {
+            "from": 701.0,
+            "to": 996.0,
+            "claims": 960,
+            "lr_unsupported": 0.9666611907182374
+          },
+          {
+            "from": 997.0,
+            "to": 1643.0,
+            "claims": 954,
+            "lr_unsupported": 1.1189830708700286
+          },
+          {
+            "from": 1644.0,
+            "to": 2098.0,
+            "claims": 965,
+            "lr_unsupported": 0.8363605927880768
+          },
+          {
+            "from": 2099.0,
+            "to": 2765.0,
+            "claims": 952,
+            "lr_unsupported": 0.9352554703002829
+          },
+          {
+            "from": 2767.0,
+            "to": 4025.0,
+            "claims": 977,
+            "lr_unsupported": 1.058606016019306
+          },
+          {
+            "from": 4030.0,
+            "to": 4806.0,
+            "claims": 960,
+            "lr_unsupported": 0.8565441605899718
+          },
+          {
+            "from": 4808.0,
+            "to": 5834.0,
+            "claims": 938,
+            "lr_unsupported": 1.2263049184742085
+          },
+          {
+            "from": 5854.0,
+            "to": 139054.0,
+            "claims": 959,
+            "lr_unsupported": 0.8818147773144202
+          }
+        ],
+        "information_ci95": [
+          0.0001226428034367076,
+          0.005250510393023072
+        ],
+        "auroc_ci95": [
+          0.5030079226022357,
+          0.519301680543405
+        ],
+        "added_bits": 0.010969910261033418,
+        "added_ci95": [
+          0.005001557310887836,
+          0.018378542607195434
+        ],
+        "admitted": true
+      },
+      "evidence_best_min": {
+        "auroc": 0.6896113924896383,
+        "information_bits": 0.10034429753175228,
+        "label_entropy_bits": 1.0,
+        "conditional_entropy_bits": 0.8996557024682477,
+        "fano_error": 0.31571055191593195,
+        "lr_curve": [
+          {
+            "from": 0.0,
+            "to": 0.0,
+            "claims": 5162,
+            "lr_unsupported": 1.8346726682345944
+          },
+          {
+            "from": 0.2001,
+            "to": 0.4738,
+            "claims": 589,
+            "lr_unsupported": 0.8709277355618896
+          },
+          {
+            "from": 0.4743,
+            "to": 0.8536,
+            "claims": 958,
+            "lr_unsupported": 0.6796509617873169
+          },
+          {
+            "from": 0.8537,
+            "to": 0.9652,
+            "claims": 960,
+            "lr_unsupported": 0.5080913397723305
+          },
+          {
+            "from": 0.9654,
+            "to": 0.9889,
+            "claims": 958,
+            "lr_unsupported": 0.32061912013023486
+          },
+          {
+            "from": 0.989,
+            "to": 1.0,
+            "claims": 958,
+            "lr_unsupported": 0.1648950872887758
+          }
+        ],
+        "information_ci95": [
+          0.0871997351227793,
+          0.11426608828079217
+        ],
+        "auroc_ci95": [
+          0.6777462715246927,
+          0.7011458420983666
+        ],
+        "added_bits": 0.0046631415885375225,
+        "added_ci95": [
+          0.0013159514577293422,
+          0.009076182348775249
+        ],
+        "admitted": false
+      },
+      "evidence_count": {
+        "auroc": 0.6596556441212169,
+        "information_bits": 0.07826959562008856,
+        "label_entropy_bits": 1.0,
+        "conditional_entropy_bits": 0.9217304043799115,
+        "fano_error": 0.33680700443410705,
+        "lr_curve": [
+          {
+            "from": 0.0,
+            "to": 0.0,
+            "claims": 4769,
+            "lr_unsupported": 1.932531883839423
+          },
+          {
+            "from": 1.0,
+            "to": 1.0,
+            "claims": 3022,
+            "lr_unsupported": 0.5232091601366784
+          },
+          {
+            "from": 2.0,
+            "to": 2.0,
+            "claims": 1555,
+            "lr_unsupported": 0.41645317933454645
+          },
+          {
+            "from": 3.0,
+            "to": 8.0,
+            "claims": 239,
+            "lr_unsupported": 0.8437590546490011
+          }
+        ],
+        "information_ci95": [
+          0.06698589407367193,
+          0.09064554281677613
+        ],
+        "auroc_ci95": [
+          0.6468655717908303,
+          0.6730391931803575
+        ],
+        "added_bits": 0.0021117782571428044,
+        "added_ci95": [
+          -0.00032239383239621747,
+          0.0053795165429491336
+        ],
+        "admitted": false
+      },
+      "evidence_mean": {
+        "auroc": 0.6851254854330567,
+        "information_bits": 0.08931640195058893,
+        "label_entropy_bits": 1.0,
+        "conditional_entropy_bits": 0.910683598049411,
+        "fano_error": 0.32590108216042407,
+        "lr_curve": [
+          {
+            "from": 0.0,
+            "to": 0.0,
+            "claims": 4954,
+            "lr_unsupported": 1.8796532643321184
+          },
+          {
+            "from": 0.12383333333333334,
+            "to": 0.54415,
+            "claims": 797,
+            "lr_unsupported": 0.8588004278741719
+          },
+          {
+            "from": 0.54425,
+            "to": 0.8121,
+            "claims": 959,
+            "lr_unsupported": 0.6954830831695561
+          },
+          {
+            "from": 0.8123,
+            "to": 0.9526,
+            "claims": 958,
+            "lr_unsupported": 0.474512161367683
+          },
+          {
+            "from": 0.9527,
+            "to": 0.9867,
+            "claims": 958,
+            "lr_unsupported": 0.39321130716249275
+          },
+          {
+            "from": 0.986775,
+            "to": 1.0,
+            "claims": 959,
+            "lr_unsupported": 0.22256233064715314
+          }
+        ],
+        "information_ci95": [
+          0.07784174645966564,
+          0.10235128635082101
+        ],
+        "auroc_ci95": [
+          0.673714947442267,
+          0.6970316003643791
+        ],
+        "added_bits": 0.0035644687528871687,
+        "added_ci95": [
+          0.00031195209150571755,
+          0.007982715729656939
+        ],
+        "admitted": false
+      },
+      "sentences": {
+        "auroc": 0.5012657530520501,
+        "information_bits": 0.0,
+        "label_entropy_bits": 1.0,
+        "conditional_entropy_bits": 1.0,
+        "fano_error": 0.5,
+        "lr_curve": [
+          {
+            "from": 1.0,
+            "to": 1.0,
+            "claims": 9147,
+            "lr_unsupported": 1.0035640946558115
+          },
+          {
+            "from": 2.0,
+            "to": 14.0,
+            "claims": 438,
+            "lr_unsupported": 0.9552824489311565
+          }
+        ],
+        "information_ci95": [
+          -0.00014227830601506986,
+          0.0007392862840798305
+        ],
+        "auroc_ci95": [
+          0.49413683565396815,
+          0.5086478429330247
+        ],
+        "added_bits": 0.0020113101930899703,
+        "added_ci95": [
+          -0.0010626879115593433,
+          0.006929340462397772
+        ],
+        "admitted": false
+      }
+    }
+  },
+  "subsets": {
+    "AggreFact-CNN": {
+      "claims": 459,
+      "supported": 400,
+      "signals": {
+        "score": {
+          "auroc": 0.5514194915254236,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 70,
+              "lr_unsupported": 1.2601618745524648
+            },
+            {
+              "from": 0.0004,
+              "to": 0.0033,
+              "claims": 22,
+              "lr_unsupported": 1.4831976018377568
+            },
+            {
+              "from": 0.0034,
+              "to": 0.0237,
+              "claims": 46,
+              "lr_unsupported": 1.4177174786591913
+            },
+            {
+              "from": 0.0246,
+              "to": 0.0664,
+              "claims": 46,
+              "lr_unsupported": 0.8303929462458145
+            },
+            {
+              "from": 0.0671,
+              "to": 0.231,
+              "claims": 46,
+              "lr_unsupported": 1.0165877633623652
+            },
+            {
+              "from": 0.2354,
+              "to": 0.5775,
+              "claims": 45,
+              "lr_unsupported": 0.8507101297387158
+            },
+            {
+              "from": 0.5885,
+              "to": 0.8586,
+              "claims": 46,
+              "lr_unsupported": 0.6528843188900624
+            },
+            {
+              "from": 0.8699,
+              "to": 0.9635,
+              "claims": 46,
+              "lr_unsupported": 1.0165877633623652
+            },
+            {
+              "from": 0.9639,
+              "to": 0.986,
+              "claims": 46,
+              "lr_unsupported": 0.6528843188900624
+            },
+            {
+              "from": 0.9861,
+              "to": 1.0,
+              "claims": 46,
+              "lr_unsupported": 1.0165877633623652
+            }
+          ],
+          "information_ci95": [
+            -0.03377007492064273,
+            0.050848179380247
+          ],
+          "auroc_ci95": [
+            0.4695715042372878,
+            0.631270656779661
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.48805084745762695,
+          "information_bits": 0.03384949032494981,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9661505096750502,
+          "fano_error": 0.3921144183190766,
+          "lr_curve": [
+            {
+              "from": 66.0,
+              "to": 66.0,
+              "claims": 1,
+              "lr_unsupported": 0.4656577415599539
+            },
+            {
+              "from": 69.0,
+              "to": 198.0,
+              "claims": 45,
+              "lr_unsupported": 0.4947450564253981
+            },
+            {
+              "from": 199.0,
+              "to": 220.0,
+              "claims": 48,
+              "lr_unsupported": 1.1542250297860257
+            },
+            {
+              "from": 221.0,
+              "to": 255.0,
+              "claims": 45,
+              "lr_unsupported": 0.6684769044757087
+            },
+            {
+              "from": 256.0,
+              "to": 274.0,
+              "claims": 47,
+              "lr_unsupported": 2.046236615136863
+            },
+            {
+              "from": 275.0,
+              "to": 288.0,
+              "claims": 44,
+              "lr_unsupported": 0.6848324961150665
+            },
+            {
+              "from": 289.0,
+              "to": 306.0,
+              "claims": 46,
+              "lr_unsupported": 1.417717478659191
+            },
+            {
+              "from": 307.0,
+              "to": 333.0,
+              "claims": 46,
+              "lr_unsupported": 0.8303929462458145
+            },
+            {
+              "from": 334.0,
+              "to": 366.0,
+              "claims": 45,
+              "lr_unsupported": 1.4551524624194494
+            },
+            {
+              "from": 369.0,
+              "to": 417.0,
+              "claims": 46,
+              "lr_unsupported": 0.32160268079041193
+            },
+            {
+              "from": 420.0,
+              "to": 644.0,
+              "claims": 46,
+              "lr_unsupported": 1.2121223347061707
+            }
+          ],
+          "information_ci95": [
+            -0.016798174141560485,
+            0.1042358564604629
+          ],
+          "auroc_ci95": [
+            0.4160370762711863,
+            0.563290254237288
+          ],
+          "added_bits": 0.08425877062430193,
+          "added_ci95": [
+            0.011191742009973122,
+            0.1666363386564162
+          ],
+          "admitted": true
+        },
+        "doc_chars": {
+          "auroc": 0.39264830508474563,
+          "information_bits": 0.032125578220364034,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.967874421779636,
+          "fano_error": 0.39487632919611093,
+          "lr_curve": [
+            {
+              "from": 628.0,
+              "to": 628.0,
+              "claims": 2,
+              "lr_unsupported": 0.30349013657056173
+            },
+            {
+              "from": 654.0,
+              "to": 1493.0,
+              "claims": 45,
+              "lr_unsupported": 0.4947450564253981
+            },
+            {
+              "from": 1507.0,
+              "to": 1786.0,
+              "claims": 45,
+              "lr_unsupported": 0.6684769044757087
+            },
+            {
+              "from": 1791.0,
+              "to": 1987.0,
+              "claims": 47,
+              "lr_unsupported": 0.8110235813547264
+            },
+            {
+              "from": 2040.0,
+              "to": 2309.0,
+              "claims": 46,
+              "lr_unsupported": 1.2121223347061707
+            },
+            {
+              "from": 2326.0,
+              "to": 2528.0,
+              "claims": 45,
+              "lr_unsupported": 0.4947450564253981
+            },
+            {
+              "from": 2529.0,
+              "to": 2769.0,
+              "claims": 46,
+              "lr_unsupported": 0.8303929462458145
+            },
+            {
+              "from": 2774.0,
+              "to": 3114.0,
+              "claims": 45,
+              "lr_unsupported": 1.0420843910539297
+            },
+            {
+              "from": 3125.0,
+              "to": 3859.0,
+              "claims": 46,
+              "lr_unsupported": 1.6341701467535492
+            },
+            {
+              "from": 3873.0,
+              "to": 4713.0,
+              "claims": 47,
+              "lr_unsupported": 0.8110235813547264
+            },
+            {
+              "from": 4720.0,
+              "to": 8215.0,
+              "claims": 45,
+              "lr_unsupported": 2.427630596343727
+            }
+          ],
+          "information_ci95": [
+            -0.017785594927880264,
+            0.10919000266798647
+          ],
+          "auroc_ci95": [
+            0.3113940677966102,
+            0.4689856991525421
+          ],
+          "added_bits": 0.1467665071399892,
+          "added_ci95": [
+            0.08992262011032547,
+            0.2231156608508022
+          ],
+          "admitted": true
+        },
+        "evidence_best_min": {
+          "auroc": 0.5478813559322029,
+          "information_bits": 0.013569377844454658,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9864306221555453,
+          "fano_error": 0.43153084446582274,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 221,
+              "lr_unsupported": 1.189169997505292
+            },
+            {
+              "from": 0.2091,
+              "to": 0.2679,
+              "claims": 9,
+              "lr_unsupported": 3.0867448384080527
+            },
+            {
+              "from": 0.2711,
+              "to": 0.6282,
+              "claims": 45,
+              "lr_unsupported": 0.4947450564253985
+            },
+            {
+              "from": 0.6328,
+              "to": 0.8936,
+              "claims": 46,
+              "lr_unsupported": 0.6528843188900628
+            },
+            {
+              "from": 0.8941,
+              "to": 0.9714,
+              "claims": 46,
+              "lr_unsupported": 1.0165877633623657
+            },
+            {
+              "from": 0.9732,
+              "to": 0.9863,
+              "claims": 46,
+              "lr_unsupported": 0.6528843188900628
+            },
+            {
+              "from": 0.9876,
+              "to": 1.0,
+              "claims": 46,
+              "lr_unsupported": 1.0165877633623657
+            }
+          ],
+          "information_ci95": [
+            -0.02092366051594426,
+            0.06609441659895854
+          ],
+          "auroc_ci95": [
+            0.4703458686440676,
+            0.6198527542372877
+          ],
+          "added_bits": 0.02128561392164039,
+          "added_ci95": [
+            0.009413467136287722,
+            0.040068480432246464
+          ],
+          "admitted": true
+        },
+        "evidence_count": {
+          "auroc": 0.5098940677966103,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 59,
+              "lr_unsupported": 0.9140864862146695
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 110,
+              "lr_unsupported": 1.2370713884757423
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 86,
+              "lr_unsupported": 0.8932843234269533
+            },
+            {
+              "from": 3.0,
+              "to": 3.0,
+              "claims": 94,
+              "lr_unsupported": 0.8090831724970899
+            },
+            {
+              "from": 4.0,
+              "to": 4.0,
+              "claims": 55,
+              "lr_unsupported": 1.1511816890837507
+            },
+            {
+              "from": 5.0,
+              "to": 5.0,
+              "claims": 35,
+              "lr_unsupported": 1.1262753728933161
+            },
+            {
+              "from": 6.0,
+              "to": 8.0,
+              "claims": 20,
+              "lr_unsupported": 0.7646881567258504
+            }
+          ],
+          "information_ci95": [
+            -0.019302163524358845,
+            0.03772566264758466
+          ],
+          "auroc_ci95": [
+            0.4318882415254238,
+            0.5812145127118644
+          ],
+          "added_bits": 0.10215248905367787,
+          "added_ci95": [
+            0.03888532810166311,
+            0.17256956701506795
+          ],
+          "admitted": true
+        },
+        "evidence_mean": {
+          "auroc": 0.5128389830508475,
+          "information_bits": 0.005747239087923024,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9942527609120769,
+          "fano_error": 0.45539960849723343,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 91,
+              "lr_unsupported": 0.8387302500810735
+            },
+            {
+              "from": 0.12383333333333334,
+              "to": 0.12383333333333334,
+              "claims": 1,
+              "lr_unsupported": 0.46565774155995376
+            },
+            {
+              "from": 0.15113333333333334,
+              "to": 0.5818000000000001,
+              "claims": 46,
+              "lr_unsupported": 1.4177174786591908
+            },
+            {
+              "from": 0.5895,
+              "to": 0.729475,
+              "claims": 46,
+              "lr_unsupported": 1.4177174786591908
+            },
+            {
+              "from": 0.7301,
+              "to": 0.8041666666666667,
+              "claims": 46,
+              "lr_unsupported": 1.0165877633623648
+            },
+            {
+              "from": 0.8063,
+              "to": 0.8804333333333334,
+              "claims": 45,
+              "lr_unsupported": 0.8507101297387155
+            },
+            {
+              "from": 0.8807,
+              "to": 0.95016,
+              "claims": 46,
+              "lr_unsupported": 0.4834679058617959
+            },
+            {
+              "from": 0.951,
+              "to": 0.9784,
+              "claims": 47,
+              "lr_unsupported": 1.382160278358411
+            },
+            {
+              "from": 0.9785,
+              "to": 0.989,
+              "claims": 46,
+              "lr_unsupported": 0.8303929462458142
+            },
+            {
+              "from": 0.9891,
+              "to": 1.0,
+              "claims": 45,
+              "lr_unsupported": 1.0420843910539295
+            }
+          ],
+          "information_ci95": [
+            -0.026727772259590214,
+            0.06146809244580394
+          ],
+          "auroc_ci95": [
+            0.4379623940677966,
+            0.5956631355932203
+          ],
+          "added_bits": 0.07295408871371314,
+          "added_ci95": [
+            0.014903493437789541,
+            0.1427856184111867
+          ],
+          "admitted": true
+        },
+        "sentences": {
+          "auroc": 0.47150423728813545,
+          "information_bits": 0.03283594640674841,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9671640535932516,
+          "fano_error": 0.39372926620868304,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 188,
+              "lr_unsupported": 1.0876223892596264
+            },
+            {
+              "from": 2.0,
+              "to": 3.0,
+              "claims": 168,
+              "lr_unsupported": 0.5241705027686785
+            },
+            {
+              "from": 4.0,
+              "to": 4.0,
+              "claims": 87,
+              "lr_unsupported": 1.6385396530972727
+            },
+            {
+              "from": 5.0,
+              "to": 7.0,
+              "claims": 16,
+              "lr_unsupported": 2.1745865990383626
+            }
+          ],
+          "information_ci95": [
+            -0.0030197700856108038,
+            0.08514588630057655
+          ],
+          "auroc_ci95": [
+            0.3916827330508473,
+            0.5463792372881354
+          ],
+          "added_bits": 0.10388714764922669,
+          "added_ci95": [
+            0.03217602817774022,
+            0.1825911107200663
+          ],
+          "admitted": true
+        }
+      }
+    },
+    "AggreFact-XSum": {
+      "claims": 777,
+      "supported": 394,
+      "signals": {
+        "score": {
+          "auroc": 0.6789638308306073,
+          "information_bits": 0.07876060289888621,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9212393971011138,
+          "fano_error": 0.3363055296170788,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 14,
+              "lr_unsupported": 1.77327491050165
+            },
+            {
+              "from": 0.0003,
+              "to": 0.0016,
+              "claims": 64,
+              "lr_unsupported": 3.9217829701324898
+            },
+            {
+              "from": 0.0017,
+              "to": 0.0034,
+              "claims": 78,
+              "lr_unsupported": 2.0372124780750354
+            },
+            {
+              "from": 0.0035,
+              "to": 0.0066,
+              "claims": 77,
+              "lr_unsupported": 1.518015303176983
+            },
+            {
+              "from": 0.0067,
+              "to": 0.0112,
+              "claims": 78,
+              "lr_unsupported": 1.5506657638155579
+            },
+            {
+              "from": 0.0113,
+              "to": 0.0214,
+              "claims": 80,
+              "lr_unsupported": 0.9788013131011462
+            },
+            {
+              "from": 0.0216,
+              "to": 0.0432,
+              "claims": 75,
+              "lr_unsupported": 0.7682919586029999
+            },
+            {
+              "from": 0.0435,
+              "to": 0.0972,
+              "claims": 78,
+              "lr_unsupported": 0.839226665914902
+            },
+            {
+              "from": 0.1,
+              "to": 0.3689,
+              "claims": 77,
+              "lr_unsupported": 0.7345261365020055
+            },
+            {
+              "from": 0.3722,
+              "to": 0.8625,
+              "claims": 78,
+              "lr_unsupported": 0.6128411854289537
+            },
+            {
+              "from": 0.875,
+              "to": 0.9934,
+              "claims": 78,
+              "lr_unsupported": 0.17513726947595865
+            }
+          ],
+          "information_ci95": [
+            0.04971082915682479,
+            0.11461805055791949
+          ],
+          "auroc_ci95": [
+            0.6424682078435023,
+            0.7170311692356647
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.5368881790831135,
+          "information_bits": 0.004258591772511974,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.995741408227488,
+          "fano_error": 0.4616012675993246,
+          "lr_curve": [
+            {
+              "from": 57.0,
+              "to": 57.0,
+              "claims": 1,
+              "lr_unsupported": 0.3364645602049533
+            },
+            {
+              "from": 61.0,
+              "to": 92.0,
+              "claims": 78,
+              "lr_unsupported": 1.0817726295360297
+            },
+            {
+              "from": 93.0,
+              "to": 105.0,
+              "claims": 79,
+              "lr_unsupported": 1.1654692011633638
+            },
+            {
+              "from": 106.0,
+              "to": 116.0,
+              "claims": 79,
+              "lr_unsupported": 1.2255723350629932
+            },
+            {
+              "from": 117.0,
+              "to": 125.0,
+              "claims": 77,
+              "lr_unsupported": 0.9044486486665905
+            },
+            {
+              "from": 126.0,
+              "to": 135.0,
+              "claims": 80,
+              "lr_unsupported": 1.3180331548871929
+            },
+            {
+              "from": 136.0,
+              "to": 144.0,
+              "claims": 78,
+              "lr_unsupported": 1.0817726295360297
+            },
+            {
+              "from": 145.0,
+              "to": 153.0,
+              "claims": 77,
+              "lr_unsupported": 0.8589698874062389
+            },
+            {
+              "from": 154.0,
+              "to": 163.0,
+              "claims": 73,
+              "lr_unsupported": 0.8053117627538499
+            },
+            {
+              "from": 164.0,
+              "to": 178.0,
+              "claims": 80,
+              "lr_unsupported": 1.2537509970841787
+            },
+            {
+              "from": 179.0,
+              "to": 271.0,
+              "claims": 75,
+              "lr_unsupported": 0.5505033950975304
+            }
+          ],
+          "information_ci95": [
+            -0.00824029045547331,
+            0.021517557808567324
+          ],
+          "auroc_ci95": [
+            0.49855460828882314,
+            0.5763390312918318
+          ],
+          "added_bits": 0.005434281738732644,
+          "added_ci95": [
+            -0.014741435286497065,
+            0.028814110384114393
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.6001875389325543,
+          "information_bits": 0.022839312293266186,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9771606877067338,
+          "fano_error": 0.4112664475402273,
+          "lr_curve": [
+            {
+              "from": 288.0,
+              "to": 288.0,
+              "claims": 1,
+              "lr_unsupported": 3.0287206266318565
+            },
+            {
+              "from": 293.0,
+              "to": 670.0,
+              "claims": 77,
+              "lr_unsupported": 1.8883542948882945
+            },
+            {
+              "from": 674.0,
+              "to": 976.0,
+              "claims": 78,
+              "lr_unsupported": 1.1380418283159235
+            },
+            {
+              "from": 981.0,
+              "to": 1223.0,
+              "claims": 78,
+              "lr_unsupported": 1.5506657638155577
+            },
+            {
+              "from": 1227.0,
+              "to": 1419.0,
+              "claims": 77,
+              "lr_unsupported": 1.1106144554684834
+            },
+            {
+              "from": 1429.0,
+              "to": 1626.0,
+              "claims": 78,
+              "lr_unsupported": 1.1380418283159235
+            },
+            {
+              "from": 1628.0,
+              "to": 1908.0,
+              "claims": 77,
+              "lr_unsupported": 0.6602952295069083
+            },
+            {
+              "from": 1918.0,
+              "to": 2174.0,
+              "claims": 78,
+              "lr_unsupported": 1.39670507817103
+            },
+            {
+              "from": 2178.0,
+              "to": 2515.0,
+              "claims": 78,
+              "lr_unsupported": 0.7972569982754124
+            },
+            {
+              "from": 2516.0,
+              "to": 3291.0,
+              "claims": 77,
+              "lr_unsupported": 0.592061921985146
+            },
+            {
+              "from": 3309.0,
+              "to": 8503.0,
+              "claims": 78,
+              "lr_unsupported": 0.519050299015067
+            }
+          ],
+          "information_ci95": [
+            0.0037510626415828987,
+            0.04592755750585465
+          ],
+          "auroc_ci95": [
+            0.5637252157029076,
+            0.6364442651522194
+          ],
+          "added_bits": 0.017455871677127505,
+          "added_ci95": [
+            -0.0039759586288443055,
+            0.045026822535714536
+          ],
+          "admitted": false
+        },
+        "evidence_best_min": {
+          "auroc": 0.606214629362103,
+          "information_bits": 0.051699528870660906,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9483004711293391,
+          "fano_error": 0.36694881752945385,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 583,
+              "lr_unsupported": 1.2952886400488344
+            },
+            {
+              "from": 0.2016,
+              "to": 0.4116,
+              "claims": 38,
+              "lr_unsupported": 1.0279740457192066
+            },
+            {
+              "from": 0.4151,
+              "to": 0.8873,
+              "claims": 78,
+              "lr_unsupported": 0.5803395666344546
+            },
+            {
+              "from": 0.8919,
+              "to": 0.994,
+              "claims": 78,
+              "lr_unsupported": 0.1751372694759581
+            }
+          ],
+          "information_ci95": [
+            0.027005168015469656,
+            0.0808984625496606
+          ],
+          "auroc_ci95": [
+            0.5768888914659848,
+            0.6373972843302277
+          ],
+          "added_bits": 0.00047102250355483214,
+          "added_ci95": [
+            -0.003901062848244238,
+            0.010183544079999078
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.6000682562192683,
+          "information_bits": 0.04429789513548401,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.955702104864516,
+          "fano_error": 0.3767332454405594,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 569,
+              "lr_unsupported": 1.2843144200947956
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 132,
+              "lr_unsupported": 0.7365354761322445
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 76,
+              "lr_unsupported": 0.19922970198147266
+            }
+          ],
+          "information_ci95": [
+            0.023813145738928437,
+            0.06933143953394173
+          ],
+          "auroc_ci95": [
+            0.5703121893679346,
+            0.6319899669984493
+          ],
+          "added_bits": 0.006019897415626522,
+          "added_ci95": [
+            -0.004707288790866426,
+            0.02159892125004221
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.6050946972207132,
+          "information_bits": 0.043464930680816284,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9565350693191838,
+          "fano_error": 0.377885710994987,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 583,
+              "lr_unsupported": 1.2952886400488346
+            },
+            {
+              "from": 0.2016,
+              "to": 0.3831,
+              "claims": 38,
+              "lr_unsupported": 0.9276821064436467
+            },
+            {
+              "from": 0.3943,
+              "to": 0.8194,
+              "claims": 78,
+              "lr_unsupported": 0.4901238285585976
+            },
+            {
+              "from": 0.8207,
+              "to": 0.994,
+              "claims": 78,
+              "lr_unsupported": 0.2509623853155177
+            }
+          ],
+          "information_ci95": [
+            0.020877244169770215,
+            0.07171618048560818
+          ],
+          "auroc_ci95": [
+            0.5757078269340371,
+            0.6360603239188349
+          ],
+          "added_bits": 8.039935516605205e-05,
+          "added_ci95": [
+            -0.004149581641445828,
+            0.00885182271368858
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.5,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 777,
+              "lr_unsupported": 1.0
+            }
+          ],
+          "information_ci95": [
+            0.0,
+            0.0
+          ],
+          "auroc_ci95": [
+            0.5,
+            0.5
+          ],
+          "added_bits": 0.0,
+          "added_ci95": [
+            -1.2168044349891717e-16,
+            3.2240876635114545e-16
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "ClaimVerify": {
+      "claims": 1000,
+      "supported": 752,
+      "signals": {
+        "score": {
+          "auroc": 0.8234573395676034,
+          "information_bits": 0.2883593373810527,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.7116406626189473,
+          "fano_error": 0.1949149483727616,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 19,
+              "lr_unsupported": 0.8177394780386318
+            },
+            {
+              "from": 0.0006,
+              "to": 0.0075,
+              "claims": 81,
+              "lr_unsupported": 4.3345694209757735
+            },
+            {
+              "from": 0.0076,
+              "to": 0.0234,
+              "claims": 100,
+              "lr_unsupported": 3.9676062734827986
+            },
+            {
+              "from": 0.024,
+              "to": 0.063,
+              "claims": 100,
+              "lr_unsupported": 3.518436333929479
+            },
+            {
+              "from": 0.0634,
+              "to": 0.2583,
+              "claims": 100,
+              "lr_unsupported": 1.771639295819688
+            },
+            {
+              "from": 0.2677,
+              "to": 0.7191,
+              "claims": 100,
+              "lr_unsupported": 0.8078721455868028
+            },
+            {
+              "from": 0.7241,
+              "to": 0.9375,
+              "claims": 100,
+              "lr_unsupported": 0.5391812548715122
+            },
+            {
+              "from": 0.9379,
+              "to": 0.9784,
+              "claims": 100,
+              "lr_unsupported": 0.13313453218604795
+            },
+            {
+              "from": 0.9788,
+              "to": 0.9908,
+              "claims": 102,
+              "lr_unsupported": 0.1958155737049029
+            },
+            {
+              "from": 0.9909,
+              "to": 0.9943,
+              "claims": 100,
+              "lr_unsupported": 0.03793666357081691
+            },
+            {
+              "from": 0.9945,
+              "to": 1.0,
+              "claims": 98,
+              "lr_unsupported": 0.03871284540997758
+            }
+          ],
+          "information_ci95": [
+            0.2359503488137182,
+            0.34075286755053436
+          ],
+          "auroc_ci95": [
+            0.7960044719457798,
+            0.848679194191833
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.41298472889499,
+          "information_bits": 0.015591517734039863,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9844084822659601,
+          "fano_error": 0.42662347746713386,
+          "lr_curve": [
+            {
+              "from": 12.0,
+              "to": 12.0,
+              "claims": 1,
+              "lr_unsupported": 0.4292237442922379
+            },
+            {
+              "from": 14.0,
+              "to": 55.0,
+              "claims": 101,
+              "lr_unsupported": 0.8951383518370447
+            },
+            {
+              "from": 56.0,
+              "to": 70.0,
+              "claims": 100,
+              "lr_unsupported": 0.4577827837395121
+            },
+            {
+              "from": 71.0,
+              "to": 82.0,
+              "claims": 102,
+              "lr_unsupported": 0.7419417209290721
+            },
+            {
+              "from": 83.0,
+              "to": 93.0,
+              "claims": 100,
+              "lr_unsupported": 1.0647301701281482
+            },
+            {
+              "from": 94.0,
+              "to": 104.0,
+              "claims": 102,
+              "lr_unsupported": 0.7419417209290721
+            },
+            {
+              "from": 105.0,
+              "to": 118.0,
+              "claims": 99,
+              "lr_unsupported": 0.9184638248367593
+            },
+            {
+              "from": 119.0,
+              "to": 129.0,
+              "claims": 95,
+              "lr_unsupported": 1.2642464548124275
+            },
+            {
+              "from": 130.0,
+              "to": 148.0,
+              "claims": 103,
+              "lr_unsupported": 1.1307322025352677
+            },
+            {
+              "from": 149.0,
+              "to": 174.0,
+              "claims": 99,
+              "lr_unsupported": 1.5103145393251478
+            },
+            {
+              "from": 175.0,
+              "to": 415.0,
+              "claims": 98,
+              "lr_unsupported": 1.6037925344938901
+            }
+          ],
+          "information_ci95": [
+            -0.0014651097998963911,
+            0.03654213347492506
+          ],
+          "auroc_ci95": [
+            0.373698363503775,
+            0.45343526134608814
+          ],
+          "added_bits": 0.01945381347401636,
+          "added_ci95": [
+            -0.0010284423906312457,
+            0.041799330205019886
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.5388587422786549,
+          "information_bits": 0.007207093304052316,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9927929066959477,
+          "fano_error": 0.4500637794189486,
+          "lr_curve": [
+            {
+              "from": 137.0,
+              "to": 137.0,
+              "claims": 1,
+              "lr_unsupported": 0.4292237442922379
+            },
+            {
+              "from": 182.0,
+              "to": 1733.0,
+              "claims": 100,
+              "lr_unsupported": 1.625517585139076
+            },
+            {
+              "from": 1770.0,
+              "to": 2793.0,
+              "claims": 99,
+              "lr_unsupported": 0.769851054397665
+            },
+            {
+              "from": 2795.0,
+              "to": 3852.0,
+              "claims": 102,
+              "lr_unsupported": 1.0907034499674657
+            },
+            {
+              "from": 3858.0,
+              "to": 4921.0,
+              "claims": 98,
+              "lr_unsupported": 0.9836016902342022
+            },
+            {
+              "from": 4930.0,
+              "to": 6086.0,
+              "claims": 100,
+              "lr_unsupported": 1.358412662002523
+            },
+            {
+              "from": 6097.0,
+              "to": 7271.0,
+              "claims": 101,
+              "lr_unsupported": 0.7978677847587514
+            },
+            {
+              "from": 7279.0,
+              "to": 8935.0,
+              "claims": 99,
+              "lr_unsupported": 0.7227672779102244
+            },
+            {
+              "from": 9053.0,
+              "to": 12071.0,
+              "claims": 100,
+              "lr_unsupported": 0.9579710437302883
+            },
+            {
+              "from": 12098.0,
+              "to": 19842.0,
+              "claims": 100,
+              "lr_unsupported": 1.177359052760771
+            },
+            {
+              "from": 20006.0,
+              "to": 139054.0,
+              "claims": 100,
+              "lr_unsupported": 0.7139263042593018
+            }
+          ],
+          "information_ci95": [
+            -0.005633679794771812,
+            0.026065910955284908
+          ],
+          "auroc_ci95": [
+            0.4989326848833223,
+            0.5779102500857929
+          ],
+          "added_bits": 0.006526807452343422,
+          "added_ci95": [
+            -0.009347446141683435,
+            0.028589627594806745
+          ],
+          "admitted": false
+        },
+        "evidence_best_min": {
+          "auroc": 0.8033094543582691,
+          "information_bits": 0.24602542359671126,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.7539745764032888,
+          "fano_error": 0.21663458973202832,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 346,
+              "lr_unsupported": 3.277672541336254
+            },
+            {
+              "from": 0.2064,
+              "to": 0.431,
+              "claims": 54,
+              "lr_unsupported": 1.060159327228745
+            },
+            {
+              "from": 0.4444,
+              "to": 0.8112,
+              "claims": 100,
+              "lr_unsupported": 0.8078721455868026
+            },
+            {
+              "from": 0.8116,
+              "to": 0.9474,
+              "claims": 100,
+              "lr_unsupported": 0.49801287466831645
+            },
+            {
+              "from": 0.9506,
+              "to": 0.9806,
+              "claims": 100,
+              "lr_unsupported": 0.16619277218836828
+            },
+            {
+              "from": 0.9807,
+              "to": 0.991,
+              "claims": 103,
+              "lr_unsupported": 0.3314551225057735
+            },
+            {
+              "from": 0.9911,
+              "to": 0.9943,
+              "claims": 99,
+              "lr_unsupported": 0.10179401142662046
+            },
+            {
+              "from": 0.9945,
+              "to": 1.0,
+              "claims": 98,
+              "lr_unsupported": 0.038712845409977575
+            }
+          ],
+          "information_ci95": [
+            0.1944804301907504,
+            0.2977674338937423
+          ],
+          "auroc_ci95": [
+            0.777244082983013,
+            0.8290535051690113
+          ],
+          "added_bits": 0.0049704903051318375,
+          "added_ci95": [
+            -0.007446758515773852,
+            0.02145551263392934
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.7585524622512011,
+          "information_bits": 0.19769998126766747,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8023000187323326,
+          "fano_error": 0.24441163187250659,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 321,
+              "lr_unsupported": 3.576025388663481
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 470,
+              "lr_unsupported": 0.39470460965723236
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 201,
+              "lr_unsupported": 0.3378073489717998
+            },
+            {
+              "from": 3.0,
+              "to": 4.0,
+              "claims": 8,
+              "lr_unsupported": 0.08592321755027432
+            }
+          ],
+          "information_ci95": [
+            0.14862722935401876,
+            0.25179344713443996
+          ],
+          "auroc_ci95": [
+            0.7249719162877489,
+            0.79163856061256
+          ],
+          "added_bits": 0.007021896330916101,
+          "added_ci95": [
+            -0.00241003202045589,
+            0.020031758777583453
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.8016070049759768,
+          "information_bits": 0.23726951847349947,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.7627304815265006,
+          "fano_error": 0.22140818346740193,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 339,
+              "lr_unsupported": 3.3414976969921293
+            },
+            {
+              "from": 0.157,
+              "to": 0.4649,
+              "claims": 61,
+              "lr_unsupported": 0.988960279084145
+            },
+            {
+              "from": 0.46655,
+              "to": 0.7238,
+              "claims": 100,
+              "lr_unsupported": 0.6244673213388836
+            },
+            {
+              "from": 0.7241,
+              "to": 0.9227,
+              "claims": 100,
+              "lr_unsupported": 0.6244673213388836
+            },
+            {
+              "from": 0.9237,
+              "to": 0.97255,
+              "claims": 100,
+              "lr_unsupported": 0.3056317309774736
+            },
+            {
+              "from": 0.9726,
+              "to": 0.9885,
+              "claims": 100,
+              "lr_unsupported": 0.2696444768428608
+            },
+            {
+              "from": 0.9888,
+              "to": 0.9942,
+              "claims": 103,
+              "lr_unsupported": 0.06699147072325119
+            },
+            {
+              "from": 0.9943,
+              "to": 1.0,
+              "claims": 97,
+              "lr_unsupported": 0.07118928198922483
+            }
+          ],
+          "information_ci95": [
+            0.18828822678480747,
+            0.29227042273755355
+          ],
+          "auroc_ci95": [
+            0.7750499340468427,
+            0.8283090522048726
+          ],
+          "added_bits": 0.007555562688291497,
+          "added_ci95": [
+            -0.005948415947726145,
+            0.025382171375369307
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.5039330602264928,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 982,
+              "lr_unsupported": 1.0080016398551974
+            },
+            {
+              "from": 2.0,
+              "to": 4.0,
+              "claims": 18,
+              "lr_unsupported": 0.6252396009108951
+            }
+          ],
+          "information_ci95": [
+            -0.001586778439697758,
+            0.009134036181840752
+          ],
+          "auroc_ci95": [
+            0.49456784595916253,
+            0.5119680851063829
+          ],
+          "added_bits": 0.0032401118920566854,
+          "added_ci95": [
+            -0.0011434922540842945,
+            0.010374682482482222
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "ExpertQA": {
+      "claims": 1000,
+      "supported": 807,
+      "signals": {
+        "score": {
+          "auroc": 0.5409146650743809,
+          "information_bits": 0.0017723725590599333,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.99822762744094,
+          "fano_error": 0.4752208567876296,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 11,
+              "lr_unsupported": 1.5159579256020437
+            },
+            {
+              "from": 0.0005,
+              "to": 0.003,
+              "claims": 89,
+              "lr_unsupported": 1.3685406714011752
+            },
+            {
+              "from": 0.0031,
+              "to": 0.0071,
+              "claims": 100,
+              "lr_unsupported": 0.9809991303301953
+            },
+            {
+              "from": 0.0073,
+              "to": 0.016,
+              "claims": 100,
+              "lr_unsupported": 1.1775176990076957
+            },
+            {
+              "from": 0.0162,
+              "to": 0.0381,
+              "claims": 100,
+              "lr_unsupported": 0.8578030660255603
+            },
+            {
+              "from": 0.0382,
+              "to": 0.0868,
+              "claims": 100,
+              "lr_unsupported": 1.1103698943130353
+            },
+            {
+              "from": 0.0869,
+              "to": 0.2508,
+              "claims": 100,
+              "lr_unsupported": 1.1775176990076957
+            },
+            {
+              "from": 0.2519,
+              "to": 0.6037,
+              "claims": 100,
+              "lr_unsupported": 0.9809991303301953
+            },
+            {
+              "from": 0.6059,
+              "to": 0.8868,
+              "claims": 100,
+              "lr_unsupported": 0.5740894952324568
+            },
+            {
+              "from": 0.89,
+              "to": 0.9712,
+              "claims": 100,
+              "lr_unsupported": 0.9809991303301953
+            },
+            {
+              "from": 0.9713,
+              "to": 1.0,
+              "claims": 100,
+              "lr_unsupported": 0.8578030660255603
+            }
+          ],
+          "information_ci95": [
+            -0.01116177522124754,
+            0.019177829477152346
+          ],
+          "auroc_ci95": [
+            0.4905514250309784,
+            0.5840021091357354
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.4921669844816402,
+          "information_bits": 0.013935155855844351,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.9860648441441555,
+          "fano_error": 0.4306170978795761,
+          "lr_curve": [
+            {
+              "from": 23.0,
+              "to": 23.0,
+              "claims": 1,
+              "lr_unsupported": 6.181347150259067
+            },
+            {
+              "from": 28.0,
+              "to": 99.0,
+              "claims": 102,
+              "lr_unsupported": 0.7799895677093445
+            },
+            {
+              "from": 100.0,
+              "to": 120.0,
+              "claims": 104,
+              "lr_unsupported": 1.0573733716209914
+            },
+            {
+              "from": 121.0,
+              "to": 134.0,
+              "claims": 98,
+              "lr_unsupported": 1.4272450954039144
+            },
+            {
+              "from": 135.0,
+              "to": 149.0,
+              "claims": 100,
+              "lr_unsupported": 1.1775176990076959
+            },
+            {
+              "from": 150.0,
+              "to": 162.0,
+              "claims": 100,
+              "lr_unsupported": 0.36912923811859594
+            },
+            {
+              "from": 163.0,
+              "to": 176.0,
+              "claims": 100,
+              "lr_unsupported": 0.9186572234794547
+            },
+            {
+              "from": 177.0,
+              "to": 194.0,
+              "claims": 95,
+              "lr_unsupported": 1.18458553551727
+            },
+            {
+              "from": 195.0,
+              "to": 211.0,
+              "claims": 106,
+              "lr_unsupported": 1.0327279843770372
+            },
+            {
+              "from": 212.0,
+              "to": 241.0,
+              "claims": 94,
+              "lr_unsupported": 1.1286904033737666
+            },
+            {
+              "from": 242.0,
+              "to": 712.0,
+              "claims": 100,
+              "lr_unsupported": 1.0448840200128868
+            }
+          ],
+          "information_ci95": [
+            -0.004188379555096042,
+            0.0373467380983204
+          ],
+          "auroc_ci95": [
+            0.4442985919833576,
+            0.5346297937091895
+          ],
+          "added_bits": 0.013068534265505164,
+          "added_ci95": [
+            -0.010726565479276693,
+            0.04455258244902463
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.5984488061071834,
+          "information_bits": 0.028074205037935764,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.9719257949620641,
+          "fano_error": 0.40168163971093784,
+          "lr_curve": [
+            {
+              "from": 134.0,
+              "to": 134.0,
+              "claims": 1,
+              "lr_unsupported": 0.4465965688987271
+            },
+            {
+              "from": 148.0,
+              "to": 644.0,
+              "claims": 100,
+              "lr_unsupported": 1.6191399207116606
+            },
+            {
+              "from": 645.0,
+              "to": 693.0,
+              "claims": 100,
+              "lr_unsupported": 1.6191399207116606
+            },
+            {
+              "from": 694.0,
+              "to": 744.0,
+              "claims": 99,
+              "lr_unsupported": 1.5617093556525445
+            },
+            {
+              "from": 745.0,
+              "to": 866.0,
+              "claims": 100,
+              "lr_unsupported": 1.2463915130509924
+            },
+            {
+              "from": 867.0,
+              "to": 989.0,
+              "claims": 107,
+              "lr_unsupported": 0.4834549015344936
+            },
+            {
+              "from": 990.0,
+              "to": 995.0,
+              "claims": 121,
+              "lr_unsupported": 0.9814890084301574
+            },
+            {
+              "from": 996.0,
+              "to": 998.0,
+              "claims": 112,
+              "lr_unsupported": 0.8555075405345259
+            },
+            {
+              "from": 999.0,
+              "to": 1000.0,
+              "claims": 71,
+              "lr_unsupported": 0.8524615145904124
+            },
+            {
+              "from": 1079.0,
+              "to": 3972.0,
+              "claims": 89,
+              "lr_unsupported": 0.4756905262208917
+            },
+            {
+              "from": 4228.0,
+              "to": 103341.0,
+              "claims": 100,
+              "lr_unsupported": 0.628247325991867
+            }
+          ],
+          "information_ci95": [
+            0.004605419335090351,
+            0.056833754441260737
+          ],
+          "auroc_ci95": [
+            0.5504045720412707,
+            0.6446676104808309
+          ],
+          "added_bits": 0.03554355508030396,
+          "added_ci95": [
+            0.0056013035086488975,
+            0.07310077747890688
+          ],
+          "admitted": true
+        },
+        "evidence_best_min": {
+          "auroc": 0.5229340421570323,
+          "information_bits": 0.00026349497760591676,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.999736505022394,
+          "fano_error": 0.4904441200999642,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 535,
+              "lr_unsupported": 1.0820751808413136
+            },
+            {
+              "from": 0.2009,
+              "to": 0.3935,
+              "claims": 65,
+              "lr_unsupported": 1.0446439478358533
+            },
+            {
+              "from": 0.3945,
+              "to": 0.7355,
+              "claims": 100,
+              "lr_unsupported": 0.980999130330196
+            },
+            {
+              "from": 0.7385,
+              "to": 0.9214,
+              "claims": 100,
+              "lr_unsupported": 0.7403499394441718
+            },
+            {
+              "from": 0.9235,
+              "to": 0.9735,
+              "claims": 100,
+              "lr_unsupported": 0.7403499394441718
+            },
+            {
+              "from": 0.9744,
+              "to": 1.0,
+              "claims": 100,
+              "lr_unsupported": 1.1103698943130367
+            }
+          ],
+          "information_ci95": [
+            -0.00603051677365723,
+            0.013754796371239811
+          ],
+          "auroc_ci95": [
+            0.48089209700098196,
+            0.5619053007685341
+          ],
+          "added_bits": 0.006936175273779634,
+          "added_ci95": [
+            -0.006964498591507488,
+            0.02463720271295622
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.5249436600728085,
+          "information_bits": 0.0002701012688659083,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.9997298987311339,
+          "fano_error": 0.4903250775475773,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 520,
+              "lr_unsupported": 1.0831405584674019
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 332,
+              "lr_unsupported": 0.9602799163834842
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 145,
+              "lr_unsupported": 0.7896779862382329
+            },
+            {
+              "from": 3.0,
+              "to": 5.0,
+              "claims": 3,
+              "lr_unsupported": 1.777109779215915
+            }
+          ],
+          "information_ci95": [
+            -0.0037756067889950624,
+            0.010686223604976161
+          ],
+          "auroc_ci95": [
+            0.4840054799006105,
+            0.5643386719828443
+          ],
+          "added_bits": 0.003962903383225048,
+          "added_ci95": [
+            -0.006944245227962632,
+            0.019367403433751287
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.5220126997579467,
+          "information_bits": 0.0,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.9999999999999999,
+          "fano_error": 0.49999999243482335,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 527,
+              "lr_unsupported": 1.0901771923063324
+            },
+            {
+              "from": 0.2009,
+              "to": 0.3883,
+              "claims": 73,
+              "lr_unsupported": 0.9922895330584546
+            },
+            {
+              "from": 0.3945,
+              "to": 0.6721,
+              "claims": 100,
+              "lr_unsupported": 0.6836529324089876
+            },
+            {
+              "from": 0.67245,
+              "to": 0.89,
+              "claims": 101,
+              "lr_unsupported": 0.8476882987772731
+            },
+            {
+              "from": 0.8903,
+              "to": 0.969,
+              "claims": 99,
+              "lr_unsupported": 0.9931391569408882
+            },
+            {
+              "from": 0.9691,
+              "to": 1.0,
+              "claims": 100,
+              "lr_unsupported": 1.044884020012888
+            }
+          ],
+          "information_ci95": [
+            -0.006180794888608899,
+            0.013310925878606439
+          ],
+          "auroc_ci95": [
+            0.47969025881053695,
+            0.5599297917830379
+          ],
+          "added_bits": 0.002913453074467222,
+          "added_ci95": [
+            -0.011027839445125712,
+            0.021080615379885436
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.4944655251009625,
+          "information_bits": 0.0003920745449889297,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.999607925455011,
+          "fano_error": 0.48834365525278933,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 983,
+              "lr_unsupported": 0.9888079198206408
+            },
+            {
+              "from": 2.0,
+              "to": 14.0,
+              "claims": 17,
+              "lr_unsupported": 1.6954584017564902
+            }
+          ],
+          "information_ci95": [
+            -0.0012599572140746486,
+            0.007472342528025155
+          ],
+          "auroc_ci95": [
+            0.481548994870017,
+            0.5058009258367523
+          ],
+          "added_bits": 0.005416370010059613,
+          "added_ci95": [
+            -0.0012881989753697096,
+            0.013805220761586336
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "FactCheck-GPT": {
+      "claims": 1000,
+      "supported": 167,
+      "signals": {
+        "score": {
+          "auroc": 0.8031284370035462,
+          "information_bits": 0.2154672521908072,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.7845327478091928,
+          "fano_error": 0.23377417971204284,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 19,
+              "lr_unsupported": 3.235341437346152
+            },
+            {
+              "from": 0.0002,
+              "to": 0.0008,
+              "claims": 87,
+              "lr_unsupported": 7.9408474049518265
+            },
+            {
+              "from": 0.0009,
+              "to": 0.0016,
+              "claims": 97,
+              "lr_unsupported": 16.635045792095745
+            },
+            {
+              "from": 0.0017,
+              "to": 0.0029,
+              "claims": 98,
+              "lr_unsupported": 3.6407311521473282
+            },
+            {
+              "from": 0.003,
+              "to": 0.0052,
+              "claims": 99,
+              "lr_unsupported": 2.5967877314173875
+            },
+            {
+              "from": 0.0053,
+              "to": 0.0103,
+              "claims": 100,
+              "lr_unsupported": 2.008366693464774
+            },
+            {
+              "from": 0.0104,
+              "to": 0.0215,
+              "claims": 101,
+              "lr_unsupported": 1.4802118102110566
+            },
+            {
+              "from": 0.0218,
+              "to": 0.0559,
+              "claims": 99,
+              "lr_unsupported": 1.0395779020459548
+            },
+            {
+              "from": 0.057,
+              "to": 0.2416,
+              "claims": 100,
+              "lr_unsupported": 0.5733379529057777
+            },
+            {
+              "from": 0.2455,
+              "to": 0.8439,
+              "claims": 100,
+              "lr_unsupported": 0.4491973322200192
+            },
+            {
+              "from": 0.8444,
+              "to": 0.9959,
+              "claims": 100,
+              "lr_unsupported": 0.15371889830328223
+            }
+          ],
+          "information_ci95": [
+            0.15852674028304253,
+            0.2756273395633923
+          ],
+          "auroc_ci95": [
+            0.7669010718059697,
+            0.8370347240692707
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.3979196469006764,
+          "information_bits": 0.046959691658221205,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9530403083417788,
+          "fano_error": 0.37312358837559884,
+          "lr_curve": [
+            {
+              "from": 26.0,
+              "to": 26.0,
+              "claims": 2,
+              "lr_unsupported": 3.4009603841536657
+            },
+            {
+              "from": 27.0,
+              "to": 37.0,
+              "claims": 103,
+              "lr_unsupported": 0.4476977535192898
+            },
+            {
+              "from": 38.0,
+              "to": 46.0,
+              "claims": 106,
+              "lr_unsupported": 0.8632070470871941
+            },
+            {
+              "from": 47.0,
+              "to": 54.0,
+              "claims": 97,
+              "lr_unsupported": 1.0949018098701206
+            },
+            {
+              "from": 55.0,
+              "to": 61.0,
+              "claims": 102,
+              "lr_unsupported": 0.7750694740975715
+            },
+            {
+              "from": 62.0,
+              "to": 67.0,
+              "claims": 90,
+              "lr_unsupported": 0.6614132023102629
+            },
+            {
+              "from": 68.0,
+              "to": 76.0,
+              "claims": 104,
+              "lr_unsupported": 1.5296439279254062
+            },
+            {
+              "from": 77.0,
+              "to": 87.0,
+              "claims": 104,
+              "lr_unsupported": 2.3770170735123957
+            },
+            {
+              "from": 88.0,
+              "to": 100.0,
+              "claims": 99,
+              "lr_unsupported": 0.7466554061507443
+            },
+            {
+              "from": 102.0,
+              "to": 117.0,
+              "claims": 98,
+              "lr_unsupported": 3.0178656836498163
+            },
+            {
+              "from": 118.0,
+              "to": 331.0,
+              "claims": 95,
+              "lr_unsupported": 1.5229995642924488
+            }
+          ],
+          "information_ci95": [
+            0.016295049390528733,
+            0.08240566485661138
+          ],
+          "auroc_ci95": [
+            0.3506010488027548,
+            0.4427141814809757
+          ],
+          "added_bits": 0.045592413676260796,
+          "added_ci95": [
+            0.01332979363343841,
+            0.08724608151078395
+          ],
+          "admitted": true
+        },
+        "doc_chars": {
+          "auroc": 0.5408486747992624,
+          "information_bits": 0.019646556809705375,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9803534431902946,
+          "fano_error": 0.41767131100714244,
+          "lr_curve": [
+            {
+              "from": 9.0,
+              "to": 9.0,
+              "claims": 1,
+              "lr_unsupported": 2.2004801920768338
+            },
+            {
+              "from": 10.0,
+              "to": 323.0,
+              "claims": 101,
+              "lr_unsupported": 1.4802118102110569
+            },
+            {
+              "from": 325.0,
+              "to": 392.0,
+              "claims": 98,
+              "lr_unsupported": 1.5768583066789885
+            },
+            {
+              "from": 393.0,
+              "to": 448.0,
+              "claims": 103,
+              "lr_unsupported": 0.8333840403816609
+            },
+            {
+              "from": 449.0,
+              "to": 495.0,
+              "claims": 97,
+              "lr_unsupported": 1.4143023199252576
+            },
+            {
+              "from": 498.0,
+              "to": 546.0,
+              "claims": 102,
+              "lr_unsupported": 0.8768641906598296
+            },
+            {
+              "from": 548.0,
+              "to": 583.0,
+              "claims": 98,
+              "lr_unsupported": 0.8350255738545226
+            },
+            {
+              "from": 584.0,
+              "to": 622.0,
+              "claims": 103,
+              "lr_unsupported": 0.5143667231352381
+            },
+            {
+              "from": 623.0,
+              "to": 681.0,
+              "claims": 98,
+              "lr_unsupported": 1.5768583066789885
+            },
+            {
+              "from": 682.0,
+              "to": 770.0,
+              "claims": 100,
+              "lr_unsupported": 1.3373415896319791
+            },
+            {
+              "from": 771.0,
+              "to": 997.0,
+              "claims": 99,
+              "lr_unsupported": 0.7466554061507444
+            }
+          ],
+          "information_ci95": [
+            -0.0011758753407678428,
+            0.050006651114528525
+          ],
+          "auroc_ci95": [
+            0.4920230966638161,
+            0.5884531057932169
+          ],
+          "added_bits": 0.0492736407082969,
+          "added_ci95": [
+            0.013612637424167606,
+            0.09093175736056286
+          ],
+          "admitted": true
+        },
+        "evidence_best_min": {
+          "auroc": 0.7206870772261006,
+          "information_bits": 0.15375765509905132,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8462423449009486,
+          "fano_error": 0.27335824929429037,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 790,
+              "lr_unsupported": 1.9376652355766153
+            },
+            {
+              "from": 0.2027,
+              "to": 0.2416,
+              "claims": 10,
+              "lr_unsupported": 0.22632106839251961
+            },
+            {
+              "from": 0.2455,
+              "to": 0.8439,
+              "claims": 100,
+              "lr_unsupported": 0.4491973322200168
+            },
+            {
+              "from": 0.8444,
+              "to": 0.9959,
+              "claims": 100,
+              "lr_unsupported": 0.15371889830328142
+            }
+          ],
+          "information_ci95": [
+            0.10213398907003436,
+            0.20867630661883158
+          ],
+          "auroc_ci95": [
+            0.6780274385203187,
+            0.7612269159160673
+          ],
+          "added_bits": 0.0036529524921705917,
+          "added_ci95": [
+            -0.0010310729335713158,
+            0.014826538218951212
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.7117733320873261,
+          "information_bits": 0.13736484539052035,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8626351546094797,
+          "fano_error": 0.285347444147328,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 759,
+              "lr_unsupported": 2.0023758805935383
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 146,
+              "lr_unsupported": 0.3337266387331464
+            },
+            {
+              "from": 2.0,
+              "to": 4.0,
+              "claims": 95,
+              "lr_unsupported": 0.2453719273518005
+            }
+          ],
+          "information_ci95": [
+            0.08978080772254074,
+            0.19133680115787116
+          ],
+          "auroc_ci95": [
+            0.6685517320700736,
+            0.7522573700138739
+          ],
+          "added_bits": 0.011047430287560812,
+          "added_ci95": [
+            -0.0010693468439291764,
+            0.028265624260134552
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.7284039364248698,
+          "information_bits": 0.1525125176702275,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8474874823297724,
+          "fano_error": 0.2742430572725512,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 774,
+              "lr_unsupported": 2.013839201078696
+            },
+            {
+              "from": 0.2039,
+              "to": 0.3089,
+              "claims": 26,
+              "lr_unsupported": 0.3900036288105278
+            },
+            {
+              "from": 0.3188,
+              "to": 0.7918,
+              "claims": 100,
+              "lr_unsupported": 0.3921530329578474
+            },
+            {
+              "from": 0.7967,
+              "to": 0.99525,
+              "claims": 100,
+              "lr_unsupported": 0.1733359579731973
+            }
+          ],
+          "information_ci95": [
+            0.1029765192202801,
+            0.20648160044124308
+          ],
+          "auroc_ci95": [
+            0.6854059887428029,
+            0.7689627347945172
+          ],
+          "added_bits": 0.00693594947398788,
+          "added_ci95": [
+            -0.0031132036484713757,
+            0.023008831730878164
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.5191357980317878,
+          "information_bits": 0.006299174737050129,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9937008252629499,
+          "fano_error": 0.45331008261147027,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 972,
+              "lr_unsupported": 1.0406660211279535
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 28,
+              "lr_unsupported": 0.37136259047732145
+            }
+          ],
+          "information_ci95": [
+            -0.0010678846324360947,
+            0.020433262204105435
+          ],
+          "auroc_ci95": [
+            0.5029652579594713,
+            0.5401088878665239
+          ],
+          "added_bits": 0.009161687032230238,
+          "added_ci95": [
+            0.0018979385954225071,
+            0.02097778401394932
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "Lfqa": {
+      "claims": 1000,
+      "supported": 575,
+      "signals": {
+        "score": {
+          "auroc": 0.8559427109974452,
+          "information_bits": 0.35799352078666724,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.6420064792133326,
+          "fano_error": 0.1632407862635258,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 11,
+              "lr_unsupported": 0.18231122236128472
+            },
+            {
+              "from": 0.0005,
+              "to": 0.0024,
+              "claims": 90,
+              "lr_unsupported": 9.283572608308969
+            },
+            {
+              "from": 0.0025,
+              "to": 0.0057,
+              "claims": 100,
+              "lr_unsupported": 6.891225268387886
+            },
+            {
+              "from": 0.0058,
+              "to": 0.0108,
+              "claims": 99,
+              "lr_unsupported": 2.800370186447562
+            },
+            {
+              "from": 0.0109,
+              "to": 0.0283,
+              "claims": 100,
+              "lr_unsupported": 2.1894323510350335
+            },
+            {
+              "from": 0.0285,
+              "to": 0.0795,
+              "claims": 101,
+              "lr_unsupported": 1.675034687489916
+            },
+            {
+              "from": 0.0826,
+              "to": 0.5188,
+              "claims": 99,
+              "lr_unsupported": 1.1261081620004845
+            },
+            {
+              "from": 0.5588,
+              "to": 0.9047,
+              "claims": 100,
+              "lr_unsupported": 0.3429577850376884
+            },
+            {
+              "from": 0.9049,
+              "to": 0.9807,
+              "claims": 100,
+              "lr_unsupported": 0.12312751187431499
+            },
+            {
+              "from": 0.9816,
+              "to": 0.9951,
+              "claims": 102,
+              "lr_unsupported": 0.04653601335085883
+            },
+            {
+              "from": 0.9958,
+              "to": 1.0,
+              "claims": 98,
+              "lr_unsupported": 0.005833121988333761
+            }
+          ],
+          "information_ci95": [
+            0.3108500138792605,
+            0.40612581246183566
+          ],
+          "auroc_ci95": [
+            0.8315045012787736,
+            0.8789058312020476
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.5474659846547315,
+          "information_bits": 0.005676573771610906,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.994323426228389,
+          "fano_error": 0.4556742864298338,
+          "lr_curve": [
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 3,
+              "lr_unsupported": 2.083099906629317
+            },
+            {
+              "from": 3.0,
+              "to": 75.0,
+              "claims": 101,
+              "lr_unsupported": 0.9634667127446864
+            },
+            {
+              "from": 76.0,
+              "to": 92.0,
+              "claims": 97,
+              "lr_unsupported": 1.3766159062698677
+            },
+            {
+              "from": 93.0,
+              "to": 104.0,
+              "claims": 104,
+              "lr_unsupported": 1.2986467568828743
+            },
+            {
+              "from": 105.0,
+              "to": 116.0,
+              "claims": 98,
+              "lr_unsupported": 0.8953370689442371
+            },
+            {
+              "from": 117.0,
+              "to": 127.0,
+              "claims": 103,
+              "lr_unsupported": 0.8956546262132496
+            },
+            {
+              "from": 128.0,
+              "to": 136.0,
+              "claims": 97,
+              "lr_unsupported": 1.2686749440260532
+            },
+            {
+              "from": 137.0,
+              "to": 149.0,
+              "claims": 103,
+              "lr_unsupported": 1.3233475986685688
+            },
+            {
+              "from": 150.0,
+              "to": 165.0,
+              "claims": 97,
+              "lr_unsupported": 0.8003391368727755
+            },
+            {
+              "from": 166.0,
+              "to": 192.0,
+              "claims": 98,
+              "lr_unsupported": 0.822311384968116
+            },
+            {
+              "from": 193.0,
+              "to": 358.0,
+              "claims": 99,
+              "lr_unsupported": 0.5916383082158477
+            }
+          ],
+          "information_ci95": [
+            -0.005598494695630832,
+            0.02037346978855013
+          ],
+          "auroc_ci95": [
+            0.5136640920716113,
+            0.5832873145780051
+          ],
+          "added_bits": 0.010183992002035328,
+          "added_ci95": [
+            -0.007036892381383065,
+            0.027737889065045197
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.5238608695652174,
+          "information_bits": 0.00506902438959589,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.994930975610404,
+          "fano_error": 0.4581104849002426,
+          "lr_curve": [
+            {
+              "from": 132.0,
+              "to": 132.0,
+              "claims": 4,
+              "lr_unsupported": 2.9421101774042944
+            },
+            {
+              "from": 603.0,
+              "to": 1228.0,
+              "claims": 101,
+              "lr_unsupported": 1.3227738017165183
+            },
+            {
+              "from": 1310.0,
+              "to": 1598.0,
+              "claims": 113,
+              "lr_unsupported": 1.1118657610866962
+            },
+            {
+              "from": 1615.0,
+              "to": 1761.0,
+              "claims": 84,
+              "lr_unsupported": 0.8768213053519999
+            },
+            {
+              "from": 1775.0,
+              "to": 1932.0,
+              "claims": 103,
+              "lr_unsupported": 1.0088864752783195
+            },
+            {
+              "from": 1934.0,
+              "to": 1986.0,
+              "claims": 101,
+              "lr_unsupported": 0.8524123992385606
+            },
+            {
+              "from": 1999.0,
+              "to": 2091.0,
+              "claims": 110,
+              "lr_unsupported": 0.9372070597205717
+            },
+            {
+              "from": 2098.0,
+              "to": 2215.0,
+              "claims": 97,
+              "lr_unsupported": 1.3215567618878115
+            },
+            {
+              "from": 2237.0,
+              "to": 2351.0,
+              "claims": 95,
+              "lr_unsupported": 1.0713677911668635
+            },
+            {
+              "from": 2352.0,
+              "to": 2562.0,
+              "claims": 100,
+              "lr_unsupported": 0.5298980770399785
+            },
+            {
+              "from": 2581.0,
+              "to": 3904.0,
+              "claims": 92,
+              "lr_unsupported": 1.1349190195109187
+            }
+          ],
+          "information_ci95": [
+            -0.006417393682255767,
+            0.019153638947446677
+          ],
+          "auroc_ci95": [
+            0.48894312020460345,
+            0.5571017391304348
+          ],
+          "added_bits": 0.012793733641201756,
+          "added_ci95": [
+            -0.0014606796420340753,
+            0.030421479056935753
+          ],
+          "admitted": false
+        },
+        "evidence_best_min": {
+          "auroc": 0.8179498721227633,
+          "information_bits": 0.3125772698361776,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.6874227301638223,
+          "fano_error": 0.18338328018007663,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 534,
+              "lr_unsupported": 2.9664592675799297
+            },
+            {
+              "from": 0.2005,
+              "to": 0.642,
+              "claims": 66,
+              "lr_unsupported": 0.7273126117916998
+            },
+            {
+              "from": 0.6521,
+              "to": 0.9178,
+              "claims": 101,
+              "lr_unsupported": 0.38127183012695887
+            },
+            {
+              "from": 0.9194,
+              "to": 0.983,
+              "claims": 99,
+              "lr_unsupported": 0.1574592438147453
+            },
+            {
+              "from": 0.9836,
+              "to": 0.9951,
+              "claims": 101,
+              "lr_unsupported": 0.047008100729512996
+            },
+            {
+              "from": 0.9957,
+              "to": 1.0,
+              "claims": 99,
+              "lr_unsupported": 0.005774541802661286
+            }
+          ],
+          "information_ci95": [
+            0.2685172524004857,
+            0.35592497506988163
+          ],
+          "auroc_ci95": [
+            0.7967340153452692,
+            0.8402180562659854
+          ],
+          "added_bits": 0.0132052207136538,
+          "added_ci95": [
+            0.002433182450264414,
+            0.028115712773236927
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.7949319693094636,
+          "information_bits": 0.2770243488853302,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.7229756511146697,
+          "fano_error": 0.20052439759978377,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 520,
+              "lr_unsupported": 3.2071904938588864
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 348,
+              "lr_unsupported": 0.18221763223699497
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 132,
+              "lr_unsupported": 0.2175687643593326
+            }
+          ],
+          "information_ci95": [
+            0.22900423172194384,
+            0.32487151609138276
+          ],
+          "auroc_ci95": [
+            0.7706154475703333,
+            0.8203410741687986
+          ],
+          "added_bits": 0.01149179627415986,
+          "added_ci95": [
+            -0.0012945644268198924,
+            0.026773562916985315
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.8203682864450137,
+          "information_bits": 0.3172590405821648,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.6827409594178351,
+          "fano_error": 0.18122104334764072,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 529,
+              "lr_unsupported": 3.030728843577785
+            },
+            {
+              "from": 0.2005,
+              "to": 0.6159,
+              "claims": 71,
+              "lr_unsupported": 0.6945998578096455
+            },
+            {
+              "from": 0.6229,
+              "to": 0.88915,
+              "claims": 100,
+              "lr_unsupported": 0.3642697418269829
+            },
+            {
+              "from": 0.8917,
+              "to": 0.976,
+              "claims": 101,
+              "lr_unsupported": 0.18766725222045177
+            },
+            {
+              "from": 0.9760500000000001,
+              "to": 0.9951,
+              "claims": 100,
+              "lr_unsupported": 0.03328310781578657
+            },
+            {
+              "from": 0.99575,
+              "to": 1.0,
+              "claims": 99,
+              "lr_unsupported": 0.005774541802661283
+            }
+          ],
+          "information_ci95": [
+            0.2724865601962164,
+            0.361109612077911
+          ],
+          "auroc_ci95": [
+            0.7978312531969317,
+            0.8424383631713565
+          ],
+          "added_bits": 0.022897829791899582,
+          "added_ci95": [
+            0.008516753883053129,
+            0.039594653892619375
+          ],
+          "admitted": true
+        },
+        "sentences": {
+          "auroc": 0.4969820971867008,
+          "information_bits": 0.0,
+          "label_entropy_bits": 0.9999999999999999,
+          "conditional_entropy_bits": 0.9999999999999999,
+          "fano_error": 0.49999999243482335,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 987,
+              "lr_unsupported": 0.9939067054640844
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 13,
+              "lr_unsupported": 1.5278461194363668
+            }
+          ],
+          "information_ci95": [
+            -0.0007749233366275147,
+            0.003984572136585924
+          ],
+          "auroc_ci95": [
+            0.48966751918158574,
+            0.5039897698209719
+          ],
+          "added_bits": 0.0035704371694083472,
+          "added_ci95": [
+            -0.002580758089693241,
+            0.01384480140182678
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "RAGTruth": {
+      "claims": 1000,
+      "supported": 906,
+      "signals": {
+        "score": {
+          "auroc": 0.7078519092574334,
+          "information_bits": 0.16336038405680603,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8366396159431939,
+          "fano_error": 0.2666658951363234,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 21,
+              "lr_unsupported": 0.5043670655477109
+            },
+            {
+              "from": 0.0005,
+              "to": 0.005,
+              "claims": 79,
+              "lr_unsupported": 1.7165725336212594
+            },
+            {
+              "from": 0.0051,
+              "to": 0.0147,
+              "claims": 101,
+              "lr_unsupported": 2.6649882761180557
+            },
+            {
+              "from": 0.0148,
+              "to": 0.0331,
+              "claims": 99,
+              "lr_unsupported": 1.8487207822735776
+            },
+            {
+              "from": 0.0333,
+              "to": 0.0789,
+              "claims": 100,
+              "lr_unsupported": 1.4356684679137435
+            },
+            {
+              "from": 0.0802,
+              "to": 0.2323,
+              "claims": 100,
+              "lr_unsupported": 1.4356684679137435
+            },
+            {
+              "from": 0.2412,
+              "to": 0.668,
+              "claims": 100,
+              "lr_unsupported": 0.6188838138162238
+            },
+            {
+              "from": 0.6693,
+              "to": 0.9147,
+              "claims": 100,
+              "lr_unsupported": 0.5119334490198956
+            },
+            {
+              "from": 0.9148,
+              "to": 0.9699,
+              "claims": 101,
+              "lr_unsupported": 0.6124307888353443
+            },
+            {
+              "from": 0.97,
+              "to": 0.9899,
+              "claims": 99,
+              "lr_unsupported": 0.009068524412948165
+            },
+            {
+              "from": 0.99,
+              "to": 1.0,
+              "claims": 100,
+              "lr_unsupported": 0.008978653400194233
+            }
+          ],
+          "information_ci95": [
+            0.12378220729865784,
+            0.21359190846618326
+          ],
+          "auroc_ci95": [
+            0.6579060694659722,
+            0.7512217603682314
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.5204898783523557,
+          "information_bits": 0.018671987810925474,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9813280121890745,
+          "fano_error": 0.4197301331242852,
+          "lr_curve": [
+            {
+              "from": 30.0,
+              "to": 30.0,
+              "claims": 2,
+              "lr_unsupported": 0.3117687543014458
+            },
+            {
+              "from": 31.0,
+              "to": 61.0,
+              "claims": 108,
+              "lr_unsupported": 0.5707712595382437
+            },
+            {
+              "from": 62.0,
+              "to": 75.0,
+              "claims": 93,
+              "lr_unsupported": 1.2897411115690627
+            },
+            {
+              "from": 76.0,
+              "to": 86.0,
+              "claims": 97,
+              "lr_unsupported": 0.9858803776017797
+            },
+            {
+              "from": 87.0,
+              "to": 97.0,
+              "claims": 100,
+              "lr_unsupported": 1.18932303289819
+            },
+            {
+              "from": 98.0,
+              "to": 110.0,
+              "claims": 112,
+              "lr_unsupported": 1.1551897257654158
+            },
+            {
+              "from": 111.0,
+              "to": 120.0,
+              "claims": 88,
+              "lr_unsupported": 1.6626336829819202
+            },
+            {
+              "from": 121.0,
+              "to": 133.0,
+              "claims": 104,
+              "lr_unsupported": 1.2546614262597149
+            },
+            {
+              "from": 134.0,
+              "to": 151.0,
+              "claims": 102,
+              "lr_unsupported": 0.821996322452989
+            },
+            {
+              "from": 152.0,
+              "to": 174.0,
+              "claims": 95,
+              "lr_unsupported": 0.8874523124556162
+            },
+            {
+              "from": 176.0,
+              "to": 369.0,
+              "claims": 99,
+              "lr_unsupported": 0.41143610920444695
+            }
+          ],
+          "information_ci95": [
+            -0.010730308146479947,
+            0.06245060248386919
+          ],
+          "auroc_ci95": [
+            0.4693252137053216,
+            0.5742347118500777
+          ],
+          "added_bits": 0.05393621922239955,
+          "added_ci95": [
+            0.014548648360603874,
+            0.10199134297741956
+          ],
+          "admitted": true
+        },
+        "doc_chars": {
+          "auroc": 0.4897491897985068,
+          "information_bits": 0.0057362886851187525,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9942637113148812,
+          "fano_error": 0.4554420615461129,
+          "lr_curve": [
+            {
+              "from": 663.0,
+              "to": 663.0,
+              "claims": 1,
+              "lr_unsupported": 0.4753410283315852
+            },
+            {
+              "from": 738.0,
+              "to": 1251.0,
+              "claims": 99,
+              "lr_unsupported": 0.6254742746367914
+            },
+            {
+              "from": 1254.0,
+              "to": 1648.0,
+              "claims": 100,
+              "lr_unsupported": 1.311110324028582
+            },
+            {
+              "from": 1650.0,
+              "to": 1821.0,
+              "claims": 101,
+              "lr_unsupported": 0.7204400681346063
+            },
+            {
+              "from": 1822.0,
+              "to": 1945.0,
+              "claims": 99,
+              "lr_unsupported": 1.326025236822118
+            },
+            {
+              "from": 1949.0,
+              "to": 2148.0,
+              "claims": 100,
+              "lr_unsupported": 0.9536992236748832
+            },
+            {
+              "from": 2149.0,
+              "to": 2398.0,
+              "claims": 100,
+              "lr_unsupported": 1.070215153272658
+            },
+            {
+              "from": 2415.0,
+              "to": 2637.0,
+              "claims": 101,
+              "lr_unsupported": 0.9434340177282825
+            },
+            {
+              "from": 2650.0,
+              "to": 3325.0,
+              "claims": 99,
+              "lr_unsupported": 1.326025236822118
+            },
+            {
+              "from": 3327.0,
+              "to": 4817.0,
+              "claims": 100,
+              "lr_unsupported": 1.070215153272658
+            },
+            {
+              "from": 4820.0,
+              "to": 10151.0,
+              "claims": 100,
+              "lr_unsupported": 0.7281119961065634
+            }
+          ],
+          "information_ci95": [
+            -0.01567069739853139,
+            0.040651819410355394
+          ],
+          "auroc_ci95": [
+            0.4292635385843785,
+            0.5488658646846089
+          ],
+          "added_bits": 0.023689165924604263,
+          "added_ci95": [
+            -0.011463663385935484,
+            0.07102848333280173
+          ],
+          "admitted": false
+        },
+        "evidence_best_min": {
+          "auroc": 0.6735944765393824,
+          "information_bits": 0.14322913742217488,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8567708625778251,
+          "fano_error": 0.28097127122781657,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 446,
+              "lr_unsupported": 1.6428004841561186
+            },
+            {
+              "from": 0.2086,
+              "to": 0.4342,
+              "claims": 54,
+              "lr_unsupported": 0.7751383233678115
+            },
+            {
+              "from": 0.437,
+              "to": 0.7635,
+              "claims": 100,
+              "lr_unsupported": 1.3111103240285824
+            },
+            {
+              "from": 0.7647,
+              "to": 0.9348,
+              "claims": 100,
+              "lr_unsupported": 0.40719038541846436
+            },
+            {
+              "from": 0.935,
+              "to": 0.9731,
+              "claims": 101,
+              "lr_unsupported": 0.943434017728283
+            },
+            {
+              "from": 0.9733,
+              "to": 0.9905,
+              "claims": 99,
+              "lr_unsupported": 0.009068524412948172
+            },
+            {
+              "from": 0.9909,
+              "to": 1.0,
+              "claims": 100,
+              "lr_unsupported": 0.00897865340019424
+            }
+          ],
+          "information_ci95": [
+            0.11291534015720635,
+            0.18190052632335496
+          ],
+          "auroc_ci95": [
+            0.6300254508947438,
+            0.7117904865905776
+          ],
+          "added_bits": 0.02164533390579129,
+          "added_ci95": [
+            0.0017752573541013228,
+            0.05035375151241696
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.6477267389976985,
+          "information_bits": 0.06230959972627774,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9376904002737223,
+          "fano_error": 0.3541160333067162,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 418,
+              "lr_unsupported": 1.740621640180181
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 413,
+              "lr_unsupported": 0.5433664021257371
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 164,
+              "lr_unsupported": 0.49719184083925055
+            },
+            {
+              "from": 3.0,
+              "to": 4.0,
+              "claims": 5,
+              "lr_unsupported": 0.15340331865899148
+            }
+          ],
+          "information_ci95": [
+            0.02282766197984237,
+            0.11271430710391724
+          ],
+          "auroc_ci95": [
+            0.5936861525996898,
+            0.697600952280306
+          ],
+          "added_bits": 0.0189567073544179,
+          "added_ci95": [
+            -0.005834443175393562,
+            0.04844344372489518
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.6673066084260953,
+          "information_bits": 0.13596119527273318,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8640388047272668,
+          "fano_error": 0.2864101988448005,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 438,
+              "lr_unsupported": 1.6477652100254094
+            },
+            {
+              "from": 0.2086,
+              "to": 0.44205,
+              "claims": 62,
+              "lr_unsupported": 1.2230187297675232
+            },
+            {
+              "from": 0.4501,
+              "to": 0.719325,
+              "claims": 100,
+              "lr_unsupported": 0.8396915482178052
+            },
+            {
+              "from": 0.7198,
+              "to": 0.9141,
+              "claims": 100,
+              "lr_unsupported": 0.6188838138162241
+            },
+            {
+              "from": 0.9147,
+              "to": 0.96665,
+              "claims": 100,
+              "lr_unsupported": 0.9536992236748838
+            },
+            {
+              "from": 0.9667,
+              "to": 0.98875,
+              "claims": 100,
+              "lr_unsupported": 0.00897865340019424
+            },
+            {
+              "from": 0.9889,
+              "to": 1.0,
+              "claims": 100,
+              "lr_unsupported": 0.00897865340019424
+            }
+          ],
+          "information_ci95": [
+            0.10787864955338403,
+            0.16844732762516293
+          ],
+          "auroc_ci95": [
+            0.6213526255225209,
+            0.7081507444460097
+          ],
+          "added_bits": 0.023478284686084285,
+          "added_ci95": [
+            0.004934781006839413,
+            0.04857509285571771
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.4965478371142736,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 985,
+              "lr_unsupported": 0.9929784611081244
+            },
+            {
+              "from": 2.0,
+              "to": 3.0,
+              "claims": 15,
+              "lr_unsupported": 1.45135881955134
+            }
+          ],
+          "information_ci95": [
+            -0.00222016682109378,
+            0.007867275537954813
+          ],
+          "auroc_ci95": [
+            0.48063735850828987,
+            0.5082781456953641
+          ],
+          "added_bits": 0.02132052621136582,
+          "added_ci95": [
+            0.005794586022301268,
+            0.038647463065115586
+          ],
+          "admitted": true
+        }
+      }
+    },
+    "Reveal": {
+      "claims": 1000,
+      "supported": 233,
+      "signals": {
+        "score": {
+          "auroc": 0.9134580411950137,
+          "information_bits": 0.4793564218190259,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.5206435781809742,
+          "fano_error": 0.11698904208510258,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 58,
+              "lr_unsupported": 3.93035012971589
+            },
+            {
+              "from": 0.0001,
+              "to": 0.0005,
+              "claims": 54,
+              "lr_unsupported": 71.40417209908739
+            },
+            {
+              "from": 0.0006,
+              "to": 0.0013,
+              "claims": 95,
+              "lr_unsupported": 124.85919165580167
+            },
+            {
+              "from": 0.0014,
+              "to": 0.0029,
+              "claims": 93,
+              "lr_unsupported": 22.855513999519914
+            },
+            {
+              "from": 0.003,
+              "to": 0.0074,
+              "claims": 100,
+              "lr_unsupported": 131.37809647979122
+            },
+            {
+              "from": 0.0075,
+              "to": 0.0219,
+              "claims": 100,
+              "lr_unsupported": 3.0192860171786133
+            },
+            {
+              "from": 0.0223,
+              "to": 0.1055,
+              "claims": 100,
+              "lr_unsupported": 3.938148724762334
+            },
+            {
+              "from": 0.1058,
+              "to": 0.6628,
+              "claims": 100,
+              "lr_unsupported": 1.2914916107019705
+            },
+            {
+              "from": 0.6676,
+              "to": 0.9523,
+              "claims": 100,
+              "lr_unsupported": 0.4588237985701996
+            },
+            {
+              "from": 0.9537,
+              "to": 0.989,
+              "claims": 102,
+              "lr_unsupported": 0.12939278368526066
+            },
+            {
+              "from": 0.9891,
+              "to": 0.9959,
+              "claims": 98,
+              "lr_unsupported": 0.06644191894383497
+            }
+          ],
+          "information_ci95": [
+            0.4227382802618691,
+            0.5308171332711784
+          ],
+          "auroc_ci95": [
+            0.8892164584161067,
+            0.933150729389914
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.312451387995143,
+          "information_bits": 0.09706871395536965,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9029312860446304,
+          "fano_error": 0.31867184454395675,
+          "lr_curve": [
+            {
+              "from": 17.0,
+              "to": 17.0,
+              "claims": 3,
+              "lr_unsupported": 0.6817209485773145
+            },
+            {
+              "from": 18.0,
+              "to": 31.0,
+              "claims": 110,
+              "lr_unsupported": 0.44168555505636203
+            },
+            {
+              "from": 32.0,
+              "to": 36.0,
+              "claims": 88,
+              "lr_unsupported": 0.35191970861935784
+            },
+            {
+              "from": 37.0,
+              "to": 40.0,
+              "claims": 100,
+              "lr_unsupported": 0.5430127714256756
+            },
+            {
+              "from": 41.0,
+              "to": 45.0,
+              "claims": 118,
+              "lr_unsupported": 0.8536465897422115
+            },
+            {
+              "from": 46.0,
+              "to": 48.0,
+              "claims": 89,
+              "lr_unsupported": 1.6171272647961457
+            },
+            {
+              "from": 49.0,
+              "to": 53.0,
+              "claims": 96,
+              "lr_unsupported": 2.575800153681285
+            },
+            {
+              "from": 54.0,
+              "to": 60.0,
+              "claims": 98,
+              "lr_unsupported": 0.9372670075948344
+            },
+            {
+              "from": 61.0,
+              "to": 69.0,
+              "claims": 108,
+              "lr_unsupported": 5.008608761332777
+            },
+            {
+              "from": 70.0,
+              "to": 82.0,
+              "claims": 104,
+              "lr_unsupported": 1.5471446606753607
+            },
+            {
+              "from": 83.0,
+              "to": 193.0,
+              "claims": 86,
+              "lr_unsupported": 2.906342190481876
+            }
+          ],
+          "information_ci95": [
+            0.062128948844792975,
+            0.13734018840878576
+          ],
+          "auroc_ci95": [
+            0.275492065401682,
+            0.35071854838258415
+          ],
+          "added_bits": 0.02447745364076557,
+          "added_ci95": [
+            0.0038422440943840703,
+            0.05150454895235629
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.51150181018516,
+          "information_bits": 0.0076587761314353756,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9923412238685646,
+          "fano_error": 0.44852545066754695,
+          "lr_curve": [
+            {
+              "from": 71.0,
+              "to": 71.0,
+              "claims": 1,
+              "lr_unsupported": 2.3037809647979177
+            },
+            {
+              "from": 73.0,
+              "to": 201.0,
+              "claims": 101,
+              "lr_unsupported": 1.7303330251835225
+            },
+            {
+              "from": 203.0,
+              "to": 281.0,
+              "claims": 100,
+              "lr_unsupported": 1.3789853075977043
+            },
+            {
+              "from": 282.0,
+              "to": 349.0,
+              "claims": 98,
+              "lr_unsupported": 0.7614375920325145
+            },
+            {
+              "from": 350.0,
+              "to": 413.0,
+              "claims": 100,
+              "lr_unsupported": 0.7110663029092046
+            },
+            {
+              "from": 414.0,
+              "to": 466.0,
+              "claims": 102,
+              "lr_unsupported": 0.8451721205832464
+            },
+            {
+              "from": 469.0,
+              "to": 549.0,
+              "claims": 98,
+              "lr_unsupported": 0.990684472941228
+            },
+            {
+              "from": 551.0,
+              "to": 647.0,
+              "claims": 100,
+              "lr_unsupported": 0.7457821127031743
+            },
+            {
+              "from": 650.0,
+              "to": 757.0,
+              "claims": 100,
+              "lr_unsupported": 1.2126465271503541
+            },
+            {
+              "from": 759.0,
+              "to": 925.0,
+              "claims": 100,
+              "lr_unsupported": 1.076234212847447
+            },
+            {
+              "from": 933.0,
+              "to": 2210.0,
+              "claims": 100,
+              "lr_unsupported": 1.1412280986688268
+            }
+          ],
+          "information_ci95": [
+            -0.006712809477509689,
+            0.026825199332526167
+          ],
+          "auroc_ci95": [
+            0.468305952067864,
+            0.5511313657245502
+          ],
+          "added_bits": 0.045156947035221155,
+          "added_ci95": [
+            0.025670441222509135,
+            0.06802490665684163
+          ],
+          "admitted": true
+        },
+        "evidence_best_min": {
+          "auroc": 0.8973286479287848,
+          "information_bits": 0.43426129590152585,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.5657387040984742,
+          "fano_error": 0.13304808563116613,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 629,
+              "lr_unsupported": 7.59379704133777
+            },
+            {
+              "from": 0.2052,
+              "to": 0.6676,
+              "claims": 71,
+              "lr_unsupported": 1.0436119672201745
+            },
+            {
+              "from": 0.6687,
+              "to": 0.9537,
+              "claims": 100,
+              "lr_unsupported": 0.4403287881812321
+            },
+            {
+              "from": 0.954,
+              "to": 0.989,
+              "claims": 102,
+              "lr_unsupported": 0.13547386616786108
+            },
+            {
+              "from": 0.9891,
+              "to": 0.9959,
+              "claims": 98,
+              "lr_unsupported": 0.06644191894383428
+            }
+          ],
+          "information_ci95": [
+            0.36906449165443295,
+            0.4980008655891709
+          ],
+          "auroc_ci95": [
+            0.8718882721265079,
+            0.9196723341036669
+          ],
+          "added_bits": 0.007563311436445197,
+          "added_ci95": [
+            -0.0004605916491333248,
+            0.022381362808307312
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.8318262446072158,
+          "information_bits": 0.3359654342214136,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.6640345657785864,
+          "fano_error": 0.1727842775500598,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 571,
+              "lr_unsupported": 8.28430344504774
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 298,
+              "lr_unsupported": 0.3678783822148406
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 131,
+              "lr_unsupported": 0.20877879071861435
+            }
+          ],
+          "information_ci95": [
+            0.27671950116810706,
+            0.3921933800988908
+          ],
+          "auroc_ci95": [
+            0.8052066604741742,
+            0.8561036393954493
+          ],
+          "added_bits": 0.008647509860273584,
+          "added_ci95": [
+            -0.0005803632800514856,
+            0.023848309975186836
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.8898836669259366,
+          "information_bits": 0.42695766316950234,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.5730423368304977,
+          "fano_error": 0.13576611763610325,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 624,
+              "lr_unsupported": 7.531117850812883
+            },
+            {
+              "from": 0.2052,
+              "to": 0.6301,
+              "claims": 76,
+              "lr_unsupported": 0.9791200547512109
+            },
+            {
+              "from": 0.63235,
+              "to": 0.90125,
+              "claims": 100,
+              "lr_unsupported": 0.4403287881812322
+            },
+            {
+              "from": 0.9037,
+              "to": 0.9813,
+              "claims": 100,
+              "lr_unsupported": 0.15946058314026218
+            },
+            {
+              "from": 0.9813000000000001,
+              "to": 0.9959,
+              "claims": 100,
+              "lr_unsupported": 0.060469120615039
+            }
+          ],
+          "information_ci95": [
+            0.36356588342447627,
+            0.4915559153669178
+          ],
+          "auroc_ci95": [
+            0.8645514266049678,
+            0.9128411233779695
+          ],
+          "added_bits": 0.01672514256197184,
+          "added_ci95": [
+            0.003058852467839214,
+            0.0362108383483483
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.4915254237288137,
+          "information_bits": 0.008526825749910927,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9914731742500891,
+          "fano_error": 0.4456921186246586,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 987,
+              "lr_unsupported": 0.9830677796779496
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 13,
+              "lr_unsupported": 17.949152542372655
+            }
+          ],
+          "information_ci95": [
+            0.00459059296959942,
+            0.01385543461326609
+          ],
+          "auroc_ci95": [
+            0.48631029986962215,
+            0.49545306388526733
+          ],
+          "added_bits": 0.001389862316396151,
+          "added_ci95": [
+            0.0003729515448649381,
+            0.0031958300275641465
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "TofuEval-MediaS": {
+      "claims": 1000,
+      "supported": 811,
+      "signals": {
+        "score": {
+          "auroc": 0.6469183645509151,
+          "information_bits": 0.045167831343063014,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.954832168656937,
+          "fano_error": 0.37554150157275396,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 16,
+              "lr_unsupported": 1.4030927456108937
+            },
+            {
+              "from": 0.0002,
+              "to": 0.0118,
+              "claims": 85,
+              "lr_unsupported": 1.9837809739188736
+            },
+            {
+              "from": 0.012,
+              "to": 0.0257,
+              "claims": 99,
+              "lr_unsupported": 1.768795151023901
+            },
+            {
+              "from": 0.0259,
+              "to": 0.0468,
+              "claims": 100,
+              "lr_unsupported": 1.7441638946561593
+            },
+            {
+              "from": 0.0472,
+              "to": 0.0911,
+              "claims": 101,
+              "lr_unsupported": 1.2625664144995206
+            },
+            {
+              "from": 0.092,
+              "to": 0.2217,
+              "claims": 99,
+              "lr_unsupported": 0.8906798607321487
+            },
+            {
+              "from": 0.2236,
+              "to": 0.6909,
+              "claims": 100,
+              "lr_unsupported": 0.5889255102640834
+            },
+            {
+              "from": 0.6929,
+              "to": 0.924,
+              "claims": 100,
+              "lr_unsupported": 0.8800526177600788
+            },
+            {
+              "from": 0.9247,
+              "to": 0.9754,
+              "claims": 100,
+              "lr_unsupported": 0.6444986252641332
+            },
+            {
+              "from": 0.9755,
+              "to": 0.9895,
+              "claims": 100,
+              "lr_unsupported": 0.5345899522448053
+            },
+            {
+              "from": 0.9896,
+              "to": 1.0,
+              "claims": 100,
+              "lr_unsupported": 0.328831768524342
+            }
+          ],
+          "information_ci95": [
+            0.016963390193273552,
+            0.0808510059465481
+          ],
+          "auroc_ci95": [
+            0.6008483712706888,
+            0.690410052910052
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.48400628918508043,
+          "information_bits": 0.0022531216266049384,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.997746878373395,
+          "fano_error": 0.47206318094546273,
+          "lr_curve": [
+            {
+              "from": 21.0,
+              "to": 21.0,
+              "claims": 1,
+              "lr_unsupported": 6.291005291005288
+            },
+            {
+              "from": 23.0,
+              "to": 59.0,
+              "claims": 99,
+              "lr_unsupported": 0.7684861558651516
+            },
+            {
+              "from": 60.0,
+              "to": 76.0,
+              "claims": 102,
+              "lr_unsupported": 0.6855578033585262
+            },
+            {
+              "from": 77.0,
+              "to": 89.0,
+              "claims": 100,
+              "lr_unsupported": 1.3513055029113927
+            },
+            {
+              "from": 90.0,
+              "to": 101.0,
+              "claims": 103,
+              "lr_unsupported": 1.0979472668016461
+            },
+            {
+              "from": 102.0,
+              "to": 114.0,
+              "claims": 105,
+              "lr_unsupported": 0.8888305023071738
+            },
+            {
+              "from": 115.0,
+              "to": 125.0,
+              "claims": 92,
+              "lr_unsupported": 1.0432836780432722
+            },
+            {
+              "from": 126.0,
+              "to": 140.0,
+              "claims": 102,
+              "lr_unsupported": 1.1113678003093852
+            },
+            {
+              "from": 141.0,
+              "to": 154.0,
+              "claims": 96,
+              "lr_unsupported": 0.9903325073669315
+            },
+            {
+              "from": 155.0,
+              "to": 180.0,
+              "claims": 100,
+              "lr_unsupported": 1.006467351934343
+            },
+            {
+              "from": 182.0,
+              "to": 323.0,
+              "claims": 100,
+              "lr_unsupported": 1.0720212077576792
+            }
+          ],
+          "information_ci95": [
+            -0.010174502199433173,
+            0.018661216267077677
+          ],
+          "auroc_ci95": [
+            0.4415267257745678,
+            0.5243686349728272
+          ],
+          "added_bits": 0.02059725544573015,
+          "added_ci95": [
+            -0.0076670595574561485,
+            0.05272058049512326
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.4578742032502823,
+          "information_bits": 0.04669089692193662,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9533091030780634,
+          "fano_error": 0.3734832191920963,
+          "lr_curve": [
+            {
+              "from": 3921.0,
+              "to": 3921.0,
+              "claims": 26,
+              "lr_unsupported": 1.2761055089150803
+            },
+            {
+              "from": 4023.0,
+              "to": 4096.0,
+              "claims": 86,
+              "lr_unsupported": 0.38651360134614315
+            },
+            {
+              "from": 4129.0,
+              "to": 4294.0,
+              "claims": 91,
+              "lr_unsupported": 0.30948283723568937
+            },
+            {
+              "from": 4300.0,
+              "to": 4440.0,
+              "claims": 105,
+              "lr_unsupported": 1.2015809698363946
+            },
+            {
+              "from": 4487.0,
+              "to": 4531.0,
+              "claims": 92,
+              "lr_unsupported": 0.7091011111634835
+            },
+            {
+              "from": 4541.0,
+              "to": 4714.0,
+              "claims": 117,
+              "lr_unsupported": 1.6096207865211838
+            },
+            {
+              "from": 4726.0,
+              "to": 4827.0,
+              "claims": 86,
+              "lr_unsupported": 1.8479738462800734
+            },
+            {
+              "from": 4916.0,
+              "to": 5014.0,
+              "claims": 116,
+              "lr_unsupported": 1.1772677813675079
+            },
+            {
+              "from": 5027.0,
+              "to": 5136.0,
+              "claims": 92,
+              "lr_unsupported": 0.7725453816608603
+            },
+            {
+              "from": 5180.0,
+              "to": 5488.0,
+              "claims": 112,
+              "lr_unsupported": 1.5642989304580153
+            },
+            {
+              "from": 5626.0,
+              "to": 6041.0,
+              "claims": 77,
+              "lr_unsupported": 0.43563905377747847
+            }
+          ],
+          "information_ci95": [
+            0.019294686035238474,
+            0.08326575649420136
+          ],
+          "auroc_ci95": [
+            0.41427625441188953,
+            0.5005476940742045
+          ],
+          "added_bits": 0.03873329478804531,
+          "added_ci95": [
+            0.006737622922946033,
+            0.07656690394647464
+          ],
+          "admitted": true
+        },
+        "evidence_best_min": {
+          "auroc": 0.6238493205200957,
+          "information_bits": 0.03909612426748046,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9609038757325196,
+          "fano_error": 0.3841257636005955,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 448,
+              "lr_unsupported": 1.5684743969047021
+            },
+            {
+              "from": 0.2001,
+              "to": 0.4145,
+              "claims": 52,
+              "lr_unsupported": 0.5673245977661636
+            },
+            {
+              "from": 0.4283,
+              "to": 0.8465,
+              "claims": 100,
+              "lr_unsupported": 0.5889255102640862
+            },
+            {
+              "from": 0.8491,
+              "to": 0.949,
+              "claims": 100,
+              "lr_unsupported": 0.8190810703338602
+            },
+            {
+              "from": 0.9496,
+              "to": 0.9787,
+              "claims": 101,
+              "lr_unsupported": 0.7507813452797423
+            },
+            {
+              "from": 0.9794,
+              "to": 0.9899,
+              "claims": 102,
+              "lr_unsupported": 0.5759551540238931
+            },
+            {
+              "from": 0.99,
+              "to": 1.0,
+              "claims": 97,
+              "lr_unsupported": 0.3912554400690618
+            }
+          ],
+          "information_ci95": [
+            0.012357155222358949,
+            0.07271407023783219
+          ],
+          "auroc_ci95": [
+            0.5819036691262324,
+            0.6661519190495746
+          ],
+          "added_bits": 0.017423174749968063,
+          "added_ci95": [
+            0.0017970175798450218,
+            0.03638157241088393
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.6104978503252234,
+          "information_bits": 0.03368374480765475,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9663162551923452,
+          "fano_error": 0.3923767854845564,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 424,
+              "lr_unsupported": 1.5764744593164406
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 305,
+              "lr_unsupported": 0.6487737965705405
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 260,
+              "lr_unsupported": 0.6251417824564001
+            },
+            {
+              "from": 3.0,
+              "to": 4.0,
+              "claims": 11,
+              "lr_unsupported": 0.9573958395689184
+            }
+          ],
+          "information_ci95": [
+            0.011457286278292308,
+            0.06183672939077088
+          ],
+          "auroc_ci95": [
+            0.5661995446212456,
+            0.6522697173128736
+          ],
+          "added_bits": 0.013642427459217378,
+          "added_ci95": [
+            -0.0003340660864791311,
+            0.033056797860338626
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.6219410356278402,
+          "information_bits": 0.04342922746748492,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9565707725325151,
+          "fano_error": 0.3779353624190514,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 425,
+              "lr_unsupported": 1.5714185938744953
+            },
+            {
+              "from": 0.2001,
+              "to": 0.4871,
+              "claims": 75,
+              "lr_unsupported": 0.7408010708222126
+            },
+            {
+              "from": 0.4901,
+              "to": 0.7792,
+              "claims": 100,
+              "lr_unsupported": 1.0064673519343474
+            },
+            {
+              "from": 0.7817,
+              "to": 0.9321,
+              "claims": 100,
+              "lr_unsupported": 0.5889255102640859
+            },
+            {
+              "from": 0.9324,
+              "to": 0.9742999999999999,
+              "claims": 100,
+              "lr_unsupported": 0.3288317685243434
+            },
+            {
+              "from": 0.9748,
+              "to": 0.988,
+              "claims": 102,
+              "lr_unsupported": 0.8595412003949411
+            },
+            {
+              "from": 0.9883,
+              "to": 1.0,
+              "claims": 98,
+              "lr_unsupported": 0.43903361079431025
+            }
+          ],
+          "information_ci95": [
+            0.016567125528152874,
+            0.07716364954613777
+          ],
+          "auroc_ci95": [
+            0.5784122417291331,
+            0.6642329510239483
+          ],
+          "added_bits": 0.04116413379935846,
+          "added_ci95": [
+            0.01900723372722884,
+            0.06718403782990552
+          ],
+          "admitted": true
+        },
+        "sentences": {
+          "auroc": 0.49453936938523885,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 956,
+              "lr_unsupported": 0.9885447069917336
+            },
+            {
+              "from": 2.0,
+              "to": 3.0,
+              "claims": 44,
+              "lr_unsupported": 1.25595509781542
+            }
+          ],
+          "information_ci95": [
+            -0.001115672044189335,
+            0.0051550048899100965
+          ],
+          "auroc_ci95": [
+            0.47682094416064835,
+            0.5104721618747514
+          ],
+          "added_bits": 0.008202214820532917,
+          "added_ci95": [
+            0.0005287909655629749,
+            0.019844792421882078
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "TofuEval-MeetB": {
+      "claims": 1000,
+      "supported": 816,
+      "signals": {
+        "score": {
+          "auroc": 0.6821950927109957,
+          "information_bits": 0.0827297252787087,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9172702747212913,
+          "fano_error": 0.3323111673009508,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 11,
+              "lr_unsupported": 0.4854643684075113
+            },
+            {
+              "from": 0.0003,
+              "to": 0.0169,
+              "claims": 89,
+              "lr_unsupported": 1.9191787193514784
+            },
+            {
+              "from": 0.017,
+              "to": 0.0392,
+              "claims": 100,
+              "lr_unsupported": 2.475749412383413
+            },
+            {
+              "from": 0.0394,
+              "to": 0.0821,
+              "claims": 100,
+              "lr_unsupported": 2.3707516607564676
+            },
+            {
+              "from": 0.0829,
+              "to": 0.1832,
+              "claims": 100,
+              "lr_unsupported": 1.1770376213116251
+            },
+            {
+              "from": 0.184,
+              "to": 0.4697,
+              "claims": 100,
+              "lr_unsupported": 0.7846758078963687
+            },
+            {
+              "from": 0.4706,
+              "to": 0.7961,
+              "claims": 100,
+              "lr_unsupported": 0.7245548806871904
+            },
+            {
+              "from": 0.7983,
+              "to": 0.9344,
+              "claims": 100,
+              "lr_unsupported": 0.6083745192797224
+            },
+            {
+              "from": 0.9346,
+              "to": 0.9781,
+              "claims": 100,
+              "lr_unsupported": 0.39103452927905985
+            },
+            {
+              "from": 0.9782,
+              "to": 0.9903,
+              "claims": 100,
+              "lr_unsupported": 0.4435941826943111
+            },
+            {
+              "from": 0.9904,
+              "to": 0.9964,
+              "claims": 100,
+              "lr_unsupported": 0.28924122144125375
+            }
+          ],
+          "information_ci95": [
+            0.045816030754637166,
+            0.1280114418661094
+          ],
+          "auroc_ci95": [
+            0.6405939464780469,
+            0.7222985933503826
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.4971161018755323,
+          "information_bits": 0.0038820828382407427,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9961179171617592,
+          "fano_error": 0.4633363917472354,
+          "lr_curve": [
+            {
+              "from": 19.0,
+              "to": 19.0,
+              "claims": 1,
+              "lr_unsupported": 0.44933920704845737
+            },
+            {
+              "from": 22.0,
+              "to": 63.0,
+              "claims": 101,
+              "lr_unsupported": 1.2326001978463508
+            },
+            {
+              "from": 64.0,
+              "to": 84.0,
+              "claims": 102,
+              "lr_unsupported": 0.7668049003647944
+            },
+            {
+              "from": 85.0,
+              "to": 98.0,
+              "claims": 104,
+              "lr_unsupported": 1.0553628109544548
+            },
+            {
+              "from": 99.0,
+              "to": 113.0,
+              "claims": 92,
+              "lr_unsupported": 1.0778722058987609
+            },
+            {
+              "from": 114.0,
+              "to": 127.0,
+              "claims": 105,
+              "lr_unsupported": 1.1076499101892177
+            },
+            {
+              "from": 128.0,
+              "to": 142.0,
+              "claims": 100,
+              "lr_unsupported": 0.8462144140154032
+            },
+            {
+              "from": 143.0,
+              "to": 157.0,
+              "claims": 96,
+              "lr_unsupported": 1.165273539027195
+            },
+            {
+              "from": 158.0,
+              "to": 178.0,
+              "claims": 101,
+              "lr_unsupported": 0.6583067680715579
+            },
+            {
+              "from": 179.0,
+              "to": 212.0,
+              "claims": 100,
+              "lr_unsupported": 0.7846758078963687
+            },
+            {
+              "from": 213.0,
+              "to": 427.0,
+              "claims": 98,
+              "lr_unsupported": 1.4335273552274326
+            }
+          ],
+          "information_ci95": [
+            -0.00988018617879784,
+            0.022429333398780508
+          ],
+          "auroc_ci95": [
+            0.45157107510123595,
+            0.5384446764439467
+          ],
+          "added_bits": 0.015045858428579176,
+          "added_ci95": [
+            -0.006868147081232456,
+            0.04299000498431201
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.5303242220801362,
+          "information_bits": 0.04437481149440892,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9556251885055911,
+          "fano_error": 0.37662739213403656,
+          "lr_curve": [
+            {
+              "from": 3255.0,
+              "to": 3255.0,
+              "claims": 36,
+              "lr_unsupported": 1.0685362979899886
+            },
+            {
+              "from": 3434.0,
+              "to": 3457.0,
+              "claims": 75,
+              "lr_unsupported": 1.7138506053453104
+            },
+            {
+              "from": 3513.0,
+              "to": 3723.0,
+              "claims": 101,
+              "lr_unsupported": 1.162473208060393
+            },
+            {
+              "from": 3746.0,
+              "to": 3807.0,
+              "claims": 91,
+              "lr_unsupported": 1.4940711462450587
+            },
+            {
+              "from": 3880.0,
+              "to": 4156.0,
+              "claims": 114,
+              "lr_unsupported": 0.4777549577680918
+            },
+            {
+              "from": 4272.0,
+              "to": 4606.0,
+              "claims": 107,
+              "lr_unsupported": 0.897858810863563
+            },
+            {
+              "from": 4629.0,
+              "to": 4806.0,
+              "claims": 103,
+              "lr_unsupported": 0.23265375084478498
+            },
+            {
+              "from": 4983.0,
+              "to": 5037.0,
+              "claims": 101,
+              "lr_unsupported": 1.8639227785015808
+            },
+            {
+              "from": 5266.0,
+              "to": 5481.0,
+              "claims": 103,
+              "lr_unsupported": 1.1343995699213765
+            },
+            {
+              "from": 5511.0,
+              "to": 5569.0,
+              "claims": 100,
+              "lr_unsupported": 0.6658032011597373
+            },
+            {
+              "from": 5573.0,
+              "to": 5926.0,
+              "claims": 69,
+              "lr_unsupported": 1.1269699821151469
+            }
+          ],
+          "information_ci95": [
+            0.014815861733953179,
+            0.07919749780927209
+          ],
+          "auroc_ci95": [
+            0.4844595022112106,
+            0.5798381054187979
+          ],
+          "added_bits": 0.026190537555328058,
+          "added_ci95": [
+            -0.005397177786664783,
+            0.06395459323120338
+          ],
+          "admitted": false
+        },
+        "evidence_best_min": {
+          "auroc": 0.6680453431372535,
+          "information_bits": 0.06687825082788405,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.933121749172116,
+          "fano_error": 0.34894436543546586,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 378,
+              "lr_unsupported": 1.888322880423328
+            },
+            {
+              "from": 0.2006,
+              "to": 0.2538,
+              "claims": 22,
+              "lr_unsupported": 0.9861357586512869
+            },
+            {
+              "from": 0.2579,
+              "to": 0.6067,
+              "claims": 100,
+              "lr_unsupported": 0.7245548806871922
+            },
+            {
+              "from": 0.6164,
+              "to": 0.8685,
+              "claims": 100,
+              "lr_unsupported": 0.9092214415842592
+            },
+            {
+              "from": 0.8696,
+              "to": 0.952,
+              "claims": 100,
+              "lr_unsupported": 0.4973113337622955
+            },
+            {
+              "from": 0.9523,
+              "to": 0.9807,
+              "claims": 100,
+              "lr_unsupported": 0.4973113337622955
+            },
+            {
+              "from": 0.9808,
+              "to": 0.9906,
+              "claims": 100,
+              "lr_unsupported": 0.4435941826943122
+            },
+            {
+              "from": 0.9907,
+              "to": 0.9964,
+              "claims": 100,
+              "lr_unsupported": 0.33959535964941634
+            }
+          ],
+          "information_ci95": [
+            0.03416563275471792,
+            0.10574208965494826
+          ],
+          "auroc_ci95": [
+            0.6283940750213122,
+            0.7063888666879788
+          ],
+          "added_bits": 0.0036616626397676395,
+          "added_ci95": [
+            -0.012876852691821523,
+            0.024834285989161466
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.6577219202898548,
+          "information_bits": 0.0646542508964643,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9353457491035357,
+          "fano_error": 0.3514379890204214,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 365,
+              "lr_unsupported": 1.9350310403005206
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 387,
+              "lr_unsupported": 0.6588057712920118
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 247,
+              "lr_unsupported": 0.45733399758024584
+            },
+            {
+              "from": 3.0,
+              "to": 3.0,
+              "claims": 1,
+              "lr_unsupported": 0.44933920704845937
+            }
+          ],
+          "information_ci95": [
+            0.035325043102924024,
+            0.10091273060706567
+          ],
+          "auroc_ci95": [
+            0.6201563998561377,
+            0.6964728860294113
+          ],
+          "added_bits": 0.0073263863771571465,
+          "added_ci95": [
+            -0.008279136558982617,
+            0.031821171879246
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.6625472879369128,
+          "information_bits": 0.07488764336203006,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.92511235663797,
+          "fano_error": 0.34030718502140217,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 376,
+              "lr_unsupported": 1.8787069216886885
+            },
+            {
+              "from": 0.2006,
+              "to": 0.25575000000000003,
+              "claims": 24,
+              "lr_unsupported": 1.160169208895754
+            },
+            {
+              "from": 0.2579,
+              "to": 0.5449,
+              "claims": 100,
+              "lr_unsupported": 0.9092214415842591
+            },
+            {
+              "from": 0.5539,
+              "to": 0.81705,
+              "claims": 100,
+              "lr_unsupported": 0.7245548806871922
+            },
+            {
+              "from": 0.8223499999999999,
+              "to": 0.93265,
+              "claims": 100,
+              "lr_unsupported": 0.44359418269431217
+            },
+            {
+              "from": 0.9344,
+              "to": 0.9736,
+              "claims": 101,
+              "lr_unsupported": 0.23745985212649065
+            },
+            {
+              "from": 0.974,
+              "to": 0.9887,
+              "claims": 100,
+              "lr_unsupported": 0.7846758078963706
+            },
+            {
+              "from": 0.9888,
+              "to": 0.9959,
+              "claims": 99,
+              "lr_unsupported": 0.3432541615763407
+            }
+          ],
+          "information_ci95": [
+            0.041207587438346044,
+            0.11885457530935865
+          ],
+          "auroc_ci95": [
+            0.6231776661072029,
+            0.7024795363118067
+          ],
+          "added_bits": 0.019044167870466568,
+          "added_ci95": [
+            0.0021450914846327432,
+            0.043669359989347185
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.49850809889173053,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 997,
+              "lr_unsupported": 0.9970118620538923
+            },
+            {
+              "from": 2.0,
+              "to": 2.0,
+              "claims": 3,
+              "lr_unsupported": 1.864624505928883
+            }
+          ],
+          "information_ci95": [
+            -0.001362025953160007,
+            0.00409417953242045
+          ],
+          "auroc_ci95": [
+            0.49246057118499564,
+            0.5024509803921569
+          ],
+          "added_bits": 0.0033381519047628316,
+          "added_ci95": [
+            1.3498543312363658e-05,
+            0.008482036974406092
+          ],
+          "admitted": false
+        }
+      }
+    },
+    "Wice": {
+      "claims": 349,
+      "supported": 115,
+      "signals": {
+        "score": {
+          "auroc": 0.7162950575994074,
+          "information_bits": 0.1353067054571833,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8646932945428167,
+          "fano_error": 0.2869078126935648,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 5,
+              "lr_unsupported": 0.3941774423702134
+            },
+            {
+              "from": 0.0005,
+              "to": 0.0053,
+              "claims": 30,
+              "lr_unsupported": 6.0485592035407505
+            },
+            {
+              "from": 0.0055,
+              "to": 0.009,
+              "claims": 35,
+              "lr_unsupported": 2.3037554216820837
+            },
+            {
+              "from": 0.0092,
+              "to": 0.0166,
+              "claims": 35,
+              "lr_unsupported": 2.3037554216820837
+            },
+            {
+              "from": 0.0167,
+              "to": 0.0282,
+              "claims": 35,
+              "lr_unsupported": 1.6325977084491008
+            },
+            {
+              "from": 0.0284,
+              "to": 0.0405,
+              "claims": 35,
+              "lr_unsupported": 0.8358504016285615
+            },
+            {
+              "from": 0.041,
+              "to": 0.0558,
+              "claims": 34,
+              "lr_unsupported": 1.3522504147504144
+            },
+            {
+              "from": 0.0569,
+              "to": 0.1107,
+              "claims": 35,
+              "lr_unsupported": 1.2213390708536338
+            },
+            {
+              "from": 0.1122,
+              "to": 0.2561,
+              "claims": 35,
+              "lr_unsupported": 1.2213390708536338
+            },
+            {
+              "from": 0.2575,
+              "to": 0.881,
+              "claims": 35,
+              "lr_unsupported": 0.4238472434440416
+            },
+            {
+              "from": 0.8822,
+              "to": 1.0,
+              "claims": 35,
+              "lr_unsupported": 0.1117724271299887
+            }
+          ],
+          "information_ci95": [
+            0.0713952638810039,
+            0.20622104750728948
+          ],
+          "auroc_ci95": [
+            0.6574112783351921,
+            0.7754747305834273
+          ]
+        },
+        "claim_chars": {
+          "auroc": 0.4185804533630621,
+          "information_bits": 0.044365022579936964,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.955634977420063,
+          "fano_error": 0.37664085850676315,
+          "lr_curve": [
+            {
+              "from": 41.0,
+              "to": 41.0,
+              "claims": 1,
+              "lr_unsupported": 0.24784482758620685
+            },
+            {
+              "from": 43.0,
+              "to": 74.0,
+              "claims": 36,
+              "lr_unsupported": 0.983362829749072
+            },
+            {
+              "from": 75.0,
+              "to": 89.0,
+              "claims": 33,
+              "lr_unsupported": 0.762111324235142
+            },
+            {
+              "from": 90.0,
+              "to": 99.0,
+              "claims": 36,
+              "lr_unsupported": 0.44927224996895926
+            },
+            {
+              "from": 100.0,
+              "to": 113.0,
+              "claims": 34,
+              "lr_unsupported": 0.6306214553878107
+            },
+            {
+              "from": 114.0,
+              "to": 130.0,
+              "claims": 36,
+              "lr_unsupported": 1.6915991167797146
+            },
+            {
+              "from": 131.0,
+              "to": 146.0,
+              "claims": 35,
+              "lr_unsupported": 1.4049276549276546
+            },
+            {
+              "from": 147.0,
+              "to": 160.0,
+              "claims": 35,
+              "lr_unsupported": 1.632597708449101
+            },
+            {
+              "from": 162.0,
+              "to": 180.0,
+              "claims": 33,
+              "lr_unsupported": 0.47276347623569853
+            },
+            {
+              "from": 182.0,
+              "to": 228.0,
+              "claims": 35,
+              "lr_unsupported": 1.922391959530348
+            },
+            {
+              "from": 229.0,
+              "to": 373.0,
+              "claims": 35,
+              "lr_unsupported": 2.303755421682084
+            }
+          ],
+          "information_ci95": [
+            0.0013557686915437236,
+            0.09679996381132243
+          ],
+          "auroc_ci95": [
+            0.3589715719063545,
+            0.4803795057599407
+          ],
+          "added_bits": 0.04061090073540183,
+          "added_ci95": [
+            -0.0143008702406025,
+            0.10208184204158342
+          ],
+          "admitted": false
+        },
+        "doc_chars": {
+          "auroc": 0.49983277591973324,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 1216.0,
+              "to": 1216.0,
+              "claims": 1,
+              "lr_unsupported": 2.49145299145299
+            },
+            {
+              "from": 1311.0,
+              "to": 2693.0,
+              "claims": 34,
+              "lr_unsupported": 1.1737615135673385
+            },
+            {
+              "from": 2703.0,
+              "to": 3412.0,
+              "claims": 35,
+              "lr_unsupported": 1.4049276549276544
+            },
+            {
+              "from": 3429.0,
+              "to": 4278.0,
+              "claims": 36,
+              "lr_unsupported": 0.6947399952072848
+            },
+            {
+              "from": 4280.0,
+              "to": 5204.0,
+              "claims": 34,
+              "lr_unsupported": 1.3522504147504142
+            },
+            {
+              "from": 5301.0,
+              "to": 6292.0,
+              "claims": 35,
+              "lr_unsupported": 0.8358504016285614
+            },
+            {
+              "from": 6320.0,
+              "to": 7045.0,
+              "claims": 34,
+              "lr_unsupported": 0.7089265907502259
+            },
+            {
+              "from": 7077.0,
+              "to": 8264.0,
+              "claims": 35,
+              "lr_unsupported": 0.8358504016285614
+            },
+            {
+              "from": 8272.0,
+              "to": 10492.0,
+              "claims": 35,
+              "lr_unsupported": 0.9435029426895565
+            },
+            {
+              "from": 10507.0,
+              "to": 16094.0,
+              "claims": 35,
+              "lr_unsupported": 1.4049276549276544
+            },
+            {
+              "from": 16111.0,
+              "to": 102658.0,
+              "claims": 35,
+              "lr_unsupported": 1.0701593971700192
+            }
+          ],
+          "information_ci95": [
+            -0.018783940957643366,
+            0.03392895027951505
+          ],
+          "auroc_ci95": [
+            0.4357079152731329,
+            0.5641898922333709
+          ],
+          "added_bits": 0.05200093990940224,
+          "added_ci95": [
+            -0.003017890933323439,
+            0.11493766243966491
+          ],
+          "admitted": false
+        },
+        "evidence_best_min": {
+          "auroc": 0.6795429208472693,
+          "information_bits": 0.09538628643261343,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9046137135673866,
+          "fano_error": 0.3202137151052652,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 252,
+              "lr_unsupported": 1.6773707183793156
+            },
+            {
+              "from": 0.202,
+              "to": 0.5195,
+              "claims": 27,
+              "lr_unsupported": 0.46885067430958116
+            },
+            {
+              "from": 0.5509,
+              "to": 0.9572,
+              "claims": 35,
+              "lr_unsupported": 0.4238472434440403
+            },
+            {
+              "from": 0.9577,
+              "to": 1.0,
+              "claims": 35,
+              "lr_unsupported": 0.20703291178404246
+            }
+          ],
+          "information_ci95": [
+            0.04505180723560891,
+            0.15844093395805356
+          ],
+          "auroc_ci95": [
+            0.6268273875882576,
+            0.7328251579338544
+          ],
+          "added_bits": 0.0011941747450028468,
+          "added_ci95": [
+            -0.01509761635578969,
+            0.029363424205466105
+          ],
+          "admitted": false
+        },
+        "evidence_count": {
+          "auroc": 0.6886101820884433,
+          "information_bits": 0.10666310396971675,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.8933368960302832,
+          "fano_error": 0.31014164543101536,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 243,
+              "lr_unsupported": 1.8000747389402059
+            },
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 81,
+              "lr_unsupported": 0.39757366527277904
+            },
+            {
+              "from": 2.0,
+              "to": 4.0,
+              "claims": 25,
+              "lr_unsupported": 0.2056619756322737
+            }
+          ],
+          "information_ci95": [
+            0.04907772989417023,
+            0.17362975853080348
+          ],
+          "auroc_ci95": [
+            0.6343506131549611,
+            0.7415547194351544
+          ],
+          "added_bits": 0.014573917641585702,
+          "added_ci95": [
+            -0.009950175876620209,
+            0.04811836639021561
+          ],
+          "admitted": false
+        },
+        "evidence_mean": {
+          "auroc": 0.6816239316239323,
+          "information_bits": 0.09649129955620533,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 0.9035087004437947,
+          "fano_error": 0.31919939195053215,
+          "lr_curve": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "claims": 248,
+              "lr_unsupported": 1.7202381742775332
+            },
+            {
+              "from": 0.202,
+              "to": 0.558,
+              "claims": 31,
+              "lr_unsupported": 0.4716189524927888
+            },
+            {
+              "from": 0.5599000000000001,
+              "to": 0.9423,
+              "claims": 35,
+              "lr_unsupported": 0.3788240183589011
+            },
+            {
+              "from": 0.9472,
+              "to": 1.0,
+              "claims": 35,
+              "lr_unsupported": 0.23574231941915313
+            }
+          ],
+          "information_ci95": [
+            0.04424956315905948,
+            0.15967495110877222
+          ],
+          "auroc_ci95": [
+            0.6292419175027877,
+            0.7340849126718698
+          ],
+          "added_bits": 0.009259867693442576,
+          "added_ci95": [
+            -0.015122244461920006,
+            0.043978929793562375
+          ],
+          "admitted": false
+        },
+        "sentences": {
+          "auroc": 0.5047937569676701,
+          "information_bits": 0.0,
+          "label_entropy_bits": 1.0,
+          "conditional_entropy_bits": 1.0,
+          "fano_error": 0.5,
+          "lr_curve": [
+            {
+              "from": 1.0,
+              "to": 1.0,
+              "claims": 333,
+              "lr_unsupported": 1.0099284269794808
+            },
+            {
+              "from": 2.0,
+              "to": 3.0,
+              "claims": 16,
+              "lr_unsupported": 0.8285065369719026
+            }
+          ],
+          "information_ci95": [
+            -0.001488338417107997,
+            0.008870676357749277
+          ],
+          "auroc_ci95": [
+            0.48108463396506884,
+            0.5292930137495356
+          ],
+          "added_bits": 0.008715668637255553,
+          "added_ci95": [
+            -0.004458854632541795,
+            0.028424477115630325
+          ],
+          "admitted": false
+        }
+      }
+    }
+  }
+}

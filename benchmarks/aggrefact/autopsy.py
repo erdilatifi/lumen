@@ -152,8 +152,9 @@ def markdown(result: dict[str, Any]) -> str:
         "",
         f"System `{result['system']}`, run {', '.join(result['runs'])}. {result['errors']} wrong claims; "
         f"{groups['all errors']['claims']} sampled in proportion to subset and score tercile (seed {SEED}). "
-        "Labels were assigned by a model from the claim and the document, with long documents cut to the sentences "
-        "closest to the claim; no owner check is included yet. A confident error has a score of at most "
+        "Labels were assigned by a model that saw the claim, the gold label, the score and either the document or "
+        "an excerpt of 550 to 1,100 characters of the sentences closest to the claim, with some claims also searched "
+        "in the whole document; no owner check is included yet. A confident error has a score of at most "
         f"{0.5 - CONFIDENT:.1f} or at least {0.5 + CONFIDENT:.1f}. Shares are percentages with Clopper-Pearson "
         "95% intervals, which cover sampling only and not labeller error.",
         "",
@@ -161,7 +162,8 @@ def markdown(result: dict[str, Any]) -> str:
         "| --- |" + " ---: |" * len(names),
     ]
     for doubt in DOUBTS:
-        lines.append(f"| label {doubt} | " + " | ".join(cell(groups[n]["doubt"][doubt]) for n in names) + " |")
+        title = "wrong" if doubt == "label_wrong" else doubt
+        lines.append(f"| {title} label | " + " | ".join(cell(groups[n]["doubt"][doubt]) for n in names) + " |")
     lines.append(
         "| label wrong or ambiguous | " + " | ".join(cell(groups[n]["wrong_or_ambiguous"]) for n in names) + " |"
     )
@@ -207,17 +209,6 @@ def kappa(first: list[str], second: list[str]) -> float | None:
     return None if expected == 1 else (observed - expected) / (1 - expected)
 
 
-def export() -> None:
-    from run import load_subset
-
-    out = []
-    for subset, indices in json.loads(os.environ["IDS"]).items():
-        rows = load_subset(subset, "dev", os.environ["HF_TOKEN"]) if indices else []
-        for index in indices:
-            out.append({"subset": subset, "index": index, "doc": rows[index]["doc"], "claim": rows[index]["claim"]})
-    sys.stdout.write(json.dumps(out))
-
-
 def read_lines(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
@@ -231,16 +222,12 @@ def main() -> None:
         command.add_argument("--system", required=True)
         command.add_argument("--out", required=True)
     commands.choices["report"].add_argument("--labels", required=True)
-    commands.add_parser("export")
     for name in ("relabel", "agreement"):
         command = commands.add_parser(name)
         command.add_argument("--ids", required=True)
         command.add_argument("--owner", required=True)
     commands.choices["agreement"].add_argument("--labels", required=True)
     args = parser.parse_args()
-    if args.command == "export":
-        export()
-        return
     if args.command == "relabel":
         relabel(json.loads(Path(args.ids).read_text(encoding="utf-8")), Path(args.owner))
         return
