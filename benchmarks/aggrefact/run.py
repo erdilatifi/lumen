@@ -11,6 +11,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import absence
+
 DATASET = {
     "repo": "lytang/LLM-AggreFact",
     "revision": "981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4",
@@ -98,7 +102,11 @@ class Lumen:
 
 
 Signal = Callable[["Probe", str, str], float]
-SIGNALS: dict[str, Signal] = {}
+SIGNALS: dict[str, Signal] = {
+    "novel_number": lambda probe, doc, claim: absence.novel_number(doc, claim),
+    "novel_name": lambda probe, doc, claim: absence.novel_name(doc, claim),
+    "novel_mass": lambda probe, doc, claim: absence.novel_mass(doc, claim, probe.idf),
+}
 
 
 class Probe(Lumen):
@@ -107,6 +115,10 @@ class Probe(Lumen):
         self.signals = SIGNALS if signals is None else signals
         self.meta["name"] = "Probe of " + self.meta["name"]
         self.meta["signals"] = sorted(self.signals)
+        self.idf = absence.document_idf([])
+
+    def prepare(self, docs: list[str]) -> None:
+        self.idf = absence.document_idf(docs)
 
     def nli(self, claim: str, premise: str) -> float:
         report = self.module.check(claim, [premise], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
@@ -251,6 +263,9 @@ def run(args: argparse.Namespace) -> None:
     rows = load_subset(args.subset, args.split, os.environ.get("HF_TOKEN"))
     chosen = sample(rows, args.max_per_subset, args.seed)[args.chunk :: args.chunks]
     systems = build(args.systems) if rows else {}
+    for system in systems.values():
+        if isinstance(system, Probe):
+            system.prepare([row["doc"] for row in rows])
     deadline = time.monotonic() + args.time_budget_minutes * 60
     records = []
     for index in chosen:
