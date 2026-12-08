@@ -67,3 +67,13 @@ Written on 2026-12-08, before dispatching `lumen@abl-small-m57` (M57 code, `nli-
 - Dev run 47948519077, the same 9,585 claims: `nli-deberta-v3-small` reaches 67.4 at margin 0, so the margin rule picks 0.25, where it scores 67.0 against 65.8 for the shipped `-xsmall` (+1.2); AUROC 0.720 for both. Pooled p50 421 ms against 301 ms, p95 1,862 ms against 1,386 ms (1.34 times). It passes the accuracy and speed parts of the rule.
 - `verify-speed` run 47958390727 (branch `gate-small-default`: small at margin 0.25): supported-or-not agreement 91 of 100 on the human-adjudicated set and on the construction set, against 94 for `-xsmall` (run 47918363722); swaps caught 99 of 106, below the 101 required.
 - **The default stays `nli-deberta-v3-xsmall`.** Small gains on AggreFact but agrees less with this project's own human labels, the reason ADR 0012 chose `-xsmall`.
+
+## Margin under a release-risk cap: rule fixed before the runs
+
+Written on 2026-12-08, after the owner chose to cap the risk of `supported` releases, before any of the runs below was read. The re-measure after M57 (run 47920762498) found that at margin 0.05, 7.4% of RAGTruth QA fit answers released with a `supported` sentence contain a labelled hallucination (0.023 at 0.45 before M57).
+
+- Candidates: NLI margins 0.45, 0.35, 0.25, 0.15, 0.10 and 0.05, on M57 code with `nli-deberta-v3-xsmall`.
+- Risk: the `Supported-verdict risk` of `lumen-lab reference-baseline` on the RAGTruth QA fit split, one logged read scored by a build at each margin (0.05: run 47920762498).
+- Accuracy: average balanced accuracy on the AggreFact dev split, replayed from one dev build at margin 0.45 on the same 9,585 claims.
+- The shipped margin is the candidate with the highest dev balanced accuracy among those whose fit risk point estimate is at most 0.05; on a tie, the larger margin. If none qualifies, 0.45.
+- Then one test read of the shipped build, published in place of the 67.1 figure, with the cost against 0.05 stated.
