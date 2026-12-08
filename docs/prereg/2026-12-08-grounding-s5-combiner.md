@@ -34,3 +34,12 @@ Leave one subset out: for each of the 11 subsets, everything below uses the othe
 - Mean of the 11 held-out AUROCs against the same mean for `score`; held-out balanced accuracy against the product verdict; expected calibration error (10 bins); Fano bound before and after.
 - Keep only if the AUROC gain is at least +0.01 and no subset loses more than 2 points of balanced accuracy.
 - Otherwise the combiner is not ported, and stage 6 uses the best single signal per side.
+
+## Redesigned variant, fixed on 2026-12-08 after the first result and before it was run
+
+The first design raised held-out AUROC by 0.041 and failed only on balanced accuracy (CNN -2.76): one pooled cut moved verdicts the product already had right. The variant keeps the same model and folds and changes the decision only:
+
+- supported if the combined probability is at least `t_high`, or the product verdict is supported and the probability is at least `t_low` (`t_low` <= `t_high`);
+- `t_low` and `t_high` are chosen from the 41 quantiles of the training claims to maximise balanced accuracy on the training claims, subject to no training subset losing more than 1 point against the product verdict.
+
+Same keep rule: AUROC gain at least +0.01 and no held-out subset losing more than 2 points of balanced accuracy. It is chosen with the first result known, on the same dev claims, and is reported as such. No further variant.
