@@ -18,3 +18,4 @@
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stage 2: set-cover premise probe signal, admission, max rule and swaps check", "candidate": "probe@47760a5", "milestone": "grounding-s2", "run": 47967179576}
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stage 2 gated re-test: set-cover premise behind the 75% spread gate, rule fixed before the run", "candidate": "probe@47760a5", "milestone": "grounding-s2", "run": 47970722431}
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stage 2: the Rust set-cover port against the M57 baseline", "candidate": "lumen@5f16610", "milestone": "grounding-s2", "run": 47973537721}
+{"at": "2026-12-08", "tier": "dev", "purpose": "grounding stage 3: rule-based atoms and noisy-AND aggregation, rule fixed before the run; stop", "candidate": "probe@6028850", "milestone": "grounding-s3", "run": 48030549330}
