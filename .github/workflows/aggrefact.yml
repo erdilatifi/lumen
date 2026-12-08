@@ -222,6 +222,7 @@ jobs:
         run: |
           .venv-aggrefact/bin/python benchmarks/aggrefact/cover_swaps.py --system "$SYSTEM" --out swaps/cover-swaps.json
           .venv-aggrefact/bin/python benchmarks/aggrefact/cover_swaps.py --system "$SYSTEM" --signal gated --out swaps/gated-swaps.json
+          .venv-aggrefact/bin/python benchmarks/aggrefact/cover_swaps.py --system "$SYSTEM" --signal atom --out swaps/atom-swaps.json
       - if: ${{ startsWith(matrix.system, 'probe@') && strategy.job-index == 0 }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

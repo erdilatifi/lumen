@@ -14,6 +14,7 @@ from typing import Any, Protocol
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import absence
+import atoms
 import cover
 
 DATASET = {
@@ -43,6 +44,7 @@ class Verdict:
     sentences: list[dict[str, Any]] | None = None
     signals: dict[str, float] | None = None
     signal_ms: dict[str, float] | None = None
+    atoms: list[dict[str, float]] | None = None
 
 
 class System(Protocol):
@@ -111,6 +113,7 @@ SIGNALS: dict[str, Signal] = {
     "novel_mass": lambda probe, doc, claim: absence.novel_mass(doc, claim, probe.idf),
     "cover_score": lambda probe, doc, claim: probe.cover(doc, claim),
     "gated_score": lambda probe, doc, claim: probe.gated_cover(doc, claim),
+    "atom_score": lambda probe, doc, claim: probe.atomise(doc, claim),
 }
 
 
@@ -155,7 +158,25 @@ class Probe(Lumen):
             "gated_calls": float(calls),
         }
 
+    def atomise(self, doc: str, claim: str) -> dict[str, float]:
+        parts = atoms.atoms([s["text"] for s in self.sentences])
+        sentence_scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in self.sentences]
+        score = float(min(sentence_scores, default=0.0))
+        if 1 < len(parts) <= atoms.ATOM_CAP:
+            rows = []
+            for part in parts:
+                started = time.perf_counter()
+                p, supported = self.nli(part, doc)
+                ms = round((time.perf_counter() - started) * 1000, 2)
+                premise = cover.premise(doc, part, self.idf)
+                covered = self.nli(part, premise)[0] if premise else 0.0
+                rows.append({"p": p, "supported": float(supported), "ms": ms, "cover": covered})
+            self.atom_rows = rows
+            score = min(row["p"] for row in rows)
+        return {"atom_score": score, "atom_m": float(len(parts))}
+
     def check(self, doc: str, claim: str) -> Verdict:
+        self.atom_rows = None
         base = super().check(doc, claim)
         signals: dict[str, float] = {}
         signal_ms: dict[str, float] = {}
@@ -164,7 +185,7 @@ class Probe(Lumen):
             value = signal(self, doc, claim)
             signal_ms[name] = round((time.perf_counter() - started) * 1000, 2)
             signals.update(value if isinstance(value, dict) else {name: float(value)})
-        return replace(base, signals=signals, signal_ms=signal_ms)
+        return replace(base, signals=signals, signal_ms=signal_ms, atoms=self.atom_rows)
 
 
 class Hhem:
@@ -292,6 +313,8 @@ def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, An
             entry["signals"] = verdict.signals
         if verdict.signal_ms is not None:
             entry["signal_ms"] = verdict.signal_ms
+        if verdict.atoms is not None:
+            entry["atoms"] = verdict.atoms
         out[name] = entry
     return out
 
