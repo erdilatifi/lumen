@@ -221,11 +221,12 @@ jobs:
         name: Swaps claims through the set-cover rule
         run: |
           .venv-aggrefact/bin/python benchmarks/aggrefact/cover_swaps.py --system "$SYSTEM" --out swaps/cover-swaps.json
+          .venv-aggrefact/bin/python benchmarks/aggrefact/cover_swaps.py --system "$SYSTEM" --signal gated --out swaps/gated-swaps.json
       - if: ${{ startsWith(matrix.system, 'probe@') && strategy.job-index == 0 }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cover-swaps
-          path: swaps/cover-swaps.json
+          path: swaps/*.json
           if-no-files-found: error
       - id: artifact
         run: echo "name=shard-${{ matrix.subset }}-$(echo "$SYSTEM" | tr -c 'A-Za-z0-9._\n-' '_')-${{ matrix.chunk }}" >> "$GITHUB_OUTPUT"

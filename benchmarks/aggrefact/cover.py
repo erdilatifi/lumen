@@ -5,6 +5,9 @@ import absence
 
 K_MAX = 4
 G_MIN = 0.1
+WINDOW_BELOW = 0.75
+SHORTEST_PREMISE = 12
+TERM = re.compile(r"\w+")
 
 BREAK = re.compile(
     r"(?<!\bMr\.)(?<!\bMrs\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bSt\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\b[A-Z]\.)"
@@ -53,3 +56,21 @@ def premise(doc: str, claim: str, idf: tuple[dict[str, float], float]) -> str:
         words = {word: w for word, w in words.items() if word not in lemmas}
         values = {v for v in values if not absence.has_number(v, numbers)}
     return " ".join(parts[i][0] for i in sorted(chosen))
+
+
+def content_words(text: str) -> list[str]:
+    return [word for word in (m.lower() for m in TERM.findall(text)) if absence.is_content(word)]
+
+
+@lru_cache(maxsize=4)
+def vocabularies(doc: str) -> tuple[frozenset[str], ...]:
+    return tuple(frozenset(content_words(s)) for s in sentences(doc) if len(s) >= SHORTEST_PREMISE)
+
+
+def spread(doc: str, claim: str) -> bool:
+    words = content_words(claim)
+    parts = vocabularies(doc)
+    if not parts:
+        return False
+    best = max(sum(w in part for w in words) for part in parts)
+    return not words or best / len(words) < WINDOW_BELOW

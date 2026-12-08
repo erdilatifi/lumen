@@ -13,7 +13,7 @@ CLAIMS = ROOT / "benchmarks" / "labels" / "claims-swaps.jsonl"
 REQUIRED = 101
 
 
-def measure(probe: run.Probe, rows: list[dict]) -> dict:
+def measure(probe: run.Probe, rows: list[dict], signal: str = "cover") -> dict:
     probe.prepare([row["premise"]["text"] for row in rows])
     out = []
     for row in rows:
@@ -25,9 +25,9 @@ def measure(probe: run.Probe, rows: list[dict]) -> dict:
                 "construction": row["construction"],
                 "label": row["label"],
                 "m57": verdict.pred,
-                "cover": int(signals["cover_supported"]),
+                "cover": int(signals[f"{signal}_supported"]),
                 "score": verdict.score,
-                "cover_score": signals["cover_score"],
+                "cover_score": signals[f"{signal}_score"],
             }
         )
 
@@ -46,15 +46,16 @@ def measure(probe: run.Probe, rows: list[dict]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the swaps claims through M57 and the set-cover rule")
     parser.add_argument("--system", required=True)
+    parser.add_argument("--signal", choices=("cover", "gated"), default="cover")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     rows = [json.loads(line) for line in CLAIMS.read_text(encoding="utf-8").splitlines() if line]
-    probe = run.Probe(args.system, {"cover_score": run.SIGNALS["cover_score"]})
+    probe = run.Probe(args.system, {f"{args.signal}_score": run.SIGNALS[f"{args.signal}_score"]})
     result = {
         "run": os.environ.get("GITHUB_RUN_ID", "local"),
         "commit": os.environ.get("GITHUB_SHA", "local"),
         "system": args.system,
-        **measure(probe, rows),
+        **measure(probe, rows, args.signal),
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

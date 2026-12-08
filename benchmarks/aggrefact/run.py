@@ -85,6 +85,7 @@ class Lumen:
     def check(self, doc: str, claim: str) -> Verdict:
         report = self.module.check(claim, [doc], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
         sentences = report["sentences"]
+        self.sentences = sentences
         verdicts = [s["verdict"] for s in sentences]
         scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in sentences]
         return Verdict(
@@ -109,6 +110,7 @@ SIGNALS: dict[str, Signal] = {
     "novel_name": lambda probe, doc, claim: absence.novel_name(doc, claim),
     "novel_mass": lambda probe, doc, claim: absence.novel_mass(doc, claim, probe.idf),
     "cover_score": lambda probe, doc, claim: probe.cover(doc, claim),
+    "gated_score": lambda probe, doc, claim: probe.gated_cover(doc, claim),
 }
 
 
@@ -134,6 +136,24 @@ class Probe(Lumen):
         premise = cover.premise(doc, claim, self.idf)
         score, supported = self.nli(claim, premise) if premise else (0.0, False)
         return {"cover_score": score, "cover_supported": float(supported)}
+
+    def gated_cover(self, doc: str, claim: str) -> dict[str, float]:
+        scores, passed, calls = [], [], 0
+        for sentence in self.sentences:
+            score = sentence["probability"] if sentence.get("probability") is not None else sentence["score"]
+            supported = sentence["verdict"] == "supported"
+            if cover.spread(doc, sentence["text"]):
+                premise = cover.premise(doc, sentence["text"], self.idf)
+                if premise:
+                    covered, covered_supported = self.nli(sentence["text"], premise)
+                    score, supported, calls = max(score, covered), supported or covered_supported, calls + 1
+            scores.append(score)
+            passed.append(supported)
+        return {
+            "gated_score": float(min(scores, default=0.0)),
+            "gated_supported": float(bool(passed) and all(passed)),
+            "gated_calls": float(calls),
+        }
 
     def check(self, doc: str, claim: str) -> Verdict:
         base = super().check(doc, claim)
