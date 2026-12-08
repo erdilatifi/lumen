@@ -106,6 +106,41 @@ const UNITS: &[(&str, Dim, f64, &str)] = &[
     ("times", Dim::Times, 1.0, "x"),
     ("%", Dim::Percent, 1.0, "%"),
     ("percent", Dim::Percent, 1.0, "%"),
+    ("kilobyte", Dim::Bytes, 1e3, "kb"),
+    ("kilobytes", Dim::Bytes, 1e3, "kb"),
+    ("megabyte", Dim::Bytes, 1e6, "mb"),
+    ("megabytes", Dim::Bytes, 1e6, "mb"),
+    ("gigabyte", Dim::Bytes, 1e9, "gb"),
+    ("gigabytes", Dim::Bytes, 1e9, "gb"),
+    ("terabyte", Dim::Bytes, 1e12, "tb"),
+    ("terabytes", Dim::Bytes, 1e12, "tb"),
+    ("nanoseconds", Dim::Time, 1e-9, "ns"),
+    ("microseconds", Dim::Time, 1e-6, "us"),
+    ("millisecond", Dim::Time, 1e-3, "ms"),
+    ("milliseconds", Dim::Time, 1e-3, "ms"),
+    ("millimetres", Dim::Length, 1e-3, "mm"),
+    ("millimeters", Dim::Length, 1e-3, "mm"),
+    ("centimetres", Dim::Length, 1e-2, "cm"),
+    ("centimeters", Dim::Length, 1e-2, "cm"),
+    ("kilometre", Dim::Length, 1e3, "km"),
+    ("kilometres", Dim::Length, 1e3, "km"),
+    ("kilometer", Dim::Length, 1e3, "km"),
+    ("kilometers", Dim::Length, 1e3, "km"),
+    ("foot", Dim::Length, 0.3048, "ft"),
+    ("feet", Dim::Length, 0.3048, "ft"),
+    ("yard", Dim::Length, 0.9144, "yd"),
+    ("yards", Dim::Length, 0.9144, "yd"),
+    ("kilogram", Dim::Mass, 1e3, "kg"),
+    ("kilograms", Dim::Mass, 1e3, "kg"),
+    ("milligram", Dim::Mass, 1e-3, "mg"),
+    ("milligrams", Dim::Mass, 1e-3, "mg"),
+    ("mg", Dim::Mass, 1e-3, "mg"),
+    ("tonne", Dim::Mass, 1e6, "t"),
+    ("tonnes", Dim::Mass, 1e6, "t"),
+    ("ounce", Dim::Mass, 28.349_523_125, "oz"),
+    ("ounces", Dim::Mass, 28.349_523_125, "oz"),
+    ("euro", Dim::Money, 1.0, "eur"),
+    ("euros", Dim::Money, 1.0, "eur"),
 ];
 const CURRENCIES: &[(&str, &str)] = &[("$", "usd"), ("€", "eur"), ("£", "gbp")];
 const MULTIPLIERS: &[(&str, f64)] = &[
@@ -183,9 +218,80 @@ const HEDGE_PAIRS: &[(&str, &str)] = &[
     ("up", "to"),
 ];
 const YEAR_LEADS: &[&str] = &[
-    "in", "since", "by", "from", "until", "before", "after", "during", "of",
+    "in", "since", "by", "from", "until", "before", "after", "during", "of", "spring", "summer",
+    "autumn", "winter", "early", "late", "circa", "year",
 ];
-const VERSION_LEADS: &[&str] = &["version", "release", "edition", "revision", "draft"];
+const VERSION_LEADS: &[&str] = &[
+    "version", "release", "edition", "revision", "draft", "kernel", "branch", "build", "firmware",
+];
+const CODE_NOUNS: &[&str] = &[
+    "package",
+    "crate",
+    "library",
+    "module",
+    "method",
+    "function",
+    "macro",
+    "trait",
+    "struct",
+    "enum",
+    "command",
+    "subcommand",
+    "flag",
+    "option",
+    "variable",
+    "key",
+    "field",
+    "decorator",
+    "hook",
+    "endpoint",
+];
+const NOT_IDENTIFIERS: &[&str] = &[
+    "new",
+    "old",
+    "same",
+    "other",
+    "main",
+    "first",
+    "second",
+    "third",
+    "next",
+    "last",
+    "previous",
+    "following",
+    "current",
+    "default",
+    "whole",
+    "only",
+    "single",
+    "public",
+    "private",
+    "inner",
+    "outer",
+    "given",
+    "entire",
+    "original",
+    "latest",
+    "above",
+    "below",
+    "required",
+    "optional",
+    "standard",
+    "core",
+    "base",
+    "right",
+    "wrong",
+    "appropriate",
+    "corresponding",
+    "relevant",
+    "underlying",
+    "resulting",
+    "built-in",
+    "external",
+    "internal",
+    "primary",
+    "secondary",
+];
 const TOOLS: &[&str] = &[
     "git",
     "npm",
@@ -505,10 +611,23 @@ impl Scan<'_> {
             if command {
                 let joined = format!("{text} {}", self.tokens[i + 1].text);
                 self.push(Value::Identifier(glossary.identifier(&joined)), i, i + 1);
-            } else if is_identifier(text) && unit(&text.to_lowercase()).is_none() {
+            } else if (is_identifier(text) && unit(&text.to_lowercase()).is_none())
+                || self.named_code(i)
+            {
                 self.push(Value::Identifier(glossary.identifier(text)), i, i);
             }
         }
+    }
+
+    fn named_code(&self, i: usize) -> bool {
+        let text = self.tokens[i].text;
+        i.checked_sub(1).and_then(|p| self.lower(p)).as_deref() == Some("the")
+            && text.chars().all(|c| c.is_ascii_lowercase())
+            && is_content_word(text)
+            && !NOT_IDENTIFIERS.contains(&text)
+            && self
+                .lower(i + 1)
+                .is_some_and(|n| CODE_NOUNS.contains(&n.as_str()))
     }
 
     fn dates(&mut self) {
@@ -525,10 +644,13 @@ impl Scan<'_> {
             let Some(m) = month(text) else { continue };
             let year_at = |j: usize| self.free(j).then(|| self.text(j).and_then(year)).flatten();
             let day_at = |j: usize| self.free(j).then(|| self.text(j).and_then(day)).flatten();
-            if let Some(d) = i.checked_sub(1).and_then(day_at) {
+            let of_before = i.checked_sub(1).and_then(|p| self.lower(p)).as_deref() == Some("of");
+            let day_back = if of_before { 2 } else { 1 };
+            let of_after = self.lower(i + 1).as_deref() == Some("of");
+            if let Some(d) = i.checked_sub(day_back).and_then(day_at) {
                 let y = year_at(i + 1);
                 let last = if y.is_some() { i + 1 } else { i };
-                self.push(Value::Date(y, Some(m), Some(d)), i - 1, last);
+                self.push(Value::Date(y, Some(m), Some(d)), i - day_back, last);
             } else if let Some(d) = day_at(i + 1) {
                 let comma = self.text(i + 2) == Some(",");
                 let (y, last) = match (year_at(i + 2), comma.then(|| year_at(i + 3)).flatten()) {
@@ -539,6 +661,8 @@ impl Scan<'_> {
                 self.push(Value::Date(y, Some(m), Some(d)), i, last);
             } else if let Some(y) = year_at(i + 1) {
                 self.push(Value::Date(Some(y), Some(m), None), i, i + 1);
+            } else if let Some(y) = of_after.then(|| year_at(i + 2)).flatten() {
+                self.push(Value::Date(Some(y), Some(m), None), i, i + 2);
             }
         }
         for i in 0..self.tokens.len() {
@@ -566,6 +690,10 @@ impl Scan<'_> {
                 continue;
             }
             let text = self.tokens[i].text;
+            if let Some(letter) = self.lettered(i) {
+                self.push(Value::Version(vec![letter]), i, i);
+                continue;
+            }
             let digits = if let Some(c) = TAGGED.captures(text) {
                 c.get(1).map(|m| m.as_str())
             } else if MULTI_DOT.is_match(text) || self.versioned(i) {
@@ -577,6 +705,14 @@ impl Scan<'_> {
                 self.push(Value::Version(version(digits)), i, i);
             }
         }
+    }
+
+    fn lettered(&self, i: usize) -> Option<u64> {
+        let mut chars = self.tokens[i].text.chars();
+        let letter = chars.next().filter(char::is_ascii_uppercase)?;
+        let lead = i.checked_sub(1).and_then(|p| self.lower(p))?;
+        (chars.next().is_none() && matches!(lead.as_str(), "revision" | "version" | "edition"))
+            .then_some(u64::from(letter))
     }
 
     fn versioned(&self, i: usize) -> bool {
@@ -595,6 +731,10 @@ impl Scan<'_> {
         };
         let previous = self.tokens[p].text;
         if VERSION_LEADS.contains(&previous.to_lowercase().as_str()) {
+            return true;
+        }
+        let product = previous.chars().any(char::is_uppercase) && IDENTIFIER.is_match(previous);
+        if product && !previous.contains('_') && !previous.starts_with('-') {
             return true;
         }
         if !is_name(previous) {
@@ -753,7 +893,16 @@ fn eligible(value: &Typed) -> bool {
 fn comparable(a: &Typed, b: &Typed) -> bool {
     match (&a.value, &b.value) {
         (Value::Number(x), Value::Number(y)) => {
-            x.dim == y.dim && (x.dim != Dim::None || (x.head.is_some() && x.head == y.head))
+            if x.dim == y.dim {
+                x.dim != Dim::None || (x.head.is_some() && x.head == y.head)
+            } else {
+                x.dim != Dim::None
+                    && y.dim != Dim::None
+                    && x.unit != y.unit
+                    && within(x.low, y.low, y.low)
+                    && a.slot.is_some()
+                    && a.slot == b.slot
+            }
         }
         (Value::Date(..), Value::Date(..))
         | (Value::Version(_), Value::Version(_))
@@ -773,7 +922,8 @@ fn matched(claim: &Typed, evidence: &Typed) -> bool {
 fn same(claim: &Typed, evidence: &Typed) -> bool {
     match (&claim.value, &evidence.value) {
         (Value::Number(x), Value::Number(y)) => {
-            (x.dim != Dim::Money || x.unit == y.unit)
+            x.dim == y.dim
+                && (x.dim != Dim::Money || x.unit == y.unit)
                 && [x.low, x.high].iter().any(|v| within(*v, y.low, y.high))
         }
         (Value::Date(ya, ma, da), Value::Date(yb, mb, db)) => {
