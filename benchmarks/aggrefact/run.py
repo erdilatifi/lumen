@@ -4,10 +4,10 @@ import os
 import platform
 import random
 import re
-import resource
 import sys
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -36,6 +36,7 @@ class Verdict:
     score: float | None
     verdicts: list[str] | None = None
     sentences: list[dict[str, Any]] | None = None
+    signals: dict[str, float] | None = None
 
 
 class System(Protocol):
@@ -84,8 +85,36 @@ class Lumen:
             int(bool(sentences) and all(v == "supported" for v in verdicts)),
             min(scores, default=0.0),
             verdicts,
-            [{"verdict": s["verdict"], "score": s["score"], "reasons": s.get("reasons", [])} for s in sentences],
+            [
+                {
+                    "verdict": s["verdict"],
+                    "score": s["score"],
+                    "reasons": s.get("reasons", []),
+                    "evidence_scores": [e["score"] for e in s.get("evidence", [])],
+                }
+                for s in sentences
+            ],
         )
+
+
+Signal = Callable[["Probe", str, str], float]
+SIGNALS: dict[str, Signal] = {}
+
+
+class Probe(Lumen):
+    def __init__(self, system: str = "probe", signals: dict[str, Signal] | None = None) -> None:
+        super().__init__(system)
+        self.signals = SIGNALS if signals is None else signals
+        self.meta["name"] = "Probe of " + self.meta["name"]
+        self.meta["signals"] = sorted(self.signals)
+
+    def nli(self, claim: str, premise: str) -> float:
+        report = self.module.check(claim, [premise], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
+        return float(min((s["score"] for s in report["sentences"]), default=0.0))
+
+    def check(self, doc: str, claim: str) -> Verdict:
+        base = super().check(doc, claim)
+        return replace(base, signals={name: float(signal(self, doc, claim)) for name, signal in self.signals.items()})
 
 
 class Hhem:
@@ -137,7 +166,15 @@ def build(names: list[str]) -> dict[str, System]:
         "minicheck-roberta": lambda: MiniCheck("minicheck-roberta"),
         "minicheck-flan-t5": lambda: MiniCheck("minicheck-flan-t5"),
     }
-    return {name: Lumen(name) if name.startswith("lumen@") else makers[name]() for name in names}
+    built: dict[str, System] = {}
+    for name in names:
+        if name.startswith("lumen@"):
+            built[name] = Lumen(name)
+        elif name.startswith("probe@"):
+            built[name] = Probe(name)
+        else:
+            built[name] = makers[name]()
+    return built
 
 
 def hardware() -> str:
@@ -172,6 +209,8 @@ def sample(rows: list[dict[str, Any]], limit: int, seed: int) -> list[int]:
 
 
 def peak_rss_mb() -> int:
+    import resource
+
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     for child in Path(f"/proc/{os.getpid()}/task/{os.getpid()}/children").read_text().split():
         status = Path(f"/proc/{child}/status").read_text().splitlines()
@@ -199,11 +238,15 @@ def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, An
             entry["verdicts"] = verdict.verdicts
         if verdict.sentences is not None:
             entry["sentences"] = verdict.sentences
+        if verdict.signals is not None:
+            entry["signals"] = verdict.signals
         out[name] = entry
     return out
 
 
 def run(args: argparse.Namespace) -> None:
+    import resource
+
     resource.setrlimit(resource.RLIMIT_DATA, (MEMORY_CAP_BYTES, MEMORY_CAP_BYTES))
     rows = load_subset(args.subset, args.split, os.environ.get("HF_TOKEN"))
     chosen = sample(rows, args.max_per_subset, args.seed)[args.chunk :: args.chunks]
