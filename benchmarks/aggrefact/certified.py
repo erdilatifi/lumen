@@ -168,11 +168,12 @@ def violations(rows: dict[str, np.ndarray], mask: np.ndarray, model: dict[str, A
 def add_combiner(rows: dict[str, np.ndarray], combiner: dict[str, Any]) -> None:
     raw, p = apply(combiner, rows, np.ones(len(rows["label"]), dtype=bool))
     rows["p"], rows["not_p"] = p, 1 - p
+    rows["raw"], rows["not_raw"] = raw, 1 - raw
     low, high = combiner["t_low"], combiner["t_high"]
     rows["combined_pred"] = ((raw >= high) | ((rows["pred"] == 1) & (raw >= low))).astype(int)
 
 
-def fit(rows: dict[str, np.ndarray], use_combiner: bool = False) -> dict[str, Any]:
+def fit(rows: dict[str, np.ndarray], use_combiner: bool = False, pooled: bool = False) -> dict[str, Any]:
     first = split(rows["subset"])
     combiner = None
     if use_combiner:
@@ -182,10 +183,11 @@ def fit(rows: dict[str, np.ndarray], use_combiner: bool = False) -> dict[str, An
             raw, rows["label"][first], rows["pred"][first], rows["subset"][first]
         )
         add_combiner(rows, combiner)
-        signals, covered = {"supported": "p", "unsupported": "not_p"}, {}
+        name = "raw" if pooled else "p"
+        signals, covered = {"supported": name, "unsupported": f"not_{name}"}, {}
     else:
         signals, covered = choose_signals(rows, first)
-    strata = list(DIMENSIONS)
+    strata = [] if pooled else list(DIMENSIONS)
     history = []
     while True:
         while strata and not sizes_ok(rows, first, strata):
@@ -322,6 +324,7 @@ def main() -> None:
         help="dev result JSON; its thresholds are applied to the test shards",
     )
     parser.add_argument("--combiner", help="stage 5 JSON, used only if it kept the combiner")
+    parser.add_argument("--pooled", action="store_true", help="the variant: raw combiner output, no strata")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     split_name = "test" if args.frozen else "dev"
@@ -333,7 +336,7 @@ def main() -> None:
         if model.get("combiner"):
             add_combiner(rows, model["combiner"])
     else:
-        model = fit(rows, bool(stage5 and stage5["keep"]))
+        model = fit(rows, bool(stage5 and stage5["keep"]), args.pooled)
     mask = np.ones(len(rows["label"]), dtype=bool) if frozen else ~split(rows["subset"])
     result: dict[str, Any] = {
         "split": split_name if frozen else "dev-B",
