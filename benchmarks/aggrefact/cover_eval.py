@@ -161,6 +161,12 @@ def markdown(result: dict[str, Any], audit: dict[str, Any], swaps: dict[str, Any
         "- Latency is measured with the cover call on every claim, so it bounds the gated path from above.",
         f"- Swaps (run {swaps['run']}): M57 {swaps['m57_agreement']} of {swaps['claims']}, "
         f"M57 or cover {swaps['combined_agreement']} of {swaps['claims']}; required {swaps['required']}.",
+        *[
+            f"- Swaps claim {r['id']} ({r['construction']}) passes only through the cover premise: "
+            f"score {r['score']:.3f}, cover_score {r['cover_score']:.3f}."
+            for r in swaps.get("rows", [])
+            if r["label"] != "supported" and r["cover"] and not r["m57"]
+        ],
         "",
         "## By subset",
         "",
