@@ -1,0 +1,38 @@
+# Grounding stage 8: fine-tuned NLI verifier, keep rule
+
+Written 2026-12-08, before any data was generated or any model trained. The test split is not read: stage 6 used the single read.
+
+## Data
+
+- Documents: the Rust Book and Rust Reference (MIT or Apache-2.0), rmcp (Apache-2.0 code, CC-BY-4.0 docs), English Wikinews (CC BY). Windows of 6 to 12 consecutive sentences.
+- Generator: `Qwen/Qwen3-8B` (Apache-2.0). It extracts one fact per sentence index; a chain of 2 to 4 facts sharing a term is sampled by program; it writes one claim for the chain; a second call asks whether the window supports every part of the claim, and a "no" drops the item. A claim whose numbers or capitalised terms are absent from the window is dropped.
+- Negatives: deletion of the sentences carrying one fact of the chain, and a swapped number (`benchmarks/train/negatives.py`). A deletion negative that the generator still calls supported is dropped.
+- Base data: SNLI and MultiNLI (entailment against the rest).
+- No AggreFact data, dev or test, and none of ANLI, WiCE, tasksource, FactCG, MiniCheck or Bespoke data.
+
+**Data gate.** 200 generated items, drawn with seed 0 and half positive, are read one by one against their window. The check is done by the model-building session, not by an independent human, and is reported as such. At most 1 wrong label in 200 (one-sided 95% Clopper-Pearson upper bound below 3%). A failed gate stops this variant.
+
+## Model
+
+Fine-tune `cross-encoder/nli-deberta-v3-small` (primary) and `cross-encoder/nli-deberta-v3-xsmall`, two-class head, 512 tokens, on the generated data mixed with a SNLI and MultiNLI sample. Export to ONNX, quantise to INT8. The `supported` cut is the one with the best balanced accuracy on held-out generated windows and MultiNLI validation, taken from the INT8 file. It is frozen before any dev score is read.
+
+## Measurement
+
+One `aggrefact` run on dev, 1000 claims per subset, seed 0, the shipped xsmall default and each candidate scored on the same claims. All gains are candidate minus shipped, averaged over the 11 subsets; intervals are 95% bootstrap over claims, resampled within subset and paired, 2000 resamples.
+
+## Keep rule
+
+The candidate is kept only if every line holds.
+
+1. Score alone: dev AUROC gain at least +0.03, and balanced accuracy gain at least +2 points with the cut for each held-out subset chosen on the other ten, for both models alike. Both intervals exclude 0.
+2. Best earlier configuration (stage 5 combiner, leave one subset out, fitted separately for each model): AUROC gain at least +0.03 and balanced accuracy gain at least +2 points.
+3. Product verdict (frozen cut): average balanced accuracy not below the shipped default.
+4. Decided claims: with the stage 6 procedure (fit on dev-A, read on dev-B), coverage at 95% precision is at least that of the shipped default, and the dev-B point precision is at least 95%.
+5. Swaps (`claims-swaps.jsonl`): at least 101 of 106.
+6. Human labels (`claims-human-adjudicated.jsonl`): agreement at least 94 of 100, and Cohen's kappa at least 0.60.
+7. Latency: p50 verify time per claim at most 2.5 times that of the shipped default, same machine, same session.
+8. Size: INT8 ONNX file at most 200 MB, and peak resident memory of a verify run at most 1 GB, so that it fits the 5.8 GB machine.
+
+If both candidates pass, the smaller one is kept unless the larger gains at least 0.01 more AUROC.
+
+At most one redesigned variant is allowed, with its rule added to this file before its run. A miss against the rule is a result.
