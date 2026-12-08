@@ -29,7 +29,7 @@ on:
         description: Stop scoring a subset after this long and report the claims scored so far
         default: "165"
       judge:
-        description: 'Endpoint for lumen@<ref>+judge, as JSON {"kind", "base_url", "model"}; the key comes from the secret JUDGE_API_KEY'
+        description: 'Endpoint for lumen@<ref>+judge and probe@<ref>+cascade, as JSON {"kind", "base_url", "model"}; the key comes from the secret JUDGE_API_KEY'
         default: ""
 
 permissions:
@@ -88,10 +88,11 @@ jobs:
           cp target/release/lumen out/lumen
           cp -r configs out/configs
           git rev-parse HEAD > out/commit
-      - if: ${{ matrix.build.backend == 'judge' }}
+      - if: ${{ matrix.build.backend == 'judge' || matrix.build.backend == 'cascade' }}
         name: Write the LLM judge record
         env:
           JUDGE: ${{ inputs.judge }}
+          BACKEND: ${{ matrix.build.backend }}
         run: |
           mkdir -p out/models/backends/judge
           python3 - out/models/backends/judge/judge.json <<'EOF'
@@ -103,11 +104,16 @@ jobs:
           open(sys.argv[1], "w").write(json.dumps(record, indent=2) + chr(10))
           print(json.dumps(record))
           EOF
-          sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: judge/" out/configs/pipelines/default.yaml
-          grep -A3 '^verify:' out/configs/pipelines/default.yaml
-      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' }}
+          target=out/configs
+          if [ "$BACKEND" = cascade ]; then
+            target=out/configs-judge
+            cp -r out/configs "$target"
+          fi
+          sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: judge/" "$target/pipelines/default.yaml"
+          grep -A3 '^verify:' "$target/pipelines/default.yaml"
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' }}
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' }}
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' }}
         name: Export ${{ matrix.build.backend }} with lumen-lab backend-export
         env:
           BACKEND: ${{ matrix.build.backend }}
@@ -139,7 +145,7 @@ jobs:
         chunk: ${{ fromJSON(needs.plan.outputs.chunks) }}
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      JUDGE_API_KEY: ${{ contains(matrix.system, '+judge') && secrets.JUDGE_API_KEY || '' }}
+      JUDGE_API_KEY: ${{ (contains(matrix.system, '+judge') || contains(matrix.system, '+cascade')) && secrets.JUDGE_API_KEY || '' }}
       HF_HUB_DISABLE_TELEMETRY: "1"
       LUMEN_PROFILE: lite
       OMP_NUM_THREADS: "2"
@@ -174,6 +180,8 @@ jobs:
           echo "LUMEN_COMMIT=$(cat "$RUNNER_TEMP/lumen-bin/commit")" >> "$GITHUB_ENV"
           echo "PYTHONPATH=$GITHUB_WORKSPACE/sdk/python" >> "$GITHUB_ENV"
           echo "LUMEN_CONFIGS_DIR=$RUNNER_TEMP/lumen-bin/configs" >> "$GITHUB_ENV"
+          echo "LUMEN_JUDGE_CONFIGS=$RUNNER_TEMP/lumen-bin/configs-judge" >> "$GITHUB_ENV"
+          echo "LUMEN_CASCADE_THRESHOLDS=$GITHUB_WORKSPACE/benchmarks/results/aggrefact-2026-12-08-stage6-dev-pooled.json" >> "$GITHUB_ENV"
           if [ -d "$RUNNER_TEMP/lumen-bin/models" ]; then echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/lumen-bin/models" >> "$GITHUB_ENV"; fi
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:

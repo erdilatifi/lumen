@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import absence
 import atoms
+import cascade
 import cover
 
 DATASET = {
@@ -46,6 +47,8 @@ class Verdict:
     signals: dict[str, float] | None = None
     signal_ms: dict[str, float] | None = None
     atoms: list[dict[str, float]] | None = None
+    local: int | None = None
+    judge: int | None = None
 
 
 class System(Protocol):
@@ -189,6 +192,30 @@ class Probe(Lumen):
         return replace(base, signals=signals, signal_ms=signal_ms, atoms=self.atom_rows)
 
 
+class Cascade(Probe):
+    def __init__(
+        self,
+        system: str = "probe@+cascade",
+        signals: dict[str, Signal] | None = None,
+        judge: cascade.Judge | None = None,
+        thresholds: Path | None = None,
+    ) -> None:
+        super().__init__(system, signals)
+        path = thresholds or Path(os.environ[cascade.THRESHOLDS_ENV])
+        self.frozen = cascade.frozen(path)
+        self.judge = judge or cascade.sidecar_judge(os.environ[cascade.JUDGE_CONFIGS_ENV], LUMEN_TIMEOUT_SECONDS)
+        self.meta["thresholds"] = path.name
+
+    def check(self, doc: str, claim: str) -> Verdict:
+        base = super().check(doc, claim)
+        record = {"claim_words": len(claim.split()), "claim_named": names_a_value(claim)}
+        entry = {"pred": base.pred, "score": base.score, "sentences": base.sentences, "signals": base.signals}
+        local = cascade.local_decision(self.frozen, record, entry)
+        if local != cascade.UNDECIDED:
+            return replace(base, local=local)
+        return replace(base, local=local, judge=self.judge(doc, claim))
+
+
 class Hhem:
     def __init__(self) -> None:
         import torch
@@ -242,6 +269,8 @@ def build(names: list[str]) -> dict[str, System]:
     for name in names:
         if name.startswith("lumen@"):
             built[name] = Lumen(name)
+        elif name.startswith("probe@") and name.partition(":")[0].endswith("+cascade"):
+            built[name] = Cascade(name)
         elif name.startswith("probe@"):
             built[name] = Probe(name)
         else:
@@ -320,6 +349,10 @@ def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, An
             entry["signal_ms"] = verdict.signal_ms
         if verdict.atoms is not None:
             entry["atoms"] = verdict.atoms
+        if verdict.local is not None:
+            entry["local"] = verdict.local
+        if verdict.judge is not None:
+            entry["judge"] = verdict.judge
         out[name] = entry
     return out
 
