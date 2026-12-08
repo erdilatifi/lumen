@@ -64,9 +64,7 @@ def inputs(entry: dict[str, Any]) -> dict[str, float]:
             )
         },
         "spread": float(max(evidence) - min(evidence)) if evidence else 0.0,
-        "mean_sentence": float(np.mean([s["score"] for s in sentences]))
-        if sentences
-        else score,
+        "mean_sentence": float(np.mean([s["score"] for s in sentences])) if sentences else score,
         "log_sentences": math.log(max(len(sentences), 1)),
         "flag_number": float("number_mismatch" in reasons),
         "flag_negation": float("negation_mismatch" in reasons),
@@ -74,9 +72,7 @@ def inputs(entry: dict[str, Any]) -> dict[str, float]:
     }
 
 
-def rows_of(
-    subsets: dict[str, dict[int, dict[str, Any]]], system: str
-) -> dict[str, np.ndarray]:
+def rows_of(subsets: dict[str, dict[int, dict[str, Any]]], system: str) -> dict[str, np.ndarray]:
     names, labels, preds, indexes, values = [], [], [], [], []
     for subset, by_index in sorted(subsets.items()):
         for index, record in sorted(by_index.items()):
@@ -97,19 +93,13 @@ def rows_of(
     }
 
 
-def logistic(
-    x: np.ndarray, y: np.ndarray, weights: np.ndarray, penalty: float
-) -> np.ndarray:
+def logistic(x: np.ndarray, y: np.ndarray, weights: np.ndarray, penalty: float) -> np.ndarray:
     ridge = penalty * weights.sum() * np.diag([0.0] + [1.0] * (x.shape[1] - 1))
     beta = np.zeros(x.shape[1])
     for _ in range(100):
         p = 1 / (1 + np.exp(-np.clip(x @ beta, -30, 30)))
         gradient = x.T @ (weights * (p - y)) + ridge @ beta
-        hessian = (
-            (x * (weights * p * (1 - p))[:, None]).T @ x
-            + ridge
-            + 1e-9 * np.eye(len(beta))
-        )
+        hessian = (x * (weights * p * (1 - p))[:, None]).T @ x + ridge + 1e-9 * np.eye(len(beta))
         step = np.linalg.solve(hessian, gradient)
         beta = beta - step
         if np.abs(step).max() < 1e-8:
@@ -140,25 +130,16 @@ def choose_penalty(x: np.ndarray, y: np.ndarray, weights: np.ndarray) -> float:
         for k in range(FOLDS):
             train, held = fold != k, fold == k
             p = np.clip(
-                probability(
-                    x[held], logistic(x[train], y[train], weights[train], penalty)
-                ),
+                probability(x[held], logistic(x[train], y[train], weights[train], penalty)),
                 1e-9,
                 1 - 1e-9,
             )
-            loss -= float(
-                (
-                    weights[held]
-                    * (y[held] * np.log(p) + (1 - y[held]) * np.log(1 - p))
-                ).sum()
-            )
+            loss -= float((weights[held] * (y[held] * np.log(p) + (1 - y[held]) * np.log(1 - p))).sum())
         losses.append(loss)
     return PENALTIES[int(np.argmin(losses))]
 
 
-def isotonic(
-    values: np.ndarray, labels: np.ndarray, weights: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
+def isotonic(values: np.ndarray, labels: np.ndarray, weights: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     order = np.argsort(values, kind="stable")
     blocks: list[list[float]] = []
     for i in order:
@@ -171,8 +152,7 @@ def isotonic(
             ]
         )
         while len(blocks) > 1 and (
-            blocks[-2][0] * blocks[-1][1] >= blocks[-1][0] * blocks[-2][1]
-            or blocks[-2][3] >= blocks[-1][2]
+            blocks[-2][0] * blocks[-1][1] >= blocks[-1][0] * blocks[-2][1] or blocks[-2][3] >= blocks[-1][2]
         ):
             right = blocks.pop()
             blocks[-1] = [
@@ -197,26 +177,18 @@ def gate(rows: dict[str, np.ndarray], mask: np.ndarray) -> list[str]:
         values = rows[name][mask]
         if np.ptp(values) == 0:
             continue
-        if (
-            audit_signal(values, labels, weights, draws, current)["added_ci95"][0]
-            > ADMIT_BITS
-        ):
+        if audit_signal(values, labels, weights, draws, current)["added_ci95"][0] > ADMIT_BITS:
             kept.append(name)
     return kept
 
 
-def fit(
-    rows: dict[str, np.ndarray], mask: np.ndarray, names: list[str] | None = None
-) -> dict[str, Any]:
+def fit(rows: dict[str, np.ndarray], mask: np.ndarray, names: list[str] | None = None) -> dict[str, Any]:
     names = list(names if names is not None else gate(rows, mask))
     labels = rows["label"][mask]
     weights = balanced_weights(labels, rows["subset"][mask])
     admitted = list(names)
     while True:
-        scale = {
-            n: (float(rows[n][mask].mean()), float(rows[n][mask].std()) or 1.0)
-            for n in names
-        }
+        scale = {n: (float(rows[n][mask].mean()), float(rows[n][mask].std()) or 1.0) for n in names}
         x = design(rows, names, mask, scale)
         penalty = choose_penalty(x, labels, weights)
         beta = logistic(x, labels, weights, penalty)
@@ -243,12 +215,8 @@ def fit(
     }
 
 
-def apply(
-    model: dict[str, Any], rows: dict[str, np.ndarray], mask: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    raw = probability(
-        design(rows, model["inputs"], mask, model["scale"]), np.array(model["beta"])
-    )
+def apply(model: dict[str, Any], rows: dict[str, np.ndarray], mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    raw = probability(design(rows, model["inputs"], mask, model["scale"]), np.array(model["beta"]))
     return raw, np.interp(raw, model["knots"], model["levels"])
 
 
@@ -259,26 +227,16 @@ def calibration_error(labels: np.ndarray, p: np.ndarray, weights: np.ndarray) ->
         here = ids == i
         if here.any():
             w = weights[here]
-            total += (
-                w.sum()
-                / weights.sum()
-                * abs(float((w * (p[here] - labels[here])).sum() / w.sum()))
-            )
+            total += w.sum() / weights.sum() * abs(float((w * (p[here] - labels[here])).sum() / w.sum()))
     return float(total)
 
 
-def fano(
-    values: np.ndarray, labels: np.ndarray, weights: np.ndarray
-) -> dict[str, float]:
+def fano(values: np.ndarray, labels: np.ndarray, weights: np.ndarray) -> dict[str, float]:
     ids = bins(values, 10)
     joint = table((int(ids.max()) + 1, 2), (ids, labels), weights)
     totals = joint.sum(axis=1)
     conditional = float(
-        sum(
-            t / totals.sum() * binary_entropy(float(row[1] / t))
-            for row, t in zip(joint, totals, strict=True)
-            if t > 0
-        )
+        sum(t / totals.sum() * binary_entropy(float(row[1] / t)) for row, t in zip(joint, totals, strict=True) if t > 0)
     )
     return {"conditional_bits": conditional, "error_floor": fano_error(conditional)}
 
@@ -302,9 +260,7 @@ def evaluate(rows: dict[str, np.ndarray]) -> dict[str, Any]:
             "claims": int(here.sum()),
             "auroc_score": auroc(labels[here], rows["score"][here], ones),
             "auroc_combined": auroc(labels[here], raw[here], ones),
-            "bacc_product": bacc(
-                labels[here], rows["pred"][here].astype(float), subsets[here]
-            ),
+            "bacc_product": bacc(labels[here], rows["pred"][here].astype(float), subsets[here]),
             "bacc_combined": bacc(labels[here], decided[here], subsets[here]),
         }
     means = {
@@ -331,9 +287,7 @@ def evaluate(rows: dict[str, np.ndarray]) -> dict[str, Any]:
 
 
 def markdown(result: dict[str, Any], model: dict[str, Any]) -> str:
-    verdict = (
-        "Keep the combiner." if result["keep"] else "Stop: the combiner is not ported."
-    )
+    verdict = "Keep the combiner." if result["keep"] else "Stop: the combiner is not ported."
     lines = [
         "# Grounding stage 5: information-gated combiner on LLM-AggreFact dev",
         "",
@@ -371,8 +325,7 @@ def markdown(result: dict[str, Any], model: dict[str, Any]) -> str:
             f"| {100 * e['bacc_combined']:.1f} | {', '.join(result['folds'][name]['inputs'])} |"
         )
     coefficients = ", ".join(
-        f"{n} {b:+.3f}"
-        for n, b in zip(["intercept", *model["inputs"]], model["beta"], strict=True)
+        f"{n} {b:+.3f}" for n, b in zip(["intercept", *model["inputs"]], model["beta"], strict=True)
     )
     lines += [
         "",
@@ -386,19 +339,13 @@ def markdown(result: dict[str, Any], model: dict[str, Any]) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Apply the stage 5 rule to AggreFact dev probe shards"
-    )
+    parser = argparse.ArgumentParser(description="Apply the stage 5 rule to AggreFact dev probe shards")
     parser.add_argument("--shards", nargs="+", required=True)
     parser.add_argument("--system", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     directories = [Path(d) for d in args.shards]
-    heads = [
-        json.loads(p.read_text(encoding="utf-8"))
-        for d in directories
-        for p in sorted(d.glob("*.json"))
-    ]
+    heads = [json.loads(p.read_text(encoding="utf-8")) for d in directories for p in sorted(d.glob("*.json"))]
     if {h["split"] for h in heads} != {"dev"}:
         raise SystemExit("the rule is measured on dev only")
     rows = rows_of(read(directories), args.system)
@@ -411,9 +358,7 @@ def main() -> None:
     result["model"] = model
     out = Path(args.out)
     text = markdown(result, model)
-    out.with_suffix(".json").write_text(
-        json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    out.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
     out.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
     print(text)
 
