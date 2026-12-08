@@ -31,3 +31,12 @@ Computable at run time: the claim holds a number or a name (yes, no) × sentence
 - Test: coverage per side and total, accuracy on decided claims with Clopper-Pearson intervals, per subset and stratum, and average balanced accuracy of the product verdict.
 - If test coverage at certified 95% is below 15%, stage 8 is the priority.
 - AggreFact cut-offs are not shipped as product defaults.
+
+## One variant, fixed on 2026-12-08 after the first dev result and before it was run
+
+The registered design holds on dev-B and decides 2.0% of it, all on the supported side. Variant:
+
+- the signal is the combiner's raw logistic output (no isotonic step, so no ties), p for supported and 1 - p for unsupported;
+- no strata.
+
+Thresholds, bound, alpha and delta are unchanged. The test split is read with the variant only if its dev-B error is within its dev-A bound on every side that decides and it decides more of dev-B than the registered design; otherwise with the registered design. Whichever is read, dev-B has then been used to choose, so only the test result is an independent check.
