@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BACKEND = "nli-deberta-v3-xsmall"
+BACKEND = "nli-deberta-v3-small"
 QUESTION = "What does the documentation say about this?"
 CLAIM_SETS = {
     "human-adjudicated": "benchmarks/labels/claims-human-adjudicated.jsonl",

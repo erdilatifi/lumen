@@ -33,7 +33,7 @@ jobs:
           cargo build --release --locked -p lumen-cli
           cp target/release/lumen "$RUNNER_TEMP/lumen-head"
       - name: Download the verifier
-        run: target/release/lumen pull nli-deberta-v3-xsmall
+        run: target/release/lumen pull nli-deberta-v3-small
       - name: Scores do not depend on composition or order
         run: cargo test --release --locked -p lumen-cli --test verify_equivalence -- --ignored --nocapture
       - name: Build base
