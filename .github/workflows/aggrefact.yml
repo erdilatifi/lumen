@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
-          python-version: "3.11"
+          python-version: "3.13"
       - name: Encrypt the sampled dev rows; no plain text leaves the runner
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
