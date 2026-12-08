@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "aggrefact"))
 
+import autopsy
 import infoaudit
 import run
 
@@ -90,3 +91,19 @@ def test_probe_records_signals_and_evidence_scores_without_quotes(monkeypatch: p
     assert entry["signals"] == {"half": 0.45}
     assert entry["sentences"][0]["evidence_scores"] == [0.7]
     assert "secret text" not in str(entry)
+
+
+def test_autopsy_samples_errors_in_proportion_and_bounds_shares() -> None:
+    def record(index: int) -> dict[str, object]:
+        entry = {"pred": 1 - index % 2, "score": index / 1000, "error": None}
+        return {"i": index, "label": index % 2, "systems": {"s": entry}}
+
+    subsets = {"a": {i: record(i) for i in range(600)}, "b": {i: record(i) for i in range(300)}}
+    sampled = autopsy.draw(subsets, "s")
+    assert len(sampled) == 300
+    assert sum(r["subset"] == "a" for r in sampled) in (199, 200, 201)
+    assert sum(r["owner"] for r in sampled) == 50
+    assert sampled == autopsy.draw(subsets, "s")
+    assert autopsy.clopper_pearson(0, 10) == (0.0, pytest.approx(0.3085, abs=1e-4))
+    assert autopsy.clopper_pearson(5, 10) == (pytest.approx(0.1871, abs=1e-4), pytest.approx(0.8129, abs=1e-4))
+    assert autopsy.kappa(["x", "y"], ["x", "y"]) == 1.0
