@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ablation import read
 from absence_eval import bacc, split
-from combine import apply, inputs
+from combine import apply, inputs, two_cuts
+from combine import fit as fit_combiner
 
 ALPHA = 0.05
 DELTA = 0.05
@@ -26,11 +27,7 @@ MERGE_ORDER = ("long", "multi", "named")
 
 def log_cdf(k: int, n: int, p: float) -> float:
     terms = [
-        math.lgamma(n + 1)
-        - math.lgamma(i + 1)
-        - math.lgamma(n - i + 1)
-        + i * math.log(p)
-        + (n - i) * math.log1p(-p)
+        math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * math.log(p) + (n - i) * math.log1p(-p)
         for i in range(k + 1)
     ]
     top = max(terms)
@@ -54,9 +51,7 @@ def cp_lower(k: int, n: int, delta: float = DELTA) -> float:
     return 0.0 if n == 0 else 1.0 - cp_upper(n - k, n, delta)
 
 
-def rows_of(
-    subsets: dict[str, dict[int, dict[str, Any]]], system: str
-) -> dict[str, np.ndarray]:
+def rows_of(subsets: dict[str, dict[int, dict[str, Any]]], system: str) -> dict[str, np.ndarray]:
     out: dict[str, list[Any]] = {}
     for subset, by_index in sorted(subsets.items()):
         for _, record in sorted(by_index.items()):
@@ -84,15 +79,11 @@ def rows_of(
 def cells(rows: dict[str, np.ndarray], kept: list[str]) -> np.ndarray:
     names = np.full(len(rows["label"]), "", dtype=object)
     for dimension in kept:
-        names = names + np.array(
-            [f"{dimension}={v} " for v in rows[dimension]], dtype=object
-        )
+        names = names + np.array([f"{dimension}={v} " for v in rows[dimension]], dtype=object)
     return np.array([n.strip() or "all" for n in names])
 
 
-def sequence(
-    signal: np.ndarray, correct: np.ndarray, delta: float = DELTA
-) -> dict[str, Any] | None:
+def sequence(signal: np.ndarray, correct: np.ndarray, delta: float = DELTA) -> dict[str, Any] | None:
     order = np.argsort(-signal, kind="stable")
     ranked, right = signal[order], correct[order]
     errors = np.cumsum(~right)
@@ -113,9 +104,7 @@ def sequence(
     return best
 
 
-def decide(
-    rows: dict[str, np.ndarray], mask: np.ndarray, model: dict[str, Any]
-) -> np.ndarray:
+def decide(rows: dict[str, np.ndarray], mask: np.ndarray, model: dict[str, Any]) -> np.ndarray:
     names = cells(rows, model["strata"])
     sides = np.zeros((2, len(rows["label"])), dtype=bool)
     for index, side in enumerate(("supported", "unsupported")):
@@ -141,9 +130,7 @@ def fit_cells(
     for side, label in (("supported", 1), ("unsupported", 0)):
         for cell in sorted(set(names[mask])):
             here = mask & (names == cell)
-            cuts[side][cell] = sequence(
-                rows[signals[side]][here], rows["label"][here] == label, delta
-            )
+            cuts[side][cell] = sequence(rows[signals[side]][here], rows["label"][here] == label, delta)
     return {"signals": signals, "strata": strata, "cuts": cuts}
 
 
@@ -152,9 +139,7 @@ def sizes_ok(rows: dict[str, np.ndarray], mask: np.ndarray, strata: list[str]) -
     return bool(counts.min() >= MIN_CELL)
 
 
-def choose_signals(
-    rows: dict[str, np.ndarray], mask: np.ndarray
-) -> tuple[dict[str, str], dict[str, int]]:
+def choose_signals(rows: dict[str, np.ndarray], mask: np.ndarray) -> tuple[dict[str, str], dict[str, int]]:
     chosen, covered = {}, {}
     for side, label, candidates in (
         ("supported", 1, SUPPORTED),
@@ -167,9 +152,7 @@ def choose_signals(
     return chosen, covered
 
 
-def violations(
-    rows: dict[str, np.ndarray], mask: np.ndarray, model: dict[str, Any]
-) -> list[str]:
+def violations(rows: dict[str, np.ndarray], mask: np.ndarray, model: dict[str, Any]) -> list[str]:
     names = cells(rows, model["strata"])[mask]
     labels = rows["label"][mask]
     chosen = decide(rows, mask, model)
@@ -177,18 +160,31 @@ def violations(
     for side, label in (("supported", 1), ("unsupported", 0)):
         for cell, cut in model["cuts"][side].items():
             here = (names == cell) & (chosen == label)
-            if (
-                cut is not None
-                and here.any()
-                and (labels[here] != label).mean() > cut["bound"]
-            ):
+            if cut is not None and here.any() and (labels[here] != label).mean() > cut["bound"]:
                 failed.append(f"{side} {cell}")
     return failed
 
 
-def fit(rows: dict[str, np.ndarray]) -> dict[str, Any]:
+def add_combiner(rows: dict[str, np.ndarray], combiner: dict[str, Any]) -> None:
+    raw, p = apply(combiner, rows, np.ones(len(rows["label"]), dtype=bool))
+    rows["p"], rows["not_p"] = p, 1 - p
+    low, high = combiner["t_low"], combiner["t_high"]
+    rows["combined_pred"] = ((raw >= high) | ((rows["pred"] == 1) & (raw >= low))).astype(int)
+
+
+def fit(rows: dict[str, np.ndarray], use_combiner: bool = False) -> dict[str, Any]:
     first = split(rows["subset"])
-    signals, covered = choose_signals(rows, first)
+    combiner = None
+    if use_combiner:
+        combiner = fit_combiner(rows, first)
+        raw, _ = apply(combiner, rows, first)
+        combiner["t_low"], combiner["t_high"] = two_cuts(
+            raw, rows["label"][first], rows["pred"][first], rows["subset"][first]
+        )
+        add_combiner(rows, combiner)
+        signals, covered = {"supported": "p", "unsupported": "not_p"}, {}
+    else:
+        signals, covered = choose_signals(rows, first)
     strata = list(DIMENSIONS)
     history = []
     while True:
@@ -207,6 +203,7 @@ def fit(rows: dict[str, np.ndarray]) -> dict[str, Any]:
         "signal_coverage": covered,
         "history": history,
         "simultaneous": simultaneous,
+        "combiner": combiner,
     }
 
 
@@ -221,34 +218,25 @@ def part(labels: np.ndarray, chosen: np.ndarray) -> dict[str, Any]:
             "correct": k,
             "coverage": n / len(labels) if len(labels) else 0.0,
             "accuracy": k / n if n else None,
-            "ci95": [cp_lower(k, n, 0.025), 1 - cp_lower(n - k, n, 0.025)]
-            if n
-            else None,
+            "ci95": [cp_lower(k, n, 0.025), 1 - cp_lower(n - k, n, 0.025)] if n else None,
         }
     return out
 
 
-def report(
-    rows: dict[str, np.ndarray], mask: np.ndarray, model: dict[str, Any]
-) -> dict[str, Any]:
+def report(rows: dict[str, np.ndarray], mask: np.ndarray, model: dict[str, Any]) -> dict[str, Any]:
     labels, subsets = rows["label"][mask], rows["subset"][mask]
     chosen = decide(rows, mask, model)
     names = cells(rows, model["strata"])[mask]
-    by_subset = {
-        str(s): part(labels[subsets == s], chosen[subsets == s])
-        for s in np.unique(subsets)
-    }
+    by_subset = {str(s): part(labels[subsets == s], chosen[subsets == s]) for s in np.unique(subsets)}
     return {
         "pooled": part(labels, chosen),
-        "mean_subset_coverage": float(
-            np.mean([e["total"]["coverage"] for e in by_subset.values()])
-        ),
+        "mean_subset_coverage": float(np.mean([e["total"]["coverage"] for e in by_subset.values()])),
         "subsets": by_subset,
-        "strata": {
-            str(c): part(labels[names == c], chosen[names == c])
-            for c in np.unique(names)
-        },
+        "strata": {str(c): part(labels[names == c], chosen[names == c]) for c in np.unique(names)},
         "bacc_every_claim": bacc(labels, rows["pred"][mask].astype(float), subsets),
+        "bacc_combined": bacc(labels, rows["combined_pred"][mask].astype(float), subsets)
+        if "combined_pred" in rows
+        else None,
     }
 
 
@@ -260,9 +248,7 @@ def line(name: str, e: dict[str, Any]) -> str:
     cells_ = [name, str(e["claims"])]
     for side in ("supported", "unsupported", "total"):
         s = e[side]
-        interval = (
-            "" if s["ci95"] is None else f" [{pct(s['ci95'][0])}, {pct(s['ci95'][1])}]"
-        )
+        interval = "" if s["ci95"] is None else f" [{pct(s['ci95'][0])}, {pct(s['ci95'][1])}]"
         cells_.append(f"{pct(s['coverage'])}% at {pct(s['accuracy'])}{interval}")
     return "| " + " | ".join(cells_) + " |"
 
@@ -293,6 +279,7 @@ def markdown(result: dict[str, Any]) -> str:
         f"- Signals: supported `{model['signals']['supported']}`, unsupported `{model['signals']['unsupported']}`.",
         f"- Strata kept: {', '.join(model['strata']) or 'none'}.",
         f"- Average BAcc of the product verdict on every claim: {pct(result['report']['bacc_every_claim'])}.",
+        f"- Average BAcc of the stage 5 override verdict on every claim: {pct(result['report']['bacc_combined'])}.",
         f"- Coverage, mean of subsets: {pct(result['report']['mean_subset_coverage'])}%.",
     ]
     lines += table("Pooled", {"all": result["report"]["pooled"]})
@@ -319,51 +306,34 @@ def markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def load(
-    directories: list[Path], system: str, expected: str
-) -> tuple[dict[str, np.ndarray], list[str]]:
-    heads = [
-        json.loads(p.read_text(encoding="utf-8"))
-        for d in directories
-        for p in sorted(d.glob("*.json"))
-    ]
+def load(directories: list[Path], system: str, expected: str) -> tuple[dict[str, np.ndarray], list[str]]:
+    heads = [json.loads(p.read_text(encoding="utf-8")) for d in directories for p in sorted(d.glob("*.json"))]
     if {h["split"] for h in heads} != {expected}:
         raise SystemExit(f"expected {expected} shards")
     return rows_of(read(directories), system), sorted({h["run"]["id"] for h in heads})
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Fit certified abstention on dev, or apply a frozen fit to test"
-    )
+    parser = argparse.ArgumentParser(description="Fit certified abstention on dev, or apply a frozen fit to test")
     parser.add_argument("--shards", nargs="+", required=True)
     parser.add_argument("--system", required=True)
     parser.add_argument(
         "--frozen",
         help="dev result JSON; its thresholds are applied to the test shards",
     )
-    parser.add_argument(
-        "--combiner", help="stage 5 JSON, used only if it kept the combiner"
-    )
+    parser.add_argument("--combiner", help="stage 5 JSON, used only if it kept the combiner")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     split_name = "test" if args.frozen else "dev"
     rows, runs = load([Path(d) for d in args.shards], args.system, split_name)
-    frozen = (
-        json.loads(Path(args.frozen).read_text(encoding="utf-8"))
-        if args.frozen
-        else None
-    )
-    stage5 = (
-        json.loads(Path(args.combiner).read_text(encoding="utf-8"))
-        if args.combiner
-        else None
-    )
-    if stage5 and stage5["keep"]:
-        _, p = apply(stage5["model"], rows, np.ones(len(rows["label"]), dtype=bool))
-        rows["score"], rows["not_score"] = p, 1 - p
-        globals()["SUPPORTED"], globals()["UNSUPPORTED"] = ("score",), ("not_score",)
-    model = frozen["model"] if frozen else fit(rows)
+    frozen = json.loads(Path(args.frozen).read_text(encoding="utf-8")) if args.frozen else None
+    stage5 = json.loads(Path(args.combiner).read_text(encoding="utf-8")) if args.combiner else None
+    if frozen:
+        model = frozen["model"]
+        if model.get("combiner"):
+            add_combiner(rows, model["combiner"])
+    else:
+        model = fit(rows, bool(stage5 and stage5["keep"]))
     mask = np.ones(len(rows["label"]), dtype=bool) if frozen else ~split(rows["subset"])
     result: dict[str, Any] = {
         "split": split_name if frozen else "dev-B",
@@ -375,9 +345,7 @@ def main() -> None:
     }
     out = Path(args.out)
     text = markdown(result)
-    out.with_suffix(".json").write_text(
-        json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    out.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
     out.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
     print(text)
 
