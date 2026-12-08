@@ -2,9 +2,13 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "aggrefact"))
 
 import absence
+import absence_eval
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -63,3 +67,23 @@ def test_novel_mass_weights_rare_words() -> None:
     common = absence.novel_mass(docs[0], "The bridge market.", idf)
     assert rare > common > 0.0
     assert absence.novel_mass(docs[0], "It is.", idf) == 0.0
+
+
+def test_rules_are_fitted_on_dev_a_and_bounded_on_dev_b() -> None:
+    labels = np.array([0, 1] * 200)
+    rows = {
+        "subset": np.array(["a"] * 200 + ["b"] * 200),
+        "label": labels,
+        "pred": np.zeros(400, dtype=int),
+        "score": np.full(400, 0.9),
+        "number": labels == 0,
+        "name": np.zeros(400, dtype=bool),
+        "mass": np.where(labels == 0, 0.8, 0.1),
+    }
+    result = absence_eval.evaluate(rows, rounds=20)
+    side = result["unsupported_side"]["novel_number or novel_name"]["dev-B"]
+    assert (side["claims"], side["decided"], side["accuracy"]) == (160, int((labels == 0)[~absence_eval.split(rows["subset"])].sum()), 1.0)
+    assert side["accuracy_lower"] == pytest.approx(0.05 ** (1 / side["decided"]))
+    assert result["ship_unsupported_side"]
+    assert result["bacc"]["score and mass"]["dev-B"]["bacc"] == 1.0
+    assert result["bacc"]["score only"]["dev-B"]["bacc"] == 0.5
