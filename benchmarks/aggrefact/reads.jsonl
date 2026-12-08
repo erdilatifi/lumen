@@ -13,3 +13,4 @@
 {"at":"2026-12-08","tier":"test","purpose":"selective prediction: the dev-fitted abstention cut-off (supported at score >= 0.9914, no unsupported side) applied to the M57 test records already read; no new scoring","candidate":"lumen (M57, 47760a5)","milestone":"M57","run":47912281515,"reuse":true}
 {"at":"2026-12-08","tier":"dev","purpose":"default verifier rule: nli-deberta-v3-small on M57 code, beside the shipped xsmall for paired latency","candidate":"lumen@8e893b2, lumen@abl-small-m57","milestone":"M57","run":47948519077}
 {"at":"2026-12-08","tier":"dev","purpose":"margin under a release-risk cap: M57 code built at margin 0.45 for offline replay","candidate":"lumen@abl-m57-margin45","milestone":"M57","run":47966879601}
+{"at":"2026-12-08","tier":"test","purpose":"published figure after the margin refit: NLI margin 0.35 under the 5% release-risk cap, standard and high assurance","candidate":"lumen@ab25b74, lumen@ab25b74:high","milestone":"M57","run":47998353616}
