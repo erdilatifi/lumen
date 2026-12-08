@@ -1,0 +1,97 @@
+{
+  "split": "test",
+  "target": 0.95,
+  "z": 1.645,
+  "rounds": 2000,
+  "systems": {
+    "lumen": {
+      "cutoffs": {
+        "supported_at": 0.9914,
+        "unsupported_at": null,
+        "claims": 9585
+      },
+      "claims": 8972,
+      "decided": 700,
+      "coverage": 0.0780205082478823,
+      "accuracy": 0.9628571428571429,
+      "ci95": {
+        "coverage": [
+          0.07267053053945609,
+          0.08348194382523406
+        ],
+        "accuracy": [
+          0.9471544715447154,
+          0.975975975975976
+        ]
+      },
+      "subsets": {
+        "AggreFact-CNN": {
+          "claims": 558,
+          "decided": 19,
+          "coverage": 0.034050179211469536,
+          "accuracy": 0.8947368421052632
+        },
+        "AggreFact-XSum": {
+          "claims": 558,
+          "decided": 5,
+          "coverage": 0.008960573476702509,
+          "accuracy": 1.0
+        },
+        "ClaimVerify": {
+          "claims": 1000,
+          "decided": 162,
+          "coverage": 0.162,
+          "accuracy": 0.9691358024691358
+        },
+        "ExpertQA": {
+          "claims": 1000,
+          "decided": 14,
+          "coverage": 0.014,
+          "accuracy": 1.0
+        },
+        "FactCheck-GPT": {
+          "claims": 1000,
+          "decided": 16,
+          "coverage": 0.016,
+          "accuracy": 0.8125
+        },
+        "Lfqa": {
+          "claims": 1000,
+          "decided": 157,
+          "coverage": 0.157,
+          "accuracy": 1.0
+        },
+        "RAGTruth": {
+          "claims": 1000,
+          "decided": 93,
+          "coverage": 0.093,
+          "accuracy": 1.0
+        },
+        "Reveal": {
+          "claims": 1000,
+          "decided": 79,
+          "coverage": 0.079,
+          "accuracy": 0.8860759493670886
+        },
+        "TofuEval-MediaS": {
+          "claims": 726,
+          "decided": 59,
+          "coverage": 0.081267217630854,
+          "accuracy": 0.9661016949152542
+        },
+        "TofuEval-MeetB": {
+          "claims": 772,
+          "decided": 91,
+          "coverage": 0.11787564766839378,
+          "accuracy": 0.945054945054945
+        },
+        "Wice": {
+          "claims": 358,
+          "decided": 5,
+          "coverage": 0.013966480446927373,
+          "accuracy": 1.0
+        }
+      }
+    }
+  }
+}

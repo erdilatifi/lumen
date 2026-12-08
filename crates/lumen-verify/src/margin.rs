@@ -1,5 +1,5 @@
 pub const LEXICAL: f32 = 0.30;
-pub const NLI: f32 = 0.45;
+pub const NLI: f32 = 0.35;
 
 use lumen_core::traits::Tuning;
 

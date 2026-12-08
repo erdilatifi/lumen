@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 442" width="750" height="442" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" color="#111" role="img" aria-label="Balanced accuracy on LLM-AggreFact per subset">
-<rect width="750" height="442" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 442" width="1120" height="442" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" color="#111" role="img" aria-label="Balanced accuracy on LLM-AggreFact per subset">
+<rect width="1120" height="442" fill="#fff"/>
 <line x1="170.0" y1="48" x2="170.0" y2="380" stroke="#ddd"/>
 <text x="170.0" y="398" text-anchor="middle" fill="#444">50</text>
 <line x1="280.0" y1="48" x2="280.0" y2="380" stroke="#ddd"/>
@@ -14,67 +14,93 @@
 <text x="720.0" y="398" text-anchor="middle" fill="#444">100</text>
 <text x="445.0" y="418" text-anchor="middle" fill="#444">balanced accuracy, percent (50 = chance)</text>
 <text x="158" y="60" text-anchor="end">AggreFact-CNN</text>
-<g color="#000000"><circle cx="223.6" cy="56.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="230.9" cy="56.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="258.5" y="51.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="223.6" cy="56.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="312.1" cy="56.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="316.7" y="51.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="384.9" y="51.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="88" text-anchor="end">AggreFact-XSum</text>
-<g color="#000000"><circle cx="216.1" cy="84.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="235.3" cy="84.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="253.8" y="79.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="216.1" cy="84.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="396.1" cy="84.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="393.8" y="79.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="432.4" y="79.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="116" text-anchor="end">ClaimVerify</text>
-<g color="#000000"><circle cx="381.4" cy="112.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="390.6" cy="112.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="386.7" y="107.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="381.4" cy="112.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="433.6" cy="112.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="463.4" y="107.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="440.3" y="107.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="144" text-anchor="end">ExpertQA</text>
-<g color="#000000"><circle cx="209.0" cy="140.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="210.3" cy="140.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="211.7" y="135.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="209.0" cy="140.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="266.0" cy="140.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="254.0" y="135.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="290.1" y="135.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="172" text-anchor="end">FactCheck-GPT</text>
-<g color="#000000"><circle cx="307.6" cy="168.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="365.9" cy="168.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="395.4" y="163.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="307.6" cy="168.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="406.4" cy="168.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="419.9" y="163.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="415.1" y="163.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="200" text-anchor="end">Lfqa</text>
-<g color="#000000"><circle cx="435.7" cy="196.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="455.2" cy="196.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="478.6" y="191.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="435.7" cy="196.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="534.4" cy="196.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="543.6" y="191.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="544.1" y="191.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="228" text-anchor="end">RAGTruth</text>
-<g color="#000000"><circle cx="307.8" cy="224.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="329.5" cy="224.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="327.4" y="219.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="307.8" cy="224.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="354.3" cy="224.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="416.6" y="219.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="394.6" y="219.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="256" text-anchor="end">Reveal</text>
-<g color="#000000"><circle cx="524.3" cy="252.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="550.4" cy="252.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="540.5" y="247.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="524.3" cy="252.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="568.0" cy="252.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="599.4" y="247.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="569.1" y="247.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="284" text-anchor="end">TofuEval-MediaS</text>
-<g color="#000000"><circle cx="298.9" cy="280.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="333.3" cy="280.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="347.8" y="275.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="298.9" cy="280.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="366.9" cy="280.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="406.7" y="275.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="424.9" y="275.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="312" text-anchor="end">TofuEval-MeetB</text>
-<g color="#000000"><circle cx="313.6" cy="308.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="359.0" cy="308.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="383.9" y="303.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="313.6" cy="308.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="412.9" cy="308.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="450.8" y="303.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="465.8" y="303.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="340" text-anchor="end">Wice</text>
-<g color="#000000"><circle cx="253.0" cy="336.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="272.8" cy="336.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="310.7" y="331.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="253.0" cy="336.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="465.0" cy="336.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="358.8" y="331.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="412.1" y="331.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <text x="158" y="368" text-anchor="end" font-weight="bold">Average</text>
-<g color="#000000"><circle cx="315.5" cy="364.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#000000"><circle cx="339.4" cy="364.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><rect x="354.1" y="359.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
+<g color="#999999"><circle cx="315.5" cy="364.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="410.5" cy="364.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="420.3" y="359.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#666666"><rect x="433.9" y="359.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g>
 <g color="#000000"><circle cx="40.0" cy="20.0" r="5" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g><text x="52" y="24">Lumen verifier</text>
-<g color="#000000"><circle cx="220.0" cy="20.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g><text x="232" y="24">HHEM-2.1-Open</text>
-<g color="#666666"><rect x="395.5" y="15.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g><text x="412" y="24">MiniCheck-RoBERTa-L</text>
-<g color="#666666"><rect x="575.5" y="15.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g><text x="592" y="24">MiniCheck-Flan-T5-L</text>
+<g color="#999999"><rect x="215.5" y="15.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g><text x="232" y="24">Lumen M57 at margin 0.05</text>
+<g color="#999999"><circle cx="400.0" cy="20.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g><text x="412" y="24">Lumen 0.1.2, before</text>
+<g color="#000000"><circle cx="580.0" cy="20.0" r="5" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g><text x="592" y="24">HHEM-2.1-Open</text>
+<g color="#666666"><rect x="755.5" y="15.5" width="9" height="9" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></g><text x="772" y="24">MiniCheck-RoBERTa-L</text>
+<g color="#666666"><rect x="935.5" y="15.5" width="9" height="9" fill="var(--paper,#fff)" stroke="currentColor" stroke-width="1.5"/></g><text x="952" y="24">MiniCheck-Flan-T5-L</text>
 </svg>

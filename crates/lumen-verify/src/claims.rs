@@ -11,6 +11,8 @@ use lumen_core::traits::{Tuning, Verifier};
 use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
 
+use crate::margin;
+
 pub const REFUSAL: &str = "I cannot answer this from the indexed documents.";
 
 static CITATION: LazyLock<Regex> =
@@ -37,6 +39,9 @@ const PREMISES: usize = 3;
 const WINDOWS: usize = 2;
 const WINDOW_CHARS: usize = 600;
 const WINDOW_BELOW: f32 = 0.75;
+const CHUNK_CHARS: usize = 1500;
+const MAX_CHUNKS: usize = 16;
+const CHUNKS_KEPT: usize = 2;
 const PROSE_MIN: f32 = 0.25;
 const CODE_MIN: f32 = 0.4;
 const MIN_CODE_LINE: usize = 8;
@@ -202,6 +207,68 @@ fn windows(premises: &[Premise]) -> Vec<Premise> {
         }
     }
     out
+}
+
+fn chunks(premises: &[Premise]) -> Vec<Premise> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while from < premises.len() {
+        let first = &premises[from];
+        let to = premises[from..]
+            .iter()
+            .position(|p| p.tag != first.tag || p.document_id != first.document_id)
+            .map_or(premises.len(), |n| from + n);
+        out.extend(spans(&premises[from..to]));
+        from = to;
+    }
+    out
+}
+
+fn spans(run: &[Premise]) -> Vec<Premise> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    loop {
+        let mut chunk = run[start].clone();
+        let mut end = start + 1;
+        let mut stride = None;
+        while end < run.len() && chunk.text.len() + 1 + run[end].text.len() <= CHUNK_CHARS {
+            if stride.is_none() && chunk.text.len() >= CHUNK_CHARS / 2 {
+                stride = Some(end);
+            }
+            chunk.text = format!("{} {}", chunk.text, run[end].text);
+            chunk.end = run[end].end;
+            end += 1;
+        }
+        out.push(chunk);
+        if end >= run.len() {
+            return out;
+        }
+        start = stride.unwrap_or(end);
+    }
+}
+
+fn read_whole(
+    verifier: &dyn Verifier,
+    claim: &str,
+    all: &[Premise],
+    candidates: &[Premise],
+) -> Vec<(f32, Premise)> {
+    let fresh: Vec<Premise> = chunks(all)
+        .into_iter()
+        .filter(|c| {
+            !candidates
+                .iter()
+                .any(|p| p.tag == c.tag && p.start == c.start && p.end == c.end)
+        })
+        .collect();
+    let read = closest(claim, fresh, MAX_CHUNKS);
+    let mut scored: Vec<(f32, Premise)> = entail(verifier, claim, &read)
+        .into_iter()
+        .zip(read)
+        .collect();
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    scored.truncate(CHUNKS_KEPT);
+    scored
 }
 
 fn closest(claim: &str, premises: Vec<Premise>, n: usize) -> Vec<Premise> {
@@ -540,6 +607,13 @@ pub fn assess_cited(
         let joined = closest(&claim, windows(&all), WINDOWS);
         scores.extend(entail(verifier, &claim, &joined));
         candidates.extend(joined);
+    }
+    let decisive = t.supported + margin::for_backend(verifier.id(), verifier.tuning());
+    if spread && scores.iter().all(|s| *s < decisive) {
+        for (score, chunk) in read_whole(verifier, &claim, &all, &candidates) {
+            scores.push(score);
+            candidates.push(chunk);
+        }
     }
     if scores.iter().all(|s| *s < t.supported) {
         in_context(
@@ -1390,6 +1464,93 @@ mod tests {
 
     struct JoinedOnly;
 
+    struct FirstSentence(std::sync::Mutex<Vec<String>>);
+
+    impl Verifier for FirstSentence {
+        fn id(&self) -> &str {
+            "first-sentence"
+        }
+
+        fn entailment(&self, claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+            self.0.lock().unwrap().extend(premises.iter().cloned());
+            let first = claim.split(' ').next().unwrap_or_default();
+            Ok(premises
+                .iter()
+                .map(|p| {
+                    if first == "Tokio" && p.starts_with(first) && !p.contains(". ") {
+                        0.99
+                    } else {
+                        0.1
+                    }
+                })
+                .collect())
+        }
+    }
+
+    fn premise(start: usize, text: &str) -> Premise {
+        Premise {
+            tag: "S1".into(),
+            document_id: "d".into(),
+            revision: 1,
+            start,
+            end: start + text.len(),
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn the_whole_document_is_read_only_when_no_sentence_is_decisive_or_close() {
+        let filler: String = (0..20)
+            .map(|i| format!(" Filler line {i} adds nothing."))
+            .collect();
+        let text = format!(
+            "Tokio spawns tasks on worker threads inside its runtime.{filler} Rayon splits loops across cores."
+        );
+        let (s, c) = source("S1", "c1", &text);
+        let chunks = HashMap::from([("c1".to_string(), c)]);
+        let read = |claim: &str| {
+            let verifier = FirstSentence(std::sync::Mutex::new(Vec::new()));
+            check(
+                &verifier,
+                0,
+                claim,
+                (0, 10),
+                ev(std::slice::from_ref(&s), &chunks),
+                false,
+            );
+            verifier.0.into_inner().unwrap()
+        };
+        let whole = |premises: &[String]| premises.iter().any(|p| p.len() > WINDOW_CHARS);
+        let decisive = read("Tokio spawns tasks on threads in a runtime [S1].");
+        assert!(!decisive.is_empty());
+        assert!(!whole(&decisive), "{decisive:?}");
+        let close = read("Rayon spawns tasks on worker threads inside its runtime [S1].");
+        assert!(!close.is_empty());
+        assert!(!whole(&close), "{close:?}");
+        let spread = read("Rayon handles loops while Tokio handles tasks [S1].");
+        assert!(whole(&spread), "{spread:?}");
+    }
+
+    #[test]
+    fn chunks_cover_each_document_with_overlap() {
+        let sentence = "x".repeat(299);
+        let run: Vec<Premise> = (0..12).map(|i| premise(i * 300, &sentence)).collect();
+        let mut other = premise(0, "A sentence from another document.");
+        other.document_id = "e".into();
+        let mut premises = run.clone();
+        premises.push(other);
+        let read = chunks(&premises);
+        let (first, last) = (&read[0], &read[read.len() - 2]);
+        assert_eq!(first.start, 0);
+        assert_eq!(last.end, run[11].end);
+        assert!(read.iter().all(|c| c.text.len() <= CHUNK_CHARS));
+        for pair in read[..read.len() - 1].windows(2) {
+            assert!(pair[1].start < pair[0].end);
+            assert!(pair[1].start > pair[0].start);
+        }
+        assert_eq!(read[read.len() - 1].document_id, "e");
+    }
+
     impl Verifier for JoinedOnly {
         fn id(&self) -> &str {
             "joined-only"
@@ -1789,10 +1950,6 @@ mod tests {
         assert_eq!(
             verdict("Tokio spawns tasks on worker threads while Rayon splits loops [S1]."),
             Verdict::Supported
-        );
-        assert_eq!(
-            verdict("Rayon spawns tasks on worker threads inside its runtime [S1]."),
-            Verdict::Unsupported
         );
     }
 

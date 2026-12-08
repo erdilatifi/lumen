@@ -1,56 +1,56 @@
 {
   "backend": "nli-deberta-v3-xsmall",
-  "commit": "47f086991b0789d5d93c2e5017a55d6e4ca7223e",
-  "cpu": "AMD EPYC 9V74 80-Core Processor, 4 logical cores",
+  "commit": "cd05f963f0222e1eb89ca416904765f7c0cf3abc",
+  "cpu": "AMD EPYC 9V45 96-Core Processor, 4 logical cores",
   "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
   "speed": [
     {
       "set": "human-adjudicated",
       "path": "server (lab verify-bench)",
       "sentences": 100,
-      "seconds": 19.268,
-      "p50_ms": 60.2,
-      "p95_ms": 949.7
+      "seconds": 9.497,
+      "p50_ms": 38.6,
+      "p95_ms": 390.6
     },
     {
       "set": "swaps",
       "path": "server (lab verify-bench)",
       "sentences": 106,
-      "seconds": 5.493,
-      "p50_ms": 46.2,
-      "p95_ms": 181.0
+      "seconds": 3.674,
+      "p50_ms": 32.5,
+      "p95_ms": 109.8
     },
     {
       "set": "construction",
       "path": "server (lab verify-bench)",
       "sentences": 100,
-      "seconds": 19.268,
-      "p50_ms": 59.9,
-      "p95_ms": 915.2
+      "seconds": 9.476,
+      "p50_ms": 39.1,
+      "p95_ms": 381.1
     },
     {
       "set": "short",
       "path": "batch (lumen verify)",
       "sentences": 104,
-      "seconds": 26.693,
-      "p50_ms": 49.5,
-      "p95_ms": 1207.5
+      "seconds": 8.829,
+      "p50_ms": 32.1,
+      "p95_ms": 383.8
     },
     {
       "set": "long",
       "path": "batch (lumen verify)",
       "sentences": 92,
-      "seconds": 29.073,
-      "p50_ms": 1442.3,
-      "p95_ms": 2156.9
+      "seconds": 8.962,
+      "p50_ms": 410.7,
+      "p95_ms": 669.6
     },
     {
       "set": "long-question",
       "path": "batch (lumen verify)",
       "sentences": 92,
-      "seconds": 40.723,
-      "p50_ms": 1799.7,
-      "p95_ms": 2898.5
+      "seconds": 13.211,
+      "p50_ms": 634.7,
+      "p95_ms": 951.8
     }
   ]
 }

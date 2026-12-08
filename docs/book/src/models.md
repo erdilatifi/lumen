@@ -27,3 +27,28 @@
 The `hash-256` embedder and the `lexical` reranker and verifier are code, not downloaded weights, and ship under Lumen's Apache-2.0 licence.
 
 A verifier added with `lumen-lab backend-export` records its own `licence` and `source` in `backend.json`; check them before you share the directory.
+
+## Bring your own checker
+
+`verify.model` can name any checker in `<models folder>/backends/<name>/`, so a stronger model than the shipped one can do the checking. Two kinds are read:
+
+- An ONNX cross-encoder with a `backend.json`, as written by `lumen-lab backend-export --name <candidate> --root <models folder>/backends`. It runs locally like the default verifier.
+- An LLM judge with a `judge.json`. Lumen sends the claim and up to eight numbered passages per request to an OpenAI-compatible, Anthropic, Gemini, Azure or Ollama endpoint, asks for a score from 0 to 100 per passage, and reads the scores as entailment probabilities. The rest of the pipeline (premise selection, the margin, the `supported` and `partial` thresholds, the report) is unchanged.
+
+```json
+{
+  "name": "my-judge",
+  "provider": {
+    "name": "judge",
+    "kind": "openai",
+    "base_url": "https://api.example.com/v1",
+    "model": "model-name",
+    "api_key_env": "JUDGE_API_KEY"
+  },
+  "supported": 0.5,
+  "partial": 0.2,
+  "margin": 0.05
+}
+```
+
+The provider fields are those of `configs/providers.yaml` ([Configuration](./configuration.md)). `supported`, `partial` and `margin` default to 0.5, 0.2 and 0.05; they are not fitted for any model, so fit them on labelled claims of your own. A judge sends document text to the endpoint: `LUMEN_NO_LLM` stops it, and only a provider marked `local` keeps text on the machine. Each sentence costs one request per eight passages, so a judge is much slower than the ONNX verifier and is billed by the provider. On the LLM-AggreFact dev split (9,585 claims, run 47918351704, `benchmarks/results/aggrefact-2026-12-08-checkers-dev.md`), the same Lumen pipeline with the exported MiniCheck-RoBERTa-L reaches 70.6% average balanced accuracy and AUROC 0.785 at margin 0.05, HHEM-2.1-Open 69.5% and 0.764, against 65.8% and 0.720 for the default `nli-deberta-v3-xsmall`; they take 7.4 s and 2.2 s per claim at the median against 0.31 s. MiniCheck was trained on ANLI, whose licence (CC BY-NC 4.0) forbids commercial use, and HHEM's training data includes RAGTruth. The FactCG export scores at chance (AUROC 0.482), which points to a broken export, not to the model. These are dev figures, not read on test. Lumen has published no accuracy figure for any LLM judge: measuring one needs an API key that the repository does not hold (open item O51). The `aggrefact` workflow scores one as `lumen@<ref>+judge`: give the endpoint in its `judge` input, for example `{"kind": "openai", "base_url": "https://api.example.com/v1", "model": "model-name"}`, and the key in the repository secret `JUDGE_API_KEY`.

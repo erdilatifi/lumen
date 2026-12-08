@@ -18,6 +18,8 @@ LENGTH_BUCKETS = (
 )
 SYSTEM_STYLE = {
     "lumen": ("Lumen verifier", "#000000", "circle", True),
+    "lumen-margin-0.05": ("Lumen M57 at margin 0.05", "#999999", "square", False),
+    "lumen-0.1.2": ("Lumen 0.1.2, before", "#999999", "circle", False),
     "hhem": ("HHEM-2.1-Open", "#000000", "circle", False),
     "minicheck-roberta": ("MiniCheck-RoBERTa-L", "#666666", "square", True),
     "minicheck-flan-t5": ("MiniCheck-Flan-T5-L", "#666666", "square", False),
@@ -343,7 +345,7 @@ def render_bacc_svg(summary: dict[str, Any]) -> str:
     rows.append(("Average", dict(summary["macro_bacc"])))
     low, high = 50.0, 100.0
     left, right, top, step = 170, 720, 56, 28
-    width, height = right + 30, top + step * len(rows) + 50
+    width, height = max(right + 30, 40 + 180 * len(systems)), top + step * len(rows) + 50
 
     def x_of(value: float) -> float:
         return left + (value - low) / (high - low) * (right - left)

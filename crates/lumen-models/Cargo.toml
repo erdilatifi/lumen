@@ -11,6 +11,7 @@ onnx = ["dep:ort", "dep:tokenizers"]
 
 [dependencies]
 lumen-core.workspace = true
+lumen-llm.workspace = true
 ort = { workspace = true, optional = true }
 regex.workspace = true
 reqwest.workspace = true

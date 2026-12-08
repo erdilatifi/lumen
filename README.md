@@ -63,16 +63,18 @@ Every number below links to its row in the [claims ledger](docs/claims-ledger.md
 
 ## Benchmark: LLM-AggreFact
 
-Lumen's checker is the least accurate of four on all eleven subsets of this public benchmark, and the fastest (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82); [method and charts](docs/book/src/aggrefact.md)).
+Lumen's checker is still the least accurate of four on all eleven subsets of this public benchmark, and the fastest (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82); [method and charts](docs/book/src/aggrefact.md)).
 
 | Checker | Balanced accuracy, average of 11 subsets | p50 seconds per claim, CPU | Evidence |
 | --- | ---: | ---: | --- |
 | MiniCheck-Flan-T5-Large | 74.4% | 2.76 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | MiniCheck-RoBERTa-Large | 73.2% | 2.50 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Vectara HHEM-2.1-Open | 71.9% | 0.73 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
-| Lumen | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| Lumen | 65.4% | 0.19 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| Lumen M57 at margin 0.05, before the risk cap | 67.1% | 0.16 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
+| Lumen 0.1.2, before M57 | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 
-Lumen reads only the few sentences closest to a claim, and it calls much supported text unsupported.
+M57 reads the whole document when no sentence settles a claim, and sets the margin a sentence needs above the supported threshold to 0.35 (was 0.45). A margin of 0.05, chosen on AggreFact alone, scored 67.1% but on RAGTruth a share of 0.074 of the answers it released as supported contained a labelled hallucination; 0.35 is the value with the best AggreFact dev score that keeps that share at or below 0.05 (0.048), and it costs 1.7 points here ([claim 18](docs/claims-ledger.md#claim-18), [claim 26](docs/claims-ledger.md#claim-26)). Reading whole documents costs time: on the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95, M57 takes 0.19 s and 1.70 s. Against HHEM the paired 95% interval includes zero on three subsets. Lumen still calls much supported text unsupported, and its ranking of claims barely moved (AUROC 0.739, was 0.735; MiniCheck-RoBERTa-L 0.812; measured, [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82), [claim 83](docs/claims-ledger.md#claim-83)).
 
 ## Integrations
 
@@ -141,8 +143,8 @@ How the pipeline and the crates fit together is on the [architecture page](docs/
 
 - **The default pipeline answers questions it should refuse.** In one read of held-out questions with the shipped default and a mock LLM, it answered 7 of 8 unanswerable questions on the Rust docs and 10 of 16 on rmcp, and 57.0% and 36.5% of shown answers counted as wrong under a lexical rule, not a judge (synthetic-retrieval-labelled; [claim 79](docs/claims-ledger.md#claim-79)). Retrieval on the same questions gave recall@2k 0.901 and 0.949 (synthetic-retrieval-labelled; [claim 78](docs/claims-ledger.md#claim-78)). The old default was not run on them, so neither figure shows a change.
 - **Abstention costs coverage.** At a 5% risk target the calibrated rule answers 27.9% of questions on the Rust docs and 14.6% on rmcp; at about 70% coverage the risk is 15–18.5% (synthetic-retrieval-labelled: the labels come from retrieval scores, not people; the bound holds on average over exchangeable draws, not for each batch, and the threshold is chosen on the same cases; [claim 13](docs/claims-ledger.md#claim-13); old default).
-- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged: owner labels adjudicated by the AI assistant; on the raw owner labels it catches 10 of 15 swaps); a sentence takes 59 ms p50 and 873 ms p95 off the token path on a 4-core GitHub runner (measured; [claim 14](docs/claims-ledger.md#claim-14)).
-- **Standalone checking is slow with a model.** `lumen verify` with the default model checks 6.0 sentences per second on one-claim requests and 5.1 on five-claim answers over section-length passages, on a 4-core GitHub runner (measured; [claim 80](docs/claims-ledger.md#claim-80)), and 7.0 on the long RAGTruth QA passages on a GitHub runner (measured; [claim 28](docs/claims-ledger.md#claim-28)). Peak RAM was 455 MB on the laptop, measured before the M54 speed change ([claim 21](docs/claims-ledger.md#claim-21)).
+- **The verifier misses some swaps.** It catches 7 of 15 one-word swaps and 15 of 20 negations (model-judged: owner labels adjudicated by the AI assistant; on the raw owner labels it catches 10 of 15 swaps); a sentence takes 38 ms p50 and 527 ms p95 off the token path on a 4-core GitHub runner (measured; [claim 14](docs/claims-ledger.md#claim-14)).
+- **Standalone checking is slow with a model.** `lumen verify` with the default model checks 8.0 sentences per second on one-claim requests and 4.0 on five-claim answers over section-length passages, on a 4-core GitHub runner (measured; [claim 80](docs/claims-ledger.md#claim-80)), and 3.1 on the long RAGTruth QA passages on a GitHub runner at margin 0.05 (measured; [claim 28](docs/claims-ledger.md#claim-28)). Peak RAM was 455 MB on the laptop, measured before the M54 speed change ([claim 21](docs/claims-ledger.md#claim-21)).
 - **Exact assurance releases little.** It releases 206 of 11,214 checkable RAGTruth QA fit sentences (1.8%) (measured; [claim 33](docs/claims-ledger.md#claim-33)).
 - **Certification needs many answers.** `high` (α = δ = 1%) needs 2,640 groups per split, which the RAGTruth splits cannot meet (constructed; [claim 25](docs/claims-ledger.md#claim-25), [claim 59](docs/claims-ledger.md#claim-59)).
 - **Answer quality is judged by models.** 87% / 84% of shown answers were judged correct by model judges against model-written references (model-judged; [claim 15](docs/claims-ledger.md#claim-15); old default).
