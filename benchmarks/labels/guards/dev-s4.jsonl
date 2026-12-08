@@ -1,0 +1,60 @@
+{"claim": "The bridge opened to traffic in 1934.", "evidence": "The bridge opened to traffic in 1937.", "expect": "fire", "id": "dev-s4-001", "kind": "date"}
+{"claim": "The museum was founded on 4 March 1902.", "evidence": "The museum was founded on 14 March 1902.", "expect": "fire", "id": "dev-s4-002", "kind": "date"}
+{"claim": "The company signed the lease in June 2018.", "evidence": "The company signed the lease in September 2018.", "expect": "fire", "id": "dev-s4-003", "kind": "date"}
+{"claim": "The 1969 mission carried three astronauts.", "evidence": "The 1971 mission carried three astronauts.", "expect": "fire", "id": "dev-s4-004", "kind": "date"}
+{"claim": "The treaty was ratified by the senate on May 3, 1848.", "evidence": "The treaty was ratified by the senate on May 30, 1848.", "expect": "fire", "id": "dev-s4-005", "kind": "date"}
+{"claim": "The library reopened its doors in spring 2011.", "evidence": "The library reopened its doors in spring 2013.", "expect": "fire", "id": "dev-s4-006", "kind": "date"}
+{"claim": "Construction of the dam began in 1952 and took six years.", "evidence": "Construction of the dam began in 1956 and took six years.", "expect": "fire", "id": "dev-s4-007", "kind": "date"}
+{"claim": "The firm's 2015 annual report listed four subsidiaries.", "evidence": "The firm's 2016 annual report listed four subsidiaries.", "expect": "fire", "id": "dev-s4-008", "kind": "date"}
+{"claim": "The comet was first observed in October of 1865.", "evidence": "The comet was first observed in April of 1865.", "expect": "fire", "id": "dev-s4-009", "kind": "date"}
+{"claim": "The festival takes place on 12 August every summer.", "evidence": "The festival takes place on 21 August every summer.", "expect": "fire", "id": "dev-s4-010", "kind": "date"}
+{"claim": "The author, born in 1921, published a first novel at thirty.", "evidence": "The author, born in 1912, published a first novel at thirty.", "expect": "fire", "id": "dev-s4-011", "kind": "date"}
+{"claim": "The line was electrified between 1923 and 1925.", "evidence": "The line was electrified between 1928 and 1930.", "expect": "fire", "id": "dev-s4-012", "kind": "date"}
+{"claim": "By early 1990 the factory had closed.", "evidence": "By early 1994 the factory had closed.", "expect": "fire", "id": "dev-s4-013", "kind": "date"}
+{"claim": "The patent expired on 2004-06-01.", "evidence": "The patent expired on 2009-06-01.", "expect": "fire", "id": "dev-s4-014", "kind": "date"}
+{"claim": "The bridge opened to traffic in 1934.", "evidence": "The bridge opened to traffic on 2 May 1934.", "expect": "hold", "id": "dev-s4-015", "kind": "date"}
+{"claim": "The museum was founded on 4 March 1902.", "evidence": "The museum was founded on March 4, 1902.", "expect": "hold", "id": "dev-s4-016", "kind": "date"}
+{"claim": "The company signed the lease in 2018.", "evidence": "The company signed the lease in June 2018.", "expect": "hold", "id": "dev-s4-017", "kind": "date"}
+{"claim": "The patent expired on 1 June 2004.", "evidence": "The patent expired on 2004-06-01.", "expect": "hold", "id": "dev-s4-018", "kind": "date"}
+{"claim": "The treaty was ratified by the senate in 1848.", "evidence": "The war ended in 1846. The treaty was ratified by the senate in 1848.", "expect": "hold", "id": "dev-s4-019", "kind": "date"}
+{"claim": "The factory had closed by around 1990.", "evidence": "The factory had closed by 1991.", "expect": "hold", "id": "dev-s4-020", "kind": "date"}
+{"claim": "The museum was founded in 1902.", "evidence": "The museum was founded in 1902 and expanded in 1950.", "expect": "hold", "id": "dev-s4-021", "kind": "date"}
+{"claim": "The author published a first novel in 1951.", "evidence": "The author, born in 1921, published a first novel in 1951.", "expect": "hold", "id": "dev-s4-022", "kind": "date"}
+{"claim": "The client requires Python 3.9 or newer.", "evidence": "The client requires Python 3.11 or newer.", "expect": "fire", "id": "dev-s4-023", "kind": "version"}
+{"claim": "Support for HTTP/2 arrived in release 4.2 of the server.", "evidence": "Support for HTTP/2 arrived in release 4.6 of the server.", "expect": "fire", "id": "dev-s4-024", "kind": "version"}
+{"claim": "The plugin targets Java 11 at compile time.", "evidence": "The plugin targets Java 17 at compile time.", "expect": "fire", "id": "dev-s4-025", "kind": "version"}
+{"claim": "The fix shipped in v2.3.1 of the library.", "evidence": "The fix shipped in v2.4.1 of the library.", "expect": "fire", "id": "dev-s4-026", "kind": "version"}
+{"claim": "The firmware runs Linux kernel 5.10 on the board.", "evidence": "The firmware runs Linux kernel 6.1 on the board.", "expect": "fire", "id": "dev-s4-027", "kind": "version"}
+{"claim": "The standard was revised in its fifth edition.", "evidence": "The standard was revised in its seventh edition.", "expect": "fire", "id": "dev-s4-028", "kind": "version"}
+{"claim": "The app needs Android 9 to install.", "evidence": "The app needs Android 12 to install.", "expect": "fire", "id": "dev-s4-029", "kind": "version"}
+{"claim": "Node.js 16 is the minimum supported runtime.", "evidence": "Node.js 20 is the minimum supported runtime.", "expect": "fire", "id": "dev-s4-030", "kind": "version"}
+{"claim": "The 3.2 branch still receives security patches.", "evidence": "The 4.0 branch still receives security patches.", "expect": "fire", "id": "dev-s4-031", "kind": "version"}
+{"claim": "The schema follows draft 7 of the specification.", "evidence": "The schema follows draft 12 of the specification.", "expect": "fire", "id": "dev-s4-032", "kind": "version"}
+{"claim": "The client requires Python 3.9 or newer.", "evidence": "The client requires Python 3.9.4 or newer.", "expect": "hold", "id": "dev-s4-033", "kind": "version"}
+{"claim": "The fix shipped in version 2.3 of the library.", "evidence": "The fix shipped in v2.3.0 of the library.", "expect": "hold", "id": "dev-s4-034", "kind": "version"}
+{"claim": "The app needs Android 9 to install.", "evidence": "The app needs Android 9 to install, and was tested on Android 12 devices.", "expect": "hold", "id": "dev-s4-035", "kind": "version"}
+{"claim": "The plugin targets Java 11 at compile time.", "evidence": "The plugin targets Java 11 at compile time but runs on Java 17.", "expect": "hold", "id": "dev-s4-036", "kind": "version"}
+{"claim": "Call `connect_all` to open every socket in the pool.", "evidence": "Call `open_all` to open every socket in the pool.", "expect": "fire", "id": "dev-s4-037", "kind": "identifier"}
+{"claim": "The retry limit is set with the max_retries key in the config file.", "evidence": "The retry limit is set with the retry_count key in the config file.", "expect": "fire", "id": "dev-s4-038", "kind": "identifier"}
+{"claim": "Pass --dry-run to preview the changes without writing them.", "evidence": "Pass --preview to preview the changes without writing them.", "expect": "fire", "id": "dev-s4-039", "kind": "identifier"}
+{"claim": "The handler is registered through app.add_route at startup.", "evidence": "The handler is registered through app.register at startup.", "expect": "fire", "id": "dev-s4-040", "kind": "identifier"}
+{"claim": "Install the tokio package to get the async runtime.", "evidence": "Install the smol package to get the async runtime.", "expect": "fire", "id": "dev-s4-041", "kind": "identifier"}
+{"claim": "The parser lives in src/parse/lexer.rs in the repository.", "evidence": "The parser lives in src/parse/scanner.rs in the repository.", "expect": "fire", "id": "dev-s4-042", "kind": "identifier"}
+{"claim": "Run cargo check to verify the code without building it.", "evidence": "Run cargo clippy to verify the code without building it.", "expect": "fire", "id": "dev-s4-043", "kind": "identifier"}
+{"claim": "The struct implements the Display trait for printing.", "evidence": "The struct implements the Debug trait for printing.", "expect": "fire", "id": "dev-s4-044", "kind": "identifier"}
+{"claim": "Use the map method to transform each element of the iterator.", "evidence": "Use the filter method to transform each element of the iterator.", "expect": "fire", "id": "dev-s4-045", "kind": "identifier"}
+{"claim": "The environment variable LOG_LEVEL controls verbosity.", "evidence": "The environment variable LOG_FILTER controls verbosity.", "expect": "fire", "id": "dev-s4-046", "kind": "identifier"}
+{"claim": "Call `connect_all` to open every socket in the pool.", "evidence": "Call connect_all() to open every socket in the pool.", "expect": "hold", "id": "dev-s4-047", "kind": "identifier"}
+{"claim": "Pass --dry-run to preview the changes without writing them.", "evidence": "Pass --dry-run to preview the changes; --verbose prints more detail.", "expect": "hold", "id": "dev-s4-048", "kind": "identifier"}
+{"claim": "The parser lives in src/parse/lexer.rs in the repository.", "evidence": "The parser lives in `src/parse/lexer.rs`, and the tests live in tests/lexer.rs.", "expect": "hold", "id": "dev-s4-049", "kind": "identifier"}
+{"claim": "The struct implements the Display trait for printing.", "evidence": "The struct implements the Display trait for printing and the Debug trait for logs.", "expect": "hold", "id": "dev-s4-050", "kind": "identifier"}
+{"claim": "The cache holds up to 512 MB of compiled templates.", "evidence": "The cache holds up to 512 KB of compiled templates.", "expect": "fire", "id": "dev-s4-051", "kind": "unit"}
+{"claim": "The request times out after 30 seconds without a reply.", "evidence": "The request times out after 30 minutes without a reply.", "expect": "fire", "id": "dev-s4-052", "kind": "unit"}
+{"claim": "The cable is 5 metres long and shielded.", "evidence": "The cable is 5 feet long and shielded.", "expect": "fire", "id": "dev-s4-053", "kind": "unit"}
+{"claim": "The fund raised $4 million in the first round.", "evidence": "The fund raised $4 billion in the first round.", "expect": "fire", "id": "dev-s4-054", "kind": "unit"}
+{"claim": "The sample weighed 20 grams before drying.", "evidence": "The sample weighed 20 kg before drying.", "expect": "fire", "id": "dev-s4-055", "kind": "unit"}
+{"claim": "The rent rose by 8 percent last year.", "evidence": "The rent rose by 8 dollars last year.", "expect": "fire", "id": "dev-s4-056", "kind": "unit"}
+{"claim": "The new index is 3x faster than the old one.", "evidence": "The new index is 3% faster than the old one.", "expect": "fire", "id": "dev-s4-057", "kind": "unit"}
+{"claim": "The cache holds up to 1 GB of compiled templates.", "evidence": "The cache holds up to 1,000 MB of compiled templates.", "expect": "hold", "id": "dev-s4-058", "kind": "unit"}
+{"claim": "The request times out after 2 minutes without a reply.", "evidence": "The request times out after 120 seconds without a reply.", "expect": "hold", "id": "dev-s4-059", "kind": "unit"}
+{"claim": "The fund raised $4 million in the first round.", "evidence": "The fund raised 4,000,000 dollars in the first round.", "expect": "hold", "id": "dev-s4-060", "kind": "unit"}
