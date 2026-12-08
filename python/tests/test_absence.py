@@ -82,7 +82,11 @@ def test_rules_are_fitted_on_dev_a_and_bounded_on_dev_b() -> None:
     }
     result = absence_eval.evaluate(rows, rounds=20)
     side = result["unsupported_side"]["novel_number or novel_name"]["dev-B"]
-    assert (side["claims"], side["decided"], side["accuracy"]) == (160, int((labels == 0)[~absence_eval.split(rows["subset"])].sum()), 1.0)
+    assert (side["claims"], side["decided"], side["accuracy"]) == (
+        160,
+        int((labels == 0)[~absence_eval.split(rows["subset"])].sum()),
+        1.0,
+    )
     assert side["accuracy_lower"] == pytest.approx(0.05 ** (1 / side["decided"]))
     assert result["ship_unsupported_side"]
     assert result["bacc"]["score and mass"]["dev-B"]["bacc"] == 1.0
