@@ -18,6 +18,7 @@ LENGTH_BUCKETS = (
 )
 SYSTEM_STYLE = {
     "lumen": ("Lumen verifier", "#000000", "circle", True),
+    "lumen-margin-0.05": ("Lumen M57 at margin 0.05", "#999999", "square", False),
     "lumen-0.1.2": ("Lumen 0.1.2, before", "#999999", "circle", False),
     "hhem": ("HHEM-2.1-Open", "#000000", "circle", False),
     "minicheck-roberta": ("MiniCheck-RoBERTa-L", "#666666", "square", True),
