@@ -19,7 +19,7 @@ pub const ALL: [Contradiction; 6] = [
     Contradiction::Identifier,
     Contradiction::Entity,
 ];
-pub const SHIPPED: [Contradiction; 1] = [Contradiction::Number];
+pub const SHIPPED: [Contradiction; 2] = [Contradiction::Number, Contradiction::Unit];
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
