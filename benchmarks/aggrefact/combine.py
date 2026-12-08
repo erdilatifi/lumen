@@ -13,8 +13,8 @@ from ablation import read
 from absence_eval import bacc
 from infoaudit import (
     ADMIT_BITS,
-    auroc,
     audit_signal,
+    auroc,
     balanced_weights,
     binary_entropy,
     bins,
@@ -337,20 +337,28 @@ def markdown(result: dict[str, Any], model: dict[str, Any]) -> str:
     lines = [
         "# Grounding stage 5: information-gated combiner on LLM-AggreFact dev",
         "",
-        f"System `{result['system']}`, run {', '.join(result['runs'])}, {result['claims']} claims, leave one subset out. "
-        "The test split was not read. Rule: `docs/prereg/2026-12-08-grounding-s5-combiner.md`.",
+        (
+            f"System `{result['system']}`, run {', '.join(result['runs'])}, {result['claims']} claims, leave one subset out. "
+            "The test split was not read. Rule: `docs/prereg/2026-12-08-grounding-s5-combiner.md`."
+        ),
         "",
         "## Verdict",
         "",
         verdict,
         "",
-        f"- AUROC, mean of held-out subsets: score {result['auroc_score']:.4f}, combined {result['auroc_combined']:.4f}; "
-        f"gain {result['auroc_gain']:+.4f}; needed +{AUROC_GAIN}.",
-        f"- BAcc: product verdict {100 * result['bacc_product']:.2f}, combined {100 * result['bacc_combined']:.2f}; "
-        f"gain {100 * result['bacc_gain']:+.2f}; worst subset {100 * result['worst_subset_bacc_change']:+.2f} (allowed -2).",
+        (
+            f"- AUROC, mean of held-out subsets: score {result['auroc_score']:.4f}, combined {result['auroc_combined']:.4f}; "
+            f"gain {result['auroc_gain']:+.4f}; needed +{AUROC_GAIN}."
+        ),
+        (
+            f"- BAcc: product verdict {100 * result['bacc_product']:.2f}, combined {100 * result['bacc_combined']:.2f}; "
+            f"gain {100 * result['bacc_gain']:+.2f}; worst subset {100 * result['worst_subset_bacc_change']:+.2f} (allowed -2)."
+        ),
         f"- Expected calibration error: score {result['calibration_error_score']:.3f}, combined {result['calibration_error']:.3f}.",
-        f"- H(Y|S): score {result['fano_score']['conditional_bits']:.3f} bits, combined {result['fano_combined']['conditional_bits']:.3f} bits "
-        f"(Fano error floor {100 * result['fano_score']['error_floor']:.1f}% and {100 * result['fano_combined']['error_floor']:.1f}%).",
+        (
+            f"- H(Y|S): score {result['fano_score']['conditional_bits']:.3f} bits, combined {result['fano_combined']['conditional_bits']:.3f} bits "
+            f"(Fano error floor {100 * result['fano_score']['error_floor']:.1f}% and {100 * result['fano_combined']['error_floor']:.1f}%)."
+        ),
         "",
         "## By held-out subset",
         "",
