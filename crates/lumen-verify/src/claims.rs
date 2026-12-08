@@ -5,7 +5,7 @@ use lumen_core::events::{ClaimCheck, ClaimStatus, Contradiction, EvidenceSpan};
 use lumen_core::pack::Source;
 use lumen_core::text::{
     CharMap, code_block_ranges, content_words, is_content_word, lexical_overlap,
-    prose_sentence_ranges, prose_text, sentence_ranges,
+    prose_sentence_ranges, prose_text, sentence_ranges, words,
 };
 use lumen_core::traits::{Tuning, Verifier};
 use lumen_core::types::{Chunk, Verdict};
@@ -42,6 +42,9 @@ const WINDOW_BELOW: f32 = 0.75;
 const CHUNK_CHARS: usize = 1500;
 const MAX_CHUNKS: usize = 16;
 const CHUNKS_KEPT: usize = 2;
+const COVER_SENTENCES: usize = 4;
+const COVER_GAIN: f32 = 0.1;
+const EVIDENCE_SPANS: usize = 2;
 const PROSE_MIN: f32 = 0.25;
 const CODE_MIN: f32 = 0.4;
 const MIN_CODE_LINE: usize = 8;
@@ -158,6 +161,19 @@ struct Premise {
     start: usize,
     end: usize,
     text: String,
+    parts: Vec<(usize, usize, String)>,
+}
+
+impl Premise {
+    fn quotes(&self) -> Vec<(usize, usize, &str)> {
+        if self.parts.is_empty() {
+            return vec![(self.start, self.end, self.text.as_str())];
+        }
+        self.parts
+            .iter()
+            .map(|(start, end, text)| (*start, *end, text.as_str()))
+            .collect()
+    }
 }
 
 fn premises(sources: &[Source], chunks: &HashMap<String, Chunk>, tags: &[String]) -> Vec<Premise> {
@@ -183,6 +199,7 @@ fn premises(sources: &[Source], chunks: &HashMap<String, Chunk>, tags: &[String]
                     start: chunk.start + map.to_char(s),
                     end: chunk.start + map.to_char(e),
                     text,
+                    parts: Vec::new(),
                 });
             }
         }
@@ -278,6 +295,97 @@ fn closest(claim: &str, premises: Vec<Premise>, n: usize) -> Vec<Premise> {
         .collect();
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
     ranked.into_iter().take(n).map(|(_, p)| p).collect()
+}
+
+fn cover_words(text: &str) -> HashSet<String> {
+    words(text)
+        .filter(|w| is_content_word(w) || w.chars().all(|c| c.is_numeric()))
+        .map(|w| {
+            let mut root = stem(w);
+            if root.len() > 3 && root.ends_with('e') {
+                root.pop();
+            }
+            ABBREVIATIONS
+                .iter()
+                .find(|(_, long)| long.strip_suffix('e').unwrap_or(long) == root)
+                .map_or(root, |(short, _)| short.to_string())
+        })
+        .collect()
+}
+
+fn cover(claim: &str, all: &[Premise]) -> Option<Premise> {
+    let sentences: Vec<HashSet<String>> = all.iter().map(|p| cover_words(&p.text)).collect();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for word in sentences.iter().flatten() {
+        *counts.entry(word).or_default() += 1;
+    }
+    let total = sentences.len() as f32;
+    let mut wanted: Vec<(String, f32)> = cover_words(claim)
+        .into_iter()
+        .map(|w| {
+            let found = counts.get(w.as_str()).copied().unwrap_or(0) as f32;
+            let weight = ((total + 1.0) / (found + 1.0)).ln() + 1.0;
+            (w, weight)
+        })
+        .collect();
+    wanted.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut best: Option<(f32, Vec<usize>)> = None;
+    let mut from = 0;
+    while from < all.len() {
+        let first = &all[from];
+        let to = all[from..]
+            .iter()
+            .position(|p| p.tag != first.tag || p.document_id != first.document_id)
+            .map_or(all.len(), |n| from + n);
+        let (covered, chosen) = greedy(&wanted, &sentences[from..to]);
+        if !chosen.is_empty() && best.as_ref().is_none_or(|(most, _)| covered > *most) {
+            best = Some((covered, chosen.into_iter().map(|i| from + i).collect()));
+        }
+        from = to;
+    }
+    let (_, chosen) = best?;
+    let parts: Vec<(usize, usize, String)> = chosen
+        .iter()
+        .map(|&i| (all[i].start, all[i].end, all[i].text.clone()))
+        .collect();
+    let mut premise = all[*chosen.first()?].clone();
+    premise.end = all[*chosen.last()?].end;
+    premise.text = parts
+        .iter()
+        .map(|(_, _, text)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    premise.parts = parts;
+    Some(premise)
+}
+
+fn greedy(wanted: &[(String, f32)], sentences: &[HashSet<String>]) -> (f32, Vec<usize>) {
+    let mut left: Vec<&(String, f32)> = wanted.iter().collect();
+    let mut chosen: Vec<usize> = Vec::new();
+    let mut covered = 0.0;
+    while chosen.len() < COVER_SENTENCES {
+        let remaining: f32 = left.iter().map(|(_, weight)| weight).sum();
+        let mut next = (0.0, 0);
+        for (i, sentence) in sentences.iter().enumerate() {
+            let gain: f32 = left
+                .iter()
+                .filter(|(word, _)| sentence.contains(word))
+                .map(|(_, weight)| weight)
+                .sum();
+            if gain > next.0 && !chosen.contains(&i) {
+                next = (gain, i);
+            }
+        }
+        let (gain, i) = next;
+        if gain <= 0.0 || gain < COVER_GAIN * remaining {
+            break;
+        }
+        covered += gain;
+        chosen.push(i);
+        left.retain(|(word, _)| !sentences[i].contains(word));
+    }
+    chosen.sort_unstable();
+    (covered, chosen)
 }
 
 fn entail(verifier: &dyn Verifier, claim: &str, premises: &[Premise]) -> Vec<f32> {
@@ -614,6 +722,12 @@ pub fn assess_cited(
             scores.push(score);
             candidates.push(chunk);
         }
+        if let Some(joined) =
+            cover(&claim, &all).filter(|c| candidates.iter().all(|p| p.text != c.text))
+        {
+            scores.extend(entail(verifier, &claim, std::slice::from_ref(&joined)));
+            candidates.push(joined);
+        }
     }
     if scores.iter().all(|s| *s < t.supported) {
         in_context(
@@ -683,25 +797,28 @@ pub fn assess_cited(
     let scope = cited_text(sources, chunks, &cited);
     let unmatched = unmatched(&claim, &support.join("\n"), &scope, question);
     let mut spans: Vec<(&str, usize, usize)> = Vec::new();
-    let evidence = chosen
-        .iter()
-        .filter(|(_, p)| {
-            let span = (p.tag.as_str(), p.start, p.end);
-            let fresh = !spans.contains(&span);
+    let mut evidence: Vec<EvidenceSpan> = Vec::new();
+    for (score, premise) in &chosen {
+        if evidence.len() >= EVIDENCE_SPANS {
+            break;
+        }
+        for (start, end, text) in premise.quotes() {
+            let span = (premise.tag.as_str(), start, end);
+            if spans.contains(&span) {
+                continue;
+            }
             spans.push(span);
-            fresh
-        })
-        .take(2)
-        .map(|(score, p)| EvidenceSpan {
-            source_tag: p.tag.clone(),
-            document_id: p.document_id.clone(),
-            revision: p.revision,
-            start: p.start,
-            end: p.end,
-            text: p.text.clone(),
-            score: *score,
-        })
-        .collect();
+            evidence.push(EvidenceSpan {
+                source_tag: premise.tag.clone(),
+                document_id: premise.document_id.clone(),
+                revision: premise.revision,
+                start,
+                end,
+                text: text.to_string(),
+                score: *score,
+            });
+        }
+    }
     ClaimCheck {
         sentence_index,
         sentence: claim,
@@ -1495,6 +1612,7 @@ mod tests {
             start,
             end: start + text.len(),
             text: text.into(),
+            parts: Vec::new(),
         }
     }
 
@@ -1529,6 +1647,38 @@ mod tests {
         assert!(!whole(&close), "{close:?}");
         let spread = read("Rayon handles loops while Tokio handles tasks [S1].");
         assert!(whole(&spread), "{spread:?}");
+    }
+
+    #[test]
+    fn the_cover_premise_joins_distant_sentences_of_one_document() {
+        let mut premises: Vec<Premise> = [
+            "The harbour opened in 1901.",
+            "Fishing boats left daily.",
+            "Lund managed the harbour for nine years.",
+            "A ferry service to Norway began later.",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, text)| premise(i * 100, text))
+        .collect();
+        let mut other = premise(0, "A ferry sank.");
+        other.document_id = "e".into();
+        premises.push(other);
+        let joined = cover(
+            "Lund ran a ferry from the harbour opened in 1901.",
+            &premises,
+        )
+        .unwrap();
+        assert_eq!(
+            joined.text,
+            concat!(
+                "The harbour opened in 1901. Lund managed the harbour for nine years. ",
+                "A ferry service to Norway began later."
+            )
+        );
+        let starts: Vec<usize> = joined.quotes().iter().map(|q| q.0).collect();
+        assert_eq!(starts, [0, 200, 300]);
+        assert!(cover("Zebras graze.", &premises).is_none());
     }
 
     #[test]
