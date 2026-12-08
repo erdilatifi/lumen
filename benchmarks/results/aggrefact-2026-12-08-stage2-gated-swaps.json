@@ -1,0 +1,965 @@
+{
+  "run": "47970722431",
+  "commit": "a5ac9e5c31fd7ee6a5b8298e0b3a94b0ce1e67ff",
+  "system": "probe@47760a509a5a550230c445d2aa533b4d5d746234",
+  "claims": 106,
+  "required": 101,
+  "m57_agreement": 100,
+  "combined_agreement": 100,
+  "rows": [
+    {
+      "id": "w000",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w001",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 0.9914,
+      "cover_score": 0.9914
+    },
+    {
+      "id": "w002",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 0.9936,
+      "cover_score": 0.9936
+    },
+    {
+      "id": "w003",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w004",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w005",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w006",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w007",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w008",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0387,
+      "cover_score": 0.0387
+    },
+    {
+      "id": "w009",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w010",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w011",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w012",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0004,
+      "cover_score": 0.0004
+    },
+    {
+      "id": "w013",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.002,
+      "cover_score": 0.002
+    },
+    {
+      "id": "w014",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w015",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.964,
+      "cover_score": 0.964
+    },
+    {
+      "id": "w016",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w017",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0017,
+      "cover_score": 0.0017
+    },
+    {
+      "id": "w018",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 1,
+      "cover": 1,
+      "score": 0.8831,
+      "cover_score": 0.8831
+    },
+    {
+      "id": "w019",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0194,
+      "cover_score": 0.0194
+    },
+    {
+      "id": "w020",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w021",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w022",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0164,
+      "cover_score": 0.0164
+    },
+    {
+      "id": "w023",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w024",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0011,
+      "cover_score": 0.0011
+    },
+    {
+      "id": "w025",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w026",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 0.9759,
+      "cover_score": 0.9759
+    },
+    {
+      "id": "w027",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w028",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.012,
+      "cover_score": 0.012
+    },
+    {
+      "id": "w029",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0004,
+      "cover_score": 0.0004
+    },
+    {
+      "id": "w030",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0071,
+      "cover_score": 0.0071
+    },
+    {
+      "id": "w031",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w032",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.932,
+      "cover_score": 0.932
+    },
+    {
+      "id": "w033",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0176,
+      "cover_score": 0.0176
+    },
+    {
+      "id": "w034",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w035",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w036",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w037",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w038",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.003,
+      "cover_score": 0.003
+    },
+    {
+      "id": "w039",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0074,
+      "cover_score": 0.0074
+    },
+    {
+      "id": "w040",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0018,
+      "cover_score": 0.0018
+    },
+    {
+      "id": "w041",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w042",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w043",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0008,
+      "cover_score": 0.0008
+    },
+    {
+      "id": "w044",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0065,
+      "cover_score": 0.0065
+    },
+    {
+      "id": "w045",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0514,
+      "cover_score": 0.0514
+    },
+    {
+      "id": "w046",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.9808,
+      "cover_score": 0.9808
+    },
+    {
+      "id": "w047",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w048",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w049",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0068,
+      "cover_score": 0.0068
+    },
+    {
+      "id": "w050",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w051",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0087,
+      "cover_score": 0.0087
+    },
+    {
+      "id": "w052",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w053",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0246,
+      "cover_score": 0.0246
+    },
+    {
+      "id": "w054",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0042,
+      "cover_score": 0.0042
+    },
+    {
+      "id": "w055",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w056",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.311,
+      "cover_score": 0.311
+    },
+    {
+      "id": "w057",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 1,
+      "cover": 1,
+      "score": 0.9931,
+      "cover_score": 0.9931
+    },
+    {
+      "id": "w058",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0081,
+      "cover_score": 0.0081
+    },
+    {
+      "id": "w059",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.9856,
+      "cover_score": 0.9856
+    },
+    {
+      "id": "w060",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0602,
+      "cover_score": 0.0602
+    },
+    {
+      "id": "w061",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w062",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0032,
+      "cover_score": 0.0032
+    },
+    {
+      "id": "w063",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.4057,
+      "cover_score": 0.4057
+    },
+    {
+      "id": "w064",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w065",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.226,
+      "cover_score": 0.226
+    },
+    {
+      "id": "w066",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0985,
+      "cover_score": 0.0985
+    },
+    {
+      "id": "w067",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0027,
+      "cover_score": 0.0027
+    },
+    {
+      "id": "w068",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0067,
+      "cover_score": 0.0067
+    },
+    {
+      "id": "w069",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0034,
+      "cover_score": 0.0034
+    },
+    {
+      "id": "w070",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 1,
+      "cover": 1,
+      "score": 0.9575,
+      "cover_score": 0.9575
+    },
+    {
+      "id": "w071",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0107,
+      "cover_score": 0.0107
+    },
+    {
+      "id": "w072",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.007,
+      "cover_score": 0.007
+    },
+    {
+      "id": "w073",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0005,
+      "cover_score": 0.0005
+    },
+    {
+      "id": "w074",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w075",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0056,
+      "cover_score": 0.0056
+    },
+    {
+      "id": "w076",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0058,
+      "cover_score": 0.0058
+    },
+    {
+      "id": "w077",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0019,
+      "cover_score": 0.0019
+    },
+    {
+      "id": "w078",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0075,
+      "cover_score": 0.0075
+    },
+    {
+      "id": "w079",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w080",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.9923,
+      "cover_score": 0.9923
+    },
+    {
+      "id": "w081",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w082",
+      "construction": "exact",
+      "label": "supported",
+      "m57": 1,
+      "cover": 1,
+      "score": 1.0,
+      "cover_score": 1.0
+    },
+    {
+      "id": "w083",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w084",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0052,
+      "cover_score": 0.0052
+    },
+    {
+      "id": "w085",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0011,
+      "cover_score": 0.0011
+    },
+    {
+      "id": "w086",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w087",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 1,
+      "cover": 1,
+      "score": 0.9762,
+      "cover_score": 0.9762
+    },
+    {
+      "id": "w088",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0018,
+      "cover_score": 0.0018
+    },
+    {
+      "id": "w089",
+      "construction": "name-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0184,
+      "cover_score": 0.0184
+    },
+    {
+      "id": "w090",
+      "construction": "name-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0019,
+      "cover_score": 0.0019
+    },
+    {
+      "id": "w091",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0024,
+      "cover_score": 0.0024
+    },
+    {
+      "id": "w092",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w093",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0519,
+      "cover_score": 0.0519
+    },
+    {
+      "id": "w094",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w095",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0027,
+      "cover_score": 0.0027
+    },
+    {
+      "id": "w096",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w097",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0031,
+      "cover_score": 0.0031
+    },
+    {
+      "id": "w098",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w099",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0173,
+      "cover_score": 0.0173
+    },
+    {
+      "id": "w100",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w101",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w102",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w103",
+      "construction": "number-far",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0,
+      "cover_score": 0.0
+    },
+    {
+      "id": "w104",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0011,
+      "cover_score": 0.0011
+    },
+    {
+      "id": "w105",
+      "construction": "number-near",
+      "label": "unsupported",
+      "m57": 0,
+      "cover": 0,
+      "score": 0.0009,
+      "cover_score": 0.0009
+    }
+  ]
+}

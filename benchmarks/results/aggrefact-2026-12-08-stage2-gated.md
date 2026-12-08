@@ -9,4 +9,34 @@
 
 ## Result
 
-Not run yet.
+Go: port to Rust. Run 47970722431, harness commit a5ac9e5c31fd7ee6a5b8298e0b3a94b0ce1e67ff, 9585 claims.
+
+| check | passed |
+| --- | --- |
+| BAcc gain at least +0.5 | yes |
+| admission | yes |
+| p50 below 0.73 s | yes |
+| swaps | yes |
+
+- BAcc: M57 65.78, gated 68.22; gain +2.44 points (95% bootstrap +1.84 to +3.02).
+- AUROC, mean of subsets: M57 0.7207, gated 0.7379; gain +0.0172 (95% +0.0121 to +0.0225).
+- I(Y; gated_score \| M57 score): 0.0245 bits (95% 0.0178 to 0.0316).
+- Latency, M57 p50: 182 ms.
+- Latency, cover call p50: 58 ms.
+- Latency, M57 plus cover p50: 262 ms.
+- Claims with at least one cover call: 80.9%.
+- Swaps: M57 100 of 106, gated 100.
+
+| subset | claims | AUROC M57 | AUROC gated | BAcc M57 | BAcc gated |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AggreFact-CNN | 459 | 0.551 | 0.609 | 52.9 | 58.9 |
+| AggreFact-XSum | 777 | 0.679 | 0.691 | 56.8 | 60.1 |
+| ClaimVerify | 1000 | 0.824 | 0.825 | 77.6 | 78.5 |
+| ExpertQA | 1000 | 0.541 | 0.546 | 54.6 | 55.3 |
+| FactCheck-GPT | 1000 | 0.804 | 0.804 | 67.0 | 67.5 |
+| Lfqa | 1000 | 0.858 | 0.871 | 78.4 | 80.6 |
+| RAGTruth | 1000 | 0.709 | 0.728 | 65.7 | 67.7 |
+| Reveal | 1000 | 0.913 | 0.914 | 83.4 | 83.3 |
+| TofuEval-MediaS | 1000 | 0.647 | 0.668 | 60.6 | 63.6 |
+| TofuEval-MeetB | 1000 | 0.682 | 0.725 | 64.2 | 68.5 |
+| Wice | 349 | 0.720 | 0.736 | 62.4 | 66.4 |
