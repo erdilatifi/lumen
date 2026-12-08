@@ -41,3 +41,10 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
   Serve `web/dist` from any static host, record, and link the video and the replay demo in the README.
 
 - [ ] **Explain-back at every gate** (about 30 minutes per gate, 3–4 hours for M0–M6). For each `docs/devlog/M<n>.md` and its ADRs, explain the design and the numbers aloud without notes. Anything you cannot explain gets simplified or documented before the gate counts as closed.
+
+## Grounding plan (2026-12-08)
+
+- [ ] **Label Lumen-Ground** (about 25 hours for 500 items, two annotators). Rules: `benchmarks/labels/ground/definition.md`. Add answers from two more corpora with `python benchmarks/labels/ground/ground.py add <answers.jsonl> --corpus <name>`.
+- [ ] **Give stage 8 a GPU**: a Kaggle API token or rented compute (10 to 30 GPU-hours, estimate).
+- [ ] **Add the `JUDGE_API_KEY` repository secret** and choose the judge, to measure the stage 7 cascade (paid per call).
+- [ ] **Re-label 50 claims of the stage 0 autopsy** blind (`benchmarks/aggrefact/autopsy-owner-ids.json`), if not yet done.

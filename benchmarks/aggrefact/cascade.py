@@ -24,6 +24,8 @@ def frozen(path: Path) -> dict[str, Any]:
 
 def local_decision(model: dict[str, Any], record: dict[str, Any], entry: dict[str, Any]) -> int:
     rows = certified.rows_of({"claim": {0: {**record, "label": 0, "systems": {"base": entry}}}}, "base")
+    if model.get("combiner"):
+        certified.add_combiner(rows, model["combiner"])
     return int(certified.decide(rows, np.ones(1, dtype=bool), model)[0])
 
 

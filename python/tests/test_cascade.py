@@ -28,6 +28,13 @@ def test_thresholds_decide_or_abstain(tmp_path: Path) -> None:
     assert cascade.local_decision(model, record, entry(0.2)) == cascade.UNDECIDED
 
 
+def test_the_committed_thresholds_load_and_decide() -> None:
+    results = Path(__file__).resolve().parents[2] / "benchmarks" / "results"
+    model = cascade.frozen(results / "aggrefact-2026-12-08-stage6-dev-pooled.json")
+    record = {"claim_words": 5, "claim_named": False}
+    assert cascade.local_decision(model, record, entry(0.01)) in (1, cascade.UNDECIDED)
+
+
 def test_only_the_abstained_claims_reach_the_judge() -> None:
     records = [
         {"label": 1, "systems": {"c": {"local": 1}}},

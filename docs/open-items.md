@@ -151,6 +151,17 @@ Dropped from the devlog lists:
 - O26, the training data of `nli-deberta-v3-xsmall`: resolved in M53 from the upstream records. Its model card names SNLI and MultiNLI only (https://huggingface.co/cross-encoder/nli-deberta-v3-xsmall), on `deberta-v3-xsmall`, pretrained on Wikipedia, BookCorpus, CC-News, Stories and OpenWebText (appendix A.2 of https://arxiv.org/abs/2111.09543). Neither record names MS MARCO or RAGTruth. Whether web crawls in pretraining contain the same pages as RAGTruth's source texts is not recorded upstream.
 - O13, a live collector for the exported trace: resolved in M48 with Jaeger 1.76.0 (`jaegertracing/all-in-one`, pinned by digest) as a service container on a GitHub runner. The `trace-collector` job of `machine-checks.yml` verified one answer with `lumen verify --backend lexical`, built its record with `lumen evidence record`, wrote it with `lumen evidence export --otlp`, and posted the file unchanged to Jaeger's OTLP/HTTP `/v1/traces`. Jaeger's query API listed the `lumen` service, returned trace 954436d5da9d281888f656a1c600c826 with the four exported spans (`lumen.verify`, `lumen.sources`, two `lumen.claim`) under their exported ids and parent links, and found it in a search by service. Phoenix and Langfuse were not run. Run 47800040999 (https://github.com/erdilatifi/lumen/actions/runs/47800040999).
 
+## Grounding plan, stages 4 to 9 (2026-12-08)
+
+| # | Item | State | Blocked by | Done when |
+| --- | --- | --- | --- | --- |
+| G1 | Date, version, identifier and entity guards | built, off: below the 80% lower bound (`benchmarks/results/guards-check-s4.md`) | parse recall; the test half has been read twice, so a third reading needs new items | a kind passes on items it was not fitted on |
+| G2 | Stage 5 combiner in the product | measured in the harness, not shipped (ADR 0020) | a run-time `novel_mass` and a per-sentence measurement | the three steps of ADR 0020 pass |
+| G3 | Unsupported side of certified abstention | never certifies on AggreFact (stage 6) | no signal reaches 95% on that side | a side threshold passes its bound |
+| G4 | Cascade of the abstain band to a judge (stage 7) | built, not measured | no `JUDGE_API_KEY` repository secret; the owner picks and pays for the judge | one dev run and its `cascade.py` report |
+| G5 | Training on clean multi-hop data (stage 8) | negative constructions and rules only (`benchmarks/train/README.md`) | a GPU: a Kaggle credential or rented compute | the data check and the model rule are run |
+| G6 | Lumen-Ground (stage 9) | definition, tooling and 128 seed items from the Rust Book (`benchmarks/labels/ground/`) | two annotators, and answers from two more corpora | 500 items double-labelled and adjudicated |
+
 ## Rule for new work
 
 A feature merged behind a flag is listed here until its arm has been measured. A command that exists but has never run on real data is listed here. Nothing is removed from this file without the measurement or the deletion that closes it.

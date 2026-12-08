@@ -181,7 +181,7 @@ jobs:
           echo "PYTHONPATH=$GITHUB_WORKSPACE/sdk/python" >> "$GITHUB_ENV"
           echo "LUMEN_CONFIGS_DIR=$RUNNER_TEMP/lumen-bin/configs" >> "$GITHUB_ENV"
           echo "LUMEN_JUDGE_CONFIGS=$RUNNER_TEMP/lumen-bin/configs-judge" >> "$GITHUB_ENV"
-          echo "LUMEN_CASCADE_THRESHOLDS=$GITHUB_WORKSPACE/benchmarks/results/aggrefact-2026-12-08-stage6-dev.json" >> "$GITHUB_ENV"
+          echo "LUMEN_CASCADE_THRESHOLDS=$GITHUB_WORKSPACE/benchmarks/results/aggrefact-2026-12-08-stage6-dev-pooled.json" >> "$GITHUB_ENV"
           if [ -d "$RUNNER_TEMP/lumen-bin/models" ]; then echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/lumen-bin/models" >> "$GITHUB_ENV"; fi
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
