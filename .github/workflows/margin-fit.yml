@@ -1,0 +1,75 @@
+name: margin-fit
+
+on:
+  push:
+    branches: [margin-fit]
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: One logged read of the fit split
+        working-directory: python
+        run: |
+          uv sync
+          uv run lumen-lab reference-fetch
+          uv run lumen-lab reference-export --split fit --purpose "M57: NLI margin under a 5% release-risk cap, scored at margins 0.45, 0.35, 0.25, 0.15, 0.10" --milestone M57 --out runs/margin/fit.jsonl
+          cp ../benchmarks/reference/ragtruth-qa.reads.jsonl runs/margin/
+          ls runs/margin
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fit
+          path: python/runs/margin
+          retention-days: 1
+
+  score:
+    needs: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        margin: ["0.45", "0.35", "0.25", "0.15", "0.10"]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fit
+          path: python/runs/margin
+      - name: Build at margin ${{ matrix.margin }}
+        env:
+          MARGIN: ${{ matrix.margin }}
+        run: |
+          sed -i "s/^pub const NLI: f32 = 0.05;/pub const NLI: f32 = $MARGIN;/" crates/lumen-verify/src/margin.rs
+          grep -n "pub const NLI" crates/lumen-verify/src/margin.rs
+          cargo build --release --locked -p lumen-cli
+          target/release/lumen pull nli-deberta-v3-xsmall
+      - name: Score and report
+        env:
+          MARGIN: ${{ matrix.margin }}
+        run: |
+          mkdir -p out
+          target/release/lumen verify python/runs/margin/fit.requests.jsonl --backend nli-deberta-v3-xsmall --out "$RUNNER_TEMP/fit.reports.jsonl" 2> out/stderr.txt
+          grep "^verify:" out/stderr.txt > "out/timings-$MARGIN.txt"
+          cd python
+          uv sync
+          uv run lumen-lab reference-baseline --records runs/margin/fit.jsonl --reports nli="$RUNNER_TEMP/fit.reports.jsonl" --out "../out/ragtruth-fit-margin-$MARGIN"
+          grep -E "Supported-verdict|Sentence AUROC|Answer AUROC|Primary responses" "../out/ragtruth-fit-margin-$MARGIN.md"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: margin-${{ matrix.margin }}
+          path: out/*-${{ matrix.margin }}*
