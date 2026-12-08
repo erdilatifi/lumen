@@ -61,3 +61,9 @@ Written on 2026-12-08, before dispatching `lumen@abl-small-m57` (M57 code, `nli-
 - The default switches to the candidate with the highest dev average balanced accuracy among those that gain at least 1.0 point over `-xsmall` on the same claims, keep the pooled p95 per claim within twice `-xsmall`'s in the same run, and keep the p50 below HHEM's test p50 (0.73 s).
 - Before it ships, the switched build must keep at least 101 of 106 swaps and no lower agreement than `-xsmall` on both human-labelled sets in `verify-speed` (ADR 0012 chose `-xsmall` on agreement), and `assurance: "high"` then escalates to the next larger model. Otherwise the default stays `-xsmall`.
 - By this rule base (p95 2.1 times) and large (6.2 times) are already out; only small can switch the default.
+
+### Result
+
+- Dev run 47948519077, the same 9,585 claims: `nli-deberta-v3-small` reaches 67.4 at margin 0, so the margin rule picks 0.25, where it scores 67.0 against 65.8 for the shipped `-xsmall` (+1.2); AUROC 0.720 for both. Pooled p50 421 ms against 301 ms, p95 1,862 ms against 1,386 ms (1.34 times). It passes the accuracy and speed parts of the rule.
+- `verify-speed` run 47958390727 (branch `gate-small-default`: small at margin 0.25): supported-or-not agreement 91 of 100 on the human-adjudicated set and on the construction set, against 94 for `-xsmall` (run 47918363722); swaps caught 99 of 106, below the 101 required.
+- **The default stays `nli-deberta-v3-xsmall`.** Small gains on AggreFact but agrees less with this project's own human labels, the reason ADR 0012 chose `-xsmall`.

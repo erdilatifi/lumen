@@ -1,0 +1,421 @@
+{
+  "bakeoff": {
+    "before": {
+      "backends": {
+        "nli-deberta-v3-xsmall": {
+          "sentences": 1265,
+          "unsupported": 94,
+          "missing": 8,
+          "auroc": {
+            "value": 0.7223322492141651,
+            "low": 0.6818987978330598,
+            "high": 0.7675987206224164,
+            "clusters": 33
+          },
+          "aurc": {
+            "value": 0.03115373565710021,
+            "low": 0.018336213995491374,
+            "high": 0.047854685593161354,
+            "clusters": 33
+          },
+          "guarded_auroc": {
+            "value": 0.7199156930792012,
+            "low": 0.6792223070263304,
+            "high": 0.7655302742335007,
+            "clusters": 33
+          },
+          "guarded_aurc": {
+            "value": 0.03140691521101262,
+            "low": 0.018497286369911013,
+            "high": 0.04818383085461436,
+            "clusters": 33
+          }
+        },
+        "nli-deberta-v3-small": {
+          "sentences": 1265,
+          "unsupported": 94,
+          "missing": 8,
+          "auroc": {
+            "value": 0.74466722386758,
+            "low": 0.7014602773626103,
+            "high": 0.7893984870017423,
+            "clusters": 33
+          },
+          "aurc": {
+            "value": 0.028198073380905925,
+            "low": 0.01586043534110494,
+            "high": 0.045353808060324304,
+            "clusters": 33
+          },
+          "guarded_auroc": {
+            "value": 0.7455484492250668,
+            "low": 0.7020016801700418,
+            "high": 0.7907275863349962,
+            "clusters": 33
+          },
+          "guarded_aurc": {
+            "value": 0.028166851125661158,
+            "low": 0.01553957552017462,
+            "high": 0.04570303333802004,
+            "clusters": 33
+          },
+          "auroc_gain": {
+            "value": 0.02233497465341494,
+            "low": -0.013171188268677655,
+            "high": 0.061938991715828604,
+            "clusters": 33
+          },
+          "aurc_change": {
+            "value": -0.002955662276194284,
+            "low": -0.008153598896765308,
+            "high": 0.002260376854988752,
+            "clusters": 33
+          }
+        },
+        "lexical": {
+          "sentences": 1265,
+          "unsupported": 94,
+          "missing": 8,
+          "auroc": {
+            "value": 0.7001108345294983,
+            "low": 0.629583517682084,
+            "high": 0.7574368249584003,
+            "clusters": 33
+          },
+          "aurc": {
+            "value": 0.03404954557096634,
+            "low": 0.022472361064338166,
+            "high": 0.046964154837368426,
+            "clusters": 33
+          },
+          "guarded_auroc": {
+            "value": 0.7025001362719625,
+            "low": 0.6380898811647383,
+            "high": 0.7563884497587581,
+            "clusters": 33
+          },
+          "guarded_aurc": {
+            "value": 0.03384183812431922,
+            "low": 0.022248558134796165,
+            "high": 0.04645969483405641,
+            "clusters": 33
+          },
+          "auroc_gain": {
+            "value": -0.022221414684666763,
+            "low": -0.09979465933617832,
+            "high": 0.03983978966056145,
+            "clusters": 33
+          },
+          "aurc_change": {
+            "value": 0.002895809913866128,
+            "low": -0.006168664535621651,
+            "high": 0.011070345729258623,
+            "clusters": 33
+          }
+        }
+      },
+      "combiner": {
+        "backend": "nli-deberta-v3-xsmall",
+        "features": [
+          "s",
+          "l"
+        ],
+        "bias": 2.056858054268998,
+        "weights": {
+          "s": 0.6612088015030139,
+          "l": 0.3646057643769981
+        },
+        "iterations": 581,
+        "folds": [
+          {
+            "fold": 0,
+            "train": 1044,
+            "test": 214,
+            "fired_left_out": 7,
+            "iterations": 584
+          },
+          {
+            "fold": 1,
+            "train": 992,
+            "test": 269,
+            "fired_left_out": 4,
+            "iterations": 592
+          },
+          {
+            "fold": 2,
+            "train": 997,
+            "test": 263,
+            "fired_left_out": 5,
+            "iterations": 562
+          },
+          {
+            "fold": 3,
+            "train": 1005,
+            "test": 255,
+            "fired_left_out": 5,
+            "iterations": 613
+          },
+          {
+            "fold": 4,
+            "train": 994,
+            "test": 264,
+            "fired_left_out": 7,
+            "iterations": 555
+          }
+        ],
+        "out_of_fold_auroc": {
+          "value": 0.7032768864582009,
+          "low": 0.6570074580796809,
+          "high": 0.7535786019561788,
+          "clusters": 33
+        },
+        "out_of_fold_aurc": {
+          "value": 0.03546252633127094,
+          "low": 0.02065929010236539,
+          "high": 0.052340588311562235,
+          "clusters": 33
+        },
+        "backend_auroc": {
+          "value": 0.7199156930792012,
+          "low": 0.6792223070263304,
+          "high": 0.7655302742335007,
+          "clusters": 33
+        },
+        "backend_aurc": {
+          "value": 0.03140691521101262,
+          "low": 0.018497286369911013,
+          "high": 0.04818383085461436,
+          "clusters": 33
+        },
+        "auroc_gain": {
+          "value": -0.016638806621000368,
+          "low": -0.045776614596165,
+          "high": 0.016044263578241468,
+          "clusters": 33
+        }
+      }
+    },
+    "after": {
+      "backends": {
+        "nli-deberta-v3-small": {
+          "sentences": 1265,
+          "unsupported": 94,
+          "missing": 8,
+          "auroc": {
+            "value": 0.7554372513036685,
+            "low": 0.7144966432086404,
+            "high": 0.7990178932613211,
+            "clusters": 33
+          },
+          "aurc": {
+            "value": 0.027113093145336435,
+            "low": 0.014995480363138254,
+            "high": 0.043996130224665926,
+            "clusters": 33
+          },
+          "guarded_auroc": {
+            "value": 0.7560641023311591,
+            "low": 0.714793402446029,
+            "high": 0.8004455230708885,
+            "clusters": 33
+          },
+          "guarded_aurc": {
+            "value": 0.027103946284199303,
+            "low": 0.014704512573496423,
+            "high": 0.04413164626020295,
+            "clusters": 33
+          },
+          "auroc_gain": {
+            "value": 0.022802841724657963,
+            "low": -0.01623811437763058,
+            "high": 0.06345942049061871,
+            "clusters": 33
+          },
+          "aurc_change": {
+            "value": -0.002877380116847298,
+            "low": -0.008152786448780928,
+            "high": 0.0026208526590190103,
+            "clusters": 33
+          }
+        },
+        "lexical": {
+          "sentences": 1265,
+          "unsupported": 94,
+          "missing": 8,
+          "auroc": {
+            "value": 0.7001108345294983,
+            "low": 0.629583517682084,
+            "high": 0.7574368249584003,
+            "clusters": 33
+          },
+          "aurc": {
+            "value": 0.03404954557096634,
+            "low": 0.022472361064338166,
+            "high": 0.046964154837368426,
+            "clusters": 33
+          },
+          "guarded_auroc": {
+            "value": 0.7025001362719625,
+            "low": 0.6380898811647383,
+            "high": 0.7563884497587581,
+            "clusters": 33
+          },
+          "guarded_aurc": {
+            "value": 0.03384183812431922,
+            "low": 0.022248558134796165,
+            "high": 0.04645969483405641,
+            "clusters": 33
+          },
+          "auroc_gain": {
+            "value": -0.0325235750495122,
+            "low": -0.1032691895640483,
+            "high": 0.023801442009576235,
+            "clusters": 33
+          },
+          "aurc_change": {
+            "value": 0.004059072308782604,
+            "low": -0.00433232779549498,
+            "high": 0.01194788368460646,
+            "clusters": 33
+          }
+        },
+        "nli-deberta-v3-xsmall": {
+          "sentences": 1265,
+          "unsupported": 94,
+          "missing": 8,
+          "auroc": {
+            "value": 0.7326344095790105,
+            "low": 0.694293286840355,
+            "high": 0.7767033656059125,
+            "clusters": 33
+          },
+          "aurc": {
+            "value": 0.029990473262183733,
+            "low": 0.01749533196800681,
+            "high": 0.046008282471671165,
+            "clusters": 33
+          },
+          "guarded_auroc": {
+            "value": 0.7302178534440468,
+            "low": 0.6925158180687998,
+            "high": 0.7742240302441411,
+            "clusters": 33
+          },
+          "guarded_aurc": {
+            "value": 0.03023912286041645,
+            "low": 0.017729046381557683,
+            "high": 0.04639547322432602,
+            "clusters": 33
+          }
+        }
+      },
+      "combiner": {
+        "backend": "nli-deberta-v3-xsmall",
+        "features": [
+          "s",
+          "l"
+        ],
+        "bias": 2.016513261823839,
+        "weights": {
+          "s": 0.7002795220245035,
+          "l": 0.36654700741529245
+        },
+        "iterations": 581,
+        "folds": [
+          {
+            "fold": 0,
+            "train": 1044,
+            "test": 214,
+            "fired_left_out": 7,
+            "iterations": 585
+          },
+          {
+            "fold": 1,
+            "train": 992,
+            "test": 269,
+            "fired_left_out": 4,
+            "iterations": 591
+          },
+          {
+            "fold": 2,
+            "train": 997,
+            "test": 263,
+            "fired_left_out": 5,
+            "iterations": 561
+          },
+          {
+            "fold": 3,
+            "train": 1005,
+            "test": 255,
+            "fired_left_out": 5,
+            "iterations": 615
+          },
+          {
+            "fold": 4,
+            "train": 994,
+            "test": 264,
+            "fired_left_out": 7,
+            "iterations": 553
+          }
+        ],
+        "out_of_fold_auroc": {
+          "value": 0.7160909933317586,
+          "low": 0.6701356375160569,
+          "high": 0.7651085801897104,
+          "clusters": 33
+        },
+        "out_of_fold_aurc": {
+          "value": 0.03395434589151138,
+          "low": 0.01955098880407629,
+          "high": 0.050319114108602674,
+          "clusters": 33
+        },
+        "backend_auroc": {
+          "value": 0.7302178534440468,
+          "low": 0.6925158180687998,
+          "high": 0.7742240302441411,
+          "clusters": 33
+        },
+        "backend_aurc": {
+          "value": 0.03023912286041645,
+          "low": 0.017729046381557683,
+          "high": 0.04639547322432602,
+          "clusters": 33
+        },
+        "auroc_gain": {
+          "value": -0.014126860112288142,
+          "low": -0.041853070568166464,
+          "high": 0.017220841153447176,
+          "clusters": 33
+        }
+      }
+    }
+  },
+  "changed": {
+    "nli-deberta-v3-xsmall": {
+      "sentences": 1265,
+      "verdicts_changed": 294,
+      "transitions": {
+        "uncertain to supported": 222,
+        "unsupported to partial": 36,
+        "unsupported to supported": 18,
+        "partial to supported": 15,
+        "partial to uncertain": 2,
+        "uncertain to partial": 1
+      },
+      "scores_moved_over_0.02": 134
+    },
+    "nli-deberta-v3-small": {
+      "sentences": 1265,
+      "verdicts_changed": 268,
+      "transitions": {
+        "uncertain to supported": 214,
+        "partial to supported": 14,
+        "unsupported to supported": 16,
+        "unsupported to partial": 23,
+        "partial to uncertain": 1
+      },
+      "scores_moved_over_0.02": 100
+    }
+  }
+}

@@ -1,0 +1,5 @@
+verify: 1590 requests, 11356 sentences, 3636.713 s, 3.1 sentences/s, p50 1687.1 ms, p95 6485.2 ms; supported 6179, partial 1411, unsupported 3328, contradicted 187, uncertain 251 (quoted 405, not checkable 100)
+verify: 198 requests, 1265 sentences, 1.193 s, 1060.6 sentences/s, p50 5.1 ms, p95 15.6 ms; supported 207, partial 335, unsupported 269, contradicted 34, uncertain 420 (quoted 23, not checkable 8)
+verify: 198 requests, 1265 sentences, 533.700 s, 2.4 sentences/s, p50 1810.1 ms, p95 7692.0 ms; supported 782, partial 141, unsupported 287, contradicted 33, uncertain 22 (quoted 23, not checkable 8)
+verify: 198 requests, 1265 sentences, 359.846 s, 3.5 sentences/s, p50 1439.9 ms, p95 4683.6 ms; supported 538, partial 133, unsupported 326, contradicted 33, uncertain 235 (quoted 23, not checkable 8)
+verify: 198 requests, 1265 sentences, 308.699 s, 4.1 sentences/s, p50 1227.2 ms, p95 4046.1 ms; supported 383, partial 152, unsupported 454, contradicted 32, uncertain 244 (quoted 23, not checkable 8)
