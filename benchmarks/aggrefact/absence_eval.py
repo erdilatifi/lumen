@@ -184,7 +184,13 @@ def markdown(result: dict[str, Any], audit: dict[str, Any]) -> str:
             f"| {name} | {entry['auroc']:.3f} | {entry['information_bits']:.4f} | {entry['added_bits']:.4f} "
             f"| {low:.4f} to {high:.4f} | {'yes' if entry['admitted'] else 'no'} |"
         )
+    per_subset = [
+        f"{name} {sum(bool(part['signals'][name].get('admitted')) for part in audit['subsets'].values())}"
+        for name in names
+    ]
     lines += [
+        "",
+        f"Subsets of {len(audit['subsets'])} that pass the same gate alone: {', '.join(per_subset)}.",
         "",
         "AUROC ranks support, so a novelty signal that marks unsupported claims is below 0.5.",
         "",
