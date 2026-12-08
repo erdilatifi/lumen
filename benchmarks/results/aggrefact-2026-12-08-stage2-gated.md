@@ -40,3 +40,11 @@ Go: port to Rust. Run 47970722431, harness commit a5ac9e5c31fd7ee6a5b8298e0b3a94
 | TofuEval-MediaS | 1000 | 0.647 | 0.668 | 60.6 | 63.6 |
 | TofuEval-MeetB | 1000 | 0.682 | 0.725 | 64.2 | 68.5 |
 | Wice | 349 | 0.720 | 0.736 | 62.4 | 66.4 |
+
+## Rust port
+
+Commit 5f16610 reads the cover premise inside the verifier, behind the same gate as the whole-document chunks. It differs from the probe: word weights come from the sentences of the request, numbers and names are matched as plain stems, the premise is one more candidate rather than a second verdict, and it is read only while no candidate is decisive. The probe figures above therefore do not carry over; the port is measured on its own.
+
+- Dev, run 47973537721 (`aggrefact-2026-12-08-stage2-port-ablation.md`), against 47760a5 in the same run: mean BAcc 65.8 to 68.2, AUROC 0.720 to 0.737, supported kept 44.7% to 53.3%, unsupported caught 86.9% to 83.1%, p50 340 ms to 309 ms (different runners, so not a speed gain).
+- verify-speed, run 47973529942 (`aggrefact-2026-12-08-stage2-port-verify-speed.md`): swaps 101 of 106 for base and head, 0 of 594 verdicts change, largest score difference 0.0231.
+- The golden file for AVX-VNNI runners holds the new scores. The AVX2 and AVX-512 VNNI files were not measured on their hardware and still hold the old score of claim c007, so verify-speed on such a runner reports that gap.

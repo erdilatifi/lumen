@@ -5,7 +5,7 @@
 {"id": "c004", "score": 0.0113, "set": "human-adjudicated", "verdict": "partial"}
 {"id": "c005", "score": 0.0011, "set": "human-adjudicated", "verdict": "unsupported"}
 {"id": "c006", "score": 0.6211, "set": "human-adjudicated", "verdict": "supported"}
-{"id": "c007", "score": 0.0033, "set": "human-adjudicated", "verdict": "partial"}
+{"id": "c007", "score": 0.0264, "set": "human-adjudicated", "verdict": "partial"}
 {"id": "c008", "score": 0.0105, "set": "human-adjudicated", "verdict": "unsupported"}
 {"id": "c009", "score": 1.0, "set": "human-adjudicated", "verdict": "supported"}
 {"id": "c010", "score": 0.0884, "set": "human-adjudicated", "verdict": "partial"}
@@ -211,7 +211,7 @@
 {"id": "c004", "score": 0.0113, "set": "construction", "verdict": "partial"}
 {"id": "c005", "score": 0.0011, "set": "construction", "verdict": "unsupported"}
 {"id": "c006", "score": 0.6211, "set": "construction", "verdict": "supported"}
-{"id": "c007", "score": 0.0033, "set": "construction", "verdict": "partial"}
+{"id": "c007", "score": 0.0264, "set": "construction", "verdict": "partial"}
 {"id": "c008", "score": 0.0105, "set": "construction", "verdict": "unsupported"}
 {"id": "c009", "score": 1.0, "set": "construction", "verdict": "supported"}
 {"id": "c010", "score": 0.0884, "set": "construction", "verdict": "partial"}
@@ -312,7 +312,7 @@
 {"id": "5.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "6.0", "score": 0.0, "set": "short", "verdict": "uncertain"}
 {"id": "6.1", "score": 0.9748, "set": "short", "verdict": "supported"}
-{"id": "7.0", "score": 0.0033, "set": "short", "verdict": "partial"}
+{"id": "7.0", "score": 0.0264, "set": "short", "verdict": "partial"}
 {"id": "8.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "9.0", "score": 1.0, "set": "short", "verdict": "supported"}
 {"id": "10.0", "score": 0.0884, "set": "short", "verdict": "partial"}
