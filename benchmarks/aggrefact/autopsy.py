@@ -207,6 +207,17 @@ def kappa(first: list[str], second: list[str]) -> float | None:
     return None if expected == 1 else (observed - expected) / (1 - expected)
 
 
+def export() -> None:
+    from run import load_subset
+
+    out = []
+    for subset, indices in json.loads(os.environ["IDS"]).items():
+        rows = load_subset(subset, "dev", os.environ["HF_TOKEN"]) if indices else []
+        for index in indices:
+            out.append({"subset": subset, "index": index, "doc": rows[index]["doc"], "claim": rows[index]["claim"]})
+    sys.stdout.write(json.dumps(out))
+
+
 def read_lines(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
@@ -220,12 +231,16 @@ def main() -> None:
         command.add_argument("--system", required=True)
         command.add_argument("--out", required=True)
     commands.choices["report"].add_argument("--labels", required=True)
+    commands.add_parser("export")
     for name in ("relabel", "agreement"):
         command = commands.add_parser(name)
         command.add_argument("--ids", required=True)
         command.add_argument("--owner", required=True)
     commands.choices["agreement"].add_argument("--labels", required=True)
     args = parser.parse_args()
+    if args.command == "export":
+        export()
+        return
     if args.command == "relabel":
         relabel(json.loads(Path(args.ids).read_text(encoding="utf-8")), Path(args.owner))
         return

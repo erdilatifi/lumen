@@ -31,6 +31,12 @@ on:
       judge:
         description: 'Endpoint for lumen@<ref>+judge, as JSON {"kind", "base_url", "model"}; the key comes from the secret JUDGE_API_KEY'
         default: ""
+      autopsy_cert:
+        description: 'Instead of scoring, encrypt the dev rows named by autopsy_ids to this base64 PEM certificate'
+        default: ""
+      autopsy_ids:
+        description: 'Dev rows to encrypt, as JSON {"subset": [index]}'
+        default: ""
 
 permissions:
   contents: read
@@ -40,7 +46,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  autopsy:
+    if: ${{ inputs.autopsy_cert != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.11"
+      - name: Encrypt the sampled dev rows; no plain text leaves the runner
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          CERT: ${{ inputs.autopsy_cert }}
+          IDS: ${{ inputs.autopsy_ids }}
+        run: |
+          uv venv .venv-aggrefact
+          grep -E '^(pandas|pyarrow|huggingface_hub)==' benchmarks/aggrefact/requirements.txt > "$RUNNER_TEMP/requirements.txt"
+          uv pip install --python .venv-aggrefact/bin/python -r "$RUNNER_TEMP/requirements.txt"
+          echo "$CERT" | base64 -d > "$RUNNER_TEMP/cert.pem"
+          mkdir -p sealed
+          .venv-aggrefact/bin/python benchmarks/aggrefact/autopsy.py export > "$RUNNER_TEMP/rows.json"
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in "$RUNNER_TEMP/rows.json" -out sealed/rows.cms "$RUNNER_TEMP/cert.pem"
+          rm "$RUNNER_TEMP/rows.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: autopsy-sealed
+          path: sealed/rows.cms
+          retention-days: 1
+          if-no-files-found: error
+
   plan:
+    if: ${{ inputs.autopsy_cert == '' }}
     runs-on: ubuntu-latest
     outputs:
       refs: ${{ steps.plan.outputs.refs }}
@@ -227,7 +266,7 @@ jobs:
 
   report:
     needs: score
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.score.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
