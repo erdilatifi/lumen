@@ -86,7 +86,7 @@ def test_probe_records_signals_and_evidence_scores_without_quotes(monkeypatch: p
 
     monkeypatch.setitem(sys.modules, "lumen_verify", types.SimpleNamespace(check=check))
     monkeypatch.setattr(run, "importlib_version", lambda _: "0")
-    probe = run.Probe("probe@x", {"half": lambda p, doc, claim: p.nli(claim, doc[:1]) / 2})
+    probe = run.Probe("probe@x", {"half": lambda p, doc, claim: p.nli(claim, doc[:1])[0] / 2})
     entry = run.score_claim({"probe@x": probe}, {"doc": "d", "claim": "c"})["probe@x"]
     assert entry["signals"] == {"half": 0.45}
     assert entry["sentences"][0]["evidence_scores"] == [0.7]
