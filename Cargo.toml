@@ -60,7 +60,7 @@ unicode-segmentation = "1"
 url = "2"
 utoipa = "6"
 uuid = { version = "1", features = ["v7"] }
-walkdir = "2"
+ignore = "0.4"
 
 [profile.dev]
 debug = "line-tables-only"
