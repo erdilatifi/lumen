@@ -313,6 +313,44 @@ fn cover_words(text: &str) -> HashSet<String> {
         .collect()
 }
 
+pub struct Profile {
+    pub novel_number: bool,
+    pub novel_mass: f32,
+}
+
+pub fn profile(
+    claim: &str,
+    sources: &[Source],
+    chunks: &HashMap<String, Chunk>,
+    tags: &[String],
+) -> Profile {
+    let sentences: Vec<HashSet<String>> = premises(sources, chunks, tags)
+        .iter()
+        .map(|p| cover_words(&p.text))
+        .collect();
+    let found: HashSet<&str> = sentences.iter().flatten().map(String::as_str).collect();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for word in sentences.iter().flatten() {
+        *counts.entry(word).or_default() += 1;
+    }
+    let total = sentences.len() as f32;
+    let (mut mass, mut missing) = (0.0_f32, 0.0_f32);
+    let mut novel_number = false;
+    for word in cover_words(claim) {
+        let seen = counts.get(word.as_str()).copied().unwrap_or(0) as f32;
+        let weight = ((total + 1.0) / (seen + 1.0)).ln() + 1.0;
+        mass += weight;
+        if !found.contains(word.as_str()) {
+            missing += weight;
+            novel_number |= word.chars().all(|c| c.is_numeric());
+        }
+    }
+    Profile {
+        novel_number,
+        novel_mass: if mass > 0.0 { missing / mass } else { 0.0 },
+    }
+}
+
 fn cover(claim: &str, all: &[Premise]) -> Option<Premise> {
     let sentences: Vec<HashSet<String>> = all.iter().map(|p| cover_words(&p.text)).collect();
     let mut counts: HashMap<&str, usize> = HashMap::new();
@@ -1428,6 +1466,83 @@ mod tests {
             clause_decided: false,
             contradictions: Vec::new(),
         }
+    }
+
+    fn evidence_of(text: &str) -> (Vec<Source>, HashMap<String, Chunk>) {
+        let end = text.chars().count();
+        let source = Source {
+            tag: "p1".into(),
+            document_id: "p1".into(),
+            revision: 1,
+            chunk_ids: vec!["p1".into()],
+            start: 0,
+            end,
+            text: text.into(),
+            tokens: 0,
+            score: 1.0,
+        };
+        let chunk = Chunk {
+            id: "p1".into(),
+            index_id: "verify".into(),
+            document_id: "p1".into(),
+            revision: 1,
+            ordinal: 0,
+            start: 0,
+            end,
+            heading_path: vec![],
+            text: text.into(),
+            tokens: 0,
+        };
+        (vec![source], HashMap::from([("p1".to_string(), chunk)]))
+    }
+
+    #[test]
+    fn a_claim_whose_words_all_occur_in_the_evidence_has_no_novelty() {
+        let (sources, chunks) = evidence_of(
+            "The gateway retries failed requests three times. The timeout for each request is 30 seconds.",
+        );
+        let seen = profile(
+            "The gateway retries failed requests with a timeout of 30 seconds.",
+            &sources,
+            &chunks,
+            &[],
+        );
+        assert!(!seen.novel_number);
+        assert!(seen.novel_mass < 0.2, "{}", seen.novel_mass);
+    }
+
+    #[test]
+    fn a_number_the_evidence_lacks_is_novel_and_adds_mass() {
+        let (sources, chunks) = evidence_of(
+            "The gateway retries failed requests three times. The timeout for each request is 30 seconds.",
+        );
+        let plain = profile(
+            "The timeout for each request is 30 seconds.",
+            &sources,
+            &chunks,
+            &[],
+        );
+        let wrong = profile(
+            "The timeout for each request is 45 seconds.",
+            &sources,
+            &chunks,
+            &[],
+        );
+        assert!(!plain.novel_number);
+        assert!(wrong.novel_number);
+        assert!(wrong.novel_mass > plain.novel_mass);
+    }
+
+    #[test]
+    fn a_claim_about_other_things_is_mostly_novel() {
+        let (sources, chunks) = evidence_of("The gateway retries failed requests three times.");
+        let seen = profile(
+            "Kubernetes schedules containers onto nodes.",
+            &sources,
+            &chunks,
+            &[],
+        );
+        assert!(seen.novel_mass > 0.9, "{}", seen.novel_mass);
     }
 
     #[test]

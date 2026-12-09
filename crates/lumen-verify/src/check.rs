@@ -8,13 +8,14 @@ use lumen_core::traits::Verifier;
 use lumen_core::types::Chunk;
 
 use crate::claims::{
-    Evidence, assess_cited, contradiction_cited, guard, is_number_token, strip_citations,
+    Evidence, assess_cited, contradiction_cited, guard, is_number_token, profile, strip_citations,
     thresholds,
 };
+use crate::combine::{self, Move};
 use crate::escalate::{Escalation, bound};
 use crate::format::{
-    EscalationInfo, EvidenceReport, Passage, Reason, Report, Request, SentenceReport, Summary,
-    VerdictName, VerifierInfo,
+    EscalationInfo, EvidenceReport, Passage, Reason, Report, Request, SentenceReport,
+    SentenceSignals, Summary, VerdictName, VerifierInfo,
 };
 use crate::request::{Limits, VerifyError, prepare};
 use crate::typed::Glossary;
@@ -185,6 +186,8 @@ impl Checker {
                     _ => &small,
                 };
                 let backend = (info.is_some() && check.is_some()).then(|| cut.backend.clone());
+                let mut probability = None;
+                let mut signals = None;
                 let (verdict, score, reasons, evidence) = match check {
                     None => (
                         VerdictName::Uncertain,
@@ -193,8 +196,42 @@ impl Checker {
                         Vec::new(),
                     ),
                     Some(check) => {
-                        let (verdict, low) = verdict(&check, cut.supported);
-                        let reasons = reasons(&check, verdict, low, cut.partial);
+                        let (mut verdict, low) = verdict(&check, cut.supported);
+                        let mut reasons = reasons(&check, verdict, low, cut.partial);
+                        let model = combine::for_backend(&cut.backend);
+                        if model.is_some() || request.options.signals == Some(true) {
+                            let seen = profile(
+                                &sentence.claim,
+                                &corpus.sources,
+                                &corpus.chunks,
+                                &sentence.cited,
+                            );
+                            let found = combine::Signals {
+                                score: round(check.score),
+                                novel_number: seen.novel_number,
+                                novel_mass: (f64::from(seen.novel_mass) * 1e6).round() / 1e6,
+                            };
+                            if request.options.signals == Some(true) {
+                                signals = Some(SentenceSignals {
+                                    score: found.score,
+                                    novel_number: found.novel_number,
+                                    novel_mass: found.novel_mass,
+                                });
+                            }
+                            if let Some(model) = model
+                                && check.status != Some(ClaimStatus::Quoted)
+                            {
+                                let p = model.probability(&found);
+                                probability = Some((p * 10_000.0).round() / 10_000.0);
+                                let (next, moved) = model.decide(verdict, p);
+                                if moved == Move::Lowered {
+                                    reasons.push(Reason::LowMargin);
+                                    reasons.sort();
+                                    reasons.dedup();
+                                }
+                                verdict = next;
+                            }
+                        }
                         let evidence = check
                             .evidence
                             .iter()
@@ -211,10 +248,11 @@ impl Checker {
                     text: request.answer[sentence.bytes.0..sentence.bytes.1].to_string(),
                     verdict,
                     score,
-                    probability: None,
+                    probability,
                     reasons,
                     evidence,
                     backend,
+                    signals,
                 }
             })
             .collect();
@@ -310,6 +348,7 @@ pub fn check_exact(request: &Request, limits: &Limits) -> Result<Report, VerifyE
                 reasons,
                 evidence,
                 backend: None,
+                signals: None,
             }
         })
         .collect();

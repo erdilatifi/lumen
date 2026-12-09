@@ -463,6 +463,7 @@ async fn verify(
         options: Options {
             mode: None,
             language: None,
+            signals: None,
             assurance: state
                 .config
                 .assurance

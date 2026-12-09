@@ -175,6 +175,7 @@ fn sentence(verdict: VerdictName, reasons: &[Reason]) -> SentenceReport {
         reasons: reasons.to_vec(),
         evidence: Vec::new(),
         backend: None,
+        signals: None,
     }
 }
 

@@ -62,6 +62,7 @@ class Lumen:
         import lumen_verify
 
         self.module = lumen_verify
+        self.signals_on = True
         spec, _, assurance = system.partition("@")[2].partition(":")
         ref, _, backend = spec.partition("+")
         self.assurance = assurance or "standard"
@@ -88,8 +89,25 @@ class Lumen:
             self.meta["ref"] = ref
             self.meta["commit"] = os.environ.get("LUMEN_COMMIT", "unknown")
 
+    def report(self, claim: str, doc: str) -> dict[str, Any]:
+        from lumen_verify import _sidecar
+
+        if self.signals_on:
+            request = {
+                "format": _sidecar.FORMAT,
+                "answer": claim,
+                "passages": _sidecar._passages([doc]),
+                "options": {"assurance": self.assurance, "signals": True},
+            }
+            try:
+                with _sidecar._lock:
+                    return _sidecar._ask(request, LUMEN_TIMEOUT_SECONDS)
+            except self.module.VerifyError:
+                self.signals_on = False
+        return self.module.check(claim, [doc], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
+
     def check(self, doc: str, claim: str) -> Verdict:
-        report = self.module.check(claim, [doc], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
+        report = self.report(claim, doc)
         sentences = report["sentences"]
         self.sentences = sentences
         verdicts = [s["verdict"] for s in sentences]
@@ -104,6 +122,8 @@ class Lumen:
                     "score": s["score"],
                     "reasons": s.get("reasons", []),
                     "evidence_scores": [e["score"] for e in s.get("evidence", [])],
+                    "probability": s.get("probability"),
+                    "signals": s.get("signals"),
                 }
                 for s in sentences
             ],

@@ -56,6 +56,15 @@ pub struct Options {
     pub language: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assurance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signals: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct SentenceSignals {
+    pub score: f64,
+    pub novel_number: bool,
+    pub novel_mass: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -144,6 +153,8 @@ pub struct SentenceReport {
     pub evidence: Vec<EvidenceReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signals: Option<SentenceSignals>,
 }
 
 impl SentenceReport {
