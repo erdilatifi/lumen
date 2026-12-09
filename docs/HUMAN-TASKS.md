@@ -45,6 +45,6 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
 ## Grounding plan (2026-12-08)
 
 - [ ] **Label Lumen-Ground** (about 25 hours for 500 items, two annotators). Rules: `benchmarks/labels/ground/definition.md`. Add answers from two more corpora with `python benchmarks/labels/ground/ground.py add <answers.jsonl> --corpus <name>`.
-- [ ] **Decide the stage 8 data check**: both builds had more than 1 wrong label in 200. Either close stage 8, or allow a looser data check with the model keep rule unchanged (about 1 to 2 GPU-hours of training, estimate).
+- [ ] **Stage 8 is stopped**: the program-built data failed the looser 2% label check on a fresh sample (6 of 200 wrong, mostly deletion negatives that a kept sentence still restates). Either close stage 8, or approve a new variant (a tighter deletion filter) with its own pre-registration; human labels of the training items would replace the model-session self-check.
 - [ ] **Add the `JUDGE_API_KEY` repository secret** and choose the judge, to measure the stage 7 cascade (paid per call).
 - [ ] **Re-label 50 claims of the stage 0 autopsy** blind (`benchmarks/aggrefact/autopsy-owner-ids.json`), if not yet done.

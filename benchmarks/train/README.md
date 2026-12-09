@@ -1,6 +1,6 @@
 # Clean multi-hop training data (grounding stage 8)
 
-Status, 2026-12-09: **data built twice, both builds failed the label check, no model trained.** The shipped verifier is unchanged. Rule and results: `docs/prereg/2026-12-08-grounding-s8-finetune.md`.
+Status, 2026-12-09: **data built twice, both builds failed the label check, no model trained.** The shipped verifier is unchanged. Rule and results: `docs/prereg/2026-12-08-grounding-s8-finetune.md`. A looser 2% rule was then checked on a fresh sample of the program build and also failed, 6 of 200 wrong: `docs/prereg/2026-12-09-grounding-s8-label-gate.md`.
 
 ## Sources and licences
 

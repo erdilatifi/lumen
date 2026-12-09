@@ -25,6 +25,7 @@ def main() -> None:
     parser.add_argument("--user", required=True)
     parser.add_argument("--slug", required=True)
     parser.add_argument("--from-kernel", action="append", default=[])
+    parser.add_argument("--dataset", action="append", default=[])
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
@@ -40,7 +41,7 @@ def main() -> None:
         "enable_gpu": True,
         "enable_internet": True,
         "machine_shape": "NvidiaTeslaT4",
-        "dataset_sources": [],
+        "dataset_sources": args.dataset,
         "kernel_sources": args.from_kernel,
         "competition_sources": [],
     }

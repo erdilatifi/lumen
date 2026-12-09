@@ -26,6 +26,7 @@ VALIDATION_MNLI = 2000
 REPEAT = 3
 EPOCHS = 2
 BATCH = 32
+BATCH_TOKENS = 6000
 RATE = 2e-5
 MAX_TOKENS = 512
 MARGIN = 0.05
@@ -99,8 +100,19 @@ def encode(tokenizer: Any, pairs: list[Pair]) -> Any:
 
 def fit(model: Any, tokenizer: Any, pairs: list[Pair]) -> None:
     rng = random.Random(SEED)
-    ordered = sorted(pairs, key=lambda p: len(p[0]) + len(p[1]))
-    batches = [ordered[i : i + BATCH] for i in range(0, len(ordered), BATCH)]
+    sizes = tokenizer(
+        [p for p, _, _ in pairs], [c for _, c, _ in pairs], truncation="only_first", max_length=MAX_TOKENS
+    )
+    lengths = [len(ids) for ids in sizes["input_ids"]]
+    order = sorted(range(len(pairs)), key=lambda i: lengths[i])
+    batches: list[list[Pair]] = []
+    current: list[int] = []
+    for i in order:
+        if current and (len(current) == BATCH or (len(current) + 1) * lengths[i] > BATCH_TOKENS):
+            batches.append([pairs[j] for j in current])
+            current = []
+        current.append(i)
+    batches.append([pairs[j] for j in current])
     optimiser = torch.optim.AdamW(model.parameters(), lr=RATE, weight_decay=0.01)
     steps = EPOCHS * len(batches)
     schedule = get_linear_schedule_with_warmup(optimiser, steps // 10, steps)
