@@ -102,7 +102,7 @@ Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` an
 | `search_knowledge` | `query`, `collection`, `k` (1–20, default 5) | passages with document id, character span and confidence; no LLM needed |
 | `ask_knowledge` | `question`, `collection` | a cited answer with per-sentence checks, or "not found" when the evidence is weak |
 | `get_source` | `document_id`, `start`, `end`, `revision`, `context` (default 400 characters each side) | the passage around a cited span |
-| `index_source` | `collection`, `source` (absolute folder or file path, or git URL) or `urls`, `wait_seconds` (default 60) | the ingest report, or a job id when indexing takes longer |
+| `index_source` | `collection`, `source` (absolute folder or file path, or git URL) or `urls`, `wait_seconds` (default 0) | the job id at once, or the ingest report when indexing finishes within `wait_seconds`; an indexed collection is refreshed with the pipeline of the index that search reads |
 | `job_status` | `job_id`, `wait_seconds` (default 0) | progress of an indexing job |
 
 `collection` may be left out when a `docs` collection exists or only one collection exists. `index_source` creates the collection if needed and is safe to repeat: unchanged documents are skipped. Errors say what to do next, for example by listing the collections that exist.

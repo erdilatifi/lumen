@@ -90,7 +90,7 @@ On the 1,590 fit answers, 27.2% contain a hallucinated span and 8.3% of sentence
 
 Answer length alone, by characters, ranks hallucinated answers at AUROC 0.700 [0.668, 0.731], level with the NLI answer score. Part of what the answer score sees is that long answers are more often wrong. Within one generating model it falls to 0.623, so part also comes from which model wrote the answer. The sentence score is the better guide to what the verifier checks. No fit threshold reaches 1% risk.
 
-The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. This was measured before the M54 speed change; after it the same sentences took 1,619.6 s, 7.0 per second, on a GitHub runner, with sentence AUROC 0.765 [0.739, 0.789] and answer AUROC 0.696 [0.666, 0.726] (`benchmarks/results/m54-ragtruth-fit.md`). The lexical run took 19 seconds.
+The NLI run took 9.6 hours on the laptop, 0.3 sentences per second, because RAGTruth passages are long. This was measured before the M54 speed change; after it the same sentences took 1,619.6 s, 7.0 per second, on a GitHub runner, with sentence AUROC 0.765 [0.739, 0.789] and answer AUROC 0.696 [0.666, 0.726] (`benchmarks/results/m54-ragtruth-fit.md`). After M57 (margin 0.05, whole-document reading) they took 3,636.7 s, 3.1 per second, with sentence AUROC 0.758 [0.729, 0.785] and answer AUROC 0.686 [0.654, 0.715]; answers released with a `supported` sentence rise from 0.713 to 0.875 of all answers, and their risk from 0.023 to 0.074 [0.057, 0.092] (`benchmarks/results/m57-ragtruth-fit.md`). The lexical run took 19 seconds.
 
 ### Bake-off v2, M34
 
@@ -106,7 +106,7 @@ The sample and the scoring differ from M32, so these numbers are not comparable 
 
 Cost on the laptop, CPU only, int8 ONNX: `xsmall` p50 3,275.8 ms, 1.8 sentences per second, 0.47 GB peak; `small` p50 5,635.0 ms, 1.0 sentences per second, 0.69 GB peak; `lexical` p50 10.4 ms, 505.6 sentences per second.
 
-These backends were compared with batched scores, which depended on batch composition. A re-run after the M54 fix gives sentence AUROC 0.722 [0.682, 0.767] for `xsmall` and 0.747 [0.704, 0.792] for `small`, with the same decision (`benchmarks/results/m54-accuracy.json`).
+These backends were compared with batched scores, which depended on batch composition. A re-run after the M54 fix gives sentence AUROC 0.722 [0.682, 0.767] for `xsmall` and 0.747 [0.704, 0.792] for `small`, with the same decision (`benchmarks/results/m54-accuracy.json`). After M57: 0.733 [0.694, 0.777] and 0.755 [0.714, 0.799], the gain still inconclusive (`benchmarks/results/m57-accuracy.json`).
 
 The typed guards fired on 5 of 1,163 human-supported sentences (0.43% [0.18, 1.00]) with either NLI backend, inside the 2% limit.
 

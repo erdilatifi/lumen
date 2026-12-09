@@ -7,6 +7,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_llm::{ProviderConfig, ProviderKind};
+use lumen_server::access::Caller;
 use lumen_server::mock::MockOptions;
 use lumen_server::{Engine, ServerConfig};
 use serde_json::{Value, json};
@@ -505,6 +506,73 @@ Release builds are promoted from staging after the canary has run for thirty min
         .unwrap();
     let status = mcp_tool(&engine, "job_status", json!({ "job_id": job_id })).await;
     assert_eq!(status["result"]["structuredContent"]["status"], "succeeded");
+}
+
+#[tokio::test]
+async fn mcp_index_source_returns_the_job_id_without_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let notes = tempfile::tempdir().unwrap();
+    std::fs::write(notes.path().join("deploy.md"), "# Deploying").unwrap();
+    let started = mcp_tool(
+        &engine,
+        "index_source",
+        json!({ "collection": "runbooks", "source": notes.path().to_str().unwrap() }),
+    )
+    .await;
+    assert_eq!(started["result"]["isError"], false, "{started}");
+    let job = &started["result"]["structuredContent"];
+    assert_ne!(job["status"], "succeeded", "{started}");
+    let job_id = job["id"].as_str().unwrap();
+    let text = started["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains(job_id), "{text}");
+    let done = mcp_tool(
+        &engine,
+        "job_status",
+        json!({ "job_id": job_id, "wait_seconds": 30 }),
+    )
+    .await;
+    assert_eq!(done["result"]["structuredContent"]["status"], "succeeded");
+}
+
+#[tokio::test]
+async fn mcp_index_source_refreshes_the_index_that_search_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let configs = dir.path().join("configs");
+    std::fs::create_dir_all(configs.join("pipelines")).unwrap();
+    std::fs::write(
+        configs.join("pipelines/small.yaml"),
+        "name: small
+chunker:
+  kind: recursive
+  max_tokens: 64
+  overlap_tokens: 8
+embedder: hash-256
+",
+    )
+    .unwrap();
+    let engine = engine_with(dir.path(), |c| c.configs_dir = configs).await;
+    let collection = engine
+        .collection_or_create(&Caller::Owner, "runbooks")
+        .unwrap();
+    let small = engine.pipeline(Some("small")).unwrap();
+    let first = engine
+        .ingest(&collection, Default::default(), &small, |_, _| {})
+        .await
+        .unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    std::fs::write(notes.path().join("deploy.md"), "# Deploying").unwrap();
+    let done = mcp_tool(
+        &engine,
+        "index_source",
+        json!({ "collection": "runbooks", "source": notes.path().to_str().unwrap(), "wait_seconds": 30 }),
+    )
+    .await;
+    let message = done["result"]["structuredContent"]["message"]
+        .as_str()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_str(message).unwrap();
+    assert_eq!(report["index_id"], first.index_id.as_str(), "{done}");
 }
 
 #[tokio::test]

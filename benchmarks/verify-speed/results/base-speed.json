@@ -8,49 +8,49 @@
       "set": "human-adjudicated",
       "path": "server (lab verify-bench)",
       "sentences": 100,
-      "seconds": 7.616,
-      "p50_ms": 30.5,
-      "p95_ms": 316.1
+      "seconds": 9.497,
+      "p50_ms": 38.6,
+      "p95_ms": 390.6
     },
     {
       "set": "swaps",
       "path": "server (lab verify-bench)",
       "sentences": 106,
-      "seconds": 2.829,
-      "p50_ms": 25.1,
-      "p95_ms": 85.4
+      "seconds": 3.674,
+      "p50_ms": 32.5,
+      "p95_ms": 109.8
     },
     {
       "set": "construction",
       "path": "server (lab verify-bench)",
       "sentences": 100,
-      "seconds": 7.4,
-      "p50_ms": 29.1,
-      "p95_ms": 304.5
+      "seconds": 9.476,
+      "p50_ms": 39.1,
+      "p95_ms": 381.1
     },
     {
       "set": "short",
       "path": "batch (lumen verify)",
       "sentences": 104,
-      "seconds": 7.186,
-      "p50_ms": 26.5,
-      "p95_ms": 316.0
+      "seconds": 8.829,
+      "p50_ms": 32.1,
+      "p95_ms": 383.8
     },
     {
       "set": "long",
       "path": "batch (lumen verify)",
       "sentences": 92,
-      "seconds": 7.405,
-      "p50_ms": 350.6,
-      "p95_ms": 566.0
+      "seconds": 8.962,
+      "p50_ms": 410.7,
+      "p95_ms": 669.6
     },
     {
       "set": "long-question",
       "path": "batch (lumen verify)",
       "sentences": 92,
-      "seconds": 10.387,
-      "p50_ms": 489.0,
-      "p95_ms": 733.4
+      "seconds": 13.211,
+      "p50_ms": 634.7,
+      "p95_ms": 951.8
     }
   ]
 }

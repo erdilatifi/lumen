@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use futures::StreamExt;
+use ignore::{DirEntry, WalkBuilder};
 use lumen_core::temporal::Validity;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_core::{Error, Result};
 use url::Url;
-use walkdir::WalkDir;
 
 use crate::docx::{MAX_DOCX_BYTES, docx_text, is_docx};
 use crate::html;
@@ -242,11 +242,12 @@ fn first_heading(text: &str) -> Option<String> {
         .map(|t| t.trim().to_string())
 }
 
-fn hidden(entry: &walkdir::DirEntry) -> bool {
+fn hidden(entry: &DirEntry) -> bool {
     let name = entry.file_name().to_string_lossy();
     entry.depth() > 0
         && (name.starts_with('.')
-            || (entry.file_type().is_dir() && SKIP_DIRS.contains(&name.as_ref())))
+            || (entry.file_type().is_some_and(|t| t.is_dir())
+                && SKIP_DIRS.contains(&name.as_ref())))
 }
 
 pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
@@ -273,13 +274,16 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
     };
     let mut files = Vec::new();
     let mut skipped = Vec::new();
-    for entry in WalkDir::new(root)
-        .sort_by_file_name()
-        .into_iter()
+    let walk = WalkBuilder::new(root)
+        .hidden(false)
+        .ignore(false)
+        .git_global(false)
+        .sort_by_file_name(std::ffi::OsStr::cmp)
         .filter_entry(|e| !hidden(e))
-    {
+        .build();
+    for entry in walk {
         let entry = entry.map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
-        if !entry.file_type().is_file() {
+        if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
         let Some((kind, language)) = classify(entry.path()) else {
@@ -529,6 +533,43 @@ mod tests {
         assert_eq!(docs[0].title, "Intro");
         assert_eq!(docs[0].text, "# Intro\n\nHello");
         assert_eq!(docs[1].language.as_deref(), Some("rust"));
+    }
+
+    #[test]
+    fn folders_in_a_repository_leave_out_what_git_ignores() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            ".git/info/exclude",
+            "private.md
+",
+        );
+        write(
+            ".gitignore",
+            "/data/corpora
+*.log.txt
+",
+        );
+        write(
+            "docs/.gitignore",
+            "draft.md
+",
+        );
+        write("data/corpora/book/chapter.md", "# Chapter");
+        write("data/golden.md", "# Golden");
+        write("docs/draft.md", "# Draft");
+        write("docs/guide.md", "# Guide");
+        write("private.md", "# Private");
+        write("run.log.txt", "log");
+        let uris =
+            |root: &Path| -> Vec<String> { read(root).0.into_iter().map(|d| d.uri).collect() };
+        assert_eq!(uris(dir.path()), ["data/golden.md", "docs/guide.md"]);
+        assert_eq!(uris(&dir.path().join("data/corpora")), ["book/chapter.md"]);
+        assert_eq!(uris(&dir.path().join("docs")), ["guide.md"]);
     }
 
     #[test]
