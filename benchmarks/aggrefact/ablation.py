@@ -136,8 +136,9 @@ def markdown(summary: dict[str, Any]) -> str:
     lines.append("|---|---:|---:|---:|---:|---:|---:|")
     for system in systems:
         m = summary["macro"][system]
+        auroc_text = "n/a" if m["auroc"] is None else format(m["auroc"], ".3f")
         lines.append(
-            f"| {system} | {pct(m['bacc'])} | {'n/a' if m['auroc'] is None else f'{m["auroc"]:.3f}'} | "
+            f"| {system} | {pct(m['bacc'])} | {auroc_text} | "
             f"{pct(m['recall_supported'])} | {pct(m['recall_unsupported'])} | "
             f"{ms(m['p50_ms'])} | {ms(m['p95_ms'])} |"
         )

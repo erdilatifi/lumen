@@ -218,9 +218,7 @@ impl Checker {
                                     novel_mass: found.novel_mass,
                                 });
                             }
-                            if let Some(model) = model
-                                && check.status != Some(ClaimStatus::Quoted)
-                            {
+                            if let Some(model) = model {
                                 let p = model.probability(&found);
                                 probability = Some((p * 10_000.0).round() / 10_000.0);
                                 let (next, moved) = model.decide(verdict, p);
