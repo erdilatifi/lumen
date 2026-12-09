@@ -36,3 +36,16 @@ The candidate is kept only if every line holds.
 If both candidates pass, the smaller one is kept unless the larger gains at least 0.01 more AUROC.
 
 At most one redesigned variant is allowed, with its rule added to this file before its run. A miss against the rule is a result.
+
+## Result of the data gate, 2026-12-09
+
+Kernel `lumen-ground-generate` made 11447 items (6384 positive, 2810 deletion, 2253 swap) from 3544 windows. Sources at generation: rust-book `c976903`, rust-reference `8ae7bb4`, rmcp `e569cfb`, the English Wikinews dump of 2026-12-01; generator `Qwen/Qwen3-8B` at `b968826`. The 200-item check stopped early: items 5 and 15 of the seed 0 draw, both generated positives, are not supported by their window, and item 3 is doubtful. The gate allows 1 wrong label, so it fails. No model was trained on these items.
+
+## Redesigned variant: claims built by program
+
+Written 2026-12-09, before these items were built.
+
+- Same windows (those of the failed run's positives), same sources. No generator writes or checks any claim.
+- A positive claim joins 2 or 3 sentences of the window, each linked to another by a shared word, in document order. Sentences that open with a pronoun or connective, hold a quotation or do not end with a full stop are not used. Every part of the claim is therefore stated by the window.
+- Negatives: deletion of one of the joined sentences (the 60% rule of `negatives.py`), and a swapped number, skipped where the claim bounds a value from above.
+- The same data gate (200 items, seed 0, half positive, at most 1 wrong), then the same model, measurement and keep rule as above. No further variant.
