@@ -93,7 +93,9 @@ def measure(rows: dict[str, np.ndarray], certified_rows: dict[str, np.ndarray]) 
             str(s): {
                 "claims": int((subsets == s).sum()),
                 "auroc": auroc(labels[subsets == s], rows["score"][subsets == s], ones[subsets == s]),
-                "bacc_product": bacc(labels[subsets == s], rows["pred"][subsets == s].astype(float), subsets[subsets == s]),
+                "bacc_product": bacc(
+                    labels[subsets == s], rows["pred"][subsets == s].astype(float), subsets[subsets == s]
+                ),
             }
             for s in np.unique(subsets)
         },
@@ -119,7 +121,8 @@ def markdown(result: dict[str, Any]) -> str:
         "# Grounding stage 8: fine-tuned verifiers on LLM-AggreFact dev",
         "",
         (
-            f"Run {', '.join(result['runs'])}, {result['claims']} claims scored by every system, base `{result['base']}`. "
+            f"Run {', '.join(result['runs'])}, {result['claims']} claims scored by every system, "
+            f"base `{result['base']}`. "
             "The test split was not read. Rule: `docs/prereg/2026-12-08-grounding-s8-finetune.md`."
         ),
         "",
@@ -142,14 +145,20 @@ def markdown(result: dict[str, Any]) -> str:
             f"## `{name.partition('+')[2]}` against the base",
             "",
             (
-                f"- Score alone: AUROC {e['auroc'] - base['auroc']:+.4f} [{ci['auroc'][0]:+.4f}, {ci['auroc'][1]:+.4f}], "
+                f"- Score alone: AUROC {e['auroc'] - base['auroc']:+.4f} "
+                f"[{ci['auroc'][0]:+.4f}, {ci['auroc'][1]:+.4f}], "
                 f"BAcc {100 * (e['bacc_held_out_cut'] - base['bacc_held_out_cut']):+.2f} "
                 f"[{100 * ci['bacc'][0]:+.2f}, {100 * ci['bacc'][1]:+.2f}]."
             ),
             *[f"- Rule line {k}: {'pass' if v else 'FAIL'}." for k, v in e["rule"].items()],
         ]
     names = list(result["systems"])
-    lines += ["", "## By subset: AUROC", "", "| subset | " + " | ".join(n.partition("+")[2] or "shipped" for n in names)]
+    lines += [
+        "",
+        "## By subset: AUROC",
+        "",
+        "| subset | " + " | ".join(n.partition("+")[2] or "shipped" for n in names),
+    ]
     lines[-1] += " |"
     lines.append("| --- |" + " ---: |" * len(names))
     for subset in base["subsets"]:

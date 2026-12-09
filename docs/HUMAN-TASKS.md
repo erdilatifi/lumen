@@ -45,6 +45,6 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
 ## Grounding plan (2026-12-08)
 
 - [ ] **Label Lumen-Ground** (about 25 hours for 500 items, two annotators). Rules: `benchmarks/labels/ground/definition.md`. Add answers from two more corpora with `python benchmarks/labels/ground/ground.py add <answers.jsonl> --corpus <name>`.
-- [ ] **Give stage 8 a GPU**: a Kaggle API token or rented compute (10 to 30 GPU-hours, estimate).
+- [ ] **Decide the stage 8 data check**: both builds had more than 1 wrong label in 200. Either close stage 8, or allow a looser data check with the model keep rule unchanged (about 1 to 2 GPU-hours of training, estimate).
 - [ ] **Add the `JUDGE_API_KEY` repository secret** and choose the judge, to measure the stage 7 cascade (paid per call).
 - [ ] **Re-label 50 claims of the stage 0 autopsy** blind (`benchmarks/aggrefact/autopsy-owner-ids.json`), if not yet done.

@@ -49,3 +49,9 @@ Written 2026-12-09, before these items were built.
 - A positive claim joins 2 or 3 sentences of the window, each linked to another by a shared word, in document order. Sentences that open with a pronoun or connective, hold a quotation or do not end with a full stop are not used. Every part of the claim is therefore stated by the window.
 - Negatives: deletion of one of the joined sentences (the 60% rule of `negatives.py`), and a swapped number, skipped where the claim bounds a value from above.
 - The same data gate (200 items, seed 0, half positive, at most 1 wrong), then the same model, measurement and keep rule as above. No further variant.
+
+## Result of the variant's data gate, 2026-12-09
+
+`benchmarks/train/extractive.py` made 13815 items (5804 positive, 5618 deletion, 2393 swap) from 3422 windows. All 100 sampled positives are made of sentences of their window, checked by program. The 100 sampled negatives were read: items 88 and 93 of the seed 0 draw, both deletion negatives, are still supported by what remains (another sentence says the same in other words, which the 60% word rule does not see), and item 64 is doubtful. The gate allows 1 wrong label, so it fails.
+
+**Verdict: stage 8 stops. No model was trained, nothing was scored on dev or test, and the shipped verifier is unchanged.**
