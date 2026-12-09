@@ -17,7 +17,6 @@ use crate::retrieve::RetrieveRequest;
 
 const PROTOCOL: &str = "2025-06-18";
 const DEFAULT_COLLECTION: &str = "docs";
-const DEFAULT_WAIT_SECONDS: u64 = 60;
 const POLL: Duration = Duration::from_millis(250);
 
 const INSTRUCTIONS: &str = "Lumen searches internal documents and code that were indexed into collections. \
@@ -69,12 +68,12 @@ fn tools() -> Value {
         },
         {
             "name": "index_source",
-            "description": "Index a local folder or file, a git repository or web pages into a collection, creating the collection if needed. Unchanged documents are skipped, so re-running it refreshes an index cheaply. Supports Markdown, HTML, PDF, Word (.docx), plain text and source code. Waits up to wait_seconds, then returns the job; call job_status if it is still running.",
+            "description": "Index a local folder or file, a git repository or web pages into a collection, creating the collection if needed. Unchanged documents are skipped, so re-running it refreshes an index cheaply. Supports Markdown, HTML, PDF, Word (.docx), plain text and source code. Returns the job at once; call job_status with its id to follow it. In a git repository, files that git ignores are left out. A collection that is already indexed is refreshed with the pipeline of the index that search reads.",
             "inputSchema": { "type": "object", "properties": {
                 "collection": { "type": "string", "description": "Letters, digits, '-' or '_'" },
                 "source": { "type": "string", "description": "Absolute local path, git URL (ending in .git, optionally #rev) or one web page URL" },
                 "urls": { "type": "array", "items": { "type": "string" }, "description": "Several web page URLs" },
-                "wait_seconds": { "type": "integer", "minimum": 0, "maximum": 600, "description": "Default 60" }
+                "wait_seconds": { "type": "integer", "minimum": 0, "maximum": 600, "description": "Wait this long for the job before returning; default 0. A long wait can exceed the client's tool timeout." }
             }, "required": ["collection"] },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }
         },
@@ -417,8 +416,8 @@ fn source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     Ok((serde_json::to_value(&p).unwrap_or_default(), text))
 }
 
-fn wait_arg(args: &Value, default: u64) -> Duration {
-    Duration::from_secs(args["wait_seconds"].as_u64().unwrap_or(default).min(600))
+fn wait_arg(args: &Value) -> Duration {
+    Duration::from_secs(args["wait_seconds"].as_u64().unwrap_or(0).min(600))
 }
 
 async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
@@ -457,28 +456,20 @@ async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Ou
         Some(_) => engine.writable(caller, &name)?,
         None => engine.collection_or_create(caller, &name)?,
     };
-    let pipeline = engine.pipeline(None)?;
+    let searched = match &collection.default_index_id {
+        Some(id) => engine.store.index(id)?.map(|index| index.pipeline),
+        None => None,
+    };
+    let pipeline = engine.pipeline(searched.as_deref())?;
     let scratch = engine.config.data_dir.join("scratch");
     let (job, _) = engine.start_ingest(collection, pipeline, None, |fetched| async move {
         lumen_ingest::load(&source, &scratch, &*fetched).await
     })?;
-    wait_for(
-        engine,
-        caller,
-        &job.id,
-        wait_arg(args, DEFAULT_WAIT_SECONDS),
-    )
-    .await
+    wait_for(engine, caller, &job.id, wait_arg(args)).await
 }
 
 async fn job_status(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
-    wait_for(
-        engine,
-        caller,
-        &text_arg(args, "job_id")?,
-        wait_arg(args, 0),
-    )
-    .await
+    wait_for(engine, caller, &text_arg(args, "job_id")?, wait_arg(args)).await
 }
 
 async fn wait_for(engine: &Engine, caller: &Caller, job_id: &str, wait: Duration) -> Outcome {

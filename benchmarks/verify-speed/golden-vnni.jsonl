@@ -399,7 +399,7 @@
 {"id": "88.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "89.0", "score": 0.9865, "set": "short", "verdict": "supported"}
 {"id": "90.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
-{"id": "91.0", "score": 0.7068, "set": "short", "verdict": "supported"}
+{"id": "91.0", "score": 0.7068, "set": "short", "verdict": "uncertain"}
 {"id": "92.0", "score": 0.0328, "set": "short", "verdict": "unsupported"}
 {"id": "93.0", "score": 0.9899, "set": "short", "verdict": "supported"}
 {"id": "94.0", "score": 0.9919, "set": "short", "verdict": "supported"}
@@ -478,7 +478,7 @@
 {"id": "14.0", "score": 0.9905, "set": "long", "verdict": "supported"}
 {"id": "14.1", "score": 0.0205, "set": "long", "verdict": "partial"}
 {"id": "14.2", "score": 0.907, "set": "long", "verdict": "contradicted"}
-{"id": "14.3", "score": 0.6347, "set": "long", "verdict": "supported"}
+{"id": "14.3", "score": 0.6347, "set": "long", "verdict": "uncertain"}
 {"id": "15.0", "score": 0.0064, "set": "long", "verdict": "unsupported"}
 {"id": "15.1", "score": 1.0, "set": "long", "verdict": "supported"}
 {"id": "15.2", "score": 0.0216, "set": "long", "verdict": "partial"}
@@ -493,7 +493,7 @@
 {"id": "17.2", "score": 0.0, "set": "long", "verdict": "contradicted"}
 {"id": "17.3", "score": 0.9865, "set": "long", "verdict": "supported"}
 {"id": "18.0", "score": 0.0, "set": "long", "verdict": "contradicted"}
-{"id": "18.1", "score": 0.7441, "set": "long", "verdict": "supported"}
+{"id": "18.1", "score": 0.7441, "set": "long", "verdict": "uncertain"}
 {"id": "18.2", "score": 0.031, "set": "long", "verdict": "unsupported"}
 {"id": "18.3", "score": 0.0061, "set": "long", "verdict": "unsupported"}
 {"id": "19.0", "score": 0.0056, "set": "long", "verdict": "partial"}
@@ -570,7 +570,7 @@
 {"id": "14.0", "score": 0.9905, "set": "long-question", "verdict": "supported"}
 {"id": "14.1", "score": 0.0205, "set": "long-question", "verdict": "partial"}
 {"id": "14.2", "score": 0.907, "set": "long-question", "verdict": "contradicted"}
-{"id": "14.3", "score": 0.6347, "set": "long-question", "verdict": "supported"}
+{"id": "14.3", "score": 0.6347, "set": "long-question", "verdict": "uncertain"}
 {"id": "15.0", "score": 0.0082, "set": "long-question", "verdict": "unsupported"}
 {"id": "15.1", "score": 1.0, "set": "long-question", "verdict": "supported"}
 {"id": "15.2", "score": 0.0216, "set": "long-question", "verdict": "partial"}
@@ -585,7 +585,7 @@
 {"id": "17.2", "score": 0.0, "set": "long-question", "verdict": "contradicted"}
 {"id": "17.3", "score": 0.9865, "set": "long-question", "verdict": "supported"}
 {"id": "18.0", "score": 0.0, "set": "long-question", "verdict": "contradicted"}
-{"id": "18.1", "score": 0.7441, "set": "long-question", "verdict": "supported"}
+{"id": "18.1", "score": 0.7441, "set": "long-question", "verdict": "uncertain"}
 {"id": "18.2", "score": 0.031, "set": "long-question", "verdict": "unsupported"}
 {"id": "18.3", "score": 0.0069, "set": "long-question", "verdict": "unsupported"}
 {"id": "19.0", "score": 0.0056, "set": "long-question", "verdict": "partial"}

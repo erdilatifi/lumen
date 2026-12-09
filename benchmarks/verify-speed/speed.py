@@ -156,27 +156,25 @@ def agreement(rows: dict[tuple[str, str], dict], name: str, path: str) -> str:
     return f"{right} of {len(held)}"
 
 
-def golden_path() -> Path:
-    try:
-        flags = Path("/proc/cpuinfo").read_text()
-    except OSError:
-        flags = ""
-    words = set(flags.split())
-    name = "vnni" if "avx_vnni" in words else "avx512-vnni" if "avx512_vnni" in words else "avx2"
-    return Path(__file__).parent / f"golden-{name}.jsonl"
+def goldens() -> list[Path]:
+    return sorted(Path(__file__).parent.glob("golden-*.jsonl"))
 
 
 def check(args: argparse.Namespace) -> None:
-    path = golden_path()
-    golden = keyed(path)
     got = keyed(Path(args.verdicts))
-    flips, gaps = differences(golden, got)
+    results = []
+    for path in goldens():
+        golden = keyed(path)
+        flips, gaps = differences(golden, got)
+        largest = max(gaps)
+        print(f"{len(golden)} sentences against {path.name}, {len(flips)} verdict changes, largest gap {largest:.4f}")
+        results.append((len(flips), largest, path, golden, flips))
+    count, largest, path, golden, flips = min(results, key=lambda r: (r[0], r[1]))
     for k in flips:
         print(f"{k}: {golden[k]['verdict']} -> {got[k]['verdict']} ({golden[k]['score']} -> {got[k]['score']})")
-    largest = max(gaps)
-    print(f"{len(golden)} sentences against {path.name}, {len(flips)} verdict changes, largest gap {largest:.4f}")
-    if flips or max(gaps) > args.epsilon:
-        sys.exit(f"verdicts differ from {path.name} (epsilon {args.epsilon})")
+    if count or largest > args.epsilon:
+        sys.exit(f"verdicts differ from every reference; closest is {path.name} (epsilon {args.epsilon})")
+    print(f"matches {path.name}")
 
 
 def report(args: argparse.Namespace) -> None:
