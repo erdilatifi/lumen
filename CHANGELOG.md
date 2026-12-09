@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.2.0](https://github.com/erdilatifi/lumen/compare/v0.1.2...v0.2.0) (2026-12-09)
+
+
+### Features
+
+* **bench:** LLM-AggreFact head-to-head harness, workflow and report ([776be74](https://github.com/erdilatifi/lumen/commit/776be74c4341736305675219d9f44aea494ae0f7))
+* **ci:** require a DCO sign-off on pull requests; settle O1, O40, O44 and O45 ([479c782](https://github.com/erdilatifi/lumen/commit/479c782546db44e94e180a3cc8c8a0272b1cc05f))
+* **ci:** require a DCO sign-off on pull requests; settle O1, O40, O44 and O45 ([281af99](https://github.com/erdilatifi/lumen/commit/281af994036898e185f2a95c7c4fb6fcba149ff3))
+* close the open items that need no owner (M53) ([53494ca](https://github.com/erdilatifi/lumen/commit/53494caa7a0277d6a6ecbf964b3051e542212d8e))
+* **lab:** near-duplicate scan over logged RAGTruth exports; M55 resolves O12 and O23 where the freeze allows ([9176d98](https://github.com/erdilatifi/lumen/commit/9176d9862914d8d30d946677d293021f8fbbd9bd))
+* **lab:** regrade saved answers on the shown text; M23 dev-tier regrade ([65881d9](https://github.com/erdilatifi/lumen/commit/65881d96d5b011c98b9fc2e5aca50e73ce44b665))
+* **lab:** score retrieval on the tier a trust run reads, and add the confirm-read script ([fee7a92](https://github.com/erdilatifi/lumen/commit/fee7a9246a9729abeed33362bcee7e03bf8f6467))
+* **models:** commercially licensed default embedder and cross-encoder (O1) ([2e28f37](https://github.com/erdilatifi/lumen/commit/2e28f3785fbe33fed4666910b4e7a377c47b2731))
+* **models:** let verify.model name an LLM judge in backends/&lt;name&gt;/judge.json ([9137b44](https://github.com/erdilatifi/lumen/commit/9137b44959eabc62cc6138aaa755d78a304cc473))
+* **models:** make IBM granite the default embedder and cross-encoder ([295f3df](https://github.com/erdilatifi/lumen/commit/295f3df4f151d1bf4084e3595323ec48621f3522))
+* **models:** register commercial-candidate cross-encoders and a relevance-gate replay ([c0ad404](https://github.com/erdilatifi/lumen/commit/c0ad404640f2016cee89abdbad536c9f4279447e))
+* **sdk:** lumen-verify integrations (pytest, LangChain, LlamaIndex, Haystack, Ragas, DeepEval) ([0371e06](https://github.com/erdilatifi/lumen/commit/0371e068f09d7680c3eb3850a5b197b61d0b0272))
+* **sdk:** pytest plugin and adapters for LangChain, LlamaIndex, Haystack, Ragas and DeepEval ([0214660](https://github.com/erdilatifi/lumen/commit/0214660ceb685af0da96b66b802d8105d34b9884))
+* **server:** verifier session replicas and MCP tool names in the audit log ([db174d7](https://github.com/erdilatifi/lumen/commit/db174d71a2bae4b5ef4f78f3e1e77ccc51107c02))
+* **verify:** fit the NLI uncertain margin on LLM-AggreFact dev, 0.45 to 0.05 ([76a696a](https://github.com/erdilatifi/lumen/commit/76a696a621abb4ce11a3e59d0c55d57645ff3149))
+* **verify:** read the whole document and refit the uncertain margin under a 5% release-risk cap (M57) ([f429843](https://github.com/erdilatifi/lumen/commit/f429843da3f2f97f11dfdd0281442ec8660c1abc))
+* **verify:** read the whole document in overlapping chunks when sentences are not decisive ([7e93dbd](https://github.com/erdilatifi/lumen/commit/7e93dbdc2b752a090a623c784d55f4b0a25f0523))
+
+
+### Bug Fixes
+
+* **bench:** add accelerate, which loading HHEM needs ([621f3b6](https://github.com/erdilatifi/lumen/commit/621f3b6ba0dd19ee2dc29bfff797cfe2b7dbc981))
+* **bench:** create the report folder; score up to 1000 claims per subset ([99bdd0a](https://github.com/erdilatifi/lumen/commit/99bdd0ad1d474de911d6d6ca84f51edf882d5b95))
+* **bench:** one checker per job in four chunks, with a memory cap and peak RSS ([a754f75](https://github.com/erdilatifi/lumen/commit/a754f75b9c0cf90255e38c801cadb681968d4a32))
+* **ci:** drop a stray control character from the machine-checks package list ([53b8898](https://github.com/erdilatifi/lumen/commit/53b889898150abf7f7be5c7fd88ae9be39fe5730))
+* **ci:** measure the head binary in verify-speed, not base rebuilt over it ([b40ac68](https://github.com/erdilatifi/lumen/commit/b40ac68c5d9ea4945932e4a67038fcc3cdde8bd0))
+* **deps:** update serde_json to 1.0.157 for RUSTSEC-2026-0649 ([90756e2](https://github.com/erdilatifi/lumen/commit/90756e252913d8a7ec3d45ed10857e1e4ba190a7))
+* **deps:** update serde_json to 1.0.157 for RUSTSEC-2026-0649 ([5ed3dc8](https://github.com/erdilatifi/lumen/commit/5ed3dc8cc64bab0d1466ade305204d30d48f6012))
+* **ingest:** honour .gitignore and return MCP index jobs at once ([2629cdd](https://github.com/erdilatifi/lumen/commit/2629cddbc0490e068ecdc9134d48d1f3a1966a26))
+* **ingest:** leave out files git ignores and return MCP index jobs at once ([715f341](https://github.com/erdilatifi/lumen/commit/715f3416c6061447c8a90fdac00527fd60eb72b3))
+* **lab:** add onnxscript to the backends extra, which torch's ONNX exporter now imports ([db013e9](https://github.com/erdilatifi/lumen/commit/db013e93aa7000ed6dc0bbcd60d7c96a530a5149))
+* **lab:** export the T5 backend with the TorchScript exporter ([ad92aa7](https://github.com/erdilatifi/lumen/commit/ad92aa7c0ecf3f39d1bd7951c3028567e37b4688))
+* **lab:** refuse a reference read while the access log has uncommitted lines ([9dc7a6a](https://github.com/erdilatifi/lumen/commit/9dc7a6ac8b638ffe28ba8d30ddb4f577673ed173))
+* **lab:** tie the T5 encoder embedding to the shared weights when exporting HHEM ([6ae0f81](https://github.com/erdilatifi/lumen/commit/6ae0f811655341bb59bac2660ef13723a643069f))
+* link release builds on macOS and report missing CA certificates instead of panicking ([7972dd3](https://github.com/erdilatifi/lumen/commit/7972dd35750c621020080e32ea5c1a6671ef907f))
+* **models:** find the entailment label when it is listed first in id2label ([1826312](https://github.com/erdilatifi/lumen/commit/1826312bf750fe49fc7462982ad2c6f84c90d5aa))
+* **verify:** NLI uncertain margin 0.35, capping supported-release risk at 5% on the fit split ([ab25b74](https://github.com/erdilatifi/lumen/commit/ab25b74c82547b0f5eae08d778eeab3cf1b2e443))
+* **verify:** read the whole document only when no sentence is close to the claim ([47760a5](https://github.com/erdilatifi/lumen/commit/47760a509a5a550230c445d2aa533b4d5d746234))
+
+
+### Performance Improvements
+
+* **verify:** faster sentence checks without batch-dependent scores (M54) ([dada263](https://github.com/erdilatifi/lumen/commit/dada2633af00f813a571bc8fd8bdc4a6c252c16b))
+* **verify:** score one pair per model run and only the pairs a sentence needs ([7693536](https://github.com/erdilatifi/lumen/commit/7693536743e62bc4e1eb3c7a1fd7766f49892c1a))
+
 ## [0.1.2](https://github.com/erdilatifi/lumen/compare/v0.1.1...v0.1.2) (2026-12-06)
 
 
