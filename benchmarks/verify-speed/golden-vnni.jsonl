@@ -312,7 +312,7 @@
 {"id": "5.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "6.0", "score": 0.0, "set": "short", "verdict": "uncertain"}
 {"id": "6.1", "score": 0.9748, "set": "short", "verdict": "supported"}
-{"id": "7.0", "score": 0.0264, "set": "short", "verdict": "partial"}
+{"id": "7.0", "score": 0.0033, "set": "short", "verdict": "partial"}
 {"id": "8.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "9.0", "score": 1.0, "set": "short", "verdict": "supported"}
 {"id": "10.0", "score": 0.0884, "set": "short", "verdict": "partial"}

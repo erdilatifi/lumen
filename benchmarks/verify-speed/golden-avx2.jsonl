@@ -20,7 +20,7 @@
 {"id": "c019", "score": 0.5233, "set": "human-adjudicated", "verdict": "contradicted"}
 {"id": "c020", "score": 1.0, "set": "human-adjudicated", "verdict": "supported"}
 {"id": "c021", "score": 0.9935, "set": "human-adjudicated", "verdict": "supported"}
-{"id": "c022", "score": 0.0237, "set": "human-adjudicated", "verdict": "partial"}
+{"id": "c022", "score": 0.0206, "set": "human-adjudicated", "verdict": "partial"}
 {"id": "c023", "score": 0.3091, "set": "human-adjudicated", "verdict": "contradicted"}
 {"id": "c024", "score": 0.9895, "set": "human-adjudicated", "verdict": "supported"}
 {"id": "c025", "score": 1.0, "set": "human-adjudicated", "verdict": "supported"}
@@ -226,7 +226,7 @@
 {"id": "c019", "score": 0.5233, "set": "construction", "verdict": "contradicted"}
 {"id": "c020", "score": 1.0, "set": "construction", "verdict": "supported"}
 {"id": "c021", "score": 0.9935, "set": "construction", "verdict": "supported"}
-{"id": "c022", "score": 0.0237, "set": "construction", "verdict": "partial"}
+{"id": "c022", "score": 0.0206, "set": "construction", "verdict": "partial"}
 {"id": "c023", "score": 0.3091, "set": "construction", "verdict": "contradicted"}
 {"id": "c024", "score": 0.9895, "set": "construction", "verdict": "supported"}
 {"id": "c025", "score": 1.0, "set": "construction", "verdict": "supported"}
@@ -312,7 +312,7 @@
 {"id": "5.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "6.0", "score": 0.0, "set": "short", "verdict": "uncertain"}
 {"id": "6.1", "score": 0.9748, "set": "short", "verdict": "supported"}
-{"id": "7.0", "score": 0.0264, "set": "short", "verdict": "partial"}
+{"id": "7.0", "score": 0.0033, "set": "short", "verdict": "partial"}
 {"id": "8.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "9.0", "score": 1.0, "set": "short", "verdict": "supported"}
 {"id": "10.0", "score": 0.0834, "set": "short", "verdict": "partial"}
@@ -327,7 +327,7 @@
 {"id": "19.0", "score": 0.5233, "set": "short", "verdict": "contradicted"}
 {"id": "20.0", "score": 1.0, "set": "short", "verdict": "supported"}
 {"id": "21.0", "score": 0.9935, "set": "short", "verdict": "supported"}
-{"id": "22.0", "score": 0.0237, "set": "short", "verdict": "partial"}
+{"id": "22.0", "score": 0.0206, "set": "short", "verdict": "partial"}
 {"id": "23.0", "score": 0.0, "set": "short", "verdict": "contradicted"}
 {"id": "24.0", "score": 0.9895, "set": "short", "verdict": "supported"}
 {"id": "25.0", "score": 1.0, "set": "short", "verdict": "supported"}
