@@ -14,6 +14,7 @@ from typing import Any, Protocol
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import absence
+import cover
 
 DATASET = {
     "repo": "lytang/LLM-AggreFact",
@@ -41,6 +42,7 @@ class Verdict:
     verdicts: list[str] | None = None
     sentences: list[dict[str, Any]] | None = None
     signals: dict[str, float] | None = None
+    signal_ms: dict[str, float] | None = None
 
 
 class System(Protocol):
@@ -83,6 +85,7 @@ class Lumen:
     def check(self, doc: str, claim: str) -> Verdict:
         report = self.module.check(claim, [doc], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
         sentences = report["sentences"]
+        self.sentences = sentences
         verdicts = [s["verdict"] for s in sentences]
         scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in sentences]
         return Verdict(
@@ -101,11 +104,13 @@ class Lumen:
         )
 
 
-Signal = Callable[["Probe", str, str], float]
+Signal = Callable[["Probe", str, str], float | dict[str, float]]
 SIGNALS: dict[str, Signal] = {
     "novel_number": lambda probe, doc, claim: absence.novel_number(doc, claim),
     "novel_name": lambda probe, doc, claim: absence.novel_name(doc, claim),
     "novel_mass": lambda probe, doc, claim: absence.novel_mass(doc, claim, probe.idf),
+    "cover_score": lambda probe, doc, claim: probe.cover(doc, claim),
+    "gated_score": lambda probe, doc, claim: probe.gated_cover(doc, claim),
 }
 
 
@@ -120,13 +125,46 @@ class Probe(Lumen):
     def prepare(self, docs: list[str]) -> None:
         self.idf = absence.document_idf(docs)
 
-    def nli(self, claim: str, premise: str) -> float:
+    def nli(self, claim: str, premise: str) -> tuple[float, bool]:
         report = self.module.check(claim, [premise], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
-        return float(min((s["score"] for s in report["sentences"]), default=0.0))
+        sentences = report["sentences"]
+        scores = [s["probability"] if s.get("probability") is not None else s["score"] for s in sentences]
+        supported = bool(sentences) and all(s["verdict"] == "supported" for s in sentences)
+        return float(min(scores, default=0.0)), supported
+
+    def cover(self, doc: str, claim: str) -> dict[str, float]:
+        premise = cover.premise(doc, claim, self.idf)
+        score, supported = self.nli(claim, premise) if premise else (0.0, False)
+        return {"cover_score": score, "cover_supported": float(supported)}
+
+    def gated_cover(self, doc: str, claim: str) -> dict[str, float]:
+        scores, passed, calls = [], [], 0
+        for sentence in self.sentences:
+            score = sentence["probability"] if sentence.get("probability") is not None else sentence["score"]
+            supported = sentence["verdict"] == "supported"
+            if cover.spread(doc, sentence["text"]):
+                premise = cover.premise(doc, sentence["text"], self.idf)
+                if premise:
+                    covered, covered_supported = self.nli(sentence["text"], premise)
+                    score, supported, calls = max(score, covered), supported or covered_supported, calls + 1
+            scores.append(score)
+            passed.append(supported)
+        return {
+            "gated_score": float(min(scores, default=0.0)),
+            "gated_supported": float(bool(passed) and all(passed)),
+            "gated_calls": float(calls),
+        }
 
     def check(self, doc: str, claim: str) -> Verdict:
         base = super().check(doc, claim)
-        return replace(base, signals={name: float(signal(self, doc, claim)) for name, signal in self.signals.items()})
+        signals: dict[str, float] = {}
+        signal_ms: dict[str, float] = {}
+        for name, signal in self.signals.items():
+            started = time.perf_counter()
+            value = signal(self, doc, claim)
+            signal_ms[name] = round((time.perf_counter() - started) * 1000, 2)
+            signals.update(value if isinstance(value, dict) else {name: float(value)})
+        return replace(base, signals=signals, signal_ms=signal_ms)
 
 
 class Hhem:
@@ -252,6 +290,8 @@ def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, An
             entry["sentences"] = verdict.sentences
         if verdict.signals is not None:
             entry["signals"] = verdict.signals
+        if verdict.signal_ms is not None:
+            entry["signal_ms"] = verdict.signal_ms
         out[name] = entry
     return out
 
