@@ -11,7 +11,7 @@
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-black)](LICENSE)
 [![Guide](https://img.shields.io/badge/docs-user%20guide-black)](docs/book/src/introduction.md)
 
-[Install](#quick-install) · [What it catches](#what-it-catches) · [Integrations](#integrations) · [Full engine](#the-full-engine) · [Limits](#limits) · [User guide](docs/book/src/introduction.md) · [Claims ledger](docs/claims-ledger.md)
+[Install](#quick-install) · [What it catches](#what-it-catches) · [Where things stand](#where-things-stand) · [Integrations](#integrations) · [Full engine](#the-full-engine) · [Limits](#limits) · [User guide](docs/book/src/introduction.md) · [Claims ledger](docs/claims-ledger.md)
 
 </div>
 
@@ -74,6 +74,22 @@ Lumen's checker is still the least accurate of four on all eleven subsets of thi
 | Lumen 0.1.2, before M57 | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 
 M57 lowered the margin a sentence needs above the supported threshold from 0.45 to 0.05 and reads the whole document when no sentence settles a claim; both were chosen on the dev split ([claim 18](docs/claims-ledger.md#claim-18)). Reading whole documents costs time: on the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95, M57 takes 0.16 s and 1.54 s. Against HHEM the paired 95% interval now includes zero on six subsets. Lumen still calls much supported text unsupported, and its ranking of claims barely moved (AUROC 0.739, was 0.735; MiniCheck-RoBERTa-L 0.812; measured, [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82), [claim 83](docs/claims-ledger.md#claim-83)).
+
+## Where things stand
+
+The checker's accuracy work after M57 is a staged "grounding plan". Each stage had its keep rule written before its run. Result files are in `benchmarks/results/`; the open list is [`docs/open-items.md`](docs/open-items.md#grounding-plan-stages-4-to-9-2026-12-08).
+
+| Stage | What it is | State |
+| --- | --- | --- |
+| Shipped default | `nli-deberta-v3-xsmall` with the M57 decision rule | Dev: average balanced accuracy 68.2, AUROC 0.737 (measured; `aggrefact-2026-12-08-stage4-ablation.md`). |
+| 4: date, version, identifier and entity guards | Rules that catch a changed date, version, ID or entity | Built and **off**: below the 80% lower bound (`guards-check-s4.md`). |
+| 5: combiner | A monotone logistic model over four signals | Dev AUROC 0.737 to 0.778, balanced accuracy 68.2 to 70.0, worst subset -0.9. **Not shipped**: the run-time signal and a per-sentence measurement are missing ([ADR 0020](docs/adr/0020-grounding-combiner-not-shipped.md)). The variant was designed after the first result, on the same claims. |
+| 6: certified abstention | Decide only claims whose score clears a fitted bound; leave the rest undecided | One test read: 5.3% of claims decided, 95.8% right among them (95% interval 93.5 to 97.4). Only the supported side certifies; the unsupported side never does (`aggrefact-2026-12-08-stage6-test.md`). |
+| 7: judge cascade | Send the undecided band to an LLM judge | Built, **not measured**: it needs a judge key and a choice of judge from the owner. |
+| 8: fine-tuning on multi-hop data | Train a verifier on claims built from the Rust docs, rmcp and Wikinews | **No model trained.** Both training sets failed the pre-registered 1-in-200 label check, and the program-built set also failed a looser 2% check on a fresh sample (6 of 200 wrong, all in negatives); the shipped verifier is unchanged ([`benchmarks/train/README.md`](benchmarks/train/README.md), [`docs/prereg`](docs/prereg/2026-12-09-grounding-s8-label-gate.md)). |
+| 9: Lumen-Ground | A labelled set for grounding in code and docs | 128 seed items from the Rust Book; 500 double-labelled items are the target. |
+
+In short: the shipped checker has not changed since M57, and every attempt since then to raise its accuracy is either measured and not shipped, built and switched off, or stopped before training. The only new capability with a clean measured result is certified abstention on the supported side, and it decides about one claim in twenty.
 
 ## Integrations
 
