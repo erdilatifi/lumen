@@ -2,6 +2,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -24,24 +25,37 @@ def main() -> None:
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     subsets = read([Path(d) for d in args.shards])
-    result = {}
+    result: dict[str, dict[str, Any]] = {}
     for name, by_index in sorted(subsets.items()):
-        labels, before, after = [], [], []
+        labels, was, now = [], [], []
         for record in by_index.values():
             entry = record["systems"].get(args.system)
             if not entry or entry.get("error") or entry.get("score") is None:
                 continue
             multi = len(entry["sentences"] or []) > 1
             labels.append(int(record["label"]))
-            before.append(int(entry["pred"]))
-            after.append(int(entry["pred"] or (multi and entry["signals"]["cover_supported"] >= 0.5)))
-        y, b, a = np.array(labels), np.array(before), np.array(after)
-        result[name] = {"claims": len(y), "bacc_before": bacc(y, b), "bacc_after": bacc(y, a), "changed": int((a != b).sum())}
+            was.append(int(entry["pred"]))
+            now.append(int(entry["pred"] or (multi and entry["signals"]["cover_supported"] >= 0.5)))
+        y, b, a = np.array(labels), np.array(was), np.array(now)
+        result[name] = {
+            "claims": len(y),
+            "bacc_before": bacc(y, b),
+            "bacc_after": bacc(y, a),
+            "changed": int((a != b).sum()),
+        }
     before = float(np.mean([e["bacc_before"] for e in result.values()]))
     after = float(np.mean([e["bacc_after"] for e in result.values()]))
     worst = min(e["bacc_after"] - e["bacc_before"] for e in result.values())
     keep = bool(after - before >= GAIN and worst >= -LOSS)
-    summary = {"system": args.system, "bacc_before": before, "bacc_after": after, "gain": after - before, "worst_subset": worst, "keep": keep, "subsets": result}
+    summary = {
+        "system": args.system,
+        "bacc_before": before,
+        "bacc_after": after,
+        "gain": after - before,
+        "worst_subset": worst,
+        "keep": keep,
+        "subsets": result,
+    }
     out = Path(args.out)
     out.with_suffix(".json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
     lines = [

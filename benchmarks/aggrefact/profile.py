@@ -100,11 +100,10 @@ def profile(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "oracle_multi_sentence_gain": float(np.mean(oracle)),
         "splitting_decomposition_qualifies": bool(np.mean(oracle) >= ORACLE_GAIN),
         "reasons_on_false_rejects": dict(Counter(x for r in rejects for x in r["reasons"]).most_common()),
-        "guards": {
-            g: {"on_supported": on_supported[g], "on_unsupported": on_unsupported[g]} for g in guards
-        },
+        "guards": {g: {"on_supported": on_supported[g], "on_unsupported": on_unsupported[g]} for g in guards},
         "single_sentence_false_reject_best_evidence_quantiles": {
-            str(q): float(v) for q, v in zip((0.1, 0.25, 0.5, 0.75, 0.9), np.quantile(best, [0.1, 0.25, 0.5, 0.75, 0.9]), strict=True)
+            str(q): float(v)
+            for q, v in zip((0.1, 0.25, 0.5, 0.75, 0.9), np.quantile(best, [0.1, 0.25, 0.5, 0.75, 0.9]), strict=True)
         },
         "single_sentence_false_rejects_with_evidence_at_least_half": float((best >= 0.5).mean()),
         "subsets": by_subset,

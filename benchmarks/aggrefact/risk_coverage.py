@@ -129,7 +129,7 @@ def side_result(
     rows: dict[str, np.ndarray], first: np.ndarray, candidates: tuple[str, ...], label: int, level: float
 ) -> dict[str, Any]:
     correct = rows["label"] == label
-    chosen, cut, widest = None, None, -1
+    chosen, cut, widest = candidates[0], None, -1
     for name in candidates:
         found = sequence(rows[name][first], correct[first], 1 - level)
         decided = 0 if found is None else found["decided"]
@@ -142,7 +142,13 @@ def side_result(
         found = sequence(rows[name][first], correct[first], 1 - level)
         out["candidates_dev_a"][name] = 0 if found is None else found["decided"]
     if cut is None:
-        out |= {"decided_b": 0, "correct_b": 0, "coverage_b": 0.0, "coverage_ci": interval(0, int(held.sum())), "precision_b": None}
+        out |= {
+            "decided_b": 0,
+            "correct_b": 0,
+            "coverage_b": 0.0,
+            "coverage_ci": interval(0, int(held.sum())),
+            "precision_b": None,
+        }
         out["precision_ci"] = None
         out["certified"] = False
         out["frontier_all_dev"] = frontier(rows[chosen], correct, level)
@@ -167,9 +173,11 @@ def side_result(
 def overall(rows: dict[str, np.ndarray], first: np.ndarray, sides: dict[str, Any]) -> dict[str, Any]:
     held = ~first
     pick = {}
-    for side, label in (("supported", 1), ("unsupported", 0)):
+    for side in ("supported", "unsupported"):
         cut = sides[side]["fit"]
-        pick[side] = np.zeros(len(first), dtype=bool) if cut is None else rows[sides[side]["signal"]] >= cut["threshold"]
+        pick[side] = (
+            np.zeros(len(first), dtype=bool) if cut is None else rows[sides[side]["signal"]] >= cut["threshold"]
+        )
     chosen = np.full(len(first), -1)
     chosen[pick["supported"] & ~pick["unsupported"]] = 1
     chosen[pick["unsupported"] & ~pick["supported"]] = 0
@@ -272,10 +280,7 @@ def main() -> None:
         for name in dict.fromkeys(SUPPORTED + UNSUPPORTED)
     }
     at = levels["0.95"]
-    kept = (
-        at["overall"]["coverage_b"] > at["supported"]["coverage_b"]
-        and at["overall"]["precision_lower_b"] >= 0.95
-    )
+    kept = at["overall"]["coverage_b"] > at["supported"]["coverage_b"] and at["overall"]["precision_lower_b"] >= 0.95
     verdict = (
         "The two-sided change is kept: at 95% the overall dev-B coverage exceeds the supported side alone and its lower bound holds."
         if kept
@@ -289,8 +294,10 @@ def main() -> None:
     )
     result = {
         "system": args.system,
-        "product_note": f" joined with product run `{args.product_system}`" if product else " (no product run joined; `p` is the product score)",
-        "claims": int(len(rows["label"])),
+        "product_note": f" joined with product run `{args.product_system}`"
+        if product
+        else " (no product run joined; `p` is the product score)",
+        "claims": len(rows["label"]),
         "dev_a": int(first.sum()),
         "dev_b": int((~first).sum()),
         "levels": levels,

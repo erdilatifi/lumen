@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ablation import read
 from absence_eval import bacc
-from combine import SIGNS, apply, fit
+from combine import SIGNS, fit
 from infoaudit import auroc
 
 FORMAT = "lumen-combiner/1"
@@ -79,9 +79,7 @@ def sentence_probability(model: dict[str, Any], sentences: dict[str, np.ndarray]
     return 1 / (1 + np.exp(-np.clip(z, -30, 30)))
 
 
-def supported_sentences(
-    sentences: dict[str, np.ndarray], p: np.ndarray, low: float, high: float
-) -> np.ndarray:
+def supported_sentences(sentences: dict[str, np.ndarray], p: np.ndarray, low: float, high: float) -> np.ndarray:
     verdict = sentences["verdict"]
     keep = (verdict == "supported") & sentences["has"] & (p >= low)
     keep |= (verdict == "supported") & ~sentences["has"]
@@ -108,7 +106,10 @@ def pick(sentences: dict[str, np.ndarray], model: dict[str, Any]) -> tuple[float
         for high in cuts[i:]:
             pred, _ = responses(sentences, p, supported_sentences(sentences, p, low, high))
             values = per_subset(labels, pred.astype(float), groups)
-            if min(values[k] - base[k] for k in base) >= -SUBSET_LOSS_TRAIN and np.mean(list(values.values())) > best[2]:
+            if (
+                min(values[k] - base[k] for k in base) >= -SUBSET_LOSS_TRAIN
+                and np.mean(list(values.values())) > best[2]
+            ):
                 best = (float(low), float(high), float(np.mean(list(values.values()))))
     return best[0], best[1]
 
@@ -167,7 +168,7 @@ def evaluate(sentences: dict[str, np.ndarray], backend: str) -> dict[str, Any]:
         pred[where], shown[where] = out, low
         folds[str(held)] = {k: model[k] for k in ("inputs", "beta", "t_low", "t_high")}
     base = np.minimum.reduceat(np.where(sentences["has"], sentences["score"], 0.0), first)
-    by_subset = {}
+    by_subset: dict[str, dict[str, Any]] = {}
     for subset in np.unique(groups):
         here = groups == subset
         ones = np.ones(int(here.sum()))
@@ -182,7 +183,7 @@ def evaluate(sentences: dict[str, np.ndarray], backend: str) -> dict[str, Any]:
         k: float(np.mean([e[k] for e in by_subset.values()]))
         for k in ("auroc_score", "auroc_combined", "bacc_product", "bacc_combined")
     }
-    worst = min(e["bacc_combined"] - e["bacc_product"] for e in by_subset.values())
+    worst = min(float(e["bacc_combined"]) - float(e["bacc_product"]) for e in by_subset.values())
     return {
         "claims": len(labels),
         **means,
@@ -255,7 +256,11 @@ def run_fit(args: argparse.Namespace) -> None:
     sentences = load(directories, args.system)
     if not sentences["has"].any():
         raise SystemExit("the shards carry no emitted signals")
-    result = {"system": args.system, "runs": sorted({h["run"]["id"] for h in heads}), **evaluate(sentences, args.backend)}
+    result = {
+        "system": args.system,
+        "runs": sorted({h["run"]["id"] for h in heads}),
+        **evaluate(sentences, args.backend),
+    }
     model = fit_model(sentences, np.ones(len(sentences["label"]), dtype=bool), args.backend)
     result["model"] = model
     out = Path(args.out)
@@ -292,7 +297,7 @@ def run_parity(args: argparse.Namespace) -> None:
     base_score = np.minimum.reduceat(np.where(before["has"], before["score"], 0.0), first)
     ones = np.ones(len(first))
     summary = {
-        "sentences": int(len(p)),
+        "sentences": len(p),
         "max_abs_probability_difference": float(delta.max()),
         "within_tolerance": bool(delta.max() <= PARITY_TOLERANCE),
         "verdict_disagreements": int((got_verdict != np.where(product_supported, "supported", "other")).sum()),
