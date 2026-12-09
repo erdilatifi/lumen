@@ -1,0 +1,258 @@
+{
+  "system": "probe@47760a509a5a550230c445d2aa533b4d5d746234",
+  "runs": [
+    "47964443501"
+  ],
+  "harness": [
+    "3ebc405a10c0f28895c0b5cf17f3f3bbaf0031a8"
+  ],
+  "seed": 0,
+  "fit_share": 0.6,
+  "delta": 0.05,
+  "claims": 9585,
+  "unsupported_side": {
+    "novel_number or novel_name": {
+      "dev-A": {
+        "claims": 5750,
+        "decided": 772,
+        "correct": 609,
+        "coverage": 0.13426086956521738,
+        "accuracy": 0.788860103626943,
+        "accuracy_lower": 0.7632493311756994
+      },
+      "dev-B": {
+        "claims": 3835,
+        "decided": 559,
+        "correct": 421,
+        "coverage": 0.14576271186440679,
+        "accuracy": 0.7531305903398927,
+        "accuracy_lower": 0.7212798803261153
+      },
+      "dev": {
+        "claims": 9585,
+        "decided": 1331,
+        "correct": 1030,
+        "coverage": 0.13886280646844026,
+        "accuracy": 0.7738542449286251,
+        "accuracy_lower": 0.7541779249497766
+      }
+    },
+    "novel_number": {
+      "dev-A": {
+        "claims": 5750,
+        "decided": 449,
+        "correct": 374,
+        "coverage": 0.07808695652173914,
+        "accuracy": 0.8329621380846325,
+        "accuracy_lower": 0.8012750223123773
+      },
+      "dev-B": {
+        "claims": 3835,
+        "decided": 314,
+        "correct": 246,
+        "coverage": 0.081877444589309,
+        "accuracy": 0.7834394904458599,
+        "accuracy_lower": 0.7416842057329126
+      },
+      "dev": {
+        "claims": 9585,
+        "decided": 763,
+        "correct": 620,
+        "coverage": 0.07960354720918102,
+        "accuracy": 0.8125819134993447,
+        "accuracy_lower": 0.7878030275849912
+      }
+    },
+    "novel_name": {
+      "dev-A": {
+        "claims": 5750,
+        "decided": 391,
+        "correct": 299,
+        "coverage": 0.068,
+        "accuracy": 0.7647058823529411,
+        "accuracy_lower": 0.7267062189328133
+      },
+      "dev-B": {
+        "claims": 3835,
+        "decided": 289,
+        "correct": 214,
+        "coverage": 0.07535853976531942,
+        "accuracy": 0.740484429065744,
+        "accuracy_lower": 0.6946035274336653
+      },
+      "dev": {
+        "claims": 9585,
+        "decided": 680,
+        "correct": 513,
+        "coverage": 0.07094418362023996,
+        "accuracy": 0.7544117647058823,
+        "accuracy_lower": 0.7257324412804911
+      }
+    }
+  },
+  "unsupported_side_by_subset": {
+    "AggreFact-CNN": {
+      "claims": 459,
+      "decided": 31,
+      "correct": 14,
+      "coverage": 0.06753812636165578,
+      "accuracy": 0.45161290322580644,
+      "accuracy_lower": 0.29748724009093575
+    },
+    "AggreFact-XSum": {
+      "claims": 777,
+      "decided": 211,
+      "correct": 155,
+      "coverage": 0.27155727155727155,
+      "accuracy": 0.7345971563981043,
+      "accuracy_lower": 0.6799338634127655
+    },
+    "ClaimVerify": {
+      "claims": 1000,
+      "decided": 57,
+      "correct": 35,
+      "coverage": 0.057,
+      "accuracy": 0.6140350877192983,
+      "accuracy_lower": 0.4965684269590467
+    },
+    "ExpertQA": {
+      "claims": 1000,
+      "decided": 114,
+      "correct": 31,
+      "coverage": 0.114,
+      "accuracy": 0.2719298245614035,
+      "accuracy_lower": 0.204120291999071
+    },
+    "FactCheck-GPT": {
+      "claims": 1000,
+      "decided": 266,
+      "correct": 242,
+      "coverage": 0.266,
+      "accuracy": 0.9097744360902256,
+      "accuracy_lower": 0.8754591865431035
+    },
+    "Lfqa": {
+      "claims": 1000,
+      "decided": 79,
+      "correct": 58,
+      "coverage": 0.079,
+      "accuracy": 0.7341772151898734,
+      "accuracy_lower": 0.6402316055550309
+    },
+    "RAGTruth": {
+      "claims": 1000,
+      "decided": 34,
+      "correct": 16,
+      "coverage": 0.034,
+      "accuracy": 0.47058823529411764,
+      "accuracy_lower": 0.3217696993965887
+    },
+    "Reveal": {
+      "claims": 1000,
+      "decided": 337,
+      "correct": 323,
+      "coverage": 0.337,
+      "accuracy": 0.9584569732937686,
+      "accuracy_lower": 0.9358162378188022
+    },
+    "TofuEval-MediaS": {
+      "claims": 1000,
+      "decided": 40,
+      "correct": 17,
+      "coverage": 0.04,
+      "accuracy": 0.425,
+      "accuracy_lower": 0.2918465787861456
+    },
+    "TofuEval-MeetB": {
+      "claims": 1000,
+      "decided": 49,
+      "correct": 31,
+      "coverage": 0.049,
+      "accuracy": 0.6326530612244898,
+      "accuracy_lower": 0.5053679601041423
+    },
+    "Wice": {
+      "claims": 349,
+      "decided": 113,
+      "correct": 108,
+      "coverage": 0.3237822349570201,
+      "accuracy": 0.9557522123893806,
+      "accuracy_lower": 0.9092192363736833
+    }
+  },
+  "ship_unsupported_side": false,
+  "rules": {
+    "score and mass": {
+      "t_low": 0.12539700000000004,
+      "m": 0.8209974711898288
+    },
+    "score only": {
+      "t_low": 0.12539700000000004,
+      "m": 1.0
+    }
+  },
+  "bacc": {
+    "M57 verdicts": {
+      "dev-A": {
+        "bacc": 0.667245426607706,
+        "supported_kept": 0.45739033249511035,
+        "unsupported_caught": 0.9014279134039613
+      },
+      "dev-B": {
+        "bacc": 0.640583525573505,
+        "supported_kept": 0.4572382144347101,
+        "unsupported_caught": 0.885952712100139
+      },
+      "dev": {
+        "bacc": 0.6574707047709982,
+        "supported_kept": 0.45732931726907633,
+        "unsupported_caught": 0.8952618453865336
+      }
+    },
+    "score and mass": {
+      "dev-A": {
+        "bacc": 0.6885747169534494,
+        "supported_kept": 0.6194467728415759,
+        "unsupported_caught": 0.790879778903731
+      },
+      "dev-B": {
+        "bacc": 0.6513821267174249,
+        "supported_kept": 0.6120150187734669,
+        "unsupported_caught": 0.7642559109874826
+      },
+      "dev": {
+        "bacc": 0.6740896043686937,
+        "supported_kept": 0.6164658634538153,
+        "unsupported_caught": 0.7802715433638127
+      }
+    },
+    "score only": {
+      "dev-A": {
+        "bacc": 0.6875304796004241,
+        "supported_kept": 0.6239172953338922,
+        "unsupported_caught": 0.7835099032703823
+      },
+      "dev-B": {
+        "bacc": 0.6514372002080174,
+        "supported_kept": 0.6157697121401752,
+        "unsupported_caught": 0.7593880389429764
+      },
+      "dev": {
+        "bacc": 0.6734887088629069,
+        "supported_kept": 0.6206492637215528,
+        "unsupported_caught": 0.7738985868661679
+      }
+    }
+  },
+  "gain_ci95_dev_b": {
+    "score and mass minus M57 verdicts": [
+      -0.004653158058151324,
+      0.027115941292143595
+    ],
+    "score and mass minus score only": [
+      -0.002597383295270389,
+      0.0028339759011468146
+    ]
+  },
+  "verdict": "Go: novel_number, novel_name, novel_mass passed the admission rule and go to the stage 5 combiner. The unsupported-side rule does not ship: on dev-B it decides 14.6% of claims at 75.3% accuracy, lower bound 72.1% against a 95% requirement."
+}
