@@ -2635,6 +2635,12 @@
               "string",
               "null"
             ]
+          },
+          "signals": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -4062,6 +4068,16 @@
             "type": "number",
             "format": "double"
           },
+          "signals": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SentenceSignals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "start": {
             "type": "integer",
             "minimum": 0
@@ -4071,6 +4087,27 @@
           },
           "verdict": {
             "$ref": "#/components/schemas/VerdictName"
+          }
+        }
+      },
+      "SentenceSignals": {
+        "type": "object",
+        "required": [
+          "score",
+          "novel_number",
+          "novel_mass"
+        ],
+        "properties": {
+          "novel_mass": {
+            "type": "number",
+            "format": "double"
+          },
+          "novel_number": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
           }
         }
       },

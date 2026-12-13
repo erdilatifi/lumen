@@ -889,6 +889,7 @@ export interface components {
             assurance?: string | null;
             language?: string | null;
             mode?: string | null;
+            signals?: boolean | null;
         };
         PackConfig: {
             /** @default 2000 */
@@ -1280,9 +1281,17 @@ export interface components {
             reasons: components["schemas"]["Reason"][];
             /** Format: double */
             score: number;
+            signals?: components["schemas"]["SentenceSignals"] | null;
             start: number;
             text: string;
             verdict: components["schemas"]["VerdictName"];
+        };
+        SentenceSignals: {
+            /** Format: double */
+            novel_mass: number;
+            novel_number: boolean;
+            /** Format: double */
+            score: number;
         };
         Settings: {
             auth_required: boolean;
