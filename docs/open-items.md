@@ -114,6 +114,7 @@ One deduplicated list of the "Owner items" and "Waiting on the owner" sections o
 | O42 | Review and post the launch drafts in `docs/launch/` | owner accounts and judgement | M42 |
 | O46 | Whether a real LLM obeys unscrubbed injected instructions (INJ-1) | owner approval for a paid hosted-LLM run; a local LLM is excluded on this machine | M46 |
 | O47 | Blind human validation of the synthetic gold spans behind claims 1, 2 and 12: label the 150 sheets in `benchmarks/audit/2026-11-20-span-validation/`; until then the Lab screen says the check is pending | owner naming two reviewers | M48 |
+| O51 | Measure the LLM judge (`backends/<name>/judge.json`) on the LLM-AggreFact dev split: accuracy, latency and cost per claim, beside the ONNX default | a `JUDGE_API_KEY` repository secret and the owner's choice of endpoint and model; the `aggrefact` workflow then scores it as `lumen@<ref>+judge` | M57 |
 
 Dropped from the devlog lists:
 

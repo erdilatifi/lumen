@@ -1,0 +1,174 @@
+{
+  "systems": [
+    "lumen@abl-m57-margin45"
+  ],
+  "subsets": {
+    "AggreFact-CNN": {
+      "lumen@abl-m57-margin45": {
+        "n": 459,
+        "bacc": 0.5052542372881356,
+        "auroc": 0.5511652542372881,
+        "recall_supported": 0.18,
+        "recall_unsupported": 0.8305084745762712,
+        "p50_ms": 301.81,
+        "p95_ms": 1498.12,
+        "errors": 0
+      }
+    },
+    "AggreFact-XSum": {
+      "lumen@abl-m57-margin45": {
+        "n": 777,
+        "bacc": 0.5378523810154935,
+        "auroc": 0.6791361280831268,
+        "recall_supported": 0.09137055837563451,
+        "recall_unsupported": 0.9843342036553525,
+        "p50_ms": 280.27,
+        "p95_ms": 916.23,
+        "errors": 0
+      }
+    },
+    "ClaimVerify": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.7205516472203157,
+        "auroc": 0.8234305293411118,
+        "recall_supported": 0.4773936170212766,
+        "recall_unsupported": 0.9637096774193549,
+        "p50_ms": 160.15,
+        "p95_ms": 2609.26,
+        "errors": 0
+      }
+    },
+    "ExpertQA": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.516115466353346,
+        "auroc": 0.5415085617427817,
+        "recall_supported": 0.14622057001239158,
+        "recall_unsupported": 0.8860103626943006,
+        "p50_ms": 192.05,
+        "p95_ms": 1438.27,
+        "errors": 0
+      }
+    },
+    "FactCheck-GPT": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.6005743614811194,
+        "auroc": 0.8040305942736375,
+        "recall_supported": 0.2215568862275449,
+        "recall_unsupported": 0.9795918367346939,
+        "p50_ms": 108.0,
+        "p95_ms": 262.39,
+        "errors": 0
+      }
+    },
+    "Lfqa": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.7158567774936062,
+        "auroc": 0.8576920716112532,
+        "recall_supported": 0.4434782608695652,
+        "recall_unsupported": 0.9882352941176471,
+        "p50_ms": 335.51,
+        "p95_ms": 1044.74,
+        "errors": 0
+      }
+    },
+    "RAGTruth": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.618700389836081,
+        "auroc": 0.7102414165609882,
+        "recall_supported": 0.2693156732891832,
+        "recall_unsupported": 0.9680851063829787,
+        "p50_ms": 693.54,
+        "p95_ms": 2486.09,
+        "errors": 0
+      }
+    },
+    "Reveal": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.7878809922164836,
+        "auroc": 0.9133713089848974,
+        "recall_supported": 0.6266094420600858,
+        "recall_unsupported": 0.9491525423728814,
+        "p50_ms": 98.98,
+        "p95_ms": 302.18,
+        "errors": 0
+      }
+    },
+    "TofuEval-MediaS": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.5715264321922768,
+        "auroc": 0.6464779911142426,
+        "recall_supported": 0.27003699136868065,
+        "recall_unsupported": 0.873015873015873,
+        "p50_ms": 674.99,
+        "p95_ms": 1517.48,
+        "errors": 0
+      }
+    },
+    "TofuEval-MeetB": {
+      "lumen@abl-m57-margin45": {
+        "n": 1000,
+        "bacc": 0.6043531543052003,
+        "auroc": 0.6838168691389599,
+        "recall_supported": 0.3174019607843137,
+        "recall_unsupported": 0.8913043478260869,
+        "p50_ms": 530.19,
+        "p95_ms": 1524.91,
+        "errors": 0
+      }
+    },
+    "Wice": {
+      "lumen@abl-m57-margin45": {
+        "n": 349,
+        "bacc": 0.580546265328874,
+        "auroc": 0.7138981791155704,
+        "recall_supported": 0.17391304347826086,
+        "recall_unsupported": 0.9871794871794872,
+        "p50_ms": 1138.55,
+        "p95_ms": 3595.17,
+        "errors": 0
+      }
+    }
+  },
+  "macro": {
+    "lumen@abl-m57-margin45": {
+      "bacc": 0.614473827702812,
+      "auroc": 0.7204335367458052,
+      "recall_supported": 0.29248154577153973,
+      "recall_unsupported": 0.9364661096340843,
+      "p50_ms": 410.36727272727273,
+      "p95_ms": 1563.1672727272728
+    }
+  },
+  "rules": {
+    "lumen@abl-m57-margin45": {
+      "margin=0.45 share=1.0": 0.6145864783730836,
+      "margin=0.45 share=0.75": 0.6134366324562884,
+      "margin=0.45 share=0.5": 0.6153245651427226,
+      "margin=0.35 share=1.0": 0.6392852209354362,
+      "margin=0.35 share=0.75": 0.6391581022913683,
+      "margin=0.35 share=0.5": 0.6401986710569402,
+      "margin=0.25 share=1.0": 0.6485261465127032,
+      "margin=0.25 share=0.75": 0.6480831572985276,
+      "margin=0.25 share=0.5": 0.6486742956204874,
+      "margin=0.15 share=1.0": 0.6525196585277651,
+      "margin=0.15 share=0.75": 0.6521903056772257,
+      "margin=0.15 share=0.5": 0.6518437126535971,
+      "margin=0.1 share=1.0": 0.6555904125864216,
+      "margin=0.1 share=0.75": 0.6553746960995187,
+      "margin=0.1 share=0.5": 0.6548480596276574,
+      "margin=0.05 share=1.0": 0.6578346435621952,
+      "margin=0.05 share=0.75": 0.6569621474142754,
+      "margin=0.05 share=0.5": 0.6566231418435616,
+      "margin=0.0 share=1.0": 0.6609740802302718,
+      "margin=0.0 share=0.75": 0.659444804421335,
+      "margin=0.0 share=0.5": 0.6594216694207291
+    }
+  }
+}
