@@ -115,7 +115,8 @@ jobs:
         name: Point the pipeline at ${{ matrix.build.backend }}
         env:
           BACKEND: ${{ matrix.build.backend }}
-        run: sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: $BACKEND/" out/configs/pipelines/default.yaml
+        run: |
+          sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: $BACKEND/" out/configs/pipelines/default.yaml
       - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
       - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
