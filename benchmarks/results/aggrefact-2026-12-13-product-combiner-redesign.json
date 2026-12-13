@@ -1,0 +1,294 @@
+{
+  "system": "lumen@3dbf54a574be0fc2c9eb2f18e00301d3796980de",
+  "runs": [
+    "48291373993"
+  ],
+  "claims": 9585,
+  "auroc_score": 0.7371484784260972,
+  "auroc_combined": 0.7784211340113395,
+  "bacc_product": 0.6819500955419595,
+  "bacc_combined": 0.6858639568450041,
+  "auroc_gain": 0.04127265558524229,
+  "bacc_gain": 0.003913861303044608,
+  "worst_subset_bacc_change": -0.006670842059251503,
+  "keep": false,
+  "subsets": {
+    "AggreFact-CNN": {
+      "claims": 459,
+      "auroc_score": 0.6048940677966101,
+      "auroc_combined": 0.6845550847457628,
+      "bacc_product": 0.5866313559322034,
+      "bacc_combined": 0.6169067796610169
+    },
+    "AggreFact-XSum": {
+      "claims": 777,
+      "auroc_score": 0.6925786271885065,
+      "auroc_combined": 0.7490424248850247,
+      "bacc_product": 0.609349113994513,
+      "bacc_combined": 0.609349113994513
+    },
+    "ClaimVerify": {
+      "claims": 1000,
+      "auroc_score": 0.8240793368222374,
+      "auroc_combined": 0.8720079787234043,
+      "bacc_product": 0.7803920727522305,
+      "bacc_combined": 0.7830301990391215
+    },
+    "ExpertQA": {
+      "claims": 1000,
+      "auroc_score": 0.5430655340896687,
+      "auroc_combined": 0.5796495688631212,
+      "bacc_product": 0.5482276197263581,
+      "bacc_combined": 0.5482276197263581
+    },
+    "FactCheck-GPT": {
+      "claims": 1000,
+      "auroc_score": 0.8033189323633645,
+      "auroc_combined": 0.8053856273048141,
+      "bacc_product": 0.6759602044410579,
+      "bacc_combined": 0.6759602044410579
+    },
+    "Lfqa": {
+      "claims": 1000,
+      "auroc_score": 0.870213810741688,
+      "auroc_combined": 0.915238874680307,
+      "bacc_product": 0.8011764705882354,
+      "bacc_combined": 0.8029156010230178
+    },
+    "RAGTruth": {
+      "claims": 1000,
+      "auroc_score": 0.7174451646235499,
+      "auroc_combined": 0.7869052651355033,
+      "bacc_product": 0.6711169038560894,
+      "bacc_combined": 0.6744281621342352
+    },
+    "Reveal": {
+      "claims": 1000,
+      "auroc_score": 0.9133825002378141,
+      "auroc_combined": 0.9094683595301912,
+      "bacc_product": 0.8320780477978412,
+      "bacc_combined": 0.8320780477978412
+    },
+    "TofuEval-MediaS": {
+      "claims": 1000,
+      "auroc_score": 0.6670678957978589,
+      "auroc_combined": 0.6798941798941799,
+      "bacc_product": 0.6407988047938726,
+      "bacc_combined": 0.6341279627346211
+    },
+    "TofuEval-MeetB": {
+      "claims": 1000,
+      "auroc_score": 0.7241481511082694,
+      "auroc_combined": 0.7570365782182438,
+      "bacc_product": 0.6834239130434783,
+      "bacc_combined": 0.6864876385336743
+    },
+    "Wice": {
+      "claims": 349,
+      "auroc_score": 0.7484392419175028,
+      "auroc_combined": 0.8234485321441843,
+      "bacc_product": 0.6722965440356745,
+      "bacc_combined": 0.6809921962095875
+    }
+  },
+  "folds": {
+    "AggreFact-CNN": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.0781300335718659,
+        0.6600062047206462,
+        -0.3210002276083629,
+        -0.5564595589501962
+      ],
+      "t_low": 0.0,
+      "t_high": 0.8247424236443986
+    },
+    "AggreFact-XSum": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.045117448945666244,
+        0.6619714296047884,
+        -0.2886206153075744,
+        -0.4919383085377603
+      ],
+      "t_low": 0.0,
+      "t_high": 0.7965797315668298
+    },
+    "ClaimVerify": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.003004948266343579,
+        0.5999861468168899,
+        -0.3295895668580504,
+        -0.4747500181275771
+      ],
+      "t_low": 0.0,
+      "t_high": 0.7933920780653356
+    },
+    "ExpertQA": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.04470319061866795,
+        0.7030490222908936,
+        -0.3513889612253403,
+        -0.5537175295018082
+      ],
+      "t_low": 0.0,
+      "t_high": 0.8165878506028543
+    },
+    "FactCheck-GPT": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.09013123271201576,
+        0.6227656589160834,
+        -0.31918089290068774,
+        -0.49735529836128195
+      ],
+      "t_low": 0.0,
+      "t_high": 0.7931946916780918
+    },
+    "Lfqa": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.03053542584910137,
+        0.6027133822906301,
+        -0.3327984848919428,
+        -0.42482267247519545
+      ],
+      "t_low": 0.0,
+      "t_high": 0.7847655946910805
+    },
+    "RAGTruth": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.0021928366060038978,
+        0.6347835715919049,
+        -0.31098693269897804,
+        -0.5104471197599803
+      ],
+      "t_low": 0.0,
+      "t_high": 0.7925121381015128
+    },
+    "Reveal": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.09618026867352499,
+        0.5539301174587304,
+        -0.2582008896928661,
+        -0.5059976217608926
+      ],
+      "t_low": 0.0,
+      "t_high": 0.7818581444123571
+    },
+    "TofuEval-MediaS": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.026627738041241078,
+        0.6717187731053542,
+        -0.3438761108333483,
+        -0.5133194597895797
+      ],
+      "t_low": 0.0,
+      "t_high": 0.5434610172150545
+    },
+    "TofuEval-MeetB": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.01588141185494421,
+        0.6431725016820589,
+        -0.32614488479433895,
+        -0.5087423974047829
+      ],
+      "t_low": 0.0,
+      "t_high": 0.8142026661352482
+    },
+    "Wice": {
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass"
+      ],
+      "beta": [
+        0.03942484022500351,
+        0.6234641159748443,
+        -0.30536656776802895,
+        -0.4760107771793664
+      ],
+      "t_low": 0.0,
+      "t_high": 0.7868087886272384
+    }
+  },
+  "model": {
+    "format": "lumen-combiner/1",
+    "backend": "nli-deberta-v3-xsmall",
+    "inputs": [
+      "score",
+      "novel_number",
+      "novel_mass"
+    ],
+    "mean": [
+      0.43664874282733446,
+      0.08742827334376631,
+      0.3786400765779865
+    ],
+    "std": [
+      0.4326070610803083,
+      0.2824616263563849,
+      0.2844140285248015
+    ],
+    "beta": [
+      0.0428842527243288,
+      0.6346007156304805,
+      -0.31707429080744515,
+      -0.4989675306963099
+    ],
+    "t_low": 0.0,
+    "t_high": 0.7948744919568723,
+    "admitted": [
+      "score",
+      "novel_number",
+      "novel_mass"
+    ],
+    "penalty": 0.001
+  }
+}
