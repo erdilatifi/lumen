@@ -1,0 +1,932 @@
+{
+  "split": "dev-B",
+  "system": "probe@923adf885082ecb23e650f7a68c25f69030dfa0a",
+  "runs": [
+    "48052178300"
+  ],
+  "model": {
+    "signals": {
+      "supported": "raw",
+      "unsupported": "not_raw"
+    },
+    "strata": [],
+    "cuts": {
+      "supported": {
+        "all": {
+          "threshold": 0.8462502826670774,
+          "decided": 275,
+          "errors": 7,
+          "bound": 0.04727780135674549
+        }
+      },
+      "unsupported": {
+        "all": null
+      }
+    },
+    "signal_coverage": {},
+    "history": [
+      {
+        "strata": [],
+        "violations": []
+      }
+    ],
+    "simultaneous": {
+      "signals": {
+        "supported": "raw",
+        "unsupported": "not_raw"
+      },
+      "strata": [],
+      "cuts": {
+        "supported": {
+          "all": {
+            "threshold": 0.8463812049878576,
+            "decided": 252,
+            "errors": 5,
+            "bound": 0.04569293112557375
+          }
+        },
+        "unsupported": {
+          "all": null
+        }
+      }
+    },
+    "combiner": {
+      "admitted": [
+        "score",
+        "novel_number",
+        "novel_mass",
+        "cover_score"
+      ],
+      "inputs": [
+        "score",
+        "novel_number",
+        "novel_mass",
+        "cover_score"
+      ],
+      "penalty": 0.001,
+      "beta": [
+        0.06042101682027882,
+        0.5227866399477754,
+        -0.36030453117167943,
+        -0.4591020541237352,
+        0.23332060804960392
+      ],
+      "scale": {
+        "score": [
+          0.43420215652173916,
+          0.4319099118854702
+        ],
+        "novel_number": [
+          0.07808695652173914,
+          0.2683083743436107
+        ],
+        "novel_mass": [
+          0.3201796162138111,
+          0.26464511821326875
+        ],
+        "cover_score": [
+          0.4067346260869565,
+          0.4393882460987432
+        ]
+      },
+      "cut": 0.48637168865101915,
+      "knots": [
+        0.05093529783162038,
+        0.061969286007009634,
+        0.11172012682980913,
+        0.15927262766070138,
+        0.16106446577692057,
+        0.17297512756580974,
+        0.21200775040938336,
+        0.24688144810940482,
+        0.260834529592303,
+        0.2685326791338922,
+        0.2719243681476516,
+        0.2816394772892671,
+        0.2995625589888782,
+        0.33288377219896864,
+        0.36791743526291787,
+        0.3852769012057587,
+        0.39056157841833716,
+        0.39444517476480256,
+        0.4186600754136132,
+        0.46239643794087254,
+        0.4898301663958449,
+        0.5428183105782277,
+        0.6582455438076737,
+        0.7545550424623766,
+        0.7951971409764085,
+        0.8222183866250847,
+        0.8410179552357466,
+        0.8456621598357426,
+        0.8466978754209756,
+        0.84689931761238,
+        0.8475797693127987
+      ],
+      "levels": [
+        0.03378184924198482,
+        0.0727923315643246,
+        0.08814259925881043,
+        0.17917842460859013,
+        0.1836512268932488,
+        0.1902706580190072,
+        0.1912591112607496,
+        0.23889099655925394,
+        0.24308545221913186,
+        0.2533914733727486,
+        0.2844904463701011,
+        0.2852204180847486,
+        0.3315444503168852,
+        0.33383786593569753,
+        0.3446922916865993,
+        0.39417413606302365,
+        0.4000125910262553,
+        0.4231592571055079,
+        0.42899402715504525,
+        0.4663214863564185,
+        0.568261773224086,
+        0.5835365997802204,
+        0.6368844718841418,
+        0.7182770085632685,
+        0.7468935075358041,
+        0.8132824165071826,
+        0.8480982078883649,
+        0.9237251847627832,
+        0.9316297045150975,
+        0.9501729270969443,
+        1.0
+      ],
+      "training_calibrated_mean": 0.5202089868249653,
+      "t_low": 0.0,
+      "t_high": 0.542439974546551
+    }
+  },
+  "report": {
+    "pooled": {
+      "claims": 3835,
+      "supported": {
+        "decided": 187,
+        "correct": 182,
+        "coverage": 0.04876140808344198,
+        "accuracy": 0.9732620320855615,
+        "ci95": [
+          0.9387085612735755,
+          0.9912624681318879
+        ]
+      },
+      "unsupported": {
+        "decided": 0,
+        "correct": 0,
+        "coverage": 0.0,
+        "accuracy": null,
+        "ci95": null
+      },
+      "total": {
+        "decided": 187,
+        "correct": 182,
+        "coverage": 0.04876140808344198,
+        "accuracy": 0.9732620320855615,
+        "ci95": [
+          0.9387085612735755,
+          0.9912624681318879
+        ]
+      }
+    },
+    "mean_subset_coverage": 0.04576662048981355,
+    "subsets": {
+      "AggreFact-CNN": {
+        "claims": 184,
+        "supported": {
+          "decided": 12,
+          "correct": 11,
+          "coverage": 0.06521739130434782,
+          "accuracy": 0.9166666666666666,
+          "ci95": [
+            0.615203834849056,
+            0.9978924067681398
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 12,
+          "correct": 11,
+          "coverage": 0.06521739130434782,
+          "accuracy": 0.9166666666666666,
+          "ci95": [
+            0.615203834849056,
+            0.9978924067681398
+          ]
+        }
+      },
+      "AggreFact-XSum": {
+        "claims": 311,
+        "supported": {
+          "decided": 1,
+          "correct": 1,
+          "coverage": 0.003215434083601286,
+          "accuracy": 1.0,
+          "ci95": [
+            0.02499999999999991,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 1,
+          "correct": 1,
+          "coverage": 0.003215434083601286,
+          "accuracy": 1.0,
+          "ci95": [
+            0.02499999999999991,
+            1.0
+          ]
+        }
+      },
+      "ClaimVerify": {
+        "claims": 400,
+        "supported": {
+          "decided": 61,
+          "correct": 60,
+          "coverage": 0.1525,
+          "accuracy": 0.9836065573770492,
+          "ci95": [
+            0.9120118770772553,
+            0.9995850400871603
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 61,
+          "correct": 60,
+          "coverage": 0.1525,
+          "accuracy": 0.9836065573770492,
+          "ci95": [
+            0.9120118770772553,
+            0.9995850400871603
+          ]
+        }
+      },
+      "ExpertQA": {
+        "claims": 400,
+        "supported": {
+          "decided": 6,
+          "correct": 6,
+          "coverage": 0.015,
+          "accuracy": 1.0,
+          "ci95": [
+            0.5407418735600995,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 6,
+          "correct": 6,
+          "coverage": 0.015,
+          "accuracy": 1.0,
+          "ci95": [
+            0.5407418735600995,
+            1.0
+          ]
+        }
+      },
+      "FactCheck-GPT": {
+        "claims": 400,
+        "supported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        }
+      },
+      "Lfqa": {
+        "claims": 400,
+        "supported": {
+          "decided": 50,
+          "correct": 50,
+          "coverage": 0.125,
+          "accuracy": 1.0,
+          "ci95": [
+            0.9288782635358024,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 50,
+          "correct": 50,
+          "coverage": 0.125,
+          "accuracy": 1.0,
+          "ci95": [
+            0.9288782635358024,
+            1.0
+          ]
+        }
+      },
+      "RAGTruth": {
+        "claims": 400,
+        "supported": {
+          "decided": 17,
+          "correct": 17,
+          "coverage": 0.0425,
+          "accuracy": 1.0,
+          "ci95": [
+            0.8049356770309067,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 17,
+          "correct": 17,
+          "coverage": 0.0425,
+          "accuracy": 1.0,
+          "ci95": [
+            0.8049356770309067,
+            1.0
+          ]
+        }
+      },
+      "Reveal": {
+        "claims": 400,
+        "supported": {
+          "decided": 11,
+          "correct": 9,
+          "coverage": 0.0275,
+          "accuracy": 0.8181818181818182,
+          "ci95": [
+            0.4822441476398269,
+            0.9771688017000404
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 11,
+          "correct": 9,
+          "coverage": 0.0275,
+          "accuracy": 0.8181818181818182,
+          "ci95": [
+            0.4822441476398269,
+            0.9771688017000404
+          ]
+        }
+      },
+      "TofuEval-MediaS": {
+        "claims": 400,
+        "supported": {
+          "decided": 11,
+          "correct": 10,
+          "coverage": 0.0275,
+          "accuracy": 0.9090909090909091,
+          "ci95": [
+            0.5872200830116172,
+            0.9977010277861857
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 11,
+          "correct": 10,
+          "coverage": 0.0275,
+          "accuracy": 0.9090909090909091,
+          "ci95": [
+            0.5872200830116172,
+            0.9977010277861857
+          ]
+        }
+      },
+      "TofuEval-MeetB": {
+        "claims": 400,
+        "supported": {
+          "decided": 18,
+          "correct": 18,
+          "coverage": 0.045,
+          "accuracy": 1.0,
+          "ci95": [
+            0.8146980318621477,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 18,
+          "correct": 18,
+          "coverage": 0.045,
+          "accuracy": 1.0,
+          "ci95": [
+            0.8146980318621477,
+            1.0
+          ]
+        }
+      },
+      "Wice": {
+        "claims": 140,
+        "supported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        }
+      }
+    },
+    "strata": {
+      "all": {
+        "claims": 3835,
+        "supported": {
+          "decided": 187,
+          "correct": 182,
+          "coverage": 0.04876140808344198,
+          "accuracy": 0.9732620320855615,
+          "ci95": [
+            0.9387085612735755,
+            0.9912624681318879
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 187,
+          "correct": 182,
+          "coverage": 0.04876140808344198,
+          "accuracy": 0.9732620320855615,
+          "ci95": [
+            0.9387085612735755,
+            0.9912624681318879
+          ]
+        }
+      }
+    },
+    "bacc_every_claim": 0.661692962835832,
+    "bacc_combined": 0.6806560915578753
+  },
+  "simultaneous": {
+    "pooled": {
+      "claims": 3835,
+      "supported": {
+        "decided": 177,
+        "correct": 173,
+        "coverage": 0.046153846153846156,
+        "accuracy": 0.9774011299435028,
+        "ci95": [
+          0.9431513249364837,
+          0.9938090309152178
+        ]
+      },
+      "unsupported": {
+        "decided": 0,
+        "correct": 0,
+        "coverage": 0.0,
+        "accuracy": null,
+        "ci95": null
+      },
+      "total": {
+        "decided": 177,
+        "correct": 173,
+        "coverage": 0.046153846153846156,
+        "accuracy": 0.9774011299435028,
+        "ci95": [
+          0.9431513249364837,
+          0.9938090309152178
+        ]
+      }
+    },
+    "mean_subset_coverage": 0.042628458498023714,
+    "subsets": {
+      "AggreFact-CNN": {
+        "claims": 184,
+        "supported": {
+          "decided": 9,
+          "correct": 8,
+          "coverage": 0.04891304347826087,
+          "accuracy": 0.8888888888888888,
+          "ci95": [
+            0.517503485082663,
+            0.9971908632534008
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 9,
+          "correct": 8,
+          "coverage": 0.04891304347826087,
+          "accuracy": 0.8888888888888888,
+          "ci95": [
+            0.517503485082663,
+            0.9971908632534008
+          ]
+        }
+      },
+      "AggreFact-XSum": {
+        "claims": 311,
+        "supported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        }
+      },
+      "ClaimVerify": {
+        "claims": 400,
+        "supported": {
+          "decided": 58,
+          "correct": 58,
+          "coverage": 0.145,
+          "accuracy": 1.0,
+          "ci95": [
+            0.9383789910960801,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 58,
+          "correct": 58,
+          "coverage": 0.145,
+          "accuracy": 1.0,
+          "ci95": [
+            0.9383789910960801,
+            1.0
+          ]
+        }
+      },
+      "ExpertQA": {
+        "claims": 400,
+        "supported": {
+          "decided": 6,
+          "correct": 6,
+          "coverage": 0.015,
+          "accuracy": 1.0,
+          "ci95": [
+            0.5407418735600995,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 6,
+          "correct": 6,
+          "coverage": 0.015,
+          "accuracy": 1.0,
+          "ci95": [
+            0.5407418735600995,
+            1.0
+          ]
+        }
+      },
+      "FactCheck-GPT": {
+        "claims": 400,
+        "supported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        }
+      },
+      "Lfqa": {
+        "claims": 400,
+        "supported": {
+          "decided": 50,
+          "correct": 50,
+          "coverage": 0.125,
+          "accuracy": 1.0,
+          "ci95": [
+            0.9288782635358024,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 50,
+          "correct": 50,
+          "coverage": 0.125,
+          "accuracy": 1.0,
+          "ci95": [
+            0.9288782635358024,
+            1.0
+          ]
+        }
+      },
+      "RAGTruth": {
+        "claims": 400,
+        "supported": {
+          "decided": 16,
+          "correct": 16,
+          "coverage": 0.04,
+          "accuracy": 1.0,
+          "ci95": [
+            0.7940927857921772,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 16,
+          "correct": 16,
+          "coverage": 0.04,
+          "accuracy": 1.0,
+          "ci95": [
+            0.7940927857921772,
+            1.0
+          ]
+        }
+      },
+      "Reveal": {
+        "claims": 400,
+        "supported": {
+          "decided": 11,
+          "correct": 9,
+          "coverage": 0.0275,
+          "accuracy": 0.8181818181818182,
+          "ci95": [
+            0.4822441476398269,
+            0.9771688017000404
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 11,
+          "correct": 9,
+          "coverage": 0.0275,
+          "accuracy": 0.8181818181818182,
+          "ci95": [
+            0.4822441476398269,
+            0.9771688017000404
+          ]
+        }
+      },
+      "TofuEval-MediaS": {
+        "claims": 400,
+        "supported": {
+          "decided": 11,
+          "correct": 10,
+          "coverage": 0.0275,
+          "accuracy": 0.9090909090909091,
+          "ci95": [
+            0.5872200830116172,
+            0.9977010277861857
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 11,
+          "correct": 10,
+          "coverage": 0.0275,
+          "accuracy": 0.9090909090909091,
+          "ci95": [
+            0.5872200830116172,
+            0.9977010277861857
+          ]
+        }
+      },
+      "TofuEval-MeetB": {
+        "claims": 400,
+        "supported": {
+          "decided": 16,
+          "correct": 16,
+          "coverage": 0.04,
+          "accuracy": 1.0,
+          "ci95": [
+            0.7940927857921772,
+            1.0
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 16,
+          "correct": 16,
+          "coverage": 0.04,
+          "accuracy": 1.0,
+          "ci95": [
+            0.7940927857921772,
+            1.0
+          ]
+        }
+      },
+      "Wice": {
+        "claims": 140,
+        "supported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        }
+      }
+    },
+    "strata": {
+      "all": {
+        "claims": 3835,
+        "supported": {
+          "decided": 177,
+          "correct": 173,
+          "coverage": 0.046153846153846156,
+          "accuracy": 0.9774011299435028,
+          "ci95": [
+            0.9431513249364837,
+            0.9938090309152178
+          ]
+        },
+        "unsupported": {
+          "decided": 0,
+          "correct": 0,
+          "coverage": 0.0,
+          "accuracy": null,
+          "ci95": null
+        },
+        "total": {
+          "decided": 177,
+          "correct": 173,
+          "coverage": 0.046153846153846156,
+          "accuracy": 0.9774011299435028,
+          "ci95": [
+            0.9431513249364837,
+            0.9938090309152178
+          ]
+        }
+      }
+    },
+    "bacc_every_claim": 0.661692962835832,
+    "bacc_combined": 0.6806560915578753
+  }
+}

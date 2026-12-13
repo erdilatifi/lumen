@@ -21,5 +21,6 @@
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stage 3: rule-based atoms and noisy-AND aggregation, rule fixed before the run; stop", "candidate": "probe@6028850", "milestone": "grounding-s3", "run": 48030549330}
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stage 4: unit guard shipped, against the stage 3 head, for the record", "candidate": "lumen@923adf8", "milestone": "grounding-s4", "run": 48051685783}
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stages 5 and 6: probe signals at the stage 4 head; combiner rule, stop", "candidate": "probe@923adf8", "milestone": "grounding-s5", "run": 48052178300}
+{"at": "2026-12-08", "tier": "test", "purpose": "grounding stage 6: the single test read, thresholds and combiner frozen on dev-A (owner approved)", "candidate": "probe@923adf8", "milestone": "grounding-s6", "run": 48057061785}
 {"at":"2026-12-08","tier":"dev","purpose":"margin under a release-risk cap: M57 code built at margin 0.45 for offline replay","candidate":"lumen@abl-m57-margin45","milestone":"M57","run":47966879601}
 {"at":"2026-12-08","tier":"test","purpose":"published figure after the margin refit: NLI margin 0.35 under the 5% release-risk cap, standard and high assurance","candidate":"lumen@ab25b74, lumen@ab25b74:high","milestone":"M57","run":47998353616}
