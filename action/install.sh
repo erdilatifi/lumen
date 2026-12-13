@@ -50,8 +50,21 @@ if [ -n "${LUMEN_SHA256:-}" ] && [ "$actual" != "$LUMEN_SHA256" ]; then
   exit 1
 fi
 
+extract_zip() {
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q -o "$1" -d "$2"
+  elif command -v powershell.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
+    powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$1")' -DestinationPath '$(cygpath -w "$2")'"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -m zipfile -e "$1" "$2"
+  else
+    echo "no unzip, powershell.exe or python3 found to extract $1" >&2
+    exit 1
+  fi
+}
+
 case "$ext" in
-  zip) unzip -q -o "$work/$archive" -d "$dest" ;;
+  zip) extract_zip "$work/$archive" "$dest" ;;
   *) tar -xzf "$work/$archive" -C "$dest" ;;
 esac
 bin="$dest/$package/$exe"
