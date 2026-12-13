@@ -22,3 +22,4 @@
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stage 4: unit guard shipped, against the stage 3 head, for the record", "candidate": "lumen@923adf8", "milestone": "grounding-s4", "run": 48051685783}
 {"at": "2026-12-08", "tier": "dev", "purpose": "grounding stages 5 and 6: probe signals at the stage 4 head; combiner rule, stop", "candidate": "probe@923adf8", "milestone": "grounding-s5", "run": 48052178300}
 {"at": "2026-12-08", "tier": "test", "purpose": "grounding stage 6: the single test read, thresholds and combiner frozen on dev-A (owner approved)", "candidate": "probe@923adf8", "milestone": "grounding-s6", "run": 48057061785}
+{"at": "2026-12-09", "tier": "dev", "purpose": "combiner shipping run 1: product signals at 3dbf54a; keep rule not met twice, no weights shipped", "candidate": "lumen@3dbf54a", "milestone": "ship-combiner", "run": 48291373993}
