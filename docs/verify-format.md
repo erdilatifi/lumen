@@ -60,7 +60,7 @@ Unknown fields are rejected, so a misspelt `citation` cannot silently drop the c
     "backend_sha256": "…",
     "calibration": null,
     "mode": "default",
-    "uncertain_margin": 0.05
+    "uncertain_margin": 0.35
   },
   "status": "unsupported",
   "sentences": [
@@ -116,7 +116,7 @@ The numbers in this example are illustrative.
 | `unsupported` | No passage entails the sentence. |
 | `contradicted` | A passage contradicts it: a conflicting number, a swapped word or a flipped negation. |
 
-The supported threshold is 0.6 for `lexical` and 0.5 for NLI backends. The margins are 0.30 for `lexical`, fitted on 100 dev claims with one labeller and labelled exploratory (`benchmarks/results/verifier-margin.md`), and 0.05 for NLI backends, fitted on the LLM-AggreFact dev split in M57 (`benchmarks/results/aggrefact-2026-12-07-ablation.md`).
+The supported threshold is 0.6 for `lexical` and 0.5 for NLI backends. The margins are 0.30 for `lexical`, fitted on 100 dev claims with one labeller and labelled exploratory (`benchmarks/results/verifier-margin.md`), and 0.35 for NLI backends, chosen in M57 as the value with the best LLM-AggreFact dev balanced accuracy among those that keep the error rate of answers released with a `supported` sentence at or below 5% on the RAGTruth QA fit split (`benchmarks/results/aggrefact-2026-12-07-ablation.md`).
 
 ### Reasons
 
