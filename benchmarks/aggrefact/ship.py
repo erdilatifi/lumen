@@ -16,7 +16,7 @@ from infoaudit import auroc
 FORMAT = "lumen-combiner/1"
 INPUTS = ("score", "novel_number", "novel_mass")
 CUT_STEPS = 41
-SUBSET_LOSS_TRAIN = 0.01
+SUBSET_LOSS_TRAIN = 0.0
 AUROC_GAIN = 0.01
 BACC_GAIN = 0.005
 SUBSET_LOSS = 0.02
