@@ -90,18 +90,17 @@ class Lumen:
             self.meta["commit"] = os.environ.get("LUMEN_COMMIT", "unknown")
 
     def report(self, claim: str, doc: str) -> dict[str, Any]:
-        from lumen_verify import _sidecar
-
-        if self.signals_on:
+        sidecar = getattr(self.module, "_sidecar", None)
+        if self.signals_on and sidecar is not None:
             request = {
-                "format": _sidecar.FORMAT,
+                "format": sidecar.FORMAT,
                 "answer": claim,
-                "passages": _sidecar._passages([doc]),
+                "passages": sidecar._passages([doc]),
                 "options": {"assurance": self.assurance, "signals": True},
             }
             try:
-                with _sidecar._lock:
-                    return _sidecar._ask(request, LUMEN_TIMEOUT_SECONDS)
+                with sidecar._lock:
+                    return sidecar._ask(request, LUMEN_TIMEOUT_SECONDS)
             except self.module.VerifyError:
                 self.signals_on = False
         return self.module.check(claim, [doc], assurance=self.assurance, timeout=LUMEN_TIMEOUT_SECONDS)
