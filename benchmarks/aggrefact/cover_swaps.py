@@ -16,6 +16,19 @@ REQUIRED = 101
 def measure(probe: run.Probe, rows: list[dict], signal: str = "cover") -> dict:
     probe.prepare([row["premise"]["text"] for row in rows])
     out = []
+    if signal == "atom":
+        for row in rows:
+            verdict = probe.check(row["premise"]["text"], row["claim"])
+            out.append(
+                {
+                    "id": row["id"],
+                    "label": row["label"],
+                    "pred": verdict.pred,
+                    "score": verdict.score,
+                    "atoms": verdict.atoms,
+                }
+            )
+        return {"claims": len(out), "rows": out}
     for row in rows:
         verdict = probe.check(row["premise"]["text"], row["claim"])
         signals = verdict.signals or {}
@@ -46,7 +59,7 @@ def measure(probe: run.Probe, rows: list[dict], signal: str = "cover") -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the swaps claims through M57 and the set-cover rule")
     parser.add_argument("--system", required=True)
-    parser.add_argument("--signal", choices=("cover", "gated"), default="cover")
+    parser.add_argument("--signal", choices=("cover", "gated", "atom"), default="cover")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     rows = [json.loads(line) for line in CLAIMS.read_text(encoding="utf-8").splitlines() if line]

@@ -1,0 +1,517 @@
+{
+  "system": "probe@6028850712f787c98d4a88cc588ac7304b73592c",
+  "runs": [
+    "48030549330"
+  ],
+  "harness": [
+    "d0349249c3dd3ffb9dc3a844e4ac590fd898a97e"
+  ],
+  "claims": 9585,
+  "dev_b_claims": 3835,
+  "atomised_share": 0.22305685967657798,
+  "seed": 0,
+  "resamples": 1000,
+  "betas": {
+    "noisy-AND": [
+      0.2690334769923545,
+      0.0917428237708484,
+      0.15877323551912273,
+      -0.08325756277831255
+    ],
+    "noisy-AND with cover": [
+      0.2895310115868393,
+      0.05366944141387894,
+      0.2118249176196187,
+      -0.31922008980745453
+    ]
+  },
+  "cuts": {
+    "control": 0.28394,
+    "noisy-AND": 0.5549247419887411,
+    "min": 0.10220000000000001,
+    "product": 0.08711935000000005,
+    "mean": 0.5372912500000001,
+    "noisy-AND with cover": 0.5263690801530837,
+    "min with cover": 0.10127500000000002,
+    "product with cover": 0.08483586749999995,
+    "mean with cover": 0.742523125
+  },
+  "dev_b": {
+    "baseline": {
+      "bacc": 0.6610449733267594,
+      "auroc": 0.7146697088988604
+    },
+    "control": {
+      "bacc": 0.6685397123447113,
+      "auroc": 0.7146697088988604
+    },
+    "noisy-AND": {
+      "bacc": 0.6694594332585087,
+      "auroc": 0.712281575413181
+    },
+    "min": {
+      "bacc": 0.6685057319226501,
+      "auroc": 0.7098433754755685
+    },
+    "product": {
+      "bacc": 0.6700088997270875,
+      "auroc": 0.7116180805847008
+    },
+    "mean": {
+      "bacc": 0.6724882042023522,
+      "auroc": 0.7101049751026144
+    },
+    "noisy-AND with cover": {
+      "bacc": 0.6700510365851714,
+      "auroc": 0.7143246305243746
+    },
+    "min with cover": {
+      "bacc": 0.6702531752165672,
+      "auroc": 0.7119934697972178
+    },
+    "product with cover": {
+      "bacc": 0.6714623367343509,
+      "auroc": 0.7140154096614019
+    },
+    "mean with cover": {
+      "bacc": 0.6638622072503214,
+      "auroc": 0.7115397512877819
+    }
+  },
+  "reference": "control",
+  "bacc_gain": 0.0009197209137973283,
+  "bacc_gain_ci95": [
+    -0.005308330458560814,
+    0.00747976772868582
+  ],
+  "auroc_gain": -0.0023881334856793446,
+  "latency_ms": {
+    "baseline p50": 190.29999999999998,
+    "atoms p50": 190.46,
+    "atoms p50, atomised claims": 359.21500000000003
+  },
+  "subsets": {
+    "AggreFact-CNN": {
+      "claims": 184,
+      "atomised_share": 0.6557734204793029,
+      "over_cap_share": 0.008714596949891068,
+      "bacc": {
+        "baseline": 0.464524765729585,
+        "control": 0.5518741633199465,
+        "noisy-AND": 0.5518741633199465,
+        "min": 0.5609103078982597,
+        "product": 0.5609103078982597,
+        "mean": 0.5655957161981259,
+        "noisy-AND with cover": 0.538487282463186,
+        "min with cover": 0.5692771084337349,
+        "product with cover": 0.5692771084337349,
+        "mean with cover": 0.5264390896921017
+      },
+      "auroc": {
+        "baseline": 0.47657295850066933,
+        "control": 0.47657295850066933,
+        "noisy-AND": 0.46887550200803213,
+        "min": 0.4563253012048193,
+        "product": 0.4534805890227577,
+        "mean": 0.46887550200803213,
+        "noisy-AND with cover": 0.4782463186077644,
+        "min with cover": 0.4685408299866131,
+        "product with cover": 0.464524765729585,
+        "mean with cover": 0.48058902275769744
+      }
+    },
+    "AggreFact-XSum": {
+      "claims": 311,
+      "atomised_share": 0.06435006435006435,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.616604400166044,
+        "control": 0.616604400166044,
+        "noisy-AND": 0.616604400166044,
+        "min": 0.625695309256953,
+        "product": 0.625695309256953,
+        "mean": 0.625695309256953,
+        "noisy-AND with cover": 0.6226650062266501,
+        "min with cover": 0.625695309256953,
+        "product with cover": 0.625695309256953,
+        "mean with cover": 0.6135740971357408
+      },
+      "auroc": {
+        "baseline": 0.7510585305105854,
+        "control": 0.7510585305105854,
+        "noisy-AND": 0.7622872561228725,
+        "min": 0.7552303860523039,
+        "product": 0.744167704441677,
+        "mean": 0.7687837276878373,
+        "noisy-AND with cover": 0.7606683271066833,
+        "min with cover": 0.7559983395599834,
+        "product with cover": 0.7449564134495641,
+        "mean with cover": 0.7688459941884599
+      }
+    },
+    "ClaimVerify": {
+      "claims": 400,
+      "atomised_share": 0.227,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.7439319182754396,
+        "control": 0.7406536640286102,
+        "noisy-AND": 0.7438656909169178,
+        "min": 0.7439319182754396,
+        "product": 0.737309182423259,
+        "mean": 0.742259677472764,
+        "noisy-AND with cover": 0.7406536640286102,
+        "min with cover": 0.7489486406834663,
+        "product with cover": 0.7439981456339614,
+        "mean with cover": 0.7421934501142422
+      },
+      "auroc": {
+        "baseline": 0.7888009536739627,
+        "control": 0.7888009536739627,
+        "noisy-AND": 0.7895791251365939,
+        "min": 0.7878737706546575,
+        "product": 0.7860028477764165,
+        "mean": 0.7947779727805556,
+        "noisy-AND with cover": 0.7897446935328984,
+        "min with cover": 0.7889499652306368,
+        "product with cover": 0.788188350607636,
+        "mean with cover": 0.7949600980164906
+      }
+    },
+    "ExpertQA": {
+      "claims": 400,
+      "atomised_share": 0.342,
+      "over_cap_share": 0.002,
+      "bacc": {
+        "baseline": 0.5323285780027611,
+        "control": 0.5403819604233778,
+        "noisy-AND": 0.5370455591348366,
+        "min": 0.5498159226875288,
+        "product": 0.5405737076238687,
+        "mean": 0.5449071943549624,
+        "noisy-AND with cover": 0.5372373063353275,
+        "min with cover": 0.5452906887559441,
+        "product with cover": 0.536048473692284,
+        "mean with cover": 0.5335174106458046
+      },
+      "auroc": {
+        "baseline": 0.4918890934192361,
+        "control": 0.4918890934192361,
+        "noisy-AND": 0.5023584905660378,
+        "min": 0.5018215984046633,
+        "product": 0.507037122258015,
+        "mean": 0.4976606841540114,
+        "noisy-AND with cover": 0.49526384414787544,
+        "min with cover": 0.49480365086669736,
+        "product with cover": 0.5009587360024543,
+        "mean with cover": 0.4944968553459119
+      }
+    },
+    "FactCheck-GPT": {
+      "claims": 400,
+      "atomised_share": 0.051,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.6650950239373278,
+        "control": 0.6732917452488032,
+        "noisy-AND": 0.6814884665602786,
+        "min": 0.6785386140529039,
+        "product": 0.6814884665602786,
+        "mean": 0.6814884665602786,
+        "noisy-AND with cover": 0.6814884665602786,
+        "min with cover": 0.6785386140529039,
+        "product with cover": 0.6814884665602786,
+        "mean with cover": 0.6650950239373278
+      },
+      "auroc": {
+        "baseline": 0.7907780840466173,
+        "control": 0.7907780840466173,
+        "noisy-AND": 0.7873204700420716,
+        "min": 0.7904637555007495,
+        "product": 0.7892547995551042,
+        "mean": 0.7816625562164514,
+        "noisy-AND with cover": 0.786981962377291,
+        "min with cover": 0.791140770830311,
+        "product with cover": 0.7892547995551042,
+        "mean with cover": 0.7820977803568838
+      }
+    },
+    "Lfqa": {
+      "claims": 400,
+      "atomised_share": 0.278,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.7986044335871514,
+        "control": 0.7955638140284311,
+        "noisy-AND": 0.7860521323319213,
+        "min": 0.7726162322305673,
+        "product": 0.7851035629824059,
+        "mean": 0.7975908937342447,
+        "noisy-AND with cover": 0.7871306426882195,
+        "min with cover": 0.7726162322305673,
+        "product with cover": 0.7851035629824059,
+        "mean with cover": 0.7901712622469399
+      },
+      "auroc": {
+        "baseline": 0.865809922295278,
+        "control": 0.865809922295278,
+        "noisy-AND": 0.8581434028950856,
+        "min": 0.8472673406273552,
+        "product": 0.8473842875334598,
+        "mean": 0.8625094207229917,
+        "noisy-AND with cover": 0.8605083292185348,
+        "min with cover": 0.8478650692585566,
+        "product with cover": 0.8476701577483823,
+        "mean with cover": 0.8624834325216352
+      }
+    },
+    "RAGTruth": {
+      "claims": 400,
+      "atomised_share": 0.253,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.6474496775454368,
+        "control": 0.6484268125854993,
+        "noisy-AND": 0.674907172171194,
+        "min": 0.6674809458667188,
+        "product": 0.6688815060908084,
+        "mean": 0.6674809458667188,
+        "noisy-AND with cover": 0.6688815060908084,
+        "min with cover": 0.6702820663148981,
+        "product with cover": 0.6586541593381539,
+        "mean with cover": 0.6781317178034004
+      },
+      "auroc": {
+        "baseline": 0.7059149241091786,
+        "control": 0.7059149241091786,
+        "noisy-AND": 0.7002475408768158,
+        "min": 0.7066640609732265,
+        "product": 0.721516513582177,
+        "mean": 0.6883264933880529,
+        "noisy-AND with cover": 0.7051983584131327,
+        "min with cover": 0.7086183310533516,
+        "product with cover": 0.7230799296462771,
+        "mean with cover": 0.689499055436128
+      }
+    },
+    "Reveal": {
+      "claims": 400,
+      "atomised_share": 0.03,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.8247171727785366,
+        "control": 0.8247171727785366,
+        "noisy-AND": 0.8247171727785366,
+        "min": 0.8247171727785366,
+        "product": 0.8247171727785366,
+        "mean": 0.8247171727785366,
+        "noisy-AND with cover": 0.8247171727785366,
+        "min with cover": 0.8247171727785366,
+        "product with cover": 0.8247171727785366,
+        "mean with cover": 0.8247171727785366
+      },
+      "auroc": {
+        "baseline": 0.8972715491576477,
+        "control": 0.8972715491576477,
+        "noisy-AND": 0.8973591117649119,
+        "min": 0.897341599243459,
+        "product": 0.8974466743721761,
+        "mean": 0.8971664740289307,
+        "noisy-AND with cover": 0.897569262022346,
+        "min with cover": 0.897341599243459,
+        "product with cover": 0.8974466743721761,
+        "mean with cover": 0.8971664740289307
+      }
+    },
+    "TofuEval-MediaS": {
+      "claims": 400,
+      "atomised_share": 0.273,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.609730344379467,
+        "control": 0.6089181286549707,
+        "noisy-AND": 0.6038823911630928,
+        "min": 0.6034762833008447,
+        "product": 0.6085120207927226,
+        "mean": 0.6069688109161793,
+        "noisy-AND with cover": 0.6085120207927226,
+        "min with cover": 0.5968973359324237,
+        "product with cover": 0.6100552306692657,
+        "mean with cover": 0.596572449642625
+      },
+      "auroc": {
+        "baseline": 0.6496507472384665,
+        "control": 0.6496507472384665,
+        "noisy-AND": 0.643741877842755,
+        "min": 0.6433560753736193,
+        "product": 0.6472344054580896,
+        "mean": 0.6389498050682261,
+        "noisy-AND with cover": 0.6459754710851202,
+        "min with cover": 0.6465237166991553,
+        "product with cover": 0.6499553281351527,
+        "mean with cover": 0.6412240090968161
+      }
+    },
+    "TofuEval-MeetB": {
+      "claims": 400,
+      "atomised_share": 0.235,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.6989177489177489,
+        "control": 0.6891774891774891,
+        "noisy-AND": 0.674025974025974,
+        "min": 0.6673160173160173,
+        "product": 0.6673160173160173,
+        "mean": 0.6816017316017315,
+        "noisy-AND with cover": 0.6800865800865801,
+        "min with cover": 0.6703463203463204,
+        "product with cover": 0.6703463203463204,
+        "mean with cover": 0.6735930735930736
+      },
+      "auroc": {
+        "baseline": 0.7420995670995671,
+        "control": 0.7420995670995671,
+        "noisy-AND": 0.7343073593073594,
+        "min": 0.7247402597402598,
+        "product": 0.7324025974025974,
+        "mean": 0.7316233766233766,
+        "noisy-AND with cover": 0.7392857142857143,
+        "min with cover": 0.7274675324675325,
+        "product with cover": 0.7345670995670995,
+        "mean with cover": 0.7307792207792208
+      }
+    },
+    "Wice": {
+      "claims": 140,
+      "atomised_share": 0.2808022922636103,
+      "over_cap_share": 0.0,
+      "bacc": {
+        "baseline": 0.6695906432748537,
+        "control": 0.664327485380117,
+        "noisy-AND": 0.6695906432748537,
+        "min": 0.6590643274853801,
+        "product": 0.6695906432748537,
+        "mean": 0.6590643274853801,
+        "noisy-AND with cover": 0.680701754385965,
+        "min with cover": 0.6701754385964913,
+        "product with cover": 0.680701754385965,
+        "mean with cover": 0.6584795321637427
+      },
+      "auroc": {
+        "baseline": 0.7015204678362573,
+        "control": 0.7015204678362573,
+        "noisy-AND": 0.6908771929824561,
+        "min": 0.6971929824561404,
+        "product": 0.7018713450292398,
+        "mean": 0.6808187134502924,
+        "noisy-AND with cover": 0.6981286549707603,
+        "min with cover": 0.7046783625730995,
+        "product with cover": 0.7135672514619883,
+        "mean with cover": 0.6847953216374268
+      }
+    }
+  },
+  "admission": {
+    "auroc": 0.7160203529363997,
+    "information_bits": 0.10741609264696161,
+    "label_entropy_bits": 0.9999999999999999,
+    "conditional_entropy_bits": 0.8925839073530383,
+    "fano_error": 0.3094900291470291,
+    "lr_curve": [
+      {
+        "from": 0.10398605855933456,
+        "to": 0.10398605855933456,
+        "claims": 5,
+        "lr_unsupported": 2.1666796121532155
+      },
+      {
+        "from": 0.10623897171779413,
+        "to": 0.22416643760827595,
+        "claims": 386,
+        "lr_unsupported": 3.2532454921368705
+      },
+      {
+        "from": 0.22439207641787684,
+        "to": 0.28308172778179347,
+        "claims": 378,
+        "lr_unsupported": 2.4837368292349775
+      },
+      {
+        "from": 0.2836961431882105,
+        "to": 0.3444200737083385,
+        "claims": 383,
+        "lr_unsupported": 1.7790962578567941
+      },
+      {
+        "from": 0.34464188072942586,
+        "to": 0.40611455576354266,
+        "claims": 382,
+        "lr_unsupported": 1.822539179790455
+      },
+      {
+        "from": 0.4062815521974884,
+        "to": 0.5005616753038128,
+        "claims": 384,
+        "lr_unsupported": 1.3494553582555158
+      },
+      {
+        "from": 0.5006388959394149,
+        "to": 0.6106065278175739,
+        "claims": 383,
+        "lr_unsupported": 0.9591596337442101
+      },
+      {
+        "from": 0.610793654281896,
+        "to": 0.6949565108192963,
+        "claims": 384,
+        "lr_unsupported": 0.6274393813569337
+      },
+      {
+        "from": 0.695195903473681,
+        "to": 0.756711877542531,
+        "claims": 383,
+        "lr_unsupported": 0.5197776789304098
+      },
+      {
+        "from": 0.7567885721175528,
+        "to": 0.800113772980021,
+        "claims": 383,
+        "lr_unsupported": 0.26513897133163344
+      },
+      {
+        "from": 0.8004705882781221,
+        "to": 0.9293236854846894,
+        "claims": 384,
+        "lr_unsupported": 0.2395570467971279
+      }
+    ],
+    "information_ci95": [
+      0.08313327457349415,
+      0.13341445614332675
+    ],
+    "auroc_ci95": [
+      0.6921996030668566,
+      0.7385102129395648
+    ],
+    "added_bits": 0.010474881072603177,
+    "added_ci95": [
+      0.0018476989763661616,
+      0.02016649235870305
+    ],
+    "admitted": false
+  },
+  "swaps": {
+    "claims": 106,
+    "baseline": 100,
+    "atoms": 100
+  },
+  "decision": {
+    "checks": {
+      "M57 keep rule, gain": false,
+      "p50 below 0.73 s": true,
+      "admission": false,
+      "swaps": true
+    },
+    "go": false
+  }
+}
