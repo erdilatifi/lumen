@@ -197,11 +197,14 @@ fn typed_guards_overrule_an_entailing_score() {
 
 #[test]
 fn only_the_kinds_that_passed_their_check_set_ship_on() {
-    assert_eq!(SHIPPED, [Contradiction::Number]);
+    assert_eq!(SHIPPED, [Contradiction::Number, Contradiction::Unit]);
     let unit = "Uploads are rejected once the upload limit is 512 KB.";
     let shipped = Checker::new(Arc::new(Fixed(0.95)), None).typed;
     let default = fixed(&shipped, "The upload limit is 512 MB.", &[unit]);
-    assert_eq!(only(&default.report).0, VerdictName::Partial);
+    assert_eq!(
+        only(&default.report),
+        (VerdictName::Contradicted, vec![Reason::UnitMismatch])
+    );
     let count = fixed(
         &shipped,
         "The library exposes 35 public functions.",
