@@ -199,7 +199,7 @@ jobs:
           BACKEND_KEY: ${{ steps.key.outputs.key }}
         run: |
           backend="${BACKEND_KEY##*--}"
-          uvx --from kaggle==2.2.5 kaggle kernels output erdi123124/lumen-ground-finetune-b -p "$RUNNER_TEMP/kaggle" > /dev/null
+          uvx --with six --from kaggle==2.2.5 kaggle kernels output erdi123124/lumen-ground-finetune-b -p "$RUNNER_TEMP/kaggle" > /dev/null
           mkdir -p "$RUNNER_TEMP/models/backends"
           cp -r "$RUNNER_TEMP/kaggle/$backend" "$RUNNER_TEMP/models/backends/$backend"
           echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
