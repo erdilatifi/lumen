@@ -25,6 +25,7 @@ DATASET = {
 SPLIT_FILE = "data/{split}-00000-of-00001.parquet"
 SPLITS = ("dev", "test")
 SHARD_FORMAT = "lumen-aggrefact-shard/1"
+NAMED = re.compile(r"\d|(?<=[^.!?\s] )[A-Z][A-Za-z]")
 HHEM = {"repo": "vectara/hallucination_evaluation_model", "revision": "de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8"}
 MINICHECK = {
     "minicheck-roberta": ("roberta-large", "lytang/MiniCheck-RoBERTa-Large", "mit"),
@@ -289,6 +290,10 @@ def peak_rss_mb() -> int:
     return peak // 1024
 
 
+def names_a_value(claim: str) -> bool:
+    return NAMED.search(claim) is not None
+
+
 def score_claim(systems: dict[str, System], row: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for name, system in systems.items():
@@ -341,6 +346,8 @@ def run(args: argparse.Namespace) -> None:
                 "label": int(row["label"]),
                 "doc_chars": len(row["doc"]),
                 "claim_chars": len(row["claim"]),
+                "claim_words": len(row["claim"].split()),
+                "claim_named": names_a_value(row["claim"]),
                 "systems": score_claim(systems, row),
             }
         )
