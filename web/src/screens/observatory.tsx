@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Empty, ErrorNote, Figure, Skeleton } from "@/components/ui/misc";
 import { Slider } from "@/components/ui/slider";
+import { listedChoice } from "@/lib/ask-form";
 import { indexOfPk, type ProjectionBuffer } from "@/lib/projection";
 import { cn, formatScore, percent, timeAgo } from "@/lib/utils";
 import {
@@ -182,7 +183,7 @@ export default function ObservatoryScreen() {
     [experiments.data, collection],
   );
   const [experimentId, setExperimentId] = useState<string>();
-  const activeExperiment = experimentId ?? expList[0]?.id;
+  const activeExperiment = listedChoice(experimentId ?? "", expList) || expList[0]?.id;
   const detail = useExperiment(mode === "eval" ? activeExperiment : undefined);
   const [configName, setConfigName] = useState<string>();
   const result = useMemo(() => {
@@ -195,7 +196,8 @@ export default function ObservatoryScreen() {
   const indexId =
     (mode === "replay" ? trace.data?.index_id : undefined) ??
     (mode === "eval" ? resultIndex : undefined) ??
-    chosenIndex ??
+    (listedChoice(chosenIndex ?? "", indexes.data) ||
+      undefined) ??
     collection?.default_index_id ??
     indexes.data?.[0]?.id;
 
