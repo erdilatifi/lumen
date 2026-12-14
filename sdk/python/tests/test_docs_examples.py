@@ -57,6 +57,7 @@ def test_example_runs(
         exec(compile(code, f"<{heading}>", "exec"), {"__name__": "example"})
         return
     if heading == "Sending the file to Phoenix":
+        pytest.importorskip("opentelemetry.proto")
         import subprocess
         import sys
 
