@@ -82,7 +82,6 @@ fn body(body: Result<Bytes, BytesRejection>, limits: &Limits) -> ApiResult<Bytes
         (status = 409, description = "verify/certificate-stale: the server enforces a certificate and the request asks for another assurance; verify/certificate-refused: the report cannot be bound to the certificate", body = super::error::Problem, content_type = "application/problem+json"),
         (status = 413, description = "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES", body = super::error::Problem, content_type = "application/problem+json"),
         (status = 429, description = "rate limit exceeded; Retry-After gives seconds", body = super::error::Problem, content_type = "application/problem+json"),
-        (status = 500, description = "the check or its certification record failed", body = super::error::Problem, content_type = "application/problem+json"),
         (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance \"high\" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem, content_type = "application/problem+json")))]
 pub async fn verify(
     State(e): State<Arc<Engine>>,
