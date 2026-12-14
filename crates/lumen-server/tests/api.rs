@@ -2660,7 +2660,7 @@ async fn requests_that_would_be_half_ignored_are_refused() {
             "PUT",
             "/v1/experiments",
             json!({
-                "experiment": { "id": "mine", "name": "mine", "created_at": 0 },
+                "experiment": { "id": "mine", "name": "mine", "stage": "dev", "data_source": "local", "created_at": 0 },
                 "results": [{ "id": "r", "experiment_id": "theirs", "config_name": "c", "config": {},
                     "metrics": {}, "intervals": {}, "created_at": 0 }]
             }),
