@@ -24,7 +24,9 @@ The script downloads the archive for your platform from the release, checks it a
 pip install lumen-verify
 ```
 
-The wheel for Linux x86_64 (glibc 2.39 or newer), macOS arm64 and Windows x86_64 carries the `lumen` binary and its ONNX runtime, so `lumen_verify.check` works with nothing else installed. Python 3.11 or newer. `python -m lumen_verify` runs the bundled binary, for example `python -m lumen_verify pull nli-deberta-v3-xsmall`. On other platforms pip takes the source distribution, which looks for `lumen` through `LUMEN_BIN` or `PATH`; so does `pip install ./sdk/python` from a checkout.
+The wheel for Linux x86_64 and aarch64 (glibc 2.39 or newer), macOS arm64 and Windows x86_64 carries the `lumen` binary and its ONNX runtime, so `lumen_verify.check` works with nothing else installed. Python 3.9 or newer. There is no musl wheel. Before 0.2.0, the wheels were for x86_64 Linux, macOS arm64 and Windows only and needed Python 3.11.
+
+From 0.2.0 the first `check()` downloads the verifier if it is missing, unless `LUMEN_OFFLINE=1` is set. `python -m lumen_verify` runs the bundled binary, for example `python -m lumen_verify pull nli-deberta-v3-xsmall` for an air-gapped machine. On other platforms pip takes the source distribution, which looks for `lumen` through `LUMEN_BIN` or `PATH`; so does `pip install ./sdk/python` from a checkout.
 
 ## Container image
 
@@ -40,7 +42,7 @@ Each path downloads models on first use with `lumen pull <id>`. Their licences a
 
 ## How a release is built
 
-`.github/workflows/release.yml` builds every artifact: the archives for three platforms, a wheel per platform and the source distribution, the replay demo, a CycloneDX SBOM, `SHA256SUMS.txt` and the container image. It runs the binary, the wheel (on Python 3.11) and the image before anything is kept, and it fails when the file list differs from `deploy/release/expected-files.txt`.
+`.github/workflows/release.yml` builds every artifact: the archives for four platforms, a wheel per platform and the source distribution, the replay demo, a CycloneDX SBOM, `SHA256SUMS.txt` and the container image. It runs the binary, the wheel (on Python 3.9 and 3.13) and the image before anything is kept, and it fails when the file list differs from `deploy/release/expected-files.txt`.
 
 - **Dry run.** Actions → release → Run workflow. It builds and checks everything for the current commit under the version `dry-run-<sha>` and never publishes: no GitHub release, no image push, no PyPI upload. It also measures time to the first verified answer from a clean container on each path (`benchmarks/t7/measure.sh`) and uploads the result as the `t7` artifact.
 - **Release.** Merging the release-please pull request, or pushing a `v*` tag, runs the same jobs and then publishes: a GitHub release with build provenance, the image on GHCR, and the wheels and source distribution on PyPI through trusted publishing, with no stored token. The PyPI upload runs in its own top-level workflow, `pypi.yml`, which the release starts once the GitHub release exists: PyPI cannot verify an upload made inside a reusable workflow. To publish a release's files again by hand, run Actions → pypi with its tag.

@@ -76,7 +76,7 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
             dir = %dir.display(),
             "downloading once; later runs use the cached copy"
         );
-        let response = client
+        let mut response = client
             .get(&url)
             .send()
             .await
@@ -88,10 +88,25 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
                 &target,
             ));
         }
-        let bytes = response
-            .bytes()
+        let total = response
+            .content_length()
+            .filter(|total| *total > 20_000_000);
+        let mut bytes = Vec::new();
+        let mut next = 10;
+        while let Some(chunk) = response
+            .chunk()
             .await
-            .map_err(|e| Error::Model(e.to_string()))?;
+            .map_err(|e| Error::Model(e.to_string()))?
+        {
+            bytes.extend_from_slice(&chunk);
+            if let Some(total) = total {
+                let percent = bytes.len() as u64 * 100 / total;
+                if percent >= next {
+                    tracing::info!(model = spec.id, file = remote, percent, "downloading");
+                    next = percent - percent % 10 + 10;
+                }
+            }
+        }
         checked(&url, &bytes, sha256)?;
         let partial = target.with_extension("part");
         tokio::fs::write(&partial, &bytes).await?;

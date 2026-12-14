@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from importlib.metadata import entry_points
 
 import pytest
@@ -9,7 +10,11 @@ PASSAGE = "The cache is flushed when the server stops."
 
 
 def test_plugin_is_registered_through_pytest11() -> None:
-    found = {e.name: e.value for e in entry_points(group="pytest11")}
+    if sys.version_info >= (3, 10):
+        registered = entry_points(group="pytest11")
+    else:
+        registered = entry_points()["pytest11"]
+    found = {e.name: e.value for e in registered}
     assert found["lumen_verify"] == "lumen_verify.pytest_plugin"
 
 

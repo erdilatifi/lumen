@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Union
 
 from lumen_verify._sidecar import check
 
-Passage = str | dict[str, str]
+Passage = Union[str, dict[str, str]]
 Checker = Callable[..., dict[str, Any]]
 
 SUPPORTED = "supported"
