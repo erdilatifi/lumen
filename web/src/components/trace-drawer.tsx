@@ -116,7 +116,7 @@ async function saveProvenance(id: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ProvenanceButton({ id }: { id: string }) {
+function ProvenanceButton({ id }: { id: string }) {
   const save = useMutation({ mutationFn: () => saveProvenance(id) });
   return (
     <>
