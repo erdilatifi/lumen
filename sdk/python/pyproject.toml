@@ -30,7 +30,7 @@ deepeval = [
 lumen_verify = "lumen_verify.pytest_plugin"
 
 [dependency-groups]
-dev = ["pytest>=8", "opentelemetry-proto>=1.46; python_version >= '3.10'", "ruff>=0.6", "mypy>=1.11", "hatchling>=1.26"]
+dev = ["pytest>=8", "opentelemetry-proto>=1.34; python_version < '3.10'", "opentelemetry-proto>=1.46; python_version >= '3.10'", "ruff>=0.6", "mypy>=1.11", "hatchling>=1.26"]
 
 [build-system]
 requires = ["hatchling"]
