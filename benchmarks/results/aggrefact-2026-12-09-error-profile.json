@@ -1,0 +1,258 @@
+{
+  "claims": 9585,
+  "false_rejects": 2681,
+  "false_accepts": 468,
+  "multi_sentence_claims": 438,
+  "multi_sentence_false_rejects": 237,
+  "retrieval_fall_mean": -0.017693922140752737,
+  "retrieval_mechanism": false,
+  "oracle_multi_sentence_gain": 0.012094991754170215,
+  "splitting_decomposition_qualifies": true,
+  "reasons_on_false_rejects": {
+    "no_entailing_passage": 1727,
+    "number_mismatch": 217,
+    "entity_mismatch": 199,
+    "weakest_clause": 151,
+    "negation_mismatch": 107,
+    "low_margin": 54,
+    "not_checkable": 14,
+    "unsupported_language": 1
+  },
+  "guards": {
+    "entity_mismatch": {
+      "on_supported": 199,
+      "on_unsupported": 153
+    },
+    "negation_mismatch": {
+      "on_supported": 107,
+      "on_unsupported": 19
+    },
+    "number_mismatch": {
+      "on_supported": 217,
+      "on_unsupported": 201
+    },
+    "unit_mismatch": {
+      "on_supported": 0,
+      "on_unsupported": 1
+    }
+  },
+  "single_sentence_false_reject_best_evidence_quantiles": {
+    "0.1": 0.0,
+    "0.25": 0.0,
+    "0.5": 0.0,
+    "0.75": 0.307125,
+    "0.9": 0.8962800000000001
+  },
+  "single_sentence_false_rejects_with_evidence_at_least_half": 0.17757774140752863,
+  "subsets": {
+    "AggreFact-CNN": {
+      "claims": 459,
+      "supported_share": 0.8714596949891068,
+      "false_rejects": 227,
+      "false_accepts": 15,
+      "multi_sentence": 271,
+      "recall_supported_short_mid_long_doc": [
+        0.425531914893617,
+        0.4338235294117647,
+        0.43902439024390244
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.8333333333333334,
+        0.875,
+        0.6451612903225806
+      ],
+      "bacc": 0.5891313559322033,
+      "oracle_multi_sentence_gain": 0.11399691358024691
+    },
+    "AggreFact-XSum": {
+      "claims": 777,
+      "supported_share": 0.5070785070785071,
+      "false_rejects": 278,
+      "false_accepts": 29,
+      "multi_sentence": 0,
+      "recall_supported_short_mid_long_doc": [
+        0.2222222222222222,
+        0.28125,
+        0.35443037974683544
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.9533333333333334,
+        0.8636363636363636,
+        0.9603960396039604
+      ],
+      "bacc": 0.609349113994513,
+      "oracle_multi_sentence_gain": 0.0
+    },
+    "ClaimVerify": {
+      "claims": 1000,
+      "supported_share": 0.752,
+      "false_rejects": 212,
+      "false_accepts": 41,
+      "multi_sentence": 18,
+      "recall_supported_short_mid_long_doc": [
+        0.7208333333333333,
+        0.7182539682539683,
+        0.7153846153846154
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.8817204301075269,
+        0.8125,
+        0.8
+      ],
+      "bacc": 0.7763812628689087,
+      "oracle_multi_sentence_gain": 0.0025585322901931352
+    },
+    "ExpertQA": {
+      "claims": 1000,
+      "supported_share": 0.807,
+      "false_rejects": 541,
+      "false_accepts": 45,
+      "multi_sentence": 17,
+      "recall_supported_short_mid_long_doc": [
+        0.33884297520661155,
+        0.3759124087591241,
+        0.27835051546391754
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.6923076923076923,
+        0.8703703703703703,
+        0.7916666666666666
+      ],
+      "bacc": 0.548227619726358,
+      "oracle_multi_sentence_gain": 0.0024876668770896166
+    },
+    "FactCheck-GPT": {
+      "claims": 1000,
+      "supported_share": 0.167,
+      "false_rejects": 96,
+      "false_accepts": 62,
+      "multi_sentence": 28,
+      "recall_supported_short_mid_long_doc": [
+        0.3541666666666667,
+        0.5172413793103449,
+        0.39344262295081966
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.9228070175438596,
+        0.9306569343065694,
+        0.9233576642335767
+      ],
+      "bacc": 0.6753599643450194,
+      "oracle_multi_sentence_gain": 0.00398565925473893
+    },
+    "Lfqa": {
+      "claims": 1000,
+      "supported_share": 0.575,
+      "false_rejects": 183,
+      "false_accepts": 33,
+      "multi_sentence": 13,
+      "recall_supported_short_mid_long_doc": [
+        0.6797752808988764,
+        0.7395833333333334,
+        0.6292682926829268
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.9379310344827586,
+        0.8979591836734694,
+        0.9323308270676691
+      ],
+      "bacc": 0.8020460358056266,
+      "oracle_multi_sentence_gain": 0.0027156720409566753
+    },
+    "RAGTruth": {
+      "claims": 1000,
+      "supported_share": 0.906,
+      "false_rejects": 462,
+      "false_accepts": 14,
+      "multi_sentence": 15,
+      "recall_supported_short_mid_long_doc": [
+        0.5082508250825083,
+        0.4867549668874172,
+        0.4750830564784053
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.8620689655172413,
+        0.78125,
+        0.9090909090909091
+      ],
+      "bacc": 0.6705650274763985,
+      "oracle_multi_sentence_gain": 0.0024472905527168636
+    },
+    "Reveal": {
+      "claims": 1000,
+      "supported_share": 0.233,
+      "false_rejects": 50,
+      "false_accepts": 92,
+      "multi_sentence": 13,
+      "recall_supported_short_mid_long_doc": [
+        0.7941176470588235,
+        0.845360824742268,
+        0.6911764705882353
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.8821292775665399,
+        0.8523206751054853,
+        0.9026217228464419
+      ],
+      "bacc": 0.8327299382802402,
+      "oracle_multi_sentence_gain": 0.0
+    },
+    "TofuEval-MediaS": {
+      "claims": 1000,
+      "supported_share": 0.811,
+      "false_rejects": 310,
+      "false_accepts": 63,
+      "multi_sentence": 44,
+      "recall_supported_short_mid_long_doc": [
+        0.706766917293233,
+        0.5564516129032258,
+        0.5892255892255892
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.7380952380952381,
+        0.6790123456790124,
+        0.6060606060606061
+      ],
+      "bacc": 0.6422112618166872,
+      "oracle_multi_sentence_gain": 0.001932882327456926
+    },
+    "TofuEval-MeetB": {
+      "claims": 1000,
+      "supported_share": 0.816,
+      "false_rejects": 254,
+      "false_accepts": 59,
+      "multi_sentence": 3,
+      "recall_supported_short_mid_long_doc": [
+        0.6192307692307693,
+        0.7360594795539034,
+        0.7073170731707317
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.6575342465753424,
+        0.6444444444444445,
+        0.7272727272727273
+      ],
+      "bacc": 0.6840366581415175,
+      "oracle_multi_sentence_gain": 0.0008461001108059931
+    },
+    "Wice": {
+      "claims": 349,
+      "supported_share": 0.32951289398280803,
+      "false_rejects": 68,
+      "false_accepts": 15,
+      "multi_sentence": 16,
+      "recall_supported_short_mid_long_doc": [
+        0.4864864864864865,
+        0.35714285714285715,
+        0.3888888888888889
+      ],
+      "recall_unsupported_short_mid_long_doc": [
+        0.9746835443037974,
+        0.8918918918918919,
+        0.9382716049382716
+      ],
+      "bacc": 0.6722965440356745,
+      "oracle_multi_sentence_gain": 0.0020741922616673326
+    }
+  }
+}

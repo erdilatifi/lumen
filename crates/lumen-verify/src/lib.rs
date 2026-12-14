@@ -9,6 +9,7 @@ pub const FORMAT: &str = concat!(distribution!(), "/0.1");
 
 pub mod check;
 pub mod claims;
+pub mod combine;
 pub mod contract;
 pub mod escalate;
 pub mod exact;

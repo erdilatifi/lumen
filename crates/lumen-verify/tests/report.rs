@@ -175,6 +175,7 @@ fn sentence(verdict: VerdictName, reasons: &[Reason]) -> SentenceReport {
         reasons: reasons.to_vec(),
         evidence: Vec::new(),
         backend: None,
+        signals: None,
     }
 }
 
@@ -225,6 +226,26 @@ fn verified_text_keeps_only_supported_sentences() {
     assert_eq!(report.summary.supported, 1);
     assert_eq!(report.summary.unsupported, 1);
     assert_eq!(report.status, VerdictName::Partial);
+}
+
+#[test]
+fn signals_are_emitted_only_on_request_and_change_nothing_else() {
+    let body = json!({
+        "answer": "The cache is flushed after 30 seconds.",
+        "passages": ["The cache is flushed when the server stops."]
+    });
+    let plain = check(body.clone()).unwrap();
+    let mut asked = body;
+    asked["options"] = json!({"signals": true});
+    let with = check(asked).unwrap();
+    assert_eq!(plain.sentences[0].signals, None);
+    let found = with.sentences[0].signals.clone().unwrap();
+    assert!(found.novel_number);
+    assert!(found.novel_mass > 0.0);
+    assert_eq!(found.score, with.sentences[0].score);
+    assert_eq!(with.sentences[0].verdict, plain.sentences[0].verdict);
+    assert_eq!(with.sentences[0].score, plain.sentences[0].score);
+    assert_eq!(with.sentences[0].probability, None);
 }
 
 fn package_names(metadata: &Value) -> HashMap<&str, &str> {

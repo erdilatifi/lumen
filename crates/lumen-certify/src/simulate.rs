@@ -144,6 +144,7 @@ fn report(request: &Request, rng: &mut fastrand::Rng, facts: &mut HashMap<String
                 reasons: Vec::new(),
                 evidence: Vec::new(),
                 backend: None,
+                signals: None,
             }
         })
         .collect();

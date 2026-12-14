@@ -160,7 +160,7 @@ Dropped from the devlog lists:
 | G2 | Stage 5 combiner in the product | measured in the harness, not shipped (ADR 0020) | a run-time `novel_mass` and a per-sentence measurement | the three steps of ADR 0020 pass |
 | G3 | Unsupported side of certified abstention | never certifies on AggreFact (stage 6) | no signal reaches 95% on that side | a side threshold passes its bound |
 | G4 | Cascade of the abstain band to a judge (stage 7) | built, not measured | no `JUDGE_API_KEY` repository secret; the owner picks and pays for the judge | one dev run and its `cascade.py` report |
-| G5 | Training on clean multi-hop data (stage 8) | negative constructions and rules only (`benchmarks/train/README.md`) | a GPU: a Kaggle credential or rented compute | the data check and the model rule are run |
+| G5 | Training on clean multi-hop data (stage 8) | closed: the filtered build passed the label check and both models were trained, but neither passes the keep rule (`benchmarks/results/aggrefact-2026-12-14-s8-variant-b.md`) | a new attempt needs its own pre-registration and an owner decision | closed |
 | G6 | Lumen-Ground (stage 9) | definition, tooling and 128 seed items from the Rust Book (`benchmarks/labels/ground/`) | two annotators, and answers from two more corpora | 500 items double-labelled and adjudicated |
 
 ## Rule for new work

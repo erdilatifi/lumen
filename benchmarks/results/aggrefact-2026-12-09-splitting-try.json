@@ -1,0 +1,76 @@
+{
+  "system": "probe@923adf885082ecb23e650f7a68c25f69030dfa0a",
+  "bacc_before": 0.6820304347657405,
+  "bacc_after": 0.6823918201610328,
+  "gain": 0.00036138539529229075,
+  "worst_subset": 0.0,
+  "keep": false,
+  "subsets": {
+    "AggreFact-CNN": {
+      "claims": 459,
+      "bacc_before": 0.5891313559322034,
+      "bacc_after": 0.590656779661017,
+      "changed": 9
+    },
+    "AggreFact-XSum": {
+      "claims": 777,
+      "bacc_before": 0.609349113994513,
+      "bacc_after": 0.609349113994513,
+      "changed": 0
+    },
+    "ClaimVerify": {
+      "claims": 1000,
+      "bacc_before": 0.7763812628689087,
+      "bacc_after": 0.77704615648593,
+      "changed": 1
+    },
+    "ExpertQA": {
+      "claims": 1000,
+      "bacc_before": 0.5482276197263581,
+      "bacc_after": 0.5482276197263581,
+      "changed": 0
+    },
+    "FactCheck-GPT": {
+      "claims": 1000,
+      "bacc_before": 0.6753599643450194,
+      "bacc_after": 0.6753599643450194,
+      "changed": 0
+    },
+    "Lfqa": {
+      "claims": 1000,
+      "bacc_before": 0.8020460358056266,
+      "bacc_after": 0.8020460358056266,
+      "changed": 0
+    },
+    "RAGTruth": {
+      "claims": 1000,
+      "bacc_before": 0.6705650274763986,
+      "bacc_after": 0.6711169038560894,
+      "changed": 1
+    },
+    "Reveal": {
+      "claims": 1000,
+      "bacc_before": 0.8327299382802402,
+      "bacc_after": 0.8327299382802402,
+      "changed": 0
+    },
+    "TofuEval-MediaS": {
+      "claims": 1000,
+      "bacc_before": 0.6422112618166872,
+      "bacc_after": 0.6434443074393753,
+      "changed": 2
+    },
+    "TofuEval-MeetB": {
+      "claims": 1000,
+      "bacc_before": 0.6840366581415175,
+      "bacc_after": 0.6840366581415175,
+      "changed": 0
+    },
+    "Wice": {
+      "claims": 349,
+      "bacc_before": 0.6722965440356745,
+      "bacc_after": 0.6722965440356745,
+      "changed": 0
+    }
+  }
+}
