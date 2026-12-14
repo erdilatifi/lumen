@@ -25,10 +25,14 @@ RAISE = ("uncertain", "unsupported", "partial")
 
 
 def load(directories: list[Path], system: str) -> dict[str, np.ndarray]:
+    return sentences_of(read(directories), system)
+
+
+def sentences_of(subsets: dict[str, dict[int, dict[str, Any]]], system: str) -> dict[str, np.ndarray]:
     cols: dict[str, list[Any]] = {k: [] for k in ("subset", "index", "label", "pred", "response", "verdict", "n")}
     cols |= {k: [] for k in ("score", "novel_number", "novel_mass", "probability", "has")}
     response = 0
-    for subset, by_index in sorted(read(directories).items()):
+    for subset, by_index in sorted(subsets.items()):
         for index, record in sorted(by_index.items()):
             entry = record["systems"].get(system)
             if not entry or entry.get("error") or entry.get("score") is None or not entry.get("sentences"):
