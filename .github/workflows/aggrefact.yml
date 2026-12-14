@@ -111,15 +111,15 @@ jobs:
           fi
           sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: judge/" "$target/pipelines/default.yaml"
           grep -A3 '^verify:' "$target/pipelines/default.yaml"
-      - if: ${{ startsWith(matrix.build.backend, 'lumen-ground-') }}
+      - if: ${{ startsWith(matrix.build.backend, 'lumen-ground-') || startsWith(matrix.build.backend, 'btm-') }}
         name: Point the pipeline at ${{ matrix.build.backend }}
         env:
           BACKEND: ${{ matrix.build.backend }}
         run: |
           sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: $BACKEND/" out/configs/pipelines/default.yaml
-      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') && !startsWith(matrix.build.backend, 'btm-') }}
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') && !startsWith(matrix.build.backend, 'btm-') }}
         name: Export ${{ matrix.build.backend }} with lumen-lab backend-export
         env:
           BACKEND: ${{ matrix.build.backend }}
@@ -172,12 +172,22 @@ jobs:
           [[ "$spec" == *+* ]] && backend="${spec#*+}"
           key="${ref//\//-}"
           [ -n "$backend" ] && key="$key--$backend"
+          [[ "$backend" == btm-* ]] && echo "private=$backend" >> "$GITHUB_OUTPUT"
           [ "$spec" = "$SYSTEM" ] && echo "key=" >> "$GITHUB_OUTPUT" || echo "key=$key" >> "$GITHUB_OUTPUT"
       - if: ${{ steps.key.outputs.key != '' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: lumen-${{ steps.key.outputs.key }}
           path: ${{ runner.temp }}/lumen-bin
+      - if: ${{ steps.key.outputs.private != '' }}
+        name: Fetch the private checkpoint from its private Kaggle kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          PRIVATE: ${{ steps.key.outputs.private }}
+        run: |
+          [ -n "$KAGGLE_API_TOKEN" ] || { echo "Add a repository secret KAGGLE_API_TOKEN" >&2; exit 1; }
+          pip install -q kaggle==2.2.5
+          python3 benchmarks/train/btm/fetch_checkpoint.py "$PRIVATE" "$RUNNER_TEMP/lumen-bin/models/backends"
       - if: ${{ steps.key.outputs.key != '' }}
         name: Use the lumen built from the ref, through the SDK in this checkout
         run: |

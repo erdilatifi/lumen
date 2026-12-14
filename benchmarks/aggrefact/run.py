@@ -331,11 +331,15 @@ def sample(rows: list[dict[str, Any]], limit: int, seed: int) -> list[int]:
 def peak_rss_mb() -> int:
     import resource
 
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss + children_peak_kb()) // 1024
+
+
+def children_peak_kb() -> int:
+    peak = 0
     for child in Path(f"/proc/{os.getpid()}/task/{os.getpid()}/children").read_text().split():
         status = Path(f"/proc/{child}/status").read_text().splitlines()
         peak += next((int(line.split()[1]) for line in status if line.startswith("VmHWM")), 0)
-    return peak // 1024
+    return peak
 
 
 def names_a_value(claim: str) -> bool:
@@ -419,6 +423,7 @@ def run(args: argparse.Namespace) -> None:
             "max_per_subset": args.max_per_subset,
             "time_budget_minutes": args.time_budget_minutes,
             "peak_rss_mb": peak_rss_mb(),
+            "checker_peak_rss_mb": children_peak_kb() // 1024,
         },
         "systems": {name: system.meta for name, system in systems.items()},
         "records": records,
