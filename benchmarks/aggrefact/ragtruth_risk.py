@@ -34,6 +34,13 @@ def replayed(sentence: dict[str, Any], margin: float, built: float | None) -> bo
     return sentence_ok(sentence, margin)
 
 
+def product_scorer(margin: float, built: float | None) -> Scorer:
+    def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
+        return [replayed(s, margin, built) for s in rows]
+
+    return score
+
+
 def variant_scorer(selector: premises.Selector) -> Scorer:
     def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
         doc = "\n".join(record["passages"])
@@ -134,6 +141,9 @@ def read_json(path: str) -> dict[str, Any]:
 
 def build(args: argparse.Namespace, found: dict[str, Any]) -> tuple[Scorer, str, float]:
     built = found["uncertain_margin"]
+    if args.product:
+        margin = built if args.margin is None else args.margin
+        return product_scorer(margin, built), found["backend"], margin
     if args.variant:
         if not args.backend:
             raise SystemExit("--variant needs --backend")
@@ -179,7 +189,7 @@ def run_measure(args: argparse.Namespace) -> None:
     records = reference.read_jsonl(Path(args.records))
     reports = reference.read_jsonl(Path(args.reports))
     scorer, backend, margin = build(args, reference.verifier(reports))
-    name = args.variant or Path(args.rules or args.combiner or args.cascade).stem
+    name = args.variant or ("product" if args.product else Path(args.rules or args.combiner or args.cascade).stem)
     found = measure(records, reports, scorer, backend, margin)
     point = found["verdict_point"]
     result = {"split": reference.FIT, "records_sha256": sha, "scorer": name, "runs": {name: found}}
@@ -206,13 +216,14 @@ def main() -> None:
     measured.add_argument("--records", required=True, help="records file of a logged fit read")
     measured.add_argument("--reports", required=True, help="product reports over its requests; the fast tier's")
     what = measured.add_mutually_exclusive_group(required=True)
+    what.add_argument("--product", action="store_true", help="the reports' own verdicts")
     what.add_argument("--variant", choices=premises.VARIANTS)
     what.add_argument("--rules", help="sentence_rules.py result json")
     what.add_argument("--cascade", help="cascade_band.py result json")
     what.add_argument("--combiner", help="calibrate_tier.py combine result json")
     measured.add_argument("--accurate-reports")
     measured.add_argument("--backend", help="backend directory, for --variant")
-    measured.add_argument("--margin", type=float, help="for --variant; default: the backend record's margin")
+    measured.add_argument("--margin", type=float, help="for --variant and --product")
     measured.add_argument("--embedder")
     measured.add_argument("--threads", type=int, default=2)
     measured.add_argument("--out", required=True)

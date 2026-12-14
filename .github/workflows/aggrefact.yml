@@ -31,6 +31,9 @@ on:
       judge:
         description: 'Endpoint for lumen@<ref>+judge and probe@<ref>+cascade, as JSON {"kind", "base_url", "model"}; the key comes from the secret JUDGE_API_KEY'
         default: ""
+      premises:
+        description: 'Run premises.py (B5 premise variants, dev only) for this backend instead of scoring systems: nli-deberta-v3-xsmall, lumen-ground-<name> or a backend-export name'
+        default: ""
 
 permissions:
   contents: read
@@ -41,6 +44,7 @@ concurrency:
 
 jobs:
   plan:
+    if: ${{ inputs.premises == '' }}
     runs-on: ubuntu-latest
     outputs:
       refs: ${{ steps.plan.outputs.refs }}
@@ -264,7 +268,7 @@ jobs:
 
   report:
     needs: score
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.premises == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -297,3 +301,137 @@ jobs:
           path: |
             report
             shards
+
+  premises-plan:
+    if: ${{ inputs.premises != '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      chunks: ${{ steps.plan.outputs.chunks }}
+    steps:
+      - id: plan
+        env:
+          SPLIT: ${{ inputs.split }}
+          BACKEND: ${{ inputs.premises }}
+          CHUNKS: ${{ inputs.chunks }}
+        run: |
+          [ "$SPLIT" = dev ] || { echo "premises.py reads dev only; dispatch with split=dev" >&2; exit 1; }
+          [[ "$BACKEND" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "unusable backend name" >&2; exit 1; }
+          echo "chunks=$(python3 -c 'import json, os; print(json.dumps(list(range(int(os.environ["CHUNKS"])))))')" >> "$GITHUB_OUTPUT"
+
+  premises:
+    needs: premises-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        subset: ${{ fromJSON(inputs.subsets) }}
+        chunk: ${{ fromJSON(needs.premises-plan.outputs.chunks) }}
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      BACKEND: ${{ inputs.premises }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: The dataset needs a Hugging Face token that has accepted its terms
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted https://huggingface.co/datasets/lytang/LLM-AggreFact" >&2; exit 1; }
+          [ "$(nproc)" -ge 4 ] || { echo "P-B5 latency counts only from runners with 4 cores; this one has $(nproc)" >&2; exit 1; }
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the scorer
+        run: |
+          uv venv .venv-premises
+          grep -E '^(pandas|pyarrow|huggingface_hub)==' benchmarks/aggrefact/requirements.txt > "$RUNNER_TEMP/requirements.txt"
+          for package in numpy onnxruntime tokenizers; do
+            version=$(awk -v name="name = \"$package\"" '$0 == name { getline; gsub(/version = |"/, ""); print; exit }' python/uv.lock)
+            echo "$package==$version" >> "$RUNNER_TEMP/requirements.txt"
+          done
+          uv pip install --python .venv-premises/bin/python -r "$RUNNER_TEMP/requirements.txt"
+      - name: Fetch the shipped embedder and, for xsmall, the shipped verifier
+        run: |
+          .venv-premises/bin/python - "$RUNNER_TEMP/models" <<'EOF'
+          import hashlib, json, os, shutil, sys
+          from pathlib import Path
+
+          from huggingface_hub import hf_hub_download
+
+          def fetch(name, repo, revision, weights):
+              out = Path(sys.argv[1]) / name
+              out.mkdir(parents=True, exist_ok=True)
+              for remote, local in (("onnx/model_quantized.onnx", "model.onnx"), ("tokenizer.json", "tokenizer.json")):
+                  shutil.copy(hf_hub_download(repo, remote, revision=revision), out / local)
+              found = hashlib.sha256((out / "model.onnx").read_bytes()).hexdigest()
+              if found != weights:
+                  raise SystemExit(f"{name}: model.onnx is {found}, the registry pins {weights}")
+              return out
+
+          fetch(
+              "embedder",
+              "Xenova/bge-small-en-v1.5",
+              "ea104dacec62c0de699686887e3f920caeb4f3e3",
+              "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4",
+          )
+          if os.environ["BACKEND"] == "nli-deberta-v3-xsmall":
+              out = fetch(
+                  "backend",
+                  "Xenova/nli-deberta-v3-xsmall",
+                  "2a4f614a701367a02d51389039afc998faeda637",
+                  "3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6",
+              )
+              record = {"name": os.environ["BACKEND"], "margin": 0.35, "supported_index": 1, "max_tokens": 512}
+              (out / "backend.json").write_text(json.dumps(record) + "\n", encoding="utf-8")
+          EOF
+      - if: ${{ startsWith(inputs.premises, 'lumen-ground-') }}
+        name: Fetch the fine-tuned verifier from its private Kaggle kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          uvx --with six --from kaggle==2.2.5 kaggle kernels output erdi123124/lumen-ground-finetune-b -p "$RUNNER_TEMP/kaggle" > /dev/null
+          cp -r "$RUNNER_TEMP/kaggle/$BACKEND" "$RUNNER_TEMP/models/backend"
+      - if: ${{ inputs.premises != 'nli-deberta-v3-xsmall' && !startsWith(inputs.premises, 'lumen-ground-') }}
+        name: Export the backend with lumen-lab backend-export
+        working-directory: python
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          uv sync --frozen --extra backends
+          uv run --extra backends lumen-lab backend-export --name "$BACKEND" --root "$RUNNER_TEMP/exported" --out "$RUNNER_TEMP/export.json"
+          cp -r "$RUNNER_TEMP/exported/$BACKEND" "$RUNNER_TEMP/models/backend"
+      - name: Score ${{ matrix.subset }} with every premise variant, chunk ${{ matrix.chunk }}
+        env:
+          SUBSET: ${{ matrix.subset }}
+          MAX_PER_SUBSET: ${{ inputs.max_per_subset }}
+          SEED: ${{ inputs.seed }}
+          CHUNK: ${{ matrix.chunk }}
+          CHUNKS: ${{ inputs.chunks }}
+        run: |
+          .venv-premises/bin/python benchmarks/aggrefact/premises.py run \
+            --subset "$SUBSET" \
+            --max-per-subset "$MAX_PER_SUBSET" \
+            --seed "$SEED" \
+            --chunk "$CHUNK" \
+            --chunks "$CHUNKS" \
+            --backend "$RUNNER_TEMP/models/backend" \
+            --embedder "$RUNNER_TEMP/models/embedder" \
+            --out shards
+      - if: ${{ strategy.job-index == 0 }}
+        name: Score the swaps and human-label claims
+        run: |
+          .venv-premises/bin/python benchmarks/aggrefact/premises.py floors \
+            --backend "$RUNNER_TEMP/models/backend" \
+            --embedder "$RUNNER_TEMP/models/embedder" \
+            --out floors
+      - if: ${{ strategy.job-index == 0 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: premises-floors
+          path: floors/*.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: premises-${{ matrix.subset }}-${{ matrix.chunk }}
+          path: shards/*.json
+          if-no-files-found: error

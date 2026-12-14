@@ -335,6 +335,14 @@ def test_risk_counts_released_answers_as_the_reference_does(tmp_path: Path) -> N
     assert keep.risk(path, margin=0.05, backend="m") == 0.5
 
 
+def test_risk_of_the_product_replays_its_own_verdicts() -> None:
+    reports = rag_reports(0.9, 0.52)
+    reports[0]["sentences"][0]["verdict"] = "supported"
+    point = reference.curve_point(reference.answers(rag_records(), reports), None)
+    assert released(ragtruth_risk.product_scorer(0.05, 0.05), reports) == (point["released"], point["errors"])
+    assert released(ragtruth_risk.product_scorer(0.05, 0.45), rag_reports(0.9, 0.9)) == (4, 2)
+
+
 def test_risk_of_a_rule_shows_the_sentences_it_accepts() -> None:
     today = ragtruth_risk.rule_scorer("mean", 1.01, 0.05, 0.45)
     assert released(today, rag_reports(0.9, 0.52)) == (4, 0)
