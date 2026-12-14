@@ -18,7 +18,7 @@ import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
 import { withheldCount } from "@/lib/verified";
 import { fallbackHint, hintParts } from "@/lib/fallback";
-import { submitsQuestion, usableIndex } from "@/lib/ask-form";
+import { submitsQuestion, listedChoice } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
@@ -319,7 +319,7 @@ export function AskScreen() {
   const [query, setQuery] = useState("");
   const [rerank, setRerank] = useState(false);
   const [chosenIndex, setIndexId] = useState<string>("");
-  const indexId = usableIndex(chosenIndex, indexes.data);
+  const indexId = listedChoice(chosenIndex, indexes.data);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [focus, setFocus] = useState<ClaimCheck | null>(null);
   const streaming = state.status === "retrieving" || state.status === "streaming";

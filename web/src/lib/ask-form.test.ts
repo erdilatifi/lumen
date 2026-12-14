@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { submitsQuestion, usableIndex } from "./ask-form";
+import { submitsQuestion, listedChoice } from "./ask-form";
 
-describe("usableIndex", () => {
+describe("listedChoice", () => {
   it("drops an index chosen in another collection", () => {
-    expect(usableIndex("a", [{ id: "a" }, { id: "b" }])).toBe("a");
-    expect(usableIndex("a", [{ id: "c" }])).toBe("");
-    expect(usableIndex("a", undefined)).toBe("");
+    expect(listedChoice("a", [{ id: "a" }, { id: "b" }])).toBe("a");
+    expect(listedChoice("a", [{ id: "c" }])).toBe("");
+    expect(listedChoice("a", undefined)).toBe("");
   });
 });
 

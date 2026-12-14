@@ -1,5 +1,5 @@
-export function usableIndex(chosen: string, indexes: { id: string }[] | undefined): string {
-  return indexes?.some((i) => i.id === chosen) ? chosen : "";
+export function listedChoice(chosen: string, options: { id: string }[] | undefined): string {
+  return options?.some((o) => o.id === chosen) ? chosen : "";
 }
 
 export function submitsQuestion(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean } }): boolean {

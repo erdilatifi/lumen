@@ -7,6 +7,7 @@ import { keys, useCalibration, useCollection, useDocument, useEvalCases, useEval
 import type { EvalCase, RiskContract, RunResult } from "@/api/types";
 import { IntervalBar, ParetoChart, RiskCoverage } from "@/components/charts";
 import { SpanPicker } from "@/components/span-picker";
+import { listedChoice } from "@/lib/ask-form";
 import { labStart } from "@/lib/lab-start";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -159,7 +160,7 @@ function Review({ setId }: { setId: string }) {
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<{ start: number; end: number } | null>(null);
   const pending = (cases.data ?? []).filter((c) => c.review === "pending" && c.gold_spans.length > 0);
-  const current = pending[Math.min(cursor, pending.length - 1)];
+  const current = pending[cursor % pending.length];
   const span = current?.gold_spans[0];
   const doc = useDocument(span?.document_id);
   const reviewed = (cases.data ?? []).filter((c) => c.review !== "pending");
@@ -325,13 +326,14 @@ export default function LabScreen() {
     () => [...(experiments.data ?? [])].filter((e) => !collection || e.collection_id === collection.id).sort((a, b) => b.created_at - a.created_at),
     [experiments.data, collection],
   );
-  const experimentId = search.experiment ?? list[0]?.id;
+  const linked = experiments.data ? listedChoice(search.experiment ?? "", list) : search.experiment;
+  const experimentId = linked || list[0]?.id;
   const detail = useExperiment(experimentId);
   const [metric, setMetric] = useState("recall_at_budget");
   const frontier = useFrontier(experimentId, metric);
   const sets = useEvalSets(collection?.id);
   const [setId, setSetId] = useState<string>();
-  const activeSet = setId ?? detail.data?.experiment.eval_set_id ?? sets.data?.[0]?.id;
+  const activeSet = listedChoice(setId ?? "", sets.data) || (detail.data?.experiment.eval_set_id ?? sets.data?.[0]?.id);
   const cases = useEvalCases(detail.data?.experiment.eval_set_id ?? undefined);
   const [failConfig, setFailConfig] = useState<string>();
   const results = detail.data?.results ?? [];
@@ -429,7 +431,7 @@ export default function LabScreen() {
             </Select>
             <span className="text-xs text-faint">Select text in the passage to move the gold span, then accept or reject.</span>
           </div>
-          {activeSet ? <Review setId={activeSet} /> : <Empty title="No eval sets for this collection" />}
+          {activeSet ? <Review key={activeSet} setId={activeSet} /> : <Empty title="No eval sets for this collection" />}
         </TabsContent>
 
         <TabsContent value="calibration"><Calibration /></TabsContent>
