@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import { cn } from "@/lib/utils";
 
-export interface CharSpan {
+interface CharSpan {
   start: number;
   end: number;
 }

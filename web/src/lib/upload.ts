@@ -8,12 +8,12 @@ export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_BINARY_BYTES = 32 * 1024 * 1024;
 export const MAX_BATCH_BYTES = 40 * 1024 * 1024;
 
-export interface Picked {
+interface Picked {
   name: string;
   size: number;
 }
 
-export interface Plan<T extends Picked> {
+interface Plan<T extends Picked> {
   batches: T[][];
   unsupported: number;
   tooLarge: number;

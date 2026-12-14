@@ -5,12 +5,9 @@ type Schemas = components["schemas"];
 export type Chunk = Schemas["Chunk"];
 export type Hit = Schemas["Hit"];
 export type Source = Schemas["Source"];
-export type Signals = Schemas["Signals"];
 export type StageTimings = Schemas["StageTimings"];
-export type EvidenceSpan = Schemas["EvidenceSpan"];
 export type ClaimCheck = Schemas["ClaimCheck"];
 export type Verdict = Schemas["Verdict"];
-export type AbstainReason = Schemas["AbstainReason"];
 export type Calibration = Schemas["Calibration"];
 export type RiskContract = Schemas["RiskContract"];
 export type QueryEvent = Schemas["QueryEvent"];
@@ -24,14 +21,10 @@ export type TraceRecord = Schemas["TraceRecord"];
 export type TraceSummary = Schemas["TraceSummary"];
 export type GapReport = Schemas["GapReport"];
 export type ProjectionMeta = Schemas["ProjectionMeta"];
-export type Cluster = Schemas["Cluster"];
 export type Settings = Schemas["Settings"];
 export type SystemInfo = Schemas["SystemInfo"];
-export type Span = Schemas["Span"];
 export type Assignment = Schemas["Assignment"];
-export type CertifyItem = Schemas["Item"];
 export type Labels = Schemas["Labels"];
-export type Label = Schemas["Label"];
 export type EvalSet = Schemas["EvalSet"];
 export type EvalCase = Schemas["EvalCase"];
 export type Experiment = Schemas["Experiment"];
@@ -61,7 +54,7 @@ export interface ProviderStatus {
   breaker: "closed" | "open" | "half_open";
 }
 
-export interface Interval {
+interface Interval {
   low: number;
   high: number;
   n: number;

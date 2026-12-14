@@ -304,7 +304,7 @@ export default function CorpusScreen() {
               {backend().mode === "live" && <TabsTrigger value="ingest">Ingest</TabsTrigger>}
               <TabsTrigger value="gaps">Gap report</TabsTrigger>
             </TabsList>
-            <TabsContent value="documents"><Documents collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
+            <TabsContent value="documents"><Documents key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
             <TabsContent value="indexes"><Indexes collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
             <TabsContent value="ingest"><Ingest collection={collection.id} /></TabsContent>
             <TabsContent value="gaps"><Gaps collectionId={collection.id} /></TabsContent>

@@ -3,7 +3,7 @@ import { formatMs, formatScore } from "./utils";
 
 export type Phase = "idle" | "search" | "generate" | "verify" | "answered" | "abstained" | "interrupted";
 
-export type StageState = "pending" | "active" | "done" | "skipped";
+type StageState = "pending" | "active" | "done" | "skipped";
 
 export interface Stage {
   key: "retrieve" | "pack" | "generate" | "verify" | "decide";

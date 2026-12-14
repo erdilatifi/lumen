@@ -18,6 +18,7 @@ import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
 import { withheldCount } from "@/lib/verified";
 import { fallbackHint, hintParts } from "@/lib/fallback";
+import { submitsQuestion, usableIndex } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
@@ -317,7 +318,8 @@ export function AskScreen() {
   const { state, ask, stop } = useAsk();
   const [query, setQuery] = useState("");
   const [rerank, setRerank] = useState(false);
-  const [indexId, setIndexId] = useState<string>("");
+  const [chosenIndex, setIndexId] = useState<string>("");
+  const indexId = usableIndex(chosenIndex, indexes.data);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [focus, setFocus] = useState<ClaimCheck | null>(null);
   const streaming = state.status === "retrieving" || state.status === "streaming";
@@ -359,7 +361,7 @@ export function AskScreen() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) submit(e);
+              if (submitsQuestion(e)) submit(e);
             }}
             placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Corpus first"}
             className="border-0 bg-transparent text-[15px] focus-visible:ring-0"

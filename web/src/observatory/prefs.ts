@@ -2,7 +2,7 @@ import type { Profile, Shape } from "./corpus";
 import type { ColorBy } from "./detail";
 import type { LayoutKind } from "./layouts";
 
-export type LabelDensity = "off" | "key" | "all";
+type LabelDensity = "off" | "key" | "all";
 
 export interface Prefs {
   layout: LayoutKind;

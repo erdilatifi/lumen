@@ -92,7 +92,7 @@ export interface CellShell {
   weight: number;
 }
 
-export interface ThreadSource {
+interface ThreadSource {
   documents: Uint16Array;
   starts: Uint32Array;
 }
@@ -102,7 +102,7 @@ interface Optics {
   scanOrigin: Vec3;
 }
 
-export interface SceneProps {
+interface SceneProps {
   positions: Float32Array;
   morphTarget?: Float32Array | null;
   morph?: RefObject<number>;

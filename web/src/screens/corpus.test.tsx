@@ -1,0 +1,41 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useApp } from "@/state/app";
+import CorpusScreen from "./corpus";
+
+const slow = { timeout: 8000 };
+const collection = (id: string) => ({ id, name: id, llm_policy: "local_only", document_count: 1, default_index_id: null });
+const document = (id: string) => ({ id: `doc-${id}`, uri: `${id}.md`, char_len: 10, revision: 1 });
+
+function answer(path: string): unknown {
+  if (path === "/v1/collections") return [collection("one"), collection("two")];
+  const documents = path.match(/^\/v1\/collections\/(\w+)\/documents$/);
+  if (documents) return [document(documents[1]!)];
+  const detail = path.match(/^\/v1\/documents\/doc-(\w+)$/);
+  if (detail) return { document: document(detail[1]!), text: `text of ${detail[1]}`, chunks: [] };
+  return [];
+}
+
+describe("CorpusScreen", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("forgets the open document when the collection changes", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => new Response(JSON.stringify(answer(path)))));
+    useApp.setState({ collection: "one" });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CorpusScreen />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /one\.md/ }, slow));
+    await screen.findByText("text of one", {}, slow);
+    act(() => useApp.getState().setCollection("two"));
+    await screen.findByRole("button", { name: /two\.md/ }, slow);
+    expect(screen.queryByText("text of one")).toBeNull();
+    expect(screen.getByText("Pick a document")).toBeInTheDocument();
+  });
+});

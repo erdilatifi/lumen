@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { FileDown, Orbit } from "lucide-react";
 import { useState } from "react";
@@ -115,6 +116,24 @@ async function saveProvenance(id: string) {
   URL.revokeObjectURL(url);
 }
 
+export function ProvenanceButton({ id }: { id: string }) {
+  const save = useMutation({ mutationFn: () => saveProvenance(id) });
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        title="W3C PROV-O record linking each claim to the span, revision and models it came from"
+        disabled={save.isPending}
+        onClick={() => save.mutate()}
+      >
+        <FileDown /> Provenance
+      </Button>
+      <ErrorNote error={save.error} />
+    </>
+  );
+}
+
 export function TraceDrawer() {
   const { traceId, openTrace } = useApp();
   const trace = useTrace(traceId);
@@ -141,16 +160,7 @@ export function TraceDrawer() {
             >
               <Orbit /> Replay in Observatory
             </Button>
-            {backend().mode === "live" && (
-              <Button
-                size="sm"
-                variant="outline"
-                title="W3C PROV-O record linking each claim to the span, revision and models it came from"
-                onClick={() => void saveProvenance(trace.data.id)}
-              >
-                <FileDown /> Provenance
-              </Button>
-            )}
+            {backend().mode === "live" && <ProvenanceButton key={trace.data.id} id={trace.data.id} />}
           </span>
         ) : undefined
       }

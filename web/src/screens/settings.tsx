@@ -171,8 +171,8 @@ function ApiKeys() {
           <div className="rounded-md border border-supported/40 bg-supported/10 p-3 text-sm">
             <p className="mb-2 text-xs text-muted">Copy this key now. Only its hash is stored, so it cannot be shown again.</p>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate font-mono text-xs">{created}</code>
-              <Button size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(created)} aria-label="Copy key"><Copy /></Button>
+              <code className="min-w-0 flex-1 select-all break-all font-mono text-xs">{created}</code>
+              <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(created)} aria-label="Copy key"><Copy /></Button>
             </div>
           </div>
         )}

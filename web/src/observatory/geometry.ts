@@ -45,7 +45,7 @@ export function fibonacciSphere(count: number): Float32Array {
   return out;
 }
 
-export interface Envelope {
+interface Envelope {
   centre: Vec3;
   radius: number;
   bins: Uint16Array;

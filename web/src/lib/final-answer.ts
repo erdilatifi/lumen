@@ -1,6 +1,6 @@
 import type { EventOf, QueryEvent } from "@/api/types";
 
-export type AnswerStatus = NonNullable<EventOf<"done">["status"]>;
+type AnswerStatus = NonNullable<EventOf<"done">["status"]>;
 
 export const PROVISIONAL_PREFIX = "Unverified draft: unsupported sentences are not removed.";
 export const DEFAULT_ABSTAIN = "No answer: the evidence was too weak.";
@@ -9,7 +9,7 @@ export type FinalAnswer =
   | { ok: true; status: Exclude<AnswerStatus, "failed">; text: string }
   | { ok: false; reason: "failed" | "incomplete"; message: string };
 
-export function statusOf(done: EventOf<"done">): AnswerStatus {
+function statusOf(done: EventOf<"done">): AnswerStatus {
   return done.status ?? (done.abstained ? "abstained" : "provisional");
 }
 

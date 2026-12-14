@@ -27,7 +27,7 @@ import type {
   TraceSummary,
 } from "./types";
 
-export type UploadFile = { name: string; text: string } | { name: string; base64: string };
+type UploadFile = { name: string; text: string } | { name: string; base64: string };
 
 export interface AskRequest {
   collection: string;
@@ -89,7 +89,7 @@ export class ApiError extends Error {
   }
 }
 
-export class ReadOnlyError extends Error {
+class ReadOnlyError extends Error {
   constructor() {
     super("Replay mode is read-only. Run the server to make changes.");
   }
@@ -203,7 +203,7 @@ export class LiveBackend implements Backend {
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
 }
 
-export interface ReplayManifest {
+interface ReplayManifest {
   recorded_at: number;
   collections: Collection[];
   indexes: Record<string, IndexInfo[]>;
@@ -294,27 +294,24 @@ export function eventsFromTrace(t: TraceRecord): QueryEvent[] {
 
 export class ReplayBackend implements Backend {
   readonly mode = "replay" as const;
-  private manifestPromise?: Promise<ReplayManifest>;
   private cache = new Map<string, Promise<unknown>>();
 
   constructor(private readonly root = `${import.meta.env.BASE_URL}replay`) {}
 
   private file<T>(path: string): Promise<T> {
     if (!this.cache.has(path)) {
-      this.cache.set(
-        path,
-        fetch(`${this.root}/${path}`).then((r) => {
-          if (!r.ok) throw new ApiError(r.status, { title: `Not in the recording: ${path}` });
-          return r.json();
-        }),
-      );
+      const request = fetch(`${this.root}/${path}`).then((r) => {
+        if (!r.ok) throw new ApiError(r.status, { title: `Not in the recording: ${path}` });
+        return r.json();
+      });
+      request.catch(() => this.cache.delete(path));
+      this.cache.set(path, request);
     }
     return this.cache.get(path) as Promise<T>;
   }
 
   manifest() {
-    this.manifestPromise ??= this.file<ReplayManifest>("manifest.json");
-    return this.manifestPromise;
+    return this.file<ReplayManifest>("manifest.json");
   }
 
   private async collectionId(nameOrId: string) {
