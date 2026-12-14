@@ -24,6 +24,7 @@ describe("ObservatoryScreen", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("drops the chosen index when the collection changes", async () => {
@@ -35,6 +36,7 @@ describe("ObservatoryScreen", () => {
         return path.includes("/projection") ? new Response("{}", { status: 404 }) : new Response(JSON.stringify(answer(path)));
       }),
     );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     useApp.setState({ collection: "one" });
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
