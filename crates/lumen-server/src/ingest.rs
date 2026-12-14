@@ -43,6 +43,23 @@ struct Prepared {
     hashes: Vec<String>,
 }
 
+struct Unfinished {
+    store: Arc<lumen_store::Store>,
+    job: Option<String>,
+    index: Option<String>,
+}
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if let Some(id) = &self.job {
+            let _ = self.store.abandon_job(id);
+        }
+        if let Some(id) = &self.index {
+            let _ = self.store.abandon_index(id);
+        }
+    }
+}
+
 struct JobProgress {
     store: Arc<lumen_store::Store>,
     job_id: String,
@@ -88,7 +105,13 @@ impl Engine {
             let sources = sources(Arc::new(move |done, total| {
                 fetch_progress.report(0.0, &format!("fetching {done} of {total} pages"))
             }));
+            let unfinished = Unfinished {
+                store: store.clone(),
+                job: Some(job_id.clone()),
+                index: None,
+            };
             tokio::spawn(async move {
+                let _unfinished = unfinished;
                 let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
                 let result = async {
                     let loaded = sources.await?;
@@ -120,6 +143,30 @@ impl Engine {
         pipeline: &PipelineConfig,
         progress: impl Fn(f64, &str),
     ) -> Result<IngestReport> {
+        let mut unfinished = Unfinished {
+            store: self.store.clone(),
+            job: None,
+            index: None,
+        };
+        let outcome = self
+            .fill_index(collection, loaded, pipeline, progress, &mut unfinished)
+            .await;
+        if let (Err(_), Some(id)) = (&outcome, &unfinished.index) {
+            self.store.set_index_status(id, IndexStatus::Failed)?;
+            self.refresh_index(id).await?;
+        }
+        unfinished.index = None;
+        outcome
+    }
+
+    async fn fill_index(
+        self: &Arc<Self>,
+        collection: &Collection,
+        loaded: Loaded,
+        pipeline: &PipelineConfig,
+        progress: impl Fn(f64, &str),
+        unfinished: &mut Unfinished,
+    ) -> Result<IngestReport> {
         let started = Instant::now();
         let embedder = self.embedder(&pipeline.embedder).await?;
         let chunker = Arc::new(build_chunker(pipeline, embedder.model.clone()));
@@ -139,6 +186,7 @@ impl Engine {
         )?;
         self.store
             .set_index_status(&info.id, IndexStatus::Building)?;
+        unfinished.index = Some(info.id.clone());
         let index = self.index(&info.id).await?;
         let mut report = IngestReport {
             collection_id: collection.id.clone(),

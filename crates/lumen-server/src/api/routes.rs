@@ -289,7 +289,12 @@ pub async fn ingest(
     Json(body): Json<IngestBody>,
 ) -> ApiResult<(StatusCode, Json<Job>)> {
     let source = match (&body.source, body.urls.is_empty()) {
-        (Some(s), _) => IngestSource::parse(s),
+        (Some(_), false) => {
+            return Err(ApiError::bad_request(
+                "provide `source` or `urls`, not both",
+            ));
+        }
+        (Some(s), true) => IngestSource::parse(s),
         (None, false) => IngestSource::Urls(body.urls.clone()),
         (None, true) => return Err(ApiError::bad_request("provide `source` or `urls`")),
     };
@@ -1333,6 +1338,16 @@ pub async fn put_experiment(
         return Err(ApiError::not_found("collection"));
     }
     caller.require(Role::Editor)?;
+    if let Some(stray) = body
+        .results
+        .iter()
+        .find(|r| r.experiment_id != body.experiment.id)
+    {
+        return Err(ApiError::bad_request(format!(
+            "result {} names experiment {}, not the uploaded {}",
+            stray.id, stray.experiment_id, body.experiment.id
+        )));
+    }
     if readable_experiment(&e, &Caller::Owner, &body.experiment.id).is_ok() {
         readable_experiment(&e, &caller, &body.experiment.id)?;
     }
@@ -1632,7 +1647,7 @@ pub async fn create_key(
     owner_only(&caller)?;
     let key = generate_key();
     let record = e.store.insert_api_key(
-        body.name.trim(),
+        &body.name,
         &key[..12],
         &hash_key(&key),
         &body.groups,

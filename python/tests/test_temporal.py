@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from lumen_lab import temporal
 
 CHANGELOG = """# Changelog
@@ -61,3 +63,12 @@ def test_judge_counts_every_hit_that_is_not_the_release_valid_then_as_stale() ->
     row = temporal.judge({"hits": hits}, q, found)
     assert row["recall@1"] is False and row["recall@5"] is True
     assert row["stale@1"] == 1.0 and row["stale@5"] == 0.4
+
+
+def test_waiting_on_an_interrupted_job_ends_instead_of_polling_forever() -> None:
+    class Unreachable:
+        def get(self, path: str) -> dict[str, object]:
+            raise AssertionError(f"polled {path} after the job was over")
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        temporal.wait(Unreachable(), {"id": "j", "status": "interrupted"}, poll=0)

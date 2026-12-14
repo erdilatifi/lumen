@@ -49,6 +49,7 @@ pub struct Engine {
     pub certification: std::sync::OnceLock<Certification>,
 }
 
+const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
 const QUERY_CACHE: usize = 2048;
 const VERIFY_PERMITS: usize = 2;
 
@@ -58,6 +59,7 @@ impl Engine {
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);
+        Store::keep_leases(&store, HEARTBEAT);
         let calibration = read_json(&config.calibration_path()).unwrap_or_default();
         let collection_calibrations =
             read_json(&config.collection_calibrations_path()).unwrap_or_default();

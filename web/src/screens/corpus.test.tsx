@@ -61,4 +61,27 @@ describe("CorpusScreen", () => {
     act(() => useApp.getState().setCollection("two"));
     await waitFor(() => expect(screen.queryByText(/that folder is empty/)).toBeNull(), slow);
   });
+
+  it("shows an interrupted job and index as such and says what to do", async () => {
+    const job = { id: "j", kind: "ingest", status: "interrupted", progress: 0.4, message: "interrupted: x", updated_at: 0 };
+    const index = { id: "i", pipeline: "p", chunker: "c", embedder: "e", dim: 4, backend: "flat", chunk_count: 1, status: "interrupted" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path.startsWith("/v1/jobs")) return new Response(JSON.stringify([job]));
+        if (path === "/v1/collections/one/indexes") return new Response(JSON.stringify([index]));
+        return new Response(JSON.stringify(answer(path)));
+      }),
+    );
+    useApp.setState({ collection: "one" });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CorpusScreen />
+      </QueryClientProvider>,
+    );
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Ingest" }, slow), { button: 0 });
+    expect((await screen.findByText("interrupted", {}, slow)).className).toContain("unsupported");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Index variants" }), { button: 0 });
+    expect(await screen.findByTitle(/ingest the source again/, {}, slow)).toHaveTextContent("interrupted");
+  });
 });

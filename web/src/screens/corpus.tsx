@@ -121,7 +121,7 @@ function Ingest({ collection }: { collection: string }) {
             {recent.map((j) => (
               <li key={j.id} className="panel p-3 text-xs">
                 <div className="flex items-center gap-2">
-                  <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" ? "unsupported" : "dense"}>{j.status}</Badge>
+                  <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" || j.status === "interrupted" ? "unsupported" : "dense"}>{j.status}</Badge>
                   <span className="truncate text-muted" title={j.message ?? undefined}>{jobSummary(j.message)}</span>
                   <span className="ml-auto font-mono text-faint">{timeAgo(j.updated_at)}</span>
                 </div>
@@ -167,7 +167,9 @@ function Indexes({ collectionId, defaultIndex }: { collectionId: string; default
               <td className="py-2 pr-4 font-mono text-xs">{i.embedder} <span className="text-faint">{i.dim}d</span></td>
               <td className="py-2 pr-4 font-mono text-xs text-muted">{i.backend}</td>
               <td className="tabular py-2 pr-4 text-right font-mono text-xs">{i.chunk_count.toLocaleString()}</td>
-              <td className="py-2 pr-4"><Badge tone={i.status === "ready" ? "supported" : i.status === "failed" ? "unsupported" : "dense"}>{i.status}</Badge></td>
+              <td className="py-2 pr-4" title={i.status === "interrupted" ? "the build stopped part way; ingest the source again" : undefined}>
+                <Badge tone={i.status === "ready" ? "supported" : i.status === "failed" || i.status === "interrupted" ? "unsupported" : "dense"}>{i.status}</Badge>
+              </td>
               <td className="py-2 text-right">
                 {defaultIndex === i.id ? (
                   <Badge tone="fused"><Check /> default</Badge>

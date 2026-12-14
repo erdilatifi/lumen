@@ -2443,7 +2443,8 @@
         "enum": [
           "building",
           "ready",
-          "failed"
+          "failed",
+          "interrupted"
         ]
       },
       "IngestBody": {

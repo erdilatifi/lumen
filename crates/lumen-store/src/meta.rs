@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use lumen_core::temporal::{Dated, Validity, front_matter};
 use lumen_core::types::{
@@ -15,7 +16,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 8] = [
+const MIGRATIONS: [(i64, &str); 9] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -42,7 +43,12 @@ const MIGRATIONS: [(i64, &str); 8] = [
     ),
     (8, include_str!("../../../migrations/sqlite/0008_roles.sql")),
     (9, include_str!("../../../migrations/sqlite/0009_audit.sql")),
+    (
+        10,
+        include_str!("../../../migrations/sqlite/0010_leases.sql"),
+    ),
 ];
+const LEASE_MS: i64 = 60_000;
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
@@ -56,6 +62,18 @@ pub struct Replay {
 pub struct Store {
     conns: Vec<Mutex<Connection>>,
     next: AtomicUsize,
+    owner: String,
+    host: String,
+}
+
+fn host_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/proc/sys/kernel/hostname").ok())
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "unknown".into())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -329,10 +347,88 @@ impl Store {
         for _ in 0..READERS {
             conns.push(Mutex::new(open(path)?));
         }
-        Ok(Self {
+        let store = Self {
             conns,
             next: AtomicUsize::new(0),
-        })
+            owner: new_id(),
+            host: host_name(),
+        };
+        store.expire_leases(now_ms())?;
+        Ok(store)
+    }
+
+    pub fn keep_leases(store: &Arc<Self>, every: Duration) {
+        let store = Arc::downgrade(store);
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(every);
+                let Some(store) = store.upgrade() else {
+                    break;
+                };
+                let now = now_ms();
+                let _ = store.renew_leases(now);
+                let _ = store.expire_leases(now);
+            }
+        });
+    }
+
+    pub fn renew_leases(&self, now: i64) -> Result<()> {
+        let conn = self.write();
+        conn.execute(
+            "UPDATE jobs SET heartbeat_at = ?1 WHERE owner_id = ?2 AND status IN ('queued', 'running')",
+            params![now, self.owner],
+        )
+        .map_err(db)?;
+        conn.execute(
+            "UPDATE indexes SET heartbeat_at = ?1 WHERE owner_id = ?2 AND status = 'building'",
+            params![now, self.owner],
+        )
+        .map_err(db)?;
+        Ok(())
+    }
+
+    pub fn expire_leases(&self, now: i64) -> Result<usize> {
+        let conn = self.write();
+        let jobs = conn
+            .execute(
+                "UPDATE jobs SET status = 'interrupted', updated_at = ?1,
+                 message = 'interrupted: ' || COALESCE('process ' || pid || ' on ' || host, 'its owner')
+                     || ' stopped renewing the lease; run the ingest again'
+                 WHERE status IN ('queued', 'running') AND COALESCE(heartbeat_at, 0) < ?2",
+                params![now, now - LEASE_MS],
+            )
+            .map_err(db)?;
+        let indexes = conn
+            .execute(
+                "UPDATE indexes SET status = 'interrupted'
+                 WHERE status = 'building' AND COALESCE(heartbeat_at, 0) < ?1",
+                [now - LEASE_MS],
+            )
+            .map_err(db)?;
+        Ok(jobs + indexes)
+    }
+
+    pub fn abandon_job(&self, id: &str) -> Result<()> {
+        self.write()
+            .execute(
+                "UPDATE jobs SET status = 'interrupted', updated_at = ?3,
+                 message = 'interrupted: the task stopped before it finished; run the ingest again'
+                 WHERE id = ?1 AND owner_id = ?2 AND status IN ('queued', 'running')",
+                params![id, self.owner, now_ms()],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    pub fn abandon_index(&self, id: &str) -> Result<()> {
+        self.write()
+            .execute(
+                "UPDATE indexes SET status = 'interrupted'
+                 WHERE id = ?1 AND owner_id = ?2 AND status = 'building'",
+                params![id, self.owner],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 
     fn write(&self) -> MutexGuard<'_, Connection> {
@@ -711,9 +807,11 @@ impl Store {
         let id = new_id();
         self.write()
             .execute(
-                "INSERT INTO indexes (id, collection_id, chunker, chunker_hash, embedder, backend, dim, status, config, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'building', ?8, ?9)",
-                params![id, collection_id, chunker, chunker_hash, embedder, backend, dim as i64, json(config), now_ms()],
+                "INSERT INTO indexes (id, collection_id, chunker, chunker_hash, embedder, backend, dim, status, config, created_at,
+                 owner_id, host, pid, heartbeat_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'building', ?8, ?9, ?10, ?11, ?12, ?9)",
+                params![id, collection_id, chunker, chunker_hash, embedder, backend, dim as i64, json(config), now_ms(),
+                    self.owner, self.host, std::process::id()],
             )
             .map_err(db)?;
         Ok((
@@ -789,8 +887,8 @@ impl Store {
     pub fn set_index_status(&self, id: &str, status: IndexStatus) -> Result<()> {
         self.write()
             .execute(
-                "UPDATE indexes SET status = ?2 WHERE id = ?1",
-                params![id, status.as_str()],
+                "UPDATE indexes SET status = ?2, owner_id = ?3, host = ?4, pid = ?5, heartbeat_at = ?6 WHERE id = ?1",
+                params![id, status.as_str(), self.owner, self.host, std::process::id(), now_ms()],
             )
             .map_err(db)?;
         Ok(())
@@ -1305,16 +1403,34 @@ impl Store {
                 .optional()
                 .map_err(db)?;
             if let Some(job) = existing {
-                return Ok((job, false));
+                if job.collection_id.as_deref() != collection_id {
+                    return Err(Error::Invalid(
+                        "this idempotency key is taken by another ingest".into(),
+                    ));
+                }
+                let reclaimed = self
+                    .write()
+                    .execute(
+                        "UPDATE jobs SET status = 'queued', progress = 0, message = NULL, updated_at = ?2,
+                         owner_id = ?3, host = ?4, pid = ?5, heartbeat_at = ?2
+                         WHERE id = ?1 AND status = 'interrupted'",
+                        params![job.id, now_ms(), self.owner, self.host, std::process::id()],
+                    )
+                    .map_err(db)?;
+                let job = self
+                    .job(&job.id)?
+                    .ok_or_else(|| Error::Storage("job vanished".into()))?;
+                return Ok((job, reclaimed == 1));
             }
         }
         let id = new_id();
         let now = now_ms();
         self.write()
             .execute(
-                "INSERT INTO jobs (id, kind, collection_id, status, progress, idempotency_key, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, 'queued', 0, ?4, ?5, ?5)",
-                params![id, kind, collection_id, key, now],
+                "INSERT INTO jobs (id, kind, collection_id, status, progress, idempotency_key, created_at, updated_at,
+                 owner_id, host, pid, heartbeat_at)
+                 VALUES (?1, ?2, ?3, 'queued', 0, ?4, ?5, ?5, ?6, ?7, ?8, ?5)",
+                params![id, kind, collection_id, key, now, self.owner, self.host, std::process::id()],
             )
             .map_err(db)?;
         Ok((
@@ -1333,8 +1449,9 @@ impl Store {
     ) -> Result<()> {
         self.write()
             .execute(
-                "UPDATE jobs SET status = ?2, progress = ?3, message = ?4, updated_at = ?5 WHERE id = ?1",
-                params![id, status, progress, message, now_ms()],
+                "UPDATE jobs SET status = ?2, progress = ?3, message = ?4, updated_at = ?5, heartbeat_at = ?5
+                 WHERE id = ?1 AND (owner_id IS NULL OR owner_id = ?6)",
+                params![id, status, progress, message, now_ms(), self.owner],
             )
             .map_err(db)?;
         Ok(())
@@ -1361,6 +1478,10 @@ impl Store {
         name: &str,
         description: Option<&str>,
     ) -> Result<EvalSet> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Invalid("eval set name is empty".into()));
+        }
         self.write()
             .execute(
                 "INSERT OR IGNORE INTO eval_sets (id, collection_id, name, description, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -1403,27 +1524,38 @@ impl Store {
         {
             let mut stmt = tx
                 .prepare(
-                    "INSERT OR REPLACE INTO eval_cases (id, eval_set_id, question, answer, gold_spans, anchors, kind, source,
-                     split, stale, review, trace_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    "INSERT INTO eval_cases (id, eval_set_id, question, answer, gold_spans, anchors, kind, source,
+                     split, stale, review, trace_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                     ON CONFLICT(id) DO UPDATE SET question = excluded.question, answer = excluded.answer,
+                     gold_spans = excluded.gold_spans, anchors = excluded.anchors, kind = excluded.kind, source = excluded.source,
+                     split = excluded.split, stale = excluded.stale, review = excluded.review, trace_id = excluded.trace_id,
+                     created_at = excluded.created_at WHERE eval_cases.eval_set_id = excluded.eval_set_id",
                 )
                 .map_err(db)?;
             for c in cases {
-                stmt.execute(params![
-                    c.id,
-                    c.eval_set_id,
-                    c.question,
-                    c.answer,
-                    json(&c.gold_spans),
-                    json(&c.anchors),
-                    c.kind,
-                    c.source,
-                    c.split,
-                    c.stale,
-                    c.review,
-                    c.trace_id,
-                    c.created_at
-                ])
-                .map_err(db)?;
+                let written = stmt
+                    .execute(params![
+                        c.id,
+                        c.eval_set_id,
+                        c.question,
+                        c.answer,
+                        json(&c.gold_spans),
+                        json(&c.anchors),
+                        c.kind,
+                        c.source,
+                        c.split,
+                        c.stale,
+                        c.review,
+                        c.trace_id,
+                        c.created_at
+                    ])
+                    .map_err(db)?;
+                if written == 0 {
+                    return Err(Error::Invalid(format!(
+                        "eval case id {} is taken by another eval set",
+                        c.id
+                    )));
+                }
             }
         }
         tx.commit().map_err(db)
@@ -1480,10 +1612,14 @@ impl Store {
     }
 
     pub fn put_run_result(&self, r: &RunResult) -> Result<()> {
-        self.write()
+        let written = self.write()
             .execute(
-                "INSERT OR REPLACE INTO run_results (id, experiment_id, config_name, config, metrics, intervals, latency_p50_ms,
-                 latency_p95_ms, cost, per_case, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT INTO run_results (id, experiment_id, config_name, config, metrics, intervals, latency_p50_ms,
+                 latency_p95_ms, cost, per_case, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 ON CONFLICT(id) DO UPDATE SET config_name = excluded.config_name, config = excluded.config,
+                 metrics = excluded.metrics, intervals = excluded.intervals, latency_p50_ms = excluded.latency_p50_ms,
+                 latency_p95_ms = excluded.latency_p95_ms, cost = excluded.cost, per_case = excluded.per_case,
+                 created_at = excluded.created_at WHERE run_results.experiment_id = excluded.experiment_id",
                 params![
                     r.id,
                     r.experiment_id,
@@ -1499,7 +1635,13 @@ impl Store {
                 ],
             )
             .map_err(db)?;
-        Ok(())
+        match written {
+            0 => Err(Error::Invalid(format!(
+                "run result id {} is taken by another experiment",
+                r.id
+            ))),
+            _ => Ok(()),
+        }
     }
 
     pub fn run_results(&self, experiment_id: &str) -> Result<Vec<RunResult>> {
@@ -1521,6 +1663,10 @@ impl Store {
         groups: &[String],
         role: Option<Role>,
     ) -> Result<ApiKey> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Invalid("key name is empty".into()));
+        }
         let id = new_id();
         let created_at = now_ms();
         let groups = normalize_groups(groups)?;
@@ -1760,6 +1906,73 @@ mod tests {
     }
 
     #[test]
+    fn an_id_taken_elsewhere_is_never_overwritten() {
+        let (_d, s) = store();
+        let a = s.create_collection("a", LlmPolicy::LocalOnly).unwrap();
+        let b = s.create_collection("b", LlmPolicy::LocalOnly).unwrap();
+        let mine = s.eval_set(&a.id, "set", None).unwrap();
+        let theirs = s.eval_set(&b.id, "set", None).unwrap();
+        let case = |set: &str, question: &str| EvalCase {
+            id: "case".into(),
+            eval_set_id: set.into(),
+            question: question.into(),
+            answer: None,
+            gold_spans: vec![],
+            anchors: vec![],
+            kind: "factual".into(),
+            source: "synthetic".into(),
+            split: "test".into(),
+            stale: false,
+            review: "pending".into(),
+            trace_id: None,
+            created_at: 0,
+        };
+        s.put_eval_cases(&[case(&mine.id, "first")]).unwrap();
+        s.put_eval_cases(&[case(&mine.id, "second")]).unwrap();
+        let refused = s.put_eval_cases(&[case(&theirs.id, "stolen")]).unwrap_err();
+        assert!(
+            refused.to_string().contains("another eval set"),
+            "{refused}"
+        );
+        let kept = s.eval_case("case").unwrap().unwrap();
+        assert_eq!(
+            (kept.eval_set_id, kept.question),
+            (mine.id, "second".into())
+        );
+
+        let experiment = |id: &str| Experiment {
+            id: id.into(),
+            name: id.into(),
+            collection_id: None,
+            eval_set_id: None,
+            stage: None,
+            data_source: None,
+            notes: None,
+            created_at: 0,
+        };
+        let result = |experiment: &str, name: &str| RunResult {
+            id: "run".into(),
+            experiment_id: experiment.into(),
+            config_name: name.into(),
+            config: serde_json::json!({}),
+            metrics: serde_json::json!({}),
+            intervals: serde_json::json!({}),
+            latency_p50_ms: None,
+            latency_p95_ms: None,
+            cost: None,
+            per_case: None,
+            created_at: 0,
+        };
+        s.create_experiment(&experiment("one")).unwrap();
+        s.create_experiment(&experiment("two")).unwrap();
+        s.put_run_result(&result("one", "first")).unwrap();
+        s.put_run_result(&result("one", "second")).unwrap();
+        assert!(s.put_run_result(&result("two", "stolen")).is_err());
+        assert_eq!(s.run_results("one").unwrap()[0].config_name, "second");
+        assert!(s.run_results("two").unwrap().is_empty());
+    }
+
+    #[test]
     fn documents_are_skipped_by_hash() {
         let (_d, s) = store();
         let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
@@ -1891,6 +2104,144 @@ mod tests {
         assert_eq!(s.save_prompt("answer", "v1").unwrap().version, 1);
         assert_eq!(s.save_prompt("answer", "v1").unwrap().version, 1);
         assert_eq!(s.save_prompt("answer", "v2").unwrap().version, 2);
+    }
+
+    fn running_work(s: &Store) -> (String, Job) {
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let (job, _) = s.create_job("ingest", Some(&c.id), Some("k")).unwrap();
+        s.update_job(&job.id, "running", 0.5, None).unwrap();
+        let config = serde_json::json!({});
+        s.find_or_create_index(&c.id, "chunker", "embedder", "flat", 4, &config)
+            .unwrap();
+        (c.id, job)
+    }
+
+    fn states(s: &Store, collection: &str, job: &str) -> (String, IndexStatus) {
+        (
+            s.job(job).unwrap().unwrap().status,
+            s.indexes(collection).unwrap()[0].status,
+        )
+    }
+
+    #[test]
+    fn work_whose_owner_died_is_marked_interrupted_after_the_lease() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        drop(owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        assert_eq!(other.expire_leases(now_ms()).unwrap(), 0);
+        assert_eq!(other.expire_leases(now_ms() + LEASE_MS + 1).unwrap(), 2);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("interrupted".into(), IndexStatus::Interrupted)
+        );
+        let message = other.job(&job.id).unwrap().unwrap().message.unwrap();
+        assert!(message.contains("stopped renewing"), "{message}");
+    }
+
+    #[test]
+    fn a_live_owner_is_never_stolen_from() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let later = now_ms() + LEASE_MS * 10;
+        owner.renew_leases(later).unwrap();
+        assert_eq!(other.expire_leases(later + LEASE_MS - 1).unwrap(), 0);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("running".into(), IndexStatus::Building)
+        );
+    }
+
+    #[test]
+    fn the_heartbeat_thread_renews_what_this_process_owns() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lumen.db");
+        let owner = Arc::new(Store::open(&path).unwrap());
+        let (c, job) = running_work(&owner);
+        let conn = Connection::open(&path).unwrap();
+        conn.execute("UPDATE jobs SET heartbeat_at = 0", [])
+            .unwrap();
+        Store::keep_leases(&owner, Duration::from_millis(5));
+        let beat = || {
+            conn.query_row("SELECT heartbeat_at FROM jobs", [], |r| r.get::<_, i64>(0))
+                .unwrap()
+        };
+        for _ in 0..1000 {
+            if beat() > 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(beat() > 0);
+        assert_eq!(
+            states(&owner, &c, &job.id),
+            ("running".into(), IndexStatus::Building)
+        );
+    }
+
+    #[test]
+    fn two_processes_racing_for_a_dead_lease_leave_one_winner() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        drop(owner);
+        let path = dir.path().join("lumen.db");
+        let rivals = [Store::open(&path).unwrap(), Store::open(&path).unwrap()];
+        let start = std::sync::Barrier::new(2);
+        let later = now_ms() + LEASE_MS + 1;
+        let claimed: Vec<usize> = std::thread::scope(|scope| {
+            let running: Vec<_> = rivals
+                .iter()
+                .map(|s| {
+                    scope.spawn(|| {
+                        start.wait();
+                        s.expire_leases(later).unwrap()
+                    })
+                })
+                .collect();
+            running.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert_eq!(claimed.iter().sum::<usize>(), 2, "{claimed:?}");
+        assert_eq!(
+            states(&rivals[0], &c, &job.id),
+            ("interrupted".into(), IndexStatus::Interrupted)
+        );
+    }
+
+    #[test]
+    fn rows_from_before_leases_count_as_expired() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        drop(owner);
+        let path = dir.path().join("lumen.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch("ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; PRAGMA user_version = 9;")
+            .unwrap();
+        drop(conn);
+        let upgraded = Store::open(&path).unwrap();
+        assert_eq!(
+            states(&upgraded, &c, &job.id),
+            ("interrupted".into(), IndexStatus::Interrupted)
+        );
+    }
+
+    #[test]
+    fn a_retry_takes_over_an_interrupted_job_and_shuts_out_its_old_owner() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        owner.abandon_job(&job.id).unwrap();
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let (retried, again) = other.create_job("ingest", Some(&c), Some("k")).unwrap();
+        assert!(again);
+        assert_eq!(retried.id, job.id);
+        assert_eq!(retried.status, "queued");
+        owner.update_job(&job.id, "failed", 0.0, None).unwrap();
+        assert_eq!(other.job(&job.id).unwrap().unwrap().status, "queued");
+        let hr = other.create_collection("hr", LlmPolicy::LocalOnly).unwrap();
+        let err = other
+            .create_job("ingest", Some(&hr.id), Some("k"))
+            .unwrap_err();
+        assert!(err.to_string().contains("taken"), "{err}");
     }
 
     #[test]
@@ -2131,7 +2482,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 5;",
+            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 5;",
         )
         .unwrap();
         drop(conn);
@@ -2206,7 +2557,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 6;",
+            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; PRAGMA user_version = 6;",
         )
         .unwrap();
         drop(conn);

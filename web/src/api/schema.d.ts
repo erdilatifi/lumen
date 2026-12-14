@@ -837,7 +837,7 @@ export interface components {
             status: components["schemas"]["IndexStatus"];
         };
         /** @enum {string} */
-        IndexStatus: "building" | "ready" | "failed";
+        IndexStatus: "building" | "ready" | "failed" | "interrupted";
         IngestBody: {
             pipeline?: string | null;
             source?: string | null;

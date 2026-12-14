@@ -116,6 +116,7 @@ pub enum IndexStatus {
     Building,
     Ready,
     Failed,
+    Interrupted,
 }
 
 impl IndexStatus {
@@ -124,6 +125,7 @@ impl IndexStatus {
             Self::Building => "building",
             Self::Ready => "ready",
             Self::Failed => "failed",
+            Self::Interrupted => "interrupted",
         }
     }
 
@@ -131,6 +133,7 @@ impl IndexStatus {
         match s {
             "ready" => Self::Ready,
             "failed" => Self::Failed,
+            "interrupted" => Self::Interrupted,
             _ => Self::Building,
         }
     }
