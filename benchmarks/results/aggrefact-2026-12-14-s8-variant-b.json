@@ -1,0 +1,251 @@
+{
+  "base": "probe@claude/ship-combiner-2side-a02429",
+  "runs": [
+    "49182241676"
+  ],
+  "claims": 9585,
+  "systems": {
+    "probe@claude/ship-combiner-2side-a02429": {
+      "auroc": 0.7383159274246527,
+      "bacc_held_out_cut": 0.6883429026664143,
+      "auroc_combined": 0.7789730099704045,
+      "bacc_combined": 0.7032658810780463,
+      "bacc_product": 0.6687861721192214,
+      "coverage": 0.049804432855280314,
+      "precision": 0.9738219895287958,
+      "precision_ci95": [
+        0.9399696020028573,
+        0.9914466095419215
+      ],
+      "subsets": {
+        "AggreFact-CNN": {
+          "claims": 459,
+          "auroc": 0.6122033898305085,
+          "bacc_product": 0.5883050847457627
+        },
+        "AggreFact-XSum": {
+          "claims": 777,
+          "auroc": 0.691697260473685,
+          "bacc_product": 0.5880670898994049
+        },
+        "ClaimVerify": {
+          "claims": 1000,
+          "auroc": 0.8225028955044612,
+          "bacc_product": 0.7740863074811257
+        },
+        "ExpertQA": {
+          "claims": 1000,
+          "auroc": 0.5458006690165713,
+          "bacc_product": 0.5341442430546192
+        },
+        "FactCheck-GPT": {
+          "claims": 1000,
+          "auroc": 0.8027294750235423,
+          "bacc_product": 0.6376742313691943
+        },
+        "Lfqa": {
+          "claims": 1000,
+          "auroc": 0.8710772378516624,
+          "bacc_product": 0.7788235294117648
+        },
+        "RAGTruth": {
+          "claims": 1000,
+          "auroc": 0.7177152317880795,
+          "bacc_product": 0.6526584002630219
+        },
+        "Reveal": {
+          "claims": 1000,
+          "auroc": 0.9136091231093777,
+          "bacc_product": 0.8194459210680931
+        },
+        "TofuEval-MediaS": {
+          "claims": 1000,
+          "auroc": 0.6700624351672441,
+          "bacc_product": 0.6431311529955179
+        },
+        "TofuEval-MeetB": {
+          "claims": 1000,
+          "auroc": 0.7262328164961637,
+          "bacc_product": 0.6877664109121909
+        },
+        "Wice": {
+          "claims": 349,
+          "auroc": 0.7478446674098848,
+          "bacc_product": 0.6525455221107395
+        }
+      }
+    },
+    "probe@claude/ship-combiner-2side-a02429+lumen-ground-small": {
+      "auroc": 0.7389053646812098,
+      "bacc_held_out_cut": 0.6883025386474375,
+      "auroc_combined": 0.7767468782177601,
+      "bacc_combined": 0.6954778767573052,
+      "bacc_product": 0.6866269532068131,
+      "coverage": 0.037027379400260754,
+      "precision": 0.971830985915493,
+      "precision_ci95": [
+        0.9294480997469512,
+        0.992272662497403
+      ],
+      "subsets": {
+        "AggreFact-CNN": {
+          "claims": 459,
+          "auroc": 0.6086440677966102,
+          "bacc_product": 0.5884322033898306
+        },
+        "AggreFact-XSum": {
+          "claims": 777,
+          "auroc": 0.6959748711084015,
+          "bacc_product": 0.6063736729798147
+        },
+        "ClaimVerify": {
+          "claims": 1000,
+          "auroc": 0.816800360329444,
+          "bacc_product": 0.7619251887439945
+        },
+        "ExpertQA": {
+          "claims": 1000,
+          "auroc": 0.5399034356119704,
+          "bacc_product": 0.5496947050099197
+        },
+        "FactCheck-GPT": {
+          "claims": 1000,
+          "auroc": 0.7948400917253129,
+          "bacc_product": 0.7076291594482104
+        },
+        "Lfqa": {
+          "claims": 1000,
+          "auroc": 0.8727058823529412,
+          "bacc_product": 0.8024040920716112
+        },
+        "RAGTruth": {
+          "claims": 1000,
+          "auroc": 0.7510274294302757,
+          "bacc_product": 0.6942957118031092
+        },
+        "Reveal": {
+          "claims": 1000,
+          "auroc": 0.8999474011112915,
+          "bacc_product": 0.8508485767524103
+        },
+        "TofuEval-MediaS": {
+          "claims": 1000,
+          "auroc": 0.6673027616307518,
+          "bacc_product": 0.6311464714670634
+        },
+        "TofuEval-MeetB": {
+          "claims": 1000,
+          "auroc": 0.7354206628303496,
+          "bacc_product": 0.7026587809036657
+        },
+        "Wice": {
+          "claims": 349,
+          "auroc": 0.7453920475659606,
+          "bacc_product": 0.657487922705314
+        }
+      },
+      "ci95": {
+        "auroc": [
+          -0.009290707504152373,
+          0.010557940085099754
+        ],
+        "bacc": [
+          -0.011202356282852701,
+          0.011071021238157138
+        ]
+      },
+      "rule": {
+        "1 score alone": false,
+        "2 with the combiner": false,
+        "3 product verdict": true,
+        "4 decided claims": false
+      }
+    },
+    "probe@claude/ship-combiner-2side-a02429+lumen-ground-xsmall": {
+      "auroc": 0.7458713742626462,
+      "bacc_held_out_cut": 0.6851297089954543,
+      "auroc_combined": 0.7842822989482023,
+      "bacc_combined": 0.702800340602634,
+      "bacc_product": 0.6847832558667586,
+      "coverage": 0.02790091264667536,
+      "precision": 0.9906542056074766,
+      "precision_ci95": [
+        0.9490274574305587,
+        0.9997634129632375
+      ],
+      "subsets": {
+        "AggreFact-CNN": {
+          "claims": 459,
+          "auroc": 0.6518220338983051,
+          "bacc_product": 0.6235805084745762
+        },
+        "AggreFact-XSum": {
+          "claims": 777,
+          "auroc": 0.7137811294747585,
+          "bacc_product": 0.6015891108136406
+        },
+        "ClaimVerify": {
+          "claims": 1000,
+          "auroc": 0.8166394989704873,
+          "bacc_product": 0.7574639670555937
+        },
+        "ExpertQA": {
+          "claims": 1000,
+          "auroc": 0.5619000841086093,
+          "bacc_product": 0.5442308556606379
+        },
+        "FactCheck-GPT": {
+          "claims": 1000,
+          "auroc": 0.7926511922134123,
+          "bacc_product": 0.7154610347132865
+        },
+        "Lfqa": {
+          "claims": 1000,
+          "auroc": 0.8671222506393862,
+          "bacc_product": 0.8007161125319693
+        },
+        "RAGTruth": {
+          "claims": 1000,
+          "auroc": 0.7375182001784791,
+          "bacc_product": 0.6648936170212766
+        },
+        "Reveal": {
+          "claims": 1000,
+          "auroc": 0.9055262406902764,
+          "bacc_product": 0.8371308984897404
+        },
+        "TofuEval-MediaS": {
+          "claims": 1000,
+          "auroc": 0.6640603083266462,
+          "bacc_product": 0.6345096197130723
+        },
+        "TofuEval-MeetB": {
+          "claims": 1000,
+          "auroc": 0.7261728740409207,
+          "bacc_product": 0.6893648763853368
+        },
+        "Wice": {
+          "claims": 349,
+          "auroc": 0.7673913043478261,
+          "bacc_product": 0.6636752136752136
+        }
+      },
+      "ci95": {
+        "auroc": [
+          0.00038505692864420634,
+          0.014428249212910079
+        ],
+        "bacc": [
+          -0.012440924512528487,
+          0.005819366490523288
+        ]
+      },
+      "rule": {
+        "1 score alone": false,
+        "2 with the combiner": false,
+        "3 product verdict": true,
+        "4 decided claims": false
+      }
+    }
+  }
+}

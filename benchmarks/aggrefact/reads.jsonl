@@ -25,3 +25,5 @@
 {"at": "2026-12-09", "tier": "dev", "purpose": "combiner shipping run 1: product signals at 3dbf54a; keep rule not met twice, no weights shipped", "candidate": "lumen@3dbf54a", "milestone": "ship-combiner", "run": 48291373993}
 {"at":"2026-12-08","tier":"dev","purpose":"margin under a release-risk cap: M57 code built at margin 0.45 for offline replay","candidate":"lumen@abl-m57-margin45","milestone":"M57","run":47966879601}
 {"at":"2026-12-08","tier":"test","purpose":"published figure after the margin refit: NLI margin 0.35 under the 5% release-risk cap, standard and high assurance","candidate":"lumen@ab25b74, lumen@ab25b74:high","milestone":"M57","run":47998353616}
+{"at": "2026-12-14", "tier": "dev", "purpose": "stage 8 variant B: shipped and both fine-tuned verifiers, product verdict; neither kept", "candidate": "lumen@claude/ship-combiner-2side-a02429+lumen-ground", "milestone": "grounding-s8", "run": 49177623856}
+{"at": "2026-12-14", "tier": "dev", "purpose": "stage 8 variant B: probe signals for keep-rule lines 2 and 4; neither kept", "candidate": "lumen@claude/ship-combiner-2side-a02429+lumen-ground", "milestone": "grounding-s8", "run": 49182241676}
