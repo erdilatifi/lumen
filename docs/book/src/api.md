@@ -44,7 +44,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 
 ## Checking an answer you already have
 
-`POST /v1/verify` takes a `lumen-verify/0.1` request, an answer and the passages it was written from, and returns a verdict, reasons and evidence offsets for every sentence. The format is in `docs/verify-format.md`.
+`POST /v1/verify` takes a `lumen-verify/0.1` request, an answer and the passages it was written from, and returns a verdict, reasons and evidence offsets for every sentence. The format is in `docs/verify-format.md`. The [`/verify` page](verify.md) has a Docker command and the OpenAPI schema.
 
 ```
 curl -H "Authorization: Bearer $LUMEN_KEY" -H "Content-Type: application/json" \
