@@ -197,7 +197,10 @@ impl ProxyState {
             enforcer.check_assurance(config.assurance.as_deref())?;
         }
         if config.verify_permits == 0 {
-            return startup("--verify-permits must be at least 1".into());
+            return startup("--permits must be at least 1".into());
+        }
+        if config.upstream_timeout.is_zero() || config.max_response_bytes == 0 {
+            return startup("--timeout and --max-response-bytes must be at least 1".into());
         }
         let upstream = Upstream::new(
             &config.upstream,
