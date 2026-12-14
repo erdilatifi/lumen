@@ -43,8 +43,9 @@ def product_scorer(margin: float, built: float | None) -> Scorer:
 
 def variant_scorer(selector: premises.Selector) -> Scorer:
     def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
-        doc = tuple(record["passages"])
-        return [selector.best(doc, s["text"]) >= SUPPORTED_AT + selector.margin for s in rows]
+        doc, question = tuple(record["passages"]), record.get("question") or ""
+        claims = [" ".join(selector.splitter.claim(s["text"])) for s in rows]
+        return [selector.best(doc, claim, question) >= SUPPORTED_AT + selector.margin for claim in claims]
 
     return score
 

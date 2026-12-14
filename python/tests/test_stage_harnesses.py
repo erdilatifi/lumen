@@ -370,6 +370,20 @@ def test_product_splitter_talks_one_line_at_a_time() -> None:
     assert splitter.claim("anything") == ["é"]
 
 
+def test_the_question_is_put_in_front_only_when_nothing_holds() -> None:
+    seen: list[str] = []
+
+    def score(claim: str, found: list[str]) -> list[float]:
+        seen.extend(found)
+        return [0.9 if p.startswith("What is flushed? ") else 0.1 for p in found]
+
+    selector = premises.Selector("closest3-gated", score, 0.35)
+    assert selector.best("The cache is flushed daily.", "The cache empties.", "What is\nflushed?") == 0.9
+    seen.clear()
+    assert selector.best("The index is rebuilt weekly.", "The cache empties.") == 0.1
+    assert not any(p.startswith("What") for p in seen)
+
+
 def test_parity_says_where_the_python_side_differs() -> None:
     def side(*found: tuple[str, float, str]) -> dict[str, Any]:
         return {"sentences": [{"verdict": v, "score": s, "reasons": [r] if r else []} for v, s, r in found]}

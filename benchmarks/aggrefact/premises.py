@@ -41,6 +41,7 @@ ABBREVIATIONS = (
 CLAUSE = re.compile(r";\s+|,\s+(?:and|but|while|whereas|although|so)\s+", re.IGNORECASE)
 SAME_SCORE = 0.005
 SUPPORTED = 0.5
+PARTIAL = 0.2
 RECORD_MARGIN = 0.45
 VARIANTS = ("closest3", "closest3-gated", "chunks400", "embed3")
 BASE = "closest3"
@@ -257,7 +258,7 @@ class Selector:
                 self.cache["vectors"] = self.embed(found)
         return self.cache
 
-    def scored(self, doc: str | tuple[str, ...], claim: str) -> list[float]:
+    def scored(self, doc: str | tuple[str, ...], claim: str, question: str = "") -> list[float]:
         cache = self.parts(doc)
         parts, groups = cache["parts"], cache["groups"]
         if not parts:
@@ -286,19 +287,28 @@ class Selector:
                 scores += self.score(claim, [joined_cover])
                 candidates = candidates + [joined_cover]
         if max(scores, default=0.0) < SUPPORTED:
+            scores = self.in_context(question, claim, candidates, scores)
+        if max(scores, default=0.0) < SUPPORTED:
             held = self.held(claim, candidates)
             if held is not None:
                 return [held]
         return scores
 
+    def in_context(self, question: str, claim: str, candidates: list[str], scores: list[float]) -> list[float]:
+        asked = " ".join(question.split())
+        if not asked or not candidates or self.score(claim, [asked])[0] >= PARTIAL:
+            return scores
+        lifted = self.score(claim, [f"{asked} {premise}" for premise in candidates])
+        return [max(pair) for pair in zip(scores, lifted, strict=True)]
+
     def held(self, claim: str, candidates: list[str]) -> float | None:
         found = [max(self.score(part, candidates), default=0.0) for part in clauses(claim)]
         return min(found) if any(s >= SUPPORTED for s in found) else None
 
-    def best(self, doc: str | tuple[str, ...], claim: str) -> float:
+    def best(self, doc: str | tuple[str, ...], claim: str, question: str = "") -> float:
         if any(verbatim(claim, prose) for prose in self.parts(doc)["prose"]):
             return 1.0
-        return float(max(self.scored(doc, claim), default=0.0))
+        return float(max(self.scored(doc, claim, question), default=0.0))
 
 
 def sentence_record(score: float) -> dict[str, Any]:
