@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useApp } from "@/state/app";
 import CorpusScreen from "./corpus";
@@ -37,5 +37,28 @@ describe("CorpusScreen", () => {
     await screen.findByRole("button", { name: /two\.md/ }, slow);
     expect(screen.queryByText("text of one")).toBeNull();
     expect(screen.getByText("Pick a document")).toBeInTheDocument();
+  });
+
+  it("forgets what one collection refused when the collection changes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? new Response(JSON.stringify({ title: "that folder is empty" }), { status: 400 })
+          : new Response(JSON.stringify(answer(path))),
+      ),
+    );
+    useApp.setState({ collection: "one" });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CorpusScreen />
+      </QueryClientProvider>,
+    );
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Ingest" }, slow), { button: 0 });
+    fireEvent.change(screen.getByPlaceholderText(/rust-book/), { target: { value: "empty" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Ingest$/ }));
+    await screen.findByText(/that folder is empty/, {}, slow);
+    act(() => useApp.getState().setCollection("two"));
+    await waitFor(() => expect(screen.queryByText(/that folder is empty/)).toBeNull(), slow);
   });
 });
