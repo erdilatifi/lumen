@@ -9,9 +9,12 @@ The tools that stages B5 to B7 measure with, checked on the shipped model (`nli-
 | `ragtruth_risk.py` | Yes. It reproduces the recorded M57 release risk exactly. |
 | `premises.py` | For ranking variants only. It is close to the product on average, not claim for claim. |
 | `premises.py` on 4-core runners | Yes, the workflow step runs. P-B5 latency counts from there. |
-| `calibrate_tier.py`, `cascade_band.py` | Not checked here. |
+| `calibrate_tier.py` margin replay | For choosing a margin to try. It can read higher than the product. |
+| `calibrate_tier.py` combiner refit | Yes. It runs on the shipped model's dev shards and its product column matches. |
 
 **Rule for B5.** Python harness numbers only rank variants. Every keep decision and every reported figure comes from the product itself (`lumen@<ref>+<backend>`) on the same shards.
+
+**Rule for B7.** A margin picked from the replay grid is confirmed by a product run built at that margin, with its RAGTruth risk measured there, before it is kept.
 
 ## RAGTruth fit release risk
 
@@ -30,6 +33,7 @@ All runs use the same 1,590 fit requests of the logged read (records sha `c35174
 - PR #33 moves 183 sentences into `supported` (6 of them hallucinated) and 11 out (1 hallucinated). Its set-cover premise (`5f16610`) raises scores past the line.
 - Released answers go from 1282 to 1292 and errors from 62 to 66: 13 answers newly released (2 with an error), 3 newly carrying an error, 3 removed (1 with an error).
 - No release tag contains `5f16610`, so published versions do not carry it. The next release would.
+- The guarded Python `closest3-gated` reads 0.0492 (63 / 1280, coverage 0.8050, 0.0348 to 0.0643) on the same requests, under the cap the product exceeds; without the guards it reads 0.0589 (78 / 1325). A Python risk figure cannot stand in for the product's (`btm-b3-ragtruth-risk-variant.md`).
 - `2629cdd` and `bb1e35e` were run on the 422 answers whose sentences differ between M57 and `main` in span, verdict, score or reasons. The other 1,168 reports are taken from the `main` run.
 
 ## Premise parity
@@ -52,6 +56,21 @@ What still differs, with the guards on: 73 claim decisions, 72 of them from a sc
 
 - Scores. The same premise and claim, with the same model and tokenizer files on one machine, give 0.4008 in the product and 0.473 in Python (0.4615 with graph optimisation at basic or off). The product links ONNX Runtime 1.31.0; the local Python had 1.32.0. The dev runs used 1.31.0 in Python and still differ, so the runtime version alone is not shown to be the cause.
 - The guards see the Python scores, so where a score differs the premise they read can differ too.
+
+## B7 margin replay
+
+The grid scores shards built at margin 0.45 and replays each lower margin from the stored verdicts. The margin also decides how much the product reads: the whole chunk and the set cover are tried only when no first premise scores `supported` plus the margin. So a higher build margin can reach higher scores than a product built at the lower one.
+
+Checked on the first 300 logged fit requests (2,332 sentences), shipped model, product build of `main`:
+
+| Replay | Against a product run at | `supported` differs | Scores differ by more than 0.005 |
+| --- | --- | ---: | ---: |
+| 0.45 to 0.35 | 0.35 (the recorded `main` reports) | 0 | 52 |
+| 0.45 to 0.05 | 0.05 | 3, all `supported` in the replay only | 125 |
+
+## B7 combiner refit
+
+Leave one subset out over 9,585 dev claims: balanced accuracy 66.85 to 67.07, gain 0.22 (needs 0.50), worst subset -1.25. No weights are committed. Swap, human and RAGTruth floors were not measured, since the gain already stops it (`btm-b3-combiner-refit.md`).
 
 ## 4-core runner step
 
