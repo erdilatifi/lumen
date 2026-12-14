@@ -89,7 +89,7 @@ class ProductSplitter:
     def __init__(self, *command: str) -> None:
         self.process = subprocess.Popen(list(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
 
-    def ask(self, request: dict[str, str]) -> dict[str, Any]:
+    def ask(self, request: dict[str, Any]) -> dict[str, Any]:
         assert self.process.stdin and self.process.stdout
         self.process.stdin.write(json.dumps(request) + "\n")
         self.process.stdin.flush()
@@ -104,6 +104,13 @@ class ProductSplitter:
 
     def claim(self, text: str) -> list[str]:
         return self.ask({"claim": text})["sentences"]
+
+    def guard(
+        self, claim: str, passages: list[str], evidence: list[str], question: str, quoted: bool
+    ) -> dict[str, Any]:
+        return self.ask(
+            {"check": claim, "passages": passages, "evidence": evidence, "question": question, "quoted": quoted}
+        )
 
 
 Splitter = RegexSplitter | ProductSplitter
@@ -234,6 +241,7 @@ class Selector:
         count: Callable[[str], int] | None = None,
         embed: Embed | None = None,
         splitter: Splitter | None = None,
+        guards: bool = True,
     ) -> None:
         if variant not in VARIANTS:
             raise ValueError(f"unknown variant {variant}")
@@ -244,6 +252,8 @@ class Selector:
         self.variant, self.score, self.margin = variant, score, margin
         self.count, self.embed = count, embed
         self.splitter = splitter or RegexSplitter()
+        self.guard = getattr(self.splitter, "guard", None) if guards else None
+        self.evidence: list[str] = []
         self.cache: dict[str, Any] = {}
 
     def parts(self, doc: str | tuple[str, ...]) -> dict[str, Any]:
@@ -258,21 +268,28 @@ class Selector:
                 self.cache["vectors"] = self.embed(found)
         return self.cache
 
+    def ranked(self, scores: list[float], texts: list[str]) -> list[float]:
+        found = sorted(zip(scores, texts, strict=True), key=lambda pair: -pair[0])
+        self.evidence = [text for score, text in found if score >= PARTIAL]
+        return scores
+
     def scored(self, doc: str | tuple[str, ...], claim: str, question: str = "") -> list[float]:
+        self.evidence = []
         cache = self.parts(doc)
         parts, groups = cache["parts"], cache["groups"]
         if not parts:
             return []
         if self.variant == "chunks400":
-            return self.score(claim, cache["chunks"])
+            return self.ranked(self.score(claim, cache["chunks"]), cache["chunks"])
         if self.variant == "embed3":
             similar = cache["vectors"] @ self.embed([QUERY_PREFIX + claim])[0]
             order = sorted(range(len(parts)), key=lambda i: -float(similar[i]))[:PREMISES]
-            return self.score(claim, [parts[i] for i in order])
+            similar_parts = [parts[i] for i in order]
+            return self.ranked(self.score(claim, similar_parts), similar_parts)
         candidates = closest(claim, parts, PREMISES)
         scores = list(self.score(claim, candidates))
         if self.variant == BASE:
-            return scores
+            return self.ranked(scores, candidates)
         spread = bool(candidates) and overlap(claim, candidates[0]) < WINDOW_BELOW
         if spread and all(s < SUPPORTED for s in scores):
             joined = closest(claim, [w for group in groups for w in windows(group)], WINDOWS)
@@ -294,7 +311,7 @@ class Selector:
             held = self.held(claim, candidates)
             if held is not None:
                 return [held]
-        return scores
+        return self.ranked(scores, candidates)
 
     def in_context(self, question: str, claim: str, candidates: list[str], scores: list[float]) -> list[float]:
         asked = " ".join(question.split())
@@ -304,8 +321,25 @@ class Selector:
         return [max(pair) for pair in zip(scores, lifted, strict=True)]
 
     def held(self, claim: str, candidates: list[str]) -> float | None:
-        found = [max(self.score(part, candidates), default=0.0) for part in clauses(claim)]
-        return min(found) if any(s >= SUPPORTED for s in found) else None
+        read = [list(self.score(part, candidates)) for part in clauses(claim)]
+        found = [max(scores, default=0.0) for scores in read]
+        holding = [(best, scores.index(best)) for best, scores in zip(found, read, strict=True) if best >= SUPPORTED]
+        if not holding:
+            return None
+        self.evidence = [candidates[i] for _, i in sorted(holding, key=lambda pair: (-pair[0], pair[1]))]
+        return min(found)
+
+    def sentence(self, doc: str | tuple[str, ...], claim: str, question: str = "") -> dict[str, Any]:
+        score = self.best(doc, claim, question)
+        record = sentence_record(score)
+        if self.guard is None or score < SUPPORTED:
+            return record
+        passages = [doc] if isinstance(doc, str) else list(doc)
+        quoted = any(verbatim(claim, prose) for prose in self.parts(doc)["prose"])
+        found = self.guard(claim, passages, [] if quoted else self.evidence, question, quoted)
+        if found["blocked"] is None:
+            return record
+        return {**record, "verdict": found["blocked"], "reasons": found["reasons"]}
 
     def best(self, doc: str | tuple[str, ...], claim: str, question: str = "") -> float:
         if any(verbatim(claim, prose) for prose in self.parts(doc)["prose"]):
@@ -324,11 +358,13 @@ def sentence_record(score: float) -> dict[str, Any]:
 
 
 def entry(selector: Selector, doc: str, claim: str) -> dict[str, Any]:
-    scores = [selector.best(doc, part) for part in selector.splitter.claim(claim)]
+    from ablation import sentence_ok
+
+    found = [selector.sentence(doc, part) for part in selector.splitter.claim(claim)]
     return {
-        "pred": int(bool(scores) and all(s >= SUPPORTED + selector.margin for s in scores)),
-        "score": min(scores, default=0.0),
-        "sentences": [sentence_record(s) for s in scores],
+        "pred": int(bool(found) and all(sentence_ok(s, selector.margin) for s in found)),
+        "score": min((s["score"] for s in found), default=0.0),
+        "sentences": found,
     }
 
 
@@ -423,9 +459,16 @@ def selectors(args: argparse.Namespace) -> tuple[dict[str, Selector], Any]:
     embed = Embedder(Path(args.embedder), args.threads) if args.embedder else None
     binary = getattr(args, "splits", None)
     splitter = ProductSplitter(binary) if binary else RegexSplitter()
-    built = {v: Selector(v, backend, margin, backend.count, embed, splitter) for v in args.variants}
+    guards = not getattr(args, "no_guards", False)
+    built = {v: Selector(v, backend, margin, backend.count, embed, splitter, guards) for v in args.variants}
     meta = {
-        v: {"name": f"{backend.record['name']} {v}", "backend": backend.record["name"], "margin": margin} for v in built
+        v: {
+            "name": f"{backend.record['name']} {v}",
+            "backend": backend.record["name"],
+            "margin": margin,
+            "guards": selector.guard is not None,
+        }
+        for v, selector in built.items()
     }
     return built, meta
 
@@ -711,6 +754,7 @@ def main() -> None:
     scoring.add_argument("--embedder", help="directory of the ONNX embedder, needed for embed3")
     scoring.add_argument("--threads", type=int, default=2)
     scoring.add_argument("--splits", help="the built lumen-verify `splits` example, for the product's sentence splits")
+    scoring.add_argument("--no-guards", action="store_true", help="score premises only, without the product's blocks")
     scoring.add_argument("--out", required=True)
     scored = commands.add_parser("run", parents=[scoring], help="score one dev subset")
     scored.add_argument("--subset", required=True)

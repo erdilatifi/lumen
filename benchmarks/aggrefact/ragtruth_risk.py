@@ -13,8 +13,7 @@ import keep
 import premises
 import sentence_rules
 import ship
-from ablation import SUPPORTED_AT, sentence_ok
-
+from ablation import sentence_ok
 from lumen_lab import reference
 
 Scorer = Callable[[dict[str, Any], list[dict[str, Any]]], list[bool]]
@@ -45,7 +44,7 @@ def variant_scorer(selector: premises.Selector) -> Scorer:
     def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
         doc, question = tuple(record["passages"]), record.get("question") or ""
         claims = [" ".join(selector.splitter.claim(s["text"])) for s in rows]
-        return [selector.best(doc, claim, question) >= SUPPORTED_AT + selector.margin for claim in claims]
+        return [sentence_ok(selector.sentence(doc, claim, question), selector.margin) for claim in claims]
 
     return score
 
@@ -194,6 +193,8 @@ def run_measure(args: argparse.Namespace) -> None:
     found = measure(records, reports, scorer, backend, margin)
     point = found["verdict_point"]
     result = {"split": reference.FIT, "records_sha256": sha, "scorer": name, "runs": {name: found}}
+    if args.variant:
+        result["guards"] = not args.no_guards
     lines = [
         f"# RAGTruth fit release risk, `{name}`",
         "",
@@ -228,6 +229,7 @@ def main() -> None:
     measured.add_argument("--embedder")
     measured.add_argument("--splits", help="the built lumen-verify `splits` example, for --variant")
     measured.add_argument("--threads", type=int, default=2)
+    measured.add_argument("--no-guards", action="store_true", help="for --variant, without the product's blocks")
     measured.add_argument("--out", required=True)
     measured.set_defaults(func=run_measure)
     args = parser.parse_args()

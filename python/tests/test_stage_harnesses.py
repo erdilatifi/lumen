@@ -390,6 +390,37 @@ def test_the_kept_long_chunks_stay_candidates_for_later_steps() -> None:
     assert selector.best(doc, "Nothing here is about oceans, tides or ships.", "What holds what?") == 0.1
 
 
+class Guarded(premises.RegexSplitter):
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, list[str], bool]] = []
+
+    def guard(
+        self, claim: str, passages: list[str], evidence: list[str], question: str, quoted: bool
+    ) -> dict[str, Any]:
+        self.asked.append((claim, evidence, quoted))
+        return {"blocked": "contradicted", "reasons": ["number_mismatch"]}
+
+
+@pytest.mark.parametrize("guards", [True, False])
+def test_the_product_blocks_hold_a_passing_sentence_unless_switched_off(guards: bool) -> None:
+    doc = "The cache holds nine entries. Nothing else is stored there."
+    splitter = Guarded()
+    selector = premises.Selector(
+        "closest3-gated", lambda claim, found: [0.9] * len(found), 0.35, splitter=splitter, guards=guards
+    )
+    found = premises.entry(selector, doc, "The cache holds two entries.")
+    assert found["pred"] == int(not guards)
+    assert found["sentences"][0]["reasons"] == (["number_mismatch"] if guards else ["low_margin"])
+    assert [evidence[0] for _, evidence, _ in splitter.asked] == (["The cache holds nine entries."] if guards else [])
+
+
+def test_a_quoted_sentence_is_checked_as_quoted() -> None:
+    splitter = Guarded()
+    selector = premises.Selector("closest3-gated", lambda claim, found: [0.1] * len(found), 0.35, splitter=splitter)
+    selector.sentence("The cache holds nine entries. Done.", "The cache holds nine entries.")
+    assert splitter.asked == [("The cache holds nine entries.", [], True)]
+
+
 def test_parity_says_where_the_python_side_differs() -> None:
     def side(*found: tuple[str, float, str]) -> dict[str, Any]:
         return {"sentences": [{"verdict": v, "score": s, "reasons": [r] if r else []} for v, s, r in found]}
