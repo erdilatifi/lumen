@@ -1945,8 +1945,8 @@ mod tests {
             name: id.into(),
             collection_id: None,
             eval_set_id: None,
-            stage: None,
-            data_source: None,
+            stage: String::new(),
+            data_source: String::new(),
             notes: None,
             created_at: 0,
         };
