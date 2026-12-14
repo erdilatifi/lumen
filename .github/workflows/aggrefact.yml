@@ -365,7 +365,8 @@ jobs:
         run: |
           uv venv .venv-premises
           grep -E '^(pandas|pyarrow|huggingface_hub)==' benchmarks/aggrefact/requirements.txt > "$RUNNER_TEMP/requirements.txt"
-          for package in numpy onnxruntime tokenizers; do
+          echo "onnxruntime==1.31.0" >> "$RUNNER_TEMP/requirements.txt"
+          for package in numpy tokenizers; do
             version=$(awk -v name="name = \"$package\"" '$0 == name { getline; gsub(/version = |"/, ""); print; exit }' python/uv.lock)
             echo "$package==$version" >> "$RUNNER_TEMP/requirements.txt"
           done
