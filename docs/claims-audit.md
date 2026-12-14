@@ -6,7 +6,7 @@ Verdicts: **holds** (the evidence supports the claim as written), **fixed** (the
 
 `lumen-lab check-claims` runs in CI and fails when an evidence file or test named here is missing, when a location is past the end of its file, when an unproven row names no open item, when a ledger row names no committed file, or when a number in the launch drafts or on the Limits page is in no ledger row and no file its paragraph names. Hands-on checks of formats, citation spans, abstention, `lumen verify` and offline use are reproducible with `benchmarks/m48/capabilities.py` (`benchmarks/results/m48-capabilities.md`).
 
-705 claims: holds 667, fixed 34, reworded 2, unproven-blocked 2.
+714 claims: holds 676, fixed 34, reworded 2, unproven-blocked 2.
 
 ## README
 
@@ -742,3 +742,17 @@ Verdicts: **holds** (the evidence supports the claim as written), **fixed** (the
 | AG5 | Book: published leaderboard rows, not rerun | `docs/book/src/aggrefact.md:43` | `benchmarks/results/aggrefact-2026-12-07.md`; `docs/devlog/M50.md` | compared with the result file, M50; the published figures were read from the linked leaderboard | holds |
 | AG6 | Book: run method, failures and peak memory | `docs/book/src/aggrefact.md:54` | `benchmarks/results/aggrefact-2026-12-08-m57-capped.md`; `docs/devlog/M57.md` | compared with the result file, M57 margin cap | holds |
 | AG7 | Book: licences | `docs/book/src/aggrefact.md:60` | `benchmarks/results/aggrefact-2026-12-08-m57-capped.md`; `docs/devlog/M57.md` | compared with the result file, M57 margin cap | holds |
+
+## Verify page and model choice
+
+| # | Claim | Location | Evidence | How it was checked | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| V1 | /v1/verify returns a verdict, reasons and evidence offsets per sentence with no collection, ingest or LLM | `docs/book/src/verify.md:3` | `crates/lumen-server/tests/api.rs::verify_needs_a_key_unless_opened`; `deploy/verify/smoke.py`; `.github/workflows/verify-docker.yml` | the smoke script posts requests to a fresh container with no collection and no provider | holds |
+| V2 | The Docker command downloads the verifier into a volume and serves /v1/verify on loopback without a key | `docs/book/src/verify.md:8` | `deploy/verify/smoke.py`; `.github/workflows/verify-docker.yml` | CI runs the command as written on the page, against the published image and against the image built from the commit | holds |
+| V3 | Without LUMEN_VERIFY_OPEN the route needs an API key | `docs/book/src/verify.md:11` | `crates/lumen-server/tests/api.rs::verify_needs_a_key_unless_opened` | test read | holds |
+| V4 | A field added after the latest release is refused with 400 by the released image | `docs/book/src/verify.md:13` | `crates/lumen-verify/src/format.rs` deny_unknown_fields | implementation read; options.signals is not in v0.1.2 | holds |
+| V5 | Errors are problem details with content type application/problem+json and the listed statuses | `docs/book/src/verify.md:27` | `crates/lumen-server/src/api/error.rs`; `crates/lumen-server/src/api/verify.rs`; `crates/lumen-server/tests/api.rs::verify_rejects_oversized_bodies_and_bursts`; `deploy/verify/smoke.py`; `.github/workflows/verify-docker.yml` | 200, 400, 403 and 413 run in CI; the rest read in the code | holds |
+| V6 | The schema on the page is generated from the request and response types, and CI checks it and real requests against the server | `docs/book/src/verify.md:43` | `deploy/verify/openapi_page.py`; `deploy/verify/smoke.py`; `.github/workflows/verify-docker.yml`; `.github/workflows/ci.yml` OpenAPI contract step | CI job run on the pull request | holds |
+| V7 | The pre-M49 pipeline used a relevance check trained on MS MARCO (non-commercial) and an embedder whose terms could not be checked | `docs/book/src/models.md:23` | `docs/adr/0019-commercial-default-models.md`; `configs/pipelines/m48-default.yaml` | each sentence compared with the ADR | holds |
+| V8 | Both were replaced by IBM granite models whose cards state MS MARCO is not used; the verifier stayed because SNLI and MultiNLI allow commercial use | `docs/book/src/models.md:23` | `docs/adr/0019-commercial-default-models.md`; `configs/pipelines/default.yaml`; `crates/lumen-server/tests/configs.rs` | each sentence compared with the ADR | holds |
+| V9 | The replacements matched within paired 95% intervals on every dev set and cost about 60 to 110 ms and 133 to 162 MB | `docs/book/src/models.md:25` | `docs/adr/0019-commercial-default-models.md`; `benchmarks/results/m49-profiles-rust.md`; `benchmarks/results/m49-profiles-rmcp.md` | numbers compared with the ADR | holds |
