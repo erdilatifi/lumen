@@ -1,0 +1,410 @@
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "aggrefact"))
+
+import calibrate_tier
+import cascade_band
+import judge_tier
+import keep
+import premises
+import run
+import sentence_rules
+
+DOC = (
+    "The harbour opened in 1901. Fishing boats left daily.\n\n"
+    "Mr. Lund managed the harbour for nine years. It rained often. "
+    "A ferry service to Norway began later."
+)
+
+
+class Scores:
+    def __init__(self, held: str) -> None:
+        self.held, self.seen = held, []
+
+    def __call__(self, claim: str, found: list[str]) -> list[float]:
+        self.seen.append(list(found))
+        return [0.99 if self.held in p else 0.1 for p in found]
+
+
+def shard(tmp_path: Path, subsets: dict[str, list[dict[str, Any]]], split: str = "dev") -> Path:
+    out = tmp_path / "shards"
+    out.mkdir(exist_ok=True)
+    for name, records in subsets.items():
+        body = {
+            "format": run.SHARD_FORMAT,
+            "split": split,
+            "subset": name,
+            "run": {"id": "1", "commit": "c"},
+            "records": records,
+        }
+        (out / f"{name}.json").write_text(json.dumps(body), encoding="utf-8")
+    return out
+
+
+def record(i: int, label: int, systems: dict[str, Any]) -> dict[str, Any]:
+    return {"i": i, "label": label, "claim_chars": 5, "claim_words": 1, "claim_named": False, "systems": systems}
+
+
+def sentences(*scores: float) -> dict[str, Any]:
+    return {
+        "pred": int(all(s >= 0.55 for s in scores)),
+        "score": min(scores),
+        "ms": 100.0,
+        "error": None,
+        "sentences": [premises.sentence_record(s) for s in scores],
+    }
+
+
+def risk_report(tmp_path: Path, risk: float, margin: float, name: str = "risk.json") -> Path:
+    path = tmp_path / name
+    run_ = {"verifier": {"backend": "m", "uncertain_margin": margin}, "verdict_point": {"risk": risk}}
+    path.write_text(json.dumps({"split": "fit", "runs": {"nli": run_}}), encoding="utf-8")
+    return path
+
+
+def floors_file(tmp_path: Path, wrong: int = 0, extra: dict[str, Any] | None = None) -> Path:
+    def rows(total: int) -> list[dict[str, Any]]:
+        out = []
+        for i in range(total):
+            label = "unsupported" if i < wrong else "supported"
+            entry = {**sentences(0.99), **(extra or {})}
+            out.append({"id": f"r{i}", "label": label, "claim_words": 3, "claim_named": False, "entry": entry})
+        return out
+
+    path = tmp_path / "floors.json"
+    path.write_text(json.dumps({"swaps": rows(106), "human": rows(100)}), encoding="utf-8")
+    return path
+
+
+def test_floors_need_every_figure(tmp_path: Path) -> None:
+    risk = risk_report(tmp_path, 0.04, 0.05)
+    held = keep.floors(floors_file(tmp_path, wrong=5), lambda e: e["pred"], risk)
+    assert (held["swaps"], held["human"], held["passes"]) == (101, 95, True)
+    assert not keep.floors(floors_file(tmp_path, wrong=6), lambda e: e["pred"], risk)["swaps_passes"]
+    assert keep.floors(floors_file(tmp_path), lambda e: e["pred"], None)["passes"] is False
+    with pytest.raises(SystemExit):
+        keep.risk(risk, margin=0.35)
+
+
+def test_interval_of_a_uniform_gain_excludes_zero() -> None:
+    labels = np.array([1, 0] * 50)
+    groups = np.array(["a"] * 100)
+    worse = labels.copy()
+    worse[:20] = 1 - worse[:20]
+    found = keep.gain(labels, groups, labels, worse)
+    assert found["passes"] and found["ci95"][0] > 0
+    assert not keep.gain(labels, groups, worse, labels)["passes"]
+
+
+def test_closest_three_reads_only_the_closest() -> None:
+    score = Scores("ferry")
+    selector = premises.Selector("closest3", score, 0.05)
+    selector.best(DOC, "Mr. Lund managed the harbour.")
+    assert len(score.seen) == 1 and len(score.seen[0]) == 3
+
+
+def test_gated_reads_the_whole_document_only_without_a_decisive_premise() -> None:
+    claim = "The harbour was painted turquoise by volunteers."
+    decided = Scores("harbour")
+    premises.Selector("closest3-gated", decided, 0.05).best(DOC, claim)
+    assert len(decided.seen) == 1
+    undecided = Scores("zzz")
+    premises.Selector("closest3-gated", undecided, 0.05).best(DOC, claim)
+    assert len(undecided.seen) > 2
+
+
+def test_chunks_cut_on_sentences_and_keep_the_best() -> None:
+    parts = ["one two three", "four five six", "seven eight nine"]
+    assert premises.token_chunks(parts, lambda t: len(t.split()), 6) == [
+        "one two three four five six",
+        "seven eight nine",
+    ]
+    score = Scores("ferry")
+    selector = premises.Selector("chunks400", score, 0.05, count=lambda t: len(t.split()))
+    assert selector.best(DOC, "A ferry began.") == 0.99
+
+
+def test_embedder_ranks_the_premises() -> None:
+    def embed(texts: list[str]) -> np.ndarray:
+        return np.array([[1.0, 0.0] if "rained" in t or t.startswith("Represent") else [0.0, 1.0] for t in texts])
+
+    score = Scores("rained")
+    premises.Selector("embed3", score, 0.05, embed=embed).best(DOC, "Weather.")
+    assert score.seen[0][0] == "It rained often."
+    with pytest.raises(ValueError):
+        premises.Selector("embed3", score, 0.05)
+
+
+def test_entry_takes_the_weakest_sentence_and_records_margin_reasons() -> None:
+    selector = premises.Selector("closest3", Scores("nine years"), 0.05)
+    found = premises.entry(selector, DOC, "Lund managed nine years. A ferry to Norway began.")
+    assert found["pred"] == 0 and found["score"] == 0.1
+    assert premises.sentence_record(0.7)["reasons"] == ["low_margin"]
+    assert premises.sentence_record(0.96)["verdict"] == "supported"
+
+
+def test_signals_carry_the_request_local_mass() -> None:
+    selector = premises.Selector("closest3", Scores("harbour"), 0.05)
+    found = premises.signals(selector, DOC, "The harbour opened in 1902.", ({}, 1.0))
+    assert set(found) >= {"novel_mass", "local_novel_mass", "cover_score", "atom_score"}
+    assert found["novel_number"] == 1.0
+    assert "local_novel_mass" in run.SIGNALS
+
+
+def premise_shards(tmp_path: Path, flip: str) -> Path:
+    subsets = {}
+    for name in ("A", "B"):
+        records = []
+        for i in range(100):
+            label = i % 2
+            right = sentences(0.99 if label else 0.1)
+            wrong = sentences(0.1 if label else 0.99)
+            systems = {"closest3": wrong if i % 4 < 2 else right, flip: right}
+            records.append(record(i, label, systems))
+        subsets[name] = records
+    return shard(tmp_path, subsets)
+
+
+def test_b5_keeps_a_variant_only_when_every_part_holds(tmp_path: Path) -> None:
+    shards = premise_shards(tmp_path, "chunks400")
+    floors = tmp_path / "f"
+    floors.mkdir()
+    floors_file(tmp_path).replace(floors / "floors-chunks400.json")
+    risk = risk_report(tmp_path, 0.03, 0.35)
+    args = ["judge", "--shards", str(shards), "--variants", "chunks400", "--tier", "accurate", "--margin", "0.05"]
+    out = tmp_path / "b5"
+    sys.argv = ["premises", *args, "--floors", str(floors), "--risk", f"chunks400={risk}", "--out", str(out)]
+    premises.main()
+    result = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
+    assert result["chosen"] == "chunks400"
+    sys.argv = ["premises", *args, "--out", str(out)]
+    premises.main()
+    assert json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))["chosen"] == "closest3"
+
+
+def test_b5_refuses_test_shards(tmp_path: Path) -> None:
+    shards = shard(tmp_path, {"A": [record(0, 1, {"closest3": sentences(0.9)})]}, split="test")
+    with pytest.raises(SystemExit):
+        keep.require_dev([shards])
+
+
+def rule_rows() -> list[dict[str, Any]]:
+    rows = []
+    for name in ("AggreFact-CNN", "Other"):
+        for i in range(100):
+            label = i % 2
+            entry = sentences(0.2, 0.9, 0.9) if label else sentences(0.2, 0.2, 0.9)
+            rows.append({"subset": name, "i": i, "label": label, "systems": {"m": entry}})
+    return rows
+
+
+def test_b6_the_second_lowest_rule_beats_the_control_and_keeps_cnn(tmp_path: Path) -> None:
+    rows = rule_rows()
+    result = sentence_rules.evaluate(rows, "m", 0.05, floors_file(tmp_path), risk_report(tmp_path, 0.02, 0.05))
+    assert result["chosen"] == "second_lowest"
+    assert result["gain"]["passes"] and result["cnn"]["passes"] and result["passes"]
+    assert sentence_rules.evaluate(rows, "m", 0.05)["passes"] is False
+
+
+def test_b6_guarded_sentences_stay_refused_and_single_sentences_keep_todays_rule() -> None:
+    guarded = {"verdict": "unsupported", "score": 0.9, "reasons": ["number_mismatch"]}
+    assert sentence_rules.effective(guarded, 0.05) == 0.0
+    assert sentence_rules.apply("mean", 0.1, sentences(0.3), 0.05) == 0
+    assert sentence_rules.apply("mean", 0.5, sentences(0.3, 0.9), 0.05) == 1
+
+
+def test_b7_margin_needs_a_risk_report_for_every_better_margin(tmp_path: Path) -> None:
+    rows = [
+        {"subset": "A", "i": i, "label": label, "systems": {"m": sentences(score)}}
+        for i, (label, score) in enumerate([(1, 0.99), (1, 0.62), (0, 0.55), (0, 0.1)] * 10)
+    ]
+    risks = {0.45: risk_report(tmp_path, 0.01, 0.45, "a.json")}
+    partial = calibrate_tier.margin_grid(rows, "m", risks)
+    assert partial["chosen"] is None and 0.1 in partial["needs_risk"]
+    for margin in calibrate_tier.GRID[1:]:
+        risks[margin] = risk_report(tmp_path, 0.04 if margin >= 0.1 else 0.09, margin, f"{margin}.json")
+    full = calibrate_tier.margin_grid(rows, "m", risks)
+    assert full["chosen"] == 0.1 and not full["needs_risk"]
+
+
+def combiner_subsets() -> dict[str, dict[int, dict[str, Any]]]:
+    rng = np.random.default_rng(1)
+    subsets: dict[str, dict[int, dict[str, Any]]] = {}
+    for name in ("A", "B", "C"):
+        rows = {}
+        for i in range(120):
+            label = i % 2
+            mass = float(rng.uniform(0.0, 0.2) if label else rng.uniform(0.6, 1.0))
+            entry = sentences(float(rng.uniform(0.4, 1.0)))
+            entry["signals"] = {
+                "novel_number": 0.0,
+                "novel_name": 0.0,
+                "novel_mass": 0.0,
+                "local_novel_mass": mass,
+                "atom_score": entry["score"],
+                "cover_score": entry["score"],
+            }
+            rows[i] = record(i, label, {"m": entry})
+        subsets[name] = rows
+    return subsets
+
+
+def test_b7_combiner_uses_the_request_local_mass(tmp_path: Path) -> None:
+    subsets = combiner_subsets()
+    extra = {"signals": subsets["A"][1]["systems"]["m"]["signals"]}
+    result = calibrate_tier.refit(subsets, "m", 0.05, floors_file(tmp_path, extra=extra))
+    assert result["bacc_gain"] > 0.1 and "novel_mass" in result["model"]["inputs"]
+    assert result["port"] is False
+    del subsets["A"][0]["systems"]["m"]["signals"]["local_novel_mass"]
+    with pytest.raises(SystemExit):
+        calibrate_tier.refit(subsets, "m", 0.05)
+
+
+def judge_setup(tmp_path: Path) -> tuple[Path, Any]:
+    subsets = {}
+    for name in ("A", "B"):
+        records = []
+        for i in range(40):
+            label = i % 2
+            score = 0.5 if i % 8 < 3 else (0.95 if label else 0.05)
+            entry = {"pred": int(score >= 0.55), "score": score, "sentences": [], "ms": 50.0, "error": None}
+            records.append(record(i, label, {"m": entry}))
+        subsets[name] = records
+    shards = shard(tmp_path, subsets)
+
+    def load(subset: str, split: str, token: str | None) -> list[dict[str, Any]]:
+        return [{"doc": f"Fact {i % 2}.", "claim": f"C {i:02d}.", "label": i % 2} for i in range(40)]
+
+    return shards, load
+
+
+def perfect(model: str, body: dict[str, Any]) -> dict[str, Any]:
+    text = body["contents"][0]["parts"][0]["text"]
+    word = "Yes" if "Fact 1." in text else "No"
+    return {
+        "candidates": [{"content": {"parts": [{"text": word}]}}],
+        "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 1, "thoughtsTokenCount": 9},
+    }
+
+
+def test_b11_dry_run_makes_no_call_and_live_needs_a_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shards, load = judge_setup(tmp_path)
+    monkeypatch.setattr(run, "load_subset", load)
+    ledger = tmp_path / "ledger.jsonl"
+    base = ["ask", "--shards", str(shards), "--system", "m", "--band", "0.1", "0.9", "--ledger", str(ledger)]
+
+    def forbidden(model: str, body: dict[str, Any]) -> dict[str, Any]:
+        raise AssertionError("no call in a dry run")
+
+    available = judge_tier.models(today="2026-12-14")
+    judge_tier.run_ask(judge_tier.parser().parse_args(base), available, forbidden)
+    assert "Dry run" in capsys.readouterr().out and not ledger.exists()
+    with pytest.raises(SystemExit):
+        judge_tier.run_ask(judge_tier.parser().parse_args([*base, "--live"]), available, forbidden)
+
+
+def test_b11_stops_before_the_cap_and_resumes(tmp_path: Path) -> None:
+    model = judge_tier.models(today="2026-12-14")["gemini-4-carbon"]
+    items = [judge_tier.Item(f"A:{i}", "One. Two.", "Fact 1.") for i in range(3)]
+    worst = model.cost(judge_tier.request_tokens(model.request(items[0], "One.")), model.max_output_tokens)
+    ledger = tmp_path / "l.jsonl"
+    capped = judge_tier.ask(model, items, ledger, worst, perfect)
+    assert capped["stopped"] == "spending cap" and capped["calls"] == 1 and capped["spent_usd"] <= worst
+    done = judge_tier.ask(model, items, ledger, 10.0, perfect)
+    assert done["stopped"] is None and capped["calls"] + done["calls"] == 6
+    assert judge_tier.ask(model, items, ledger, 10.0, perfect)["calls"] == 0
+    assert judge_tier.verdicts(judge_tier.ledger(ledger), model)["A:0"]["pred"] == 1
+
+
+def test_b11_reply_parsing_and_later_price() -> None:
+    def reply(*texts: str) -> dict[str, Any]:
+        return {"candidates": [{"content": {"parts": [{"text": t} for t in texts]}}]}
+
+    assert judge_tier.parse(reply("Yes.")) == 1
+    assert judge_tier.parse(reply("**No**, it does not")) == 0
+    assert judge_tier.parse(reply("Unclear")) is None
+    assert judge_tier.parse({}) is None
+    assert judge_tier.models(today="2027-01-01")["gemini-3.8-flash"].input == 1.5
+
+
+def test_b11_picks_on_dev_a_and_measures_dev_b(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shards, load = judge_setup(tmp_path)
+    monkeypatch.setattr(run, "load_subset", load)
+    ledger = tmp_path / "ledger.jsonl"
+    base = ["--shards", str(shards), "--system", "m", "--band", "0.1", "0.9", "--ledger", str(ledger)]
+    available = judge_tier.models(today="2026-12-14")
+    names = ["gemini-4-carbon", "gemini-4-hydrogen"]
+    judge_tier.run_ask(
+        judge_tier.parser().parse_args(
+            ["ask", *base, "--models", *names, "--part", "all", "--live", "--cap-usd", "10"]
+        ),
+        available,
+        perfect,
+    )
+    args = judge_tier.parser().parse_args(["score", *base, "--models", *names, "--out", str(tmp_path / "r")])
+    result = judge_tier.score(args, available)
+    assert result["bacc"] == 1.0 and 0.3 < result["escalated_share"] <= 0.5
+    assert result["usd_per_1000_claims"] > 0
+    assert result["checks"]["floors"] is False and result["passes"] is False
+
+
+def test_b11_reads_test_only_after_a_dev_pass(tmp_path: Path) -> None:
+    shards = shard(tmp_path, {"A": [record(0, 1, {"m": sentences(0.9)})]}, split="test")
+    args = judge_tier.parser().parse_args(
+        ["score", "--shards", str(shards), "--system", "m", "--band", "0.1", "0.9", "--ledger", "x", "--out", "y"]
+    )
+    with pytest.raises(SystemExit):
+        judge_tier.shard_rows(args)
+
+
+def tier_rows() -> list[dict[str, Any]]:
+    rows = []
+    for name in ("A", "B"):
+        for i in range(200):
+            label = i % 2
+            hard = i % 10 < 2
+            fast = sentences(0.5 + 0.0001 * i if hard else (0.99 if label else 0.01))
+            accurate = {**sentences(0.99 if label else 0.01), "ms": 900.0}
+            systems = {"f": fast, "a": accurate}
+            rows.append({"subset": name, "i": i, "label": label, "systems": systems})
+    return rows
+
+
+def test_b8_fits_the_smallest_band_that_keeps_the_gain(tmp_path: Path) -> None:
+    result = cascade_band.evaluate(
+        tier_rows(), ("f", "a"), (0.05, 0.05), floors_file(tmp_path), risk_report(tmp_path, 0.02, 0.05), 1500
+    )
+    assert result["dev_b"]["kept"] == pytest.approx(1.0) and 0.1 <= result["dev_b"]["share"] <= 0.3
+    assert result["latency"]["p50_ms"] == 100.0 and result["latency"]["p95_ms"] == 1000.0
+    assert result["passes"]
+    unmeasured = cascade_band.evaluate(tier_rows(), ("f", "a"), (0.05, 0.05))
+    assert unmeasured["passes"] is False and unmeasured["checks"]["peak RAM at most 2.0 GB"] is False
+
+
+def test_b8_merges_the_tiers_into_shards_and_floors(tmp_path: Path) -> None:
+    fast, accurate = sentences(0.6), sentences(0.99)
+    band = [0.4, 0.8]
+    asked = cascade_band.merged(fast, accurate, (0.05, 0.05), band)
+    assert asked["escalated"] and asked["score"] == 0.99 and asked["ms"] == 200.0
+    assert cascade_band.merged(sentences(0.9), accurate, (0.05, 0.05), band)["escalated"] is False
+    found = cascade_band.floor_entries((floors_file(tmp_path), floors_file(tmp_path)), (0.05, 0.05), band)
+    assert len(found["swaps"]) == 106 and found["swaps"][0]["entry"]["escalated"] is False
+    shards = shard(tmp_path, {"A": [record(0, 1, {"f": fast, "a": accurate})]})
+    out = tmp_path / "cascade"
+    cascade_band.write_shards([shards], out, {"fast": "f", "accurate": "a", "margins": [0.05, 0.05], "band": band})
+    written = json.loads((out / "A.cascade.json").read_text(encoding="utf-8"))
+    assert written["split"] == "dev" and written["records"][0]["systems"]["cascade"]["pred"] == 1
+
+
+def test_b8_refuses_an_accurate_tier_that_gains_nothing() -> None:
+    rows = tier_rows()
+    with pytest.raises(SystemExit):
+        cascade_band.evaluate(rows, ("a", "a"), (0.05, 0.05))
