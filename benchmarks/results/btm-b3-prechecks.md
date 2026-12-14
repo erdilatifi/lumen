@@ -1,6 +1,6 @@
 # Beat-the-market, checks before batch 3
 
-The tools that stages B5 to B7 measure with, checked on the shipped model (`nli-deberta-v3-xsmall`, sha `3fac2500c45c`, margin 0.35). Dev and fit splits only. Ledger rows 84 to 92.
+The tools that stages B5 to B7 measure with, checked on the shipped model (`nli-deberta-v3-xsmall`, sha `3fac2500c45c`, margin 0.35). Dev and fit splits only. Ledger rows 84 to 96.
 
 ## Verdict
 
@@ -9,6 +9,7 @@ The tools that stages B5 to B7 measure with, checked on the shipped model (`nli-
 | `ragtruth_risk.py` | Yes. It reproduces the recorded M57 release risk exactly. |
 | `premises.py` | For ranking variants only. It is close to the product on average, not claim for claim. |
 | `premises.py` on 4-core runners | Yes, the workflow step runs. P-B5 latency counts from there. |
+| `cascade_band.py` | Yes for routing, after a fix: it now routes each sentence, as the product does. Fit it on tier shards, and take keep figures from the product's `:high` run. |
 | `calibrate_tier.py` margin replay | For choosing a margin to try. It can read higher than the product. |
 | `calibrate_tier.py` combiner refit | Yes. It runs on the shipped model's dev shards and its product column matches. |
 
@@ -72,12 +73,30 @@ Checked on the first 300 logged fit requests (2,332 sentences), shipped model, p
 
 Leave one subset out over 9,585 dev claims: balanced accuracy 66.85 to 67.07, gain 0.22 (needs 0.50), worst subset -1.25. No weights are committed. Swap, human and RAGTruth floors were not measured, since the gain already stops it (`btm-b3-combiner-refit.md`).
 
+## B8 cascade parity
+
+`cascade_band.py` routed whole claims on the claim score. The product routes each sentence on its fast score (`low <= score < high`), so the harness does the same now, and fitted band bounds are rounded to the 4 decimals the product holds. `ragtruth_risk.py`'s cascade scorer routes the same way.
+
+Checked on 3,300 AggreFact dev claims (300 per subset, 3,806 sentences, 554 routed), band 0.3 to 0.9, both margins 0.35: the merge of the fast and accurate shards against the product's `:high` run (`main` at `068d867`, run 49383656093).
+
+| Subsets | Sentences (routed) | Scores differ by more than 0.005 | Verdicts differ |
+| --- | ---: | ---: | ---: |
+| ExpertQA, FactCheck-GPT, RAGTruth, TofuEval-MeetB | 1,251 (205) | 0 | 0 |
+| all 11 | 3,806 (554) | 270 | 27 |
+
+Over all 3,300 claims, 8 claim decisions differ and balanced accuracy is 67.28 for the merge against 67.07 for the product.
+
+The differences are not from routing. Each system and subset is a separate runner job, and scores differ between jobs for the same input: on sentences no tier swap touches, the `:high` run and the fast run disagree in CNN, ClaimVerify, Lfqa, MediaS and Wice, and match in the other six. The INT8 model does not give bit-identical scores on every runner.
+
+**Rule for B8.** Fit the band with `cascade_band.py`. The keep decision, the escalated share, latency and every reported figure come from the product's `:high` run on the same claims. `cascade_band.py`'s latency counts the whole claim twice when any sentence escalates, so it reads higher than the product.
+
 ## 4-core runner step
 
 `aggrefact.yml` takes a `premises` input: it builds the `splits` example, then scores the variants on `ubuntu-latest` (it stops below 4 cores) with ONNX Runtime 1.31.0. Dev split only.
 
 ## Seen along the way
 
+- Scores for the same input differ between GitHub runner jobs (table under B8), which can move a comparison of shards from separate jobs by about 0.2 points of balanced accuracy.
 - The P-B5 keep rule compares against `closest3`, which is ungated, while `main` ships the gated selection. The pre-registration is left as it is.
 
 ## Reads
@@ -89,6 +108,7 @@ Dev reads are in `benchmarks/aggrefact/reads.jsonl`. The fit runs use the export
 ```
 python benchmarks/aggrefact/ragtruth_risk.py measure --records fit.jsonl --reports <reports of a build over fit.requests.jsonl> --product --out <name>
 gh workflow run aggrefact.yml --ref <branch> -f split=dev -f premises=nli-deberta-v3-xsmall
+gh workflow run aggrefact.yml --ref <branch> -f split=dev -f max_per_subset=300 -f chunks=1 -f systems='["lumen@<sha>","lumen@<sha>+nli-deberta-v3-small","lumen@<sha>:high"]'
 python benchmarks/aggrefact/premises.py parity --shards <premises shards> --product <product shards> --system <lumen@ name> --variant closest3-gated --margin 0.35 --out <name>
 ```
 
