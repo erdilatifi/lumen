@@ -622,6 +622,25 @@ def test_b8_merges_the_tiers_into_shards_and_floors(tmp_path: Path) -> None:
     assert written["split"] == "dev" and written["records"][0]["systems"]["cascade"]["pred"] == 1
 
 
+def test_b8_routes_each_sentence_on_its_own_fast_score_as_the_product_does() -> None:
+    def tier(*found: tuple[str, float]) -> dict[str, Any]:
+        rows = [{"verdict": v, "score": s, "reasons": []} for v, s in found]
+        return {"sentences": rows, "score": min(s for _, s in found), "pred": 0, "ms": 100.0}
+
+    fast = tier(("unsupported", 0.1), ("unsupported", 0.5), ("supported", 0.95))
+    accurate = tier(("supported", 0.99), ("supported", 0.97), ("unsupported", 0.2))
+    found = cascade_band.merged(fast, accurate, (0.35, 0.35), [0.3, 0.9])
+    assert [s["score"] for s in found["sentences"]] == [0.1, 0.97, 0.95]
+    assert [s["verdict"] for s in found["sentences"]] == ["unsupported", "supported", "supported"]
+    assert found["escalated"] and found["pred"] == 0 and found["ms"] == 200.0
+    rows = [{"label": label, "subset": "A", "systems": {"f": fast, "a": accurate}} for label in (1, 0)]
+    values = cascade_band.arrays(rows, ("f", "a"), (0.35, 0.35))
+    measured = cascade_band.measure(values, 0.3, 0.9)
+    assert measured["share"] == 1.0 and measured["bacc_cascade"] == cascade_band.bacc(
+        values["label"], np.array([found["pred"]] * 2, float), values["subset"]
+    )
+
+
 def test_b8_refuses_an_accurate_tier_that_gains_nothing() -> None:
     rows = tier_rows()
     with pytest.raises(SystemExit):

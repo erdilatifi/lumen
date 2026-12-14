@@ -67,11 +67,11 @@ def cascade_scorer(
     band: list[float],
 ) -> Scorer:
     def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
-        shown = [s["probability"] if s.get("probability") is not None else s["score"] for s in rows]
-        tier = 0
-        if cascade_band.escalated(min(shown) if shown else None, *band):
-            tier, rows = 1, checkable(accurate[record["id"]])
-        return [replayed(s, margins[tier], built[tier]) for s in rows]
+        flags = []
+        for small, large in zip(rows, checkable(accurate[record["id"]]), strict=True):
+            tier = int(cascade_band.escalated(small["score"], *band))
+            flags.append(replayed(large if tier else small, margins[tier], built[tier]))
+        return flags
 
     return score
 
