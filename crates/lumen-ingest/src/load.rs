@@ -344,7 +344,7 @@ pub fn clone_repo(url: &str, rev: Option<&str>, dest: &Path) -> Result<()> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<()> {
-    let status = Command::new("git")
+    let out = Command::new("git")
         .current_dir(dir)
         .env("GIT_TERMINAL_PROMPT", "0")
         .args([
@@ -354,12 +354,26 @@ fn git(dir: &Path, args: &[&str]) -> Result<()> {
             "protocol.file.allow=never",
         ])
         .args(args)
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(Error::Upstream(format!("git {} failed", args[0])))
+        .output()?;
+    if out.status.success() {
+        return Ok(());
     }
+    let said = String::from_utf8_lossy(&out.stderr);
+    let reason: Vec<&str> = said
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    Err(Error::Upstream(format!(
+        "git {} failed: {}",
+        args[0],
+        reason.join(" ")
+    )))
+}
+
+fn repo_name(url: &str) -> &str {
+    let trimmed = url.trim_end_matches('/').trim_end_matches(".git");
+    trimmed.rsplit(['/', ':']).next().unwrap_or("repo")
 }
 
 pub async fn load(
@@ -379,12 +393,7 @@ pub async fn load(
                 .map_err(|e| Error::Io(std::io::Error::other(e)))?
         }
         IngestSource::Git { url, rev } => {
-            let name = url
-                .trim_end_matches(".git")
-                .rsplit('/')
-                .next()
-                .unwrap_or("repo")
-                .to_string();
+            let name = repo_name(url).to_string();
             let dest = scratch.join(format!("git-{}-{}", name, lumen_core::now_ms()));
             let (url, rev, dest2) = (url.clone(), rev.clone(), dest.clone());
             let loaded = tokio::task::spawn_blocking(move || {
@@ -487,6 +496,27 @@ mod tests {
             }
         }
         (docs, skipped)
+    }
+
+    #[test]
+    fn a_repository_is_named_after_its_last_part() {
+        for url in [
+            "https://github.com/rust-lang/log.git",
+            "https://github.com/rust-lang/log/",
+            "git@github.com:rust-lang/log.git",
+            "git@example.com:log.git",
+        ] {
+            assert_eq!(repo_name(url), "log", "{url}");
+        }
+    }
+
+    #[test]
+    fn a_failed_git_command_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = git(dir.path(), &["checkout", "nowhere"]).unwrap_err();
+        let said = err.to_string();
+        assert!(said.contains("git checkout failed: "), "{said}");
+        assert!(said.contains("not a git repository"), "{said}");
     }
 
     #[test]
