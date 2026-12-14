@@ -168,3 +168,42 @@ fn doctor_fails_on_missing_weights_and_equal_proxy_secrets() {
     assert_eq!(check(&report, "config")["status"], "ok");
     assert!(!report.to_string().contains("same-secret"));
 }
+
+#[test]
+fn serve_listens_where_lumen_toml_and_dotenv_say() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data").display().to_string();
+    let refused = |env: &[(&str, &str)]| {
+        let output = lumen(
+            root.path(),
+            &["--data-dir", &data, "serve", "--port", "0"],
+            env,
+        );
+        assert!(!output.status.success());
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    std::fs::write(root.path().join("lumen.toml"), "host = \"from toml\"\n").unwrap();
+    assert!(refused(&[]).contains("cannot listen on `from toml`"));
+    assert!(refused(&[("LUMEN_HOST", "from env")]).contains("cannot listen on `from env`"));
+}
+
+#[test]
+fn ingest_refuses_a_collection_name_the_api_would_refuse() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data").display().to_string();
+    let output = lumen(
+        root.path(),
+        &[
+            "--data-dir",
+            &data,
+            "ingest",
+            ".",
+            "--collection",
+            "my docs",
+        ],
+        &[],
+    );
+    assert!(!output.status.success());
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("collection name `my docs` must be"), "{said}");
+}
