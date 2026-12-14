@@ -2,8 +2,8 @@
 
 Call the verifier from Python, with no server and no port.
 
-1. Install the package: `pip install lumen-verify`. The wheels for Linux x86_64, macOS arm64 and Windows x86_64 carry the `lumen` binary. On another platform, or from a checkout with `pip install ./sdk/python`, put a `lumen` binary on your `PATH` or set `LUMEN_BIN` to it.
-2. Download the verifier once: `python -m lumen_verify pull nli-deberta-v3-xsmall`.
+1. Install the package: `pip install lumen-verify`. The wheels for Linux x86_64 and aarch64, macOS arm64 and Windows x86_64 carry the `lumen` binary. On another platform, or from a checkout with `pip install ./sdk/python`, put a `lumen` binary on your `PATH` or set `LUMEN_BIN` to it.
+2. Download the verifier once: `python -m lumen_verify pull nli-deberta-v3-xsmall`. From 0.2.0 you can skip this step: the first `check()` downloads it, unless `LUMEN_OFFLINE=1` is set.
 3. Call it:
 
    ```python

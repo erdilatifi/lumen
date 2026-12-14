@@ -13,6 +13,10 @@ from lumen_verify import _sidecar
 
 PASSAGE = "The cache is flushed when the server stops."
 needs_binary = pytest.mark.skipif(not os.environ.get("LUMEN_BIN"), reason="LUMEN_BIN is not set")
+unbundled = pytest.mark.skipif(
+    (Path(lumen_verify.__file__).parent / "bin").is_dir(), reason="the package carries a binary"
+)
+MISSING = "verifier 'small' cannot load (absent); run `lumen pull small`"
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +32,7 @@ def fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("LUMEN_MODELS_DIR", str(tmp_path / "models"))
     monkeypatch.setenv("LUMEN_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("LUMEN_PROFILE", "lite")
+    monkeypatch.delenv("LUMEN_OFFLINE", raising=False)
     monkeypatch.chdir(tmp_path)
     yield
     if _sidecar._sidecar is not None:
@@ -82,6 +87,7 @@ def test_no_answer_in_time_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert not _sidecar._sidecar.alive()
 
 
+@unbundled
 def test_missing_binary_names_three_places(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LUMEN_BIN", raising=False)
     monkeypatch.setenv("PATH", "")
@@ -89,6 +95,92 @@ def test_missing_binary_names_three_places(monkeypatch: pytest.MonkeyPatch) -> N
         lumen_verify.check(PASSAGE, [PASSAGE])
     message = str(raised.value)
     assert "bin" in message and "LUMEN_BIN" in message and "PATH" in message
+
+
+def fake_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exit_code: int = 0) -> Path:
+    marker = tmp_path / "pulled"
+    fake(
+        tmp_path,
+        monkeypatch,
+        f"""
+import json, pathlib, sys
+for line in sys.stdin:
+    if pathlib.Path({str(marker)!r}).exists():
+        reply = {{"format": "lumen-verify/0.1", "status": "supported", "sentences": []}}
+    else:
+        reply = {{"error": {{"kind": "verify/backend-unavailable", "message": {MISSING!r}}}}}
+    print(json.dumps(reply), flush=True)
+""",
+    )
+    script = tmp_path / "pull.py"
+    script.write_text(
+        f"""
+import pathlib, sys
+sys.stderr.write("downloading " + sys.argv[1] + "\\n")
+with pathlib.Path({str(tmp_path / "calls")!r}).open("a") as calls:
+    calls.write(sys.argv[1] + "\\n")
+if {exit_code} == 0:
+    pathlib.Path({str(marker)!r}).touch()
+else:
+    sys.stderr.write("cannot reach the model host\\n")
+sys.exit({exit_code})
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        _sidecar, "pull_command", lambda model: [sys.executable, str(script), model]
+    )
+    return tmp_path / "calls"
+
+
+def test_a_missing_model_is_downloaded_once_with_progress_on_stderr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = fake_download(tmp_path, monkeypatch)
+    assert lumen_verify.check(PASSAGE, [PASSAGE])["status"] == "supported"
+    assert lumen_verify.check(PASSAGE, [PASSAGE])["status"] == "supported"
+    assert calls.read_text().split() == ["small"]
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert "downloading small once" in printed.err
+    assert "downloading small\n" in printed.err
+
+
+def test_offline_argument_forbids_the_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = fake_download(tmp_path, monkeypatch)
+    with pytest.raises(lumen_verify.VerifyError, match="lumen pull small"):
+        lumen_verify.check(PASSAGE, [PASSAGE], offline=True)
+    assert not calls.exists()
+
+
+def test_offline_environment_forbids_the_download_unless_overridden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = fake_download(tmp_path, monkeypatch)
+    monkeypatch.setenv("LUMEN_OFFLINE", "1")
+    with pytest.raises(lumen_verify.VerifyError, match="lumen pull small"):
+        lumen_verify.check(PASSAGE, [PASSAGE])
+    assert not calls.exists()
+    assert lumen_verify.check(PASSAGE, [PASSAGE], offline=False)["status"] == "supported"
+
+
+def test_a_failed_download_says_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_download(tmp_path, monkeypatch, exit_code=1)
+    with pytest.raises(lumen_verify.VerifyError, match="cannot reach the model host"):
+        lumen_verify.check(PASSAGE, [PASSAGE])
+
+
+@needs_binary
+def test_offline_with_no_model_names_the_pull_command(tmp_path: Path) -> None:
+    (tmp_path / "configs" / "pipelines" / "default.yaml").write_text(
+        "name: default\nembedder: hash-256\nrerank:\n  model: lexical\n"
+        "verify:\n  model: nli-deberta-v3-xsmall\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(lumen_verify.VerifyError, match="lumen pull nli-deberta-v3-xsmall"):
+        lumen_verify.check(PASSAGE, [PASSAGE], offline=True)
 
 
 def test_module_runs_the_binary_with_its_arguments(monkeypatch: pytest.MonkeyPatch) -> None:

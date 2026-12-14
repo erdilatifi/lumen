@@ -7,7 +7,7 @@ Issues and pull requests are welcome. For a change larger than a bug fix, open a
 | Path | Language | What |
 | --- | --- | --- |
 | `crates/` | Rust | `lumen-core`, `lumen-store`, `lumen-ingest`, `lumen-models`, `lumen-llm`, `lumen-verify`, `lumen-stats`, `lumen-certify`, `lumen-server`, `lumen-cli` |
-| `sdk/python/` | Python 3.11+ | `lumen-verify`, the Python package on PyPI |
+| `sdk/python/` | Python 3.9+ | `lumen-verify`, the Python package on PyPI |
 | `python/` | Python 3.13, uv | `lumen_lab`: test sets, metrics, experiments, calibration |
 | `web/` | TypeScript, React, pnpm | web app and the Observatory |
 | `configs/` | YAML, Markdown | pipelines, prompts, providers |

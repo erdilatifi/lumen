@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,8 @@ from typing import Any
 
 FORMAT = "lumen-verify/0.1"
 STDERR_LINES = 20
+OFFLINE_ENV = "LUMEN_OFFLINE"
+MISSING_MODEL = re.compile(r"run `lumen pull ([A-Za-z0-9][A-Za-z0-9._-]*)`")
 
 
 class LumenNotFound(RuntimeError):
@@ -53,6 +56,48 @@ def binary() -> str:
 
 def command() -> list[str]:
     return [binary(), "verify", "--stdio"]
+
+
+def pull_command(model: str) -> list[str]:
+    return [binary(), "pull", model]
+
+
+def _is_offline(offline: bool | None) -> bool:
+    if offline is not None:
+        return offline
+    return os.environ.get(OFFLINE_ENV, "").strip().lower() not in ("", "0", "false", "no")
+
+
+def _say(line: str) -> None:
+    if sys.stderr is not None:
+        sys.stderr.write(line)
+        sys.stderr.flush()
+
+
+def _pull(model: str) -> None:
+    _say(f"lumen-verify: downloading {model} once; set {OFFLINE_ENV}=1 to forbid downloads\n")
+    tail: deque[str] = deque(maxlen=STDERR_LINES)
+    with subprocess.Popen(
+        pull_command(model),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env={**os.environ, "NO_COLOR": "1"},
+    ) as process:
+        assert process.stderr is not None
+        try:
+            for line in process.stderr:
+                tail.append(line.rstrip("\n"))
+                _say(line)
+        except BaseException:
+            process.kill()
+            raise
+    if process.returncode != 0:
+        detail = "\n".join(tail)
+        raise VerifyError("verify/backend-unavailable", f"`lumen pull {model}` failed:\n{detail}")
 
 
 class Sidecar:
@@ -131,6 +176,7 @@ def check(
     question: str | None = None,
     assurance: str = "standard",
     timeout: float = 300.0,
+    offline: bool | None = None,
 ) -> dict[str, Any]:
     request: dict[str, Any] = {
         "format": FORMAT,
@@ -141,7 +187,27 @@ def check(
     if question is not None:
         request["question"] = question
     with _lock:
-        return _ask(request, timeout)
+        pulled: set[str] = set()
+        while True:
+            try:
+                return _ask(request, timeout)
+            except VerifyError as error:
+                found = MISSING_MODEL.search(error.message)
+                if error.kind != "verify/backend-unavailable" or found is None:
+                    raise
+                model = found.group(1)
+                if model in pulled or _is_offline(offline):
+                    raise
+                _pull(model)
+                pulled.add(model)
+                _discard()
+
+
+def _discard() -> None:
+    global _sidecar
+    if _sidecar is not None:
+        _sidecar.stop()
+        _sidecar = None
 
 
 def _ask(request: dict[str, Any], timeout: float) -> dict[str, Any]:
