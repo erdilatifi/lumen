@@ -25,3 +25,17 @@ python benchmarks/aggrefact/ship.py parity --before benchmarks/results/<name>-sh
 ```
 
 The two-sided thresholds and risk-coverage curves are refit with `risk_coverage.py` on the same shards (`--product-shards` for the run that carries the combiner).
+
+## Compare premises, sentence rules, calibration, cascade and judge on a trained backend
+
+Each script has `--help`. All fit on dev-A and measure on dev-B (dev-A is 60% of each subset, seed 0), and none passes a floor that was not measured.
+
+| Script | What it does |
+| --- | --- |
+| `premises.py run`, `floors`, `judge` | scores premise-selection variants, the swaps and human-label claims, and applies the keep rule |
+| `sentence_rules.py` | rules over a claim's sentences, replayed from recorded sentence scores |
+| `calibrate_tier.py margin`, `combine` | the margin grid under the 0.05 RAGTruth risk cap, and a leave-one-subset-out combiner refit |
+| `cascade_band.py` | the fast-tier score band that sends claims to the accurate tier |
+| `judge_tier.py ask`, `score` | a hosted judge for escalated claims; `ask` is a dry run unless `--live` and `--cap-usd` are given |
+
+`premises.py` re-implements the Rust premise selection without the in-context, clause and contradiction steps, so compare `closest3-gated` with the product on the same claims before trusting it. No tool here measures the RAGTruth fit risk of the Python variants, sentence rules or cascade. The workflow does not call these scripts.

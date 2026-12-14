@@ -134,6 +134,9 @@ SIGNALS: dict[str, Signal] = {
     "novel_number": lambda probe, doc, claim: absence.novel_number(doc, claim),
     "novel_name": lambda probe, doc, claim: absence.novel_name(doc, claim),
     "novel_mass": lambda probe, doc, claim: absence.novel_mass(doc, claim, probe.idf),
+    "local_novel_mass": lambda probe, doc, claim: absence.novel_mass(
+        doc, claim, absence.document_idf(cover.sentences(doc))
+    ),
     "cover_score": lambda probe, doc, claim: probe.cover(doc, claim),
     "gated_score": lambda probe, doc, claim: probe.gated_cover(doc, claim),
     "atom_score": lambda probe, doc, claim: probe.atomise(doc, claim),
