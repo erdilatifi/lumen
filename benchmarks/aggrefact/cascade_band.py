@@ -107,7 +107,7 @@ def measure(values: dict[str, np.ndarray], low: float, high: float) -> dict[str,
 
 def fit(values: dict[str, np.ndarray]) -> tuple[float, float]:
     scores = values["score"][~np.isnan(values["score"])]
-    cuts = np.unique(np.concatenate([[0.0, 1.01], np.quantile(scores, np.linspace(0, 1, CUTS))]))
+    cuts = np.unique(np.round(np.concatenate([[0.0, 1.01], np.quantile(scores, np.linspace(0, 1, CUTS))]), 4))
     best, fallback = None, None
     for i, low in enumerate(cuts):
         for high in cuts[i:]:

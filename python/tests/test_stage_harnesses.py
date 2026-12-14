@@ -607,6 +607,16 @@ def test_b8_fits_the_smallest_band_that_keeps_the_gain(tmp_path: Path) -> None:
     assert unmeasured["passes"] is False and unmeasured["checks"]["peak RAM at most 2.0 GB"] is False
 
 
+def test_b8_fits_bounds_the_product_can_hold() -> None:
+    rows = tier_rows()
+    for index, row in enumerate(rows):
+        fast = row["systems"]["f"]
+        moved = fast["score"] - index * 1.7e-5
+        row["systems"]["f"] = {**fast, "score": moved, "sentences": [{**s, "score": moved} for s in fast["sentences"]]}
+    band = cascade_band.fit(cascade_band.arrays(rows, ("f", "a"), (0.05, 0.05)))
+    assert all(bound == round(bound, 4) for bound in band)
+
+
 def test_b8_merges_the_tiers_into_shards_and_floors(tmp_path: Path) -> None:
     fast, accurate = sentences(0.6), sentences(0.99)
     band = [0.4, 0.8]

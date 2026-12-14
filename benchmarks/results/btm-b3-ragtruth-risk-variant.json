@@ -1,0 +1,50 @@
+{
+  "split": "fit",
+  "records_sha256": "c3517433065c5efb045265b159ff1629842430876df534405b638bbafd3034af",
+  "scorer": "closest3-gated",
+  "guards": true,
+  "runs": {
+    "closest3-gated": {
+      "verifier": {
+        "backend": "nli-deberta-v3-xsmall",
+        "uncertain_margin": 0.35
+      },
+      "answers": 1590,
+      "verdict_point": {
+        "threshold": "verdict",
+        "released": 1280,
+        "errors": 63,
+        "coverage": 0.8050314465408805,
+        "risk": 0.04921875,
+        "risk_ci": {
+          "value": 0.04921875,
+          "low": 0.03478930013055027,
+          "high": 0.06428585260595329,
+          "clusters": 264,
+          "dropped_share": 0.0
+        }
+      }
+    },
+    "closest3-gated-noguards": {
+      "verifier": {
+        "backend": "nli-deberta-v3-xsmall",
+        "uncertain_margin": 0.35
+      },
+      "answers": 1590,
+      "verdict_point": {
+        "threshold": "verdict",
+        "released": 1325,
+        "errors": 78,
+        "coverage": 0.8333333333333334,
+        "risk": 0.05886792452830188,
+        "risk_ci": {
+          "value": 0.05886792452830188,
+          "low": 0.04381077074545055,
+          "high": 0.07507507507507508,
+          "clusters": 264,
+          "dropped_share": 0.0
+        }
+      }
+    }
+  }
+}
