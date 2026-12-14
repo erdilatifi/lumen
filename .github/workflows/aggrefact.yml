@@ -115,15 +115,15 @@ jobs:
           fi
           sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: judge/" "$target/pipelines/default.yaml"
           grep -A3 '^verify:' "$target/pipelines/default.yaml"
-      - if: ${{ startsWith(matrix.build.backend, 'lumen-ground-') }}
+      - if: ${{ startsWith(matrix.build.backend, 'lumen-ground-') || matrix.build.backend == 'nli-deberta-v3-small' }}
         name: Point the pipeline at ${{ matrix.build.backend }}
         env:
           BACKEND: ${{ matrix.build.backend }}
         run: |
           sed -i "/^verify:/,/^[a-z]/s/^  model: .*/  model: $BACKEND/" out/configs/pipelines/default.yaml
-      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && matrix.build.backend != 'nli-deberta-v3-small' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
+      - if: ${{ matrix.build.backend != '' && matrix.build.backend != 'judge' && matrix.build.backend != 'cascade' && matrix.build.backend != 'nli-deberta-v3-small' && !startsWith(matrix.build.backend, 'lumen-ground-') }}
         name: Export ${{ matrix.build.backend }} with lumen-lab backend-export
         env:
           BACKEND: ${{ matrix.build.backend }}
