@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import keep
 import numpy as np
-from ablation import predict, read
+from ablation import predict, read, sentence_ok
 from absence_eval import bacc
 
 SHARE_CAP = 0.4
@@ -24,38 +24,82 @@ def escalated(score: float | None, low: float, high: float) -> bool:
     return score is None or low <= score < high
 
 
+def settled(sentence: dict[str, Any], margin: float) -> dict[str, Any]:
+    if sentence_ok(sentence, margin):
+        return {**sentence, "verdict": "supported"}
+    verdict = "uncertain" if sentence["verdict"] == "supported" else sentence["verdict"]
+    return {**sentence, "verdict": verdict, "reasons": [r for r in sentence.get("reasons", []) if r != "low_margin"]}
+
+
+def paired(fast: dict[str, Any], accurate: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]] | None:
+    if fast.get("error") or accurate.get("error") or not fast.get("sentences") or not accurate.get("sentences"):
+        return None
+    if len(fast["sentences"]) != len(accurate["sentences"]):
+        raise SystemExit("the tiers split a claim differently, so their sentences cannot be routed")
+    return list(zip(fast["sentences"], accurate["sentences"], strict=True))
+
+
 def merged(fast: dict[str, Any], accurate: dict[str, Any], margins: tuple[float, float], band: list[float]) -> dict:
-    asked = bool(fast.get("error")) or escalated(fast.get("score"), *band)
-    chosen, margin = (accurate, margins[1]) if asked else (fast, margins[0])
+    pairs = paired(fast, accurate)
+    if pairs is None:
+        asked = bool(fast.get("error")) or escalated(fast.get("score"), *band)
+        chosen, margin = (accurate, margins[1]) if asked else (fast, margins[0])
+        entry = {**chosen, "pred": predict(chosen, margin, 1.0)}
+    else:
+        routed = [escalated(f["score"], *band) for f, _ in pairs]
+        asked = any(routed)
+        sentences = [
+            settled(a if large else f, margins[1] if large else margins[0])
+            for (f, a), large in zip(pairs, routed, strict=True)
+        ]
+        entry = {
+            **fast,
+            "sentences": sentences,
+            "score": min(s["score"] for s in sentences),
+            "pred": int(all(s["verdict"] == "supported" for s in sentences)),
+        }
     return {
-        **chosen,
-        "pred": predict(chosen, margin, 1.0),
+        **entry,
         "ms": fast["ms"] + (accurate["ms"] if asked else 0.0),
-        "error": chosen.get("error"),
+        "error": entry.get("error"),
         "escalated": asked,
     }
 
 
+def units(fast: dict[str, Any], accurate: dict[str, Any], margins: tuple[float, float]) -> list[tuple]:
+    pairs = paired(fast, accurate)
+    if pairs is None:
+        score = np.nan if fast.get("error") or fast.get("score") is None else fast["score"]
+        return [(score, predict(fast, margins[0], 1.0), predict(accurate, margins[1], 1.0))]
+    return [(f["score"], sentence_ok(f, margins[0]), sentence_ok(a, margins[1])) for f, a in pairs]
+
+
 def arrays(rows: list[dict[str, Any]], names: tuple[str, str], margins: tuple[float, float]) -> dict[str, np.ndarray]:
     fast, accurate = ([r["systems"][n] for r in rows] for n in names)
+    found = [units(f, a, margins) for f, a in zip(fast, accurate, strict=True)]
+    score, small, large = (np.array(column, float) for column in zip(*(u for claim in found for u in claim), strict=True))
     return {
         "label": np.array([r["label"] for r in rows]),
         "subset": np.array([r["subset"] for r in rows]),
-        "score": np.array([np.nan if e.get("error") or e.get("score") is None else e["score"] for e in fast], float),
+        "start": np.cumsum([0, *(len(claim) for claim in found[:-1])]),
+        "score": score,
+        "fast_unit": small,
+        "accurate_unit": large,
         "fast": np.array([predict(e, margins[0], 1.0) for e in fast], float),
         "accurate": np.array([predict(e, margins[1], 1.0) for e in accurate], float),
     }
 
 
 def measure(values: dict[str, np.ndarray], low: float, high: float) -> dict[str, Any]:
-    labels, groups, score = values["label"], values["subset"], values["score"]
+    labels, groups, score, start = values["label"], values["subset"], values["score"], values["start"]
     asked = np.isnan(score) | ((score >= low) & (score < high))
-    preds = np.where(asked, values["accurate"], values["fast"])
+    held = np.where(asked, values["accurate_unit"], values["fast_unit"])
+    preds = np.minimum.reduceat(held, start)
     found = {name: bacc(labels, p, groups) for name, p in (("fast", values["fast"]), ("accurate", values["accurate"]))}
     found["cascade"] = bacc(labels, preds, groups)
     gain = found["accurate"] - found["fast"]
     return {
-        "share": float(asked.mean()),
+        "share": float(np.maximum.reduceat(asked.astype(float), start).mean()),
         **{f"bacc_{k}": v for k, v in found.items()},
         "kept": (found["cascade"] - found["fast"]) / gain if gain > 0 else None,
     }
@@ -63,7 +107,7 @@ def measure(values: dict[str, np.ndarray], low: float, high: float) -> dict[str,
 
 def fit(values: dict[str, np.ndarray]) -> tuple[float, float]:
     scores = values["score"][~np.isnan(values["score"])]
-    cuts = np.unique(np.concatenate([[0.0, 1.01], np.quantile(scores, np.linspace(0, 1, CUTS))]))
+    cuts = np.unique(np.round(np.concatenate([[0.0, 1.01], np.quantile(scores, np.linspace(0, 1, CUTS))]), 4))
     best, fallback = None, None
     for i, low in enumerate(cuts):
         for high in cuts[i:]:

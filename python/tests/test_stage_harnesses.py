@@ -335,6 +335,119 @@ def test_risk_counts_released_answers_as_the_reference_does(tmp_path: Path) -> N
     assert keep.risk(path, margin=0.05, backend="m") == 0.5
 
 
+def test_python_side_copies_the_product_rules() -> None:
+    assert premises.verbatim("The cache is flushed daily.", "Note. The cache is flushed daily. Then more.")
+    assert not premises.verbatim("The cache is flushed daily.", "XThe cache is flushed daily.")
+    assert not premises.verbatim("the cache is flushed daily.", "the cache is flushed daily.")
+    assert premises.clauses("The cache is flushed daily, but the index is rebuilt weekly.") == [
+        "The cache is flushed daily",
+        "the index is rebuilt weekly",
+    ]
+    assert premises.clauses("It is fast and small.") == []
+    assert premises.cover_words("Maximum queries were indexed in 3 files") == {"max", "query", "index", "fil", "3"}
+    first, second = ["The cache is flushed daily."], ["The index is rebuilt weekly.", "Nothing else happens here."]
+    assert premises.set_cover("index rebuilt weekly and cache flushed", [first, second]) == second[0]
+
+
+def test_a_holding_clause_lowers_the_score_to_the_weakest_part() -> None:
+    selector = premises.Selector(
+        "closest3-gated", lambda claim, found: [0.9 if "weekly" not in claim else 0.2] * len(found), 0.35
+    )
+    claim = "The cache is flushed daily, but the index is rebuilt weekly."
+    assert selector.best("The cache is flushed every day.", claim) == 0.2
+
+
+def test_product_splitter_talks_one_line_at_a_time() -> None:
+    script = (
+        "import json, sys\n"
+        "for line in sys.stdin:\n"
+        "    asked = json.loads(line)\n"
+        "    found = {'premises': [asked['doc']], 'prose': asked['doc']} if 'doc' in asked else {'sentences': ['é']}\n"
+        "    print(json.dumps(found), flush=True)\n"
+    )
+    splitter = premises.ProductSplitter(sys.executable, "-c", script)
+    assert splitter.doc("Ünïcode passage.") == (["Ünïcode passage."], "Ünïcode passage.")
+    assert splitter.claim("anything") == ["é"]
+
+
+def test_the_question_is_put_in_front_only_when_nothing_holds() -> None:
+    seen: list[str] = []
+
+    def score(claim: str, found: list[str]) -> list[float]:
+        seen.extend(found)
+        return [0.9 if p.startswith("What is flushed? ") else 0.1 for p in found]
+
+    selector = premises.Selector("closest3-gated", score, 0.35)
+    assert selector.best("The cache is flushed daily.", "The cache empties.", "What is\nflushed?") == 0.9
+    seen.clear()
+    assert selector.best("The index is rebuilt weekly.", "The cache empties.") == 0.1
+    assert not any(p.startswith("What") for p in seen)
+
+
+def test_the_kept_long_chunks_stay_candidates_for_later_steps() -> None:
+    selector = premises.Selector("closest3-gated", lambda claim, found: [0.1] * len(found), 0.35)
+    doc = " ".join(f"Entry {i} records that shelf {i} holds a blue folder." for i in range(80))
+    assert selector.best(doc, "Nothing here is about oceans, tides or ships.", "What holds what?") == 0.1
+
+
+class Guarded(premises.RegexSplitter):
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, list[str], bool]] = []
+
+    def guard(
+        self, claim: str, passages: list[str], evidence: list[str], question: str, quoted: bool
+    ) -> dict[str, Any]:
+        self.asked.append((claim, evidence, quoted))
+        return {"blocked": "contradicted", "reasons": ["number_mismatch"]}
+
+
+@pytest.mark.parametrize("guards", [True, False])
+def test_the_product_blocks_hold_a_passing_sentence_unless_switched_off(guards: bool) -> None:
+    doc = "The cache holds nine entries. Nothing else is stored there."
+    splitter = Guarded()
+    selector = premises.Selector(
+        "closest3-gated", lambda claim, found: [0.9] * len(found), 0.35, splitter=splitter, guards=guards
+    )
+    found = premises.entry(selector, doc, "The cache holds two entries.")
+    assert found["pred"] == int(not guards)
+    assert found["sentences"][0]["reasons"] == (["number_mismatch"] if guards else ["low_margin"])
+    assert [evidence[0] for _, evidence, _ in splitter.asked] == (["The cache holds nine entries."] if guards else [])
+
+
+def test_a_quoted_sentence_is_checked_as_quoted() -> None:
+    splitter = Guarded()
+    selector = premises.Selector("closest3-gated", lambda claim, found: [0.1] * len(found), 0.35, splitter=splitter)
+    selector.sentence("The cache holds nine entries. Done.", "The cache holds nine entries.")
+    assert splitter.asked == [("The cache holds nine entries.", [], True)]
+
+
+def test_parity_says_where_the_python_side_differs() -> None:
+    def side(*found: tuple[str, float, str]) -> dict[str, Any]:
+        return {"sentences": [{"verdict": v, "score": s, "reasons": [r] if r else []} for v, s, r in found]}
+
+    ok = ("supported", 0.95, "")
+    rows = [
+        {"systems": {"py": side(ok), "p": side(ok)}},
+        {"systems": {"py": side(ok), "p": side(("unsupported", 0.2, ""))}},
+        {"systems": {"py": side(ok), "p": side(("partial", 0.95, "number_mismatch"))}},
+        {"systems": {"py": side(ok), "p": side(ok, ok)}},
+        {"systems": {"py": {**side(), "error": "OSError"}, "p": side(ok)}},
+    ]
+    found = premises.compare(rows, "py", "p", 0.35)
+    assert (found["claims"], found["errors"], found["other_split"]) == (4, 1, 1)
+    assert (found["sentences"], found["same_score"], found["higher"], found["lower"]) == (3, 2, 1, 0)
+    assert (found["from_split"], found["from_score"], found["from_verdict"]) == (0, 1, 1)
+    assert found["verdict_reasons"] == {"number_mismatch": 1}
+
+
+def test_risk_of_the_product_replays_its_own_verdicts() -> None:
+    reports = rag_reports(0.9, 0.52)
+    reports[0]["sentences"][0]["verdict"] = "supported"
+    point = reference.curve_point(reference.answers(rag_records(), reports), None)
+    assert released(ragtruth_risk.product_scorer(0.05, 0.05), reports) == (point["released"], point["errors"])
+    assert released(ragtruth_risk.product_scorer(0.05, 0.45), rag_reports(0.9, 0.9)) == (4, 2)
+
+
 def test_risk_of_a_rule_shows_the_sentences_it_accepts() -> None:
     today = ragtruth_risk.rule_scorer("mean", 1.01, 0.05, 0.45)
     assert released(today, rag_reports(0.9, 0.52)) == (4, 0)
@@ -494,6 +607,16 @@ def test_b8_fits_the_smallest_band_that_keeps_the_gain(tmp_path: Path) -> None:
     assert unmeasured["passes"] is False and unmeasured["checks"]["peak RAM at most 2.0 GB"] is False
 
 
+def test_b8_fits_bounds_the_product_can_hold() -> None:
+    rows = tier_rows()
+    for index, row in enumerate(rows):
+        fast = row["systems"]["f"]
+        moved = fast["score"] - index * 1.7e-5
+        row["systems"]["f"] = {**fast, "score": moved, "sentences": [{**s, "score": moved} for s in fast["sentences"]]}
+    band = cascade_band.fit(cascade_band.arrays(rows, ("f", "a"), (0.05, 0.05)))
+    assert all(bound == round(bound, 4) for bound in band)
+
+
 def test_b8_merges_the_tiers_into_shards_and_floors(tmp_path: Path) -> None:
     fast, accurate = sentences(0.6), sentences(0.99)
     band = [0.4, 0.8]
@@ -507,6 +630,25 @@ def test_b8_merges_the_tiers_into_shards_and_floors(tmp_path: Path) -> None:
     cascade_band.write_shards([shards], out, {"fast": "f", "accurate": "a", "margins": [0.05, 0.05], "band": band})
     written = json.loads((out / "A.cascade.json").read_text(encoding="utf-8"))
     assert written["split"] == "dev" and written["records"][0]["systems"]["cascade"]["pred"] == 1
+
+
+def test_b8_routes_each_sentence_on_its_own_fast_score_as_the_product_does() -> None:
+    def tier(*found: tuple[str, float]) -> dict[str, Any]:
+        rows = [{"verdict": v, "score": s, "reasons": []} for v, s in found]
+        return {"sentences": rows, "score": min(s for _, s in found), "pred": 0, "ms": 100.0}
+
+    fast = tier(("unsupported", 0.1), ("unsupported", 0.5), ("supported", 0.95))
+    accurate = tier(("supported", 0.99), ("supported", 0.97), ("unsupported", 0.2))
+    found = cascade_band.merged(fast, accurate, (0.35, 0.35), [0.3, 0.9])
+    assert [s["score"] for s in found["sentences"]] == [0.1, 0.97, 0.95]
+    assert [s["verdict"] for s in found["sentences"]] == ["unsupported", "supported", "supported"]
+    assert found["escalated"] and found["pred"] == 0 and found["ms"] == 200.0
+    rows = [{"label": label, "subset": "A", "systems": {"f": fast, "a": accurate}} for label in (1, 0)]
+    values = cascade_band.arrays(rows, ("f", "a"), (0.35, 0.35))
+    measured = cascade_band.measure(values, 0.3, 0.9)
+    assert measured["share"] == 1.0 and measured["bacc_cascade"] == cascade_band.bacc(
+        values["label"], np.array([found["pred"]] * 2, float), values["subset"]
+    )
 
 
 def test_b8_refuses_an_accurate_tier_that_gains_nothing() -> None:

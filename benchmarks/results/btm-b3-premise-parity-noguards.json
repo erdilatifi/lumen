@@ -1,0 +1,252 @@
+{
+  "variant": "closest3-gated",
+  "system": "lumen@claude/ship-combiner-2side-a02429",
+  "margin": 0.35,
+  "same_score_within": 0.005,
+  "total": {
+    "claims": 9585,
+    "errors": 0,
+    "other_split": 0,
+    "sentences": 10408,
+    "same_score": 7699,
+    "higher": 1480,
+    "lower": 1229,
+    "decisions_differ": 393,
+    "from_split": 0,
+    "from_score": 181,
+    "from_verdict": 212,
+    "verdict_reasons": {
+      "number_mismatch": 92,
+      "entity_mismatch": 128
+    }
+  },
+  "dev": {
+    "bacc_new": 0.6814608088257077,
+    "bacc_old": 0.668502579434457,
+    "gain": 0.012958229391250686,
+    "ci95": [
+      0.0069503888581452485,
+      0.018448305430693625
+    ],
+    "passes": true
+  },
+  "dev_b": {
+    "bacc_new": 0.6725809159254212,
+    "bacc_old": 0.6538710793649263,
+    "gain": 0.018709836560494963,
+    "ci95": [
+      0.008345141342780544,
+      0.028770759944528795
+    ],
+    "passes": true
+  },
+  "subsets": {
+    "AggreFact-CNN": {
+      "claims": 459,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1084,
+      "same_score": 807,
+      "higher": 198,
+      "lower": 79,
+      "decisions_differ": 64,
+      "from_split": 0,
+      "from_score": 27,
+      "from_verdict": 37,
+      "verdict_reasons": {
+        "number_mismatch": 33,
+        "entity_mismatch": 7
+      },
+      "bacc_python": 0.6146822033898305,
+      "bacc_product": 0.5883050847457627
+    },
+    "AggreFact-XSum": {
+      "claims": 777,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 777,
+      "same_score": 523,
+      "higher": 132,
+      "lower": 122,
+      "decisions_differ": 42,
+      "from_split": 0,
+      "from_score": 20,
+      "from_verdict": 22,
+      "verdict_reasons": {
+        "number_mismatch": 8,
+        "entity_mismatch": 17
+      },
+      "bacc_python": 0.6119600800519542,
+      "bacc_product": 0.5893725729281255
+    },
+    "ClaimVerify": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1020,
+      "same_score": 783,
+      "higher": 128,
+      "lower": 109,
+      "decisions_differ": 43,
+      "from_split": 0,
+      "from_score": 22,
+      "from_verdict": 21,
+      "verdict_reasons": {
+        "entity_mismatch": 10,
+        "number_mismatch": 11
+      },
+      "bacc_python": 0.7739147220315719,
+      "bacc_product": 0.7734214138641043
+    },
+    "ExpertQA": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1042,
+      "same_score": 739,
+      "higher": 173,
+      "lower": 130,
+      "decisions_differ": 21,
+      "from_split": 0,
+      "from_score": 9,
+      "from_verdict": 12,
+      "verdict_reasons": {
+        "number_mismatch": 8,
+        "entity_mismatch": 5
+      },
+      "bacc_python": 0.5338071665671488,
+      "bacc_product": 0.5361153379432556
+    },
+    "FactCheck-GPT": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1028,
+      "same_score": 892,
+      "higher": 78,
+      "lower": 58,
+      "decisions_differ": 20,
+      "from_split": 0,
+      "from_score": 8,
+      "from_verdict": 12,
+      "verdict_reasons": {
+        "entity_mismatch": 12
+      },
+      "bacc_python": 0.6472421303850882,
+      "bacc_product": 0.6316862074170986
+    },
+    "Lfqa": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1013,
+      "same_score": 807,
+      "higher": 103,
+      "lower": 103,
+      "decisions_differ": 23,
+      "from_split": 0,
+      "from_score": 17,
+      "from_verdict": 6,
+      "verdict_reasons": {
+        "number_mismatch": 6
+      },
+      "bacc_python": 0.7889514066496164,
+      "bacc_product": 0.779693094629156
+    },
+    "RAGTruth": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1016,
+      "same_score": 655,
+      "higher": 182,
+      "lower": 179,
+      "decisions_differ": 44,
+      "from_split": 0,
+      "from_score": 26,
+      "from_verdict": 18,
+      "verdict_reasons": {
+        "entity_mismatch": 13,
+        "number_mismatch": 5
+      },
+      "bacc_python": 0.673629702691278,
+      "bacc_product": 0.6526584002630219
+    },
+    "Reveal": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1013,
+      "same_score": 856,
+      "higher": 95,
+      "lower": 62,
+      "decisions_differ": 36,
+      "from_split": 0,
+      "from_score": 9,
+      "from_verdict": 27,
+      "verdict_reasons": {
+        "entity_mismatch": 22,
+        "number_mismatch": 5
+      },
+      "bacc_python": 0.8463385018269721,
+      "bacc_product": 0.8194459210680931
+    },
+    "TofuEval-MediaS": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1045,
+      "same_score": 731,
+      "higher": 146,
+      "lower": 168,
+      "decisions_differ": 45,
+      "from_split": 0,
+      "from_score": 13,
+      "from_verdict": 32,
+      "verdict_reasons": {
+        "number_mismatch": 8,
+        "entity_mismatch": 24
+      },
+      "bacc_python": 0.6353512222809387,
+      "bacc_product": 0.6431311529955179
+    },
+    "TofuEval-MeetB": {
+      "claims": 1000,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 1003,
+      "same_score": 693,
+      "higher": 169,
+      "lower": 141,
+      "decisions_differ": 40,
+      "from_split": 0,
+      "from_score": 23,
+      "from_verdict": 17,
+      "verdict_reasons": {
+        "entity_mismatch": 13,
+        "number_mismatch": 5
+      },
+      "bacc_python": 0.6913363171355498,
+      "bacc_product": 0.6871536658141517
+    },
+    "Wice": {
+      "claims": 349,
+      "errors": 0,
+      "other_split": 0,
+      "sentences": 367,
+      "same_score": 213,
+      "higher": 76,
+      "lower": 78,
+      "decisions_differ": 15,
+      "from_split": 0,
+      "from_score": 7,
+      "from_verdict": 8,
+      "verdict_reasons": {
+        "number_mismatch": 3,
+        "entity_mismatch": 5
+      },
+      "bacc_python": 0.6788554440728354,
+      "bacc_product": 0.6525455221107395
+    }
+  }
+}

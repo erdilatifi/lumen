@@ -13,8 +13,7 @@ import keep
 import premises
 import sentence_rules
 import ship
-from ablation import SUPPORTED_AT, sentence_ok
-
+from ablation import sentence_ok
 from lumen_lab import reference
 
 Scorer = Callable[[dict[str, Any], list[dict[str, Any]]], list[bool]]
@@ -34,10 +33,18 @@ def replayed(sentence: dict[str, Any], margin: float, built: float | None) -> bo
     return sentence_ok(sentence, margin)
 
 
+def product_scorer(margin: float, built: float | None) -> Scorer:
+    def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
+        return [replayed(s, margin, built) for s in rows]
+
+    return score
+
+
 def variant_scorer(selector: premises.Selector) -> Scorer:
     def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
-        doc = "\n".join(record["passages"])
-        return [selector.best(doc, s["text"]) >= SUPPORTED_AT + selector.margin for s in rows]
+        doc, question = tuple(record["passages"]), record.get("question") or ""
+        claims = [" ".join(selector.splitter.claim(s["text"])) for s in rows]
+        return [sentence_ok(selector.sentence(doc, claim, question), selector.margin) for claim in claims]
 
     return score
 
@@ -60,11 +67,11 @@ def cascade_scorer(
     band: list[float],
 ) -> Scorer:
     def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
-        shown = [s["probability"] if s.get("probability") is not None else s["score"] for s in rows]
-        tier = 0
-        if cascade_band.escalated(min(shown) if shown else None, *band):
-            tier, rows = 1, checkable(accurate[record["id"]])
-        return [replayed(s, margins[tier], built[tier]) for s in rows]
+        flags = []
+        for small, large in zip(rows, checkable(accurate[record["id"]]), strict=True):
+            tier = int(cascade_band.escalated(small["score"], *band))
+            flags.append(replayed(large if tier else small, margins[tier], built[tier]))
+        return flags
 
     return score
 
@@ -134,9 +141,12 @@ def read_json(path: str) -> dict[str, Any]:
 
 def build(args: argparse.Namespace, found: dict[str, Any]) -> tuple[Scorer, str, float]:
     built = found["uncertain_margin"]
+    if args.product:
+        margin = built if args.margin is None else args.margin
+        return product_scorer(margin, built), found["backend"], margin
     if args.variant:
-        if not args.backend:
-            raise SystemExit("--variant needs --backend")
+        if not args.backend or not args.splits:
+            raise SystemExit("--variant needs --backend and --splits")
         args.variants = [args.variant]
         selectors, meta = premises.selectors(args)
         return (
@@ -179,10 +189,12 @@ def run_measure(args: argparse.Namespace) -> None:
     records = reference.read_jsonl(Path(args.records))
     reports = reference.read_jsonl(Path(args.reports))
     scorer, backend, margin = build(args, reference.verifier(reports))
-    name = args.variant or Path(args.rules or args.combiner or args.cascade).stem
+    name = args.variant or ("product" if args.product else Path(args.rules or args.combiner or args.cascade).stem)
     found = measure(records, reports, scorer, backend, margin)
     point = found["verdict_point"]
     result = {"split": reference.FIT, "records_sha256": sha, "scorer": name, "runs": {name: found}}
+    if args.variant:
+        result["guards"] = not args.no_guards
     lines = [
         f"# RAGTruth fit release risk, `{name}`",
         "",
@@ -206,15 +218,18 @@ def main() -> None:
     measured.add_argument("--records", required=True, help="records file of a logged fit read")
     measured.add_argument("--reports", required=True, help="product reports over its requests; the fast tier's")
     what = measured.add_mutually_exclusive_group(required=True)
+    what.add_argument("--product", action="store_true", help="the reports' own verdicts")
     what.add_argument("--variant", choices=premises.VARIANTS)
     what.add_argument("--rules", help="sentence_rules.py result json")
     what.add_argument("--cascade", help="cascade_band.py result json")
     what.add_argument("--combiner", help="calibrate_tier.py combine result json")
     measured.add_argument("--accurate-reports")
     measured.add_argument("--backend", help="backend directory, for --variant")
-    measured.add_argument("--margin", type=float, help="for --variant; default: the backend record's margin")
+    measured.add_argument("--margin", type=float, help="for --variant and --product")
     measured.add_argument("--embedder")
+    measured.add_argument("--splits", help="the built lumen-verify `splits` example, for --variant")
     measured.add_argument("--threads", type=int, default=2)
+    measured.add_argument("--no-guards", action="store_true", help="for --variant, without the product's blocks")
     measured.add_argument("--out", required=True)
     measured.set_defaults(func=run_measure)
     args = parser.parse_args()

@@ -1,0 +1,131 @@
+{
+  "system": "lumen@claude/ship-combiner-2side-a02429",
+  "margin": 0.35,
+  "claims": 9585,
+  "bacc_product": 0.668502579434457,
+  "bacc_combined": 0.6707438409683131,
+  "bacc_gain": 0.002241261533856065,
+  "worst_subset_bacc_change": -0.012545749907032278,
+  "subsets": {
+    "AggreFact-CNN": {
+      "claims": 459,
+      "auroc_score": 0.6122033898305085,
+      "auroc_combined": 0.6883898305084746,
+      "bacc_product": 0.5883050847457627,
+      "bacc_combined": 0.6123305084745763
+    },
+    "AggreFact-XSum": {
+      "claims": 777,
+      "auroc_score": 0.6918695577262064,
+      "auroc_combined": 0.7482538336138687,
+      "bacc_product": 0.5893725729281255,
+      "bacc_combined": 0.5893725729281255
+    },
+    "ClaimVerify": {
+      "claims": 1000,
+      "auroc_score": 0.8229291781056967,
+      "auroc_combined": 0.8714932223747426,
+      "bacc_product": 0.7734214138641043,
+      "bacc_combined": 0.7774107755662321
+    },
+    "ExpertQA": {
+      "claims": 1000,
+      "auroc_score": 0.5465839705684072,
+      "auroc_combined": 0.5813574230663046,
+      "bacc_product": 0.5361153379432556,
+      "bacc_combined": 0.5361153379432556
+    },
+    "FactCheck-GPT": {
+      "claims": 1000,
+      "auroc_score": 0.8022873820186758,
+      "auroc_combined": 0.8046452113779644,
+      "bacc_product": 0.6316862074170986,
+      "bacc_combined": 0.6316862074170986
+    },
+    "Lfqa": {
+      "claims": 1000,
+      "auroc_score": 0.8702485933503836,
+      "auroc_combined": 0.9156317135549872,
+      "bacc_product": 0.779693094629156,
+      "bacc_combined": 0.7805626598465474
+    },
+    "RAGTruth": {
+      "claims": 1000,
+      "auroc_score": 0.7185313043069842,
+      "auroc_combined": 0.7869757174392936,
+      "bacc_product": 0.6526584002630219,
+      "bacc_combined": 0.6548659057817857
+    },
+    "Reveal": {
+      "claims": 1000,
+      "auroc_score": 0.9134496477553145,
+      "auroc_combined": 0.9093592448142532,
+      "bacc_product": 0.8194459210680931,
+      "bacc_combined": 0.8181421401032952
+    },
+    "TofuEval-MediaS": {
+      "claims": 1000,
+      "auroc_score": 0.6694785326104685,
+      "auroc_combined": 0.6828626230599104,
+      "bacc_product": 0.6431311529955179,
+      "bacc_combined": 0.6305854030884857
+    },
+    "TofuEval-MeetB": {
+      "claims": 1000,
+      "auroc_score": 0.7261595534953111,
+      "auroc_combined": 0.7580256287297528,
+      "bacc_product": 0.6871536658141517,
+      "bacc_combined": 0.6902173913043478
+    },
+    "Wice": {
+      "claims": 349,
+      "auroc_score": 0.7478446674098848,
+      "auroc_combined": 0.8222222222222222,
+      "bacc_product": 0.6525455221107395,
+      "bacc_combined": 0.656893348197696
+    }
+  },
+  "model": {
+    "format": "lumen-combiner/1",
+    "backend": "nli-deberta-v3-xsmall",
+    "inputs": [
+      "score",
+      "novel_number",
+      "novel_mass"
+    ],
+    "mean": [
+      0.4420677308294209,
+      0.08742827334376631,
+      0.37864007751695355
+    ],
+    "std": [
+      0.4375076444800974,
+      0.2824616263563849,
+      0.2844140276321242
+    ],
+    "beta": [
+      0.04349441806773349,
+      0.6358321786832561,
+      -0.31681247960048037,
+      -0.49851121313682506
+    ],
+    "t_low": 0.0,
+    "t_high": 0.8045790989234903,
+    "admitted": [
+      "score",
+      "novel_number",
+      "novel_mass"
+    ],
+    "penalty": 0.001
+  },
+  "floors": {
+    "swaps": null,
+    "human": null,
+    "ragtruth_risk": null,
+    "swaps_passes": null,
+    "human_passes": null,
+    "ragtruth_passes": null,
+    "passes": false
+  },
+  "port": false
+}
