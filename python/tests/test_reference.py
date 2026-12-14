@@ -765,9 +765,9 @@ def test_supported_only_outcome_ignores_uncertain_support() -> None:
     assert reference.outcome(item, None) == (False, False)
 
 
-def test_lock_state_refuses_an_unknown_status() -> None:
+def test_read_state_refuses_an_unknown_status() -> None:
     with pytest.raises(DataError, match="unknown read status"):
-        reference.lock_state([{"kind": "read", "split": LOCK, "status": "peeked"}])
+        reference.read_state([{"kind": "read", "split": LOCK, "status": "peeked"}], LOCK)
 
 
 def test_answers_need_one_report_per_record() -> None:
