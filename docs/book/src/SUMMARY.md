@@ -23,6 +23,7 @@
 - [Configuration](configuration.md)
 - [Models and licences](models.md)
 - [HTTP API, OpenAI and MCP](api.md)
+- [The /verify endpoint](verify.md)
 - [Verifying proxy](proxy.md)
 - [LangChain](langchain.md)
 - [Integrations](integrations.md)

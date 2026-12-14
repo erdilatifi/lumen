@@ -76,11 +76,13 @@ fn body(body: Result<Bytes, BytesRejection>, limits: &Limits) -> ApiResult<Bytes
 
 #[utoipa::path(post, path = "/v1/verify", request_body = lumen_verify::Request,
     responses((status = 200, description = "a lumen-verify/0.1 report; options.assurance \"exact\" needs no verifier model", body = Report),
-        (status = 400, description = "verify/invalid-request: the body is not a valid lumen-verify/0.1 request", body = super::error::Problem),
-        (status = 401, description = "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1", body = super::error::Problem),
-        (status = 409, description = "verify/certificate-stale: the server enforces a certificate and the request asks for another assurance; verify/certificate-refused: the report cannot be bound to the certificate", body = super::error::Problem),
-        (status = 413, description = "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES", body = super::error::Problem),
-        (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance \"high\" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem)))]
+        (status = 400, description = "verify/invalid-request: the body is not a valid lumen-verify/0.1 request", body = super::error::Problem, content_type = "application/problem+json"),
+        (status = 401, description = "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1", body = super::error::Problem, content_type = "application/problem+json"),
+        (status = 403, description = "a cross-origin request, or a request to a server without API keys whose Host is not a loopback name", body = super::error::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "verify/certificate-stale: the server enforces a certificate and the request asks for another assurance; verify/certificate-refused: the report cannot be bound to the certificate", body = super::error::Problem, content_type = "application/problem+json"),
+        (status = 413, description = "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES", body = super::error::Problem, content_type = "application/problem+json"),
+        (status = 429, description = "rate limit exceeded; Retry-After gives seconds", body = super::error::Problem, content_type = "application/problem+json"),
+        (status = 503, description = "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance \"high\" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds", body = super::error::Problem, content_type = "application/problem+json")))]
 pub async fn verify(
     State(e): State<Arc<Engine>>,
     Extension(caller): Extension<Caller>,

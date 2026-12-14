@@ -810,7 +810,7 @@
           "400": {
             "description": "verify/invalid-request: the body is not a valid lumen-verify/0.1 request",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -820,7 +820,17 @@
           "401": {
             "description": "no API key; /v1/verify needs one unless LUMEN_VERIFY_OPEN=1",
             "content": {
-              "application/json": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a cross-origin request, or a request to a server without API keys whose Host is not a loopback name",
+            "content": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -830,7 +840,7 @@
           "409": {
             "description": "verify/certificate-stale: the server enforces a certificate and the request asks for another assurance; verify/certificate-refused: the report cannot be bound to the certificate",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -840,7 +850,17 @@
           "413": {
             "description": "verify/too-large: over LUMEN_VERIFY_MAX_BYTES, _PASSAGES or _SENTENCES",
             "content": {
-              "application/json": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate limit exceeded; Retry-After gives seconds",
+            "content": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -850,7 +870,7 @@
           "503": {
             "description": "verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance \"high\" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -3589,7 +3609,9 @@
               "items": {
                 "type": "integer",
                 "minimum": 0
-              }
+              },
+              "maxItems": 2,
+              "minItems": 2
             }
           },
           "citations": {

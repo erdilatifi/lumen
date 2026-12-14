@@ -1,6 +1,8 @@
 name: docs
 
 on:
+  pull_request:
+    paths: ['docs/book/**', '.github/workflows/docs.yml']
   push:
     branches: [main]
     paths: ['docs/book/**', 'web/**', '.github/workflows/docs.yml']
@@ -10,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
   cancel-in-progress: false
 
 env:
@@ -28,6 +30,8 @@ jobs:
           curl -sSfL "https://github.com/rust-lang/mdBook/releases/download/${MDBOOK_VERSION}/mdbook-${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: mdbook build docs/book
+      - name: The verify page carries its schema
+        run: grep -q 'Lumen verify API' docs/book/book/verify.html
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
         with:
           version: 9.15.9
@@ -40,10 +44,12 @@ jobs:
       - run: pnpm --dir web build:replay
       - run: cp -r web/dist docs/book/book/demo
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        if: github.event_name != 'pull_request'
         with:
           path: docs/book/book
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

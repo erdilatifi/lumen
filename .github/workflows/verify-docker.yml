@@ -1,0 +1,54 @@
+name: verify-docker
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/verify-docker.yml
+      - Cargo.lock
+      - configs/**
+      - crates/**
+      - deploy/Dockerfile
+      - deploy/verify/**
+      - docs/book/src/verify.md
+      - docs/book/src/verify.openapi.json
+      - web/src/api/openapi.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Book schema matches the committed OpenAPI document
+        run: python3 deploy/verify/openapi_page.py --check
+      - name: Install the validator
+        run: python3 -m pip install --break-system-packages jsonschema==4.25.1
+      - name: The documented command against the published image
+        run: |
+          command=$(python3 deploy/verify/smoke.py command)
+          eval "${command/docker run/docker run -d --name lumen-verify}"
+          python3 deploy/verify/smoke.py check || { docker logs lumen-verify; exit 1; }
+          docker rm -f lumen-verify
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: deploy/Dockerfile
+          load: true
+          push: false
+          tags: ghcr.io/erdilatifi/lumen:latest
+          cache-from: type=gha,scope=verify-docker
+          cache-to: type=gha,mode=max,scope=verify-docker
+      - name: The documented command against this commit's image
+        run: |
+          command=$(python3 deploy/verify/smoke.py command)
+          eval "${command/docker run/docker run -d --name lumen-verify}"
+          python3 deploy/verify/smoke.py check --book || { docker logs lumen-verify; exit 1; }
+          bash -c "$(python3 deploy/verify/smoke.py curl)"
+          docker rm -f lumen-verify

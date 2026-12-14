@@ -18,6 +18,12 @@
 | `mdeberta-v3-base-xnli` | `MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7` | `b5113eb38ab63efdd7f280f8c144ea8b13f978ce` | same repo | MIT | XNLI and machine-translated MultiNLI; see the upstream card |
 | `tinyroberta-squad2` | `onnx-community/tinyroberta-squad2-ONNX` | `7c9f69b7e6228375169a4553bcfa6639152e3a69` | `deepset/tinyroberta-squad2` | CC-BY-4.0 | SQuAD 2.0 (CC BY-SA 4.0); credit deepset when you redistribute it |
 
+## Why these models
+
+The default models are chosen so that the data they were trained on does not rule out commercial use. The pipeline before M49 did: its relevance check, `ms-marco-minilm-l6`, has Apache-2.0 weights but was trained on MS MARCO, whose terms allow non-commercial research use only. Its embedder, `bge-small-en-v1.5`, names no English fine-tuning set, so its terms could not be checked. Both were replaced with IBM's granite models, whose cards state that MS MARCO is not used. The verifier stayed, because SNLI and MultiNLI allow commercial use.
+
+The replacements matched the previous models within the paired 95% intervals on every dev set. They cost about 60 to 110 ms more engine time per answer and 133 to 162 MB more peak memory on the 5.8 GB laptop used for the measurement ([ADR 0019](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0019-commercial-default-models.md)).
+
 ## Commercial use
 
 `default.yaml` and `commercial.yaml` load `granite-embedding-small-english-r2` as the embedder, `granite-reranker-english-r2` for the relevance check and `--rerank`, and `nli-deberta-v3-xsmall` as the verifier; `assurance: "high"` adds `nli-deberta-v3-small`. IBM's cards for both granite models state that MS MARCO was not used. The two verifiers were fine-tuned on SNLI (CC BY-SA 4.0) and MultiNLI (OANC text, and fiction under CC BY 3.0, CC BY-SA 3.0 or US public domain), whose licences allow commercial use with attribution, and share-alike on the data. [ADR 0019](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0019-commercial-default-models.md) records the audit and the measured cost. Project policy, not legal advice: Lumen relies on each default model's published licence for its weights and takes no legal position on whether the corpora an encoder was pretrained on (DeBERTa-v3, RoBERTa, the bge encoder) carry terms into them; if you have strict compliance needs, get your own legal review ([ADR 0019](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0019-commercial-default-models.md#decision-pretraining-corpora)).
