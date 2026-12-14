@@ -1,7 +1,9 @@
 import argparse
 import json
+import math
 import os
 import re
+import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -11,7 +13,6 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
 
-import absence
 import cover
 import cover_swaps
 import run
@@ -25,6 +26,20 @@ MAX_CHUNKS = 16
 CHUNKS_KEPT = 2
 CHUNK_TOKENS = 400
 SHORTEST_PREMISE = 12
+COVER_SENTENCES = 4
+COVER_GAIN = 0.1
+MIN_VERBATIM_WORDS = 4
+ABBREVIATIONS = (
+    ("max", "maximum"),
+    ("min", "minimum"),
+    ("len", "length"),
+    ("err", "error"),
+    ("msg", "message"),
+    ("req", "request"),
+    ("cfg", "config"),
+)
+CLAUSE = re.compile(r";\s+|,\s+(?:and|but|while|whereas|although|so)\s+", re.IGNORECASE)
+SAME_SCORE = 0.005
 SUPPORTED = 0.5
 RECORD_MARGIN = 0.45
 VARIANTS = ("closest3", "closest3-gated", "chunks400", "embed3")
@@ -57,8 +72,110 @@ def overlap(claim: str, premise: str) -> float:
     return sum(w in held for w in words) / len(words)
 
 
-def sentences(doc: str) -> list[str]:
-    return [s for s in cover.sentences(doc) if len(s) >= SHORTEST_PREMISE]
+def size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+class RegexSplitter:
+    def doc(self, text: str) -> tuple[list[str], str]:
+        return [s for s in cover.sentences(text) if len(s) >= SHORTEST_PREMISE], " ".join(text.split())
+
+    def claim(self, text: str) -> list[str]:
+        return cover.sentences(text)
+
+
+class ProductSplitter:
+    def __init__(self, binary: str) -> None:
+        self.process = subprocess.Popen(
+            [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", newline="\n"
+        )
+
+    def ask(self, request: dict[str, str]) -> dict[str, Any]:
+        assert self.process.stdin and self.process.stdout
+        self.process.stdin.write(json.dumps(request) + "\n")
+        self.process.stdin.flush()
+        line = self.process.stdout.readline()
+        if not line:
+            raise SystemExit(f"the splitter stopped with code {self.process.wait()}")
+        return json.loads(line)
+
+    def doc(self, text: str) -> tuple[list[str], str]:
+        found = self.ask({"doc": text})
+        return found["premises"], found["prose"]
+
+    def claim(self, text: str) -> list[str]:
+        return self.ask({"claim": text})["sentences"]
+
+
+Splitter = RegexSplitter | ProductSplitter
+
+
+def verbatim(claim: str, prose: str) -> bool:
+    wanted = " ".join(claim.split())
+    if not wanted or wanted[0].islower() or len(wanted.split()) < MIN_VERBATIM_WORDS:
+        return False
+    at = prose.find(wanted)
+    while at >= 0:
+        before = prose[:at].rstrip()
+        if not before or not before[-1].isalnum():
+            return True
+        at = prose.find(wanted, at + 1)
+    return False
+
+
+def clauses(claim: str) -> list[str]:
+    parts = [p.strip() for p in CLAUSE.split(claim.rstrip(".!?"))]
+    parts = [p for p in parts if len(p.split()) >= 4]
+    return parts if len(parts) > 1 else []
+
+
+def stem(word: str) -> str:
+    if word.endswith("ies") and size(word[:-3]) >= 3:
+        return f"{word[:-3]}y"
+    for suffix in ("ing", "ed", "s"):
+        if word.endswith(suffix) and size(word[: -len(suffix)]) >= 3:
+            return word[: -len(suffix)]
+    return word
+
+
+def cover_words(text: str) -> set[str]:
+    out = set()
+    for word in (m.lower() for m in WORD.findall(text)):
+        if not (len(word) > 2 and word not in STOPWORDS) and not word.isnumeric():
+            continue
+        root = stem(word)
+        if size(root) > 3 and root.endswith("e"):
+            root = root[:-1]
+        out.add(next((short for short, full in ABBREVIATIONS if full.removesuffix("e") == root), root))
+    return out
+
+
+def set_cover(claim: str, groups: list[list[str]]) -> str:
+    held = [[cover_words(p) for p in group] for group in groups]
+    total = sum(len(group) for group in groups)
+    counts: dict[str, int] = {}
+    for words in (w for group in held for w in group):
+        for word in words:
+            counts[word] = counts.get(word, 0) + 1
+    wanted = [(w, math.log((total + 1) / (counts.get(w, 0) + 1)) + 1) for w in sorted(cover_words(claim))]
+    best_covered, best_text = 0.0, ""
+    for group, sets in zip(groups, held, strict=True):
+        left, chosen, covered = wanted, [], 0.0
+        while len(chosen) < COVER_SENTENCES:
+            remaining = sum(weight for _, weight in left)
+            gain, index = 0.0, 0
+            for i, words in enumerate(sets):
+                found = sum(weight for word, weight in left if word in words)
+                if found > gain and i not in chosen:
+                    gain, index = found, i
+            if gain <= 0 or gain < COVER_GAIN * remaining:
+                break
+            covered += gain
+            chosen.append(index)
+            left = [(word, weight) for word, weight in left if word not in sets[index]]
+        if chosen and (not best_text or covered > best_covered):
+            best_covered, best_text = covered, " ".join(group[i] for i in sorted(chosen))
+    return best_text
 
 
 def closest(claim: str, premises: list[str], n: int) -> list[str]:
@@ -69,7 +186,7 @@ def windows(parts: list[str]) -> list[str]:
     out = []
     for i, window in enumerate(parts):
         for following in parts[i + 1 :]:
-            if len(window) + len(following) >= WINDOW_CHARS:
+            if size(window) + size(following) >= WINDOW_CHARS:
                 break
             window = f"{window} {following}"
             out.append(window)
@@ -81,8 +198,8 @@ def spans(parts: list[str]) -> list[str]:
     start = 0
     while start < len(parts):
         chunk, end, stride = parts[start], start + 1, None
-        while end < len(parts) and len(chunk) + 1 + len(parts[end]) <= CHUNK_CHARS:
-            if stride is None and len(chunk) >= CHUNK_CHARS // 2:
+        while end < len(parts) and size(chunk) + 1 + size(parts[end]) <= CHUNK_CHARS:
+            if stride is None and size(chunk) >= CHUNK_CHARS // 2:
                 stride = end
             chunk = f"{chunk} {parts[end]}"
             end += 1
@@ -117,6 +234,7 @@ class Selector:
         margin: float,
         count: Callable[[str], int] | None = None,
         embed: Embed | None = None,
+        splitter: Splitter | None = None,
     ) -> None:
         if variant not in VARIANTS:
             raise ValueError(f"unknown variant {variant}")
@@ -126,21 +244,26 @@ class Selector:
             raise ValueError("chunks400 needs the backend tokenizer")
         self.variant, self.score, self.margin = variant, score, margin
         self.count, self.embed = count, embed
+        self.splitter = splitter or RegexSplitter()
         self.cache: dict[str, Any] = {}
 
-    def parts(self, doc: str) -> dict[str, Any]:
+    def parts(self, doc: str | tuple[str, ...]) -> dict[str, Any]:
         if self.cache.get("doc") != doc:
-            found = sentences(doc) or [" ".join(doc.split())]
-            self.cache = {"doc": doc, "parts": found}
+            split = [self.splitter.doc(d) for d in ((doc,) if isinstance(doc, str) else doc)]
+            groups = [premises for premises, _ in split]
+            found = [p for group in groups for p in group]
+            self.cache = {"doc": doc, "parts": found, "groups": groups, "prose": [prose for _, prose in split]}
             if self.variant == "chunks400":
-                self.cache["chunks"] = token_chunks(found, self.count)
+                self.cache["chunks"] = [c for group in groups for c in token_chunks(group, self.count)]
             if self.variant == "embed3":
                 self.cache["vectors"] = self.embed(found)
         return self.cache
 
-    def scored(self, doc: str, claim: str) -> list[float]:
+    def scored(self, doc: str | tuple[str, ...], claim: str) -> list[float]:
         cache = self.parts(doc)
-        parts = cache["parts"]
+        parts, groups = cache["parts"], cache["groups"]
+        if not parts:
+            return []
         if self.variant == "chunks400":
             return self.score(claim, cache["chunks"])
         if self.variant == "embed3":
@@ -153,19 +276,30 @@ class Selector:
             return scores
         spread = bool(candidates) and overlap(claim, candidates[0]) < WINDOW_BELOW
         if spread and all(s < SUPPORTED for s in scores):
-            joined = closest(claim, windows(parts), WINDOWS)
+            joined = closest(claim, [w for group in groups for w in windows(group)], WINDOWS)
             scores += self.score(claim, joined)
             candidates = candidates + joined
         if spread and all(s < SUPPORTED + self.margin for s in scores):
-            fresh = [c for c in spans(parts) if c not in candidates]
+            fresh = [c for group in groups for c in spans(group) if c not in candidates]
             read = self.score(claim, closest(claim, fresh, MAX_CHUNKS))
             scores += sorted(read, reverse=True)[:CHUNKS_KEPT]
-            joined_cover = cover.premise(doc, claim, absence.document_idf(parts))
+            joined_cover = set_cover(claim, groups)
             if joined_cover and joined_cover not in candidates:
                 scores += self.score(claim, [joined_cover])
+                candidates = candidates + [joined_cover]
+        if max(scores, default=0.0) < SUPPORTED:
+            held = self.held(claim, candidates)
+            if held is not None:
+                return [held]
         return scores
 
-    def best(self, doc: str, claim: str) -> float:
+    def held(self, claim: str, candidates: list[str]) -> float | None:
+        found = [max(self.score(part, candidates), default=0.0) for part in clauses(claim)]
+        return min(found) if any(s >= SUPPORTED for s in found) else None
+
+    def best(self, doc: str | tuple[str, ...], claim: str) -> float:
+        if any(verbatim(claim, prose) for prose in self.parts(doc)["prose"]):
+            return 1.0
         return float(max(self.scored(doc, claim), default=0.0))
 
 
@@ -180,7 +314,7 @@ def sentence_record(score: float) -> dict[str, Any]:
 
 
 def entry(selector: Selector, doc: str, claim: str) -> dict[str, Any]:
-    scores = [selector.best(doc, part) for part in cover.sentences(claim)]
+    scores = [selector.best(doc, part) for part in selector.splitter.claim(claim)]
     return {
         "pred": int(bool(scores) and all(s >= SUPPORTED + selector.margin for s in scores)),
         "score": min(scores, default=0.0),
@@ -277,7 +411,9 @@ def selectors(args: argparse.Namespace) -> tuple[dict[str, Selector], Any]:
     if margin > RECORD_MARGIN:
         raise SystemExit(f"margin {margin} is above the recorded {RECORD_MARGIN}, so it could not be replayed")
     embed = Embedder(Path(args.embedder), args.threads) if args.embedder else None
-    built = {v: Selector(v, backend, margin, backend.count, embed) for v in args.variants}
+    binary = getattr(args, "splits", None)
+    splitter = ProductSplitter(binary) if binary else RegexSplitter()
+    built = {v: Selector(v, backend, margin, backend.count, embed, splitter) for v in args.variants}
     meta = {
         v: {"name": f"{backend.record['name']} {v}", "backend": backend.record["name"], "margin": margin} for v in built
     }
@@ -453,6 +589,108 @@ def judge(args: argparse.Namespace) -> None:
     keep.write(Path(args.out), result, lines)
 
 
+def compare(rows: list[dict[str, Any]], variant: str, system: str, margin: float) -> dict[str, Any]:
+    from ablation import predict, sentence_ok
+
+    counts = dict.fromkeys(("claims", "errors", "other_split", "sentences", "same_score", "higher", "lower"), 0)
+    counts |= dict.fromkeys(("decisions_differ", "from_split", "from_score", "from_verdict"), 0)
+    reasons: dict[str, int] = {}
+    for row in rows:
+        mine, product = row["systems"][variant], row["systems"][system]
+        if mine.get("error") or product.get("error"):
+            counts["errors"] += 1
+            continue
+        counts["claims"] += 1
+        aligned = len(mine["sentences"]) == len(product["sentences"])
+        pairs = list(zip(mine["sentences"], product["sentences"], strict=True)) if aligned else []
+        counts["other_split"] += not aligned
+        counts["sentences"] += len(pairs)
+        for a, b in pairs:
+            gap = a["score"] - b["score"]
+            counts["same_score" if abs(gap) <= SAME_SCORE else "higher" if gap > 0 else "lower"] += 1
+        if predict(mine, margin, 1.0) == predict(product, margin, 1.0):
+            continue
+        counts["decisions_differ"] += 1
+        turned = [(a, b) for a, b in pairs if sentence_ok(a, margin) != sentence_ok(b, margin)]
+        if not aligned:
+            counts["from_split"] += 1
+        elif any(abs(a["score"] - b["score"]) > SAME_SCORE for a, b in turned):
+            counts["from_score"] += 1
+        else:
+            counts["from_verdict"] += 1
+            for reason in sorted({r for _, b in turned for r in b.get("reasons", [])}):
+                reasons[reason] = reasons.get(reason, 0) + 1
+    return {**counts, "verdict_reasons": reasons}
+
+
+def parity(args: argparse.Namespace) -> None:
+    import keep
+    import numpy as np
+    from ablation import predict, read
+
+    directories = [Path(d) for d in [*args.shards, *args.product]]
+    keep.require_dev(directories)
+    rows = keep.table(read(directories), [args.variant, args.system])
+    scored = [r for r in rows if not any(r["systems"][n].get("error") for n in (args.variant, args.system))]
+    labels = np.array([r["label"] for r in scored])
+    groups = np.array([r["subset"] for r in scored])
+    preds = {
+        name: np.array([predict(r["systems"][name], args.margin, 1.0) for r in scored], dtype=float)
+        for name in (args.variant, args.system)
+    }
+    found = compare(rows, args.variant, args.system, args.margin)
+    paired = keep.gain(labels, groups, preds[args.variant], preds[args.system])
+    held = keep.dev_b(scored)
+    on_dev_b = keep.gain(labels[held], groups[held], preds[args.variant][held], preds[args.system][held])
+    per_subset = {}
+    for subset in sorted(set(groups.tolist())):
+        part = compare([r for r in scored if r["subset"] == subset], args.variant, args.system, args.margin)
+        here = groups == subset
+        per_subset[subset] = {
+            **part,
+            "bacc_python": keep.bacc(labels[here], preds[args.variant][here], groups[here]),
+            "bacc_product": keep.bacc(labels[here], preds[args.system][here], groups[here]),
+        }
+    result = {
+        "variant": args.variant,
+        "system": args.system,
+        "margin": args.margin,
+        "same_score_within": SAME_SCORE,
+        "total": found,
+        "dev": paired,
+        "dev_b": on_dev_b,
+        "subsets": per_subset,
+    }
+    lines = [
+        f"# Premise parity: `{args.variant}` in Python against the product, margin {args.margin}",
+        "",
+        f"{found['claims']} dev claims scored by both ({found['errors']} with an error on one side are left out).",
+        "",
+        f"- Claims the two split into a different number of sentences: {found['other_split']}.",
+        f"- Sentence scores within {SAME_SCORE}: {found['same_score']} of {found['sentences']}; Python higher on "
+        f"{found['higher']}, lower on {found['lower']}.",
+        f"- Claim decisions that differ: {found['decisions_differ']} ({found['from_split']} from the sentence "
+        f"split, {found['from_score']} from a score, {found['from_verdict']} from the verdict alone).",
+        f"- Product reasons behind the verdict-only differences: {found['verdict_reasons']}.",
+    ]
+    for name, g in (("all dev", paired), ("dev-B", on_dev_b)):
+        lines.append(
+            f"- BAcc on {name}: Python {keep.points(g['bacc_new'])}, product {keep.points(g['bacc_old'])}, "
+            f"difference {keep.points(g['gain'])} (95% {keep.points(g['ci95'][0])} to {keep.points(g['ci95'][1])})."
+        )
+    lines += [
+        "",
+        "| subset | claims | scores within / sentences | decisions differ | BAcc Python | BAcc product |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for subset, v in per_subset.items():
+        lines.append(
+            f"| {subset} | {v['claims']} | {v['same_score']} / {v['sentences']} | {v['decisions_differ']} | "
+            f"{keep.points(v['bacc_python'])} | {keep.points(v['bacc_product'])} |"
+        )
+    keep.write(Path(args.out), result, lines)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="B5: premise-selection variants for a trained backend")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -462,6 +700,7 @@ def main() -> None:
     scoring.add_argument("--margin", type=float, help="default: the backend record's margin")
     scoring.add_argument("--embedder", help="directory of the ONNX embedder, needed for embed3")
     scoring.add_argument("--threads", type=int, default=2)
+    scoring.add_argument("--splits", help="the built lumen-verify `splits` example, for the product's sentence splits")
     scoring.add_argument("--out", required=True)
     scored = commands.add_parser("run", parents=[scoring], help="score one dev subset")
     scored.add_argument("--subset", required=True)
@@ -482,9 +721,19 @@ def main() -> None:
     keeping.add_argument("--risk", nargs="*", default=[], help="variant=RAGTruth fit report")
     keeping.add_argument("--out", required=True)
     keeping.set_defaults(func=judge)
+    matched = commands.add_parser("parity", help="compare a Python variant with a lumen@ system on the same claims")
+    matched.add_argument("--shards", nargs="+", required=True, help="shards written by run")
+    matched.add_argument("--product", nargs="+", required=True, help="dev shards of the lumen@ system")
+    matched.add_argument("--system", required=True, help="the lumen@ system's name in those shards")
+    matched.add_argument("--variant", choices=VARIANTS, default="closest3-gated")
+    matched.add_argument("--margin", type=float, required=True)
+    matched.add_argument("--out", required=True)
+    matched.set_defaults(func=parity)
     args = parser.parse_args()
-    if args.command != "judge" and not (args.backend or getattr(args, "system", None)):
+    if args.command not in ("judge", "parity") and not (args.backend or getattr(args, "system", None)):
         parser.error("--backend is required")
+    if args.command not in ("judge", "parity") and not getattr(args, "system", None) and not args.splits:
+        parser.error("--splits is required: build it with `cargo build --release -p lumen-verify --example splits`")
     args.func(args)
 
 

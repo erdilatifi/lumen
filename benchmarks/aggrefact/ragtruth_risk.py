@@ -43,7 +43,7 @@ def product_scorer(margin: float, built: float | None) -> Scorer:
 
 def variant_scorer(selector: premises.Selector) -> Scorer:
     def score(record: dict[str, Any], rows: list[dict[str, Any]]) -> list[bool]:
-        doc = "\n".join(record["passages"])
+        doc = tuple(record["passages"])
         return [selector.best(doc, s["text"]) >= SUPPORTED_AT + selector.margin for s in rows]
 
     return score
@@ -145,8 +145,8 @@ def build(args: argparse.Namespace, found: dict[str, Any]) -> tuple[Scorer, str,
         margin = built if args.margin is None else args.margin
         return product_scorer(margin, built), found["backend"], margin
     if args.variant:
-        if not args.backend:
-            raise SystemExit("--variant needs --backend")
+        if not args.backend or not args.splits:
+            raise SystemExit("--variant needs --backend and --splits")
         args.variants = [args.variant]
         selectors, meta = premises.selectors(args)
         return (
@@ -225,6 +225,7 @@ def main() -> None:
     measured.add_argument("--backend", help="backend directory, for --variant")
     measured.add_argument("--margin", type=float, help="for --variant and --product")
     measured.add_argument("--embedder")
+    measured.add_argument("--splits", help="the built lumen-verify `splits` example, for --variant")
     measured.add_argument("--threads", type=int, default=2)
     measured.add_argument("--out", required=True)
     measured.set_defaults(func=run_measure)

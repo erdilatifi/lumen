@@ -335,6 +335,47 @@ def test_risk_counts_released_answers_as_the_reference_does(tmp_path: Path) -> N
     assert keep.risk(path, margin=0.05, backend="m") == 0.5
 
 
+def test_python_side_copies_the_product_rules() -> None:
+    assert premises.verbatim("The cache is flushed daily.", "Note. The cache is flushed daily. Then more.")
+    assert not premises.verbatim("The cache is flushed daily.", "XThe cache is flushed daily.")
+    assert not premises.verbatim("the cache is flushed daily.", "the cache is flushed daily.")
+    assert premises.clauses("The cache is flushed daily, but the index is rebuilt weekly.") == [
+        "The cache is flushed daily",
+        "the index is rebuilt weekly",
+    ]
+    assert premises.clauses("It is fast and small.") == []
+    assert premises.cover_words("Maximum queries were indexed in 3 files") == {"max", "query", "index", "fil", "3"}
+    first, second = ["The cache is flushed daily."], ["The index is rebuilt weekly.", "Nothing else happens here."]
+    assert premises.set_cover("index rebuilt weekly and cache flushed", [first, second]) == second[0]
+
+
+def test_a_holding_clause_lowers_the_score_to_the_weakest_part() -> None:
+    selector = premises.Selector(
+        "closest3-gated", lambda claim, found: [0.9 if "weekly" not in claim else 0.2] * len(found), 0.35
+    )
+    claim = "The cache is flushed daily, but the index is rebuilt weekly."
+    assert selector.best("The cache is flushed every day.", claim) == 0.2
+
+
+def test_parity_says_where_the_python_side_differs() -> None:
+    def side(*found: tuple[str, float, str]) -> dict[str, Any]:
+        return {"sentences": [{"verdict": v, "score": s, "reasons": [r] if r else []} for v, s, r in found]}
+
+    ok = ("supported", 0.95, "")
+    rows = [
+        {"systems": {"py": side(ok), "p": side(ok)}},
+        {"systems": {"py": side(ok), "p": side(("unsupported", 0.2, ""))}},
+        {"systems": {"py": side(ok), "p": side(("partial", 0.95, "number_mismatch"))}},
+        {"systems": {"py": side(ok), "p": side(ok, ok)}},
+        {"systems": {"py": {**side(), "error": "OSError"}, "p": side(ok)}},
+    ]
+    found = premises.compare(rows, "py", "p", 0.35)
+    assert (found["claims"], found["errors"], found["other_split"]) == (4, 1, 1)
+    assert (found["sentences"], found["same_score"], found["higher"], found["lower"]) == (3, 2, 1, 0)
+    assert (found["from_split"], found["from_score"], found["from_verdict"]) == (0, 1, 1)
+    assert found["verdict_reasons"] == {"number_mismatch": 1}
+
+
 def test_risk_of_the_product_replays_its_own_verdicts() -> None:
     reports = rag_reports(0.9, 0.52)
     reports[0]["sentences"][0]["verdict"] = "supported"

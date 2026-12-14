@@ -317,6 +317,20 @@ jobs:
           [ "$SPLIT" = dev ] || { echo "premises.py reads dev only; dispatch with split=dev" >&2; exit 1; }
           [[ "$BACKEND" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "unusable backend name" >&2; exit 1; }
           echo "chunks=$(python3 -c 'import json, os; print(json.dumps(list(range(int(os.environ["CHUNKS"])))))')" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Build the splitter that gives premises.py the product's sentence splits
+        run: cargo build --release --locked -p lumen-verify --example splits
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: premises-splits
+          path: target/release/examples/splits
+          if-no-files-found: error
 
   premises:
     needs: premises-plan
@@ -335,8 +349,13 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: premises-splits
+          path: ${{ runner.temp }}/splits
       - name: The dataset needs a Hugging Face token that has accepted its terms
         run: |
+          chmod +x "$RUNNER_TEMP/splits/splits"
           [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted https://huggingface.co/datasets/lytang/LLM-AggreFact" >&2; exit 1; }
           [ "$(nproc)" -ge 4 ] || { echo "P-B5 latency counts only from runners with 4 cores; this one has $(nproc)" >&2; exit 1; }
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
@@ -416,6 +435,7 @@ jobs:
             --chunks "$CHUNKS" \
             --backend "$RUNNER_TEMP/models/backend" \
             --embedder "$RUNNER_TEMP/models/embedder" \
+            --splits "$RUNNER_TEMP/splits/splits" \
             --out shards
       - if: ${{ strategy.job-index == 0 }}
         name: Score the swaps and human-label claims
@@ -423,6 +443,7 @@ jobs:
           .venv-premises/bin/python benchmarks/aggrefact/premises.py floors \
             --backend "$RUNNER_TEMP/models/backend" \
             --embedder "$RUNNER_TEMP/models/embedder" \
+            --splits "$RUNNER_TEMP/splits/splits" \
             --out floors
       - if: ${{ strategy.job-index == 0 }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
