@@ -1,0 +1,28 @@
+{
+  "split": "fit",
+  "records_sha256": "c3517433065c5efb045265b159ff1629842430876df534405b638bbafd3034af",
+  "scorer": "product",
+  "runs": {
+    "product": {
+      "verifier": {
+        "backend": "nli-deberta-v3-xsmall",
+        "uncertain_margin": 0.35
+      },
+      "answers": 1590,
+      "verdict_point": {
+        "threshold": "verdict",
+        "released": 1282,
+        "errors": 62,
+        "coverage": 0.8062893081761007,
+        "risk": 0.0483619344773791,
+        "risk_ci": {
+          "value": 0.0483619344773791,
+          "low": 0.033883632765472106,
+          "high": 0.06379748292992221,
+          "clusters": 264,
+          "dropped_share": 0.0
+        }
+      }
+    }
+  }
+}
