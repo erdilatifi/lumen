@@ -8,13 +8,8 @@ sdk="$root/sdk/python"
 work="$(mktemp -d)"
 export RAGAS_DO_NOT_TRACK=true DEEPEVAL_TELEMETRY_OPT_OUT=YES
 
-for extra in base langchain llamaindex haystack ragas deepeval; do
-  case "$python/$extra" in
-    3.9/langchain | 3.9/haystack)
-      echo "== $extra needs Python 3.10, skipped on $python"
-      continue
-      ;;
-  esac
+run_extra() {
+  local extra="$1"
   echo "== $extra on Python $python"
   venv="$work/$extra"
   selected=()
@@ -43,4 +38,27 @@ for extra in base langchain llamaindex haystack ragas deepeval; do
     LUMEN_BIN="$bundled" LUMEN_REQUIRE_EXTRAS="$required" \
       "$venv/bin/pytest" -q -rs -p no:cacheprovider "${tests[@]}"
   )
+}
+
+failed=()
+for extra in base langchain llamaindex haystack ragas deepeval; do
+  case "$python/$extra" in
+    3.9/langchain | 3.9/llamaindex | 3.9/haystack)
+      echo "== $extra needs Python 3.10, skipped on $python"
+      continue
+      ;;
+  esac
+  set +e
+  (
+    set -e
+    run_extra "$extra"
+  )
+  status=$?
+  set -e
+  [ "$status" -eq 0 ] || failed+=("$extra")
 done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "failed on Python $python: ${failed[*]}" >&2
+  exit 1
+fi

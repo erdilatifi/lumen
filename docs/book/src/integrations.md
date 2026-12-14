@@ -8,12 +8,12 @@ The core install has no dependencies. Each adapter is an extra that pulls in onl
 | --- | --- | --- |
 | (none) | `lumen_verify` and the pytest plugin | pytest 8 or later |
 | `lumen-verify[langchain]` | `lumen_verify.langchain` | `langchain-core` 1.9.1 to 1.x; 1.7 or later on Python 3.10; needs 3.10 |
-| `lumen-verify[llamaindex]` | `lumen_verify.llamaindex` | `llama-index-core` 0.14.26 to 0.14.x; 0.14.16 or later below Python 3.11 |
+| `lumen-verify[llamaindex]` | `lumen_verify.llamaindex` | `llama-index-core` 0.14.26 to 0.14.x; 0.14.16 or later on Python 3.10; needs 3.10 |
 | `lumen-verify[haystack]` | `lumen_verify.haystack` | `haystack-ai` 3.5.0 to 3.x; 3.0 or later on Python 3.10; needs 3.10 |
 | `lumen-verify[ragas]` | `lumen_verify.ragas` | `ragas` 0.4.4 to 0.4.x |
 | `lumen-verify[deepeval]` | `lumen_verify.deepeval` | `deepeval` 4.3.7 to 4.x; 4.3.3 or later on Python 3.9 |
 
-The exact versions CI runs are in `sdk/python/uv.lock`. The floors below Python 3.11 are lower because each upstream raised its own Python floor in later releases. Each extra is installed from the built wheel and tested on its own in CI on Python 3.9, 3.10, 3.11 and 3.13, on x86_64 and aarch64 Linux, with the real verifier on its `lexical` backend and no network and no LLM. The framework objects are real and nothing is mocked except the verifier in the unit tests that use a canned report. The examples below are executed by `sdk/python/tests/test_docs_examples.py`.
+The exact versions CI runs are in `sdk/python/uv.lock`. The floors below Python 3.11 are lower because each upstream raised its own Python floor in later releases; `llama-index-core` also pulls in `banks`, which fails to import on Python 3.9. Each extra is installed from the built wheel and tested on its own in CI on Python 3.9, 3.10, 3.11 and 3.13, on x86_64 and aarch64 Linux, with the real verifier on its `lexical` backend and no network and no LLM. The framework objects are real and nothing is mocked except the verifier in the unit tests that use a canned report. The examples below are executed by `sdk/python/tests/test_docs_examples.py`.
 
 ## pytest
 
