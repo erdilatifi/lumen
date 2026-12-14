@@ -384,6 +384,12 @@ def test_the_question_is_put_in_front_only_when_nothing_holds() -> None:
     assert not any(p.startswith("What") for p in seen)
 
 
+def test_the_kept_long_chunks_stay_candidates_for_later_steps() -> None:
+    selector = premises.Selector("closest3-gated", lambda claim, found: [0.1] * len(found), 0.35)
+    doc = " ".join(f"Entry {i} records that shelf {i} holds a blue folder." for i in range(80))
+    assert selector.best(doc, "Nothing here is about oceans, tides or ships.", "What holds what?") == 0.1
+
+
 def test_parity_says_where_the_python_side_differs() -> None:
     def side(*found: tuple[str, float, str]) -> dict[str, Any]:
         return {"sentences": [{"verdict": v, "score": s, "reasons": [r] if r else []} for v, s, r in found]}

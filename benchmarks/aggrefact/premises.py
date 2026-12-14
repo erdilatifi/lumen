@@ -280,12 +280,14 @@ class Selector:
             candidates = candidates + joined
         if spread and all(s < SUPPORTED + self.margin for s in scores):
             fresh = [c for group in groups for c in spans(group) if c not in candidates]
-            read = self.score(claim, closest(claim, fresh, MAX_CHUNKS))
-            scores += sorted(read, reverse=True)[:CHUNKS_KEPT]
+            read = closest(claim, fresh, MAX_CHUNKS)
+            kept = sorted(zip(self.score(claim, read), read, strict=True), key=lambda pair: -pair[0])[:CHUNKS_KEPT]
+            scores += [score for score, _ in kept]
+            candidates = candidates + [chunk for _, chunk in kept]
             joined_cover = set_cover(claim, groups)
             if joined_cover and joined_cover not in candidates:
                 scores += self.score(claim, [joined_cover])
-                candidates = candidates + [joined_cover]
+                candidates = [*candidates, joined_cover]
         if max(scores, default=0.0) < SUPPORTED:
             scores = self.in_context(question, claim, candidates, scores)
         if max(scores, default=0.0) < SUPPORTED:
