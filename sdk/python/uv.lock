@@ -455,8 +455,8 @@ name = "aiosignal"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "frozenlist", marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-deepeval' or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
-    { name = "typing-extensions", marker = "(python_full_version >= '3.10' and python_full_version < '3.13' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version >= '3.10' and python_full_version < '3.13' and extra == 'extra-12-lumen-verify-llamaindex') or (python_full_version >= '3.10' and python_full_version < '3.13' and extra == 'extra-12-lumen-verify-ragas') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "frozenlist", marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
+    { name = "typing-extensions", marker = "(python_full_version >= '3.10' and python_full_version < '3.13' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version >= '3.10' and python_full_version < '3.13' and extra == 'extra-12-lumen-verify-llamaindex') or (python_full_version >= '3.10' and python_full_version < '3.13' and extra == 'extra-12-lumen-verify-ragas') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
 wheels = [
@@ -1104,11 +1104,11 @@ name = "confident-trace"
 version = "0.1.16"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-instrumentation-asgi", marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-sdk", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-sdk", marker = "python_full_version >= '3.10'" },
     { name = "wrapt", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4a/e0/d015e807194376d180f403bf4e572fd6d3c2a9e38e727a40666eb10d4714/confident_trace-0.1.16.tar.gz", hash = "sha256:391dc5204addb429237ab297bad2c7be3152f1ce6c21ddd3c01c9c892d07b3a1", size = 1274913, upload-time = "2026-12-02T19:48:11.977Z" }
@@ -1205,85 +1205,35 @@ wheels = [
 
 [[package]]
 name = "deepeval"
-version = "4.3.3"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "aiohttp", version = "3.13.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "click", version = "8.1.8", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "grpcio", version = "1.80.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "jinja2", marker = "python_full_version < '3.10'" },
-    { name = "nest-asyncio", marker = "python_full_version < '3.10'" },
-    { name = "openai", version = "2.48.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "opentelemetry-api", version = "1.41.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "opentelemetry-sdk", version = "1.41.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "portalocker", version = "3.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "posthog", version = "6.9.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "pydantic", version = "2.13.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "pydantic-settings", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "pyfiglet", marker = "python_full_version < '3.10'" },
-    { name = "pytest", version = "8.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "pytest-asyncio", version = "1.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "pytest-repeat", marker = "python_full_version < '3.10'" },
-    { name = "pytest-rerunfailures", version = "16.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "pytest-xdist", marker = "python_full_version < '3.10'" },
-    { name = "python-dotenv", version = "1.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "questionary", marker = "python_full_version < '3.10'" },
-    { name = "requests", version = "2.32.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "rich", version = "14.3.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "setuptools", version = "82.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "tabulate", marker = "python_full_version < '3.10'" },
-    { name = "tenacity", version = "9.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "tqdm", marker = "python_full_version < '3.10'" },
-    { name = "typer", version = "0.23.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "wheel", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/fe/07/0b85e434d66a34adaa7683c1711ae85c4ba3fba2d564adf3b527c1eeab2e/deepeval-4.3.3.tar.gz", hash = "sha256:4f33543a77b559336c0f3c49fd0a1418cef0cdb14867fb58ebb5b1fd25fad26e", size = 1067557, upload-time = "2026-11-04T11:29:21.589Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/cb/74cac091d06ba05e5301cddd2a83b2d39b4f56bf8c79545be85ce3d3ce8d/deepeval-4.3.3-py3-none-any.whl", hash = "sha256:d81e2da8388046cce112ba55e5d218f8997f6b80e4574b3209b9e41ec8e7d089", size = 1537061, upload-time = "2026-11-04T11:29:23.499Z" },
-]
-
-[[package]]
-name = "deepeval"
 version = "4.3.7"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
     { name = "aiohttp", version = "3.14.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "click", version = "8.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "confident-trace", marker = "python_full_version >= '3.10'" },
-    { name = "grpcio", version = "1.86.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "grpcio", marker = "python_full_version >= '3.10'" },
     { name = "jinja2", marker = "python_full_version >= '3.10'" },
     { name = "nest-asyncio", marker = "python_full_version >= '3.10'" },
     { name = "openai", version = "3.65.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-sdk", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "portalocker", version = "4.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-sdk", marker = "python_full_version >= '3.10'" },
+    { name = "portalocker", marker = "python_full_version >= '3.10'" },
     { name = "posthog", version = "7.91.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "pydantic", version = "2.14.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "pydantic-settings", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
     { name = "pydantic-settings", version = "2.16.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
     { name = "pyfiglet", marker = "python_full_version >= '3.10'" },
     { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "pytest-asyncio", version = "1.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "pytest-asyncio", marker = "python_full_version >= '3.10'" },
     { name = "pytest-repeat", marker = "python_full_version >= '3.10'" },
-    { name = "pytest-rerunfailures", version = "16.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "pytest-rerunfailures", marker = "python_full_version >= '3.10'" },
     { name = "pytest-xdist", marker = "python_full_version >= '3.10'" },
     { name = "python-dotenv", version = "1.2.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "pyyaml", version = "6.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "questionary", marker = "python_full_version >= '3.10'" },
     { name = "requests", version = "2.34.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "rich", version = "14.3.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "setuptools", version = "84.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "setuptools", marker = "python_full_version >= '3.10'" },
     { name = "tabulate", marker = "python_full_version >= '3.10'" },
     { name = "tenacity", version = "9.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "tqdm", marker = "python_full_version >= '3.10'" },
@@ -1943,90 +1893,8 @@ wheels = [
 
 [[package]]
 name = "grpcio"
-version = "1.80.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/2e/60/04becc7b90edeb6900618aa82bc841482342486399af7139d8d39be1a025/grpcio-1.80.1.tar.gz", hash = "sha256:3d2bb23039e55fbabf32ad264eb787fcb205f4ce6d5d93dfa217f4526273c027", size = 13159234, upload-time = "2026-11-05T08:33:34.687Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/09/c5/d12b1a7a931da01a47baf71ef49953ccacb87bc4d14f0fe541fcbc3ad852/grpcio-1.80.1-cp310-cp310-linux_armv7l.whl", hash = "sha256:4e9d501c27b43ecad5e27417169c9ea765a0a0388fdcdcfc411c1f8186b58d15", size = 6135850, upload-time = "2026-11-05T08:30:47.55Z" },
-    { url = "https://files.pythonhosted.org/packages/c8/04/d484b6fcf90a487da9d4aa889b6d2d9e41e1ea6129d48d6e997f02b3731a/grpcio-1.80.1-cp310-cp310-macosx_11_0_universal2.whl", hash = "sha256:72d596b08bacbebc123e1cfcce33712c05e40b8e90d9df825c19a0aa36a186be", size = 12111380, upload-time = "2026-11-05T08:30:57.361Z" },
-    { url = "https://files.pythonhosted.org/packages/b7/9a/a38d4b9fe42d98824efef970dfb94492c2f035b4b2cb9c7cc5286f8f7a24/grpcio-1.80.1-cp310-cp310-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:c3a821ff47041944a019fd18982903615cf4a463ed8cdaa72b2105e5245e734c", size = 6687788, upload-time = "2026-11-05T08:31:01.526Z" },
-    { url = "https://files.pythonhosted.org/packages/1c/91/e23a872263f6ed5d4ed450ea99ed4106a1dc51786b6d1fcb395c66c7086a/grpcio-1.80.1-cp310-cp310-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:58600c23b96c6daf1a7fd5b3de803bd71a5ac6a0456565f3e7e0a91acbebdf9f", size = 7387017, upload-time = "2026-11-05T08:31:05.178Z" },
-    { url = "https://files.pythonhosted.org/packages/ef/5d/6b5b876a97f7d8d0f26ad7957da44347d0757b481caee1b41559cff08cc8/grpcio-1.80.1-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:f0d70bdf3b7ffa1fda1d2921d0fc41e11a9be65bc9f1f21847a24d681520a050", size = 6894149, upload-time = "2026-11-05T08:31:07.939Z" },
-    { url = "https://files.pythonhosted.org/packages/d6/97/c47069732c23ca37730958182e95fc7ae23fba789b919f867583eb0b9ef7/grpcio-1.80.1-cp310-cp310-musllinux_1_2_aarch64.whl", hash = "sha256:d329d48b8722f58ffa8e961737f4b3eee2b4dd8205b981fcdb3e7316f02eb74e", size = 7494973, upload-time = "2026-11-05T08:31:11.536Z" },
-    { url = "https://files.pythonhosted.org/packages/2f/c1/fd9a792735fa6b0601b6a6528bcbd08bd6cf89d8dd300a7c69b839691090/grpcio-1.80.1-cp310-cp310-musllinux_1_2_i686.whl", hash = "sha256:6fca3dc76755ed51adab16e271e23e397a6889a28ff91e4d04e6650daaa0f298", size = 8508658, upload-time = "2026-11-05T08:31:14.601Z" },
-    { url = "https://files.pythonhosted.org/packages/c9/46/2f8f696f477299b2b30015bf6806044346aa5612f91fdd5ac215332494fd/grpcio-1.80.1-cp310-cp310-musllinux_1_2_x86_64.whl", hash = "sha256:256701bd150642847145ee31cb672ef0a4f5fe22ed3151d4b32ac4e577a19035", size = 7932239, upload-time = "2026-11-05T08:31:17.628Z" },
-    { url = "https://files.pythonhosted.org/packages/0b/fe/303b23faa999e5015cd53b556194911b75179644a4a619ad453c2b9dace8/grpcio-1.80.1-cp310-cp310-win32.whl", hash = "sha256:09087d4d6e33ae92ae340ecedeafc46eb6d1440f359996a432953ff101ca6ffe", size = 4241843, upload-time = "2026-11-05T08:31:20.326Z" },
-    { url = "https://files.pythonhosted.org/packages/5f/de/03092b425aa48f41b561066a89e6b5344f925e0e8afdef603074ca0eb4de/grpcio-1.80.1-cp310-cp310-win_amd64.whl", hash = "sha256:9db69683c540ffcae1b8e4e388672fd60d7dcd39c9169a3b7dc3235924abf79b", size = 4975093, upload-time = "2026-11-05T08:31:22.46Z" },
-    { url = "https://files.pythonhosted.org/packages/1a/4b/aa08bae619290658fe539faa23eda6e1b252dbb700234e4102af91f94895/grpcio-1.80.1-cp311-cp311-linux_armv7l.whl", hash = "sha256:bfa2b7fa6ab44fb6443d964e81fc24eaa8798cb42f3901fe77dd8a96553af405", size = 6140496, upload-time = "2026-11-05T08:31:25.257Z" },
-    { url = "https://files.pythonhosted.org/packages/10/18/f205b370a40217dcbcdf5a888cd99162c776df9135a8e8268cecc5bec9dc/grpcio-1.80.1-cp311-cp311-macosx_11_0_universal2.whl", hash = "sha256:8d4b18e91d0c38fa68d9a17faac94769c50b655775b9c55cccb834dc651a3336", size = 12120629, upload-time = "2026-11-05T08:31:28.173Z" },
-    { url = "https://files.pythonhosted.org/packages/55/da/aaaafb7aaddf49b621b566bb64d7dd315329721f654cc42c6fd7390c44c6/grpcio-1.80.1-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:0a98682915a373bafa77c22305abd778009ef2e471819f6c7d50b6dc7aba8e79", size = 6695782, upload-time = "2026-11-05T08:31:30.978Z" },
-    { url = "https://files.pythonhosted.org/packages/20/18/a7c2b1cccc1dbeb3d4b70a5cb6808ec0827e30ee33be0597bad3837f1418/grpcio-1.80.1-cp311-cp311-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:4c84dca44728775f354ca43f121987632bc7c0d13513a336c58ecb8ec484b9f4", size = 7385693, upload-time = "2026-11-05T08:31:33.195Z" },
-    { url = "https://files.pythonhosted.org/packages/71/66/6e93bb791633db2d93c67abbb321b4623b0dd3a0ec1d34fc69423db72da6/grpcio-1.80.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:a6ea3abddd86c4a4ecb266bcabd276d5f7aa829b410000a959d7e78cc549021d", size = 6898927, upload-time = "2026-11-05T08:31:36.363Z" },
-    { url = "https://files.pythonhosted.org/packages/a3/84/66e452e5fc6c30938cda3037050f4a793ce366818464763f5de3fd3d99d8/grpcio-1.80.1-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:50350805051172e3a448c588666c3d0422f9d63fb1d0d0e5d9d2e8a1724b4b6a", size = 7500223, upload-time = "2026-11-05T08:31:38.598Z" },
-    { url = "https://files.pythonhosted.org/packages/cf/ad/2b3ec3a13dd54b4ceac80524a0af7ef97fd6666b781c00c0995ea7722de4/grpcio-1.80.1-cp311-cp311-musllinux_1_2_i686.whl", hash = "sha256:8072ff835f4b8a488d9833edbf313b0cc697f3a81e988d9b39f9a3bceadfe6b0", size = 8511528, upload-time = "2026-11-05T08:31:41.034Z" },
-    { url = "https://files.pythonhosted.org/packages/2a/0f/f273d26d3156273e9b274a615eb36aab8bcd4b9adab23f0b94a9890d9565/grpcio-1.80.1-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:16e55170926f99789f099493aad4bcda0f56ba695cc5ededefab0f9fa9480064", size = 7937124, upload-time = "2026-11-05T08:31:44.763Z" },
-    { url = "https://files.pythonhosted.org/packages/9f/0f/f75cfb55f7afa7a68ea4bace0bac49885710aab0fe93a5cafbd1b85c2ce5/grpcio-1.80.1-cp311-cp311-win32.whl", hash = "sha256:632d8f185bc2304c7692b3fffa1c4f2f6406ecb3d72386b049604ee97471c806", size = 4239641, upload-time = "2026-11-05T08:31:46.788Z" },
-    { url = "https://files.pythonhosted.org/packages/03/c5/5ea74954d2afac4de6c48a08c20f0e1709e812d1249a7c831029a7d77ea6/grpcio-1.80.1-cp311-cp311-win_amd64.whl", hash = "sha256:479fecf1c17fb0cb40531e58f15dbe2e21ea95f3dbb7d9ca77cd2c08837a3edf", size = 4979469, upload-time = "2026-11-05T08:31:48.89Z" },
-    { url = "https://files.pythonhosted.org/packages/69/df/1df62beefd24ff5b3731980dd9d3ab823165673249551fb5f19e0a18ea5b/grpcio-1.80.1-cp312-cp312-linux_armv7l.whl", hash = "sha256:0100a9be1b1c66f324ed414d128a81045508842765379a9553f801920dd500b0", size = 6101103, upload-time = "2026-11-05T08:31:50.96Z" },
-    { url = "https://files.pythonhosted.org/packages/7e/66/a3bfeb4507da192765d447f0f7128527ba153032e5143cd9e96adfc0da91/grpcio-1.80.1-cp312-cp312-macosx_11_0_universal2.whl", hash = "sha256:c23d9ebf31e948193ea75e329e9f7cb7f06da4c723c4bdf4e665c096c28ef17b", size = 12099204, upload-time = "2026-11-05T08:31:53.468Z" },
-    { url = "https://files.pythonhosted.org/packages/f5/9b/8895862459c60d9f04c6b120b6cbf28946aed89b11d169e2c710a445269b/grpcio-1.80.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1cdf651bf9ef74162176d3bb49fd0f232b9e0979bc40255ff0b4a4cf13c552f0", size = 6649352, upload-time = "2026-11-05T08:31:56.239Z" },
-    { url = "https://files.pythonhosted.org/packages/e0/33/2fa0c02f9d895c9c49ce2bd4dbe9761bc88177af8fbec839a14a3a1c3b7b/grpcio-1.80.1-cp312-cp312-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:0be56110f22c70a78137bcfc0bc37558282613cc27f6cc641827078297233219", size = 7358545, upload-time = "2026-11-05T08:31:58.432Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/17/db7585e39f52e50fde189de958fae27fb5fa44096f181b8724b96212cf01/grpcio-1.80.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:42ce71d3a516465620fc5662c5a628f3f444141a75c303287fa329604cd4bec3", size = 6867602, upload-time = "2026-11-05T08:32:00.954Z" },
-    { url = "https://files.pythonhosted.org/packages/7b/e8/c1501a5ecc5d926048dc4db2f2523cee0916123ade7f90e13753bca8381b/grpcio-1.80.1-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:2c0af4ccb4ecc83eff4fc676a4f8c341962291d6565e42ed0ab3b3fdf32c4efd", size = 7469290, upload-time = "2026-11-05T08:32:03.079Z" },
-    { url = "https://files.pythonhosted.org/packages/74/fb/e0a4cf3ce52e121948de12ea3b5a86c559d8320c990d1add9982a04a2b64/grpcio-1.80.1-cp312-cp312-musllinux_1_2_i686.whl", hash = "sha256:8740b6a905fe3f92b60a2994a5b4ced8027dbd1f1a2341dd8c3cefa82998c287", size = 8479345, upload-time = "2026-11-05T08:32:05.276Z" },
-    { url = "https://files.pythonhosted.org/packages/f9/d4/60465d5d5608c5d16835314c2cb90617af58ee4cdb7962643e9943bd4a00/grpcio-1.80.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:57a3f307b4be70fdc016d16b8a29cc0191b5a0bf3e42d8ab1aa274994e6c8971", size = 7915618, upload-time = "2026-11-05T08:32:08.657Z" },
-    { url = "https://files.pythonhosted.org/packages/b5/8b/dfdd32029612e3e275217e955fe0aa64541b475e95e8f9b4710731989ffa/grpcio-1.80.1-cp312-cp312-win32.whl", hash = "sha256:c0216a9ff41fec09997089cb92c553c0c587fac3d8f0575702fa228be8c47486", size = 4226353, upload-time = "2026-11-05T08:32:10.987Z" },
-    { url = "https://files.pythonhosted.org/packages/1e/28/4800a1ada9928c4a215941aa4c9ec38f5726a067d1affb2d1e7e9e076618/grpcio-1.80.1-cp312-cp312-win_amd64.whl", hash = "sha256:1351288e4bab7d8105007259e65681b141bfec58a0546d51c30fe526b4293a7f", size = 4966169, upload-time = "2026-11-05T08:32:14.129Z" },
-    { url = "https://files.pythonhosted.org/packages/e5/de/93981a188c803963ab01e864f7915ee9dd7b69e16f0b66985a4d76c818e1/grpcio-1.80.1-cp313-cp313-linux_armv7l.whl", hash = "sha256:71ad9fd6b4ff253ee5f25eba7e07d486dc767e9429f9d209f2351cc198af45b1", size = 6102728, upload-time = "2026-11-05T08:32:16.853Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/5f/b0457acdbb066b5bf70661815b6ec11875d303d784726f2a0c513e08784f/grpcio-1.80.1-cp313-cp313-macosx_11_0_universal2.whl", hash = "sha256:8fc2d782aada90d8d4c09270904632b060adf217ef82f0686e354b241e7034c0", size = 12096309, upload-time = "2026-11-05T08:32:19.513Z" },
-    { url = "https://files.pythonhosted.org/packages/51/20/71ffe5580a584745c723a032cf53f5b3c31886580473abdef32f58f0477f/grpcio-1.80.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:9f4ecbc1c9673560cd63b750979520a66a9c506f331230a1d78e28fc02a3e948", size = 6653127, upload-time = "2026-11-05T08:32:22.796Z" },
-    { url = "https://files.pythonhosted.org/packages/36/a8/1ae2897ddf288510545ac362443593793d36428289ad1c77085bd0df313d/grpcio-1.80.1-cp313-cp313-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:a551393984f15463a683e951028931e28d0ec2c052173d16050d9fd9a1bccffc", size = 7363315, upload-time = "2026-11-05T08:32:25.101Z" },
-    { url = "https://files.pythonhosted.org/packages/69/05/551ea240de1dc0e3b7623d5a6a1e2f957a234c505a8f83625de889522f1d/grpcio-1.80.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9b609f6e5b97b539992d149c3c144c27088f70aa37d6aefffbb45def9b5af93e", size = 6868701, upload-time = "2026-11-05T08:32:28.594Z" },
-    { url = "https://files.pythonhosted.org/packages/30/50/f1bbf4c0634bff34c33f25f929f8e56cab033d1334c6663076a9337f0016/grpcio-1.80.1-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:b0f43fdb582e50842ad7153c859a0880bf1170709b711ec88d2e235e8b6563cb", size = 7471349, upload-time = "2026-11-05T08:32:30.79Z" },
-    { url = "https://files.pythonhosted.org/packages/05/e3/176de29a5e59f84788ba83ff504a352da07353aae019483719cae53fdee8/grpcio-1.80.1-cp313-cp313-musllinux_1_2_i686.whl", hash = "sha256:7c85e012aa4f20eeadfcab4901dbd3ceb137e7440c05cdc6d36d5c91c53f2e4d", size = 8477082, upload-time = "2026-11-05T08:32:33.655Z" },
-    { url = "https://files.pythonhosted.org/packages/5f/db/c3f27e3f4229bced90f63683d11efa52198ae5838c1a21dbdc9c6daf2fde/grpcio-1.80.1-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:26fc2cffa1f69799bf7e2ffb5dd1cfd0817e4391c688cdc26f499a95d06113c4", size = 7912237, upload-time = "2026-11-05T08:32:36.648Z" },
-    { url = "https://files.pythonhosted.org/packages/20/8a/af8cb1f892086c8bec43879fcc48a6c48a7cf8cb6e11d7df341c1f954341/grpcio-1.80.1-cp313-cp313-win32.whl", hash = "sha256:79c683130e1285c939ff91f2e999d9a8ca588a70e30a3f583142c7d2cf97dbc5", size = 4227211, upload-time = "2026-11-05T08:32:39.236Z" },
-    { url = "https://files.pythonhosted.org/packages/79/09/7bfe9e73a9fb53eea740b6ee7b697069fa3868ca761b3de552dcbe63ce70/grpcio-1.80.1-cp313-cp313-win_amd64.whl", hash = "sha256:303b34b9982f25903a5d7dfdcef5d27bf8a6b5ad237b61ab9565b55630133a08", size = 4967739, upload-time = "2026-11-05T08:32:41.279Z" },
-    { url = "https://files.pythonhosted.org/packages/c7/4f/305e275e66682d690965190a5b1be8c3465d9036677e86a7d151d0fdfc09/grpcio-1.80.1-cp314-cp314-linux_armv7l.whl", hash = "sha256:97deb51ecf5663c279003911e39ebe95da7a0450cb88ba9c0c5873e382877559", size = 6102862, upload-time = "2026-11-05T08:32:43.421Z" },
-    { url = "https://files.pythonhosted.org/packages/ba/8c/1221edef326e5248013e8055111ac97b36746a65a27c2d885b2253615218/grpcio-1.80.1-cp314-cp314-macosx_11_0_universal2.whl", hash = "sha256:d4188a45b6b5242c429f3cc3ac31f962a6c4be4397d4545971024bfb1b887a60", size = 12103689, upload-time = "2026-11-05T08:32:46.166Z" },
-    { url = "https://files.pythonhosted.org/packages/2f/23/593fd9e4c96d84160e95705af18aa586a50766b93a02f40f9930b26d2609/grpcio-1.80.1-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:921ccb0ac3878c5d052c4b364f196fe51a79b8a1e8f8e9585275bbbef2518942", size = 6660237, upload-time = "2026-11-05T08:32:49.313Z" },
-    { url = "https://files.pythonhosted.org/packages/38/f2/799de67550071b4f2f5c5b07d81e9ca4c357cf8dc85f34c63e18b588ed21/grpcio-1.80.1-cp314-cp314-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:09bbd0c4fbe474be9a18b9a7b85fa8b4d029bdd6429237ebcd8123951bfc11d4", size = 7363196, upload-time = "2026-11-05T08:32:51.892Z" },
-    { url = "https://files.pythonhosted.org/packages/ae/10/3344ac2ae416a20e7fbfccdfb96fcf18c76d1df89ccdfcc8f712b7e0d3b1/grpcio-1.80.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:677470c5aa95272f697d812d83c77f11f6bd9f0ac66f3b6a99668668a46f055a", size = 6870853, upload-time = "2026-11-05T08:32:54.599Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/10/f5956c356717f69be452ae4ad78575b9e906ef2e07938e613f7905fdca25/grpcio-1.80.1-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:d3b91c14641b4fc939d7ac752f72bd914ef17a519e1995e4616f9365b4674a56", size = 7480753, upload-time = "2026-11-05T08:32:56.723Z" },
-    { url = "https://files.pythonhosted.org/packages/5e/f1/2fb94a96e9cc3abf0c1eff475abf45d7b61f78cdfd5b6807e7ba3f34bb63/grpcio-1.80.1-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:4c00d7e7e3041f0d37189fbe64f9f6c2214c4fdf137ae0b71d516215358c8220", size = 8477480, upload-time = "2026-11-05T08:32:59.468Z" },
-    { url = "https://files.pythonhosted.org/packages/b3/3c/b43324081b5585952b97d5e76b33d0f87224e954dc86a27261e0c5d409cf/grpcio-1.80.1-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:03739863d280483cc1327c2c6b452cb2b7a3ef490c219b4a12272f83d6c69a92", size = 7913962, upload-time = "2026-11-05T08:33:02.581Z" },
-    { url = "https://files.pythonhosted.org/packages/5d/f6/c9c37e95282229c182937e73c8bdbd6d2d8a1233427358fc3cbc524d8197/grpcio-1.80.1-cp314-cp314-win32.whl", hash = "sha256:9e5fe1c5de72d5f13e5a0c34b015aa2ea2e3aeeb8088377c01da23873f9cb558", size = 4302990, upload-time = "2026-11-05T08:33:04.659Z" },
-    { url = "https://files.pythonhosted.org/packages/00/c4/9faa37ac17dfd5c382e5e8710062f89d798b7a083f58bd4be3be37a111cc/grpcio-1.80.1-cp314-cp314-win_amd64.whl", hash = "sha256:eeeec02fd3a8f02a7bdd7dc0394b786c6ad53706bb987b50b0b3098cd0c61c84", size = 5104586, upload-time = "2026-11-05T08:33:06.824Z" },
-    { url = "https://files.pythonhosted.org/packages/fe/33/974be80ec7f6ef7232d42cfbc96544f51d8907c086a3d831aaf8069a1b99/grpcio-1.80.1-cp39-cp39-linux_armv7l.whl", hash = "sha256:1aea0d0daf69f1953bc4119c755629f813d0c19a2576c7637f03b04a03896f90", size = 6134046, upload-time = "2026-11-05T08:33:09.049Z" },
-    { url = "https://files.pythonhosted.org/packages/4b/59/82398e3f98b1704dae859a540d1ec1ee7ab49682140857cc113718510a05/grpcio-1.80.1-cp39-cp39-macosx_11_0_universal2.whl", hash = "sha256:e0695d41db2047d813621c2f977fd12ab34761f6e6248fedcc9d9043ce460b33", size = 12114996, upload-time = "2026-11-05T08:33:11.731Z" },
-    { url = "https://files.pythonhosted.org/packages/99/0c/05fd026f11adffda29699db6ed1fce33a63a31eeffb7b75aa61d4c09da38/grpcio-1.80.1-cp39-cp39-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:6449455419dac386bfcbe4bd63d817da31b7615a69926cfd46574737cd103b85", size = 6687654, upload-time = "2026-11-05T08:33:14.882Z" },
-    { url = "https://files.pythonhosted.org/packages/8d/16/b2b4ed4d546c0ac63e3356eb26a1dabb128156691ed7bf5e21c4ef01cc93/grpcio-1.80.1-cp39-cp39-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:dc19f43263f2cb8b50c4ad254976a4861c03130e9245a1dfa012961895d76c2c", size = 7385263, upload-time = "2026-11-05T08:33:17.562Z" },
-    { url = "https://files.pythonhosted.org/packages/e5/ef/d621621bd36e640f288a4fd4a4cbe775457bcc677972eecbdc51784cf26b/grpcio-1.80.1-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c87817d7280b2a648ac817fa7869ce677ce8a7928edf0c2ee60db8c1518fc908", size = 6894276, upload-time = "2026-11-05T08:33:19.712Z" },
-    { url = "https://files.pythonhosted.org/packages/20/c2/2d2a619aa423a2e385ca2a64d1a57e12ddbcc58a54f6012792c6720520d0/grpcio-1.80.1-cp39-cp39-musllinux_1_2_aarch64.whl", hash = "sha256:19eef3c3dfdbb38b50d2f63d6b5df1e6f5e504471b0291cb8689db745edea357", size = 7496091, upload-time = "2026-11-05T08:33:21.89Z" },
-    { url = "https://files.pythonhosted.org/packages/59/d0/394ce95e3a3e815e906e626eba4ebce4874a67734e87ec5f83176e6d521a/grpcio-1.80.1-cp39-cp39-musllinux_1_2_i686.whl", hash = "sha256:ba238ea43b0f2081a5c87ae17f73b63123ce1d1154bb1d9ccd14907e69129eda", size = 8508614, upload-time = "2026-11-05T08:33:24.298Z" },
-    { url = "https://files.pythonhosted.org/packages/3e/f3/292826c7ee342b8908809587765bb7ea3846ddae6f56e450605a4434ea63/grpcio-1.80.1-cp39-cp39-musllinux_1_2_x86_64.whl", hash = "sha256:bdb426ee4d3125a67a094336b2d52a10bb08ab5f97de2224ff9ee7496ac6ac4c", size = 7932402, upload-time = "2026-11-05T08:33:27.15Z" },
-    { url = "https://files.pythonhosted.org/packages/ca/6b/41a0dcafb14345ad5bf5b79da20e775d65f7fbac25c1d001a648de9a9d26/grpcio-1.80.1-cp39-cp39-win32.whl", hash = "sha256:29954d5fcb9729d3662deac7d0e796699a960009706499db4a3fe0802eb66743", size = 4242849, upload-time = "2026-11-05T08:33:29.333Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/66/59f1ee350dd089d088e071e5f508f3612b26b821a3d2a3c5ae68696fb809/grpcio-1.80.1-cp39-cp39-win_amd64.whl", hash = "sha256:061e6df6d00e92bf1f1fb5489b78dedc4c35e47ee3a00d37807ba2ee4f25e782", size = 4977147, upload-time = "2026-11-05T08:33:31.958Z" },
-]
-
-[[package]]
-name = "grpcio"
 version = "1.86.0"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
     { name = "typing-extensions", marker = "python_full_version >= '3.10'" },
 ]
@@ -2276,8 +2144,8 @@ name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "certifi", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-langchain') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
-    { name = "h11", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-langchain') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
+    { name = "certifi", marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-langchain') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
+    { name = "h11", marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-langchain') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/06/94/82699a10bca87a5556c9c59b5963f2d039dbd239f25bc2a63907a05a14cb/httpcore-1.0.9.tar.gz", hash = "sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8", size = 85484, upload-time = "2025-04-24T22:06:22.219Z" }
 wheels = [
@@ -2601,18 +2469,6 @@ wheels = [
 ]
 
 [[package]]
-name = "importlib-metadata"
-version = "8.7.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "zipp", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/f3/49/3b30cad09e7771a4982d9975a8cbf64f00d4a1ececb53297f1d9a7be1b10/importlib_metadata-8.7.1.tar.gz", hash = "sha256:49fef1ae6440c182052f407c8d34a68f72efc36db9ca90dc0113398f2fdde8bb", size = 57107, upload-time = "2025-12-21T10:00:19.278Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fa/5e/f8e9a1d23b9c20a551a8a02ea3637b4642e22c2626e3a13a9a29cdea99eb/importlib_metadata-8.7.1-py3-none-any.whl", hash = "sha256:5a1f80bf1daa489495071efbb095d75a634cf28a8bc299581244063b53176151", size = 27865, upload-time = "2025-12-21T10:00:18.329Z" },
-]
-
-[[package]]
 name = "iniconfig"
 version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2752,7 +2608,7 @@ name = "jinja2"
 version = "3.1.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "markupsafe", marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-deepeval' or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
+    { name = "markupsafe", marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-llamaindex') or extra == 'extra-12-lumen-verify-ragas' or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d", size = 245115, upload-time = "2025-03-05T20:05:02.478Z" }
 wheels = [
@@ -4067,7 +3923,7 @@ dependencies = [
     { name = "pydantic", version = "2.14.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
     { name = "pyyaml", version = "6.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
     { name = "requests", version = "2.34.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
-    { name = "setuptools", version = "84.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
+    { name = "setuptools", marker = "python_full_version == '3.10.*'" },
     { name = "sqlalchemy", version = "2.0.59", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "(python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
     { name = "tenacity", version = "9.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
     { name = "tiktoken", marker = "python_full_version == '3.10.*'" },
@@ -4114,7 +3970,7 @@ dependencies = [
     { name = "pydantic", version = "2.14.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pyyaml", version = "6.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "requests", version = "2.34.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "setuptools", version = "84.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "setuptools", marker = "python_full_version >= '3.11'" },
     { name = "sqlalchemy", version = "2.1.10", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "(python_full_version >= '3.11' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
     { name = "tenacity", version = "9.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "tiktoken", marker = "python_full_version >= '3.11'" },
@@ -4164,8 +4020,7 @@ source = { editable = "." }
 
 [package.optional-dependencies]
 deepeval = [
-    { name = "deepeval", version = "4.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "deepeval", version = "4.3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "deepeval", marker = "python_full_version >= '3.10'" },
 ]
 haystack = [
     { name = "haystack-ai", version = "3.3.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
@@ -4199,7 +4054,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "deepeval", marker = "python_full_version >= '3.10' and extra == 'deepeval'", specifier = ">=4.3.7,<5" },
-    { name = "deepeval", marker = "python_full_version < '3.10' and extra == 'deepeval'", specifier = ">=4.3.3,<5" },
     { name = "haystack-ai", marker = "python_full_version == '3.10.*' and extra == 'haystack'", specifier = ">=3.0,<4" },
     { name = "haystack-ai", marker = "python_full_version >= '3.11' and extra == 'haystack'", specifier = ">=3.5.0,<4" },
     { name = "langchain-core", marker = "python_full_version == '3.10.*' and extra == 'langchain'", specifier = ">=1.7,<2" },
@@ -4228,7 +4082,7 @@ resolution-markers = [
     "python_full_version < '3.10'",
 ]
 dependencies = [
-    { name = "mdurl", marker = "python_full_version < '3.10'" },
+    { name = "mdurl", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/38/71/3b932df36c1a044d397a1f92d1cf91ee0a503d91e470cbd670aa66b07ed0/markdown-it-py-3.0.0.tar.gz", hash = "sha256:e3f60a94fa066dc52ec76661e37c851cb232d92f9886b15cb560aaada2df8feb", size = 74596, upload-time = "2023-06-03T06:41:14.443Z" }
 wheels = [
@@ -5755,32 +5609,8 @@ wheels = [
 
 [[package]]
 name = "opentelemetry-api"
-version = "1.41.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "importlib-metadata", marker = "python_full_version < '3.10'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/fa/fc/b7564cbef36601aef0d6c9bc01f7badb64be8e862c2e1c3c5c3b43b53e4f/opentelemetry_api-1.41.1.tar.gz", hash = "sha256:0ad1814d73b875f84494387dae86ce0b12c68556331ce6ce8fe789197c949621", size = 71416, upload-time = "2026-04-24T13:15:38.262Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/29/59/3e7118ed140f76b0982ba4321bdaed1997a0473f9720de2d10788a577033/opentelemetry_api-1.41.1-py3-none-any.whl", hash = "sha256:a22df900e75c76dc08440710e51f52f1aa6b451b429298896023e60db5b3139f", size = 69007, upload-time = "2026-04-24T13:15:15.662Z" },
-]
-
-[[package]]
-name = "opentelemetry-api"
 version = "1.46.1"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
     { name = "typing-extensions", marker = "python_full_version >= '3.10'" },
 ]
@@ -5794,7 +5624,7 @@ name = "opentelemetry-exporter-http-transport"
 version = "0.67b1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6d/5c/e30fb963046b21ae262c50f7260798ed96c4b038d82911c3615f127a4840/opentelemetry_exporter_http_transport-0.67b1.tar.gz", hash = "sha256:2e55ea4688b72b235959863f049d086028cf07adbcae7b7f92921bba19080645", size = 15456, upload-time = "2026-12-04T21:26:04.822Z" }
 wheels = [
@@ -5811,7 +5641,7 @@ name = "opentelemetry-exporter-otlp-common"
 version = "0.67b1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-sdk", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-sdk", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cb/e6/ce2dccabd4ae43a1ad70b8b16d7fb2545caad25eb139e145d31505d435a0/opentelemetry_exporter_otlp_common-0.67b1.tar.gz", hash = "sha256:86e3687eccce3a4c6adc4c499050c51c8f88c8b8bb4708373500ed7a8df947fb", size = 14528, upload-time = "2026-12-04T21:26:06.358Z" }
 wheels = [
@@ -5836,12 +5666,12 @@ version = "1.46.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "googleapis-common-protos", marker = "python_full_version >= '3.10'" },
-    { name = "grpcio", version = "1.86.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "grpcio", marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-exporter-otlp-common", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-exporter-otlp-proto-common", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-proto", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-sdk", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-sdk", marker = "python_full_version >= '3.10'" },
     { name = "typing-extensions", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ea/06/b5c68ba691c9df014bfc4d561b9f8c02350ba984c12907b1eceb0383ed3a/opentelemetry_exporter_otlp_proto_grpc-1.46.1.tar.gz", hash = "sha256:f63596ab0b0558261d32c1d6c0dd0aa79e0fb278f1a0946003e04958e1d1efc7", size = 28893, upload-time = "2026-12-04T21:26:09.163Z" }
@@ -5855,12 +5685,12 @@ version = "1.46.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "googleapis-common-protos", marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-exporter-http-transport", extra = ["requests"], marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
     { name = "opentelemetry-exporter-otlp-common", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-exporter-otlp-proto-common", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-proto", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-sdk", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-sdk", marker = "python_full_version >= '3.10'" },
     { name = "requests", version = "2.34.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "typing-extensions", marker = "python_full_version >= '3.10'" },
 ]
@@ -5874,8 +5704,8 @@ name = "opentelemetry-instrumentation"
 version = "0.67b1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-semantic-conventions", version = "0.67b1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-semantic-conventions", marker = "python_full_version >= '3.10'" },
     { name = "packaging", version = "26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "wrapt", marker = "python_full_version >= '3.10'" },
 ]
@@ -5891,9 +5721,9 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asgiref", version = "3.12.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
     { name = "asgiref", version = "3.13.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-instrumentation", marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-semantic-conventions", version = "0.67b1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-semantic-conventions", marker = "python_full_version >= '3.10'" },
     { name = "opentelemetry-util-http", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/44/63/9cd30604246a57c09ca1e78090db86f2fa7d74fdf3be2ac9061b6b63db94/opentelemetry_instrumentation_asgi-0.67b1.tar.gz", hash = "sha256:0e3454a7c3a7e689826031965446b21c5110cd701b6f85250e8af140283732cc", size = 29984, upload-time = "2026-12-04T21:31:51.377Z" }
@@ -5968,36 +5798,11 @@ wheels = [
 
 [[package]]
 name = "opentelemetry-sdk"
-version = "1.41.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "opentelemetry-api", version = "1.41.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "opentelemetry-semantic-conventions", version = "0.62b1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/58/d0/54ee30dab82fb0acda23d144502771ff76ef8728459c83c3e89ef9fb1825/opentelemetry_sdk-1.41.1.tar.gz", hash = "sha256:724b615e1215b5aeacda0abb8a6a8922c9a1853068948bd0bd225a56d0c792e6", size = 230180, upload-time = "2026-04-24T13:15:50.991Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b4/e7/a1420b698aad018e1cf60fdbaaccbe49021fb415e2a0d81c242f4c518f54/opentelemetry_sdk-1.41.1-py3-none-any.whl", hash = "sha256:edee379c126c1bce952b0c812b48fe8ff35b30df0eecf17e98afa4d598b7d85d", size = 180213, upload-time = "2026-04-24T13:15:33.767Z" },
-]
-
-[[package]]
-name = "opentelemetry-sdk"
 version = "1.46.1"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
-    { name = "opentelemetry-semantic-conventions", version = "0.67b1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-semantic-conventions", marker = "python_full_version >= '3.10'" },
     { name = "typing-extensions", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e0/0a/0c5c8d473771f76c4a4926f27438a68a020a08197fea1170ffde9a418dde/opentelemetry_sdk-1.46.1.tar.gz", hash = "sha256:11de3f580ca275c8b7e57429c74edb5cea129f5d23222055380be67a683940ce", size = 237381, upload-time = "2026-12-04T21:26:16.579Z" }
@@ -6007,34 +5812,10 @@ wheels = [
 
 [[package]]
 name = "opentelemetry-semantic-conventions"
-version = "0.62b1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "opentelemetry-api", version = "1.41.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/de/911ac9e309052aca1b20b2d5549d3db45d1011e1a610e552c6ccdd1b64f8/opentelemetry_semantic_conventions-0.62b1.tar.gz", hash = "sha256:c5cc6e04a7f8c7cdd30be2ed81499fa4e75bfbd52c9cb70d40af1f9cd3619802", size = 145750, upload-time = "2026-04-24T13:15:52.236Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/eb/a6/83dc2ab6fa397ee66fba04fe2e74bdf7be3b3870005359ceb7689103c058/opentelemetry_semantic_conventions-0.62b1-py3-none-any.whl", hash = "sha256:cf506938103d331fbb78eded0d9788095f7fd59016f2bda813c3324e5a74a93c", size = 231620, upload-time = "2026-04-24T13:15:35.454Z" },
-]
-
-[[package]]
-name = "opentelemetry-semantic-conventions"
 version = "0.67b1"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
-    { name = "opentelemetry-api", version = "1.46.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "opentelemetry-api", marker = "python_full_version >= '3.10'" },
     { name = "typing-extensions", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5d/e3/0ca58e5de2e369d4291772ec05cb7e1693dc1348e0639a4244c0d0409b15/opentelemetry_semantic_conventions-0.67b1.tar.gz", hash = "sha256:5df8882bf844fb44d1a8e9be1ac71264fbb8a810e3a88bc677677f486c8e6208", size = 163101, upload-time = "2026-12-04T21:26:17.469Z" }
@@ -7007,54 +6788,11 @@ wheels = [
 
 [[package]]
 name = "portalocker"
-version = "3.2.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "pywin32", marker = "python_full_version < '3.10' and sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/5e/77/65b857a69ed876e1951e88aaba60f5ce6120c33703f7cb61a3c894b8c1b6/portalocker-3.2.0.tar.gz", hash = "sha256:1f3002956a54a8c3730586c5c77bf18fae4149e07eaf1c29fc3faf4d5a3f89ac", size = 95644, upload-time = "2025-06-14T13:20:40.03Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/4b/a6/38c8e2f318bf67d338f4d629e93b0b4b9af331f455f0390ea8ce4a099b26/portalocker-3.2.0-py3-none-any.whl", hash = "sha256:3cdc5f565312224bc570c49337bd21428bba0ef363bbcf58b9ef4a9f11779968", size = 22424, upload-time = "2025-06-14T13:20:38.083Z" },
-]
-
-[[package]]
-name = "portalocker"
 version = "4.4.2"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/7f/d9/586fb0510fdfbd95a86f9d5c5046463aca41a55f6573d1a5a082a62e0acb/portalocker-4.4.2.tar.gz", hash = "sha256:7ac85bb2aa3c7873bf2ac72586fc6154afa4671ac786994a16617a6b7ccb3e5e", size = 310698, upload-time = "2026-10-28T00:24:58.214Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e8/43/bca094221a0f9f592fe1e982d090a92075aa302ecaa92c94cc6268a39b2c/portalocker-4.4.2-py3-none-any.whl", hash = "sha256:e661b91af34fc1806740f8e0e42990fe55cd85cbae55675ac48a400a9656a51b", size = 129702, upload-time = "2026-10-28T00:24:56.625Z" },
-]
-
-[[package]]
-name = "posthog"
-version = "6.9.3"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "backoff", marker = "python_full_version < '3.10'" },
-    { name = "distro", marker = "python_full_version < '3.10'" },
-    { name = "python-dateutil", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "requests", version = "2.32.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "six", marker = "python_full_version < '3.10'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b3/03/ed31e77f260971ed633c13815107b08edf999c7d1ec769d6313765ec89cb/posthog-6.9.3.tar.gz", hash = "sha256:7d201774ea9eba156f1de46d34313e30b2384d523900fe8e425accc92486cc34", size = 126554, upload-time = "2025-11-11T17:56:58.191Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/4b/e4759803793843ce2258ddef3b3a744bdf0318c77c3ac10560683a2eee60/posthog-6.9.3-py3-none-any.whl", hash = "sha256:c71e9cb7ac4ef13eb604f04c3161edd10b1d08a32499edd54437ba5eab591c58", size = 144740, upload-time = "2025-11-11T17:56:56.986Z" },
 ]
 
 [[package]]
@@ -7102,31 +6840,8 @@ wheels = [
 
 [[package]]
 name = "prompt-toolkit"
-version = "3.0.52"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "wcwidth", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a1/96/06e01a7b38dce6fe1db213e061a4602dd6032a8a97ef6c1a862537732421/prompt_toolkit-3.0.52.tar.gz", hash = "sha256:28cde192929c8e7321de85de1ddbe736f1375148b02f2e17edd840042b1be855", size = 434198, upload-time = "2025-08-27T15:24:02.057Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/84/03/0d3ce49e2505ae70cf43bc5bb3033955d2fc9f932163e84dc0779cc47f48/prompt_toolkit-3.0.52-py3-none-any.whl", hash = "sha256:9aac639a3bbd33284347de5ad8d68ecc044b91a762dc39b7c21095fcd6a19955", size = 391431, upload-time = "2025-08-27T15:23:59.498Z" },
-]
-
-[[package]]
-name = "prompt-toolkit"
 version = "3.0.53"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
     { name = "wcwidth", marker = "python_full_version >= '3.10'" },
 ]
@@ -8249,33 +7964,8 @@ wheels = [
 
 [[package]]
 name = "pytest-asyncio"
-version = "1.2.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "backports-asyncio-runner", marker = "python_full_version < '3.10'" },
-    { name = "pytest", version = "8.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/42/86/9e3c5f48f7b7b638b216e4b9e645f54d199d7abbbab7a64a13b4e12ba10f/pytest_asyncio-1.2.0.tar.gz", hash = "sha256:c609a64a2a8768462d0c99811ddb8bd2583c33fd33cf7f21af1c142e824ffb57", size = 50119, upload-time = "2025-09-12T07:33:53.816Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/04/93/2fa34714b7a4ae72f2f8dad66ba17dd9a2c793220719e736dda28b7aec27/pytest_asyncio-1.2.0-py3-none-any.whl", hash = "sha256:8e17ae5e46d8e7efe51ab6494dd2010f4ca8dae51652aa3c8d55acf50bfb2e99", size = 15095, upload-time = "2025-09-12T07:33:52.639Z" },
-]
-
-[[package]]
-name = "pytest-asyncio"
 version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
     { name = "backports-asyncio-runner", marker = "python_full_version == '3.10.*'" },
     { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
@@ -8291,8 +7981,7 @@ name = "pytest-repeat"
 version = "0.9.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pytest", version = "8.4.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/80/d4/69e9dbb9b8266df0b157c72be32083403c412990af15c7c15f7a3fd1b142/pytest_repeat-0.9.4.tar.gz", hash = "sha256:d92ac14dfaa6ffcfe6917e5d16f0c9bc82380c135b03c2a5f412d2637f224485", size = 6488, upload-time = "2025-04-07T14:59:53.077Z" }
 wheels = [
@@ -8301,32 +7990,8 @@ wheels = [
 
 [[package]]
 name = "pytest-rerunfailures"
-version = "16.0.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-dependencies = [
-    { name = "packaging", version = "25.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-    { name = "pytest", version = "8.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/26/53/a543a76f922a5337d10df22441af8bf68f1b421cadf9aedf8a77943b81f6/pytest_rerunfailures-16.0.1.tar.gz", hash = "sha256:ed4b3a6e7badb0a720ddd93f9de1e124ba99a0cb13bc88561b3c168c16062559", size = 27612, upload-time = "2025-09-02T06:48:25.193Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/38/73/67dc14cda1942914e70fbb117fceaf11e259362c517bdadd76b0dd752524/pytest_rerunfailures-16.0.1-py3-none-any.whl", hash = "sha256:0bccc0e3b0e3388275c25a100f7077081318196569a121217688ed05e58984b9", size = 13610, upload-time = "2025-09-02T06:48:23.615Z" },
-]
-
-[[package]]
-name = "pytest-rerunfailures"
 version = "16.7"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.11.*' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
-    "python_full_version == '3.10.*'",
-]
 dependencies = [
     { name = "packaging", version = "26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
@@ -8341,9 +8006,8 @@ name = "pytest-xdist"
 version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "execnet" },
-    { name = "pytest", version = "8.4.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "execnet", marker = "python_full_version >= '3.10'" },
+    { name = "pytest", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/78/b4/439b179d1ff526791eb921115fca8e44e596a13efeda518b9d845a619450/pytest_xdist-3.8.0.tar.gz", hash = "sha256:7e578125ec9bc6050861aa93f2d59f1d8d085595d6551c2c90b6f4fad8d3a9f1", size = 88069, upload-time = "2025-07-01T13:30:59.346Z" }
 wheels = [
@@ -8359,8 +8023,8 @@ resolution-markers = [
     "python_full_version < '3.10'",
 ]
 dependencies = [
-    { name = "six", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "tzdata", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "six", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "tzdata", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0e/df/f15f80383f152452d8985b36d95cb8751f901a3e0ff4cd27f7e118f168e2/python_dateutil-3.0.0.tar.gz", hash = "sha256:7ebcb3c29a92f3ceafe79a7a48a5c45677e9e004bbeec5742ac0bbb00560b7a2", size = 271066, upload-time = "2026-10-21T23:41:45.075Z" }
 wheels = [
@@ -8451,34 +8115,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f5/b0/168030b0bfcc334cf09fa3313afdb888d892c8a0027324683d1de0ec277e/pytz-2026.6.tar.gz", hash = "sha256:3b0fc2727707663d6e517936f444fd8a8b240f1fc32f4bf7ee03274245945284", size = 318520, upload-time = "2026-10-29T09:05:47.011Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b6/25/564f3fc5b70c1398d706c51f2b1470d0ea0b1b2f96fee67877b6f5bdf3b6/pytz-2026.6-py2.py3-none-any.whl", hash = "sha256:7fed3fee8fd6bd4a2b7b75a8d56021d0624127bf69bd5691f115db929ac570b3", size = 506321, upload-time = "2026-10-29T09:05:45.14Z" },
-]
-
-[[package]]
-name = "pywin32"
-version = "312"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fe/1b/9cfdeac80ee45bebbbcb31f1b7b99a0d81a1c72de48d837be984e0e88b1d/pywin32-312-cp310-cp310-win32.whl", hash = "sha256:772235332b5d1024c696f11cea1ae4be7930f0a8b894bb43db14e3f435f1ff7e", size = 6361387, upload-time = "2026-06-04T07:49:14.329Z" },
-    { url = "https://files.pythonhosted.org/packages/33/b1/7afc96d041d982c27bc2df6f853d43f01fd273e3d39d04be3647ddeb533d/pywin32-312-cp310-cp310-win_amd64.whl", hash = "sha256:5dbc35d2b5320dc07f25fa31269cfb767471002b17de5eb067d03da68c7cb2db", size = 6926780, upload-time = "2026-06-04T07:49:16.881Z" },
-    { url = "https://files.pythonhosted.org/packages/ce/3a/4140da9ad54108e517f4a16b2d83da3033e08662144623e1239587cb7db6/pywin32-312-cp310-cp310-win_arm64.whl", hash = "sha256:3020656e34f1cf7faeb7bccd2b84653a607c6ff0c55ada85e6487d61716deabd", size = 4307203, upload-time = "2026-06-04T07:49:18.993Z" },
-    { url = "https://files.pythonhosted.org/packages/1f/f5/10a6e845a00fc5e7afd0a988b744f403d4d57162a28d160a093c4d9322f0/pywin32-312-cp311-cp311-win32.whl", hash = "sha256:17948aeadbdb091f0ced6ef0841620794e68327b94ee415571c1203594b7215c", size = 6362659, upload-time = "2026-06-04T07:49:21.349Z" },
-    { url = "https://files.pythonhosted.org/packages/35/c4/dcd2d62b5944b6d5db53413a5899016ccd57ffcb7278f3f81655d25d2027/pywin32-312-cp311-cp311-win_amd64.whl", hash = "sha256:d11417d84412f859b722fad0841b3614459ed0047f7542d8362e77884f6b6e8a", size = 6928825, upload-time = "2026-06-04T07:49:23.934Z" },
-    { url = "https://files.pythonhosted.org/packages/b7/56/3cbb433fe4501cdba2eb9040f56a4e1a8243faa4186b25295564d1a7a79d/pywin32-312-cp311-cp311-win_arm64.whl", hash = "sha256:b2200a054ca6d6625c4842fc56a4976a4b47f96b73dbe5538c3f813a80359f47", size = 6721875, upload-time = "2026-06-04T07:49:26.416Z" },
-    { url = "https://files.pythonhosted.org/packages/83/ff/32aa7d2ed0ab12b323aaa64f9b75e6ad4f8fd09f9ccfc28c79414d46838d/pywin32-312-cp312-cp312-win32.whl", hash = "sha256:dab4f65ac9c4e48400a2a0530c46c3c579cd5905ecd11b80692373915269208b", size = 6371877, upload-time = "2026-06-04T07:49:28.836Z" },
-    { url = "https://files.pythonhosted.org/packages/03/d9/77040d3b43df3f3be32ea289433d660d2727f5ba327bc73be835127d9d60/pywin32-312-cp312-cp312-win_amd64.whl", hash = "sha256:b457f6d628a47e8a7346ce22acb7e1a46a4a78b52e1d17e1af56871bd19a93bc", size = 6914841, upload-time = "2026-06-04T07:49:31.85Z" },
-    { url = "https://files.pythonhosted.org/packages/e3/cc/7b1ec671775756020a0ee7f4feeaf3c568f0ab86bd3900088cf986937a92/pywin32-312-cp312-cp312-win_arm64.whl", hash = "sha256:6017c58e12f6809fbb0555b75df144c2922a9ffd18e4b9b5afa863b6c1a9d950", size = 6727901, upload-time = "2026-06-04T07:49:34.244Z" },
-    { url = "https://files.pythonhosted.org/packages/2d/41/12fbfd7f36ed2146d8bc9de96c2741296bf0d490b98508496cff322e274c/pywin32-312-cp313-cp313-win32.whl", hash = "sha256:7a27df850933d16a8eabfbaeb73d52b273e2da667f80d70b01a89d1f6828d02c", size = 6370184, upload-time = "2026-06-04T07:49:36.253Z" },
-    { url = "https://files.pythonhosted.org/packages/ba/db/36a78e3403099d31d9746d13fdcde5accc43c1155f375a34d15983a479a7/pywin32-312-cp313-cp313-win_amd64.whl", hash = "sha256:c53e878d15a1c44788082bfe712a905433473aa38f86375b7cf8b45e3acbaaf9", size = 6914298, upload-time = "2026-06-04T07:49:38.876Z" },
-    { url = "https://files.pythonhosted.org/packages/84/37/c1697194092b76de9ed47ca124323f02c57ffc8a45c06f88a3d5acaf01eb/pywin32-312-cp313-cp313-win_arm64.whl", hash = "sha256:59aba5d5940842075343a5ddc6b11f1cdf0d1567fe745290359dfbcc7c2eb831", size = 6727640, upload-time = "2026-06-04T07:49:41.083Z" },
-    { url = "https://files.pythonhosted.org/packages/fc/2b/1f3cded5822fd49c02f40544cbb5f58c7cfd6b1694869fd476cb6170ee97/pywin32-312-cp314-cp314-win32.whl", hash = "sha256:a77a90fbb6881238d2ca9c6fd797b25817f3768fe78d214a90137ff055a75f5b", size = 6468928, upload-time = "2026-06-04T07:49:43.188Z" },
-    { url = "https://files.pythonhosted.org/packages/21/82/3bf86d2e2808902013132e1ce905a7da0da53790f3836c64bf44d55e24f3/pywin32-312-cp314-cp314-win_amd64.whl", hash = "sha256:a4dd3a848290ef724347b19f301045831d8e802fa4464f491b98b1e0a081432e", size = 7024157, upload-time = "2026-06-04T07:49:45.34Z" },
-    { url = "https://files.pythonhosted.org/packages/a4/0e/73f6d6800b4f27655abd9e9f6aaeaefcddb2b946e4674efa2bab184a7f7b/pywin32-312-cp314-cp314-win_arm64.whl", hash = "sha256:9fce94568364e0155e6dfb781ac5d95903be8baf28670632beab1b523f300daa", size = 6839598, upload-time = "2026-06-04T07:49:47.613Z" },
-    { url = "https://files.pythonhosted.org/packages/eb/61/caa39686032d2ebdd04ff0ab5cbe163126c0066d98e00c9018646e42393b/pywin32-312-cp315-cp315-win32.whl", hash = "sha256:5c1fbe4a937a73ae9297384a3da38518cbc694c68ad8a809b2e19acd350f03ed", size = 6471159, upload-time = "2026-06-04T07:49:50.035Z" },
-    { url = "https://files.pythonhosted.org/packages/0f/cd/7e1de64a4a6f69c04214169657ccab0d93a670ea50e35eb8f489d7378249/pywin32-312-cp315-cp315-win_amd64.whl", hash = "sha256:c2f03a0f73f804a13c2735b99392b0cd426bb4f2c4d0178e5ac966a0f21618d5", size = 7025293, upload-time = "2026-06-04T07:49:54.857Z" },
-    { url = "https://files.pythonhosted.org/packages/23/ed/4532e9388e65fa16b46776ef47ad631a64eda1631884488af707666350ed/pywin32-312-cp315-cp315-win_arm64.whl", hash = "sha256:a8597d28f267b39074aef51fa593530082b39cbe5a074226096857b1fed2dfb9", size = 6840337, upload-time = "2026-06-04T07:49:57.531Z" },
-    { url = "https://files.pythonhosted.org/packages/56/a0/f4a082a0232aaa7d0db2fe78b3e3ce03477ff8231c861b4405932b401001/pywin32-312-cp39-cp39-win32.whl", hash = "sha256:d620900033cc7531e50727c3c8333091df5dd3ffe6d68cdca38c03f5821408d5", size = 6360761, upload-time = "2026-06-04T07:49:04.776Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/1f/d462540ddfccfea5ffe67ced40a99776f21d817fe6aeed5ab2cd87c1d926/pywin32-312-cp39-cp39-win_amd64.whl", hash = "sha256:dc90147579a905b8635e1b0ec6514967dcb07e6e0d9c42f1477feef14cac23bb", size = 6926456, upload-time = "2026-06-04T07:49:09.623Z" },
-    { url = "https://files.pythonhosted.org/packages/8c/6f/45e0e1d4078944440e7ee6fe003a39e412d53ab8a1772f0c3f4b2467b34c/pywin32-312-cp39-cp39-win_arm64.whl", hash = "sha256:02ebca0f0242b75292e218065004310d6a477407c09fa449bfe4f6022bc0c0fc", size = 4306706, upload-time = "2026-06-04T07:49:11.793Z" },
 ]
 
 [[package]]
@@ -8680,8 +8316,7 @@ name = "questionary"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "prompt-toolkit", version = "3.0.52", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "prompt-toolkit", version = "3.0.53", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "prompt-toolkit", marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f6/45/eafb0bba0f9988f6a2520f9ca2df2c82ddfa8d67c95d6625452e97b204a5/questionary-2.1.1.tar.gz", hash = "sha256:3d7e980292bb0107abaa79c68dd3eee3c561b83a0f89ae482860b181c8bd412d", size = 25845, upload-time = "2025-08-28T19:00:20.851Z" }
 wheels = [
@@ -9190,10 +8825,10 @@ resolution-markers = [
     "python_full_version < '3.10'",
 ]
 dependencies = [
-    { name = "certifi", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "charset-normalizer", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "idna", version = "3.20", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "urllib3", version = "2.6.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "certifi", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "charset-normalizer", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "idna", version = "3.20", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "urllib3", version = "2.6.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c9/74/b3ff8e6c8446842c3f5c837e9c3dfcfe2018ea6ecef224c710c85ef728f4/requests-2.32.5.tar.gz", hash = "sha256:dbba0bac56e100853db0ea71b82b4dfd5fe2bf6d3754a8893c3af500cec7d7cf", size = 134517, upload-time = "2025-08-18T20:46:02.573Z" }
 wheels = [
@@ -9278,9 +8913,9 @@ resolution-markers = [
     "python_full_version < '3.10'",
 ]
 dependencies = [
-    { name = "markdown-it-py", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "markdown-it-py", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
     { name = "markdown-it-py", version = "4.3.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "pygments", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or extra == 'extra-12-lumen-verify-deepeval' or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "pygments", marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-ragas') or (python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e9/67/cae617f1351490c25a4b8ac3b8b63a4dda609295d8222bad12242dfdc629/rich-14.3.4.tar.gz", hash = "sha256:817e02727f2b25b40ef56f5aa2217f400c8489f79ca8f46ea2b70dd5e14558a9", size = 230524, upload-time = "2026-04-11T02:57:45.419Z" }
 wheels = [
@@ -9962,32 +9597,8 @@ wheels = [
 
 [[package]]
 name = "setuptools"
-version = "82.0.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.10'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/4f/db/cfac1baf10650ab4d1c111714410d2fbb77ac5a616db26775db562c8fab2/setuptools-82.0.1.tar.gz", hash = "sha256:7d872682c5d01cfde07da7bccc7b65469d3dca203318515ada1de5eda35efbf9", size = 1152316, upload-time = "2026-03-09T12:47:17.221Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9d/76/f789f7a86709c6b087c5a2f52f911838cad707cc613162401badc665acfe/setuptools-82.0.1-py3-none-any.whl", hash = "sha256:a59e362652f08dcd477c78bb6e7bd9d80a7995bc73ce773050228a348ce2e5bb", size = 1006223, upload-time = "2026-03-09T12:47:15.026Z" },
-]
-
-[[package]]
-name = "setuptools"
 version = "84.2.1"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version >= '3.15' and extra != 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "python_full_version >= '3.15' and extra == 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra != 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "python_full_version == '3.14.*' and extra == 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra != 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "python_full_version == '3.13.*' and extra == 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra != 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "python_full_version >= '3.12' and python_full_version < '3.15' and extra != 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten' and extra == 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra != 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "python_full_version == '3.11.*' and extra != 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "(python_full_version == '3.12.*' and sys_platform != 'emscripten' and extra == 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra != 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas') or (python_full_version == '3.11.*' and extra == 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra != 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas')",
-    "python_full_version == '3.10.*' and extra != 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-    "python_full_version == '3.10.*' and extra == 'extra-12-lumen-verify-deepeval' and extra != 'extra-12-lumen-verify-haystack' and extra != 'extra-12-lumen-verify-langchain' and extra != 'extra-12-lumen-verify-llamaindex' and extra != 'extra-12-lumen-verify-ragas'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
@@ -10438,7 +10049,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "(python_full_version >= '3.10' and sys_platform == 'win32' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and sys_platform == 'win32' and extra == 'extra-12-lumen-verify-llamaindex') or (sys_platform == 'win32' and extra == 'extra-12-lumen-verify-deepeval') or (sys_platform == 'win32' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "colorama", marker = "(python_full_version >= '3.10' and sys_platform == 'win32' and extra == 'extra-12-lumen-verify-deepeval') or (python_full_version >= '3.10' and sys_platform == 'win32' and extra == 'extra-12-lumen-verify-haystack') or (python_full_version >= '3.10' and sys_platform == 'win32' and extra == 'extra-12-lumen-verify-llamaindex') or (sys_platform == 'win32' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -11250,8 +10861,7 @@ name = "wheel"
 version = "0.48.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "packaging", version = "25.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
-    { name = "packaging", version = "26.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.10' and extra == 'extra-12-lumen-verify-deepeval') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-haystack') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-deepeval' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-langchain') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-haystack' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-llamaindex') or (extra == 'extra-12-lumen-verify-langchain' and extra == 'extra-12-lumen-verify-ragas') or (extra == 'extra-12-lumen-verify-llamaindex' and extra == 'extra-12-lumen-verify-ragas')" },
+    { name = "packaging", version = "26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d0/20/50ed6bdf27dec98b568a8ae25dc599f35baa3d9709f9e83fd1edb56b9a90/wheel-0.48.0.tar.gz", hash = "sha256:94800765601e9171bf5d58d066e640662842bcedcbab982b2c90787a2c987322", size = 66471, upload-time = "2026-08-11T22:02:27.327Z" }
 wheels = [
@@ -11919,15 +11529,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/38/02/eef443559563ef8f2e10469387b8b1e97cb5efee95b288a56da60801f7ee/yarl-1.25.1-cp315-cp315t-win_amd64.whl", hash = "sha256:b13b88747769537f3d32e89e3a735da10c0a9e35d7322928c701b5f93d3afffd", size = 106811, upload-time = "2026-09-15T19:34:54.935Z" },
     { url = "https://files.pythonhosted.org/packages/88/91/41e284ca2cf5211e05dae031d126a3668aea88fa759df56e7e35c6ad25ba/yarl-1.25.1-cp315-cp315t-win_arm64.whl", hash = "sha256:783dd1467083f4d3f7722ad6a313f24c173e7571372738fcb7a6e6d1ba48df25", size = 101804, upload-time = "2026-09-15T19:34:57.231Z" },
     { url = "https://files.pythonhosted.org/packages/54/22/318c7980066769c6bcd9221ed2248294f5698811da099013098c670565ed/yarl-1.25.1-py3-none-any.whl", hash = "sha256:681c758b0490f9e96b78e5fa8e8dc6e648e9185bb6eaebe73183c33ea0c445f3", size = 63617, upload-time = "2026-09-15T19:34:59.616Z" },
-]
-
-[[package]]
-name = "zipp"
-version = "3.23.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/30/21/093488dfc7cc8964ded15ab726fad40f25fd3d788fd741cc1c5a17d78ee8/zipp-3.23.1.tar.gz", hash = "sha256:32120e378d32cd9714ad503c1d024619063ec28aad2248dc6672ad13edfa5110", size = 25965, upload-time = "2026-04-13T23:21:46.6Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/8a/0861bec20485572fbddf3dfba2910e38fe249796cb73ecdeb74e07eeb8d3/zipp-3.23.1-py3-none-any.whl", hash = "sha256:0b3596c50a5c700c9cb40ba8d86d9f2cc4807e9bedb06bcdf7fac85633e444dc", size = 10378, upload-time = "2026-04-13T23:21:45.386Z" },
 ]
 
 [[package]]

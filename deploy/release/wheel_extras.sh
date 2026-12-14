@@ -43,7 +43,7 @@ run_extra() {
 failed=()
 for extra in base langchain llamaindex haystack ragas deepeval; do
   case "$python/$extra" in
-    3.9/langchain | 3.9/llamaindex | 3.9/haystack)
+    3.9/langchain | 3.9/llamaindex | 3.9/haystack | 3.9/deepeval)
       echo "== $extra needs Python 3.10, skipped on $python"
       continue
       ;;

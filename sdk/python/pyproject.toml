@@ -21,10 +21,7 @@ haystack = [
   "haystack-ai>=3.5.0,<4; python_version >= '3.11'",
 ]
 ragas = ["ragas>=0.4.4,<0.5"]
-deepeval = [
-  "deepeval>=4.3.3,<5; python_version < '3.10'",
-  "deepeval>=4.3.7,<5; python_version >= '3.10'",
-]
+deepeval = ["deepeval>=4.3.7,<5; python_version >= '3.10'"]
 
 [project.entry-points.pytest11]
 lumen_verify = "lumen_verify.pytest_plugin"
