@@ -121,7 +121,7 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
           uv run mypy lumen_verify/__init__.py lumen_verify/grounding.py lumen_verify/pytest_plugin.py tests hatch_build.py
-          for py in 3.11 3.13; do
+          for py in 3.9 3.10 3.11 3.13; do
             uv run --frozen --python "$py" pytest -q
           done
       - name: Python SDK integrations, one extra at a time
@@ -151,6 +151,68 @@ jobs:
           "$RUNNER_TEMP/pypi/bin/python" examples/readme-check/readme_check.py
       - name: Quickstart pages
         run: cargo test -p lumen-cli --test quickstart
+
+  wheel:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - name: Build the platform wheel
+        env:
+          LUMEN_WHEEL_PLATFORM: manylinux_2_39_${{ matrix.arch }}
+        run: |
+          shopt -s nullglob
+          bin=sdk/python/lumen_verify/bin
+          mkdir -p "$bin"
+          cp target/release/lumen "$bin/"
+          for library in target/release/*.so; do cp "$library" "$bin/"; done
+          cp -r configs "$bin/"
+          uv build --wheel --out-dir "$GITHUB_WORKSPACE/wheel" sdk/python
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wheel-${{ matrix.arch }}
+          path: wheel/*.whl
+
+  wheel-test:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        python: ["3.9", "3.10", "3.11", "3.13"]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wheel-${{ matrix.arch }}
+          path: wheel
+      - name: Each extra, installed from the built wheel
+        run: deploy/release/wheel_extras.sh wheel/*.whl "${{ matrix.python }}"
+      - name: The first check() downloads the verifier, then works offline
+        run: |
+          wheel="$(ls "$PWD"/wheel/*.whl)"
+          cp deploy/release/wheel_download.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          uv run --isolated --no-project --python "${{ matrix.python }}" --with "$wheel" python wheel_download.py
 
   python:
     runs-on: ubuntu-latest

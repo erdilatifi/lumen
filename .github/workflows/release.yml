@@ -80,6 +80,10 @@ jobs:
             target: x86_64-unknown-linux-gnu
             exe: lumen
             wheel: manylinux_2_39_x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            exe: lumen
+            wheel: manylinux_2_39_aarch64
           - os: macos-latest
             target: aarch64-apple-darwin
             exe: lumen
@@ -149,12 +153,14 @@ jobs:
         env:
           LUMEN_WHEEL_PLATFORM: ${{ matrix.wheel }}
         run: uv build --wheel --out-dir "$GITHUB_WORKSPACE/wheel"
-      - name: Wheel smoke test on Python 3.11
+      - name: Wheel smoke test on Python 3.9 and 3.13
         run: |
           cp deploy/release/wheel_smoke.py "$RUNNER_TEMP/"
           wheel="$(ls "$GITHUB_WORKSPACE"/wheel/*.whl)"
           cd "$RUNNER_TEMP"
-          uv run --isolated --no-project --python 3.11 --with "$wheel" python wheel_smoke.py
+          for python in 3.9 3.13; do
+            uv run --isolated --no-project --python "$python" --with "$wheel" python wheel_smoke.py
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: release-${{ matrix.target }}
