@@ -11,7 +11,7 @@ use crate::claims::{
     Evidence, assess_cited, contradiction_cited, guard, is_number_token, profile, strip_citations,
     thresholds,
 };
-use crate::combine::{self, Move};
+use crate::combine;
 use crate::escalate::{Escalation, bound};
 use crate::format::{
     EscalationInfo, EvidenceReport, Passage, Reason, Report, Request, SentenceReport,
@@ -219,14 +219,8 @@ impl Checker {
                                 });
                             }
                             if let Some(model) = model {
-                                let p = model.probability(&found);
-                                probability = Some((p * 10_000.0).round() / 10_000.0);
-                                let (next, moved) = model.decide(verdict, p);
-                                if moved == Move::Lowered {
-                                    reasons.push(Reason::LowMargin);
-                                    reasons.sort();
-                                    reasons.dedup();
-                                }
+                                let (next, p) = model.apply(&found, verdict, &mut reasons);
+                                probability = Some(p);
                                 verdict = next;
                             }
                         }

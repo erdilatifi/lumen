@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-use crate::format::VerdictName;
+use crate::format::{Reason, VerdictName};
 
 const FORMAT: &str = "lumen-combiner/1";
 const SOURCES: &[(&str, &str)] = &[];
@@ -60,6 +60,34 @@ impl Model {
         }
     }
 
+    pub fn apply(
+        &self,
+        signals: &Signals,
+        verdict: VerdictName,
+        reasons: &mut Vec<Reason>,
+    ) -> (VerdictName, f64) {
+        let p = self.probability(signals);
+        let (next, moved) = self.decide(verdict, p);
+        if moved == Move::Lowered {
+            reasons.push(Reason::LowMargin);
+            reasons.sort();
+            reasons.dedup();
+        }
+        (next, (p * 10_000.0).round() / 10_000.0)
+    }
+
+    fn parse(text: &str) -> Result<Self, String> {
+        let model: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if model.valid() {
+            Ok(model)
+        } else {
+            Err(format!(
+                "combiner file for {} is inconsistent",
+                model.backend
+            ))
+        }
+    }
+
     fn valid(&self) -> bool {
         self.format == FORMAT
             && self.beta.len() == self.inputs.len() + 1
@@ -75,8 +103,7 @@ fn models() -> &'static [Model] {
     MODELS.get_or_init(|| {
         SOURCES
             .iter()
-            .map(|(_, text)| serde_json::from_str::<Model>(text).expect("committed combiner file"))
-            .inspect(|m| assert!(m.valid(), "combiner file for {} is inconsistent", m.backend))
+            .map(|(_, text)| Model::parse(text).expect("committed combiner file"))
             .collect()
     })
 }
@@ -160,6 +187,49 @@ mod tests {
             m.decide(VerdictName::Contradicted, 0.99),
             (VerdictName::Contradicted, Move::Kept)
         );
+    }
+
+    #[test]
+    fn apply_adds_a_reason_only_when_it_lowers_a_verdict() {
+        let m = model();
+        let low = Signals {
+            score: 0.1,
+            novel_number: false,
+            novel_mass: 0.6,
+        };
+        let mut reasons = vec![Reason::LowMargin, Reason::NumberMismatch];
+        let (verdict, p) = m.apply(&low, VerdictName::Supported, &mut reasons);
+        assert_eq!(verdict, VerdictName::Uncertain);
+        assert_eq!(p, (p * 10_000.0).round() / 10_000.0);
+        assert_eq!(
+            reasons.iter().filter(|r| **r == Reason::LowMargin).count(),
+            1
+        );
+
+        let high = Signals {
+            score: 1.0,
+            novel_number: false,
+            novel_mass: 0.0,
+        };
+        let mut reasons = Vec::new();
+        let (verdict, _) = m.apply(&high, VerdictName::Uncertain, &mut reasons);
+        assert_eq!(verdict, VerdictName::Supported);
+        assert!(reasons.is_empty());
+    }
+
+    #[test]
+    fn a_fitted_weights_file_parses_and_a_broken_one_does_not() {
+        let good = r#"{"format":"lumen-combiner/1","backend":"b","inputs":["score","novel_number"],
+            "mean":[0.5,0.1],"std":[0.2,0.3],"beta":[0.1,1.0,-0.2],"t_low":0.2,"t_high":0.7}"#;
+        assert_eq!(Model::parse(good).unwrap().backend, "b");
+        for broken in [
+            good.replace("lumen-combiner/1", "lumen-combiner/9"),
+            good.replace("[0.1,1.0,-0.2]", "[0.1,1.0]"),
+            good.replace("[0.2,0.3]", "[0.2,0.0]"),
+            good.replace("\"t_low\":0.2", "\"t_low\":0.9"),
+        ] {
+            assert!(Model::parse(&broken).is_err(), "{broken}");
+        }
     }
 
     #[test]
