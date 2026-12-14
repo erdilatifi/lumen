@@ -1,3 +1,4 @@
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -13,8 +14,12 @@ import cascade_band
 import judge_tier
 import keep
 import premises
+import ragtruth_risk
 import run
 import sentence_rules
+import ship
+
+from lumen_lab import reference
 
 DOC = (
     "The harbour opened in 1901. Fishing boats left daily.\n\n"
@@ -149,14 +154,6 @@ def test_entry_takes_the_weakest_sentence_and_records_margin_reasons() -> None:
     assert premises.sentence_record(0.96)["verdict"] == "supported"
 
 
-def test_signals_carry_the_request_local_mass() -> None:
-    selector = premises.Selector("closest3", Scores("harbour"), 0.05)
-    found = premises.signals(selector, DOC, "The harbour opened in 1902.", ({}, 1.0))
-    assert set(found) >= {"novel_mass", "local_novel_mass", "cover_score", "atom_score"}
-    assert found["novel_number"] == 1.0
-    assert "local_novel_mass" in run.SIGNALS
-
-
 def premise_shards(tmp_path: Path, flip: str) -> Path:
     subsets = {}
     for name in ("A", "B"):
@@ -233,6 +230,11 @@ def test_b7_margin_needs_a_risk_report_for_every_better_margin(tmp_path: Path) -
     assert full["chosen"] == 0.1 and not full["needs_risk"]
 
 
+def emitted(verdict: str, score: float, mass: float, reasons: list[str] | None = None) -> dict[str, Any]:
+    signals = {"score": score, "novel_number": False, "novel_mass": mass}
+    return {"verdict": verdict, "score": score, "reasons": reasons or [], "signals": signals}
+
+
 def combiner_subsets() -> dict[str, dict[int, dict[str, Any]]]:
     rng = np.random.default_rng(1)
     subsets: dict[str, dict[int, dict[str, Any]]] = {}
@@ -241,29 +243,132 @@ def combiner_subsets() -> dict[str, dict[int, dict[str, Any]]]:
         for i in range(120):
             label = i % 2
             mass = float(rng.uniform(0.0, 0.2) if label else rng.uniform(0.6, 1.0))
-            entry = sentences(float(rng.uniform(0.4, 1.0)))
-            entry["signals"] = {
-                "novel_number": 0.0,
-                "novel_name": 0.0,
-                "novel_mass": 0.0,
-                "local_novel_mass": mass,
-                "atom_score": entry["score"],
-                "cover_score": entry["score"],
-            }
+            score = float(rng.uniform(0.4, 1.0))
+            verdict, reasons = ("supported", []) if score >= 0.55 else ("unsupported", [])
+            entry = {"pred": int(score >= 0.55), "score": score, "ms": 10.0, "error": None}
+            entry["sentences"] = [emitted(verdict, score, mass, reasons)]
             rows[i] = record(i, label, {"m": entry})
         subsets[name] = rows
     return subsets
 
 
-def test_b7_combiner_uses_the_request_local_mass(tmp_path: Path) -> None:
+def test_b7_refit_is_the_shipped_combiner(tmp_path: Path) -> None:
     subsets = combiner_subsets()
-    extra = {"signals": subsets["A"][1]["systems"]["m"]["signals"]}
-    result = calibrate_tier.refit(subsets, "m", 0.05, floors_file(tmp_path, extra=extra))
+    result = calibrate_tier.refit(
+        subsets, "m", 0.05, "nli", floors_file(tmp_path, extra=subsets["A"][1]["systems"]["m"])
+    )
     assert result["bacc_gain"] > 0.1 and "novel_mass" in result["model"]["inputs"]
+    assert set(result["model"]["inputs"]) <= set(ship.INPUTS)
+    assert result["model"]["format"] == ship.FORMAT and result["model"]["backend"] == "nli"
     assert result["port"] is False
-    del subsets["A"][0]["systems"]["m"]["signals"]["local_novel_mass"]
+    for by_index in subsets.values():
+        for record_ in by_index.values():
+            del record_["systems"]["m"]["sentences"][0]["signals"]
     with pytest.raises(SystemExit):
-        calibrate_tier.refit(subsets, "m", 0.05)
+        calibrate_tier.refit(subsets, "m", 0.05, "nli")
+
+
+def test_b7_refit_replays_the_margin_before_the_combiner() -> None:
+    entry = {"sentences": [emitted("uncertain", 0.6, 0.0, ["low_margin"]), emitted("supported", 0.52, 0.0)]}
+    assert [s["verdict"] for s in calibrate_tier.replayed(entry, 0.05)["sentences"]] == ["supported", "supported"]
+    assert calibrate_tier.replayed(entry, 0.25)["pred"] == 0
+    entry["sentences"][0]["probability"] = 0.7
+    with pytest.raises(SystemExit):
+        calibrate_tier.replayed(entry, 0.05)
+
+
+def rag_records() -> list[dict[str, Any]]:
+    out = []
+    for i in range(4):
+        answer = "Alpha holds. Beta fails."
+        span = {"start": 13, "end": 24, "label_type": "Evident Conflict", "implicit_true": False}
+        out.append(
+            {
+                "id": str(i),
+                "source_id": f"s{i}",
+                "question": f"Question {i}?",
+                "passages": [f"Passage {i} says alpha holds."],
+                "answer": answer,
+                "model": "g",
+                "quality": "good",
+                "spans": [span] if i % 2 else [],
+            }
+        )
+    return out
+
+
+def rag_reports(first: float, second: float, margin: float = 0.45) -> list[dict[str, Any]]:
+    out = []
+    for r in rag_records():
+        found = []
+        for index, (start, end, score) in enumerate([(0, 12, first), (13, 24, second)]):
+            verdict = "uncertain" if score >= 0.5 else "unsupported"
+            reasons = ["low_margin"] if score >= 0.5 else []
+            found.append(
+                {
+                    "index": index,
+                    "start": start,
+                    "end": end,
+                    "text": r["answer"][start:end],
+                    **emitted(verdict, score, 0.0, reasons),
+                }
+            )
+        verifier = {"name": "lumen-verify", "version": "0", "backend": "m", "uncertain_margin": margin}
+        out.append({"id": r["id"], "verifier": verifier, "sentences": found})
+    return out
+
+
+def released(scorer: Any, reports: list[dict[str, Any]]) -> tuple[int, int]:
+    found = ragtruth_risk.measure(rag_records(), reports, scorer, "m", 0.05, resamples=50)
+    return found["verdict_point"]["released"], found["verdict_point"]["errors"]
+
+
+def test_risk_counts_released_answers_as_the_reference_does(tmp_path: Path) -> None:
+    selector = premises.Selector("closest3", Scores("alpha"), 0.05)
+    found = ragtruth_risk.measure(
+        rag_records(), rag_reports(0.9, 0.9), ragtruth_risk.variant_scorer(selector), "m", 0.05, resamples=50
+    )
+    point = found["verdict_point"]
+    assert (point["released"], point["errors"], point["risk"]) == (4, 2, 0.5)
+    path = tmp_path / "risk.json"
+    path.write_text(json.dumps({"split": "fit", "runs": {"v": found}}), encoding="utf-8")
+    assert keep.risk(path, margin=0.05, backend="m") == 0.5
+
+
+def test_risk_of_a_rule_shows_the_sentences_it_accepts() -> None:
+    today = ragtruth_risk.rule_scorer("mean", 1.01, 0.05, 0.45)
+    assert released(today, rag_reports(0.9, 0.52)) == (4, 0)
+    lenient = ragtruth_risk.rule_scorer("mean", 0.6, 0.05, 0.45)
+    assert released(lenient, rag_reports(0.9, 0.52)) == (4, 2)
+
+
+def test_risk_of_a_cascade_asks_the_accurate_tier_inside_the_band() -> None:
+    accurate = {r["id"]: r for r in rag_reports(0.9, 0.9)}
+    inside = ragtruth_risk.cascade_scorer(accurate, (0.05, 0.05), (0.45, 0.45), [0.0, 0.8])
+    assert released(inside, rag_reports(0.9, 0.52)) == (4, 2)
+    outside = ragtruth_risk.cascade_scorer(accurate, (0.05, 0.05), (0.45, 0.45), [0.6, 0.8])
+    assert released(outside, rag_reports(0.9, 0.52)) == (4, 0)
+
+
+def test_risk_of_the_combiner_follows_its_cuts() -> None:
+    model = {"inputs": ["score"], "mean": [0.0], "std": [1.0], "beta": [-7.0, 10.0], "t_low": 0.2, "t_high": 0.8}
+    assert released(ragtruth_risk.combiner_scorer(model, 0.05, 0.45), rag_reports(0.9, 0.52)) == (4, 0)
+    assert released(ragtruth_risk.combiner_scorer(model, 0.05, 0.45), rag_reports(0.9, 0.9)) == (4, 2)
+    with pytest.raises(SystemExit):
+        released(ragtruth_risk.combiner_scorer(model, 0.45, 0.25), rag_reports(0.9, 0.9))
+
+
+def test_risk_refuses_records_no_read_logged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    records = tmp_path / "fit.jsonl"
+    records.write_bytes(reference.jsonl(rag_records()))
+    out = tmp_path / "signals.requests.jsonl"
+    args = argparse.Namespace(records=str(records), out=str(out))
+    with pytest.raises(reference.ReadRefused):
+        ragtruth_risk.run_requests(args)
+    assert not out.exists()
+    monkeypatch.setattr(reference, "baseline_input", lambda path: "sha")
+    ragtruth_risk.run_requests(args)
+    assert all(q["options"] == {"signals": True} for q in reference.read_jsonl(out))
 
 
 def judge_setup(tmp_path: Path) -> tuple[Path, Any]:

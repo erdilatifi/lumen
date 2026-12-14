@@ -1,14 +1,15 @@
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import combine
 import keep
 import numpy as np
-from ablation import predict, read
+import ship
+from ablation import predict, read, sentence_ok
 from absence_eval import bacc
 
 GRID = (0.45, 0.35, 0.25, 0.15, 0.1, 0.05)
@@ -56,39 +57,27 @@ def margin_lines(system: str, result: dict[str, Any]) -> list[str]:
     return lines
 
 
-def localised(subsets: dict[str, dict[int, dict[str, Any]]], system: str, margin: float) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for subset, by_index in subsets.items():
-        out[subset] = {
-            index: {**record, "systems": {system: local_entry(record["systems"][system], margin)}}
-            for index, record in by_index.items()
-            if system in record["systems"] and not record["systems"][system].get("error")
-        }
-    return out
-
-
-def local_entry(entry: dict[str, Any], margin: float) -> dict[str, Any]:
-    signals = entry.get("signals") or {}
-    if "local_novel_mass" not in signals:
-        raise SystemExit(
-            "the shards carry no request-local novel_mass: score them with this harness's probe or --signals"
+def replayed(entry: dict[str, Any], margin: float) -> dict[str, Any]:
+    sentences = entry.get("sentences") or []
+    if any(s.get("probability") is not None for s in sentences):
+        raise SystemExit("the shards already carry combiner probabilities: score them with no weights file")
+    out = []
+    for s in sentences:
+        verdict = (
+            "supported" if sentence_ok(s, margin) else "uncertain" if s["verdict"] == "supported" else s["verdict"]
         )
-    return {
-        **entry,
-        "pred": predict(entry, margin, 1.0),
-        "signals": {**signals, "novel_mass": signals["local_novel_mass"]},
-    }
+        out.append({**s, "verdict": verdict})
+    return {**entry, "sentences": out, "pred": int(bool(out) and all(s["verdict"] == "supported" for s in out))}
 
 
-def decider(model: dict[str, Any], margin: float, override: bool) -> keep.Decide:
+def decider(model: dict[str, Any], margin: float) -> keep.Decide:
     def decide(entry: dict[str, Any]) -> int:
-        values = combine.inputs(local_entry(entry, margin))
-        rows = {k: np.array([v]) for k, v in values.items()}
-        raw, _ = combine.apply(model, rows, np.ones(1, dtype=bool))
-        if not override:
-            return int(raw[0] >= model["cut"])
-        pred = predict(entry, margin, 1.0)
-        return int(raw[0] >= model["t_high"] or (pred == 1 and raw[0] >= model["t_low"]))
+        if not entry.get("sentences"):
+            return 0
+        found = ship.sentences_of({"": {0: {"label": 0, "systems": {"m": replayed(entry, margin)}}}}, "m")
+        p = ship.sentence_probability(model, found)
+        sup = ship.supported_sentences(found, p, model["t_low"], model["t_high"])
+        return int(ship.responses(found, p, sup)[0][0])
 
     return decide
 
@@ -97,24 +86,29 @@ def refit(
     subsets: dict[str, dict[int, dict[str, Any]]],
     system: str,
     margin: float,
+    backend: str,
     floors: Path | None = None,
     risk: Path | None = None,
-    override: bool = True,
 ) -> dict[str, Any]:
-    rows = combine.rows_of(localised(subsets, system, margin), system)
-    measured = combine.evaluate(rows, override)
-    everything = np.ones(len(rows["label"]), dtype=bool)
-    model = combine.fit(rows, everything)
-    if override:
-        raw, _ = combine.apply(model, rows, everything)
-        model["t_low"], model["t_high"] = combine.two_cuts(raw, rows["label"], rows["pred"], rows["subset"])
-    found = keep.floors(floors, decider(model, margin, override), risk)
+    at_margin = {
+        subset: {
+            index: {**record, "systems": {system: replayed(record["systems"][system], margin)}}
+            for index, record in by_index.items()
+            if system in record["systems"] and not record["systems"][system].get("error")
+        }
+        for subset, by_index in subsets.items()
+    }
+    sentences = ship.sentences_of(at_margin, system)
+    if not len(sentences["has"]) or not sentences["has"].any():
+        raise SystemExit("the shards carry no emitted signals: score them with a lumen@ system that emits signals")
+    measured = ship.evaluate(sentences, backend)
+    model = ship.fit_model(sentences, np.ones(len(sentences["label"]), dtype=bool), backend)
+    found = keep.floors(floors, decider(model, margin), risk)
     gain_holds = measured["bacc_gain"] >= COMBINER_GAIN - 1e-12
     worst_holds = measured["worst_subset_bacc_change"] >= -SUBSET_LOSS - 1e-12
     return {
         "system": system,
         "margin": margin,
-        "override": override,
         "claims": measured["claims"],
         "bacc_product": measured["bacc_product"],
         "bacc_combined": measured["bacc_combined"],
@@ -129,9 +123,9 @@ def refit(
 
 def combiner_lines(result: dict[str, Any]) -> list[str]:
     verdict = (
-        "The harness passes: port to Rust, then check that it reproduces at least 99% of dev-B verdicts."
+        "The harness passes: commit the weights, then check parity with ship.py on at least 99% of dev-B verdicts."
         if result["port"]
-        else "Stop: the combiner is not ported."
+        else "Stop: the weights are not committed."
     )
     lines = [
         f"# P-B7: combiner refit, `{result['system']}`, margin {result['margin']}",
@@ -167,8 +161,9 @@ def main() -> None:
     fitted = commands.add_parser("combine", parents=[shared])
     fitted.add_argument("--margin", type=float, required=True)
     fitted.add_argument("--floors")
-    fitted.add_argument("--risk")
-    fitted.add_argument("--no-override", action="store_true", help="the registered stage 5 design, not its variant")
+    fitted.add_argument("--risk", help="ragtruth_risk.py report of this refit, from --combiner")
+    fitted.add_argument("--backend-name", required=True, help="the backend id the weights are for")
+    fitted.add_argument("--model-out", help="write the combiner weights file when the harness passes")
     args = parser.parse_args()
     directories = [Path(d) for d in args.shards]
     keep.require_dev(directories)
@@ -184,11 +179,14 @@ def main() -> None:
         subsets,
         args.system,
         args.margin,
+        args.backend_name,
         Path(args.floors) if args.floors else None,
         Path(args.risk) if args.risk else None,
-        not args.no_override,
     )
     keep.write(Path(args.out), result, combiner_lines(result))
+    if args.model_out and result["port"]:
+        weights = {k: v for k, v in result["model"].items() if k not in ("admitted", "penalty")}
+        Path(args.model_out).write_text(json.dumps(weights, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

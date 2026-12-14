@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
 
 import absence
-import atoms
 import cover
 import cover_swaps
 import run
@@ -189,25 +188,6 @@ def entry(selector: Selector, doc: str, claim: str) -> dict[str, Any]:
     }
 
 
-def signals(selector: Selector, doc: str, claim: str, idf: tuple[dict[str, float], float]) -> dict[str, float]:
-    local = absence.document_idf(sentences(doc))
-    premise = cover.premise(doc, claim, local)
-    pieces = atoms.atoms(cover.sentences(claim))
-    atomised = (
-        min(selector.best(doc, p) for p in pieces)
-        if 1 < len(pieces) <= atoms.ATOM_CAP
-        else min((selector.best(doc, p) for p in cover.sentences(claim)), default=0.0)
-    )
-    return {
-        "novel_number": float(absence.novel_number(doc, claim)),
-        "novel_name": float(absence.novel_name(doc, claim)),
-        "novel_mass": float(absence.novel_mass(doc, claim, idf)),
-        "local_novel_mass": float(absence.novel_mass(doc, claim, local)),
-        "cover_score": float(selector.score(claim, [premise])[0]) if premise else 0.0,
-        "atom_score": float(atomised),
-    }
-
-
 class Backend:
     def __init__(self, directory: Path, threads: int = 2) -> None:
         import onnxruntime
@@ -304,9 +284,7 @@ def selectors(args: argparse.Namespace) -> tuple[dict[str, Selector], Any]:
     return built, meta
 
 
-def score_rows(
-    built: dict[str, Any], doc: str, claim: str, idf: tuple[dict[str, float], float] | None
-) -> dict[str, dict[str, Any]]:
+def score_rows(built: dict[str, Any], doc: str, claim: str) -> dict[str, dict[str, Any]]:
     out = {}
     for name, selector in built.items():
         started = time.perf_counter()
@@ -315,8 +293,6 @@ def score_rows(
         except Exception as failure:
             found = {"pred": 0, "score": None, "sentences": [], "error": type(failure).__name__}
         found["ms"] = round((time.perf_counter() - started) * 1000, 2)
-        if idf is not None and not found["error"]:
-            found["signals"] = signals(selector, doc, claim, idf)
         out[name] = found
     return out
 
@@ -325,7 +301,6 @@ def shard(args: argparse.Namespace) -> None:
     rows = run.load_subset(args.subset, "dev", os.environ.get("HF_TOKEN"))
     built, meta = selectors(args)
     chosen = run.sample(rows, args.max_per_subset, args.seed)[args.chunk :: args.chunks]
-    idf = absence.document_idf([row["doc"] for row in rows]) if args.signals else None
     records = [
         {
             "i": index,
@@ -334,7 +309,7 @@ def shard(args: argparse.Namespace) -> None:
             "claim_chars": len(rows[index]["claim"]),
             "claim_words": len(rows[index]["claim"].split()),
             "claim_named": run.names_a_value(rows[index]["claim"]),
-            "systems": score_rows(built, rows[index]["doc"], rows[index]["claim"], idf),
+            "systems": score_rows(built, rows[index]["doc"], rows[index]["claim"]),
         }
         for index in chosen
     ]
@@ -406,9 +381,8 @@ def floor_files(args: argparse.Namespace) -> None:
         checkers[args.system] = system_checker(args.system, docs)
     else:
         built, _ = selectors(args)
-        idf = absence.document_idf(docs) if args.signals else None
         for name, selector in built.items():
-            checkers[name] = lambda doc, claim, s=selector: score_rows({"x": s}, doc, claim, idf)["x"]
+            checkers[name] = lambda doc, claim, s=selector: score_rows({"x": s}, doc, claim)["x"]
     for name, check in checkers.items():
         safe = re.sub(r"[^A-Za-z0-9._-]", "_", name)
         (out / f"floors-{safe}.json").write_text(
@@ -488,7 +462,6 @@ def main() -> None:
     scoring.add_argument("--margin", type=float, help="default: the backend record's margin")
     scoring.add_argument("--embedder", help="directory of the ONNX embedder, needed for embed3")
     scoring.add_argument("--threads", type=int, default=2)
-    scoring.add_argument("--signals", action="store_true", help="also record the combiner's signals")
     scoring.add_argument("--out", required=True)
     scored = commands.add_parser("run", parents=[scoring], help="score one dev subset")
     scored.add_argument("--subset", required=True)
