@@ -357,6 +357,19 @@ def test_a_holding_clause_lowers_the_score_to_the_weakest_part() -> None:
     assert selector.best("The cache is flushed every day.", claim) == 0.2
 
 
+def test_product_splitter_talks_one_line_at_a_time() -> None:
+    script = (
+        "import json, sys\n"
+        "for line in sys.stdin:\n"
+        "    asked = json.loads(line)\n"
+        "    found = {'premises': [asked['doc']], 'prose': asked['doc']} if 'doc' in asked else {'sentences': ['é']}\n"
+        "    print(json.dumps(found), flush=True)\n"
+    )
+    splitter = premises.ProductSplitter(sys.executable, "-c", script)
+    assert splitter.doc("Ünïcode passage.") == (["Ünïcode passage."], "Ünïcode passage.")
+    assert splitter.claim("anything") == ["é"]
+
+
 def test_parity_says_where_the_python_side_differs() -> None:
     def side(*found: tuple[str, float, str]) -> dict[str, Any]:
         return {"sentences": [{"verdict": v, "score": s, "reasons": [r] if r else []} for v, s, r in found]}

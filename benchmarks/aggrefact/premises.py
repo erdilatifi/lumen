@@ -85,10 +85,8 @@ class RegexSplitter:
 
 
 class ProductSplitter:
-    def __init__(self, binary: str) -> None:
-        self.process = subprocess.Popen(
-            [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", newline="\n"
-        )
+    def __init__(self, *command: str) -> None:
+        self.process = subprocess.Popen(list(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
 
     def ask(self, request: dict[str, str]) -> dict[str, Any]:
         assert self.process.stdin and self.process.stdout
