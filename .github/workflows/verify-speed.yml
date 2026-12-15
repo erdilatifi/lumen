@@ -52,5 +52,7 @@ jobs:
         with:
           name: verify-speed
           path: ${{ runner.temp }}/out
+      - name: Labelled claims hold their floors
+        run: python3 benchmarks/verify-speed/speed.py floors --verdicts "$RUNNER_TEMP/out/head/verdicts.jsonl"
       - name: Verdicts match the committed reference
         run: python3 benchmarks/verify-speed/speed.py check --verdicts "$RUNNER_TEMP/out/head/verdicts.jsonl"

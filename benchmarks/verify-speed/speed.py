@@ -15,6 +15,7 @@ CLAIM_SETS = {
     "swaps": "benchmarks/labels/claims-swaps.jsonl",
     "construction": "benchmarks/labels/claims-construction.jsonl",
 }
+FLOORS = {"swaps": 101, "human-adjudicated": 94}
 REQUEST_SETS = {
     "short": ("single.jsonl", None),
     "long": ("five.jsonl", None),
@@ -156,6 +157,26 @@ def agreement(rows: dict[tuple[str, str], dict], name: str, path: str) -> str:
     return f"{right} of {len(held)}"
 
 
+def agreed(rows: dict[tuple[str, str], dict], name: str) -> int:
+    labels = {r["id"]: r["label"] for r in read(ROOT / CLAIM_SETS[name])}
+    held = {k[1]: r["verdict"] for k, r in rows.items() if k[0] == name}
+    if held.keys() != labels.keys():
+        sys.exit(f"{name}: {len(held)} verdicts for {len(labels)} labelled claims; a floor needs one per whole claim")
+    return sum((labels[i] == "supported") == (verdict == "supported") for i, verdict in held.items())
+
+
+def floors(args: argparse.Namespace) -> None:
+    rows = keyed(Path(args.verdicts))
+    short = []
+    for name, floor in FLOORS.items():
+        right = agreed(rows, name)
+        print(f"{name}: {right} agree, floor {floor}")
+        if right < floor:
+            short.append(name)
+    if short:
+        sys.exit(f"below the floor: {', '.join(short)}")
+
+
 def goldens() -> list[Path]:
     return sorted(Path(__file__).parent.glob("golden-*.jsonl"))
 
@@ -240,6 +261,9 @@ def main() -> None:
     p.add_argument("--verdicts", required=True)
     p.add_argument("--epsilon", type=float, default=0.02)
     p.set_defaults(go=check)
+    p = commands.add_parser("floors")
+    p.add_argument("--verdicts", required=True)
+    p.set_defaults(go=floors)
     p = commands.add_parser("report")
     p.add_argument("--base", required=True)
     p.add_argument("--head", required=True)
