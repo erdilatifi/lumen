@@ -61,7 +61,7 @@ Each row also records two probabilities of being picked for review. The audit pr
 | --- | --- |
 | Tier disagreement | 1 if a cascade escalated the sentence and the accurate tier's verdict differs from the fast tier's. Both are kept in the row's `scores` as `fast` and `accurate`. |
 | Uncertainty | `1 - abs(2p - 1)`, where `p` is the support probability: 1 at 0.5, 0 at 0 or 1. |
-| Inline dispute | 1 if a user disputed the claim. No route records this yet. |
+| Inline dispute | 1 if a user disputed the claim with `POST /v1/claims/{id}/judgements`. |
 | Answer feedback | 1 after `wrong` or `wrong_source` feedback on the trace. |
 
 | Variable | Default | Meaning |
@@ -72,6 +72,15 @@ Each row also records two probabilities of being picked for review. The audit pr
 | `LUMEN_ACTIVE_WEIGHT_UNCERTAINTY` | `1` | Weight of uncertainty. |
 | `LUMEN_ACTIVE_WEIGHT_DISPUTE` | `1` | Weight of an inline dispute. |
 | `LUMEN_ACTIVE_WEIGHT_FEEDBACK` | `1` | Weight of non-helpful answer feedback. |
+
+### Review queue
+
+A claim a user disputes or confirms inline, a claim drawn into the audit or active stream, and a claim with non-helpful feedback wait in a blind review queue. `GET /v1/review/next` serves the next one to the caller without its verdict, score, model or any other reviewer's judgement. The order is audit, then active, then nominated claims, and a reviewer never receives a claim they judged inline. A share of the queue is planted controls: mutations of supported claims (entity, number, date or negation swaps) and sentences quoted from a cited span. Controls look like any other item, are graded on the server, and are kept for the label model; the reply to a label never says whether an item was a control. A control is never built from a claim the reviewer asked.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LUMEN_REVIEW_DAILY_BUDGET` | `10` | Claims one reviewer is served a day (UTC), 0 to 1000. The owner or an admin key changes it in Settings or with `PUT /v1/review/settings`, which then overrides the variable. |
+| `LUMEN_REVIEW_CONTROL_SHARE` | `0.15` | Share of served items that are planted controls, 0 to 0.5. |
 
 ### Keeping and pruning
 

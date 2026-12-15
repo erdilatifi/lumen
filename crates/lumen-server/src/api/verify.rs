@@ -162,7 +162,13 @@ pub async fn verify(
             store: e.store.clone(),
             sampling: e.config.sampling,
         }
-        .record("api", &request, &report, &escalated);
+        .record_as(
+            "api",
+            Some(caller.principal()),
+            &request,
+            &report,
+            &escalated,
+        );
     }
     Ok(Json(report))
 }

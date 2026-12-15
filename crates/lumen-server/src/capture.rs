@@ -32,8 +32,20 @@ impl Capture {
         report: &Report,
         escalated: &[Escalated],
     ) -> JoinHandle<()> {
-        let (trace, claims) =
+        self.record_as(origin, None, request, report, escalated)
+    }
+
+    pub fn record_as(
+        &self,
+        origin: &str,
+        asker: Option<String>,
+        request: &Request,
+        report: &Report,
+        escalated: &[Escalated],
+    ) -> JoinHandle<()> {
+        let (trace, mut claims) =
             verify_trace(new_id(), origin, request, report, escalated, &self.sampling);
+        claims.iter_mut().for_each(|c| c.asker.clone_from(&asker));
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {

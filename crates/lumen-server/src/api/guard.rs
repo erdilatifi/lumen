@@ -202,6 +202,7 @@ pub async fn guard(
     request
         .extensions_mut()
         .insert(key.as_ref().map_or(Caller::Owner, |k| Caller::Key {
+            id: k.id.clone(),
             groups: k.groups.clone(),
             role: k.role,
         }));

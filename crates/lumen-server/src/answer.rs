@@ -78,6 +78,7 @@ struct Finished {
     reader: Option<ReaderOutcome>,
     dropped: Vec<usize>,
     lineage: Option<Lineage>,
+    asker: Option<String>,
 }
 
 fn missing_slot(completeness: &Completeness, complete: bool) -> Option<&SlotCheck> {
@@ -137,6 +138,15 @@ impl Engine {
         req: AnswerRequest,
         origin: &str,
     ) -> mpsc::Receiver<QueryEvent> {
+        self.answer_as(req, origin, None)
+    }
+
+    pub fn answer_as(
+        self: &Arc<Self>,
+        req: AnswerRequest,
+        origin: &str,
+        asker: Option<String>,
+    ) -> mpsc::Receiver<QueryEvent> {
         let (tx, rx) = mpsc::channel(256);
         let engine = self.clone();
         let origin = origin.to_string();
@@ -145,7 +155,7 @@ impl Engine {
                 .metrics
                 .in_flight
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if let Err(e) = engine.run_answer(req, &origin, &tx).await {
+            if let Err(e) = engine.run_answer(req, &origin, asker, &tx).await {
                 let _ = tx
                     .send(QueryEvent::Error {
                         message: e.to_string(),
@@ -164,6 +174,7 @@ impl Engine {
         self: &Arc<Self>,
         req: AnswerRequest,
         origin: &str,
+        asker: Option<String>,
         tx: &mpsc::Sender<QueryEvent>,
     ) -> lumen_core::Result<()> {
         let started = Instant::now();
@@ -304,6 +315,7 @@ impl Engine {
                     reader: None,
                     dropped: Vec::new(),
                     lineage: None,
+                    asker,
                 },
             )
             .await;
@@ -681,6 +693,7 @@ impl Engine {
                 reader,
                 dropped,
                 lineage,
+                asker,
             },
         )
         .await;
@@ -760,6 +773,7 @@ impl Engine {
             reader,
             dropped,
             lineage,
+            asker,
         } = done;
         let abstained = status == AnswerStatus::Abstained;
         trace.shown_answer = settle(Outcome {
@@ -802,7 +816,10 @@ impl Engine {
             let claims = match &lineage {
                 Some(lineage) if !trace.claims.is_empty() => {
                     let model_id = engine.model_id(&lineage.models).await;
-                    answer_claims(&trace, &lineage.backend, &model_id, &engine.config.sampling)
+                    let mut claims =
+                        answer_claims(&trace, &lineage.backend, &model_id, &engine.config.sampling);
+                    claims.iter_mut().for_each(|c| c.asker.clone_from(&asker));
+                    claims
                 }
                 _ => Vec::new(),
             };

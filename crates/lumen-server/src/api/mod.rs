@@ -2,6 +2,7 @@ pub mod certify;
 pub mod error;
 pub mod guard;
 pub mod openai;
+pub mod review;
 pub mod routes;
 pub mod verify;
 
@@ -58,7 +59,13 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         system,
         verify::verify,
         certify::items,
-        certify::save_labels
+        certify::save_labels,
+        review::judge_claim,
+        review::trace_claims,
+        review::review_next,
+        review::review_label,
+        review::get_review_settings,
+        review::put_review_settings
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -75,6 +82,22 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         lumen_certify::Label,
         lumen_certify::Labels,
         certify::Assignment,
+        review::ClaimRef,
+        review::ReviewLabel,
+        review::Stance,
+        review::JudgementReason,
+        review::ReviewSpan,
+        review::InlineJudgementBody,
+        review::InlineJudgementResult,
+        review::ReviewLabelBody,
+        review::ReviewLabelled,
+        review::ReviewSettingsBody,
+        crate::review::ReviewSource,
+        crate::review::ReviewItem,
+        crate::review::ReviewProgress,
+        crate::review::ReviewNext,
+        crate::review::ReviewSettings,
+        lumen_store::EvidenceShown,
         lumen_verify::format::SentenceReport,
         lumen_verify::format::EvidenceReport,
         lumen_verify::VerdictName,
@@ -189,6 +212,14 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/traces/{id}/provenance", get(trace_provenance))
         .route("/v1/traces/{id}/promote", post(promote))
         .route("/v1/feedback", post(feedback))
+        .route("/v1/claims/{id}/judgements", post(review::judge_claim))
+        .route("/v1/traces/{id}/claims", get(review::trace_claims))
+        .route("/v1/review/next", get(review::review_next))
+        .route("/v1/review/{item}/label", post(review::review_label))
+        .route(
+            "/v1/review/settings",
+            get(review::get_review_settings).put(review::put_review_settings),
+        )
         .route(
             "/v1/indexes/{id}/projection",
             get(projection).put(put_projection),
