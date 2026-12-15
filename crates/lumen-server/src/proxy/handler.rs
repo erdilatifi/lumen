@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use lumen_verify::check::check_exact;
 use lumen_verify::format::{Options, PassageInput};
-use lumen_verify::{FORMAT, Limits, Report, VerifyError};
+use lumen_verify::{Escalated, FORMAT, Limits, Report, VerifyError};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::time::timeout;
@@ -359,6 +359,8 @@ pub(super) struct Verdict {
     pub(super) notice: Option<String>,
 }
 
+type Checked = (Report, Vec<Escalated>, lumen_verify::Request);
+
 pub(super) async fn judge(
     state: &ProxyState,
     answer: String,
@@ -379,10 +381,11 @@ pub(super) async fn judge(
             notice: None,
         }
     };
-    let mut report = match verify(state, answer, evidence.question, evidence.passages).await {
-        Ok(report) => report,
-        Err((reason, warning)) => return Ok(unverified(reason, warning)),
-    };
+    let (mut report, escalated, request) =
+        match verify(state, answer, evidence.question, evidence.passages).await {
+            Ok(checked) => checked,
+            Err((reason, warning)) => return Ok(unverified(reason, warning)),
+        };
     let mut warnings: Vec<String> = truncated.clone().into_iter().collect();
     let mut notice = None;
     if let Some(enforcer) = &state.config.enforcer {
@@ -415,6 +418,9 @@ pub(super) async fn judge(
             ));
         }
     }
+    if let Some(capture) = &state.config.capture {
+        capture.record("proxy", &request, &report, &escalated);
+    }
     let kept = report.verified_text.trim().to_string();
     let status = match (&notice, kept.is_empty()) {
         (Some(_), _) => "provisional",
@@ -444,7 +450,7 @@ async fn verify(
     answer: String,
     question: Option<String>,
     passages: Vec<PassageInput>,
-) -> Result<Report, (&'static str, Option<&'static str>)> {
+) -> Result<Checked, (&'static str, Option<&'static str>)> {
     let deadline = state.config.upstream_timeout;
     let _permit = timeout(deadline, state.verify.clone().acquire_owned())
         .await
@@ -473,13 +479,16 @@ async fn verify(
     };
     let task = tokio::task::spawn_blocking(move || {
         let limits = Limits::default();
-        match checker {
-            Some(checker) => checker.check(&request, &limits).map(|o| o.report),
-            None => check_exact(&request, &limits),
-        }
+        let checked = match checker {
+            Some(checker) => checker
+                .check(&request, &limits)
+                .map(|o| (o.report, o.escalated)),
+            None => check_exact(&request, &limits).map(|report| (report, Vec::new())),
+        };
+        checked.map(|(report, escalated)| (report, escalated, request))
     });
     match timeout(deadline, task).await {
-        Ok(Ok(Ok(report))) => Ok(report),
+        Ok(Ok(Ok(checked))) => Ok(checked),
         Ok(Ok(Err(e @ VerifyError::TooLarge(_)))) => Err(("answer_too_large", Some(e.kind()))),
         Ok(Ok(Err(e))) => Err(("verify_error", Some(e.kind()))),
         Ok(Err(_)) => Err(("verify_error", Some("verify/panicked"))),

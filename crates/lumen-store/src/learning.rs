@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use lumen_core::{Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -74,6 +76,17 @@ impl Default for Consent {
 }
 
 pub const NOMINATED: &str = "nominated";
+pub const DEFAULT_RETENTION_DAYS: u32 = 90;
+const DAY_MS: i64 = 86_400_000;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Pruned {
+    pub claims: usize,
+    pub signals: usize,
+    pub traces: usize,
+}
+
+const KEPT_CLAIMS: &str = "SELECT claim_id FROM judgements UNION SELECT value FROM holdouts, json_each(holdouts.claim_ids)";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct ClaimEvidence {
@@ -451,6 +464,52 @@ pub(crate) fn nominate(conn: &Connection, trace_id: &str, created_at: i64) -> Re
 }
 
 impl Store {
+    pub fn set_retention_days(&self, days: u32) {
+        self.retention_days.store(days, Ordering::Relaxed);
+    }
+
+    pub fn apply_retention(&self, now: i64) -> Result<Pruned> {
+        match self.retention_days.load(Ordering::Relaxed) {
+            0 => Ok(Pruned::default()),
+            days => self.prune_learning(now.saturating_sub(i64::from(days) * DAY_MS)),
+        }
+    }
+
+    pub fn prune_learning(&self, before: i64) -> Result<Pruned> {
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let signals = tx
+            .execute(
+                &format!(
+                    "DELETE FROM signals WHERE created_at < ?1
+                     AND trace_id NOT IN (SELECT trace_id FROM claims WHERE id IN ({KEPT_CLAIMS}))"
+                ),
+                [before],
+            )
+            .map_err(db)?;
+        let claims = tx
+            .execute(
+                &format!("DELETE FROM claims WHERE created_at < ?1 AND id NOT IN ({KEPT_CLAIMS})"),
+                [before],
+            )
+            .map_err(db)?;
+        let traces = tx
+            .execute(
+                "DELETE FROM traces WHERE kind = 'verify' AND created_at < ?1
+                 AND id NOT IN (SELECT trace_id FROM claims)
+                 AND id NOT IN (SELECT trace_id FROM signals)
+                 AND id NOT IN (SELECT trace_id FROM feedback WHERE created_at >= ?1)",
+                [before],
+            )
+            .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(Pruned {
+            claims,
+            signals,
+            traces,
+        })
+    }
+
     pub fn insert_trace_with_claims(
         &self,
         trace: &TraceRecord,
@@ -913,6 +972,75 @@ mod tests {
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
         assert_eq!(version, 11);
+    }
+
+    #[test]
+    fn retention_prunes_old_unjudged_claims_and_verify_traces_only() {
+        let (dir, s) = store();
+        for id in ["old", "judged", "held", "answer", "new"] {
+            let mut t = trace(id);
+            t.kind = if id == "answer" { "answer" } else { "verify" }.into();
+            let mut c = claim(id, 0, 0.5);
+            if id == "new" {
+                t.created_at = 100 * DAY_MS;
+                c.created_at = 100 * DAY_MS;
+            }
+            s.insert_trace_with_claims(&t, std::slice::from_ref(&c))
+                .unwrap();
+            s.insert_signal(&Signal {
+                id: format!("signal-{id}"),
+                trace_id: id.into(),
+                claim_id: Some(c.id.clone()),
+                chunk_id: None,
+                kind: NOMINATED.into(),
+                position: None,
+                explored: false,
+                created_at: c.created_at,
+            })
+            .unwrap();
+        }
+        let labeller = s.insert_labeller(None).unwrap();
+        s.insert_judgement(&Judgement::new(
+            claim_id("judged", 0),
+            &labeller.id,
+            Label::Supported,
+            ReviewMode::Blind,
+            LabelStream::Audit,
+            json!({}),
+        ))
+        .unwrap();
+        Connection::open(dir.path().join("lumen.db"))
+            .unwrap()
+            .execute(
+                "INSERT INTO holdouts (id, scope, claim_ids, query_budget) VALUES ('h', 'deployment', ?1, 1)",
+                [to_json(&vec![claim_id("held", 0)])],
+            )
+            .unwrap();
+        assert_eq!(s.apply_retention(101 * DAY_MS).unwrap(), Pruned::default());
+        s.set_retention_days(90);
+        let pruned = s.apply_retention(101 * DAY_MS).unwrap();
+        assert_eq!(
+            pruned,
+            Pruned {
+                claims: 2,
+                signals: 2,
+                traces: 1
+            }
+        );
+        assert!(s.trace("old").unwrap().is_none());
+        assert!(s.trace("answer").unwrap().is_some());
+        assert!(s.claims_for_trace("answer").unwrap().is_empty());
+        for id in ["judged", "held", "new"] {
+            assert!(s.trace(id).unwrap().is_some(), "{id}");
+            assert_eq!(s.claims_for_trace(id).unwrap().len(), 1, "{id}");
+            assert_eq!(s.signals_for_trace(id).unwrap().len(), 1, "{id}");
+        }
+        assert_eq!(
+            s.judgements_for_claim(&claim_id("judged", 0))
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]

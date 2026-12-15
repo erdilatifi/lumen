@@ -63,6 +63,8 @@ impl Engine {
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);
+        store.set_retention_days(config.retention_days);
+        store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
         let calibration = read_json(&config.calibration_path()).unwrap_or_default();
         let collection_calibrations =

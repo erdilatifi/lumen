@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -54,6 +54,7 @@ const MIGRATIONS: [(i64, &str); 10] = [
     ),
 ];
 const LEASE_MS: i64 = 60_000;
+const RETENTION_EVERY_MS: i64 = 3_600_000;
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
@@ -69,6 +70,7 @@ pub struct Store {
     next: AtomicUsize,
     owner: String,
     host: String,
+    pub(crate) retention_days: AtomicU32,
 }
 
 fn host_name() -> String {
@@ -389,6 +391,7 @@ impl Store {
             next: AtomicUsize::new(0),
             owner: new_id(),
             host: host_name(),
+            retention_days: AtomicU32::new(0),
         };
         store.expire_leases(now_ms())?;
         Ok(store)
@@ -397,6 +400,7 @@ impl Store {
     pub fn keep_leases(store: &Arc<Self>, every: Duration) {
         let store = Arc::downgrade(store);
         std::thread::spawn(move || {
+            let mut pruned_at = now_ms();
             loop {
                 std::thread::sleep(every);
                 let Some(store) = store.upgrade() else {
@@ -405,6 +409,9 @@ impl Store {
                 let now = now_ms();
                 let _ = store.renew_leases(now);
                 let _ = store.expire_leases(now);
+                if now - pruned_at >= RETENTION_EVERY_MS && store.apply_retention(now).is_ok() {
+                    pruned_at = now;
+                }
             }
         });
     }

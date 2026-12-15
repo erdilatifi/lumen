@@ -27,6 +27,8 @@ pub struct ServerConfig {
     pub verify_limits: Limits,
     pub glossary: Arc<Glossary>,
     pub sampling: Sampling,
+    pub capture_verify: bool,
+    pub retention_days: u32,
 }
 
 #[derive(Deserialize)]
@@ -151,6 +153,11 @@ impl ServerConfig {
             verify_limits: verify_limits(),
             glossary: Arc::default(),
             sampling: sampling(),
+            capture_verify: env("LUMEN_LEARNING_CAPTURE_VERIFY")
+                .is_none_or(|v| v != "0" && v != "false"),
+            retention_days: env("LUMEN_LEARNING_RETENTION_DAYS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(lumen_store::DEFAULT_RETENTION_DAYS),
         })
     }
 

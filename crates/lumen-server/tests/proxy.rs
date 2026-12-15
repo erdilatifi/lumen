@@ -770,3 +770,34 @@ async fn mock_llm_pins_model_delays_and_records_authorization() {
         json!([format!("Bearer {KEY}"), ""])
     );
 }
+
+#[tokio::test]
+async fn proxy_replies_leave_claim_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap());
+    let mut captured = config(&mock(PASSAGE).await);
+    captured.capture = Some(lumen_server::capture::Capture {
+        store: store.clone(),
+        sampling: Default::default(),
+    });
+    let proxy = start(captured).await;
+    let response = ask(&proxy, &grounded()).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut traces = Vec::new();
+    for _ in 0..400 {
+        traces = store.traces(None, 10).unwrap();
+        if !traces.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(traces.len(), 1);
+    assert_eq!(
+        (traces[0].kind.as_str(), traces[0].origin.as_str()),
+        ("verify", "proxy")
+    );
+    let claims = store.claims_for_trace(&traces[0].id).unwrap();
+    assert_eq!(claims.len(), 1);
+    assert_eq!(claims[0].verdict, "supported");
+    assert!(!claims[0].evidence.is_empty());
+}

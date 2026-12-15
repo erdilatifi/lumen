@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use lumen_core::events::{ClaimCheck, ClaimStatus, StageTimings};
 use lumen_core::now_ms;
 use lumen_core::pack::Source;
-use lumen_store::{ClaimDraft, ClaimEvidence, ClaimRecord, Sampling, TraceRecord};
+use lumen_store::{ClaimDraft, ClaimEvidence, ClaimRecord, Sampling, Store, TraceRecord, new_id};
 use lumen_verify::claims::strip_citations;
 use lumen_verify::format::PassageInput;
-use lumen_verify::{Report, Request, SentenceReport};
+use lumen_verify::{Escalated, Report, Request, SentenceReport};
 use serde_json::{Map, Value, json};
 
 const LEXICAL: &str = "lexical";
@@ -13,6 +15,31 @@ const LEXICAL: &str = "lexical";
 pub struct Lineage {
     pub backend: String,
     pub models: Vec<(&'static str, String)>,
+}
+
+#[derive(Clone)]
+pub struct Capture {
+    pub store: Arc<Store>,
+    pub sampling: Sampling,
+}
+
+impl Capture {
+    pub fn record(
+        &self,
+        origin: &str,
+        request: &Request,
+        report: &Report,
+        escalated: &[Escalated],
+    ) {
+        let (trace, claims) =
+            verify_trace(new_id(), origin, request, report, escalated, &self.sampling);
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
+                tracing::warn!(error = %e, "failed to write trace");
+            }
+        });
+    }
 }
 
 pub fn model_entry(role: &str, id: &str, sha256: Option<&str>) -> String {
@@ -67,7 +94,7 @@ pub fn answer_claims(
                     .collect(),
                 verdict: shipped_verdict(c),
                 score: f64::from(c.score),
-                scores: json!({ tier: c.score }),
+                scores: json!({ tier: { "verdict": c.verdict, "score": c.score } }),
                 model_id: model_id.to_string(),
                 backend: backend.to_string(),
                 probability: f64::from(c.score),
@@ -107,8 +134,10 @@ fn source_of(position: usize, passage: &PassageInput) -> Source {
 
 pub fn verify_trace(
     id: String,
+    origin: &str,
     request: &Request,
     report: &Report,
+    escalated: &[Escalated],
     sampling: &Sampling,
 ) -> (TraceRecord, Vec<ClaimRecord>) {
     let trace = TraceRecord {
@@ -116,7 +145,7 @@ pub fn verify_trace(
         collection_id: None,
         index_id: None,
         kind: "verify".into(),
-        origin: "api".into(),
+        origin: origin.into(),
         query: request.question.clone().unwrap_or_default(),
         answer: Some(request.answer.clone()),
         abstained: false,
@@ -145,18 +174,37 @@ pub fn verify_trace(
         .map(|s| {
             let first = &report.verifier.backend;
             let backend = s.backend.as_ref().unwrap_or(first);
-            let escalation = report
-                .verifier
-                .escalation
-                .as_ref()
-                .filter(|e| e.backend == *backend && backend != first);
-            let (tier, sha256) = match escalation {
-                Some(e) => ("accurate", e.backend_sha256.as_deref()),
-                None if backend == LEXICAL => (LEXICAL, None),
-                None => ("fast", report.verifier.backend_sha256.as_deref()),
-            };
+            let tiers = escalated.iter().find(|t| t.sentence == s.index);
             let mut scores = Map::new();
-            scores.insert(tier.into(), json!(s.score));
+            let mut model_id =
+                model_entry("verifier", first, report.verifier.backend_sha256.as_deref());
+            match tiers {
+                Some(t) => {
+                    scores.insert(
+                        "fast".into(),
+                        json!({ "verdict": t.fast.verdict, "score": t.fast.score }),
+                    );
+                    scores.insert(
+                        "accurate".into(),
+                        json!({ "verdict": t.accurate.verdict, "score": t.accurate.score }),
+                    );
+                    if let Some(e) = &report.verifier.escalation {
+                        model_id.push(';');
+                        model_id.push_str(&model_entry(
+                            "verifier",
+                            &e.backend,
+                            e.backend_sha256.as_deref(),
+                        ));
+                    }
+                }
+                None => {
+                    let tier = if backend == LEXICAL { LEXICAL } else { "fast" };
+                    scores.insert(
+                        tier.into(),
+                        json!({ "verdict": s.verdict, "score": s.score }),
+                    );
+                }
+            }
             if let Some(p) = s.probability {
                 scores.insert("combiner".into(), json!(p));
             }
@@ -184,14 +232,80 @@ pub fn verify_trace(
                 verdict: name(&s.verdict),
                 score: s.score,
                 scores: Value::Object(scores),
-                model_id: model_entry("verifier", backend, sha256),
+                model_id,
                 backend: backend.clone(),
                 probability: s.probability.unwrap_or(s.score),
-                disagreement: false,
+                disagreement: tiers.is_some_and(|t| t.fast.verdict != t.accurate.verdict),
                 created_at: trace.created_at,
             };
             ClaimRecord::new(draft, sampling)
         })
         .collect();
     (trace, claims)
+}
+
+#[cfg(test)]
+mod tests {
+    use lumen_core::traits::Verifier;
+    use lumen_verify::{Checker, Escalation, Lazy, Limits};
+
+    use super::*;
+
+    struct Fixed(&'static str, f32);
+
+    impl Verifier for Fixed {
+        fn id(&self) -> &str {
+            self.0
+        }
+
+        fn entailment(&self, _claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+            Ok(vec![self.1; premises.len()])
+        }
+    }
+
+    #[test]
+    fn an_escalated_claim_records_both_tiers_and_their_disagreement() {
+        let checker = Checker {
+            escalation: Some(Escalation {
+                verifier: Arc::new(Lazy::new("large", || {
+                    Ok((
+                        Arc::new(Fixed("large", 0.99)) as Arc<dyn Verifier>,
+                        Some("abc".into()),
+                    ))
+                })),
+                low: 0.3,
+                high: 0.9,
+            }),
+            ..Checker::new(Arc::new(Fixed("small", 0.5)), None)
+        };
+        let request: Request = serde_json::from_value(json!({
+            "format": lumen_verify::FORMAT,
+            "answer": "The cache keeps its entries on the local disk.",
+            "passages": ["Entries are written to disk by the cache layer."],
+            "options": { "assurance": "high" }
+        }))
+        .unwrap();
+        let outcome = checker.check(&request, &Limits::default()).unwrap();
+        let sampling = Sampling::default();
+        let (_, claims) = verify_trace(
+            "t".into(),
+            "api",
+            &request,
+            &outcome.report,
+            &outcome.escalated,
+            &sampling,
+        );
+        let [claim] = claims.as_slice() else {
+            panic!("expected one claim");
+        };
+        assert!((claim.scores["fast"]["score"].as_f64().unwrap() - 0.5).abs() < 1e-4);
+        assert!((claim.scores["accurate"]["score"].as_f64().unwrap() - 0.99).abs() < 1e-4);
+        assert_ne!(
+            claim.scores["fast"]["verdict"],
+            claim.scores["accurate"]["verdict"]
+        );
+        assert_eq!(claim.scores["priority"]["disagreement"], true);
+        assert!(claim.active_p >= sampling.beta);
+        assert_eq!(claim.model_id, "verifier:small;verifier:large@sha256:abc");
+    }
 }

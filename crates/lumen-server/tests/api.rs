@@ -89,6 +89,8 @@ async fn build_engine(
         verify_limits: lumen_verify::Limits::default(),
         glossary: Default::default(),
         sampling: Default::default(),
+        capture_verify: true,
+        retention_days: 90,
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();
@@ -2908,4 +2910,39 @@ async fn verify_requests_leave_claim_rows() {
     assert_eq!(claims[0].audit_p, 1.0);
     assert!(claims[0].audit_drawn());
     assert!(!claims[0].evidence.is_empty());
+}
+
+#[tokio::test]
+async fn capture_verify_off_stores_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.capture_verify = false;
+    })
+    .await;
+    let (status, report) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(engine.store.traces(None, 10).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn old_verify_traces_are_pruned_at_start_unless_retention_is_off() {
+    for (retention_days, kept) in [(0, true), (90, false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let old: lumen_store::TraceRecord = serde_json::from_value(json!({
+            "id": "old", "collection_id": null, "index_id": null, "kind": "verify",
+            "origin": "api", "query": "", "answer": null, "abstained": false,
+            "confidence": null, "coverage": null, "top_score": null, "generator": null,
+            "timings": lumen_core::events::StageTimings::default(), "hits": [],
+            "sources": [], "claims": [], "abstain": null, "status": null,
+            "shown_answer": null, "created_at": 1
+        }))
+        .unwrap();
+        let store = lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap();
+        store.insert_trace(&old).unwrap();
+        drop(store);
+        let engine = engine_with(dir.path(), |c| c.retention_days = retention_days).await;
+        assert_eq!(engine.store.trace("old").unwrap().is_some(), kept);
+    }
 }

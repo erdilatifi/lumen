@@ -19,6 +19,7 @@ use lumen_verify::Checker;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
+use crate::capture::Capture;
 use error::ProxyError;
 use upstream::{Upstream, UpstreamKind};
 
@@ -85,6 +86,7 @@ pub struct ProxyConfig {
     pub assurance: Option<String>,
     pub enforcer: Option<Enforcer>,
     pub on_model_mismatch: OnModelMismatch,
+    pub capture: Option<Capture>,
 }
 
 impl ProxyConfig {
@@ -112,6 +114,7 @@ impl ProxyConfig {
             assurance: None,
             enforcer: None,
             on_model_mismatch: OnModelMismatch::Provisional,
+            capture: None,
         }
     }
 }
