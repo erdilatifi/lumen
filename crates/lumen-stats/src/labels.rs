@@ -11,17 +11,22 @@ pub const NATURAL_CONTROLS_FLOOR: u64 = 50;
 pub const ACCEPT_THRESHOLD: f64 = 0.95;
 pub const KAPPA_FLOOR: f64 = 0.60;
 pub const BANDS: usize = 3;
-pub const BAND_CUT: f64 = 0.5;
+pub const BAND_REFERENCE_CUT: f64 = 0.5;
 pub const BAND_EDGES: [f64; 2] = [0.35, 0.15];
 const EPS: f64 = 1e-6;
 const BAND_RESIDUAL_CLAMP: f64 = 3.0;
 const BAND_PRIOR_BOUNDS: (f64, f64) = (0.02, 0.98);
 
-pub fn band_of_score(score: f64) -> usize {
-    if !score.is_finite() {
-        return 0;
+pub fn band_margin(score: f64, cut: f64) -> f64 {
+    let side = if score >= cut { 1.0 - cut } else { cut };
+    if !(score.is_finite() && cut.is_finite() && side > 0.0) {
+        return 1.0;
     }
-    let margin = (score - BAND_CUT).abs();
+    BAND_REFERENCE_CUT * (score - cut).abs() / side
+}
+
+pub fn band_of_score(score: f64, cut: f64) -> usize {
+    let margin = band_margin(score, cut);
     if margin < BAND_EDGES[1] {
         2
     } else if margin < BAND_EDGES[0] {
@@ -2094,15 +2099,31 @@ mod tests {
 
     #[test]
     fn bands_follow_the_distance_from_the_cut() {
-        assert_eq!(band_of_score(0.99), 0);
-        assert_eq!(band_of_score(0.01), 0);
-        assert_eq!(band_of_score(0.85), 0);
-        assert_eq!(band_of_score(0.80), 1);
-        assert_eq!(band_of_score(0.20), 1);
-        assert_eq!(band_of_score(0.64), 2);
-        assert_eq!(band_of_score(0.5), 2);
-        assert_eq!(band_of_score(0.36), 2);
-        assert_eq!(band_of_score(f64::NAN), 0);
+        assert_eq!(band_of_score(0.99, 0.5), 0);
+        assert_eq!(band_of_score(0.01, 0.5), 0);
+        assert_eq!(band_of_score(0.85, 0.5), 0);
+        assert_eq!(band_of_score(0.80, 0.5), 1);
+        assert_eq!(band_of_score(0.20, 0.5), 1);
+        assert_eq!(band_of_score(0.64, 0.5), 2);
+        assert_eq!(band_of_score(0.5, 0.5), 2);
+        assert_eq!(band_of_score(0.36, 0.5), 2);
+        assert_eq!(band_of_score(f64::NAN, 0.5), 0);
+    }
+
+    #[test]
+    fn the_band_follows_the_cut_of_the_tier_not_a_fixed_half() {
+        assert_eq!(band_of_score(0.55, 0.5), 2);
+        assert_eq!(band_of_score(0.55, 0.6), 2);
+        assert_eq!(band_of_score(0.75, 0.5), 1);
+        assert_eq!(band_of_score(0.75, 0.6), 1);
+        assert_eq!(band_of_score(0.7, 0.5), 1);
+        assert_eq!(band_of_score(0.7, 0.6), 2);
+        assert_eq!(band_of_score(0.95, 0.6), 0);
+        assert_eq!(band_of_score(0.2, 0.6), 1);
+        assert_eq!(band_of_score(0.5, 0.6), 2);
+        assert_eq!(band_of_score(0.0, 0.6), 0);
+        assert!((band_margin(0.8, 0.6) - 0.25).abs() < 1e-12);
+        assert_eq!(band_of_score(0.5, 1.0), 1);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use lumen_core::{Result, now_ms};
 use lumen_store::{
     BANDS, Candidate, ClaimRecord, Label, LabelStream, Labeller, ReviewItemRow, ServedBands,
-    TraceRecord, band_of_score, unit,
+    TraceRecord, unit,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -253,7 +253,7 @@ fn edit_size(original: &str, changed: &str) -> usize {
 }
 
 fn band_of(claim: &ClaimRecord) -> u8 {
-    band_of_score(claim.score) as u8
+    claim.band() as u8
 }
 
 fn shares(real: [u64; BANDS], pool: [u64; BANDS]) -> [f64; BANDS] {
@@ -439,6 +439,7 @@ pub fn next(e: &Engine, caller: &Caller) -> Result<ReviewNext> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn shown(text: &str) -> Vec<ReviewSource> {
         vec![ReviewSource {
@@ -595,10 +596,55 @@ mod tests {
         }
     }
 
+    fn claim_with(score: f64, scores: Value, backend: &str) -> ClaimRecord {
+        let mut claim: ClaimRecord = serde_json::from_value(json!({
+            "id": "c", "trace_id": "t", "collection_id": null, "sentence_index": 0,
+            "claim_text": "x", "claim_hash": "h", "evidence": [], "evidence_hash": "e",
+            "verdict": "supported", "score": score, "scores": {}, "model_id": "m",
+            "backend": backend, "lumen_version": "v", "artefacts": {},
+            "audit_p": 0.0, "active_p": 0.0, "created_at": 1
+        }))
+        .unwrap();
+        claim.scores = scores;
+        claim
+    }
+
     #[test]
-    fn scores_near_the_cut_are_the_hard_band() {
-        let near = band_of_score(0.55);
-        let far = band_of_score(0.99);
-        assert!(near > far);
+    fn a_recorded_cut_decides_the_band() {
+        let at_half = claim_with(0.7, json!({"fast": {"score": 0.7, "cut": 0.5}}), "onnx");
+        let at_sixty = claim_with(0.7, json!({"fast": {"score": 0.7, "cut": 0.6}}), "onnx");
+        assert_eq!(band_of(&at_half), 1);
+        assert_eq!(band_of(&at_sixty), 2);
+    }
+
+    #[test]
+    fn a_row_without_a_cut_falls_back_to_the_registry_threshold() {
+        let old_lexical = claim_with(0.66, json!({"lexical": {"score": 0.66}}), "lexical");
+        let old_model = claim_with(
+            0.6,
+            json!({"fast": {"score": 0.6}}),
+            "nli-deberta-v3-xsmall",
+        );
+        assert!((old_lexical.cut() - 0.6).abs() < 1e-12);
+        assert!((old_model.cut() - 0.5).abs() < 1e-12);
+        assert_eq!(band_of(&old_lexical), 2);
+        assert_eq!(band_of(&old_model), 2);
+        let far = claim_with(0.99, Value::Null, "nli-deberta-v3-xsmall");
+        assert!(band_of(&far) < band_of(&old_model));
+    }
+
+    #[test]
+    fn the_store_fallback_cuts_match_the_checkers_registry_defaults() {
+        for id in [
+            "lexical",
+            "nli-deberta-v3-xsmall",
+            "minicheck-roberta-large",
+        ] {
+            let t = lumen_verify::claims::thresholds(id, None);
+            assert!(
+                (lumen_store::registry_cut(id) - f64::from(t.supported)).abs() < 1e-6,
+                "{id}"
+            );
+        }
     }
 }

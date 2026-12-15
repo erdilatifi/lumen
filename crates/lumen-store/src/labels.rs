@@ -3,12 +3,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use lumen_core::{Result, now_ms};
 use lumen_stats::labels::{
     self, Analysis, BANDS, BandCounts, BandData, ControlTally, Decision, Item, ItemContext,
-    Settings, Unit, Vote, band_of_score,
+    Settings, Unit, Vote,
 };
 use rusqlite::params;
 use serde::Serialize;
 
-use crate::learning::{NOMINATED, hash};
+use crate::learning::{NOMINATED, claim_band, hash};
 use crate::meta::{Store, collect, db, to_json};
 use crate::new_id;
 use crate::sampling::{Draw, drawn};
@@ -179,7 +179,7 @@ impl Store {
             let mut stmt = conn
                 .prepare(
                     "SELECT j.claim_id, j.labeller_id, j.label, j.review_mode, c.collection_id,
-                            c.audit_p, c.claim_hash, c.verdict, c.score
+                            c.audit_p, c.claim_hash, c.verdict, c.score, c.scores, c.backend
                      FROM judgements j JOIN claims c ON c.id = j.claim_id
                      WHERE j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')
                      ORDER BY j.created_at, j.id",
@@ -197,6 +197,8 @@ impl Store {
                         r.get::<_, String>(6)?,
                         r.get::<_, String>(7)?,
                         r.get::<_, f64>(8)?,
+                        r.get::<_, String>(9)?,
+                        r.get::<_, String>(10)?,
                     ))
                 })
                 .map_err(db)?;
@@ -211,7 +213,11 @@ impl Store {
                     claim_hash,
                     verdict,
                     score,
+                    scores,
+                    backend,
                 ) = row.map_err(db)?;
+                let scores: serde_json::Value =
+                    serde_json::from_str(&scores).unwrap_or(serde_json::Value::Null);
                 let (Some(supported), Some(&labeller)) =
                     (label_value(&label), index.get(labeller.as_str()))
                 else {
@@ -229,7 +235,7 @@ impl Store {
                             id: claim_id.clone(),
                             claim_hash,
                             champion_supported: champion(&verdict),
-                            band: Some(band_of_score(score)),
+                            band: Some(claim_band(&scores, &backend, score)),
                             item: Item {
                                 group,
                                 audit: drawn(&claim_id, Draw::Audit, audit_p),
