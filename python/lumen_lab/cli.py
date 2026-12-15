@@ -89,6 +89,7 @@ from lumen_lab import (
     verify_input,
 )
 from lumen_lab.client import Lumen
+from lumen_lab.learnsim.run import register as learnsim_register
 from lumen_lab.llm import Llm, providers
 from lumen_lab.paths import CORPORA_DIR, ROOT, RUNS
 
@@ -3762,6 +3763,8 @@ def main() -> None:
     p.add_argument("--fit", required=True, help="the fit records file the natural sample was drawn from")
     p.add_argument("--out", default=str(ROOT / "benchmarks" / "results"))
     p.set_defaults(func=cmd_exact_measure)
+
+    learnsim_register(sub)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
