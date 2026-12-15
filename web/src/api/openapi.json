@@ -114,6 +114,66 @@
         }
       }
     },
+    "/v1/claims/{id}/judgements": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "judge_claim",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InlineJudgementBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the inline judgement is stored and the claim is queued for blind review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InlineJudgementResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such claim for this caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this caller already judged this claim inline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/collections": {
       "get": {
         "tags": [],
@@ -698,6 +758,162 @@
         }
       }
     },
+    "/v1/review/next": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "review_next",
+        "responses": {
+          "200": {
+            "description": "the caller's next blind review item, or none when the queue is empty or today's budget is used; it never carries a verdict, score, model or other reviewers' judgements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewNext"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/settings": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "get_review_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "put_review_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the budget is above the maximum",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the owner or an admin key in group '*' changes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/{item}/label": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "review_label",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewLabelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the label is stored with review_mode blind and the shown record of exactly what the item contained",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewLabelled"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the span is not inside a shown source, or the time is not a number of seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such item for this caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the item was already labelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings": {
       "get": {
         "tags": [],
@@ -772,6 +988,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TraceDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/traces/{id}/claims": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "operationId": "trace_claims",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the checked claims of a trace with the caller's own inline judgement of each",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClaimRef"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such trace for this caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1699,6 +1958,42 @@
           }
         }
       },
+      "ClaimRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "sentence_index"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JudgementReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Stance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ClaimStatus": {
         "type": "string",
         "enum": [
@@ -2186,6 +2481,14 @@
             "minimum": 0
           }
         }
+      },
+      "EvidenceShown": {
+        "type": "string",
+        "enum": [
+          "yes",
+          "partly",
+          "no"
+        ]
       },
       "EvidenceSpan": {
         "type": "object",
@@ -2695,6 +2998,56 @@
           }
         }
       },
+      "InlineJudgementBody": {
+        "type": "object",
+        "required": [
+          "stance"
+        ],
+        "properties": {
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JudgementReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "span": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stance": {
+            "$ref": "#/components/schemas/Stance"
+          }
+        }
+      },
+      "InlineJudgementResult": {
+        "type": "object",
+        "required": [
+          "judgement_id",
+          "claim_id",
+          "queued"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "judgement_id": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "boolean"
+          }
+        }
+      },
       "Item": {
         "type": "object",
         "required": [
@@ -2770,6 +3123,16 @@
             "format": "int64"
           }
         }
+      },
+      "JudgementReason": {
+        "type": "string",
+        "enum": [
+          "wrong_source",
+          "missing_evidence",
+          "misread",
+          "outdated",
+          "other"
+        ]
       },
       "Label": {
         "type": "object",
@@ -4084,6 +4447,206 @@
           }
         ]
       },
+      "ReviewItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "claim",
+          "sources"
+        ],
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewSource"
+            }
+          }
+        }
+      },
+      "ReviewLabel": {
+        "type": "string",
+        "enum": [
+          "supported",
+          "unsupported",
+          "contradicted",
+          "unsure"
+        ]
+      },
+      "ReviewLabelBody": {
+        "type": "object",
+        "required": [
+          "label",
+          "evidence_shown"
+        ],
+        "properties": {
+          "evidence_shown": {
+            "$ref": "#/components/schemas/EvidenceShown"
+          },
+          "label": {
+            "$ref": "#/components/schemas/ReviewLabel"
+          },
+          "seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "span": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReviewLabelled": {
+        "type": "object",
+        "required": [
+          "progress"
+        ],
+        "properties": {
+          "progress": {
+            "$ref": "#/components/schemas/ReviewProgress"
+          }
+        }
+      },
+      "ReviewNext": {
+        "type": "object",
+        "required": [
+          "progress"
+        ],
+        "properties": {
+          "item": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ReviewProgress"
+          }
+        }
+      },
+      "ReviewProgress": {
+        "type": "object",
+        "required": [
+          "answered_today",
+          "budget",
+          "remaining"
+        ],
+        "properties": {
+          "answered_today": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "budget": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ReviewSettings": {
+        "type": "object",
+        "required": [
+          "daily_budget",
+          "default_daily_budget",
+          "max_daily_budget"
+        ],
+        "properties": {
+          "daily_budget": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "default_daily_budget": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_daily_budget": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ReviewSettingsBody": {
+        "type": "object",
+        "required": [
+          "daily_budget"
+        ],
+        "properties": {
+          "daily_budget": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ReviewSource": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReviewSpan": {
+        "type": "object",
+        "required": [
+          "source",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "RiskContract": {
         "type": "object",
         "required": [
@@ -4653,6 +5216,13 @@
             "format": "double"
           }
         }
+      },
+      "Stance": {
+        "type": "string",
+        "enum": [
+          "confirm",
+          "dispute"
+        ]
       },
       "Summary": {
         "type": "object",

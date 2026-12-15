@@ -4,6 +4,7 @@ mod learning;
 mod meta;
 mod qdrant;
 mod records;
+mod review;
 mod sampling;
 mod vector;
 
@@ -13,7 +14,8 @@ pub use learning::*;
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
-pub use sampling::{Draw, Priority, Sampling, drawn};
+pub use review::{Candidate, ReviewItemRow};
+pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 
 pub fn new_id() -> String {

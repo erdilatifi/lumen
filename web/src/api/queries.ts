@@ -24,6 +24,9 @@ export const keys = {
   jobs: ["jobs"] as const,
   prompts: ["prompts"] as const,
   pipelines: ["pipelines"] as const,
+  claimRefs: (trace: string) => ["claim-refs", trace] as const,
+  reviewNext: ["review-next"] as const,
+  reviewSettings: ["review-settings"] as const,
 };
 
 export const useHealth = () =>
@@ -85,3 +88,17 @@ export const useJobs = (poll: boolean) =>
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => backend().prompts() });
 
 export const usePipelines = () => useQuery({ queryKey: keys.pipelines, queryFn: () => backend().pipelines() });
+
+export const useClaimRefs = (traceId?: string | null) =>
+  useQuery({
+    queryKey: keys.claimRefs(traceId ?? ""),
+    queryFn: () => backend().claimRefs(traceId!),
+    enabled: !!traceId && backend().mode === "live",
+    refetchInterval: (query) => (query.state.data?.length ? false : 1500),
+  });
+
+export const useReviewNext = () =>
+  useQuery({ queryKey: keys.reviewNext, queryFn: () => backend().reviewNext(), staleTime: Infinity, retry: false });
+
+export const useReviewSettings = () =>
+  useQuery({ queryKey: keys.reviewSettings, queryFn: () => backend().reviewSettings(), retry: false });

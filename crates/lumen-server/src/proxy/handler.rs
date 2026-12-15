@@ -605,10 +605,11 @@ pub(super) async fn judge(
             .clone()
             .unwrap_or_else(lumen_store::new_id);
         let _ = capture
-            .record_as(
+            .record_traced(
                 id,
                 provenance.collection_id.clone(),
                 "proxy",
+                None,
                 &request,
                 &report,
                 &escalated,

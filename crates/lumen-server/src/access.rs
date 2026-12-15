@@ -10,10 +10,21 @@ pub const ALL_GROUPS: &str = "*";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
     Owner,
-    Key { groups: Vec<String>, role: Role },
+    Key {
+        id: String,
+        groups: Vec<String>,
+        role: Role,
+    },
 }
 
 impl Caller {
+    pub fn principal(&self) -> String {
+        match self {
+            Caller::Owner => "owner".to_string(),
+            Caller::Key { id, .. } => format!("key:{id}"),
+        }
+    }
+
     pub fn sees_everything(&self) -> bool {
         match self {
             Caller::Owner => true,
@@ -178,6 +189,7 @@ mod tests {
 
     fn role_key(groups: &[&str], role: Role) -> Caller {
         Caller::Key {
+            id: "k".to_string(),
             groups: groups.iter().map(|g| g.to_string()).collect(),
             role,
         }

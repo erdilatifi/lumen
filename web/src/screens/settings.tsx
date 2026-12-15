@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, Cpu, KeyRound, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2 } from "lucide-react";
+import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, setApiKey, storedApiKey } from "@/api/backend-context";
 import { KeyForm } from "@/components/key-prompt";
-import { keys, useCollection, useKeys, useSettings, useSystem } from "@/api/queries";
+import { keys, useCollection, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -231,6 +231,46 @@ function CollectionPolicy() {
   );
 }
 
+export function ReviewBudget() {
+  const settings = useReviewSettings();
+  const client = useQueryClient();
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (n: number) => backend().setReviewBudget(n),
+    onSuccess: () => {
+      setDraft(null);
+      return client.invalidateQueries({ queryKey: keys.reviewSettings });
+    },
+  });
+  const s = settings.data;
+  if (!s || backend().mode !== "live") return null;
+  const shown = draft ?? String(s.daily_budget);
+  const parsed = Number(shown);
+  const valid = shown.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= s.max_daily_budget;
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><ListChecks className="size-4" /> Review budget</CardTitle></CardHeader>
+      <CardBody className="space-y-3 text-sm">
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (valid) save.mutate(parsed);
+          }}
+        >
+          <label htmlFor="review-budget" className="text-muted">Claims per person per day</label>
+          <Input id="review-budget" type="number" min={0} max={s.max_daily_budget} className="w-24" value={shown} onChange={(e) => setDraft(e.target.value)} />
+          <Button type="submit" size="sm" disabled={!valid || save.isPending || draft === null || parsed === s.daily_budget}>Save</Button>
+        </form>
+        <p className="text-xs text-muted">
+          Each reviewer sees at most this many claims a day on the Review screen. The default is {s.default_daily_budget}. A small share of them are planted checks that measure how reliable each reviewer is.
+        </p>
+        <ErrorNote error={save.error} />
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function SettingsScreen() {
   const settings = useSettings();
   const system = useSystem();
@@ -271,6 +311,7 @@ export default function SettingsScreen() {
               </CardBody>
             </Card>
             <CollectionPolicy />
+            <ReviewBudget />
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> Abstention</CardTitle></CardHeader>
               <CardBody>

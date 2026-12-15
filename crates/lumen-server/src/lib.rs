@@ -13,11 +13,13 @@ pub mod intervene;
 pub mod mcp;
 pub mod metrics;
 pub mod mock;
+pub mod mutate;
 pub mod plan;
 pub mod projection;
 pub mod provenance;
 pub mod proxy;
 pub mod retrieve;
+pub mod review;
 pub mod symbols;
 
 pub use config::ServerConfig;

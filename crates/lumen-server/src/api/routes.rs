@@ -482,7 +482,7 @@ pub async fn query(
     e.admit_provider(&collection, req.provider.as_deref())?;
     admit(&e)?;
     let stream = req.stream.unwrap_or(true);
-    let mut rx = e.answer(req, "api");
+    let mut rx = e.answer_as(req, "api", Some(caller.principal()));
     if stream {
         return Ok(sse(rx).into_response());
     }

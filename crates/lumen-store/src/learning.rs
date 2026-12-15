@@ -26,7 +26,7 @@ macro_rules! text_enum {
                 }
             }
 
-            fn read(r: &Row, column: usize) -> rusqlite::Result<Self> {
+            pub(crate) fn read(r: &Row, column: usize) -> rusqlite::Result<Self> {
                 let text: String = r.get(column)?;
                 match text.as_str() {
                     $($text => Ok(Self::$variant),)+
@@ -62,6 +62,11 @@ text_enum!(LabelStream {
     Active => "active",
     Nominated => "nominated",
     Control => "control",
+});
+text_enum!(EvidenceShown {
+    Yes => "yes",
+    Partly => "partly",
+    No => "no",
 });
 text_enum!(Consent {
     Local => "local",
@@ -136,6 +141,9 @@ pub struct ClaimRecord {
     pub artefacts: Value,
     pub audit_p: f64,
     pub active_p: f64,
+    #[serde(default, skip_serializing)]
+    #[schema(ignore)]
+    pub asker: Option<String>,
     pub created_at: i64,
 }
 
@@ -156,7 +164,7 @@ pub struct ClaimDraft {
     pub created_at: i64,
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
 }
 
@@ -229,6 +237,7 @@ impl ClaimRecord {
             artefacts: json!({}),
             audit_p: sampling.audit_probability(),
             active_p: sampling.active_probability(&priority),
+            asker: None,
             created_at: draft.created_at,
         }
     }
@@ -278,6 +287,10 @@ pub struct Judgement {
     pub consent: Consent,
     pub consent_at: Option<i64>,
     pub licence: Option<String>,
+    #[serde(default)]
+    pub item_id: Option<String>,
+    #[serde(default)]
+    pub evidence_shown: Option<EvidenceShown>,
     pub created_at: i64,
 }
 
@@ -305,6 +318,8 @@ impl Judgement {
             consent: Consent::default(),
             consent_at: None,
             licence: None,
+            item_id: None,
+            evidence_shown: None,
             created_at: now_ms(),
         }
     }
@@ -348,10 +363,10 @@ pub struct Holdout {
     pub retired_at: Option<i64>,
 }
 
-const CLAIM_SQL: &str = "SELECT id, trace_id, collection_id, sentence_index, claim_text, claim_hash, evidence, evidence_hash,
-    verdict, score, scores, model_id, backend, lumen_version, artefacts, audit_p, active_p, created_at FROM claims";
-const JUDGEMENT_SQL: &str = "SELECT id, claim_id, labeller_id, label, label_type, review_mode, stream, reason, span, seconds,
-    shown, consent, consent_at, licence, created_at FROM judgements";
+pub(crate) const CLAIM_SQL: &str = "SELECT id, trace_id, collection_id, sentence_index, claim_text, claim_hash, evidence, evidence_hash,
+    verdict, score, scores, model_id, backend, lumen_version, artefacts, audit_p, active_p, created_at, asker FROM claims";
+pub(crate) const JUDGEMENT_SELECT: &str = "SELECT id, claim_id, labeller_id, label, label_type, review_mode, stream, reason, span, seconds,
+    shown, consent, consent_at, licence, created_at, item_id, evidence_shown FROM judgements";
 
 fn value(r: &Row, column: usize) -> rusqlite::Result<Value> {
     let text: String = r.get(column)?;
@@ -363,12 +378,23 @@ fn optional_value(r: &Row, column: usize) -> rusqlite::Result<Option<Value>> {
     Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
 }
 
-fn list<T: serde::de::DeserializeOwned>(r: &Row, column: usize) -> rusqlite::Result<Vec<T>> {
+fn optional_evidence(r: &Row, column: usize) -> rusqlite::Result<Option<EvidenceShown>> {
+    let text: Option<String> = r.get(column)?;
+    match text {
+        None => Ok(None),
+        Some(_) => EvidenceShown::read(r, column).map(Some),
+    }
+}
+
+pub(crate) fn list<T: serde::de::DeserializeOwned>(
+    r: &Row,
+    column: usize,
+) -> rusqlite::Result<Vec<T>> {
     let text: String = r.get(column)?;
     Ok(serde_json::from_str(&text).unwrap_or_default())
 }
 
-fn claim_row(r: &Row) -> rusqlite::Result<ClaimRecord> {
+pub(crate) fn claim_row(r: &Row) -> rusqlite::Result<ClaimRecord> {
     Ok(ClaimRecord {
         id: r.get(0)?,
         trace_id: r.get(1)?,
@@ -388,10 +414,11 @@ fn claim_row(r: &Row) -> rusqlite::Result<ClaimRecord> {
         audit_p: r.get(15)?,
         active_p: r.get(16)?,
         created_at: r.get(17)?,
+        asker: r.get(18)?,
     })
 }
 
-fn judgement_row(r: &Row) -> rusqlite::Result<Judgement> {
+pub(crate) fn judgement_row(r: &Row) -> rusqlite::Result<Judgement> {
     Ok(Judgement {
         id: r.get(0)?,
         claim_id: r.get(1)?,
@@ -408,6 +435,8 @@ fn judgement_row(r: &Row) -> rusqlite::Result<Judgement> {
         consent_at: r.get(12)?,
         licence: r.get(13)?,
         created_at: r.get(14)?,
+        item_id: r.get(15)?,
+        evidence_shown: optional_evidence(r, 16)?,
     })
 }
 
@@ -415,8 +444,8 @@ fn insert_claim_rows(conn: &Connection, claims: &[ClaimRecord]) -> Result<()> {
     let mut stmt = conn
         .prepare(
             "INSERT OR IGNORE INTO claims (id, trace_id, collection_id, sentence_index, claim_text, claim_hash, evidence,
-             evidence_hash, verdict, score, scores, model_id, backend, lumen_version, artefacts, audit_p, active_p, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+             evidence_hash, verdict, score, scores, model_id, backend, lumen_version, artefacts, audit_p, active_p, created_at, asker)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         )
         .map_err(db)?;
     for c in claims {
@@ -438,7 +467,8 @@ fn insert_claim_rows(conn: &Connection, claims: &[ClaimRecord]) -> Result<()> {
             to_json(&c.artefacts),
             c.audit_p,
             c.active_p,
-            c.created_at
+            c.created_at,
+            c.asker
         ])
         .map_err(db)?;
     }
@@ -602,6 +632,23 @@ impl Store {
         Ok(labeller)
     }
 
+    pub fn labeller_by_principal(&self, principal: &str) -> Result<Option<Labeller>> {
+        self.read()
+            .query_row(
+                "SELECT id, principal, created_at FROM labellers WHERE principal = ?1",
+                [principal],
+                |r| {
+                    Ok(Labeller {
+                        id: r.get(0)?,
+                        principal: r.get(1)?,
+                        created_at: r.get(2)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(db)
+    }
+
     pub fn labeller(&self, id: &str) -> Result<Option<Labeller>> {
         self.read()
             .query_row(
@@ -623,8 +670,8 @@ impl Store {
         self.write()
             .execute(
                 "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, reason, span,
-                 seconds, shown, consent, consent_at, licence, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                 seconds, shown, consent, consent_at, licence, created_at, item_id, evidence_shown)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
                 params![
                     j.id,
                     j.claim_id,
@@ -640,7 +687,9 @@ impl Store {
                     j.consent.as_str(),
                     j.consent_at,
                     j.licence,
-                    j.created_at
+                    j.created_at,
+                    j.item_id,
+                    j.evidence_shown.map(EvidenceShown::as_str)
                 ],
             )
             .map_err(db)?;
@@ -651,7 +700,7 @@ impl Store {
         let conn = self.read();
         let mut stmt = conn
             .prepare(&format!(
-                "{JUDGEMENT_SQL} WHERE {column} = ?1 ORDER BY created_at, id"
+                "{JUDGEMENT_SELECT} WHERE {column} = ?1 ORDER BY created_at, id"
             ))
             .map_err(db)?;
         collect(stmt.query_map([key], judgement_row).map_err(db)?)
@@ -954,7 +1003,7 @@ mod tests {
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
+            "DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
              DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 10;",
         )
         .unwrap();
@@ -971,7 +1020,7 @@ mod tests {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 11);
+        assert_eq!(version, 12);
     }
 
     #[test]

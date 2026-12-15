@@ -91,6 +91,7 @@ async fn build_engine(
         sampling: Default::default(),
         capture_verify: true,
         retention_days: 90,
+        review: Default::default(),
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();

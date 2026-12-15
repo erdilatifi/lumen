@@ -4,6 +4,7 @@ import type {
   ApiKey,
   Assignment,
   Calibration,
+  ClaimRef,
   Collection,
   DocumentDetail,
   Document,
@@ -14,6 +15,8 @@ import type {
   FrontierPoint,
   GapReport,
   IndexInfo,
+  InlineJudgementBody,
+  InlineJudgementResult,
   Job,
   Labels,
   Passage,
@@ -21,6 +24,10 @@ import type {
   ProjectionMeta,
   Prompt,
   QueryEvent,
+  ReviewLabelBody,
+  ReviewLabelled,
+  ReviewNext,
+  ReviewSettings,
   Settings,
   SystemInfo,
   TraceRecord,
@@ -78,6 +85,12 @@ export interface Backend {
   pipelines(): Promise<string[]>;
   certifyItems(reviewer: string): Promise<Assignment>;
   saveLabels(labels: Labels): Promise<void>;
+  claimRefs(traceId: string): Promise<ClaimRef[]>;
+  judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
+  reviewNext(): Promise<ReviewNext>;
+  reviewLabel(item: string, body: ReviewLabelBody): Promise<ReviewLabelled>;
+  reviewSettings(): Promise<ReviewSettings>;
+  setReviewBudget(dailyBudget: number): Promise<ReviewSettings>;
 }
 
 export class ApiError extends Error {
@@ -198,6 +211,15 @@ export class LiveBackend implements Backend {
   createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
   revokeKey = (id: string) => this.request<undefined>("DELETE", `/v1/keys/${id}`);
   certifyItems = (reviewer: string) => this.request<Assignment>("GET", `/v1/certify/items${qs({ reviewer })}`);
+  claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
+  judgeClaim = (claimId: string, body: InlineJudgementBody) =>
+    this.request<InlineJudgementResult>("POST", `/v1/claims/${claimId}/judgements`, body);
+  reviewNext = () => this.request<ReviewNext>("GET", "/v1/review/next");
+  reviewLabel = (item: string, body: ReviewLabelBody) =>
+    this.request<ReviewLabelled>("POST", `/v1/review/${item}/label`, body);
+  reviewSettings = () => this.request<ReviewSettings>("GET", "/v1/review/settings");
+  setReviewBudget = (daily_budget: number) =>
+    this.request<ReviewSettings>("PUT", "/v1/review/settings", { daily_budget });
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
   prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
@@ -440,6 +462,22 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   saveLabels = async () => {
+    throw new ReadOnlyError();
+  };
+  claimRefs = async () => [] as ClaimRef[];
+  judgeClaim = async (): Promise<InlineJudgementResult> => {
+    throw new ReadOnlyError();
+  };
+  reviewNext = async (): Promise<ReviewNext> => {
+    throw new ReadOnlyError();
+  };
+  reviewLabel = async (): Promise<ReviewLabelled> => {
+    throw new ReadOnlyError();
+  };
+  reviewSettings = async (): Promise<ReviewSettings> => {
+    throw new ReadOnlyError();
+  };
+  setReviewBudget = async (): Promise<ReviewSettings> => {
     throw new ReadOnlyError();
   };
 }

@@ -12,10 +12,11 @@ import { Sheet } from "@/components/ui/sheet";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { RankFlow } from "./rank-flow";
+import { ClaimJudge } from "./claim-judge";
 import { VerdictBadge } from "./verdict";
 import { Waterfall } from "./waterfall";
 
-export function TraceBody({ trace }: { trace: TraceRecord }) {
+export function TraceBody({ trace, judge = false }: { trace: TraceRecord; judge?: boolean }) {
   const [raw, setRaw] = useState(false);
   const inContext = trace.hits.filter((h) => h.in_context).length;
   return (
@@ -68,6 +69,15 @@ export function TraceBody({ trace }: { trace: TraceRecord }) {
                   <blockquote className="mt-2 border-l-2 border-supported/50 pl-3 text-xs text-muted">
                     <span className="font-mono text-faint">{c.evidence[0].source_tag}</span> {c.evidence[0].text}
                   </blockquote>
+                )}
+                {judge && (
+                  <div className="mt-3 border-t border-line pt-3">
+                    <ClaimJudge
+                      traceId={trace.id}
+                      sentenceIndex={c.sentence_index}
+                      sources={trace.sources.map((s) => ({ tag: s.tag, text: s.text }))}
+                    />
+                  </div>
                 )}
               </li>
             ))}
@@ -174,7 +184,7 @@ export function TraceDrawer() {
       <div className="p-5">
         <ErrorNote error={trace.error} />
       </div>
-      {trace.data && <TraceBody trace={trace.data} />}
+      {trace.data && <TraceBody trace={trace.data} judge={backend().mode === "live"} />}
     </Sheet>
   );
 }

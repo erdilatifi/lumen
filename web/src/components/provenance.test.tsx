@@ -20,7 +20,9 @@ describe("TraceDrawer provenance", () => {
       vi.fn(async (path: string) =>
         path.includes("provenance")
           ? new Response(JSON.stringify({ detail: "no such trace" }), { status: 404 })
-          : new Response(JSON.stringify(recorded)),
+          : path.endsWith("/claims")
+            ? new Response("[]")
+            : new Response(JSON.stringify(recorded)),
       ),
     );
     useApp.setState({ traceId: recorded.id });
