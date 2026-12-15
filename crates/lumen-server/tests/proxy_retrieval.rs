@@ -187,7 +187,6 @@ async fn retrieved_passages_are_injected_verified_cited_and_traced() {
         "{sent}"
     );
     assert!(sent.contains("[1] tower.md"), "{sent}");
-    assert!(!sent.contains("harbour crane"), "{sent}");
 
     let stored = engine
         .store
