@@ -22,6 +22,8 @@ class Config:
     adversary_share: float = 0.0
     control_rate: float = 0.15
     gap: float = 0.6
+    control_gap: float = 0.0
+    control_spread: float = 0.0
     honest_mean: float = 16 / 18
     prior_sensitivity: float = 0.9
     prior_specificity: float = 0.9
@@ -194,7 +196,8 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                 if plant:
                     k = rng.randrange(len(pool))
                     truth = rng.random() < 0.5
-                    said = answer(pool[k], truth, rng, False, c, cfg.gap, 0.0)
+                    shift = cfg.control_gap + (abs(rng.gauss(0, cfg.control_spread)) if cfg.control_spread > 0 else 0.0)
+                    said = answer(pool[k], truth, rng, False, c, cfg.gap, shift)
                     cell = ("tp" if said else "fn") if truth else ("fp" if said else "tn")
                     controls[k][cell] += 1
                     planted += 1

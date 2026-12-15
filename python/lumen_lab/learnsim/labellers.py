@@ -65,5 +65,5 @@ def answer(
             return False
         return truth
     base = labeller.sensitivity if truth else labeller.specificity
-    accuracy = sigmoid(logit(base) - (gap + difficulty if natural else 0.0))
+    accuracy = sigmoid(logit(base) - (gap + difficulty if natural else difficulty))
     return truth if rng.random() < accuracy else not truth

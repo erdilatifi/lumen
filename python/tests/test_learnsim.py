@@ -166,3 +166,12 @@ def test_provenance_is_repo_relative_and_names_the_run(tmp_path: Path) -> None:
     target = tmp_path / "r.json"
     write(target, {"a": [1, 2]})
     assert target.read_text(encoding="utf-8") == '{"a":[1,2]}\n'
+
+
+def test_control_difficulty_profile_lowers_control_accuracy() -> None:
+    rng = random.Random(3)
+    honest = Labeller(HONEST, 0.9, 0.9)
+    easy = sum(answer(honest, True, rng, False, 0, 0.6, 0.0) for _ in range(4000)) / 4000
+    matched = sum(answer(honest, True, rng, False, 0, 0.6, 0.6) for _ in range(4000)) / 4000
+    assert easy > matched + 0.05
+    assert Config().control_gap == 0.0 and Config().control_spread == 0.0
