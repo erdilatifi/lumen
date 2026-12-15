@@ -461,6 +461,33 @@
         }
       }
     },
+    "/v1/feedback/claims": {
+      "post": {
+        "tags": [],
+        "operationId": "claim_feedback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimFeedbackBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimFeedbackReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/indexes/{id}/chunks": {
       "get": {
         "tags": [],
@@ -1504,6 +1531,81 @@
             "minimum": 0
           },
           "text_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "ClaimFeedback": {
+        "type": "object",
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "verdict": {
+            "type": "string"
+          }
+        }
+      },
+      "ClaimFeedbackBody": {
+        "type": "object",
+        "required": [
+          "trace_id",
+          "claims"
+        ],
+        "properties": {
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimFeedback"
+            }
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ClaimFeedbackReply": {
+        "type": "object",
+        "required": [
+          "trace_id",
+          "recorded"
+        ],
+        "properties": {
+          "recorded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimReceipt"
+            }
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ClaimReceipt": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "verdict"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "verdict": {
             "type": "string"
           }
         }
