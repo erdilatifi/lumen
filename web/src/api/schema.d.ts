@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/claims/{id}/judgements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["judge_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections": {
         parameters: {
             query?: never;
@@ -324,6 +340,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["review_next"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_review_settings"];
+        put: operations["put_review_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/{item}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["review_label"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings": {
         parameters: {
             query?: never;
@@ -380,6 +444,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_trace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/traces/{id}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["trace_claims"];
         put?: never;
         post?: never;
         delete?: never;
@@ -613,6 +693,12 @@ export interface components {
             trace_id: string;
             verdict: string;
         };
+        ClaimRef: {
+            id: string;
+            reason?: components["schemas"]["JudgementReason"] | null;
+            sentence_index: number;
+            stance?: components["schemas"]["Stance"] | null;
+        };
         /** @enum {string} */
         ClaimStatus: "quoted" | "entailed" | "partial" | "unsupported" | "contradicted" | "stale";
         Cluster: {
@@ -734,6 +820,8 @@ export interface components {
             source_start?: number | null;
             start: number;
         };
+        /** @enum {string} */
+        EvidenceShown: "yes" | "partly" | "no";
         EvidenceSpan: {
             document_id: string;
             end: number;
@@ -874,6 +962,16 @@ export interface components {
             source?: string | null;
             urls?: string[];
         };
+        InlineJudgementBody: {
+            reason?: components["schemas"]["JudgementReason"] | null;
+            span?: components["schemas"]["ReviewSpan"] | null;
+            stance: components["schemas"]["Stance"];
+        };
+        InlineJudgementResult: {
+            claim_id: string;
+            judgement_id: string;
+            queued: boolean;
+        };
         Item: {
             id: string;
             passages: string[];
@@ -893,6 +991,8 @@ export interface components {
             /** Format: int64 */
             updated_at: number;
         };
+        /** @enum {string} */
+        JudgementReason: "wrong_source" | "missing_evidence" | "misread" | "outdated" | "other";
         Label: {
             flagged: number[];
             /** Format: double */
@@ -1247,6 +1347,57 @@ export interface components {
         RetrieveResponse: components["schemas"]["Retrieval"] & {
             trace_id: string;
         };
+        ReviewItem: {
+            claim: string;
+            id: string;
+            sources: components["schemas"]["ReviewSource"][];
+        };
+        /** @enum {string} */
+        ReviewLabel: "supported" | "unsupported" | "contradicted" | "unsure";
+        ReviewLabelBody: {
+            evidence_shown: components["schemas"]["EvidenceShown"];
+            label: components["schemas"]["ReviewLabel"];
+            /** Format: double */
+            seconds?: number | null;
+            span?: components["schemas"]["ReviewSpan"] | null;
+        };
+        ReviewLabelled: {
+            progress: components["schemas"]["ReviewProgress"];
+        };
+        ReviewNext: {
+            item?: components["schemas"]["ReviewItem"] | null;
+            progress: components["schemas"]["ReviewProgress"];
+        };
+        ReviewProgress: {
+            /** Format: int32 */
+            answered_today: number;
+            /** Format: int32 */
+            budget: number;
+            /** Format: int32 */
+            remaining: number;
+        };
+        ReviewSettings: {
+            /** Format: int32 */
+            daily_budget: number;
+            /** Format: int32 */
+            default_daily_budget: number;
+            /** Format: int32 */
+            max_daily_budget: number;
+        };
+        ReviewSettingsBody: {
+            /** Format: int32 */
+            daily_budget: number;
+        };
+        ReviewSource: {
+            id: string;
+            text: string;
+            title?: string | null;
+        };
+        ReviewSpan: {
+            end: number;
+            source: string;
+            start: number;
+        };
         RiskContract: {
             assumption: string;
             /** Format: float */
@@ -1410,6 +1561,8 @@ export interface components {
             /** Format: double */
             verify_queue_ms?: number;
         };
+        /** @enum {string} */
+        Stance: "confirm" | "dispute";
         Summary: {
             contradicted: number;
             partial: number;
@@ -1628,6 +1781,50 @@ export interface operations {
             };
             /** @description certify/no-run: the server was not started with --certify */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    judge_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InlineJudgementBody"];
+            };
+        };
+        responses: {
+            /** @description the inline judgement is stored and the claim is queued for blind review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InlineJudgementResult"];
+                };
+            };
+            /** @description no such claim for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description this caller already judged this claim inline */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2072,6 +2269,139 @@ export interface operations {
             };
         };
     };
+    review_next: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the caller's next blind review item, or none when the queue is empty or today's budget is used; it never carries a verdict, score, model or other reviewers' judgements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewNext"];
+                };
+            };
+        };
+    };
+    get_review_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSettings"];
+                };
+            };
+        };
+    };
+    put_review_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewSettingsBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSettings"];
+                };
+            };
+            /** @description the budget is above the maximum */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description only the owner or an admin key in group '*' changes it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    review_label: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewLabelBody"];
+            };
+        };
+        responses: {
+            /** @description the label is stored with review_mode blind and the shown record of exactly what the item contained */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewLabelled"];
+                };
+            };
+            /** @description the span is not inside a shown source, or the time is not a number of seconds */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such item for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the item was already labelled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     settings: {
         parameters: {
             query?: never;
@@ -2146,6 +2476,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TraceDetail"];
+                };
+            };
+        };
+    };
+    trace_claims: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the checked claims of a trace with the caller's own inline judgement of each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimRef"][];
+                };
+            };
+            /** @description no such trace for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -7,6 +7,7 @@ import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
 import type { ClaimCheck, Hit, Source } from "@/api/types";
 import { AnswerText } from "@/components/answer";
+import { ClaimJudge } from "@/components/claim-judge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
@@ -266,6 +267,25 @@ export function AnswerPanel({
           </span>
           <div className="ml-auto">{backend().mode === "live" && <Feedback traceId={traceId} />}</div>
         </div>
+      )}
+      {state.done && traceId && backend().mode === "live" && claims.length > 0 && (
+        <section aria-label="Judge claims" className="space-y-3 border-t border-line pt-4">
+          <SectionTitle>Judge each claim</SectionTitle>
+          <ol className="space-y-3">
+            {claims.map((c) => (
+              <li key={c.sentence_index} className="border border-line p-3">
+                <p className="text-sm leading-6">{c.sentence}</p>
+                <div className="mt-2">
+                  <ClaimJudge
+                    traceId={traceId}
+                    sentenceIndex={c.sentence_index}
+                    sources={(state.retrieval?.sources ?? []).map((s) => ({ tag: s.tag, text: s.text }))}
+                  />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
       {state.done && fallbackHint(state.done.generator) && (
         <p className="border-l-2 border-line pl-3 text-[12px] text-muted" data-testid="fallback-hint">

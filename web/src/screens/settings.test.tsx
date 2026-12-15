@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import SettingsScreen from "./settings";
+import SettingsScreen, { ReviewBudget } from "./settings";
 
 const settings = {
   version: "0.0.0",
@@ -50,5 +50,40 @@ describe("SettingsScreen", () => {
     const shown = await screen.findByText(made.key, {}, { timeout: 8000 });
     expect(shown.className).toContain("break-all");
     expect(() => fireEvent.click(screen.getByRole("button", { name: "Copy key" }))).not.toThrow();
+  });
+});
+
+describe("ReviewBudget", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the daily budget and saves a new one", async () => {
+    const puts: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_path: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          puts.push(JSON.parse(String(init.body)));
+          return new Response(JSON.stringify({ daily_budget: 25, default_daily_budget: 10, max_daily_budget: 1000 }));
+        }
+        return new Response(JSON.stringify({ daily_budget: 10, default_daily_budget: 10, max_daily_budget: 1000 }));
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ReviewBudget />
+      </QueryClientProvider>,
+    );
+    const input = await screen.findByLabelText("Claims per person per day");
+    expect(input).toHaveValue(10);
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.change(input, { target: { value: "25" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(puts).toEqual([{ daily_budget: 25 }]));
+    fireEvent.change(input, { target: { value: "5000" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });
