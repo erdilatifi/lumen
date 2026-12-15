@@ -34,6 +34,8 @@ The runner read was made after the local figures were seen. The rule, the bars a
 - The fit risk was measured on one Windows machine, because the records cannot leave it. Scores differ by small amounts between machines (ledger rows 93 and 96), and the figure is 0.0010 under the cap.
 - Only m036 and m045 have product figures from this repair; b1 and b2 are replays, which did not need confirming because their dev scores are lower than m036.
 
+- After merging `main` (the `check.rs` refactor of PR 54) the fit run was repeated on the merged code: the same 63 of 1285 released answers, risk 0.0490, coverage 0.8082. The recorded fingerprint is of the merged sources.
+
 ## Guard
 
 `python/tests/test_release_risk.py` fails when the recorded figure (`benchmarks/reference/release-risk.json`) is above 0.05, was measured at another margin or model, has no ledger row, or when the code that decides `supported` changed after it was recorded. It runs in the Python job on every pull request and on `main`; the records stay local, so CI cannot recompute the risk and instead refuses a stale figure.
