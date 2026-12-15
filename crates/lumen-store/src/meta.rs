@@ -10,7 +10,7 @@ use lumen_core::types::{
     LlmPolicy, SourceDoc, Symbol, SymbolKind,
 };
 use lumen_core::{Error, Result, content_hash, now_ms};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
 
 use crate::learning::nominate;
 use crate::new_id;
@@ -55,6 +55,7 @@ const MIGRATIONS: [(i64, &str); 10] = [
 ];
 const LEASE_MS: i64 = 60_000;
 const RETENTION_EVERY_MS: i64 = 3_600_000;
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
@@ -103,24 +104,45 @@ fn parse<T: serde::de::DeserializeOwned + Default>(s: &str) -> T {
 }
 
 fn open(path: &Path) -> Result<Connection> {
-    let conn = Connection::open(path).map_err(db)?;
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")
+    let mut conn = Connection::open(path).map_err(db)?;
+    conn.busy_timeout(BUSY_TIMEOUT).map_err(db)?;
+    conn.set_transaction_behavior(TransactionBehavior::Immediate);
+    write_ahead(&conn)?;
+    conn.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
         .map_err(db)?;
     Ok(conn)
 }
 
+fn write_ahead(conn: &Connection) -> Result<()> {
+    let started = std::time::Instant::now();
+    loop {
+        match conn.execute_batch("PRAGMA journal_mode=WAL;") {
+            Err(e) if busy(&e) && started.elapsed() < BUSY_TIMEOUT => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done.map_err(db),
+        }
+    }
+}
+
+fn busy(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
+}
+
 fn migrate(conn: &Connection) -> Result<()> {
-    conn.execute_batch(SCHEMA).map_err(db)?;
-    let version: i64 = conn
+    let tx = conn.unchecked_transaction().map_err(db)?;
+    tx.execute_batch(SCHEMA).map_err(db)?;
+    let version: i64 = tx
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(db)?;
     for (target, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > version) {
-        let tx = conn.unchecked_transaction().map_err(db)?;
         tx.execute_batch(sql).map_err(db)?;
         tx.pragma_update(None, "user_version", target).map_err(db)?;
-        tx.commit().map_err(db)?;
     }
-    Ok(())
+    tx.commit().map_err(db)
 }
 
 pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()> {
@@ -497,11 +519,12 @@ impl Store {
         let id = new_id();
         self.write()
             .execute(
-                "INSERT INTO collections (id, name, llm_policy, created_at) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO collections (id, name, llm_policy, created_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(name) DO NOTHING",
                 params![id, name, policy.as_str(), now_ms()],
             )
             .map_err(db)?;
-        self.collection(&id)?
+        self.collection(name)?
             .ok_or_else(|| Error::Storage("collection vanished".into()))
     }
 
@@ -836,33 +859,37 @@ impl Store {
         config: &serde_json::Value,
     ) -> Result<(IndexInfo, bool)> {
         let chunker_hash = content_hash(chunker)[..16].to_string();
+        let same = format!(
+            "{INDEX_SQL} WHERE i.collection_id = ?1 AND i.chunker_hash = ?2 AND i.embedder = ?3 AND i.backend = ?4"
+        );
+        let key = params![collection_id, chunker_hash, embedder, backend];
         let found = self
             .read()
-            .query_row(
-                &format!("{INDEX_SQL} WHERE i.collection_id = ?1 AND i.chunker_hash = ?2 AND i.embedder = ?3 AND i.backend = ?4"),
-                params![collection_id, chunker_hash, embedder, backend],
-                index_row,
-            )
+            .query_row(&same, key, index_row)
             .optional()
             .map_err(db)?;
         if let Some(index) = found {
             return Ok((index, false));
         }
         let id = new_id();
-        self.write()
+        let created = self
+            .write()
             .execute(
                 "INSERT INTO indexes (id, collection_id, chunker, chunker_hash, embedder, backend, dim, status, config, created_at,
                  owner_id, host, pid, heartbeat_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'building', ?8, ?9, ?10, ?11, ?12, ?9)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'building', ?8, ?9, ?10, ?11, ?12, ?9)
+                 ON CONFLICT(collection_id, chunker_hash, embedder, backend) DO NOTHING",
                 params![id, collection_id, chunker, chunker_hash, embedder, backend, dim as i64, to_json(config), now_ms(),
                     self.owner, self.host, std::process::id()],
             )
             .map_err(db)?;
-        Ok((
-            self.index(&id)?
-                .ok_or_else(|| Error::Storage("index vanished".into()))?,
-            true,
-        ))
+        let index = self
+            .read()
+            .query_row(&same, key, index_row)
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| Error::Storage("index vanished".into()))?;
+        Ok((index, created == 1))
     }
 
     pub fn index(&self, id: &str) -> Result<Option<IndexInfo>> {
@@ -1020,13 +1047,13 @@ impl Store {
         Ok((removed, inserted))
     }
 
-    pub fn has_chunks(&self, index_id: &str, document_id: &str) -> Result<bool> {
+    pub fn first_chunk(&self, index_id: &str, document_id: &str) -> Result<Option<u64>> {
         self.read()
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM chunks c JOIN documents d ON d.id = c.document_id
-                 WHERE c.index_id = ?1 AND c.document_id = ?2 AND c.revision = d.revision)",
+                "SELECT MIN(c.pk) FROM chunks c JOIN documents d ON d.id = c.document_id
+                 WHERE c.index_id = ?1 AND c.document_id = ?2 AND c.revision = d.revision",
                 params![index_id, document_id],
-                |r| r.get(0),
+                |r| r.get::<_, Option<i64>>(0).map(|pk| pk.map(|pk| pk as u64)),
             )
             .map_err(db)
     }
@@ -1410,51 +1437,57 @@ impl Store {
         collection_id: Option<&str>,
         key: Option<&str>,
     ) -> Result<(Job, bool)> {
-        if let Some(key) = key {
-            let existing = self
-                .read()
-                .query_row(
-                    &format!("{JOB_SQL} WHERE idempotency_key = ?1"),
-                    [key],
-                    job_row,
-                )
-                .optional()
-                .map_err(db)?;
-            if let Some(job) = existing {
-                if job.collection_id.as_deref() != collection_id {
+        let id = new_id();
+        let now = now_ms();
+        let (id, created) = {
+            let mut conn = self.write();
+            let tx = conn.transaction().map_err(db)?;
+            let existing = match key {
+                Some(key) => tx
+                    .query_row(
+                        &format!("{JOB_SQL} WHERE idempotency_key = ?1"),
+                        [key],
+                        job_row,
+                    )
+                    .optional()
+                    .map_err(db)?,
+                None => None,
+            };
+            let outcome = match existing {
+                Some(job) if job.collection_id.as_deref() != collection_id => {
                     return Err(Error::Invalid(
                         "this idempotency key is taken by another ingest".into(),
                     ));
                 }
-                let reclaimed = self
-                    .write()
-                    .execute(
-                        "UPDATE jobs SET status = 'queued', progress = 0, message = NULL, updated_at = ?2,
-                         owner_id = ?3, host = ?4, pid = ?5, heartbeat_at = ?2
-                         WHERE id = ?1 AND status = 'interrupted'",
-                        params![job.id, now_ms(), self.owner, self.host, std::process::id()],
+                Some(job) => {
+                    let reclaimed = tx
+                        .execute(
+                            "UPDATE jobs SET status = 'queued', progress = 0, message = NULL, updated_at = ?2,
+                             owner_id = ?3, host = ?4, pid = ?5, heartbeat_at = ?2
+                             WHERE id = ?1 AND status = 'interrupted'",
+                            params![job.id, now, self.owner, self.host, std::process::id()],
+                        )
+                        .map_err(db)?;
+                    (job.id, reclaimed == 1)
+                }
+                None => {
+                    tx.execute(
+                        "INSERT INTO jobs (id, kind, collection_id, status, progress, idempotency_key, created_at, updated_at,
+                         owner_id, host, pid, heartbeat_at)
+                         VALUES (?1, ?2, ?3, 'queued', 0, ?4, ?5, ?5, ?6, ?7, ?8, ?5)",
+                        params![id, kind, collection_id, key, now, self.owner, self.host, std::process::id()],
                     )
                     .map_err(db)?;
-                let job = self
-                    .job(&job.id)?
-                    .ok_or_else(|| Error::Storage("job vanished".into()))?;
-                return Ok((job, reclaimed == 1));
-            }
-        }
-        let id = new_id();
-        let now = now_ms();
-        self.write()
-            .execute(
-                "INSERT INTO jobs (id, kind, collection_id, status, progress, idempotency_key, created_at, updated_at,
-                 owner_id, host, pid, heartbeat_at)
-                 VALUES (?1, ?2, ?3, 'queued', 0, ?4, ?5, ?5, ?6, ?7, ?8, ?5)",
-                params![id, kind, collection_id, key, now, self.owner, self.host, std::process::id()],
-            )
-            .map_err(db)?;
+                    (id, true)
+                }
+            };
+            tx.commit().map_err(db)?;
+            outcome
+        };
         Ok((
             self.job(&id)?
                 .ok_or_else(|| Error::Storage("job vanished".into()))?,
-            true,
+            created,
         ))
     }
 
@@ -1853,18 +1886,13 @@ impl Store {
         {
             return Ok(latest);
         }
-        let version: i64 = self
-            .read()
-            .query_row(
-                "SELECT COALESCE(MAX(version), 0) + 1 FROM prompts WHERE name = ?1",
-                [name],
-                |r| r.get(0),
-            )
-            .map_err(db)?;
         self.write()
             .execute(
-                "INSERT INTO prompts (name, version, body, content_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![name, version, body, hash, now_ms()],
+                "INSERT INTO prompts (name, version, body, content_hash, created_at)
+                 SELECT ?1, COALESCE(MAX(version), 0) + 1, ?2, ?3, ?4 FROM prompts WHERE name = ?1
+                 HAVING NOT EXISTS (SELECT 1 FROM prompts p WHERE p.name = ?1 AND p.content_hash = ?3
+                     AND p.version = (SELECT MAX(version) FROM prompts WHERE name = ?1))",
+                params![name, body, hash, now_ms()],
             )
             .map_err(db)?;
         self.prompt(name)?
@@ -2362,7 +2390,7 @@ new",
             Some("second")
         );
         assert!(s.indexes(&c.id).unwrap()[0].outdated);
-        assert!(!s.has_chunks(&index.id, &doc.id).unwrap());
+        assert!(s.first_chunk(&index.id, &doc.id).unwrap().is_none());
         let (_, chunks) = s.replace_chunks(&index.id, &doc.id, &drafts).unwrap();
         assert_eq!(chunks[0].1.revision, 2);
         assert!(!s.indexes(&c.id).unwrap()[0].outdated);

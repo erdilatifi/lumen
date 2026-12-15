@@ -3,6 +3,7 @@ use lumen_core::types::{Symbol, SymbolKind};
 use tree_sitter::{Node, Parser};
 
 const NESTED: &[&str] = &["impl_item", "trait_item", "mod_item"];
+const MAX_DEPTH: usize = 64;
 
 pub fn rust_symbols(text: &str) -> Vec<Symbol> {
     let mut parser = Parser::new();
@@ -17,7 +18,7 @@ pub fn rust_symbols(text: &str) -> Vec<Symbol> {
     };
     let map = CharMap::new(text);
     let mut out = Vec::new();
-    walk(tree.root_node(), text, &mut out);
+    walk(tree.root_node(), text, &mut out, 0);
     out.into_iter()
         .map(|(name, kind, (start, head_end, end))| Symbol {
             name,
@@ -31,7 +32,7 @@ pub fn rust_symbols(text: &str) -> Vec<Symbol> {
 
 type Raw = (String, SymbolKind, (usize, usize, usize));
 
-fn walk(node: Node, text: &str, out: &mut Vec<Raw>) {
+fn walk(node: Node, text: &str, out: &mut Vec<Raw>, depth: usize) {
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         let start = leading(child);
@@ -39,7 +40,7 @@ fn walk(node: Node, text: &str, out: &mut Vec<Raw>) {
         if child.kind() == "use_declaration" {
             let mut names = Vec::new();
             if let Some(arg) = child.child_by_field_name("argument") {
-                imported(arg, text, &mut names);
+                imported(arg, text, &mut names, 0);
             }
             out.extend(
                 names
@@ -53,9 +54,10 @@ fn walk(node: Node, text: &str, out: &mut Vec<Raw>) {
         };
         out.push((name, kind, (start, head_end, end)));
         if NESTED.contains(&child.kind())
+            && depth < MAX_DEPTH
             && let Some(body) = child.child_by_field_name("body")
         {
-            walk(body, text, out);
+            walk(body, text, out, depth + 1);
         }
     }
 }
@@ -105,7 +107,10 @@ fn leading(node: Node) -> usize {
     start
 }
 
-fn imported(node: Node, text: &str, out: &mut Vec<String>) {
+fn imported(node: Node, text: &str, out: &mut Vec<String>, depth: usize) {
+    if depth > MAX_DEPTH {
+        return;
+    }
     match node.kind() {
         "identifier" => out.push(text[node.byte_range()].to_string()),
         "scoped_identifier" => {
@@ -115,18 +120,18 @@ fn imported(node: Node, text: &str, out: &mut Vec<String>) {
         }
         "use_as_clause" => {
             if let Some(path) = node.child_by_field_name("path") {
-                imported(path, text, out);
+                imported(path, text, out, depth + 1);
             }
         }
         "scoped_use_list" => {
             if let Some(list) = node.child_by_field_name("list") {
-                imported(list, text, out);
+                imported(list, text, out, depth + 1);
             }
         }
         "use_list" => {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
-                imported(child, text, out);
+                imported(child, text, out, depth + 1);
             }
         }
         _ => {}

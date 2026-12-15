@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, RwLock};
+use std::fs::OpenOptions;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use lumen_core::abstain::Calibration;
@@ -46,8 +47,6 @@ pub struct Engine {
     pub verify_permits: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
-    calibration: RwLock<Calibration>,
-    collection_calibrations: RwLock<HashMap<String, Calibration>>,
     query_vectors: Mutex<QueryCache>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
@@ -66,9 +65,6 @@ impl Engine {
         store.set_retention_days(config.retention_days);
         store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
-        let calibration = read_json(&config.calibration_path()).unwrap_or_default();
-        let collection_calibrations =
-            read_json(&config.collection_calibrations_path()).unwrap_or_default();
         store.save_prompt("answer", &config.prompt("answer"))?;
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
@@ -87,8 +83,6 @@ impl Engine {
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
             readers: Default::default(),
             indexes: Default::default(),
-            calibration: RwLock::new(calibration),
-            collection_calibrations: RwLock::new(collection_calibrations),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
@@ -103,42 +97,30 @@ impl Engine {
     }
 
     pub fn calibration(&self) -> Calibration {
-        self.calibration
-            .read()
-            .map(|c| c.clone())
-            .unwrap_or_default()
+        read_json(&self.config.calibration_path()).unwrap_or_default()
     }
 
     pub fn set_calibration(&self, c: Calibration) -> Result<()> {
-        std::fs::write(
-            self.config.calibration_path(),
-            serde_json::to_string_pretty(&c).unwrap_or_default(),
-        )?;
-        if let Ok(mut guard) = self.calibration.write() {
-            *guard = c;
-        }
-        Ok(())
+        write_json(&self.config.calibration_path(), &c)
     }
 
     pub fn calibration_for(&self, collection_id: &str) -> Calibration {
-        self.collection_calibrations
-            .read()
-            .ok()
-            .and_then(|m| m.get(collection_id).cloned())
+        read_json::<HashMap<String, Calibration>>(&self.config.collection_calibrations_path())
+            .and_then(|mut all| all.remove(collection_id))
             .unwrap_or_else(|| self.calibration())
     }
 
     pub fn set_collection_calibration(&self, collection_id: &str, c: Calibration) -> Result<()> {
-        let mut guard = self
-            .collection_calibrations
-            .write()
-            .map_err(|e| Error::Storage(e.to_string()))?;
-        guard.insert(collection_id.to_string(), c);
-        std::fs::write(
-            self.config.collection_calibrations_path(),
-            serde_json::to_string_pretty(&*guard).unwrap_or_default(),
-        )?;
-        Ok(())
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.config.data_dir.join("calibrations.lock"))?;
+        lock.lock()?;
+        let path = self.config.collection_calibrations_path();
+        let mut all: HashMap<String, Calibration> = read_json(&path).unwrap_or_default();
+        all.insert(collection_id.to_string(), c);
+        write_json(&path, &all)
     }
 
     pub fn collection(&self, id_or_name: &str) -> Result<Collection> {
@@ -481,6 +463,16 @@ impl Engine {
             })
             .collect()
     }
+}
+
+fn write_json<T: serde::Serialize>(path: &std::path::Path, value: &T) -> Result<()> {
+    let partial = path.with_extension(format!("{}.part", std::process::id()));
+    std::fs::write(
+        &partial,
+        serde_json::to_string_pretty(value).unwrap_or_default(),
+    )?;
+    std::fs::rename(&partial, path)?;
+    Ok(())
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T> {

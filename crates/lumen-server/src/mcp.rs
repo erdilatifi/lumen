@@ -564,21 +564,29 @@ fn describe_job(job: Job) -> Outcome {
 }
 
 pub async fn serve_stdio(engine: Arc<Engine>) -> std::io::Result<()> {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    let mut stdout = tokio::io::stdout();
-    while let Some(line) = lines.next_line().await? {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let response = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => respond(&engine, &Caller::Owner, request).await,
+    let stdin = tokio::io::BufReader::new(tokio::io::stdin());
+    serve_lines(&engine, stdin, tokio::io::stdout()).await
+}
+
+pub async fn serve_lines(
+    engine: &Arc<Engine>,
+    mut input: impl tokio::io::AsyncBufRead + Unpin,
+    mut output: impl tokio::io::AsyncWrite + Unpin,
+) -> std::io::Result<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let mut line = Vec::new();
+    while input.read_until(b'\n', &mut line).await? > 0 {
+        let request = line.trim_ascii();
+        let response = match serde_json::from_slice::<Value>(request) {
+            _ if request.is_empty() => None,
+            Ok(request) => respond(engine, &Caller::Owner, request).await,
             Err(e) => Some(fail(&Value::Null, -32700, &format!("parse error: {e}"))),
         };
         if let Some(r) = response {
-            stdout.write_all(format!("{r}\n").as_bytes()).await?;
-            stdout.flush().await?;
+            output.write_all(format!("{r}\n").as_bytes()).await?;
+            output.flush().await?;
         }
+        line.clear();
     }
     Ok(())
 }
