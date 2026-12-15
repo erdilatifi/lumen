@@ -38,3 +38,7 @@ Whatever is shipped, continuous integration fails when the recorded release risk
 
 Added after the local floor figures were seen. "Run through the same product build" names no machine. The record does: the 101 of 106 swaps bar is read by `verify-speed` (`benchmarks/results/aggrefact-2026-12-08-stage2-gated.md`), which runs on a Linux runner. The floors are therefore read by that workflow's method on the same candidate commits, all in one job. Local batch reads are diagnostics. Candidates, bars and the rule are unchanged.
 
+The local read was also wrong for the floor, whatever the machine. Batch `lumen verify` splits swap w008 (`Parse a small number of HTTP requests. 4.`) into two sentences, and the local script required both to be `supported`. A floor counts one verdict per whole claim, so a local batch read is not valid for it. The `floors` command of `benchmarks/verify-speed/speed.py` refuses verdicts that are not one per labelled claim.
+
+The cap applies to the point estimate, as the rule above says. The chosen candidate's fit risk is 0.0490 with a 95% interval of 0.0351 to 0.0637, so the upper bound is above 0.05 and the cap is not met with room to spare.
+

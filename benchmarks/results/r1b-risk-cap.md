@@ -15,7 +15,7 @@ Label types: measured (floors, dev scores, replay); human-labelled by the RAGTru
 | c | set-cover removed | 63.9 | 0.0484 (62 of 1282) | product, M57 build | 101 of 106 | 94 of 100 |
 | m045, reported only | margin 0.45 | 64.7 | 0.0310 (37 of 1194) | product | not read | not read |
 
-Coverage at margin 0.36 is 0.8082, against 0.8126 on `main`. The 95% cluster bootstrap of its risk is 0.0351 to 0.0637, so the interval spans the cap. The fit split was used to choose the repair, so 0.0490 is a fitted figure and not an estimate on unseen data.
+Coverage at margin 0.36 is 0.8082, against 0.8126 on `main`. The 95% cluster bootstrap of its risk is 0.0351 to 0.0637, so the upper bound is above the 0.05 cap: it passes on the point estimate the preregistration uses, not with room to spare. The fit split was used to choose the repair, so 0.0490 is a fitted figure and not an estimate on unseen data.
 
 - Dev scores: `aggrefact-2026-12-15-r1b-risk-cap-dev.md`, run 49448043603, 1000 claims per subset, seed 0. No test split was read.
 - Product risk: `r1b-release-risk-m036.md` and `r1b-release-risk-m045.md`, over the 1,590 requests of the logged fit export (records sha `c3517433065c`). No new read was made.
@@ -36,4 +36,6 @@ The runner read was made after the local figures were seen. The rule, the bars a
 
 ## Guard
 
-`python/tests/test_release_risk.py` fails when the recorded figure (`benchmarks/reference/release-risk.json`) is above 0.05, was measured at another margin or model, has no ledger row, or when the code that decides `supported` changed after it was recorded.
+`python/tests/test_release_risk.py` fails when the recorded figure (`benchmarks/reference/release-risk.json`) is above 0.05, was measured at another margin or model, has no ledger row, or when the code that decides `supported` changed after it was recorded. It runs in the Python job on every pull request and on `main`; the records stay local, so CI cannot recompute the risk and instead refuses a stale figure.
+
+`verify-speed` also fails when swaps fall under 101 of 106 or the human-labelled claims under 94 of 100. It runs on pull requests that touch the verifier.
