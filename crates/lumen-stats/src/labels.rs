@@ -401,8 +401,7 @@ fn band_priors(
     let bound = |p: f64| p.clamp(BAND_PRIOR_BOUNDS.0, BAND_PRIOR_BOUNDS.1);
     let mut prior_sens = Vec::with_capacity(labellers);
     let mut prior_spec = Vec::with_capacity(labellers);
-    for j in 0..labellers {
-        let bands = &data.controls[j];
+    for bands in data.controls.iter().take(labellers) {
         let (mut s_sum, mut s_n, mut p_sum, mut p_n) = (0.0, 0.0, 0.0, 0.0);
         for k in 0..BANDS {
             let c = &bands[k];
