@@ -28,6 +28,7 @@ pub struct ServerConfig {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ProvidersFile {
     providers: Vec<ProviderConfig>,
 }
@@ -43,6 +44,16 @@ pub fn find_configs_dir() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_default();
     let exe = std::env::current_exe().ok();
     configs_dir_from(&cwd, exe.as_deref().and_then(Path::parent))
+}
+
+fn providers_in(configs_dir: &Path) -> Result<Vec<ProviderConfig>> {
+    let path = configs_dir.join("providers.yaml");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    serde_yaml_ng::from_str::<ProvidersFile>(&text)
+        .map(|file| file.providers)
+        .map_err(|e| Error::Config(format!("{}: {e}", path.display())))
 }
 
 fn has_configs(dir: &Path) -> bool {
@@ -78,14 +89,7 @@ impl ServerConfig {
             &configs_dir,
             &env("LUMEN_PIPELINE").unwrap_or_else(|| "default".into()),
         )?;
-        let providers = match std::fs::read_to_string(configs_dir.join("providers.yaml")) {
-            Ok(text) => {
-                serde_yaml_ng::from_str::<ProvidersFile>(&text)
-                    .map_err(|e| Error::Config(e.to_string()))?
-                    .providers
-            }
-            Err(_) => Vec::new(),
-        };
+        let providers = providers_in(&configs_dir)?;
         let providers = match env("LUMEN_LLM_PROVIDER") {
             Some(only) => {
                 let mut chosen: Vec<ProviderConfig> = providers
@@ -161,5 +165,23 @@ impl ServerConfig {
 
     pub fn collection_calibrations_path(&self) -> PathBuf {
         self.data_dir.join("calibrations.json")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_providers_file_names_itself_and_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("providers.yaml"),
+            "providers:\n  - name: a\n    base_url: http://x\n    model: m\n    api_key: k\n",
+        )
+        .unwrap();
+        let error = providers_in(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("providers.yaml"), "{error}");
+        assert!(error.contains("unknown field `api_key`"), "{error}");
     }
 }
