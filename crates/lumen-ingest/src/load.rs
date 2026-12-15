@@ -430,6 +430,38 @@ fn canonical_url(raw: &str) -> String {
     }
 }
 
+fn web_doc(url: String, content_type: &str, body: &[u8]) -> Result<SourceDoc> {
+    let media = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let path = url.split(['?', '#']).next().unwrap_or_default().to_string();
+    let path = Path::new(&path);
+    let (kind, text) = if media == "application/pdf" || body.starts_with(b"%PDF-") {
+        (DocKind::Text, pdf_text(body)?)
+    } else if media.ends_with("wordprocessingml.document") || is_docx(path) {
+        (DocKind::Markdown, docx_text(body)?)
+    } else {
+        let text = decode_text(body).ok_or_else(|| {
+            let media = if media.is_empty() {
+                "an unknown type"
+            } else {
+                media.as_str()
+            };
+            Error::Invalid(format!("the page is not text ({media})"))
+        })?;
+        let kind = match classify(path) {
+            _ if media.contains("html") => DocKind::Html,
+            Some((DocKind::Markdown, _)) => DocKind::Markdown,
+            _ => DocKind::Text,
+        };
+        (kind, text)
+    };
+    Ok(normalise(url, kind, None, &text))
+}
+
 async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> Result<Loaded> {
     let mut seen = HashSet::new();
     let unique: Vec<String> = urls
@@ -455,17 +487,17 @@ async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> 
     let mut docs = Vec::new();
     let mut skipped = Vec::new();
     for (url, page) in pages {
-        match page {
+        let read = match page {
             Ok((content_type, body)) => {
-                let kind = if content_type.contains("html") {
-                    DocKind::Html
-                } else if url.ends_with(".md") {
-                    DocKind::Markdown
-                } else {
-                    DocKind::Text
-                };
-                docs.push(normalise(url, kind, None, &body));
+                let url = url.clone();
+                tokio::task::spawn_blocking(move || web_doc(url, &content_type, &body))
+                    .await
+                    .map_err(|e| Error::Io(std::io::Error::other(e)))?
             }
+            Err(e) => Err(e),
+        };
+        match read {
+            Ok(doc) => docs.push(doc),
             Err(e) => skipped.push(format!("{url} ({e})")),
         }
     }
@@ -529,6 +561,40 @@ mod tests {
         let dest = tempfile::tempdir().unwrap();
         let err = clone_repo("C:/work/repo.git", None, dest.path()).unwrap_err();
         assert!(err.to_string().contains("ingest its working folder"));
+    }
+
+    #[test]
+    fn fetched_files_are_read_by_their_type_not_as_raw_bytes() {
+        let read = |url: &str, media: &str, body: &[u8]| web_doc(url.into(), media, body);
+        let pdf = crate::pdf::sample(&["Quokkas smile."]);
+        for (url, media) in [
+            ("https://a.example/paper", "application/pdf"),
+            (
+                "https://a.example/paper.pdf?v=2",
+                "application/octet-stream",
+            ),
+        ] {
+            let doc = read(url, media, &pdf).unwrap();
+            assert_eq!(doc.text.trim(), "Quokkas smile.");
+        }
+        let docx = crate::docx::sample(
+            "<w:document><w:body><w:p><w:r><w:t>Numbats.</w:t></w:r></w:p></w:body></w:document>",
+            None,
+        );
+        let doc = read("https://a.example/n.docx", "", &docx).unwrap();
+        assert_eq!(doc.text, "Numbats.");
+        let error = read(
+            "https://a.example/logo",
+            "image/png",
+            b"\x89PNG\r\n\x1a\n\0\0",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("not text (image/png)"), "{error}");
+        let doc = read("https://a.example/t", "text/plain", b"caf\xe9").unwrap();
+        assert_eq!(doc.text, "caf\u{e9}");
+        let doc = read("https://a.example/g.md?raw=1", "text/plain", b"# Guide").unwrap();
+        assert_eq!((doc.kind, doc.title.as_str()), (DocKind::Markdown, "Guide"));
     }
 
     #[test]

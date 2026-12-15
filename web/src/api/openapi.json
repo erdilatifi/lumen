@@ -1218,7 +1218,8 @@
             "type": "string",
             "default": "nli-deberta-v3-small"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CertificateInfo": {
         "type": "object",
@@ -1366,7 +1367,8 @@
             "format": "float",
             "default": 0.550000011920929
           }
-        }
+        },
+        "additionalProperties": false
       },
       "ChunkerKind": {
         "type": "string",
@@ -2253,7 +2255,8 @@
             "format": "float",
             "default": 0.10000000149011612
           }
-        }
+        },
+        "additionalProperties": false
       },
       "HardwareInfo": {
         "type": "object",
@@ -2688,7 +2691,8 @@
             "$ref": "#/components/schemas/PackObjective",
             "default": "rank"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "PackObjective": {
         "type": "string",
@@ -2831,7 +2835,8 @@
               "strict": true
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Problem": {
         "type": "object",
@@ -3664,7 +3669,8 @@
             "default": 10,
             "minimum": 0
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Retrieval": {
         "type": "object",
@@ -3758,7 +3764,8 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "RetrieveRequest": {
         "type": "object",
@@ -4930,7 +4937,8 @@
             "type": "boolean",
             "default": true
           }
-        }
+        },
+        "additionalProperties": false
       },
       "VerifyPassage": {
         "type": "object",

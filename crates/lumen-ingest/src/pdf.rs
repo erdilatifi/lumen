@@ -179,9 +179,29 @@ fn visible(operations: Vec<Operation>) -> Option<Vec<Operation>> {
     dropped.then_some(kept)
 }
 
+fn words(command: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    for c in command.chars() {
+        match quote {
+            Some(open) if c == open => quote = None,
+            Some(_) => word.get_or_insert_default().push(c),
+            None if c == '"' || (c == '\'' && word.is_none()) => {
+                quote = Some(c);
+                word.get_or_insert_default();
+            }
+            None if c.is_whitespace() => words.extend(word.take()),
+            None => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    words
+}
+
 fn ocr_args(command: &str, input: &Path, output: &Path) -> Vec<String> {
-    command
-        .split_whitespace()
+    words(command)
+        .into_iter()
         .map(|part| {
             part.replace("{input}", &input.to_string_lossy())
                 .replace("{output}", &output.to_string_lossy())
@@ -287,6 +307,27 @@ fn pdf_with(stream: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quoted_ocr_command_keeps_its_spaces() {
+        let args = ocr_args(
+            r#""C:\Program Files\ocr\ocr.exe" --lang 'eng deu' --note="" {input} /home/o'brien {output}"#,
+            Path::new("a dir/in.pdf"),
+            Path::new("a dir/out.txt"),
+        );
+        assert_eq!(
+            args,
+            [
+                r"C:\Program Files\ocr\ocr.exe",
+                "--lang",
+                "eng deu",
+                "--note=",
+                "a dir/in.pdf",
+                "/home/o'brien",
+                "a dir/out.txt",
+            ]
+        );
+    }
 
     #[test]
     fn extracts_text_from_a_pdf() {

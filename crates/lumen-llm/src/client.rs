@@ -15,6 +15,7 @@ use crate::cache::GenerationCache;
 use crate::wire::{ProviderKind, StreamLine};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProviderConfig {
     pub name: String,
     pub base_url: String,

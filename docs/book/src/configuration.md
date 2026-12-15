@@ -108,7 +108,7 @@ A collection with the `local_only` policy only uses providers marked `local: tru
 
 ## Pipelines
 
-A pipeline in `configs/pipelines/<name>.yaml` fixes how a collection is chunked, embedded, retrieved, packed, answered and checked. An index records the pipeline it was built with, so changing chunking or the embedder means a new index; retrieval settings apply at query time.
+A pipeline in `configs/pipelines/<name>.yaml` fixes how a collection is chunked, embedded, retrieved, packed, answered and checked. An index records the pipeline it was built with, so changing chunking or the embedder means a new index; retrieval settings apply at query time. A key that Lumen does not know, such as a misspelled one, is an error that names it.
 
 ```yaml
 name: default

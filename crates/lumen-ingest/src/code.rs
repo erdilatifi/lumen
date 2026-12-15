@@ -15,6 +15,7 @@ const CONTAINERS: &[&str] = &[
     "class_definition",
     "decorated_definition",
 ];
+const MAX_DEPTH: usize = 64;
 
 fn language(name: &str) -> Option<Language> {
     match name {
@@ -52,7 +53,7 @@ fn collect(node: Node, text: &str, path: &[String], bounds: Range, out: &mut Vec
         let mut child_path = path.to_vec();
         child_path.extend(name);
         match body(*child) {
-            Some(b) if CONTAINERS.contains(&child.kind()) => {
+            Some(b) if CONTAINERS.contains(&child.kind()) && path.len() < MAX_DEPTH => {
                 out.push(Unit {
                     range: (cursor, b.start_byte()),
                     path: child_path.clone(),

@@ -20,7 +20,7 @@ What Lumen does not do yet, and where its numbers are weaker than they look. The
 
 ## Documents
 
-- PDFs are read for their text layer. A scanned PDF is read only when `LUMEN_OCR_COMMAND` names an OCR tool installed separately; Lumen ships none. Tables or multi-column layouts can come out in an odd order (`docs/adr/0013-pdf-text-with-pdf-extract.md`).
+- PDFs are read for their text layer. A scanned PDF is read only when `LUMEN_OCR_COMMAND` names an OCR tool installed separately; Lumen ships none. Put a program path or argument that contains spaces in quotes. Tables or multi-column layouts can come out in an odd order (`docs/adr/0013-pdf-text-with-pdf-extract.md`).
 - Word files are read as `.docx` (paragraphs, headings and lists; each table cell comes out as its own paragraph, images and comments are left out, and tracked deletions are dropped). Older `.doc` files and other Office formats are not read.
 - Files are capped at 1 MB each, PDFs and Word files at 32 MB, fetched pages at 5 MB. Skipped files are listed in the ingest report.
 
