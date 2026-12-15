@@ -187,6 +187,14 @@ async fn retrieved_passages_are_injected_verified_cited_and_traced() {
         "{sent}"
     );
     assert!(sent.contains("[1] tower.md"), "{sent}");
+    let tower = sent
+        .find("330 metres")
+        .expect("the tower passage is injected");
+    assert!(
+        sent.find("harbour crane")
+            .is_none_or(|harbour| tower < harbour),
+        "the relevant passage ranks first: {sent}"
+    );
 
     let stored = engine
         .store

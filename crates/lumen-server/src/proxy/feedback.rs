@@ -15,10 +15,6 @@ pub async fn claims(
 ) -> Result<(StatusCode, Json<ClaimFeedbackReply>), ProxyError> {
     let Json(body) = body.map_err(|e| ProxyError::InvalidRequest(e.body_text()))?;
     let capture = state.config.capture.clone().ok_or(ProxyError::CaptureOff)?;
-    state
-        .flush()
-        .await
-        .map_err(|e| ProxyError::Retrieval(e.to_string()))?;
     let sampling = capture.sampling;
     let store = capture.store;
     let reply = tokio::task::spawn_blocking(move || {

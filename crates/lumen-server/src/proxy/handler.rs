@@ -604,14 +604,16 @@ pub(super) async fn judge(
             .trace_id
             .clone()
             .unwrap_or_else(lumen_store::new_id);
-        state.track(capture.record_as(
-            id,
-            provenance.collection_id.clone(),
-            "proxy",
-            &request,
-            &report,
-            &escalated,
-        ));
+        let _ = capture
+            .record_as(
+                id,
+                provenance.collection_id.clone(),
+                "proxy",
+                &request,
+                &report,
+                &escalated,
+            )
+            .await;
         true
     } else {
         false
