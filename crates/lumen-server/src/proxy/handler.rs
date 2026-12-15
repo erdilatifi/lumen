@@ -328,7 +328,7 @@ async fn search_knowledge(
     })
 }
 
-fn not_found(
+fn abstain_not_found(
     state: &ProxyState,
     body: &Value,
     evidence: &Evidence,
@@ -384,7 +384,7 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         && !had_own_evidence
         && state.config.on_not_found == NotFound::Answer
     {
-        let (completion, lumen) = not_found(state, &body, &evidence, nothing, notes);
+        let (completion, lumen) = abstain_not_found(state, &body, &evidence, nothing, notes);
         drop(admitted);
         if streaming {
             let events = from_completion(&completion, include_usage, &lumen);
