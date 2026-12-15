@@ -34,13 +34,17 @@ The engine makes `lumen-verify` and retrieval improve with use, without ever tru
                             shown)                           adapter)                              rollback)
 ```
 
-Five choices carry the design:
+Six choices carry the design:
 
 1. **Two label streams.** A small *audit* stream is sampled uniformly at random with a recorded inclusion probability. It alone feeds calibration, risk estimates, gates and measurement, so they stay unbiased. A larger *active* stream is chosen for informativeness (uncertainty, tier disagreement, user disputes) and feeds training only. This split is what makes active learning and valid statistics compatible [Zrnic and Candès, 2024, ref 6].
 2. **Only blind human labels are labels.** An inline "dispute" or "confirm" in the Ask or Trace screen is a *nomination*: it queues the claim for blind review, where the reviewer sees the claim and evidence but not the model's verdict or score (as in B3 and `lumen certify`). Model verdicts and implicit signals are never labels (A20's rule).
 3. **Labeller reliability is measured, not assumed.** Blind queues carry planted controls (reuse of `lumen-certify` controls), each labeller gets a Beta posterior over sensitivity and specificity, and a Dawid-Skene label model turns labels into posteriors. A claim becomes a trusted label only when its posterior clears 0.95 under the *pessimistic* reliability bounds.
 4. **Learning in order of risk.** Per-collection calibration and thresholds first (two parameters plus a cut, certified with Learn-then-Test, drift-tracked with adaptive conformal inference); then a retrieval re-ranker whose zero weights reproduce today's ranking; then a LoRA adapter on the shipped DeBERTa checker, trained on CPU with rehearsal and an L2 pull to the base weights.
 5. **A ratchet, not a target.** A learned artefact ships only if it passes the frozen floors (swaps, human labels, RAGTruth risk cap), is no worse than the current champion on each, beats it on a private local holdout, and survives a shadow period. After promotion an e-process monitor on audit labels rolls it back automatically. Floors only ever rise.
+6. **Two memories on three clocks.** This borrows the brain's complementary learning systems [refs 60, 61].
+   - A fast *episodic claim memory* applies a human verdict the moment it is trusted, to the same claim on the same evidence revision. No retraining is needed.
+   - Slow *consolidation* runs nightly: it replays old and new labels into calibration and the adapter, finds contradictions, and gates the result.
+   - A third clock, per release, selects better *learning recipes* across the network, so each release learns a new collection from fewer labels. The headline metric is therefore labels-to-target, not only accuracy (section 6.7, 10).
 
 A21 adds a hosted, opt-in **Commons**: per-claim consent, redaction, dedup against every evaluation set, contributor-partitioned training (which gives both a certified poisoning bound and cheap deletion), and models that reach users through the existing pinned model registry. Federated training is deferred until the contributor population is large enough for differential privacy to cost little accuracy; the conditions are stated in section 9.
 
@@ -195,7 +199,25 @@ The test for each method: what it needs, how it fails, and whether it fits a dep
 - **Seldonian algorithms.** They return a model only if a high-confidence test says the safety constraint holds, and "no solution found" otherwise [Thomas et al. 2019, ref 59].
 - **Fit.** Both are cheap and exactly the shape of section 7's gates.
 
-### 3.10 Summary table
+### 3.10 Brain-inspired learning: what transfers
+
+The owner proposed a bio-inspired blueprint: brain-style cognition, a learning-to-learn layer, evolution across generations, and three clocks of improvement. Each idea is taken at the level of its computational principle and kept only where it has engineering evidence and fits a grounding checker on a laptop.
+
+| Idea | Computational principle and evidence | Use in Lumen | Verdict |
+| --- | --- | --- | --- |
+| Hippocampus and neocortex (complementary learning systems) | A fast store of specific episodes plus slow, interleaved learning of general structure avoids catastrophic interference [McClelland et al. 1995, ref 60; Kumaran et al. 2016, ref 61]. Non-parametric memory added to a parametric model improves it without retraining [kNN-LM, ref 62], and nearest neighbours in feature space give calibrated confidence signals [ref 63] | **L0 episodic claim memory** (6.4) is the fast store; L1 and L3 are the slow store | **adopt** |
+| Sleep and replay consolidation | Offline replay of new interleaved with old experiences protects old skills [ref 60]. Replay in networks reduces forgetting [refs 36, 64] | **Nightly consolidation job** (6.7): label-model EM, rehearsal-mixed training, contradiction search, gates | **adopt**; it formalises 5.5 and 6.3 |
+| Cerebellum: prediction error drives learning | Learn from predicted minus observed outcome, assigned to the part that was wrong | **Error routing** (6.5): each audit error is attributed to retrieval, claim splitting, the checker or calibration, and trains only that learner | **adopt** |
+| Imagination and curiosity | Simulate counterfactuals and choose the most informative experiment | **Self-made probes** (6.6): mutations of a deployment's own human-verified claims make a local regression suite. Curiosity is active sampling (5.4) | **adopt**, labels by construction, capped |
+| Prefrontal executive control | A controller separate from the learners decides what to learn, when, and when to defer | The **scheduler and gate runner** (7): budgets, clock timing, "keep the champion" | **adopt** as an explicit component |
+| Learning to learn (meta-learning) | Learn the learning procedure from many tasks [MAML, ref 65]; population-based training evolves hyperparameters during training [PBT, ref 66] | **Clock 3 recipe selection** (9.4): the loop's own settings ($\kappa$, $\eta$, $\tau$, sampling weights, adapter rank) chosen per release from learn-sim and consented, DP-noised Commons telemetry. Metric: labels-to-target on a new collection | **adopt** at release scale; not per laptop |
+| Evolution of architectures, a population of systems | Population search finds better configurations but overfits its selection set if run unchecked | A population of **recipes**, evaluated on private held-out sets through Thresholdout (ref 58); diversity kept by keeping the best recipe per domain, not one winner | **adopt, bounded** |
+| Knowledge graph, semantic memory | Relationships between facts | The trusted-claim store doubles as a fact store, so two trusted claims that contradict each other flag a source conflict (existing contradiction detection) | **small**, later |
+| World models, embodiment, multimodal perception, neuromorphic hardware, autonomous experimentation in the world | General-intelligence research with no tested path to better grounding verdicts | — | **reject**: no measurable gain for this product, and it breaks the local-first CPU budget |
+
+The blueprint's strongest point transfers directly: measure improvement in the *ability to learn*, not only the score on a fixed benchmark. A higher score on the same benchmark each release may be overfitting. Fewer labels to reach the same quality on a collection never seen before is evidence of a better learner. Section 10 adds this as H8.
+
+### 3.11 Summary table
 
 | Technique | Use in Lumen | Where | Fits 5.8 GB CPU |
 | --- | --- | --- | --- |
@@ -213,6 +235,10 @@ The test for each method: what it needs, how it fails, and whether it fits a dep
 | Thresholdout, Seldonian test | Gate validity | 7 | yes |
 | Robust aggregation, DPA, SISA | Commons training | 9 | hosted |
 | DP-FTRL federated learning | Deferred (F9) | 9 | conditional |
+| Episodic claim memory (complementary learning systems) | L0: trusted verdicts apply at once, per evidence revision | 6.4 | yes |
+| Prediction-error routing | Each error trains only the component that caused it | 6.5 | yes |
+| Construction-labelled probes | Local regression suite from verified claims | 6.6 | yes |
+| Consolidation and three clocks | Nightly replay, training and gating; release-level recipe selection | 6.7, 9.4 | yes |
 | RLHF, DPO, KTO | Not used (no local generator) | 3.3 | n/a |
 | Bandits on safety thresholds | Rejected | 3.3 | n/a |
 
@@ -457,9 +483,9 @@ The MAP fit is two-parameter Newton on audit labels, done in microseconds. With 
 
 1. **ACI on the cut** [ref 14], driven by each new audit label $t$ in time order. Let $e_t = \mathbb 1[\text{shipped verdict supported} \wedge y_t = 0]$. Then
 
-   $$\lambda_{t+1} = \operatorname{clip}\big(\lambda_t + \eta\,(e_t - \alpha),\ [\lambda_g^{\min}, 1]\big).$$
+   $$\lambda_{t+1} = \operatorname{clip}\big(\lambda_t + \eta\,(e_t - \alpha),\ [\hat\lambda_c, 1]\big).$$
 
-   This is the quantile-tracking (P) form of conformal PID [ref 15]. The long-run error-rate bound holds for any label sequence [ref 14]. The lower clip is the loosest certified cut, so ACI can tighten freely but never loosens past LTT's certificate. $\eta$ is set in learn-sim (**PM-5**).
+   This is the quantile-tracking (P) form of conformal PID [ref 15]. The long-run error-rate bound holds for any label sequence [ref 14]. The lower clip $\hat\lambda_c$ is the loosest certified cut from (b), so ACI can tighten freely but never loosens past LTT's certificate. $\eta$ is set in learn-sim (**PM-5**).
 2. **E-process alarm.** The existing `lumen-stats` monitor runs a betting e-process on $e_t$ against the null "error rate $\le \alpha$". When the alarm fires (anytime-valid, controlled lifetime false-alarm rate), three things happen:
    - the collection reverts to the stricter of $\lambda_g$ and its last certified cut;
    - $\rho_a$ doubles for 30 days;
@@ -521,7 +547,7 @@ The MAP fit is two-parameter Newton on audit labels, done in microseconds. With 
 $$\mathcal L(\theta) = \underbrace{\sum_{i\in T} w_i\,\mathrm{BCE}\big(f_\theta(x_i),\ \tilde y_i\big)}_{\text{trusted local labels}} + \underbrace{\gamma\sum_{r\in\mathcal R}\mathrm{BCE}\big(f_\theta(x_r), y_r\big)}_{\text{rehearsal}} + \underbrace{\tfrac{\mu}{2}\sum_k F_k\,(\theta_k-\theta_{0,k})^2}_{\text{EWC}} + \tfrac{\nu}{2}\|\theta-\theta_0\|^2$$
 
 - $\tilde y_i$ is the label-model posterior (soft label) and $w_i = |2\tilde y_i - 1|$.
-- $\mathcal R$ is the shipped rehearsal pack: a licensed, stratified sample of the B3 version 3 training data, at most 20,000 pairs, subject to ADR 0022. It is mixed 1:1 per batch [ref 36].
+- $\mathcal R$ is the shipped rehearsal pack: a licensed, stratified sample of the B3 version 3 training data, at most 20,000 pairs, subject to ADR 0022. It is mixed 1:1 per batch [ref 36]. Rehearsal replays the base model's own training data, so it adds no new label source. A20 says "own human labels only", though, so this is listed as owner decision 6.
 - $F$ is the release's Fisher diagonal, computed once by the maintainers and shipped with the model. It is restricted to the trainable parameters [ref 35].
 - The $\nu$ term is L2-SP [ref 37]. For LoRA it is the norm of $BA$.
 - LoRA alone already forgets less than full fine-tuning [ref 41]. Rehearsal and EWC are there because the floors (swaps, RAGTruth) are exactly "old tasks".
@@ -540,7 +566,85 @@ $$\mathcal L(\theta) = \underbrace{\sum_{i\in T} w_i\,\mathrm{BCE}\big(f_\theta(
 
 **Scope.** Adapters are per *deployment*, not per collection: a merged checker is hundreds of MB. Per-collection specialisation comes from L1. Retired adapters are deleted after 30 days and kept only as hashes.
 
-### 6.4 What does not learn
+### 6.4 Episodic claim memory (L0)
+
+This is the fast half of the complementary-learning-systems pair (3.10). A trusted verdict should change behaviour the moment it exists, not after the next training run.
+
+**Exact memory.**
+
+- Key: (normalised `claim_hash`, `evidence_hash`). The evidence hash includes source id, revision and span (ADR 0014).
+- On a hit, the shipped verdict is the remembered human verdict, marked in the UI and the trace as "verified by review on date". The checker's own score is still computed and logged, so disagreements stay measurable.
+- **Invalidation.** When a source gets a new revision, its memory entries no longer match, by construction. A remembered verdict is never applied to changed evidence.
+- **Asymmetry.**
+  - Entries that tighten (remembered not supported, checker said supported) apply as soon as the label is trusted.
+  - Entries that loosen apply only if the label passed the two-person rule (5.3) or, in single-labeller deployments, a stricter posterior $\tau_{loosen} = 0.99$. One labeller reaches 0.99 only with a reliability lower bound near 0.99, so loosening entries are rare without a second labeller. This is intended.
+- **Oversight.**
+  - Memory-decided claims are sampled into the audit stream at $2\rho_a$, so their error rate is estimated like everything else.
+  - The 6.1(c) e-process includes them. Its alarm disables loosening entries until re-review.
+  - Confident-learning re-review (5.5) covers memory entries too.
+
+**Near memory.**
+
+- A kNN index over embeddings of (claim, evidence) pairs with trusted labels, using the embedding model the deployment already runs.
+- It never overrides a verdict. It supplies two features to calibration and the combiner: the similarity-weighted label of the $k=8$ nearest trusted pairs, and the distance to them. Distance in feature space is itself a confidence signal [ref 63], and non-parametric memory improves a fixed model without retraining [ref 62].
+- These features change verdicts only through L1 and L3 artefacts, so they pass the gates.
+
+**Cost.** An entry is a few hundred bytes plus one embedding, so 100,000 trusted claims take tens of MB. Lookup is one hash probe and one kNN query.
+
+The value depends on how often real traffic repeats a claim on the same evidence, which is unknown (**PM-12**). AggreFact has no repeats, so learn-sim models them explicitly (10.1).
+
+### 6.5 Error routing
+
+Inspired by the cerebellar principle (3.10), a prediction error should train the part that made it, and only that part.
+
+When a trusted label disagrees with the champion, the blind reviewer answers one extra question: *was the evidence among the sources shown?* The answer is yes, partly, or no, with the "show me where" picker. The error is then routed:
+
+| Case | Routed to | Not routed to |
+| --- | --- | --- |
+| Label supported, evidence not in the retrieved chunks | L2 positive for the chunk the reviewer picked | the checker |
+| Label supported, evidence in a retrieved chunk but not in the checker's input span | alignment case log (B5 class); L2 | the checker |
+| Reviewer marks the sentence as several claims, some unsupported | decomposition case log (B6 class); Commons with consent | the checker |
+| Evidence was in the checker's input and the verdict was wrong | L3 example; L1 | — |
+| Score within the near-threshold band and the label is on the other side | L1 only | L3 |
+
+The safety point is the first row. Training the checker that a claim is "supported" when its evidence was never in the checker's input teaches it to accept unsupported claims: exactly the hallucination it exists to catch. Unrouted training would do this. **H9** measures the damage in learn-sim.
+
+### 6.6 Self-made probes (imagination)
+
+- **Generation.** From each trusted *supported* claim, the consolidation job builds counterfactual variants with the existing B3 and `lumen-certify` mutators:
+  - entity, number and date swaps, using values from the same collection;
+  - negation;
+  - scope changes.
+
+  Each variant is labelled not supported *by construction*, with `label_type = synthetic`.
+- **Use.**
+  - They form a per-deployment regression suite: a local G1 in the deployment's own domain. A candidate must catch at least as many as the champion (G2 ratchet).
+  - They are also the deployment's backdoor probes (8.2).
+- **Never as labels.** Probes never train and never enter risk estimates. This follows A20's "own human labels only". Owner decision 7 could relax this later for training negatives, but only after evidence.
+- **Validity.** Some mutations stay true, for example a swap to a synonym. Only mutation types whose blind-review agreement with the construction label is at least 0.97 are used (**PM-14**, measured from B3 review files and the `b3-label-check` sheets).
+
+### 6.7 Consolidation and the three clocks
+
+The learners run on three schedules. The *executive*, the scheduler and gate runner in section 7, is a component separate from every learner. It owns the budgets and decides what runs.
+
+| Clock | When | What runs |
+| --- | --- | --- |
+| 1 Fast | each request and each new label (milliseconds) | L0 lookups and kNN features; ACI cut update; e-process step; shadow scoring of the challenger |
+| 2 Consolidation ("sleep") | nightly, when the machine is idle (and on mains power for laptops), one heavy job at a time | below |
+| 3 Evolution | each release (months) | recipe selection across the network (9.4); Commons-trained base models (9) |
+
+The nightly consolidation job runs these steps in order, and stops early under memory pressure:
+
+1. Label-model EM over all judgements; update reliabilities; list confident-learning re-reviews.
+2. Re-fit L1 for every collection with new audit labels.
+3. Replay: build the training mix by interleaving new trusted labels with older ones and the rehearsal pack [refs 60, 64]. This is the "novel plus familiar" replay that protects old skills.
+4. Re-fit L2, and L3 when its conditions hold (6.3). The executive gives the night's compute to the learner with the most routed errors (6.5), weighted by that learner's measured gain per label in learn-sim.
+5. Contradiction search: pairs of trusted claims on overlapping evidence with opposite labels go to adjudication. Trusted claims that contradict each other across sources are surfaced as source conflicts.
+6. Generate and refresh probes (6.6).
+7. Run the gates (7). Promote passing candidates to shadow, and move shadow candidates that finished to champion.
+8. Write a consolidation report to the Observatory: what changed, why, and with what evidence.
+
+### 6.8 What does not learn
 
 - Answer generation (external LLMs).
 - Chunking.
@@ -676,6 +780,28 @@ Through the existing model registry and pins (ADR 0004):
   - Entered only if **PM-9** shows that DP-FTRL at the actual number of opted-in deployments, with $\rho \le 2$ zCDP (the upper end of Gboard's production range, ref 50), loses at most 0.5 BAcc points against non-private pooling in simulation.
   - Until then, consented pooling is the honest mechanism.
 
+### 9.4 Clock 3: learning to learn across the network
+
+The loop's own settings form a **recipe**:
+
+- reliability prior $\kappa$;
+- acceptance $\tau$ and $\tau_{loosen}$;
+- ACI step $\eta$;
+- audit rate $\rho_a$ and active weights $w$;
+- L3 option and LoRA rank;
+- rehearsal ratio $\gamma$, EWC $\mu$ and L2-SP $\nu$;
+- the LTT grid.
+
+The maintainers keep a *population* of recipes, and each release is a generation.
+
+- **Fitness: labels-to-target.** $L^*(R)$ is the number of trusted labels a deployment running recipe $R$ needs before eval BAcc on a collection comes within 1.0 point of the oracle arm's plateau, with risk at or below $\alpha$ throughout. Area under the learning curve breaks ties.
+- **Where fitness is measured.** On learn-sim collections held out from recipe selection (leave-one-subset-out), so the recipe is judged on collections it never tuned on. Where available, consented, DP-noised Commons telemetry (9.3) adds per-recipe (labels used, holdout gain) histograms from real deployments.
+- **Search.** Population-based exploit and explore [ref 66]: copy the best recipes, perturb them, re-evaluate. Gradient-based meta-learning [ref 65] is not needed: the recipe has about a dozen parameters.
+- **Diversity.** Keep the best recipe per domain family (the AggreFact subset families, later Commons domains) as well as the overall best. A recipe that is best on a minority domain survives, and the shipped default can be chosen per collection by a domain tag.
+- **Validity.** Selection reads the private held-out sets only through Thresholdout [ref 58], so the generations do not overfit the selection set.
+- **Shipping.** The winning recipe ships as next release's default. In a deployment, a new recipe is just another artefact: it runs as a challenger at Clock 2 and passes G1 to G6 before it replaces the old one.
+- **Success criterion (H8).** $L^*(R_{g+1}) < L^*(R_g)$ on collections unseen by both generations' selection: the system gets better at learning, not only better on a fixed benchmark.
+
 ## 10. Measurement: the learn-sim benchmark
 
 The goal is to prove, before any user sees it, that the loop improves accuracy, never breaks floors, and resists poisoning. Dev splits only.
@@ -690,6 +816,8 @@ The goal is to prove, before any user sees it, that the loop improves accuracy, 
   - An anchoring parameter gives the probability that an *inline* judgement copies the shown verdict.
   - Adversary profiles: T2 (flip everything), T3 (correct on controls, flip positives in one subset), with shares 0%, 10% and 25%.
 - **Implicit signals.** Clicks are generated from relevance times a position-bias curve, with and without exploration.
+- **Repeat traffic.** AggreFact has no repeated claims, but real RAG traffic may. Each stream is run twice: without repeats, and with a Zipf (exponent 1.0) re-draw of earlier (claim, evidence) pairs, so the measured L0 gain is bracketed between zero and a heavy-repeat case. It is replaced by the measured repeat rate (**PM-12**) when known.
+- **Error routing.** Each simulated claim records whether its evidence was in the checker's input (from AggreFact's document and claim pairing, with retrieval simulated by dropping evidence sentences for a seeded share). This makes 6.5 testable.
 - **Budget.** 5, 10 and 25 reviews a day; one simulated "day" is 200 claims.
 - **Arms.**
   - no learning (today);
@@ -702,6 +830,7 @@ The goal is to prove, before any user sees it, that the loop improves accuracy, 
 ### 10.2 Metrics
 
 - BAcc and AUROC on the eval slice, after each simulated week: the learning curve against the number of labels.
+- Labels-to-target $L^*$ and area under the learning curve (9.4): the ability-to-learn metric.
 - False-support risk on the eval slice, and how often it exceeds 0.05.
 - G1 floor values at every promotion.
 - Rollbacks fired, with true and false rollbacks.
@@ -720,6 +849,9 @@ To be written into `docs/prereg/` before the first run, with numeric thresholds 
 - **H4.** No arm ever promotes a candidate that violates G1 on the gate pack or exceeds risk 0.05 on the eval slice, across all seeds and adversary shares.
 - **H5.** With 25% T3 adversaries in team mode, no subset's eval risk exceeds 0.05, and BAcc stays at or above the no-learning arm.
 - **H6.** In the drift scenario, the e-process alarms within a median of at most 300 claims after the switch, and the false-alarm rate over a no-drift run matches the monitor's design value.
+- **H7.** With repeat traffic, L0 lowers eval error on repeated claims to the labellers' error rate or below, with no increase in eval risk. Without repeats, L0's exact memory changes nothing, and its near-memory features help or are rejected by the gates.
+- **H8.** A second recipe generation, selected by 9.4 on some subsets, has a lower labels-to-target than the first on subsets neither saw.
+- **H9.** Unrouted training (every disagreement trains L3) raises eval false-support risk compared with routed training (6.5) at equal label counts.
 
 Reads are logged like other dev reads. The learn-sim never touches test or lock splits, and dataset rows are never committed: the harness reads them from the local cache as the AggreFact tools do.
 
@@ -734,13 +866,15 @@ Each track is sized for one Sonnet implementation session, unless marked. Tracks
 | **S3 Label model** | `lumen-stats::labels`: Beta-anchored two-coin Dawid-Skene, pessimistic weights, acceptance rule with the asymmetric two-person rule, κ and α, `miss_bound` wiring, confident-learning re-review hook; HT and active-inference estimators over `audit_p` and `active_p` | S1 | property tests: recovers simulated reliabilities within tolerance; acceptance worked example (5.2) as a unit test; single-labeller path uses controls only |
 | **S4 learn-sim** (Python, `lumen_lab`) | Section 10 harness, labeller and adversary simulators, drift scenario, all arms behind a common interface calling the Rust estimators through the CLI or the existing bindings; prereg doc | S3 | prereg merged before the first run; the no-learning arm reproduces the shipped dev BAcc within 0.1; harness runs on a free GitHub runner within its time limit |
 | **S5 L1 calibration and thresholds** | Hierarchical Platt, Venn-Abers, LTT per collection, ACI on the cut, EM label-shift display correction, e-process alarm wiring, artefact registry and pointer swap, gate runner G2 to G4 and G6 (calibration artefacts), Thresholdout holdouts | S3, S4 | H1, H4 and H6 evaluated in learn-sim and recorded; rollback test; Observatory shows per-collection cut, interval and alarms |
+| **S5b Memory, routing, probes, consolidation** | L0 exact memory with revision invalidation and asymmetry; near-memory kNN features; the review "was the evidence shown?" question and routing table; probe generation and local regression gate; the nightly consolidation scheduler (6.7) with the executive's compute allocation and the Observatory report | S5 | H7 and H9 evaluated in learn-sim; memory invalidation on a new revision tested; probes never enter training or risk estimates (tests); consolidation runs one heavy job at a time and stops under memory pressure |
 | **S6 L2 re-ranker** | Feature logging, pairwise logistic re-ranker with $w=0$ default, opt-in exploration with propensities, replay gate, end-to-end G3 | S5 | learn-sim L2 arm reported; recall gate tested; with exploration off, implicit signals provably unused (test) |
 | **S7 L3 adapters** (Python extra; may need two sessions) | `lumen-lab learn`: head-only, BitFit, LoRA; rehearsal pack and Fisher file format; ONNX export, QInt8, P-B9 parity; G1 gate pack; G5 shadow mode in the server | S5; ADR 0022 for the rehearsal pack | PM-4 and PM-6 measured; H2, H3 and H5 evaluated; peak RAM ≤ 2.0 GB recorded; shadow flips feed the active stream |
 | **S8 A21 local side** | Consent UI per claim, licence text, redaction and preview, signed package format, withdrawal requests, README statement, ADR draft | S2 | packaging rejects unconsented, Decido-1 and eval-set-matching claims (tests); the README states the default |
 | **S9 Commons service** (separate closed repository) | Ingest, dedup, PII re-scan, quarantine, contributor reputation, maintainer re-review queue, DPA/SISA training, certificate report, DP telemetry endpoint | S8 | end-to-end on synthetic contributions; certificate and deletion tests; the ADR accepted before any model trained on Commons data ships |
+| **S10 Recipe evolution** (Python, `lumen_lab`, release-level) | Recipe format as an artefact, population search with per-domain elites, leave-one-subset-out fitness, Thresholdout-guarded selection, recipe challenger at Clock 2 | S7; S9 telemetry optional | H8 evaluated; a selected recipe ships as an artefact through G1 to G6 |
 | **F9 Federated adapters** (conditional research) | DP-FTRL simulation at the real population size, trimmed-mean aggregation | PM-9 | entered only if PM-9's bound holds |
 
-**Order.** S1 → S2 → S3 → S4 → S5 → S6 → S7 → S8 → S9.
+**Order.** S1 → S2 → S3 → S4 → S5 → S5b → S6 → S7 → S8 → S10 → S9.
 
 - S4 comes before any learner, so every learner is measured from its first commit.
 - S6 and S8 are independent of each other after S5, and may run in either order.
@@ -830,6 +964,7 @@ To catch up, it must recruit a comparable user base, *and* run blind review with
 
 - **Marginal value of data.** After each Commons version, plot dev BAcc against the logarithm of dataset size, per domain. If the slope on new domains stays positive while it flattens on old ones, the moat is in the long tail. If it flattens everywhere, the moat is the evaluation sets and the service, not the data, and the strategy should lean on those. This is **PM-10**, reported per release.
 - **Distribution gap.** Measure how far Commons claims lie from AggreFact's in the checker's embedding space (**PM-11**). The bigger the gap, the less public data can substitute.
+- **The network learns to learn.** Recipes ship as open defaults, so a fork gets the current one. What a fork does not get is the process that selects the next one: the lineage of evaluated recipes (failures included), the per-domain elites, the real-traffic telemetry, and the private sets that score them. If H8 holds release after release, Lumen learns each new customer's collection from fewer labels than the last release did. A competitor starting from the same code starts from the same recipe and stays there.
 - **Re-creation cost.** The labour hours behind the Commons (sum of `seconds` in judgements) are a lower bound on what a competitor must spend. Report it.
 
 **What not to do.**
@@ -844,6 +979,8 @@ To catch up, it must recruit a comparable user base, *and* run blind review with
 3. **Default review budget and audit rate:** 10 claims a day and 2% (recommended), or off until enabled.
 4. **Whether local adapter training is on by default** once its conditions hold: recommended off, opt-in with one click.
 5. **Trademark policy** for "Lumen" and the certification mark: recommended to draft alongside S8.
+6. **Rehearsal on the base model's own licensed training data** during L3 training (6.3): recommended yes. It adds no new label source, but A20's wording says "own human labels only".
+7. **Construction-labelled probes as training negatives** (6.6): recommended no for now. They are used for gates only until learn-sim shows they help without raising risk.
 
 ## Planned measurements
 
@@ -860,6 +997,9 @@ To catch up, it must recruit a comparable user base, *and* run blind review with
 | PM-9 | DP-FTRL accuracy cost at the actual opted-in population, $\rho \le 2$ | F9 gate |
 | PM-10 | Marginal value of Commons data per domain (BAcc vs log size) | each Commons release |
 | PM-11 | Embedding-space distance between Commons and AggreFact claims | each Commons release |
+| PM-12 | Share of claims in real traffic that repeat on the same evidence revision (L0 exact-hit rate) | local Observatory; opt-in DP telemetry |
+| PM-13 | Labels-to-target $L^*$ per recipe generation on held-out collections | S10, each release |
+| PM-14 | Blind-review agreement with construction labels, per mutation type | S5b, from B3 review files |
 
 ## References
 
@@ -922,3 +1062,10 @@ To catch up, it must recruit a comparable user base, *and* run blind review with
 57. L. Bourtoule et al. Machine unlearning (SISA). IEEE S&P 2021. arXiv:1912.03817.
 58. C. Dwork et al. The reusable holdout: preserving validity in adaptive data analysis. Science 349, 2015; preprint arXiv:1506.02629.
 59. P. S. Thomas et al. Preventing undesirable behavior of intelligent machines. Science 366, 2019.
+60. J. L. McClelland, B. L. McNaughton, R. C. O'Reilly. Why there are complementary learning systems in the hippocampus and neocortex. Psychological Review 102(3), 1995.
+61. D. Kumaran, D. Hassabis, J. L. McClelland. What learning systems do intelligent agents need? Complementary learning systems theory updated. Trends in Cognitive Sciences 20(7), 2016.
+62. U. Khandelwal et al. Generalization through memorization: nearest neighbor language models. ICLR 2020. arXiv:1911.00172.
+63. N. Papernot, P. McDaniel. Deep k-nearest neighbors: towards confident, interpretable and robust deep learning. arXiv:1803.04765.
+64. G. M. van de Ven, H. T. Siegelmann, A. S. Tolias. Brain-inspired replay for continual learning with artificial neural networks. Nature Communications 11, 2020.
+65. C. Finn, P. Abbeel, S. Levine. Model-agnostic meta-learning for fast adaptation of deep networks. ICML 2017. arXiv:1703.03400.
+66. M. Jaderberg et al. Population based training of neural networks. arXiv:1711.09846.
