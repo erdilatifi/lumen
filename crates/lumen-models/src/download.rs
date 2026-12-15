@@ -1,8 +1,12 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use lumen_core::{Error, Result};
 
 use crate::registry::Spec;
+
+const IDLE: Duration = Duration::from_secs(60);
 
 pub fn models_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("LUMEN_MODELS_DIR") {
@@ -57,10 +61,7 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
     }
     let dir = root.join(spec.id);
     tokio::fs::create_dir_all(&dir).await?;
-    let client = reqwest::Client::builder()
-        .user_agent("lumen")
-        .build()
-        .map_err(|e| Error::Model(e.to_string()))?;
+    let client = client(IDLE)?;
     for (remote, local, sha256) in files(spec) {
         let target = dir.join(local);
         if target.exists() {
@@ -96,7 +97,7 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|e| Error::Model(e.to_string()))?
+            .map_err(|e| offline(&url, &e.to_string(), &target))?
         {
             bytes.extend_from_slice(&chunk);
             if let Some(total) = total {
@@ -108,9 +109,7 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
             }
         }
         checked(&url, &bytes, sha256)?;
-        let partial = target.with_extension("part");
-        tokio::fs::write(&partial, &bytes).await?;
-        tokio::fs::rename(&partial, &target).await?;
+        place(&target, &bytes).await?;
         tracing::info!(
             model = spec.id,
             file = remote,
@@ -119,6 +118,38 @@ pub async fn ensure(spec: &Spec, root: &Path) -> Result<PathBuf> {
         );
     }
     Ok(dir)
+}
+
+fn client(idle: Duration) -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent("lumen")
+        .connect_timeout(idle)
+        .read_timeout(idle)
+        .build()
+        .map_err(|e| Error::Model(e.to_string()))
+}
+
+async fn place(target: &Path, bytes: &[u8]) -> Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let partial = target.with_extension(format!(
+        "{}-{}.part",
+        std::process::id(),
+        WRITES.fetch_add(1, Ordering::Relaxed)
+    ));
+    let moved = match tokio::fs::write(&partial, bytes).await {
+        Ok(()) => tokio::fs::rename(&partial, target).await,
+        Err(e) => Err(e),
+    };
+    match moved {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&partial).await;
+            match target.exists() {
+                true => Ok(()),
+                false => Err(e.into()),
+            }
+        }
+    }
 }
 
 fn offline(url: &str, cause: &str, target: &Path) -> Error {
@@ -133,6 +164,53 @@ fn offline(url: &str, cause: &str, target: &Path) -> Error {
 mod tests {
     use super::*;
     use crate::registry::SPECS;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn downloads_of_one_file_that_finish_together_all_land() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("model.onnx");
+        let bytes = std::sync::Arc::new(vec![7u8; 2 << 20]);
+        for _ in 0..5 {
+            let _ = std::fs::remove_file(&target);
+            let writers: Vec<_> = (0..8)
+                .map(|_| {
+                    let (target, bytes) = (target.clone(), bytes.clone());
+                    tokio::spawn(async move { place(&target, &bytes).await })
+                })
+                .collect();
+            for writer in writers {
+                writer.await.unwrap().unwrap();
+            }
+            assert_eq!(std::fs::read(&target).unwrap(), *bytes);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_download_that_stops_sending_fails_instead_of_hanging() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut peer, _) = listener.accept().await.unwrap();
+            let _ = peer.read(&mut [0; 1024]).await;
+            let head = b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nabc";
+            peer.write_all(head).await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        let mut response = client(Duration::from_millis(500))
+            .unwrap()
+            .get(url)
+            .send()
+            .await
+            .unwrap();
+        let read = tokio::time::timeout(Duration::from_secs(20), async {
+            while response.chunk().await?.is_some() {}
+            Ok::<_, reqwest::Error>(())
+        });
+        assert!(read.await.expect("the download hung").is_err());
+        server.abort();
+    }
 
     #[test]
     fn downloads_must_match_their_pinned_checksum() {

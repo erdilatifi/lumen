@@ -13,7 +13,6 @@ onnx = ["dep:ort", "dep:tokenizers"]
 lumen-core.workspace = true
 lumen-llm.workspace = true
 ort = { workspace = true, optional = true }
-regex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -26,6 +25,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
+tempfile.workspace = true
 
 [[bench]]
 name = "models"
