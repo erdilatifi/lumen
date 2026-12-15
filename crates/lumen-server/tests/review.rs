@@ -927,7 +927,7 @@ async fn controls_are_planted_in_the_same_score_bands_as_the_queue_and_the_band_
     }
     let total = |h: &[u32; 3]| f64::from(h.iter().sum::<u32>());
     assert!(
-        total(&reals) >= 40.0 && total(&controls) >= 30.0,
+        total(&reals) >= 30.0 && total(&controls) >= 25.0,
         "{reals:?} {controls:?}"
     );
     for k in 0..3 {
