@@ -86,3 +86,30 @@ Pending. The B3 blind-review agreement files and `b3-label-check` sheets are not
 ## Not done here
 
 H1 to H9 belong to S5 to S7. The drift scenario's alarm needs S5's e-process: `lumen_lab.learnsim.metrics.detection_delay` and `false_alarms` are in place and tested.
+
+## S5: the L1 recipe on Linux
+
+Run 49664780352 (`learnsim-linux`, pull request 63, recipe at commit 0d676d8, ACI eta 0.02), rules from the prereg addendum of 2026-12-15, committed before the run. Files: `linux-s5.json`, and `linux-checks-s5.json` for V5.
+
+```
+lumen-lab learnsim s5 --seeds 0 1 2 3 4 --replicates 100 --out ../benchmarks/results/learnsim/linux-s5.json
+lumen-lab learnsim check --seeds 0 1 2 3 4 --replicates 100 --out ../benchmarks/results/learnsim/linux-checks.json
+```
+
+| Target | Result | Verdict |
+| --- | --- | --- |
+| H1: `l1` raises BAcc on at least 3 subsets after 200 labels and lowers none | 0 better and 0 worse on each of 5 seeds | **fail** |
+| H1 redesign: `l1-all`, every trusted label | 0 better and 0 worse on each of 5 seeds | **fail** |
+| H4: no false promotion | `l1`: 0 of 146 promotions | pass |
+| H4 redesign (not needed): `l1-gated` | 0 promotions, so it shows nothing. `l1-all`, reported beside it, made 42 false promotions of 667 | - |
+| H6: median alarm delay at most 300 claims, false-alarm rate at most 0.05 | `l1`: no alarm in any of 15 drift runs, false-alarm rate 0 | **fail** |
+| H6 redesign: `l1-all` | alarms in 4 of 15 runs, 9 alarms before the switch across the runs, no finite median; false-alarm rate 0 | **fail** |
+| V5: `oracle` (the same recipe on true labels) at least `none` | mean difference -0.15 | **fail** |
+
+Read plainly: L1 on this stream does not help. A collection gets 4 to 19 audit labels, under the 50 that Venn-Abers needs, and no looser cut can be certified because the gate charge `m` (at least 0.055) exceeds the cap of 0.05, so the recipe can only tighten. The audit-fed e-process has too few labels to see drift. These targets are not relaxed; one redesign each was run and no more.
+
+**PM-5** (ACI step, arm `l1-all`). Time in violation and final BAcc by eta: 0.005: 0, 69.10; 0.01: 0, 69.09; 0.02: 0.015, 68.87; 0.05: 0.023, 67.61; 0.1: 0.025, 65.24. The prereg rule chooses 0.005, and the default changes from 0.02 to 0.005 in this pull request. The H rows above were measured at 0.02; a rerun at 0.005 is recorded below when it finishes.
+
+**PM-7** (Thresholdout noise and query budget, stricter cuts queried against a holdout of 100 claims; 100 replicates a cell). Target: at most 0.05 of passes false. **Missed in every cell.** Share of passes false by noise, over budgets 5 to 50: 0: 0.27 to 0.28; 0.005: 0.35 to 0.37; 0.01: 0.33 to 0.40; 0.02: 0.39 to 0.43; 0.05: 0.48. At the defaults (noise 0.01, budget 20) it is 0.40, with a false pass in 0.54 of runs. A holdout of 100 claims is too small to separate close cuts, and noise only adds to it. Defaults are unchanged. This probe calls the gates on stricter cuts; in production a tightening move needs no gate, and no looser move can pass.
+
+**Gap remedy** (two-labeller rules for hard-band claims, sweep design). Kept only if the gap 1.2 trusted-label error is at most 0.05 without losing more than half the trusted labels. Matched controls at gap 1.2: none 0.147 (974 trusted), two 0.153 (946), unanimous 0.129 (822). Unmatched: 0.154 (13596), 0.112 (11096), 0.127 (10820). **Not met; the rule is not added to the label model.** At gap 0.6 it does not help either (matched 0.054, 0.067, 0.067).

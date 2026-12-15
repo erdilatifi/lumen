@@ -10,7 +10,7 @@ use crate::{Answer, EProcess, Sentence, StatsError, ThresholdGrid, fixed_sequenc
 
 pub const ALPHA: f64 = 0.05;
 pub const DELTA: f64 = 0.05;
-pub const DEFAULT_ETA: f64 = 0.02;
+pub const DEFAULT_ETA: f64 = 0.005;
 const GRID_STEP: f64 = 0.05;
 const TESTS: f64 = 3.0;
 const EPSILON: f64 = 1e-9;
