@@ -38,7 +38,6 @@ def fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     if _sidecar._sidecar is not None:
         _sidecar._sidecar.stop()
     _sidecar._sidecar = None
-    _sidecar._restarted = False
 
 
 def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> None:
@@ -187,3 +186,91 @@ def test_module_runs_the_binary_with_its_arguments(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(lumen_main, "binary", lambda: sys.executable)
     monkeypatch.setattr(sys, "argv", ["lumen_verify", "-c", "raise SystemExit(3)"])
     assert lumen_main.main() == 3
+
+
+ECHO = """
+import json, os, sys
+for line in sys.stdin:
+    request = json.loads(line)
+    reply = {"status": "supported", "sentences": [], "answer": request["answer"], "pid": os.getpid()}
+    print(json.dumps(reply), flush=True)
+"""
+
+
+def test_a_sidecar_that_gave_up_is_replaced_on_the_next_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake(tmp_path, monkeypatch, "raise SystemExit(1)\n")
+    with pytest.raises(lumen_verify.SidecarFailed):
+        lumen_verify.check(PASSAGE, [PASSAGE])
+    fake(tmp_path, monkeypatch, ECHO)
+    assert lumen_verify.check("second", [PASSAGE])["answer"] == "second"
+
+
+def test_an_interrupted_call_never_leaves_its_reply_for_the_next_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake(tmp_path, monkeypatch, ECHO)
+    lumen_verify.check("first", [PASSAGE])
+    assert _sidecar._sidecar is not None
+    waiting = _sidecar._sidecar.lines.get
+
+    def interrupted(timeout: float) -> str:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_sidecar._sidecar.lines, "get", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        lumen_verify.check("interrupted", [PASSAGE])
+    monkeypatch.setattr(_sidecar._sidecar.lines, "get", waiting)
+    assert lumen_verify.check("after", [PASSAGE])["answer"] == "after"
+
+
+def test_a_line_that_is_not_a_report_says_what_arrived(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake(
+        tmp_path,
+        monkeypatch,
+        "import sys\nsys.stdin.readline()\nprint('usage: lumen', flush=True)\n",
+    )
+    with pytest.raises(lumen_verify.SidecarFailed, match="usage: lumen"):
+        lumen_verify.check(PASSAGE, [PASSAGE])
+
+
+@unbundled
+def test_a_wrong_lumen_bin_is_named(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("LUMEN_BIN", str(tmp_path / "nowhere"))
+    with pytest.raises(lumen_verify.LumenNotFound, match="LUMEN_BIN is .*nowhere"):
+        lumen_verify.check(PASSAGE, [PASSAGE])
+
+
+@unbundled
+def test_module_without_a_binary_explains_instead_of_crashing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("LUMEN_BIN", raising=False)
+    monkeypatch.setenv("PATH", "")
+    assert lumen_main.main() == 127
+    assert "no lumen binary" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no fork on Windows")
+def test_a_forked_child_starts_its_own_sidecar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if sys.platform != "win32":
+        fake(tmp_path, monkeypatch, ECHO)
+        parent = lumen_verify.check("parent", [PASSAGE])["pid"]
+        read, write = os.pipe()
+        child = os.fork()
+        if child == 0:
+            try:
+                os.write(write, str(lumen_verify.check("child", [PASSAGE])["pid"]).encode())
+                _sidecar._discard()
+            finally:
+                os._exit(0)
+        os.close(write)
+        os.waitpid(child, 0)
+        assert int(os.read(read, 32)) != parent
+        os.close(read)
+        assert lumen_verify.check("parent again", [PASSAGE])["pid"] == parent

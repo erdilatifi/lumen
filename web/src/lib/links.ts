@@ -1,6 +1,6 @@
 const urlPattern = /https?:\/\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`.,;:!?]/g;
 
-export type Piece = { text: string; url?: string; live?: boolean };
+type Piece = { text: string; url?: string; live?: boolean };
 
 export function liveUrls(spans: string[]): Set<string> {
   return new Set(spans.flatMap((t) => Array.from(t.matchAll(urlPattern), (m) => m[0])));

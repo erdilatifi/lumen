@@ -73,4 +73,3 @@ def lexical(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     if _sidecar._sidecar is not None:
         _sidecar._sidecar.stop()
     _sidecar._sidecar = None
-    _sidecar._restarted = False

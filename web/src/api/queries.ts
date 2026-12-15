@@ -29,7 +29,7 @@ export const keys = {
 export const useHealth = () =>
   useQuery({ queryKey: keys.health, queryFn: () => backend().health(), refetchInterval: 15_000, retry: false });
 
-export const useCollections = () => useQuery({ queryKey: keys.collections, queryFn: () => backend().collections() });
+const useCollections = () => useQuery({ queryKey: keys.collections, queryFn: () => backend().collections() });
 
 export function useCollection() {
   const name = useApp((s) => s.collection);

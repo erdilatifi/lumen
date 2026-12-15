@@ -98,12 +98,7 @@ pub async fn chat(
     if query.trim().is_empty() {
         return Err(ApiError::bad_request("no user message"));
     }
-    let collection = body
-        .model
-        .strip_prefix("lumen/")
-        .filter(|c| !c.is_empty())
-        .unwrap_or("docs")
-        .to_string();
+    let collection = collection_of(&body.model)?.to_string();
     e.readable(&caller, &collection)?;
     super::guard::admit(&e)?;
     let req = AnswerRequest {
@@ -133,6 +128,16 @@ pub async fn chat(
         "lumen": meta(&events)
     }))
     .into_response())
+}
+
+fn collection_of(model: &str) -> ApiResult<&str> {
+    match model.strip_prefix("lumen/") {
+        Some(name) if !name.is_empty() => Ok(name),
+        _ if model.is_empty() => Ok("docs"),
+        _ => Err(ApiError::bad_request(format!(
+            "unknown model `{model}`; name a collection as `lumen/<collection>`, listed by GET /v1/models"
+        ))),
+    }
 }
 
 struct Head {

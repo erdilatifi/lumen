@@ -4,7 +4,7 @@ declare const __REPLAY__: boolean;
 
 const API_KEY = "lumen.apiKey";
 
-export const replayRequested = (): boolean =>
+const replayRequested = (): boolean =>
   __REPLAY__ || new URLSearchParams(window.location.search).has("replay") || localStorage.getItem("lumen.mode") === "replay";
 
 const live = () => new LiveBackend("", localStorage.getItem(API_KEY) ?? undefined);

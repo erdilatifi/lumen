@@ -9,6 +9,7 @@ mod verify;
 
 use std::cell::Cell;
 use std::io::{IsTerminal, Write};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -96,6 +97,7 @@ enum Command {
             long,
             short,
             default_value_t = 5,
+            value_parser = hit_count,
             help = "Number of passages to return"
         )]
         k: usize,
@@ -136,11 +138,9 @@ enum Command {
     Serve {
         #[arg(
             long,
-            env = "LUMEN_HOST",
-            default_value = "127.0.0.1",
-            help = "Address to listen on"
+            help = "Address to listen on [default: LUMEN_HOST, else 127.0.0.1]"
         )]
-        host: String,
+        host: Option<String>,
         #[arg(long, short, default_value_t = 7700, help = "Port to listen on")]
         port: u16,
         #[arg(
@@ -352,7 +352,7 @@ INPUT is a lumen-verify/0.1 request as JSON, or JSONL with one request per line;
         backend: Option<String>,
         #[arg(
             long,
-            conflicts_with_all = ["input", "answer", "out", "json", "fail_on", "certificate"],
+            conflicts_with_all = ["input", "answer", "map", "out", "json", "fail_on", "certificate"],
             help = "Read one request per line from stdin and write one report or error line per request to stdout"
         )]
         stdio: bool,
@@ -399,7 +399,7 @@ Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs l
             default_value_t = 30,
             help = "Keep revisions superseded fewer than this many days ago"
         )]
-        days: i64,
+        days: u32,
     },
 }
 
@@ -926,10 +926,11 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
             }
-            let addr = format!("{host}:{port}")
-                .parse()
-                .context("invalid host or port")?;
-            eprintln!("{}", serve_banner(&config, &host, port));
+            let host = host
+                .or_else(|| std::env::var("LUMEN_HOST").ok().filter(|h| !h.is_empty()))
+                .unwrap_or_else(|| "127.0.0.1".into());
+            let addr = listen_address(&host, port).await?;
+            eprintln!("{}", serve_banner(&config, addr));
             let engine = Engine::new(config)?;
             let mount = lumen_server::certify::Mount {
                 certificate,
@@ -1353,7 +1354,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         }
         Command::Gc { days } => {
             let store = lumen_store::Store::open(&config.db_path())?;
-            let cutoff = lumen_core::now_ms() - days * 86_400_000;
+            let cutoff = lumen_core::now_ms() - i64::from(days) * 86_400_000;
             let pruned = store.prune_revisions(cutoff)?;
             println!(
                 "pruned {pruned} document revisions superseded more than {days} days ago and not cited by a test set or trace"
@@ -1400,13 +1401,38 @@ fn profile_line() -> String {
     )
 }
 
-fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
+async fn listen_address(host: &str, port: u16) -> Result<SocketAddr> {
+    let name = host.trim_start_matches('[').trim_end_matches(']');
+    let found: Vec<SocketAddr> = tokio::net::lookup_host((name, port))
+        .await
+        .with_context(|| {
+            format!(
+                "cannot listen on `{host}` (--host, LUMEN_HOST or `host` in lumen.toml); give an IP address such as 127.0.0.1 or ::1"
+            )
+        })?
+        .collect();
+    found
+        .iter()
+        .find(|a| a.is_ipv4())
+        .or_else(|| found.first())
+        .copied()
+        .with_context(|| format!("`{host}` names no address"))
+}
+
+fn hit_count(text: &str) -> std::result::Result<usize, String> {
+    text.parse()
+        .ok()
+        .filter(|k| (1..=100).contains(k))
+        .ok_or_else(|| format!("`{text}` is not a number of hits from 1 to 100"))
+}
+
+fn serve_banner(config: &ServerConfig, addr: SocketAddr) -> String {
     let web = match &config.web_dir {
         Some(dir) if web_build_is_stale(dir) => format!(
-            "web app   http://{host}:{port}  ({})\n          STALE: web/src changed after this build; run `pnpm --dir web build`",
+            "web app   http://{addr}  ({})\n          STALE: web/src changed after this build; run `pnpm --dir web build`",
             dir.display()
         ),
-        Some(dir) => format!("web app   http://{host}:{port}  ({})", dir.display()),
+        Some(dir) => format!("web app   http://{addr}  ({})", dir.display()),
         None => "web app   not found: API only (download a release archive, or run `pnpm --dir web build`)".into(),
     };
     let cached = std::fs::read_dir(&config.models_dir).is_ok_and(|mut d| d.next().is_some());
@@ -1418,7 +1444,7 @@ fn serve_banner(config: &ServerConfig, host: &str, port: u16) -> String {
     [
         format!("lumen {}", env!("CARGO_PKG_VERSION")),
         web,
-        format!("api       http://{host}:{port}/v1  (docs at /openapi.json)"),
+        format!("api       http://{addr}/v1  (docs at /openapi.json)"),
         format!("data      {}", config.data_dir.display()),
         format!("configs   {}", config.configs_dir.display()),
         format!("models    {}  ({models})", config.models_dir.display()),
@@ -1458,6 +1484,11 @@ async fn ingest(
 ) -> Result<()> {
     let engine = Engine::new(config)?;
     let pipeline = engine.pipeline(pipeline.as_deref())?;
+    anyhow::ensure!(
+        engine.store.collection(collection)?.is_some()
+            || lumen_server::engine::valid_collection_name(collection),
+        "collection name `{collection}` must be 1-64 characters of letters, digits, '-' or '_'"
+    );
     let scratch = engine.config.data_dir.join("scratch");
     let loaded = lumen_ingest::load(&IngestSource::parse(source), &scratch, &|done, total| {
         if done == total || done.is_multiple_of(25) {
@@ -1851,5 +1882,36 @@ mod tests {
         assert_eq!(out.stdout, "");
         assert!(out.stderr.starts_with("error: "));
         assert_eq!(out.code, 1);
+    }
+
+    #[tokio::test]
+    async fn serve_accepts_a_host_name_and_an_ipv6_address() {
+        let addr = super::listen_address("localhost", 7700).await.unwrap();
+        assert!(addr.ip().is_loopback() && addr.port() == 7700);
+        for host in ["::1", "[::1]"] {
+            let addr = super::listen_address(host, 1).await.unwrap();
+            assert_eq!(addr.to_string(), "[::1]:1");
+        }
+        let err = super::listen_address("no such host", 1).await.unwrap_err();
+        assert!(err.to_string().contains("cannot listen on `no such host`"));
+    }
+
+    #[test]
+    fn a_field_map_that_stdio_would_ignore_is_refused() {
+        let args = ["lumen", "verify", "--stdio", "--map", "answer=response"];
+        assert!(Cli::try_parse_from(args).is_err());
+    }
+
+    #[test]
+    fn counts_that_would_show_nothing_or_overflow_are_refused() {
+        for args in [
+            ["lumen", "query", "x", "-k", "0"],
+            ["lumen", "query", "x", "-k", "101"],
+        ] {
+            assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
+        }
+        assert!(Cli::try_parse_from(["lumen", "query", "x", "-k", "100"]).is_ok());
+        assert!(Cli::try_parse_from(["lumen", "gc", "--days", "-1"]).is_err());
+        assert!(Cli::try_parse_from(["lumen", "gc", "--days", "99999999999"]).is_err());
     }
 }

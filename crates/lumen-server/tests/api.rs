@@ -5,7 +5,8 @@ use axum::http::{Request, StatusCode};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use lumen_core::config::PipelineConfig;
-use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
+use lumen_core::types::{DocKind, IndexStatus, LlmPolicy, SourceDoc};
+use lumen_ingest::Loaded;
 use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::access::Caller;
 use lumen_server::mock::MockOptions;
@@ -2642,4 +2643,168 @@ async fn changes_through_the_api_are_audited() {
     assert_eq!(status, StatusCode::OK);
     let (_, events) = call_as(&engine, &admin, "GET", "/v1/audit?limit=1", None).await;
     assert_eq!(events[0]["path"], "/mcp#list_collections");
+}
+
+#[tokio::test]
+async fn requests_that_would_be_half_ignored_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let refused = [
+        (
+            "POST",
+            "/v1/collections/docs/ingest",
+            json!({ "source": "a", "urls": ["https://example.com"] }),
+            "not both",
+        ),
+        (
+            "PUT",
+            "/v1/experiments",
+            json!({
+                "experiment": { "id": "mine", "name": "mine", "stage": "dev", "data_source": "local", "created_at": 0 },
+                "results": [{ "id": "r", "experiment_id": "theirs", "config_name": "c", "config": {},
+                    "metrics": {}, "intervals": {}, "created_at": 0 }]
+            }),
+            "names experiment theirs",
+        ),
+        (
+            "POST",
+            "/v1/keys",
+            json!({ "name": "  " }),
+            "key name is empty",
+        ),
+        (
+            "POST",
+            "/v1/eval-sets",
+            json!({ "collection": "docs", "name": " " }),
+            "eval set name is empty",
+        ),
+    ];
+    for (method, uri, body, why) in refused {
+        let (status, problem) = call_json(&engine, method, uri, Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {problem}");
+        assert!(
+            problem["detail"].as_str().unwrap().contains(why),
+            "{uri}: {problem}"
+        );
+    }
+    assert!(engine.store.experiments().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn mcp_refuses_what_it_cannot_act_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    for body in [json!(5), json!([])] {
+        let (status, reply) = call_json(&engine, "POST", "/mcp", Some(body.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(reply["error"]["code"], -32600, "{body}: {reply}");
+    }
+    let note = json!([{ "jsonrpc": "2.0", "method": "notifications/initialized" }]);
+    let (status, _) = call(&engine, "POST", "/mcp", Some(note)).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let span = mcp_tool(&engine, "get_source", json!({ "document_id": "d" })).await;
+    assert_eq!(span["result"]["isError"], true, "{span}");
+    assert!(
+        span["result"]["structuredContent"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("`start` is required"),
+        "{span}"
+    );
+    let both = json!({ "collection": "docs", "source": "a", "urls": ["https://example.com"] });
+    let indexed = mcp_tool(&engine, "index_source", both).await;
+    assert!(
+        indexed["result"]["structuredContent"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not both"),
+        "{indexed}"
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_openai_model_is_refused_instead_of_answered_from_docs() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let chat = json!({ "model": "handbook", "messages": [{ "role": "user", "content": "q" }] });
+    let (status, body) = call_json(&engine, "POST", "/v1/chat/completions", Some(chat)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["detail"]
+            .as_str()
+            .unwrap()
+            .contains("lumen/<collection>"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn an_ingest_that_fails_marks_its_index_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let collection = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let pipeline = e.pipeline(None).unwrap();
+    let broken = Loaded {
+        docs: Box::new(std::iter::from_fn(|| panic!("the source broke"))),
+        ..Default::default()
+    };
+    e.ingest(&collection, broken, &pipeline, |_, _| {})
+        .await
+        .unwrap_err();
+    let indexes = e.store.indexes(&collection.id).unwrap();
+    assert_eq!(indexes.len(), 1);
+    assert_eq!(indexes[0].status, IndexStatus::Failed);
+}
+
+#[tokio::test]
+async fn a_build_that_dies_is_interrupted_not_left_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let collection = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let pipeline = e.pipeline(None).unwrap();
+    let (job, _) = e
+        .start_ingest(collection.clone(), pipeline.clone(), None, |_| async {
+            if true {
+                panic!("the fetch died");
+            }
+            Ok(Loaded::default())
+        })
+        .unwrap();
+    for _ in 0..200 {
+        let status = e.store.job(&job.id).unwrap().unwrap().status;
+        if status != "running" && status != "queued" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(e.store.job(&job.id).unwrap().unwrap().status, "interrupted");
+    let reply = mcp_tool(&e, "job_status", json!({ "job_id": job.id })).await;
+    assert!(reply.to_string().contains("interrupted"), "{reply}");
+
+    let loaded = Loaded {
+        docs: Box::new(std::iter::once(Ok(SourceDoc {
+            uri: "a.md".into(),
+            title: "a".into(),
+            kind: DocKind::Markdown,
+            language: None,
+            text: "A page.".into(),
+        }))),
+        total: 1,
+        ..Default::default()
+    };
+    let (engine, target) = (e.clone(), collection.clone());
+    let task = tokio::spawn(async move {
+        engine
+            .ingest(&target, loaded, &pipeline, |_, _| panic!("died mid build"))
+            .await
+    });
+    assert!(task.await.is_err());
+    let indexes = e.store.indexes(&collection.id).unwrap();
+    assert_eq!(indexes[0].status, IndexStatus::Interrupted);
 }

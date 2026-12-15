@@ -10,7 +10,7 @@ export interface Profile {
   dominant: number;
 }
 
-export interface Reading {
+interface Reading {
   order: Uint32Array;
   offsets: Uint32Array;
 }
@@ -35,7 +35,7 @@ export function readingOrder(documents: ArrayLike<number>, starts: ArrayLike<num
   return { order, offsets };
 }
 
-export function documentLengths(reading: Reading): Uint32Array {
+function documentLengths(reading: Reading): Uint32Array {
   const out = new Uint32Array(Math.max(0, reading.offsets.length - 1));
   for (let d = 0; d < out.length; d++) out[d] = reading.offsets[d + 1]! - reading.offsets[d]!;
   return out;
@@ -48,7 +48,7 @@ export function sourceKey(uri: string): string {
   return parts.length > 1 ? parts.slice(-3, -1).join("/") : "·";
 }
 
-export interface Sources {
+interface Sources {
   keys: string[];
   ofDocument: Uint16Array;
 }
@@ -100,7 +100,7 @@ export interface Corpus {
   profile: Profile;
 }
 
-export interface CorpusMeta {
+interface CorpusMeta {
   documents: { title: string; uri: string }[];
   clusters: { id: number; label: string }[];
 }

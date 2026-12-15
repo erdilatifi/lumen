@@ -45,7 +45,7 @@ function Segments<T extends string>({ label, options, value, names, disabled, on
   );
 }
 
-export interface PanelProps {
+interface PanelProps {
   prefs: Prefs;
   profile: Profile;
   count: number;

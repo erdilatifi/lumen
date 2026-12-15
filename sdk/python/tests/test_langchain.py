@@ -61,3 +61,14 @@ def test_real_verifier(lexical: None) -> None:
         step.invoke({"answer": "The moon is made of cheese.", "documents": [PASSAGE]})["grounded"]
         is False
     )
+
+
+def test_a_single_context_string_is_one_passage_not_one_per_character() -> None:
+    seen: list[object] = []
+
+    def checker(answer: str, passages: object, **options: object) -> dict[str, object]:
+        seen.append(passages)
+        return report_with("supported")
+
+    GroundingCheck(checker=checker).invoke({"answer": "A.", "context": PASSAGE})
+    assert seen == [[{"id": "p1", "text": PASSAGE}]]

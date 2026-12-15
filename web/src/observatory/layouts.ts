@@ -4,7 +4,7 @@ import type { Located } from "./model";
 
 export type LayoutKind = "clusters" | "order" | "source" | "relevance";
 
-export interface Group {
+interface Group {
   key: string;
   label: string;
   centre: Vec3;
@@ -17,7 +17,7 @@ export interface Ring {
   label: string;
 }
 
-export interface Layout {
+interface Layout {
   positions: Float32Array;
   groups: Group[];
   rings: Ring[];
@@ -67,7 +67,7 @@ function nearestSlotGap(slots: Float32Array): number {
   return gap;
 }
 
-export function crowding(cells: Cell[]): number {
+function crowding(cells: Cell[]): number {
   if (cells.length < 2) return 0;
   let total = 0;
   for (const a of cells) {
@@ -252,14 +252,14 @@ export function relevanceLayout(corpus: Corpus, tiers: Uint8Array, anchor: Vec3,
   return { positions, groups: [], rings };
 }
 
-export interface LayoutInput {
+interface LayoutInput {
   kind: LayoutKind;
   spacing: number;
   tiers: Uint8Array | null;
   anchor: Vec3 | null;
 }
 
-export function framed(layout: Layout, limit = 1): Layout {
+function framed(layout: Layout, limit = 1): Layout {
   const p = layout.positions;
   let reach = 0;
   for (let i = 0; i < p.length; i += 3) reach = Math.max(reach, Math.hypot(p[i]!, p[i + 1]!, p[i + 2]!));

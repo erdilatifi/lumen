@@ -325,7 +325,7 @@ impl LlmClient {
         let name = p.config.name.clone();
         let stream = async_stream::try_stream! {
             let _permit = permit;
-            let mut buffer = String::new();
+            let mut buffer = Vec::new();
             let mut bytes = bytes;
             let mut ended = false;
             'outer: loop {
@@ -334,13 +334,13 @@ impl LlmClient {
                 match chunk {
                     Some(chunk) => {
                         let chunk: Bytes = chunk.map_err(up)?;
-                        buffer.push_str(&String::from_utf8_lossy(&chunk));
+                        buffer.extend_from_slice(&chunk);
                     }
-                    None => buffer.push('\n'),
+                    None => buffer.push(b'\n'),
                 }
-                while let Some(newline) = buffer.find('\n') {
-                    let line: String = buffer.drain(..=newline).collect();
-                    match kind.parse(&line) {
+                while let Some(newline) = buffer.iter().position(|&b| b == b'\n') {
+                    let line: Vec<u8> = buffer.drain(..=newline).collect();
+                    match kind.parse(&String::from_utf8_lossy(&line)) {
                         StreamLine::Delta(text) => yield text,
                         StreamLine::Finish(text) => {
                             yield text;
@@ -618,6 +618,50 @@ connection: close
             socket.write_all(body.as_bytes()).await.unwrap();
         });
         format!("http://{address}/v1")
+    }
+
+    async fn split_reply_server(body: Vec<u8>, at: usize) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 4096];
+            let _ = socket.read(&mut request).await;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(&body[..at]).await.unwrap();
+            socket.flush().await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            socket.write_all(&body[at..]).await.unwrap();
+        });
+        format!("http://{address}/v1")
+    }
+
+    #[tokio::test]
+    async fn a_character_split_across_two_packets_arrives_whole() {
+        let body = format!(
+            "data: {}\n\ndata: [DONE]\n\n",
+            json!({"choices": [{"delta": {"content": "café €5"}}]})
+        )
+        .into_bytes();
+        let at = body.iter().position(|&b| b == 0xC3).unwrap() + 1;
+        let url = split_reply_server(body, at).await;
+        let client = LlmClient::new(vec![provider("split", &url, None)]).unwrap();
+        let request = ChatRequest {
+            messages: vec![],
+            model: None,
+            max_tokens: 8,
+            temperature: 0.0,
+        };
+        let text = client
+            .complete("default", LlmPolicy::LocalOnly, request)
+            .await
+            .unwrap();
+        assert_eq!(text, "café €5");
     }
 
     async fn closed_port_url() -> String {

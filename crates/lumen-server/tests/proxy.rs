@@ -153,6 +153,26 @@ async fn proxy_s1_refuses_a_non_loopback_bind() {
         ..config("http://127.0.0.1:9")
     };
     assert!(ProxyState::new(wildcard, None).is_err());
+    let no_time = ProxyConfig {
+        upstream_timeout: std::time::Duration::ZERO,
+        ..config("http://127.0.0.1:9")
+    };
+    let nothing_read = ProxyConfig {
+        max_response_bytes: 0,
+        ..config("http://127.0.0.1:9")
+    };
+    let no_permit = ProxyConfig {
+        verify_permits: 0,
+        ..config("http://127.0.0.1:9")
+    };
+    for (useless, flag) in [
+        (no_time, "--timeout"),
+        (nothing_read, "--max-response-bytes"),
+        (no_permit, "--permits"),
+    ] {
+        let err = ProxyState::new(useless, None).err().unwrap();
+        assert!(err.to_string().contains(flag), "{err}");
+    }
 }
 
 #[tokio::test]

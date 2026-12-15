@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Link, Styling } from "./model";
 import { rgbCss } from "./palette";
 
-export interface PlaneProps {
+interface PlaneProps {
   positions: Float32Array;
   styling: Styling;
   links: Link[];

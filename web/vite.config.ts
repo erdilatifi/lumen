@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -17,5 +18,10 @@ export default defineConfig(({ mode }) => ({
     proxy,
   },
   build: { chunkSizeWarningLimit: 1200 },
-  test: { environment: "jsdom", globals: false, setupFiles: ["./src/test/setup.ts"] },
+  test: {
+    environment: "jsdom",
+    globals: false,
+    setupFiles: ["./src/test/setup.ts"],
+    maxWorkers: Math.min(4, availableParallelism()),
+  },
 }));

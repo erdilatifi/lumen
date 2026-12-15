@@ -334,3 +334,32 @@ async fn stdio_answers_each_line_and_survives_a_bad_one() {
     assert_eq!(lines[2]["status"], "unsupported");
     assert_eq!(seen.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn stdio_answers_a_line_that_is_not_utf8_and_keeps_serving() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    workspace(dir.path(), "lexical");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lumen"))
+        .args(["verify", "--stdio"])
+        .current_dir(dir.path())
+        .env("LUMEN_DATA_DIR", dir.path().join("data"))
+        .env("LUMEN_CONFIGS_DIR", dir.path().join("configs"))
+        .env("LUMEN_MODELS_DIR", dir.path().join("models"))
+        .env_remove("LUMEN_PIPELINE")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(b"caf\xe9\n{}\n").unwrap();
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let replies = String::from_utf8(output.stdout).unwrap();
+    let kinds: Vec<Value> = replies
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap()["error"]["kind"].clone())
+        .collect();
+    assert_eq!(kinds, ["verify/invalid-request", "verify/invalid-request"]);
+}

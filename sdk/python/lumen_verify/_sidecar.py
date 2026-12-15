@@ -45,6 +45,8 @@ def binary() -> str:
         return str(bundled)
     configured = os.environ.get("LUMEN_BIN")
     if configured:
+        if shutil.which(configured) is None:
+            raise LumenNotFound(f"LUMEN_BIN is {configured!r}, which is not an executable file")
         return configured
     found = shutil.which("lumen")
     if found:
@@ -109,12 +111,14 @@ class Sidecar:
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
+            errors="replace",
             bufsize=1,
         )
         self.lines: queue.Queue[str | None] = queue.Queue()
         self.stderr: deque[str] = deque(maxlen=STDERR_LINES)
         threading.Thread(target=self._read_stdout, daemon=True).start()
-        threading.Thread(target=self._read_stderr, daemon=True).start()
+        self.stderr_reader = threading.Thread(target=self._read_stderr, daemon=True)
+        self.stderr_reader.start()
 
     def _read_stdout(self) -> None:
         assert self.process.stdout is not None
@@ -133,24 +137,36 @@ class Sidecar:
     def ask(self, request: dict[str, Any], timeout: float) -> dict[str, Any] | None:
         assert self.process.stdin is not None
         try:
-            self.process.stdin.write(json.dumps(request) + "\n")
-            self.process.stdin.flush()
-        except OSError:
-            return None
-        try:
+            try:
+                self.process.stdin.write(json.dumps(request) + "\n")
+                self.process.stdin.flush()
+            except OSError:
+                return None
             line = self.lines.get(timeout=timeout)
         except queue.Empty:
             self.stop()
             raise SidecarTimeout(
                 f"no answer from lumen verify --stdio within {timeout} s"
             ) from None
+        except BaseException:
+            self.stop()
+            raise
         if line is None:
             return None
-        reply: dict[str, Any] = json.loads(line)
+        try:
+            reply = json.loads(line)
+        except ValueError:
+            reply = None
+        if not isinstance(reply, dict):
+            self.stop()
+            raise SidecarFailed(
+                f"lumen verify --stdio sent a line that is not a report: {line.strip()[:200]!r}"
+            )
         return reply
 
     def failure(self) -> str:
-        self.process.wait(timeout=5)
+        self.stop()
+        self.stderr_reader.join(timeout=5)
         return "\n".join(self.stderr)
 
     def stop(self) -> None:
@@ -160,7 +176,16 @@ class Sidecar:
 
 _lock = threading.Lock()
 _sidecar: Sidecar | None = None
-_restarted = False
+
+
+def _forget_in_child() -> None:
+    global _lock, _sidecar
+    _lock = threading.Lock()
+    _sidecar = None
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forget_in_child)
 
 
 def _passages(passages: Sequence[str | dict[str, str]]) -> list[dict[str, str]]:
@@ -211,18 +236,19 @@ def _discard() -> None:
 
 
 def _ask(request: dict[str, Any], timeout: float) -> dict[str, Any]:
-    global _sidecar, _restarted
+    global _sidecar
+    restarted = False
     while True:
         if _sidecar is None:
             _sidecar = Sidecar(command())
         reply = _sidecar.ask(request, timeout) if _sidecar.alive() else None
         if reply is None:
-            if _restarted:
-                raise SidecarFailed(_sidecar.failure())
-            _restarted = True
-            _sidecar = Sidecar(command())
+            detail = _sidecar.failure()
+            _discard()
+            if restarted:
+                raise SidecarFailed(detail)
+            restarted = True
             continue
-        _restarted = False
         error = reply.get("error")
         if isinstance(error, dict):
             raise VerifyError(str(error.get("kind")), str(error.get("message")))
