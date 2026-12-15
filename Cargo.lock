@@ -2082,6 +2082,7 @@ dependencies = [
  "blake3",
  "futures",
  "lumen-core",
+ "lumen-stats",
  "regex",
  "reqwest",
  "rusqlite",

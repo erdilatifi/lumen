@@ -1,5 +1,6 @@
 mod claim_feedback;
 mod keyword;
+mod labels;
 mod learning;
 mod meta;
 mod qdrant;
@@ -10,6 +11,10 @@ mod vector;
 
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use keyword::KeywordIndex;
+pub use labels::{
+    AgreementReport, ClaimLabel, EstimateReport, LabelReport, LabelSettings, LabellerReport,
+    MissReport, status_name,
+};
 pub use learning::*;
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};

@@ -1,0 +1,359 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+use clap::Subcommand;
+use lumen_stats::labels::{
+    self, ControlTally, Decision, Item, ItemContext, NoiseReference, Settings, Unit, Vote,
+    total_inclusion,
+};
+use lumen_store::{LabelSettings, Store, status_name};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(clap::Args)]
+pub struct LabelsArgs {
+    #[arg(long, default_value_t = labels::ACCEPT_THRESHOLD, help = "Acceptance threshold tau")]
+    threshold: f64,
+    #[arg(
+        long,
+        default_value_t = 0.9,
+        help = "Population sensitivity of the Beta prior"
+    )]
+    prior_sensitivity: f64,
+    #[arg(
+        long,
+        default_value_t = 0.9,
+        help = "Population specificity of the Beta prior"
+    )]
+    prior_specificity: f64,
+    #[arg(long, default_value_t = 10.0, help = "Prior strength kappa")]
+    strength: f64,
+    #[arg(
+        long,
+        default_value_t = 0.2,
+        help = "Re-review a label whose class has less than this probability"
+    )]
+    rereview: f64,
+    #[arg(
+        long,
+        default_value_t = 0.05,
+        help = "Error level of the reviewer miss bound"
+    )]
+    miss_delta: f64,
+    #[arg(
+        long,
+        help = "A file with one claim hash per line to keep out of trusted labels"
+    )]
+    exclude_hashes: Option<PathBuf>,
+    #[arg(
+        long,
+        help = "Send re-review, second-label and adjudication claims to the review queue"
+    )]
+    enqueue: bool,
+    #[arg(long, help = "Include every claim's status in the report")]
+    detail: bool,
+}
+
+#[derive(Subcommand)]
+pub enum LearnAction {
+    #[command(
+        about = "Recompute labeller reliabilities and trusted labels from the local judgements",
+        long_about = "Recompute labeller reliabilities and trusted labels from the local judgements, and print the report as JSON.
+
+Blind and adjudication labels of non-control claims are the votes; planted controls only anchor each labeller's reliability and are never claim labels. A claim is trusted at a pessimistic posterior of 0.95 or more (or 0.05 or less); a supported label that would loosen a not-supported verdict needs two independent blind labels once two labellers are active. Reliabilities, claim statuses and the run summary are stored in the database. Exit codes: 0 done, 2 input error."
+    )]
+    Labels(LabelsArgs),
+    #[command(
+        about = "Fit the label model on a JSON input without a database",
+        long_about = "Fit the label model on a JSON input without a database, and print the result as JSON.
+
+INPUT is {\"items\": [{\"group\", \"audit\", \"champion_supported\", \"excluded\"}], \"votes\": [{\"item\", \"labeller\", \"supported\", \"blind\"}], \"controls\": [{\"tp\", \"fn\", \"tn\", \"fp\", \"natural\"}]} with one controls entry per labeller; optional keys are prior {sensitivity, specificity, strength}, threshold, rereview, miss_delta, pessimism, max_iterations and reference {negatives, missed, sentences}. Exit codes: 0 done, 2 input error."
+    )]
+    Fit {
+        #[arg(help = "A JSON file, or - for stdin")]
+        input: String,
+    },
+    #[command(
+        about = "Horvitz-Thompson and active-inference estimates from JSONL units",
+        long_about = "Horvitz-Thompson and active-inference estimates from JSONL units, printed as JSON.
+
+Each line is {\"audit_p\", \"active_p\", \"audit_drawn\", \"active_drawn\", \"label\", \"prediction\"}; label is the trusted 0 or 1 label when the claim was drawn and judged, prediction is the model's support probability. audit_only uses the audit draw alone; active_inference uses both draws with the total inclusion probability. Exit codes: 0 done, 2 input error."
+    )]
+    Estimate {
+        #[arg(help = "A JSONL file, or - for stdin")]
+        units: String,
+        #[arg(long, default_value_t = 0.95, help = "Confidence level")]
+        level: f64,
+    },
+}
+
+#[derive(Deserialize)]
+struct ItemIn {
+    #[serde(default)]
+    group: usize,
+    #[serde(default)]
+    audit: bool,
+    champion_supported: Option<bool>,
+    #[serde(default)]
+    excluded: bool,
+}
+
+#[derive(Deserialize)]
+struct VoteIn {
+    item: usize,
+    labeller: usize,
+    supported: bool,
+    #[serde(default = "yes")]
+    blind: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+struct ControlIn {
+    #[serde(default)]
+    tp: u64,
+    #[serde(default, rename = "fn")]
+    fn_: u64,
+    #[serde(default)]
+    tn: u64,
+    #[serde(default)]
+    fp: u64,
+    #[serde(default)]
+    natural: u64,
+}
+
+#[derive(Deserialize)]
+struct PriorIn {
+    sensitivity: Option<f64>,
+    specificity: Option<f64>,
+    strength: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct ReferenceIn {
+    negatives: u64,
+    missed: u64,
+    sentences: u64,
+}
+
+#[derive(Deserialize)]
+struct FitInput {
+    items: Vec<ItemIn>,
+    #[serde(default)]
+    votes: Vec<VoteIn>,
+    controls: Vec<ControlIn>,
+    prior: Option<PriorIn>,
+    threshold: Option<f64>,
+    rereview: Option<f64>,
+    miss_delta: Option<f64>,
+    pessimism: Option<f64>,
+    max_iterations: Option<usize>,
+    reference: Option<ReferenceIn>,
+}
+
+#[derive(Deserialize)]
+struct UnitIn {
+    audit_p: f64,
+    #[serde(default)]
+    active_p: f64,
+    #[serde(default)]
+    audit_drawn: bool,
+    #[serde(default)]
+    active_drawn: bool,
+    label: Option<f64>,
+    prediction: f64,
+}
+
+fn read(path: &str) -> Result<String> {
+    if path == "-" {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+        Ok(text)
+    } else {
+        std::fs::read_to_string(path).with_context(|| path.to_string())
+    }
+}
+
+fn decision_json(d: Decision) -> Value {
+    match d {
+        Decision::Trusted { supported } => {
+            json!({"status": status_name(d), "supported": supported})
+        }
+        _ => json!({"status": status_name(d), "supported": null}),
+    }
+}
+
+pub fn fit(path: &str) -> Result<Value> {
+    let input: FitInput =
+        serde_json::from_str(&read(path)?).context("input is not valid JSON for `learn fit`")?;
+    let mut settings = Settings::default();
+    if let Some(p) = input.prior {
+        settings.fit.prior.sensitivity = p.sensitivity.unwrap_or(settings.fit.prior.sensitivity);
+        settings.fit.prior.specificity = p.specificity.unwrap_or(settings.fit.prior.specificity);
+        settings.fit.prior.strength = p.strength.unwrap_or(settings.fit.prior.strength);
+    }
+    settings.threshold = input.threshold.unwrap_or(settings.threshold);
+    settings.rereview = input.rereview.unwrap_or(settings.rereview);
+    settings.miss_delta = input.miss_delta.unwrap_or(settings.miss_delta);
+    settings.fit.pessimism = input.pessimism.unwrap_or(settings.fit.pessimism);
+    settings.fit.max_iterations = input.max_iterations.unwrap_or(settings.fit.max_iterations);
+    settings.reference = input.reference.map(|r| NoiseReference {
+        negatives: r.negatives,
+        missed: r.missed,
+        sentences: r.sentences,
+    });
+    let items: Vec<Item> = input
+        .items
+        .iter()
+        .map(|i| Item {
+            group: i.group,
+            audit: i.audit,
+        })
+        .collect();
+    let context: Vec<ItemContext> = input
+        .items
+        .iter()
+        .map(|i| ItemContext {
+            champion_supported: i.champion_supported,
+            excluded: i.excluded,
+        })
+        .collect();
+    let votes: Vec<Vote> = input
+        .votes
+        .iter()
+        .map(|v| Vote {
+            item: v.item,
+            labeller: v.labeller,
+            supported: v.supported,
+            blind: v.blind,
+        })
+        .collect();
+    let controls: Vec<ControlTally> = input
+        .controls
+        .iter()
+        .map(|c| ControlTally {
+            true_positive: c.tp,
+            false_negative: c.fn_,
+            true_negative: c.tn,
+            false_positive: c.fp,
+            natural: c.natural,
+        })
+        .collect();
+    let a = labels::analyse(&items, &context, &votes, &controls, &settings)?;
+    let reliability: Vec<Value> = a
+        .model
+        .reliability
+        .iter()
+        .map(|r| {
+            json!({
+                "sensitivity": r.sensitivity, "specificity": r.specificity,
+                "sensitivity_lo": r.sensitivity_lo, "specificity_lo": r.specificity_lo,
+                "weight_sensitivity": r.weight_sensitivity, "weight_specificity": r.weight_specificity,
+                "controls": r.controls, "votes": r.votes, "weighted": r.weighted,
+            })
+        })
+        .collect();
+    let miss = match &a.miss_bound {
+        Ok(m) => json!({"upper": m.upper, "binding_tier": m.binding_tier, "error": null}),
+        Err(e) => json!({"upper": null, "binding_tier": null, "error": e.to_string()}),
+    };
+    Ok(json!({
+        "reliability": reliability,
+        "prevalence": a.model.prevalence,
+        "posterior": a.model.posterior,
+        "pessimistic": a.model.pessimistic,
+        "decisions": a.decisions.iter().map(|d| decision_json(*d)).collect::<Vec<_>>(),
+        "agreement": {
+            "doubly_labelled": a.agreement.doubly_labelled,
+            "labellers": a.agreement.labellers,
+            "kappa": a.agreement.kappa,
+            "alpha": a.agreement.alpha,
+            "adapter_training_permitted": a.agreement.permits_adapter_training(),
+        },
+        "miss_bound": miss,
+        "rereview": a.rereview,
+        "iterations": a.model.iterations,
+        "converged": a.model.converged,
+        "single_labeller": a.model.single_labeller,
+        "active_labellers": a.model.active_labellers,
+    }))
+}
+
+pub fn estimate(path: &str, level: f64) -> Result<Value> {
+    let text = read(path)?;
+    let rows: Vec<UnitIn> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(i, line)| serde_json::from_str(line).with_context(|| format!("line {}", i + 1)))
+        .collect::<Result<_>>()?;
+    let audit: Vec<Unit> = rows
+        .iter()
+        .map(|r| Unit {
+            inclusion: r.audit_p,
+            drawn: r.audit_drawn,
+            label: r.label,
+            prediction: r.prediction,
+        })
+        .collect();
+    let active: Vec<Unit> = rows
+        .iter()
+        .map(|r| Unit {
+            inclusion: total_inclusion(r.audit_p, r.active_p),
+            drawn: r.audit_drawn || r.active_drawn,
+            label: r.label,
+            prediction: r.prediction,
+        })
+        .collect();
+    let render = |e: labels::Estimate| {
+        json!({
+            "estimate": e.estimate, "std_error": e.std_error, "lower": e.lower, "upper": e.upper,
+            "population": e.population, "drawn": e.drawn, "labelled": e.labelled,
+        })
+    };
+    Ok(json!({
+        "audit_only": render(labels::horvitz_thompson(&audit, level)?),
+        "active_inference": render(labels::active_inference(&active, level)?),
+    }))
+}
+
+pub fn labels_report(store: &Store, args: &LabelsArgs) -> Result<Value> {
+    let mut settings = LabelSettings::default();
+    settings.stats.threshold = args.threshold;
+    settings.stats.fit.prior.sensitivity = args.prior_sensitivity;
+    settings.stats.fit.prior.specificity = args.prior_specificity;
+    settings.stats.fit.prior.strength = args.strength;
+    settings.stats.rereview = args.rereview;
+    settings.stats.miss_delta = args.miss_delta;
+    settings.enqueue = args.enqueue;
+    if let Some(path) = &args.exclude_hashes {
+        settings.exclude_hashes = std::fs::read_to_string(path)
+            .with_context(|| path.display().to_string())?
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect::<HashSet<_>>();
+    }
+    let mut report = store.recompute_labels(&settings)?;
+    if !args.detail {
+        report.labels.clear();
+    }
+    Ok(serde_json::to_value(report)?)
+}
+
+pub fn print(result: Result<Value>) -> Result<()> {
+    match result {
+        Ok(body) => {
+            println!("{body}");
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            std::process::exit(i32::from(crate::verify::INPUT_ERROR));
+        }
+    }
+}
