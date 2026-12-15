@@ -250,5 +250,15 @@ pub fn router(state: Arc<ProxyState>) -> Router {
 }
 
 pub async fn serve(state: Arc<ProxyState>, listener: TcpListener) -> std::io::Result<()> {
-    axum::serve(listener, router(state)).await
+    serve_until(state, listener, crate::api::shutdown_signal()).await
+}
+
+pub async fn serve_until(
+    state: Arc<ProxyState>,
+    listener: TcpListener,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    axum::serve(listener, router(state))
+        .with_graceful_shutdown(shutdown)
+        .await
 }

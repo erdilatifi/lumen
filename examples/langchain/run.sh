@@ -11,7 +11,7 @@ export PATH="$(dirname "$lumen"):$PATH"
 
 "$lumen" proxy --port 7702 --upstream "$upstream" --model "$model" > "$work/proxy.log" 2>&1 &
 proxy=$!
-trap 'kill $proxy 2> /dev/null; cat "$work/proxy.log"; rm -rf "$work"' EXIT
+trap 'kill $proxy 2> /dev/null; wait; cat "$work/proxy.log"; rm -rf "$work"' EXIT
 for _ in $(seq 1 100); do
   (exec 3<> /dev/tcp/127.0.0.1/7702) 2> /dev/null && break
   sleep 0.1

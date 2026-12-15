@@ -12,7 +12,7 @@ export OPENAI_API_KEY="$LUMEN_PROXY_TOKEN"
 mock=$!
 "$lumen" proxy --port 7792 --upstream http://127.0.0.1:7791/v1 --mode filter --assurance exact > /dev/null 2>&1 &
 proxy=$!
-trap 'kill $mock $proxy 2> /dev/null; rm -rf "$work"' EXIT
+trap 'kill $mock $proxy 2> /dev/null; wait; rm -rf "$work"' EXIT
 for _ in $(seq 1 100); do
   (exec 3<> /dev/tcp/127.0.0.1/7792) 2> /dev/null && break
   sleep 0.1

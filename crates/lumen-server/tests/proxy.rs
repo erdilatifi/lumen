@@ -801,3 +801,42 @@ async fn proxy_replies_leave_claim_rows() {
     assert_eq!(claims[0].verdict, "supported");
     assert!(!claims[0].evidence.is_empty());
 }
+
+#[tokio::test]
+async fn shutting_the_proxy_down_releases_the_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lumen.db");
+    let store = Arc::new(lumen_store::Store::open(&path).unwrap());
+    lumen_store::Store::keep_leases(&store, Duration::from_secs(10));
+    let held = Arc::downgrade(&store);
+    let mut captured = config(&mock(PASSAGE).await);
+    captured.capture = Some(lumen_server::capture::Capture {
+        store,
+        sampling: Default::default(),
+    });
+    let state = Arc::new(ProxyState::new(captured, None).unwrap());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(proxy::serve_until(state, listener, async {
+        let _ = stopped.await;
+    }));
+    let response = ask(&url, &grounded()).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    response.bytes().await.unwrap();
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(30), server)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    for _ in 0..400 {
+        if held.strong_count() == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(held.strong_count(), 0);
+    assert!(!dir.path().join("lumen.db-wal").exists());
+    std::fs::remove_file(&path).unwrap();
+}
