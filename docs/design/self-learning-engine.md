@@ -974,11 +974,16 @@ To catch up, it must recruit a comparable user base, *and* run blind review with
 
 ## 13. Owner decisions
 
-1. **Commons data-out licence and lag:** CDLA-Permissive-2.0 after 18 months (recommended), never, or immediately.
-2. **Licence for Commons-trained weights:** a community licence with the 10-user threshold (recommended) or Apache-2.0.
-3. **Default review budget and audit rate:** 10 claims a day and 2% (recommended), or off until enabled.
-4. **Whether local adapter training is on by default** once its conditions hold: recommended off, opt-in with one click.
-5. **Trademark policy** for "Lumen" and the certification mark: recommended to draft alongside S8.
+Decided by the owner on 2026-12-15:
+
+1. **Commons data-out licence and lag:** CDLA-Permissive-2.0, 18 months after each snapshot is frozen.
+2. **Licence for Commons-trained weights:** a community licence, free up to the 10-user threshold, with a commercial licence above it. The base tiers stay as today.
+3. **Default review budget and audit rate:** 10 claims a day and a 2% audit rate.
+4. **Local adapter training:** off by default, opt-in with one click once its conditions hold.
+5. **Trademark policy** for "Lumen" and the certification mark: drafted alongside S8.
+
+Open:
+
 6. **Rehearsal on the base model's own licensed training data** during L3 training (6.3): recommended yes. It adds no new label source, but A20's wording says "own human labels only".
 7. **Construction-labelled probes as training negatives** (6.6): recommended no for now. They are used for gates only until learn-sim shows they help without raising risk.
 
