@@ -153,6 +153,44 @@ jobs:
       - name: Quickstart pages
         run: cargo test -p lumen-cli --test quickstart
 
+  learn-sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Lint and types
+        working-directory: python
+        run: |
+          uv run ruff check lumen_lab/learnsim tests/test_learnsim.py
+          uv run ruff format --check lumen_lab/learnsim tests/test_learnsim.py
+          uv run mypy lumen_lab/learnsim tests/test_learnsim.py
+      - name: learn-sim tests
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/debug/lumen
+        run: uv run pytest -q tests/test_learnsim.py
+      - name: learn-sim smoke run
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/debug/lumen
+        run: |
+          start=$(date +%s)
+          uv run lumen-lab learnsim run --preset smoke --out "$RUNNER_TEMP/learnsim-smoke.json"
+          uv run lumen-lab learnsim check --replicates 20 --seeds 0 --out "$RUNNER_TEMP/learnsim-check.json"
+          echo "smoke and check took $(( $(date +%s) - start )) s"
+
   wheel:
     strategy:
       fail-fast: false
