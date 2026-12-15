@@ -1,4 +1,3 @@
-import hashlib
 import json
 import math
 import subprocess
@@ -175,7 +174,3 @@ def report(
         "timing": {label: dict(timings[label]) for label in labels},
         "t5": verdict(p50, auroc),
     }
-
-
-def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()

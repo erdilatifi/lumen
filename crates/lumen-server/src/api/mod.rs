@@ -144,18 +144,8 @@ async fn mcp_http(
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
     let audit = guard::AuditDetail(crate::mcp::called_tools(&body));
-    let response = match body {
-        Value::Array(batch) => {
-            let mut out = Vec::new();
-            for r in batch {
-                out.extend(crate::mcp::handle(&e, &caller, r).await);
-            }
-            Value::Array(out)
-        }
-        single => match crate::mcp::handle(&e, &caller, single).await {
-            Some(r) => r,
-            None => return axum::http::StatusCode::ACCEPTED.into_response(),
-        },
+    let Some(response) = crate::mcp::respond(&e, &caller, body).await else {
+        return axum::http::StatusCode::ACCEPTED.into_response();
     };
     (Extension(audit), Json(response)).into_response()
 }
@@ -289,7 +279,7 @@ pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()>
     .await
 }
 
-async fn shutdown_signal() {
+pub(crate) async fn shutdown_signal() {
     let interrupt = async {
         let _ = tokio::signal::ctrl_c().await;
     };

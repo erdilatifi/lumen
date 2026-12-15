@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -7,7 +8,7 @@ use lumen_core::traits::EmbedKind;
 use lumen_core::types::{Chunk, Collection, DocKind, IndexStatus};
 use lumen_core::{Result, content_hash};
 use lumen_ingest::{Loaded, build_chunker};
-use lumen_store::{DocumentChange, Job};
+use lumen_store::{DocumentChange, Job, KeywordIndex};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -41,6 +42,37 @@ struct Prepared {
     pks: Vec<u64>,
     texts: Vec<String>,
     hashes: Vec<String>,
+}
+
+struct Writing {
+    _lock: File,
+    keyword: Option<Arc<KeywordIndex>>,
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        if let Some(keyword) = &self.keyword {
+            keyword.release();
+        }
+    }
+}
+
+struct Unfinished {
+    store: Arc<lumen_store::Store>,
+    job: Option<String>,
+    index: Option<String>,
+    writing: Option<Writing>,
+}
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if let Some(id) = &self.job {
+            let _ = self.store.abandon_job(id);
+        }
+        if let Some(id) = &self.index {
+            let _ = self.store.abandon_index(id);
+        }
+    }
 }
 
 struct JobProgress {
@@ -88,7 +120,14 @@ impl Engine {
             let sources = sources(Arc::new(move |done, total| {
                 fetch_progress.report(0.0, &format!("fetching {done} of {total} pages"))
             }));
+            let unfinished = Unfinished {
+                store: store.clone(),
+                job: Some(job_id.clone()),
+                index: None,
+                writing: None,
+            };
             tokio::spawn(async move {
+                let _unfinished = unfinished;
                 let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
                 let result = async {
                     let loaded = sources.await?;
@@ -120,6 +159,31 @@ impl Engine {
         pipeline: &PipelineConfig,
         progress: impl Fn(f64, &str),
     ) -> Result<IngestReport> {
+        let mut unfinished = Unfinished {
+            store: self.store.clone(),
+            job: None,
+            index: None,
+            writing: None,
+        };
+        let outcome = self
+            .fill_index(collection, loaded, pipeline, progress, &mut unfinished)
+            .await;
+        if let (Err(_), Some(id)) = (&outcome, &unfinished.index) {
+            self.store.set_index_status(id, IndexStatus::Failed)?;
+            self.refresh_index(id).await?;
+        }
+        unfinished.index = None;
+        outcome
+    }
+
+    async fn fill_index(
+        self: &Arc<Self>,
+        collection: &Collection,
+        loaded: Loaded,
+        pipeline: &PipelineConfig,
+        progress: impl Fn(f64, &str),
+        unfinished: &mut Unfinished,
+    ) -> Result<IngestReport> {
         let started = Instant::now();
         let embedder = self.embedder(&pipeline.embedder).await?;
         let chunker = Arc::new(build_chunker(pipeline, embedder.model.clone()));
@@ -137,9 +201,15 @@ impl Engine {
             embedder.model.dim(),
             &config,
         )?;
+        let writing = unfinished.writing.insert(Writing {
+            _lock: self.lock_index(&info.id, &progress).await?,
+            keyword: None,
+        });
         self.store
             .set_index_status(&info.id, IndexStatus::Building)?;
+        unfinished.index = Some(info.id.clone());
         let index = self.index(&info.id).await?;
+        writing.keyword = Some(index.keyword.clone());
         let mut report = IngestReport {
             collection_id: collection.id.clone(),
             index_id: info.id.clone(),
@@ -182,8 +252,8 @@ impl Engine {
                     .put_symbols(&document.id, document.revision, &symbols)?;
             }
             if change == DocumentChange::Unchanged
-                && self.store.has_chunks(&info.id, &document.id)?
-                && index.keyword.has_document(&document.id)?
+                && let Some(pk) = self.store.first_chunk(&info.id, &document.id)?
+                && index.keyword.has_chunk(pk)?
             {
                 continue;
             }
@@ -245,6 +315,27 @@ impl Engine {
         report.elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         progress(1.0, "done");
         Ok(report)
+    }
+
+    async fn lock_index(&self, id: &str, progress: &impl Fn(f64, &str)) -> Result<File> {
+        let dir = self.config.index_dir(id);
+        std::fs::create_dir_all(&dir)?;
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("write.lock"))?;
+        match lock.try_lock() {
+            Ok(()) => Ok(lock),
+            Err(TryLockError::WouldBlock) => {
+                progress(0.0, "waiting for another indexing job on this collection");
+                tokio::task::spawn_blocking(move || lock.lock().map(|()| lock))
+                    .await
+                    .map_err(|e| lumen_core::Error::Io(std::io::Error::other(e)))?
+                    .map_err(lumen_core::Error::Io)
+            }
+            Err(TryLockError::Error(e)) => Err(e.into()),
+        }
     }
 
     async fn flush(

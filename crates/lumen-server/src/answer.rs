@@ -16,6 +16,7 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
 
+use crate::capture::{Lineage, answer_claims};
 use crate::engine::Engine;
 use crate::intervene::{EvidenceEdits, scrub, suspect_tags};
 use crate::plan::{answer_checks, completeness, evidence_checks, locate, support};
@@ -76,6 +77,7 @@ struct Finished {
     completeness: Option<Completeness>,
     reader: Option<ReaderOutcome>,
     dropped: Vec<usize>,
+    lineage: Option<Lineage>,
 }
 
 fn missing_slot(completeness: &Completeness, complete: bool) -> Option<&SlotCheck> {
@@ -301,6 +303,7 @@ impl Engine {
                     completeness: None,
                     reader: None,
                     dropped: Vec::new(),
+                    lineage: None,
                 },
             )
             .await;
@@ -342,6 +345,16 @@ impl Engine {
                 }
             };
 
+        let mut models = vec![("embedder", retrieval.index.embedder.clone())];
+        if pipeline.rerank.enabled {
+            models.push(("reranker", pipeline.rerank.model.clone()));
+        }
+        if let Some(id) = &reader_id {
+            models.push(("reader", id.to_string()));
+        }
+        if verify && relevance_min.is_some() {
+            models.push(("judge", pipeline.relevance_model().to_string()));
+        }
         let reader_task = reader_id.map(|id| {
             let engine = self.clone();
             let (query, sources) = (retrieval.query.clone(), retrieval.sources.clone());
@@ -360,6 +373,7 @@ impl Engine {
         let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
         let verify_ms: Arc<Mutex<(f64, f64)>> = Arc::default();
         let verify_failed: Arc<Mutex<Option<String>>> = Arc::default();
+        let used_verifier: Arc<Mutex<Option<String>>> = Arc::default();
         let (vtx, mut vrx) = mpsc::unbounded_channel::<(usize, String, (usize, usize))>();
         let verify_task = {
             let tx = tx.clone();
@@ -367,6 +381,7 @@ impl Engine {
             let relevance = relevance.clone();
             let verify_ms = verify_ms.clone();
             let verify_failed = verify_failed.clone();
+            let used_verifier = used_verifier.clone();
             let read = read.clone();
             let question = Arc::new(retrieval.query.clone());
             let sources = Arc::new(retrieval.sources.clone());
@@ -397,6 +412,12 @@ impl Engine {
                         return;
                     }
                 };
+                *used_verifier.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some(verifier.id().to_string());
+                {
+                    let (engine, id) = (engine.clone(), verifier.id().to_string());
+                    tokio::spawn(async move { engine.model_hash(&id).await });
+                }
                 while let Some((index, sentence, offsets)) = vrx.recv().await {
                     let t = Instant::now();
                     let (v, s, c) = (verifier.clone(), sources.clone(), chunks.clone());
@@ -634,6 +655,14 @@ impl Engine {
         trace.timings = timings;
         trace.claims = claims;
         trace.coverage = coverage;
+        let lineage = used_verifier
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .map(|backend| {
+                models.insert(0, ("verifier", backend.clone()));
+                Lineage { backend, models }
+            });
         self.finish(
             tx,
             trace,
@@ -651,6 +680,7 @@ impl Engine {
                 completeness,
                 reader,
                 dropped,
+                lineage,
             },
         )
         .await;
@@ -729,6 +759,7 @@ impl Engine {
             completeness,
             reader,
             dropped,
+            lineage,
         } = done;
         let abstained = status == AnswerStatus::Abstained;
         trace.shown_answer = settle(Outcome {
@@ -766,11 +797,16 @@ impl Engine {
                 error,
             })
             .await;
-        let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = store.insert_trace(&trace) {
-                tracing::warn!(error = %e, "failed to write trace");
-            }
+        let engine = self.clone();
+        tokio::spawn(async move {
+            let claims = match &lineage {
+                Some(lineage) if !trace.claims.is_empty() => {
+                    let model_id = engine.model_id(&lineage.models).await;
+                    answer_claims(&trace, &lineage.backend, &model_id, &engine.config.sampling)
+                }
+                _ => Vec::new(),
+            };
+            engine.write_trace(trace, claims);
         });
     }
 

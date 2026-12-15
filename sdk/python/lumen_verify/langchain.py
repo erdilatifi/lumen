@@ -40,6 +40,8 @@ class GroundingCheck(Runnable[Mapping[str, Any], dict[str, Any]]):
         **kwargs: Any,
     ) -> dict[str, Any]:
         documents = input.get("documents", input.get("context", []))
+        if isinstance(documents, (str, Document)):
+            documents = [documents]
         result = ground(
             str(input["answer"]),
             passages_from([_document(item) for item in documents]),

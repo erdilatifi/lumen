@@ -12,7 +12,7 @@ pub enum BreakerState {
 struct Inner {
     failures: u32,
     opened_at: Option<Instant>,
-    trial: bool,
+    trial: Option<Instant>,
 }
 
 pub struct Breaker {
@@ -29,7 +29,7 @@ impl Breaker {
             inner: Mutex::new(Inner {
                 failures: 0,
                 opened_at: None,
-                trial: false,
+                trial: None,
             }),
         }
     }
@@ -51,8 +51,11 @@ impl Breaker {
         let mut inner = self.lock();
         match inner.opened_at {
             None => true,
-            Some(t) if t.elapsed() >= self.cooldown && !inner.trial => {
-                inner.trial = true;
+            Some(t)
+                if t.elapsed() >= self.cooldown
+                    && inner.trial.is_none_or(|t| t.elapsed() >= self.cooldown) =>
+            {
+                inner.trial = Some(Instant::now());
                 true
             }
             Some(_) => false,
@@ -63,15 +66,15 @@ impl Breaker {
         let mut inner = self.lock();
         inner.failures = 0;
         inner.opened_at = None;
-        inner.trial = false;
+        inner.trial = None;
     }
 
     pub fn failure(&self) {
         let mut inner = self.lock();
         inner.failures += 1;
-        if inner.trial || inner.failures >= self.threshold {
+        if inner.trial.is_some() || inner.failures >= self.threshold {
             inner.opened_at = Some(Instant::now());
-            inner.trial = false;
+            inner.trial = None;
         }
     }
 }
@@ -79,6 +82,17 @@ impl Breaker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trial_that_never_reports_does_not_hold_the_circuit_open() {
+        let b = Breaker::new(1, Duration::from_millis(200));
+        b.failure();
+        std::thread::sleep(Duration::from_millis(250));
+        assert!(b.allow());
+        assert!(!b.allow());
+        std::thread::sleep(Duration::from_millis(250));
+        assert!(b.allow());
+    }
 
     #[test]
     fn opens_after_threshold_and_half_opens_after_cooldown() {

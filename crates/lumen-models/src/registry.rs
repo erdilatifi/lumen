@@ -234,6 +234,7 @@ pub const SPECS: &[Spec] = &[
 ];
 
 pub const DEFAULT_READER: &str = "tinyroberta-squad2";
+const MAX_HASH_DIM: usize = 1 << 14;
 
 pub fn spec(id: &str) -> Option<&'static Spec> {
     SPECS.iter().find(|s| s.id == id)
@@ -255,7 +256,11 @@ fn onnx_disabled(id: &str) -> Error {
 
 pub async fn load_embedder(id: &str, root: &Path) -> Result<Arc<dyn Embedder>> {
     if let Some(dim) = id.strip_prefix("hash-") {
-        let dim = dim.parse().map_err(|_| unknown("embedder", id))?;
+        let dim = dim
+            .parse()
+            .ok()
+            .filter(|dim| (1..=MAX_HASH_DIM).contains(dim))
+            .ok_or_else(|| unknown("embedder", id))?;
         return Ok(Arc::new(HashEmbedder::new(dim)));
     }
     #[cfg(feature = "onnx")]
@@ -426,6 +431,14 @@ mod tests {
     const RECORD: &str = r#"{"name": "fixture", "input": "pair", "output": "sequence", "supported_index": 1,
         "max_tokens": 64, "thresholds": {"supported": 0.5, "partial": 0.2}, "margin": 0.45,
         "licence": "MIT", "source": "https://huggingface.co/example/fixture", "revision": "0", "onnx_sha256": "0"}"#;
+
+    #[tokio::test]
+    async fn hash_embedders_need_a_usable_size() {
+        for id in ["hash-0", "hash-999999999999"] {
+            let loaded = load_embedder(id, Path::new("unused")).await;
+            assert!(loaded.is_err(), "{id}");
+        }
+    }
 
     #[test]
     fn every_registry_model_has_a_licence_row() {

@@ -4,7 +4,7 @@ use utoipa::ToSchema;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct PipelineConfig {
     pub name: String,
     pub chunker: ChunkerConfig,
@@ -37,7 +37,7 @@ impl ChunkerKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ChunkerConfig {
     pub kind: ChunkerKind,
     pub max_tokens: usize,
@@ -47,7 +47,7 @@ pub struct ChunkerConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct RetrievalConfig {
     pub dense_k: usize,
     pub keyword_k: usize,
@@ -60,7 +60,7 @@ pub struct RetrievalConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct RerankConfig {
     pub enabled: bool,
     pub model: String,
@@ -68,7 +68,7 @@ pub struct RerankConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct PackConfig {
     pub budget_tokens: usize,
     pub objective: PackObjective,
@@ -86,7 +86,7 @@ pub enum PackObjective {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct GenerationConfig {
     pub provider: String,
     pub model: Option<String>,
@@ -97,7 +97,7 @@ pub struct GenerationConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct VerifyConfig {
     pub enabled: bool,
     pub model: String,
@@ -117,7 +117,7 @@ pub struct VerifyConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct CascadeConfig {
     pub model: String,
     pub low: f32,
@@ -244,7 +244,10 @@ impl PipelineConfig {
     }
 
     pub fn load(path: &std::path::Path) -> Result<Self> {
-        Self::from_yaml(&std::fs::read_to_string(path)?)
+        Self::from_yaml(&std::fs::read_to_string(path)?).map_err(|e| match e {
+            Error::Config(reason) => Error::Config(format!("{}: {reason}", path.display())),
+            other => other,
+        })
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -311,6 +314,18 @@ impl CascadeConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_misspelled_key_is_named_instead_of_ignored() {
+        for (yaml, key) in [
+            ("rerank:\n  enable: true\n", "enable"),
+            ("retreival:\n  dense_k: 5\n", "retreival"),
+            ("verify:\n  cascade:\n    lo: 0.2\n", "lo"),
+        ] {
+            let error = PipelineConfig::from_yaml(yaml).unwrap_err().to_string();
+            assert!(error.contains(&format!("unknown field `{key}`")), "{error}");
+        }
+    }
 
     #[test]
     fn partial_yaml_fills_defaults() {

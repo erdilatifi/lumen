@@ -582,6 +582,37 @@ export interface components {
             unmatched?: string[];
             verdict: components["schemas"]["Verdict"];
         };
+        ClaimEvidence: {
+            end: number;
+            revision?: string | null;
+            source_id: string;
+            start: number;
+            text_hash: string;
+        };
+        ClaimRecord: {
+            /** Format: double */
+            active_p: number;
+            artefacts: Record<string, never>;
+            /** Format: double */
+            audit_p: number;
+            backend: string;
+            claim_hash: string;
+            claim_text: string;
+            collection_id?: string | null;
+            /** Format: int64 */
+            created_at: number;
+            evidence: components["schemas"]["ClaimEvidence"][];
+            evidence_hash: string;
+            id: string;
+            lumen_version: string;
+            model_id: string;
+            /** Format: double */
+            score: number;
+            scores: Record<string, never>;
+            sentence_index: number;
+            trace_id: string;
+            verdict: string;
+        };
         /** @enum {string} */
         ClaimStatus: "quoted" | "entailed" | "partial" | "unsupported" | "contradicted" | "stale";
         Cluster: {
@@ -837,7 +868,7 @@ export interface components {
             status: components["schemas"]["IndexStatus"];
         };
         /** @enum {string} */
-        IndexStatus: "building" | "ready" | "failed";
+        IndexStatus: "building" | "ready" | "failed" | "interrupted";
         IngestBody: {
             pipeline?: string | null;
             source?: string | null;
@@ -1399,6 +1430,7 @@ export interface components {
             replace: string;
         };
         TraceDetail: components["schemas"]["TraceRecord"] & {
+            claim_rows: components["schemas"]["ClaimRecord"][];
             feedback: components["schemas"]["Feedback"][];
         };
         TraceRecord: {

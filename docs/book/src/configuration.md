@@ -12,7 +12,7 @@ data_dir = "C:\\lumen\\data"
 cpu_budget = 4
 ```
 
-The file holds `key = value` lines and `#` comments, nothing else: no tables, no arrays. Strings are double-quoted with `\\` and `\"` as the only escapes. A BOM and CRLF line ends are accepted.
+The file holds `key = value` lines and `#` comments, nothing else: no tables, no arrays; a dot is part of the key name. Strings are double-quoted with `\\` and `\"` as the only escapes. A BOM and CRLF line ends are accepted.
 
 | Key | Type | Variable |
 | --- | --- | --- |
@@ -24,6 +24,8 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `host` | string | `LUMEN_HOST` |
 | `cpu_budget` | integer 1 to 256 | `LUMEN_CPU_BUDGET` |
 | `onnx_threads` | integer 1 to 256 | `LUMEN_ONNX_THREADS` |
+| `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
+| `learning.retention_days` | integer 0 to 36500 | `LUMEN_LEARNING_RETENTION_DAYS` |
 
 Secrets do not belong in the file: a key ending in `_key` or `_token` is refused. An unknown key, a wrong type, a value out of range or a duplicate key stops Lumen with exit 2 and names the line and the key.
 
@@ -48,6 +50,37 @@ A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml
 | `LUMEN_VERIFY_REPLICAS` | 1 | Verifier ONNX sessions, 1 to 4. A request takes the first free one, so verification runs in parallel at the cost of one more copy of the model in memory per session. |
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
+
+## Claim capture
+
+Every sentence that an answer, a `POST /v1/verify` request or a `lumen proxy` reply checks is stored as one claim row in the local database: the sentence, its evidence spans, the verdict, the scores and the models that produced them. `GET /v1/traces/{id}` returns the rows as `claim_rows`. Nothing is sent anywhere, and every review label is stored with consent `local`, which means not shared.
+
+Each row also records two probabilities of being picked for review. The audit probability is the same for every claim. The active probability is `min(1, beta * q)`, where `q` is the weighted sum of the signals below. The pick itself is derived from the claim id, so it can be reproduced from the row.
+
+| Signal in `q` | Value |
+| --- | --- |
+| Tier disagreement | 1 if a cascade escalated the sentence and the accurate tier's verdict differs from the fast tier's. Both are kept in the row's `scores` as `fast` and `accurate`. |
+| Uncertainty | `1 - abs(2p - 1)`, where `p` is the support probability: 1 at 0.5, 0 at 0 or 1. |
+| Inline dispute | 1 if a user disputed the claim. No route records this yet. |
+| Answer feedback | 1 after `wrong` or `wrong_source` feedback on the trace. |
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LUMEN_AUDIT_P` | `0.02` | Audit inclusion probability, 0 to 1. |
+| `LUMEN_ACTIVE_BETA` | `0.1` | `beta` in the active probability. |
+| `LUMEN_ACTIVE_WEIGHT_DISAGREEMENT` | `1` | Weight of tier disagreement. |
+| `LUMEN_ACTIVE_WEIGHT_UNCERTAINTY` | `1` | Weight of uncertainty. |
+| `LUMEN_ACTIVE_WEIGHT_DISPUTE` | `1` | Weight of an inline dispute. |
+| `LUMEN_ACTIVE_WEIGHT_FEEDBACK` | `1` | Weight of non-helpful answer feedback. |
+
+### Keeping and pruning
+
+| Key in `lumen.toml` | Variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `learning.capture_verify` | `LUMEN_LEARNING_CAPTURE_VERIFY` | `true` | Store the inputs and claim rows of `POST /v1/verify` and of `lumen proxy` replies. When off, neither stores anything. Answers from your collections are recorded either way. |
+| `learning.retention_days` | `LUMEN_LEARNING_RETENTION_DAYS` | `90` | Delete claim rows and signals older than this many days, and the stored traces of verify and proxy requests. `0` keeps everything. |
+
+Pruning runs at start and then hourly while the server or the proxy runs. It never deletes a claim that has a review label or is part of a holdout, nor the trace and signals of such a claim. Traces of answers and retrievals are not deleted.
 
 ## Providers
 
@@ -108,7 +141,7 @@ A collection with the `local_only` policy only uses providers marked `local: tru
 
 ## Pipelines
 
-A pipeline in `configs/pipelines/<name>.yaml` fixes how a collection is chunked, embedded, retrieved, packed, answered and checked. An index records the pipeline it was built with, so changing chunking or the embedder means a new index; retrieval settings apply at query time.
+A pipeline in `configs/pipelines/<name>.yaml` fixes how a collection is chunked, embedded, retrieved, packed, answered and checked. An index records the pipeline it was built with, so changing chunking or the embedder means a new index; retrieval settings apply at query time. A key that Lumen does not know, such as a misspelled one, is an error that names it.
 
 ```yaml
 name: default

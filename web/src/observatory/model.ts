@@ -22,7 +22,7 @@ export interface Styling {
   shapes: Float32Array;
 }
 
-export const SHAPE = { dense: 0, keyword: 1, both: 2 } as const;
+const SHAPE = { dense: 0, keyword: 1, both: 2 } as const;
 
 export interface Link {
   to: number;
@@ -38,11 +38,11 @@ export const STAGES = [
   { key: "packed", label: "Packed", hint: "Chunks that fit the token budget and reached the model." },
 ] as const;
 
-export type Outcome = "found" | "partial" | "missed";
+type Outcome = "found" | "partial" | "missed";
 
 const BASE_SIZE = 1;
 
-export function hslToRgb(h: number, s: number, l: number): Rgb {
+function hslToRgb(h: number, s: number, l: number): Rgb {
   const k = (n: number) => (n + h * 12) % 12;
   const a = s * Math.min(l, 1 - l);
   const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
@@ -112,7 +112,7 @@ function paint(s: Styling, i: number, color: Rgb, size: number, alpha: number) {
   s.alphas[i] = alpha;
 }
 
-export function clusterColor(p: ProjectionBuffer, palette: Palette, i: number): Rgb {
+function clusterColor(p: ProjectionBuffer, palette: Palette, i: number): Rgb {
   const c = p.clusters[i] ?? 0;
   return palette.clusters[c % palette.clusters.length] ?? palette.faint;
 }
@@ -135,14 +135,14 @@ export function exploreStyle(p: ProjectionBuffer, palette: Palette, focus: numbe
   return s;
 }
 
-export type Provenance = "both" | "dense" | "keyword";
+type Provenance = "both" | "dense" | "keyword";
 
 export function provenance(hit: Hit): Provenance {
   if (hit.dense_rank != null && hit.keyword_rank != null) return "both";
   return hit.dense_rank != null ? "dense" : "keyword";
 }
 
-export function provenanceColor(hit: Hit, palette: Palette): Rgb {
+function provenanceColor(hit: Hit, palette: Palette): Rgb {
   return { both: palette.fused, dense: palette.dense, keyword: palette.keyword }[provenance(hit)];
 }
 
@@ -357,12 +357,6 @@ function nearestChunk(sorted: number[], p: ProjectionBuffer, mid: number): numbe
   const next = sorted[lo + 1];
   if (next === undefined || (p.ends[here] ?? 0) > mid) return here;
   return Math.abs(centre(next) - mid) < Math.abs(centre(here) - mid) ? next : here;
-}
-
-export function mixPositions(a: Float32Array, b: Float32Array, t: number, out: Float32Array) {
-  const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-  for (let i = 0; i < out.length; i++) out[i] = (a[i] ?? 0) + ((b[i] ?? 0) - (a[i] ?? 0)) * e;
-  return out;
 }
 
 export function normalisePoint(point: number[], bounds: number[]): [number, number, number] {

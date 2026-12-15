@@ -6,6 +6,7 @@ use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 use lumen_certify::{Binding, CertificateFile, Enforcer};
 use lumen_server::ServerConfig;
+use lumen_server::capture::Capture;
 use lumen_server::proxy::error::ProxyError;
 use lumen_server::proxy::evidence::Rule;
 use lumen_server::proxy::gate::{TOKEN_ENV, outside_profile_warning, resolve_token, rotate_token};
@@ -16,6 +17,7 @@ use lumen_server::proxy::{
     DEFAULT_VERIFY_PERMITS, Mode as ProxyMode, NoEvidence, OnModelMismatch as ProxyMismatch,
     ProxyConfig, ProxyState,
 };
+use lumen_store::Store;
 use lumen_verify::Checker;
 use lumen_verify::format::PassageInput;
 use serde_json::{Value, json};
@@ -329,7 +331,20 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
         }
         _ => None,
     };
+    let capture = if config.capture_verify {
+        let store = Arc::new(Store::open(&config.db_path())?);
+        store.set_retention_days(config.retention_days);
+        store.apply_retention(lumen_core::now_ms())?;
+        Store::keep_leases(&store, Duration::from_secs(10));
+        Some(Capture {
+            store,
+            sampling: config.sampling,
+        })
+    } else {
+        None
+    };
     let proxy = ProxyConfig {
+        capture,
         kind: match args.kind {
             Kind::Openai => UpstreamKind::OpenAi,
             Kind::Azure => UpstreamKind::Azure,

@@ -116,7 +116,7 @@ def ask(client: Lumen, collection: str, found: list[Release], k: int = 5) -> lis
 
 
 def wait(client: Lumen, job: dict[str, Any], poll: float = 0.2) -> dict[str, Any]:
-    while job["status"] not in ("succeeded", "failed", "cancelled"):
+    while job["status"] not in ("succeeded", "failed", "cancelled", "interrupted"):
         time.sleep(poll)
         job = client.get(f"/v1/jobs/{job['id']}")
     if job["status"] != "succeeded":

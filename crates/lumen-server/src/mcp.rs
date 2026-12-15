@@ -118,7 +118,32 @@ pub fn called_tools(body: &Value) -> Vec<String> {
         .collect()
 }
 
-pub async fn handle(engine: &Arc<Engine>, caller: &Caller, request: Value) -> Option<Value> {
+fn invalid_request() -> Value {
+    fail(
+        &Value::Null,
+        -32600,
+        "invalid request: expected a JSON-RPC object or a non-empty batch of them",
+    )
+}
+
+pub async fn respond(engine: &Arc<Engine>, caller: &Caller, body: Value) -> Option<Value> {
+    match body {
+        Value::Array(batch) if batch.is_empty() => Some(invalid_request()),
+        Value::Array(batch) => {
+            let mut out = Vec::new();
+            for request in batch {
+                out.extend(handle(engine, caller, request).await);
+            }
+            (!out.is_empty()).then_some(Value::Array(out))
+        }
+        single => handle(engine, caller, single).await,
+    }
+}
+
+async fn handle(engine: &Arc<Engine>, caller: &Caller, request: Value) -> Option<Value> {
+    if !request.is_object() {
+        return Some(invalid_request());
+    }
     let id = request.get("id").cloned()?;
     let method = request["method"].as_str().unwrap_or_default();
     let response = match method {
@@ -399,10 +424,21 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     Ok((summary, text))
 }
 
+fn offset_arg(args: &Value, key: &str) -> Result<usize> {
+    args[key]
+        .as_u64()
+        .map(|offset| offset as usize)
+        .ok_or_else(|| {
+            Error::Invalid(format!(
+                "`{key}` is required: a character offset of 0 or more"
+            ))
+        })
+}
+
 fn source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     let document_id = text_arg(args, "document_id")?;
-    let start = args["start"].as_u64().unwrap_or(0) as usize;
-    let end = args["end"].as_u64().unwrap_or(0) as usize;
+    let start = offset_arg(args, "start")?;
+    let end = offset_arg(args, "end")?;
     let context = args["context"].as_u64().unwrap_or(400).min(4000) as usize;
     let revision = args["revision"]
         .as_u64()
@@ -430,7 +466,8 @@ async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Ou
         })
         .unwrap_or_default();
     let source = match (text_arg(args, "source"), urls.is_empty()) {
-        (Ok(s), _) => IngestSource::parse(&s),
+        (Ok(_), false) => return Err(Error::Invalid("pass `source` or `urls`, not both".into())),
+        (Ok(s), true) => IngestSource::parse(&s),
         (Err(_), false) => IngestSource::Urls(urls),
         (Err(_), true) => return Err(Error::Invalid("pass `source` or `urls`".into())),
     };
@@ -476,7 +513,7 @@ async fn wait_for(engine: &Engine, caller: &Caller, job_id: &str, wait: Duration
     let deadline = Instant::now() + wait;
     loop {
         let job = engine.readable_job(caller, job_id)?;
-        let finished = matches!(job.status.as_str(), "succeeded" | "failed");
+        let finished = matches!(job.status.as_str(), "succeeded" | "failed" | "interrupted");
         if finished || Instant::now() >= deadline {
             return describe_job(job);
         }
@@ -510,6 +547,7 @@ fn describe_job(job: Job) -> Outcome {
             Err(_) => "Indexing finished.".into(),
         },
         "failed" => return Err(Error::Invalid(format!("indexing failed: {message}"))),
+        "interrupted" => return Err(Error::Invalid(format!("indexing {message}"))),
         _ => {
             let note = match message.is_empty() {
                 true => String::new(),
@@ -526,22 +564,29 @@ fn describe_job(job: Job) -> Outcome {
 }
 
 pub async fn serve_stdio(engine: Arc<Engine>) -> std::io::Result<()> {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    let mut stdout = tokio::io::stdout();
-    while let Some(line) = lines.next_line().await? {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let response = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => handle(&engine, &Caller::Owner, request).await,
+    let stdin = tokio::io::BufReader::new(tokio::io::stdin());
+    serve_lines(&engine, stdin, tokio::io::stdout()).await
+}
 
+pub async fn serve_lines(
+    engine: &Arc<Engine>,
+    mut input: impl tokio::io::AsyncBufRead + Unpin,
+    mut output: impl tokio::io::AsyncWrite + Unpin,
+) -> std::io::Result<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let mut line = Vec::new();
+    while input.read_until(b'\n', &mut line).await? > 0 {
+        let request = line.trim_ascii();
+        let response = match serde_json::from_slice::<Value>(request) {
+            _ if request.is_empty() => None,
+            Ok(request) => respond(engine, &Caller::Owner, request).await,
             Err(e) => Some(fail(&Value::Null, -32700, &format!("parse error: {e}"))),
         };
         if let Some(r) = response {
-            stdout.write_all(format!("{r}\n").as_bytes()).await?;
-            stdout.flush().await?;
+            output.write_all(format!("{r}\n").as_bytes()).await?;
+            output.flush().await?;
         }
+        line.clear();
     }
     Ok(())
 }

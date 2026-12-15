@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+blake3.workspace = true
 lumen-core.workspace = true
 futures.workspace = true
 regex.workspace = true
@@ -14,7 +15,6 @@ rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tantivy.workspace = true
-thiserror.workspace = true
 tokio.workspace = true
 utoipa.workspace = true
 uuid.workspace = true

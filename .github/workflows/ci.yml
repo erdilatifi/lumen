@@ -22,8 +22,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
         with:
-          tool: cargo-audit
+          tool: cargo-audit,cargo-machete
       - run: cargo audit
+      - run: cargo machete
 
   cross-os:
     strategy:

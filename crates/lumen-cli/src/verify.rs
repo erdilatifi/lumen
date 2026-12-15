@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -256,13 +256,14 @@ async fn stdio(
         checker: None,
     };
     let mut stdout = std::io::stdout();
-    let mut line = String::new();
+    let mut bytes = Vec::new();
     let mut number = 0;
     while {
-        line.clear();
-        std::io::stdin().read_line(&mut line)? > 0
+        bytes.clear();
+        std::io::stdin().lock().read_until(b'\n', &mut bytes)? > 0
     } {
         number += 1;
+        let line = String::from_utf8_lossy(&bytes);
         if line.trim().is_empty() {
             continue;
         }
@@ -631,6 +632,7 @@ fn check_all(checker: Option<&Checker>, requests: &[Request], limits: &Limits) -
             None => Outcome {
                 report: lumen_verify::check::check_exact(request, limits)?,
                 quoted: 0,
+                escalated: Vec::new(),
             },
         };
         checked.millis.push(t.elapsed().as_secs_f64() * 1000.0);

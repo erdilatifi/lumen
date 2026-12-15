@@ -1218,7 +1218,8 @@
             "type": "string",
             "default": "nli-deberta-v3-small"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CertificateInfo": {
         "type": "object",
@@ -1366,7 +1367,8 @@
             "format": "float",
             "default": 0.550000011920929
           }
-        }
+        },
+        "additionalProperties": false
       },
       "ChunkerKind": {
         "type": "string",
@@ -1472,6 +1474,126 @@
           },
           "verdict": {
             "$ref": "#/components/schemas/Verdict"
+          }
+        }
+      },
+      "ClaimEvidence": {
+        "type": "object",
+        "required": [
+          "source_id",
+          "start",
+          "end",
+          "text_hash"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "ClaimRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "trace_id",
+          "sentence_index",
+          "claim_text",
+          "claim_hash",
+          "evidence",
+          "evidence_hash",
+          "verdict",
+          "score",
+          "scores",
+          "model_id",
+          "backend",
+          "lumen_version",
+          "artefacts",
+          "audit_p",
+          "active_p",
+          "created_at"
+        ],
+        "properties": {
+          "active_p": {
+            "type": "number",
+            "format": "double"
+          },
+          "artefacts": {
+            "type": "object"
+          },
+          "audit_p": {
+            "type": "number",
+            "format": "double"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "claim_hash": {
+            "type": "string"
+          },
+          "claim_text": {
+            "type": "string"
+          },
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimEvidence"
+            }
+          },
+          "evidence_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lumen_version": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "scores": {
+            "type": "object"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
           }
         }
       },
@@ -2253,7 +2375,8 @@
             "format": "float",
             "default": 0.10000000149011612
           }
-        }
+        },
+        "additionalProperties": false
       },
       "HardwareInfo": {
         "type": "object",
@@ -2443,7 +2566,8 @@
         "enum": [
           "building",
           "ready",
-          "failed"
+          "failed",
+          "interrupted"
         ]
       },
       "IngestBody": {
@@ -2687,7 +2811,8 @@
             "$ref": "#/components/schemas/PackObjective",
             "default": "rank"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "PackObjective": {
         "type": "string",
@@ -2830,7 +2955,8 @@
               "strict": true
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Problem": {
         "type": "object",
@@ -3663,7 +3789,8 @@
             "default": 10,
             "minimum": 0
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Retrieval": {
         "type": "object",
@@ -3757,7 +3884,8 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "RetrieveRequest": {
         "type": "object",
@@ -4511,9 +4639,16 @@
           {
             "type": "object",
             "required": [
-              "feedback"
+              "feedback",
+              "claim_rows"
             ],
             "properties": {
+              "claim_rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ClaimRecord"
+                }
+              },
               "feedback": {
                 "type": "array",
                 "items": {
@@ -4929,7 +5064,8 @@
             "type": "boolean",
             "default": true
           }
-        }
+        },
+        "additionalProperties": false
       },
       "VerifyPassage": {
         "type": "object",

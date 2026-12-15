@@ -77,7 +77,22 @@ fn upstream(e: reqwest::Error) -> Error {
     Error::Upstream(text)
 }
 
-pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
+async fn read_capped(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>> {
+    let too_large = || Error::Invalid(format!("page exceeds {max} bytes"));
+    if response.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_large());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(upstream)? {
+        if chunk.len() > max - body.len() {
+            return Err(too_large());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+pub async fn fetch_public(raw: &str) -> Result<(String, Vec<u8>)> {
     let mut url = Url::parse(raw).map_err(|e| Error::Invalid(format!("{raw}: {e}")))?;
     for _ in 0..=MAX_REDIRECTS {
         let (host, addr) = resolve_public(&url).await?;
@@ -109,11 +124,8 @@ pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default()
             .to_string();
-        let bytes = response.bytes().await.map_err(upstream)?;
-        if bytes.len() > MAX_BYTES {
-            return Err(Error::Invalid(format!("page exceeds {MAX_BYTES} bytes")));
-        }
-        return Ok((content_type, String::from_utf8_lossy(&bytes).into_owned()));
+        let body = read_capped(response, MAX_BYTES).await?;
+        return Ok((content_type, body));
     }
     Err(Error::Upstream(format!("too many redirects for {raw}")))
 }
@@ -121,6 +133,37 @@ pub async fn fetch_public(raw: &str) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_page_that_never_ends_is_dropped_at_the_size_limit() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut peer, _) = listener.accept().await.unwrap();
+            let _ = peer.read(&mut [0; 1024]).await;
+            let head = b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n";
+            let mut sent = peer.write_all(head).await;
+            let chunk = format!("400\r\n{}\r\n", "a".repeat(1024));
+            for _ in 0..4096 {
+                if sent.is_err() {
+                    return;
+                }
+                sent = peer.write_all(chunk.as_bytes()).await;
+            }
+            std::future::pending::<()>().await;
+        });
+        let response = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap()
+            .get(url)
+            .send()
+            .await
+            .unwrap();
+        let error = read_capped(response, 1 << 16).await.unwrap_err();
+        assert_eq!(error.to_string(), "invalid input: page exceeds 65536 bytes");
+    }
 
     #[test]
     fn blocks_private_ranges() {

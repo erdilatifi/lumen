@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, RwLock};
+use std::fs::OpenOptions;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use lumen_core::abstain::Calibration;
@@ -9,11 +10,15 @@ use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
-use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, VectorIndex};
+use lumen_store::{
+    ClaimRecord, FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, TraceRecord,
+    VectorIndex,
+};
 use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
@@ -42,13 +47,12 @@ pub struct Engine {
     pub verify_permits: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
-    calibration: RwLock<Calibration>,
-    collection_calibrations: RwLock<HashMap<String, Calibration>>,
     query_vectors: Mutex<QueryCache>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
 }
 
+const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
 const QUERY_CACHE: usize = 2048;
 const VERIFY_PERMITS: usize = 2;
 
@@ -58,9 +62,9 @@ impl Engine {
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);
-        let calibration = read_json(&config.calibration_path()).unwrap_or_default();
-        let collection_calibrations =
-            read_json(&config.collection_calibrations_path()).unwrap_or_default();
+        store.set_retention_days(config.retention_days);
+        store.apply_retention(lumen_core::now_ms())?;
+        Store::keep_leases(&store, HEARTBEAT);
         store.save_prompt("answer", &config.prompt("answer"))?;
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
@@ -79,8 +83,6 @@ impl Engine {
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
             readers: Default::default(),
             indexes: Default::default(),
-            calibration: RwLock::new(calibration),
-            collection_calibrations: RwLock::new(collection_calibrations),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
@@ -95,42 +97,30 @@ impl Engine {
     }
 
     pub fn calibration(&self) -> Calibration {
-        self.calibration
-            .read()
-            .map(|c| c.clone())
-            .unwrap_or_default()
+        read_json(&self.config.calibration_path()).unwrap_or_default()
     }
 
     pub fn set_calibration(&self, c: Calibration) -> Result<()> {
-        std::fs::write(
-            self.config.calibration_path(),
-            serde_json::to_string_pretty(&c).unwrap_or_default(),
-        )?;
-        if let Ok(mut guard) = self.calibration.write() {
-            *guard = c;
-        }
-        Ok(())
+        write_json(&self.config.calibration_path(), &c)
     }
 
     pub fn calibration_for(&self, collection_id: &str) -> Calibration {
-        self.collection_calibrations
-            .read()
-            .ok()
-            .and_then(|m| m.get(collection_id).cloned())
+        read_json::<HashMap<String, Calibration>>(&self.config.collection_calibrations_path())
+            .and_then(|mut all| all.remove(collection_id))
             .unwrap_or_else(|| self.calibration())
     }
 
     pub fn set_collection_calibration(&self, collection_id: &str, c: Calibration) -> Result<()> {
-        let mut guard = self
-            .collection_calibrations
-            .write()
-            .map_err(|e| Error::Storage(e.to_string()))?;
-        guard.insert(collection_id.to_string(), c);
-        std::fs::write(
-            self.config.collection_calibrations_path(),
-            serde_json::to_string_pretty(&*guard).unwrap_or_default(),
-        )?;
-        Ok(())
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.config.data_dir.join("calibrations.lock"))?;
+        lock.lock()?;
+        let path = self.config.collection_calibrations_path();
+        let mut all: HashMap<String, Calibration> = read_json(&path).unwrap_or_default();
+        all.insert(collection_id.to_string(), c);
+        write_json(&path, &all)
     }
 
     pub fn collection(&self, id_or_name: &str) -> Result<Collection> {
@@ -209,6 +199,41 @@ impl Engine {
         };
         map.insert(id.to_string(), v.clone());
         Ok(v)
+    }
+
+    pub async fn model_hash(&self, id: &str) -> Option<String> {
+        if let Some(known) = self.verifier_hashes.lock().await.get(id) {
+            return known.clone();
+        }
+        let sha256 = lumen_models::weights_sha256(id, &self.config.models_dir)
+            .await
+            .ok()?;
+        self.verifier_hashes
+            .lock()
+            .await
+            .insert(id.to_string(), sha256.clone());
+        sha256
+    }
+
+    pub async fn model_id(&self, models: &[(&str, String)]) -> String {
+        let mut entries = Vec::with_capacity(models.len());
+        for (role, id) in models {
+            let sha256 = match *role {
+                "verifier" => self.model_hash(id).await,
+                _ => lumen_models::spec(id).map(|s| s.sha256[0].to_string()),
+            };
+            entries.push(model_entry(role, id, sha256.as_deref()));
+        }
+        entries.join(";")
+    }
+
+    pub fn write_trace(self: &Arc<Self>, trace: TraceRecord, claims: Vec<ClaimRecord>) {
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
+                tracing::warn!(error = %e, "failed to write trace");
+            }
+        });
     }
 
     pub async fn strict_verifier(&self, id: &str) -> Result<(Arc<dyn Verifier>, Option<String>)> {
@@ -438,6 +463,16 @@ impl Engine {
             })
             .collect()
     }
+}
+
+fn write_json<T: serde::Serialize>(path: &std::path::Path, value: &T) -> Result<()> {
+    let partial = path.with_extension(format!("{}.part", std::process::id()));
+    std::fs::write(
+        &partial,
+        serde_json::to_string_pretty(value).unwrap_or_default(),
+    )?;
+    std::fs::rename(&partial, path)?;
+    Ok(())
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T> {

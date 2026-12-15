@@ -679,10 +679,6 @@ def read_state(entries: Sequence[dict[str, Any]], split: str) -> str:
     return state
 
 
-def lock_state(entries: Sequence[dict[str, Any]]) -> str:
-    return read_state(entries, LOCK)
-
-
 def calibration_outputs(entries: Sequence[dict[str, Any]]) -> dict[str, str | None]:
     active = None
     out = {}

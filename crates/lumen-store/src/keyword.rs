@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use lumen_core::{Error, Result};
 use regex::Regex;
@@ -96,6 +97,7 @@ pub struct KeywordIndex {
     index: Index,
     reader: IndexReader,
     writer: Mutex<Option<IndexWriter>>,
+    seen: AtomicU64,
     pk: Field,
     document: Field,
     text: Field,
@@ -123,11 +125,14 @@ impl KeywordIndex {
         let schema = builder.build();
         let index = match Index::open_in_dir(dir) {
             Ok(index) => index,
-            Err(_) => Index::create_in_dir(dir, schema).map_err(err)?,
+            Err(_) => Index::create_in_dir(dir, schema)
+                .or_else(|_| Index::open_in_dir(dir))
+                .map_err(err)?,
         };
         index
             .tokenizers()
             .register("code", TextAnalyzer::builder(CodeTokenizer).build());
+        let seen = AtomicU64::new(index.load_metas().map_err(err)?.opstamp);
         let reader = index
             .reader_builder()
             .reload_policy(ReloadPolicy::Manual)
@@ -137,6 +142,7 @@ impl KeywordIndex {
             index,
             reader,
             writer: Mutex::new(None),
+            seen,
             pk,
             document,
             text,
@@ -177,6 +183,21 @@ impl KeywordIndex {
         self.reader.reload().map_err(err)
     }
 
+    pub fn release(&self) {
+        if let Ok(mut guard) = self.writer.lock() {
+            guard.take();
+        }
+    }
+
+    fn refresh(&self) -> Result<()> {
+        let opstamp = self.index.load_metas().map_err(err)?.opstamp;
+        if self.seen.load(Ordering::Acquire) != opstamp {
+            self.reader.reload().map_err(err)?;
+            self.seen.store(opstamp, Ordering::Release);
+        }
+        Ok(())
+    }
+
     pub fn search(&self, query: &str, k: usize) -> Result<Vec<(u64, f32)>> {
         let terms = query_terms(query);
         if terms.is_empty() || k == 0 {
@@ -192,6 +213,7 @@ impl KeywordIndex {
                 (Occur::Should, q)
             })
             .collect();
+        self.refresh()?;
         let searcher = self.reader.searcher();
         let top = searcher
             .search(
@@ -211,6 +233,7 @@ impl KeywordIndex {
 
     pub fn score_texts(&self, query: &str, texts: &[&str]) -> Result<Vec<f32>> {
         let terms = query_terms(query);
+        self.refresh()?;
         let searcher = self.reader.searcher();
         if terms.is_empty() || searcher.num_docs() == 0 {
             return Ok(vec![0.0; texts.len()]);
@@ -239,10 +262,11 @@ impl KeywordIndex {
             .collect())
     }
 
-    pub fn has_document(&self, document_id: &str) -> Result<bool> {
+    pub fn has_chunk(&self, pk: u64) -> Result<bool> {
+        self.refresh()?;
         self.reader
             .searcher()
-            .doc_freq(&Term::from_field_text(self.document, document_id))
+            .doc_freq(&Term::from_field_u64(self.pk, pk))
             .map(|n| n > 0)
             .map_err(err)
     }
@@ -300,10 +324,10 @@ mod tests {
                 ],
             )
             .unwrap();
-        assert!(!index.has_document("d1").unwrap());
+        assert!(!index.has_chunk(1).unwrap());
         index.commit().unwrap();
-        assert!(index.has_document("d1").unwrap());
-        assert!(!index.has_document("d2").unwrap());
+        assert!(index.has_chunk(1).unwrap());
+        assert!(!index.has_chunk(9).unwrap());
         assert_eq!(index.search("what is E0499", 3).unwrap()[0].0, 1);
         assert_eq!(index.search("parseConfig", 3).unwrap()[0].0, 2);
         let live = index.search("cannot borrow", 3).unwrap()[0].1;

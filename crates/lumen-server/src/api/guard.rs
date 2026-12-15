@@ -101,6 +101,14 @@ fn protected(path: &str) -> bool {
     path.starts_with("/v1/") || path == "/mcp"
 }
 
+fn bearer_token(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = value.split_once(' ')?;
+    scheme
+        .eq_ignore_ascii_case("bearer")
+        .then(|| token.trim().to_string())
+}
+
 fn host_name(authority: &str) -> &str {
     match authority.strip_prefix('[') {
         Some(rest) => rest.split(']').next().unwrap_or(rest),
@@ -154,13 +162,7 @@ pub async fn guard(
         return next.run(request).await;
     }
     let engine = &state.engine;
-    let bearer = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .map(str::trim)
-        .map(String::from);
+    let bearer = bearer_token(request.headers());
     let key = match &bearer {
         Some(token) => match engine.store.api_key_by_hash(&hash_key(token)) {
             Ok(Some(k)) => Some(k),
@@ -248,6 +250,19 @@ fn unknown_key() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bearer_scheme_is_read_in_any_case() {
+        let read = |value: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::AUTHORIZATION, value.parse().unwrap());
+            bearer_token(&headers)
+        };
+        assert_eq!(read("Bearer lmn_a").as_deref(), Some("lmn_a"));
+        assert_eq!(read("bearer  lmn_a ").as_deref(), Some("lmn_a"));
+        assert_eq!(read("Basic abc"), None);
+        assert_eq!(read("Bearer"), None);
+    }
 
     #[test]
     fn bucket_refuses_after_capacity() {

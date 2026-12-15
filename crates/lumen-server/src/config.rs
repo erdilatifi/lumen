@@ -4,6 +4,7 @@ use std::sync::Arc;
 use lumen_core::config::PipelineConfig;
 use lumen_core::{Error, Result};
 use lumen_llm::ProviderConfig;
+use lumen_store::Sampling;
 use lumen_verify::Limits;
 use lumen_verify::typed::Glossary;
 use serde::Deserialize;
@@ -25,9 +26,13 @@ pub struct ServerConfig {
     pub verify_open: bool,
     pub verify_limits: Limits,
     pub glossary: Arc<Glossary>,
+    pub sampling: Sampling,
+    pub capture_verify: bool,
+    pub retention_days: u32,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ProvidersFile {
     providers: Vec<ProviderConfig>,
 }
@@ -43,6 +48,16 @@ pub fn find_configs_dir() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_default();
     let exe = std::env::current_exe().ok();
     configs_dir_from(&cwd, exe.as_deref().and_then(Path::parent))
+}
+
+fn providers_in(configs_dir: &Path) -> Result<Vec<ProviderConfig>> {
+    let path = configs_dir.join("providers.yaml");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    serde_yaml_ng::from_str::<ProvidersFile>(&text)
+        .map(|file| file.providers)
+        .map_err(|e| Error::Config(format!("{}: {e}", path.display())))
 }
 
 fn has_configs(dir: &Path) -> bool {
@@ -67,6 +82,30 @@ fn verify_limits() -> Limits {
     }
 }
 
+fn sampling() -> Sampling {
+    let default = Sampling::default();
+    let read = |name: &str, fallback: f64| {
+        env(name)
+            .and_then(|v| v.parse().ok())
+            .filter(|v: &f64| v.is_finite() && *v >= 0.0)
+            .unwrap_or(fallback)
+    };
+    Sampling {
+        audit_p: read("LUMEN_AUDIT_P", default.audit_p).min(1.0),
+        beta: read("LUMEN_ACTIVE_BETA", default.beta),
+        disagreement_weight: read(
+            "LUMEN_ACTIVE_WEIGHT_DISAGREEMENT",
+            default.disagreement_weight,
+        ),
+        uncertainty_weight: read(
+            "LUMEN_ACTIVE_WEIGHT_UNCERTAINTY",
+            default.uncertainty_weight,
+        ),
+        dispute_weight: read("LUMEN_ACTIVE_WEIGHT_DISPUTE", default.dispute_weight),
+        feedback_weight: read("LUMEN_ACTIVE_WEIGHT_FEEDBACK", default.feedback_weight),
+    }
+}
+
 impl ServerConfig {
     pub fn load(data_dir: Option<&Path>) -> Result<Self> {
         let configs_dir = find_configs_dir();
@@ -78,14 +117,7 @@ impl ServerConfig {
             &configs_dir,
             &env("LUMEN_PIPELINE").unwrap_or_else(|| "default".into()),
         )?;
-        let providers = match std::fs::read_to_string(configs_dir.join("providers.yaml")) {
-            Ok(text) => {
-                serde_yaml_ng::from_str::<ProvidersFile>(&text)
-                    .map_err(|e| Error::Config(e.to_string()))?
-                    .providers
-            }
-            Err(_) => Vec::new(),
-        };
+        let providers = providers_in(&configs_dir)?;
         let providers = match env("LUMEN_LLM_PROVIDER") {
             Some(only) => {
                 let mut chosen: Vec<ProviderConfig> = providers
@@ -124,6 +156,12 @@ impl ServerConfig {
             verify_open: env("LUMEN_VERIFY_OPEN").is_some_and(|v| v == "1" || v == "true"),
             verify_limits: verify_limits(),
             glossary: Arc::default(),
+            sampling: sampling(),
+            capture_verify: env("LUMEN_LEARNING_CAPTURE_VERIFY")
+                .is_none_or(|v| v != "0" && v != "false"),
+            retention_days: env("LUMEN_LEARNING_RETENTION_DAYS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(lumen_store::DEFAULT_RETENTION_DAYS),
         })
     }
 
@@ -161,5 +199,23 @@ impl ServerConfig {
 
     pub fn collection_calibrations_path(&self) -> PathBuf {
         self.data_dir.join("calibrations.json")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_providers_file_names_itself_and_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("providers.yaml"),
+            "providers:\n  - name: a\n    base_url: http://x\n    model: m\n    api_key: k\n",
+        )
+        .unwrap();
+        let error = providers_in(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("providers.yaml"), "{error}");
+        assert!(error.contains("unknown field `api_key`"), "{error}");
     }
 }

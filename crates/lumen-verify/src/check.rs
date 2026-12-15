@@ -35,6 +35,20 @@ pub const SOCIAL: [&str; 8] = [
 pub struct Outcome {
     pub report: Report,
     pub quoted: usize,
+    pub escalated: Vec<Escalated>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Judged {
+    pub verdict: VerdictName,
+    pub score: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Escalated {
+    pub sentence: usize,
+    pub fast: Judged,
+    pub accurate: Judged,
 }
 
 pub struct Checker {
@@ -95,6 +109,7 @@ impl Checker {
             return Ok(Outcome {
                 report: check_exact(request, limits)?,
                 quoted: 0,
+                escalated: Vec::new(),
             });
         }
         let escalation = match (request.is_high(), &self.escalation) {
@@ -130,6 +145,7 @@ impl Checker {
         let question = request.question.as_deref().unwrap_or("");
         let mut raw = judge_all(self.verifier.as_ref(), &sentences, &corpus, question);
         let mut by_large = vec![false; sentences.len()];
+        let mut first: Vec<(usize, ClaimCheck)> = Vec::new();
         let mut large: Option<Arc<dyn Verifier>> = None;
         let mut info = None;
         if let Some(escalation) = escalation {
@@ -148,7 +164,9 @@ impl Checker {
                 let subset: Vec<Sentence> = picked.iter().map(|&i| sentences[i].clone()).collect();
                 let rejudged = judge_all(verifier.as_ref(), &subset, &corpus, question);
                 for (&i, check) in picked.iter().zip(rejudged) {
-                    raw[i] = check;
+                    if let Some(fast) = std::mem::replace(&mut raw[i], check) {
+                        first.push((i, typed::apply(fast, &self.glossary, &self.typed)));
+                    }
                     by_large[i] = true;
                 }
                 sha = digest;
@@ -177,6 +195,39 @@ impl Checker {
             .map(|v| Cut::of(v.as_ref(), margin::for_backend(v.id(), v.tuning())));
         let map = CharMap::new(&request.answer);
         let mut summary = Summary::default();
+        let decide = |check: &ClaimCheck, cut: &Cut, sentence: &Sentence| {
+            let (mut verdict, low) = verdict(check, cut.supported);
+            let mut reasons = reasons(check, verdict, low, cut.partial);
+            let mut probability = None;
+            let mut signals = None;
+            let model = combine::for_backend(&cut.backend);
+            if model.is_some() || request.options.signals == Some(true) {
+                let seen = profile(
+                    &sentence.claim,
+                    &corpus.sources,
+                    &corpus.chunks,
+                    &sentence.cited,
+                );
+                let found = combine::Signals {
+                    score: round(check.score),
+                    novel_number: seen.novel_number,
+                    novel_mass: (f64::from(seen.novel_mass) * 1e6).round() / 1e6,
+                };
+                if request.options.signals == Some(true) {
+                    signals = Some(SentenceSignals {
+                        score: found.score,
+                        novel_number: found.novel_number,
+                        novel_mass: found.novel_mass,
+                    });
+                }
+                if let Some(model) = model {
+                    let (next, p) = model.apply(&found, verdict, &mut reasons);
+                    probability = Some(p);
+                    verdict = next;
+                }
+            }
+            (verdict, reasons, probability, signals)
+        };
         let reports: Vec<SentenceReport> = sentences
             .iter()
             .zip(checks)
@@ -196,34 +247,9 @@ impl Checker {
                         Vec::new(),
                     ),
                     Some(check) => {
-                        let (mut verdict, low) = verdict(&check, cut.supported);
-                        let mut reasons = reasons(&check, verdict, low, cut.partial);
-                        let model = combine::for_backend(&cut.backend);
-                        if model.is_some() || request.options.signals == Some(true) {
-                            let seen = profile(
-                                &sentence.claim,
-                                &corpus.sources,
-                                &corpus.chunks,
-                                &sentence.cited,
-                            );
-                            let found = combine::Signals {
-                                score: round(check.score),
-                                novel_number: seen.novel_number,
-                                novel_mass: (f64::from(seen.novel_mass) * 1e6).round() / 1e6,
-                            };
-                            if request.options.signals == Some(true) {
-                                signals = Some(SentenceSignals {
-                                    score: found.score,
-                                    novel_number: found.novel_number,
-                                    novel_mass: found.novel_mass,
-                                });
-                            }
-                            if let Some(model) = model {
-                                let (next, p) = model.apply(&found, verdict, &mut reasons);
-                                probability = Some(p);
-                                verdict = next;
-                            }
-                        }
+                        let (verdict, reasons, p, found) = decide(&check, cut, sentence);
+                        probability = p;
+                        signals = found;
                         let evidence = check
                             .evidence
                             .iter()
@@ -248,6 +274,23 @@ impl Checker {
                 }
             })
             .collect();
+        let escalated = first
+            .iter()
+            .filter_map(|(i, fast)| {
+                let report = reports.get(*i)?;
+                Some(Escalated {
+                    sentence: report.index,
+                    fast: Judged {
+                        verdict: decide(fast, &small, &sentences[*i]).0,
+                        score: round(fast.score),
+                    },
+                    accurate: Judged {
+                        verdict: report.verdict,
+                        score: report.score,
+                    },
+                })
+            })
+            .collect();
         let mut verifier = verifier_info(
             self.verifier.id(),
             self.backend_sha256.clone(),
@@ -258,6 +301,7 @@ impl Checker {
         Ok(Outcome {
             report: assemble(request, verifier, reports, summary),
             quoted,
+            escalated,
         })
     }
 }
