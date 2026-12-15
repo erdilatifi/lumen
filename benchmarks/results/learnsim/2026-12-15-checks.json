@@ -1,0 +1,154 @@
+{
+ "provenance": {
+  "command": "C:\\Users\\Admin\\Desktop\\lumen\\.claude\\worktrees\\b5-b7-b11-prep-ecaf99\\python\\.venv\\Scripts\\lumen-lab learnsim check --seeds 0 1 2 3 4 --replicates 100 --out ../benchmarks/results/learnsim/2026-12-15-checks.json",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "prereg": "docs/prereg/2026-12-15-learn-sim.md",
+  "python": "3.13.0",
+  "shards": "C:\\Users\\Admin\\Desktop\\lumen\\.claude\\worktrees\\b5-b7-b11-prep-ecaf99\\benchmarks\\results\\aggrefact-2026-12-13-combiner-run1-shards"
+ },
+ "v1_reproduction": {
+  "claims": 9585,
+  "difference": -0.005,
+  "eval_slice_bacc": 68.823,
+  "passes": true,
+  "reference": 68.2,
+  "shipped_dev_bacc": 68.195,
+  "slices": {
+   "AggreFact-CNN": [
+    276,
+    93,
+    90
+   ],
+   "AggreFact-XSum": [
+    467,
+    155,
+    155
+   ],
+   "ClaimVerify": [
+    600,
+    203,
+    197
+   ],
+   "ExpertQA": [
+    600,
+    202,
+    198
+   ],
+   "FactCheck-GPT": [
+    600,
+    200,
+    200
+   ],
+   "Lfqa": [
+    616,
+    205,
+    179
+   ],
+   "RAGTruth": [
+    600,
+    200,
+    200
+   ],
+   "Reveal": [
+    600,
+    201,
+    199
+   ],
+   "TofuEval-MediaS": [
+    614,
+    210,
+    176
+   ],
+   "TofuEval-MeetB": [
+    609,
+    217,
+    174
+   ],
+   "Wice": [
+    210,
+    70,
+    69
+   ]
+  },
+  "subsets": 11
+ },
+ "v2_v5_labels_and_ceiling": {
+  "config": {
+   "adversary_share": 0.0,
+   "budget": "all",
+   "gap": 0.6,
+   "labellers": 20,
+   "sampler": "random",
+   "spammer_share": 0.0
+  },
+  "per_seed": [
+   {
+    "none": 68.82345160099074,
+    "oracle": 69.1103231074813,
+    "seed": 0,
+    "trusted": 3029,
+    "trusted_wrong": 213
+   },
+   {
+    "none": 70.66341865697358,
+    "oracle": 70.1579433494234,
+    "seed": 1,
+    "trusted": 3443,
+    "trusted_wrong": 202
+   },
+   {
+    "none": 69.75054846341305,
+    "oracle": 70.01752206178918,
+    "seed": 2,
+    "trusted": 3606,
+    "trusted_wrong": 199
+   },
+   {
+    "none": 68.17198283360081,
+    "oracle": 69.1752364202424,
+    "seed": 3,
+    "trusted": 3140,
+    "trusted_wrong": 154
+   },
+   {
+    "none": 68.12831853576486,
+    "oracle": 65.4288281037163,
+    "seed": 4,
+    "trusted": 3805,
+    "trusted_wrong": 177
+   }
+  ],
+  "v2_passes": false,
+  "v2_trusted_error": 0.05551312929565881,
+  "v5_oracle_minus_none": -0.3295734096180894,
+  "v5_passes": false
+ },
+ "v3_estimator_coverage": {
+  "audit_p": 0.02,
+  "cases": 500,
+  "coverage": {
+   "active_inference": 0.94,
+   "audit_only": 0.952
+  },
+  "mean_width": {
+   "active_inference": 0.1342866785694439,
+   "audit_only": 0.20614732026839946
+  },
+  "passes": true,
+  "replicates_per_seed": 100,
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "true_error_by_seed": [
+   0.32493,
+   0.33752,
+   0.32902,
+   0.33028,
+   0.32925
+  ]
+ }
+}
