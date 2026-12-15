@@ -1,3 +1,4 @@
+mod claim_feedback;
 mod keyword;
 mod learning;
 mod meta;
@@ -6,6 +7,7 @@ mod records;
 mod sampling;
 mod vector;
 
+pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use keyword::KeywordIndex;
 pub use learning::*;
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};

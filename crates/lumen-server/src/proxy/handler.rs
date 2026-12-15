@@ -11,11 +11,12 @@ use lumen_verify::check::check_exact;
 use lumen_verify::format::{Options, PassageInput};
 use lumen_verify::{Escalated, FORMAT, Limits, Report, VerifyError};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::time::timeout;
 
-use super::error::{ProxyError, REASON_HEADER, STATUS_HEADER};
-use super::evidence::{self, Counts, Evidence};
+use super::error::{ProxyError, REASON_HEADER, STATUS_HEADER, TRACE_HEADER};
+use super::evidence::{self, Counts, Evidence, Provenance};
+use super::retrieval::{self, Citation, NotFound};
 use super::stream::{LENGTH_WARNING, Plan, event_stream, from_completion, relay as relay_live};
 use super::upstream::{Opened, Reply};
 use super::{
@@ -31,6 +32,12 @@ pub(super) struct Lumen {
     pub(super) reason: Option<&'static str>,
     mode: &'static str,
     evidence: Counts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) trace_id: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    collections: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) sources: Vec<Citation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     report: Option<Report>,
     pub(super) warnings: Vec<String>,
@@ -48,9 +55,21 @@ impl Lumen {
             reason,
             mode: mode.name(),
             evidence,
+            trace_id: None,
+            collections: Vec::new(),
+            sources: Vec::new(),
             report: None,
             warnings: Vec::new(),
         }
+    }
+
+    pub(super) fn provenance(mut self, provenance: &Provenance, recorded: bool) -> Self {
+        self.collections.clone_from(&provenance.collections);
+        self.sources.clone_from(&provenance.citations);
+        if recorded {
+            self.trace_id.clone_from(&provenance.trace_id);
+        }
+        self
     }
 }
 
@@ -59,7 +78,7 @@ pub async fn not_found(uri: Uri) -> ProxyError {
 }
 
 pub async fn method_not_allowed(method: Method, uri: Uri) -> ProxyError {
-    let allow = if uri.path() == "/v1/chat/completions" {
+    let allow = if matches!(uri.path(), "/v1/chat/completions" | "/v1/feedback") {
         "POST"
     } else {
         "GET"
@@ -121,16 +140,26 @@ pub struct Inspection {
 }
 
 pub fn inspect(body: &Value, rule: &evidence::Rule) -> Result<Inspection, ProxyError> {
-    let messages = body
-        .get("messages")
-        .and_then(Value::as_array)
-        .ok_or_else(|| ProxyError::InvalidRequest("`messages` must be an array".into()))?;
-    let evidence = evidence::collect(messages, rule);
-    let reason = pass_reason(body, messages, &evidence.counts);
+    let evidence = gather(body, rule)?;
+    let reason = pass_reason(body, &evidence.counts);
     Ok(Inspection { evidence, reason })
 }
 
-fn pass_reason(body: &Value, messages: &[Value], counts: &Counts) -> Option<&'static str> {
+fn messages_of(body: &Value) -> Result<&Vec<Value>, ProxyError> {
+    body.get("messages")
+        .and_then(Value::as_array)
+        .ok_or_else(|| ProxyError::InvalidRequest("`messages` must be an array".into()))
+}
+
+fn gather(body: &Value, rule: &evidence::Rule) -> Result<Evidence, ProxyError> {
+    Ok(evidence::collect(messages_of(body)?, rule))
+}
+
+fn pass_reason(body: &Value, counts: &Counts) -> Option<&'static str> {
+    let messages = body
+        .get("messages")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
     let has_image = |m: &Value| {
         m.get("content")
             .and_then(Value::as_array)
@@ -191,6 +220,7 @@ pub(super) fn mark(
     upstream: &HeaderMap,
     status: &'static str,
     reason: Option<&'static str>,
+    trace: Option<&str>,
 ) {
     for name in KEPT {
         if let Some(v) = upstream.get(name) {
@@ -201,6 +231,9 @@ pub(super) fn mark(
     if let Some(reason) = reason {
         headers.insert(REASON_HEADER, HeaderValue::from_static(reason));
     }
+    if let Some(value) = trace.and_then(|t| HeaderValue::from_str(t).ok()) {
+        headers.insert(TRACE_HEADER, value);
+    }
 }
 
 fn respond(
@@ -209,12 +242,18 @@ fn respond(
     mut completion: Value,
     lumen: Lumen,
 ) -> Response {
-    let (state, reason) = (lumen.status, lumen.reason);
+    let (state, reason, trace) = (lumen.status, lumen.reason, lumen.trace_id.clone());
     if let (Some(object), Ok(field)) = (completion.as_object_mut(), serde_json::to_value(&lumen)) {
         object.insert("lumen".into(), field);
     }
     let mut response = (status, Json(completion)).into_response();
-    mark(response.headers_mut(), upstream, state, reason);
+    mark(
+        response.headers_mut(),
+        upstream,
+        state,
+        reason,
+        trace.as_deref(),
+    );
     response
 }
 
@@ -231,27 +270,146 @@ fn parse(reply: &Reply) -> Result<Value, ProxyError> {
         .map_err(|_| ProxyError::Upstream("the upstream reply is not JSON".into()))
 }
 
+struct Searched {
+    note: Option<String>,
+    nothing: Option<String>,
+}
+
+async fn search_knowledge(
+    state: &ProxyState,
+    headers: &HeaderMap,
+    body: &mut Value,
+    evidence: &mut Evidence,
+) -> Result<Searched, ProxyError> {
+    let wanted = retrieval::requested(headers, body)?;
+    let collections = wanted.unwrap_or_else(|| state.config.retrieval.collections.clone());
+    let none = Searched {
+        note: None,
+        nothing: None,
+    };
+    if collections.is_empty() {
+        return Ok(none);
+    }
+    let engine = state
+        .config
+        .engine
+        .as_ref()
+        .ok_or(ProxyError::RetrievalOff)?;
+    let messages = messages_of(body)?;
+    let Some(question) = retrieval::question_of(messages, evidence.question.as_deref()) else {
+        return Ok(none);
+    };
+    let found = retrieval::search(
+        engine,
+        &state.config.retrieval,
+        &collections,
+        &question,
+        state.upstream.is_local(),
+        state.config.upstream_timeout,
+    )
+    .await?;
+    let n = found.passages.len();
+    evidence.counts.retrieved = n;
+    evidence.counts.passages += n;
+    evidence.provenance.collections = found.searched.clone();
+    evidence.provenance.collection_id = found.collection_id.clone();
+    retrieval::inject(body, &found);
+    evidence.passages.extend(found.passages);
+    evidence.provenance.citations = found.citations;
+    let note = found.nothing.as_ref().map(|why| {
+        format!(
+            "searched {} and found nothing relevant ({why})",
+            found.searched.join(", ")
+        )
+    });
+    Ok(Searched {
+        note,
+        nothing: found.nothing,
+    })
+}
+
+fn not_found(
+    state: &ProxyState,
+    body: &Value,
+    evidence: &Evidence,
+    nothing: &str,
+    notes: Vec<String>,
+) -> (Value, Lumen) {
+    let mut lumen = Lumen::new(
+        state.config.mode,
+        "abstained",
+        Some(retrieval::NOT_FOUND_REASON),
+        evidence.counts,
+    )
+    .provenance(&evidence.provenance, false);
+    lumen.warnings = notes;
+    let completion = json!({
+        "id": "lumen-not-found",
+        "object": "chat.completion",
+        "created": lumen_core::now_ms() / 1000,
+        "model": body.get("model").cloned().unwrap_or(Value::Null),
+        "choices": [{
+            "index": 0,
+            "message": { "role": "assistant", "content": retrieval::not_found_message(nothing) },
+            "finish_reason": "stop"
+        }]
+    });
+    (completion, lumen)
+}
+
 async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, ProxyError> {
+    let request_headers = request.headers().clone();
     let bytes = to_bytes(request.into_body(), BODY_LIMIT_BYTES)
         .await
         .map_err(|_| ProxyError::BodyTooLarge(BODY_LIMIT_BYTES))?;
     let mut body: Value = serde_json::from_slice(&bytes)
         .map_err(|e| ProxyError::InvalidRequest(format!("the body is not JSON: {e}")))?;
-    let Inspection { evidence, reason } = inspect(&body, &state.config.evidence)?;
+    let mut evidence = gather(&body, &state.config.evidence)?;
     let streaming = body.get("stream").and_then(Value::as_bool) == Some(true);
     let include_usage = body
         .pointer("/stream_options/include_usage")
         .and_then(Value::as_bool)
         == Some(true);
     let pinned = apply_model(state, &mut body)?;
-    if reason == Some("no_evidence") && state.config.no_evidence == NoEvidence::Block {
-        return Err(ProxyError::NoEvidence);
-    }
     let admitted = state
         .admission
         .clone()
         .try_acquire_owned()
         .map_err(|_| ProxyError::Busy)?;
+    let had_own_evidence = evidence.counts.passages > 0;
+    let searched = search_knowledge(state, &request_headers, &mut body, &mut evidence).await?;
+    let mut notes: Vec<String> = pinned.into_iter().collect();
+    notes.extend(searched.note);
+    if let Some(nothing) = &searched.nothing
+        && !had_own_evidence
+        && state.config.on_not_found == NotFound::Answer
+    {
+        let (completion, lumen) = not_found(state, &body, &evidence, nothing, notes);
+        drop(admitted);
+        if streaming {
+            let events = from_completion(&completion, include_usage, &lumen);
+            return Ok(event_stream(
+                &HeaderMap::new(),
+                lumen.status,
+                lumen.reason,
+                None,
+                events,
+            ));
+        }
+        return Ok(respond(
+            StatusCode::OK,
+            &HeaderMap::new(),
+            completion,
+            lumen,
+        ));
+    }
+    let reason = pass_reason(&body, &evidence.counts);
+    if reason == Some("no_evidence") && state.config.no_evidence == NoEvidence::Block {
+        return Err(ProxyError::NoEvidence);
+    }
+    if evidence.counts.passages > 0 && state.config.capture.is_some() {
+        evidence.provenance.trace_id = Some(lumen_store::new_id());
+    }
     if streaming && (reason.is_some() || state.config.mode == Mode::Annotate) {
         let live = match state.upstream.chat_stream(&body).await? {
             Opened::Done(reply) => return Ok(unverified_raw(reply, "upstream_error")),
@@ -263,14 +421,24 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
             "pending"
         };
         let headers = live.headers.clone();
+        let trace = reason
+            .is_none()
+            .then(|| evidence.provenance.trace_id.clone())
+            .flatten();
         let plan = Plan {
             reason,
             evidence,
             model: body.get("model").cloned().unwrap_or(Value::Null),
-            warnings: pinned.into_iter().collect(),
+            warnings: notes,
         };
         let events = Body::from_stream(relay_live(state.clone(), live, admitted, plan));
-        return Ok(event_stream(&headers, status, reason, events));
+        return Ok(event_stream(
+            &headers,
+            status,
+            reason,
+            trace.as_deref(),
+            events,
+        ));
     }
     if let Some(object) = body.as_object_mut() {
         object.insert("stream".into(), Value::Bool(false));
@@ -283,13 +451,14 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
     let mut completion = parse(&reply)?;
     let mut lumen = settle(state, &mut completion, reason, evidence).await?;
     drop(admitted);
-    lumen.warnings.splice(0..0, pinned);
+    lumen.warnings.splice(0..0, notes);
     if streaming {
         let events = from_completion(&completion, include_usage, &lumen);
         return Ok(event_stream(
             &reply.headers,
             lumen.status,
             lumen.reason,
+            lumen.trace_id.as_deref(),
             events,
         ));
     }
@@ -304,6 +473,7 @@ async fn settle(
 ) -> Result<Lumen, ProxyError> {
     let mode = state.config.mode;
     let counts = evidence.counts;
+    let provenance = evidence.provenance.clone();
     let truncated = completion
         .pointer("/choices/0/finish_reason")
         .is_some_and(|f| f == "length");
@@ -313,7 +483,7 @@ async fn settle(
         {
             content.push_str(NO_EVIDENCE_LINE);
         }
-        Lumen::new(mode, "unverified", Some(reason), counts)
+        Lumen::new(mode, "unverified", Some(reason), counts).provenance(&provenance, false)
     } else {
         let message = completion.pointer("/choices/0/message");
         let tool_calls = message
@@ -325,8 +495,10 @@ async fn settle(
             .unwrap_or_default();
         if tool_calls {
             Lumen::new(mode, "unverified", Some("tool_calls"), counts)
+                .provenance(&provenance, false)
         } else if answer.trim().is_empty() {
             Lumen::new(mode, "unverified", Some("empty_answer"), counts)
+                .provenance(&provenance, false)
         } else {
             let served = completion
                 .get("model")
@@ -341,6 +513,7 @@ async fn settle(
                 }
                 (Mode::Annotate, Some(Value::String(content))) => {
                     content.push_str(verdict.notice.as_deref().unwrap_or_default());
+                    content.push_str(&verdict.footer);
                 }
                 _ => {}
             }
@@ -357,6 +530,7 @@ pub(super) struct Verdict {
     pub(super) lumen: Lumen,
     pub(super) text: Option<String>,
     pub(super) notice: Option<String>,
+    pub(super) footer: String,
 }
 
 type Checked = (Report, Vec<Escalated>, lumen_verify::Request);
@@ -371,14 +545,21 @@ pub(super) async fn judge(
     let mode = state.config.mode;
     let truncated = evidence::select(&mut evidence, &answer, Limits::default().max_passages);
     let counts = evidence.counts;
+    let provenance = evidence.provenance.clone();
+    let footer = match mode {
+        Mode::Annotate => retrieval::footer(&provenance.citations),
+        Mode::Filter => String::new(),
+    };
     let unverified = |reason, warning: Option<&str>| {
-        let mut lumen = Lumen::new(mode, "unverified", Some(reason), counts);
+        let mut lumen =
+            Lumen::new(mode, "unverified", Some(reason), counts).provenance(&provenance, false);
         lumen.warnings.extend(truncated.clone());
         lumen.warnings.extend(warning.map(String::from));
         Verdict {
             lumen,
             text: None,
             notice: None,
+            footer: String::new(),
         }
     };
     let (mut report, escalated, request) =
@@ -418,9 +599,23 @@ pub(super) async fn judge(
             ));
         }
     }
-    if let Some(capture) = &state.config.capture {
-        state.track(capture.record("proxy", &request, &report, &escalated));
-    }
+    let recorded = if let Some(capture) = &state.config.capture {
+        let id = provenance
+            .trace_id
+            .clone()
+            .unwrap_or_else(lumen_store::new_id);
+        state.track(capture.record_as(
+            id,
+            provenance.collection_id.clone(),
+            "proxy",
+            &request,
+            &report,
+            &escalated,
+        ));
+        true
+    } else {
+        false
+    };
     let kept = report.verified_text.trim().to_string();
     let status = match (&notice, kept.is_empty()) {
         (Some(_), _) => "provisional",
@@ -435,13 +630,14 @@ pub(super) async fn judge(
     text.push_str(notice.as_deref().unwrap_or_default());
     let mut lumen = Lumen {
         report: Some(report),
-        ..Lumen::new(mode, status, None, counts)
+        ..Lumen::new(mode, status, None, counts).provenance(&provenance, recorded)
     };
     lumen.warnings = warnings;
     Ok(Verdict {
         lumen,
         text: Some(text),
         notice,
+        footer,
     })
 }
 

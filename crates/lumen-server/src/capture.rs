@@ -32,8 +32,24 @@ impl Capture {
         report: &Report,
         escalated: &[Escalated],
     ) -> JoinHandle<()> {
-        let (trace, claims) =
-            verify_trace(new_id(), origin, request, report, escalated, &self.sampling);
+        self.record_as(new_id(), None, origin, request, report, escalated)
+    }
+
+    pub fn record_as(
+        &self,
+        trace_id: String,
+        collection_id: Option<String>,
+        origin: &str,
+        request: &Request,
+        report: &Report,
+        escalated: &[Escalated],
+    ) -> JoinHandle<()> {
+        let (mut trace, mut claims) =
+            verify_trace(trace_id, origin, request, report, escalated, &self.sampling);
+        trace.collection_id.clone_from(&collection_id);
+        for claim in &mut claims {
+            claim.collection_id.clone_from(&collection_id);
+        }
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {

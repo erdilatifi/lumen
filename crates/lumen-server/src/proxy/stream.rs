@@ -32,6 +32,7 @@ pub(super) fn event_stream(
     upstream: &HeaderMap,
     status: &'static str,
     reason: Option<&'static str>,
+    trace: Option<&str>,
     body: Body,
 ) -> Response {
     let mut response = Response::new(body);
@@ -41,7 +42,7 @@ pub(super) fn event_stream(
         HeaderValue::from_static("text/event-stream"),
     );
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    mark(headers, upstream, status, reason);
+    mark(headers, upstream, status, reason, trace);
     response
 }
 
@@ -270,25 +271,33 @@ impl Tail {
         let early = self
             .reason
             .or_else(|| self.answer.trim().is_empty().then_some("empty_answer"));
-        let unverified = |reason| Some(Lumen::new(mode, "unverified", Some(reason), counts));
+        let provenance = plan.evidence.provenance.clone();
+        let unverified = |reason| {
+            Some(
+                Lumen::new(mode, "unverified", Some(reason), counts).provenance(&provenance, false),
+            )
+        };
         let served = base
             .get("model")
             .and_then(Value::as_str)
             .map(str::to_string);
-        let (lumen, notice) = match (failure, plan.reason, early) {
-            (Some(reason), _, _) | (None, None, Some(reason)) => (unverified(reason), None),
-            (None, Some(_), _) => (None, None),
+        let (lumen, notice, footer) = match (failure, plan.reason, early) {
+            (Some(reason), _, _) | (None, None, Some(reason)) => {
+                (unverified(reason), None, String::new())
+            }
+            (None, Some(_), _) => (None, None, String::new()),
             (None, None, None) => {
                 match judge(state, self.answer, plan.evidence, served.as_deref(), false).await {
-                    Ok(verdict) => (Some(verdict.lumen), verdict.notice),
-                    Err(_) => (unverified("verify_error"), None),
+                    Ok(verdict) => (Some(verdict.lumen), verdict.notice, verdict.footer),
+                    Err(_) => (unverified("verify_error"), None, String::new()),
                 }
             }
         };
         let mut frames = Vec::new();
         let no_evidence = (failure.is_none() && plan.reason == Some("no_evidence"))
             .then(|| NO_EVIDENCE_LINE.to_string());
-        for line in no_evidence.into_iter().chain(notice) {
+        let footer = Some(footer).filter(|f| !f.is_empty());
+        for line in no_evidence.into_iter().chain(notice).chain(footer) {
             let delta = json!([{"index": 0, "delta": {"content": line}, "finish_reason": null}]);
             frames.push(frame(&chunk(&base, delta)));
         }

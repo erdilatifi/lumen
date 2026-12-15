@@ -54,7 +54,7 @@ jobs:
       - name: Quickstarts
         shell: bash
         run: |
-          for example in engine cli-verify proxy-openai python-check github-action; do
+          for example in engine cli-verify proxy-openai proxy-retrieval python-check github-action; do
             "examples/$example/run.sh"
           done
 

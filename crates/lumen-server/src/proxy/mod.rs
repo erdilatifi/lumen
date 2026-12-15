@@ -1,7 +1,9 @@
 pub mod error;
 pub mod evidence;
+pub mod feedback;
 pub mod gate;
 pub mod handler;
+pub mod retrieval;
 pub mod sse;
 pub mod stream;
 pub mod upstream;
@@ -20,6 +22,7 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 
+use crate::Engine;
 use crate::capture::Capture;
 use error::ProxyError;
 use upstream::{Upstream, UpstreamKind};
@@ -88,6 +91,9 @@ pub struct ProxyConfig {
     pub enforcer: Option<Enforcer>,
     pub on_model_mismatch: OnModelMismatch,
     pub capture: Option<Capture>,
+    pub engine: Option<Arc<Engine>>,
+    pub retrieval: retrieval::Retrieval,
+    pub on_not_found: retrieval::NotFound,
 }
 
 impl ProxyConfig {
@@ -116,6 +122,9 @@ impl ProxyConfig {
             enforcer: None,
             on_model_mismatch: OnModelMismatch::Provisional,
             capture: None,
+            engine: None,
+            retrieval: retrieval::Retrieval::default(),
+            on_not_found: retrieval::NotFound::Pass,
         }
     }
 }
@@ -136,6 +145,14 @@ impl ProxyState {
         let mut writes = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         writes.retain(|w| !w.is_finished());
         writes.push(write);
+    }
+
+    pub async fn flush(&self) -> std::io::Result<()> {
+        let writes = std::mem::take(&mut *self.writes.lock().unwrap_or_else(|e| e.into_inner()));
+        for write in writes {
+            write.await.map_err(std::io::Error::other)?;
+        }
+        Ok(())
     }
 
     async fn close(&self) -> std::io::Result<()> {
@@ -237,6 +254,26 @@ impl ProxyState {
             config.max_response_bytes,
             config.upstream_timeout,
         )?;
+        if config.retrieval.max_passages == 0 || config.retrieval.budget_tokens == 0 {
+            return startup("--max-passages and --budget-tokens must be at least 1".into());
+        }
+        match &config.engine {
+            None if !config.retrieval.collections.is_empty() => {
+                return startup("--collection needs the engine; none was opened".into());
+            }
+            None if config.on_not_found == retrieval::NotFound::Answer => {
+                return startup("--on-not-found answer needs --collection".into());
+            }
+            Some(engine) => {
+                for name in &config.retrieval.collections {
+                    let collection = engine
+                        .collection(name)
+                        .map_err(|e| ProxyError::Startup(e.to_string()))?;
+                    retrieval::check_policy(name, collection.llm_policy, upstream.is_local())?;
+                }
+            }
+            None => {}
+        }
         let capacity = config.verify_permits + config.max_queue;
         Ok(Self {
             upstream,
@@ -267,6 +304,7 @@ pub fn router(state: Arc<ProxyState>) -> Router {
     Router::new()
         .route("/v1/chat/completions", post(handler::chat))
         .route("/v1/models", get(handler::models))
+        .route("/v1/feedback", post(feedback::claims))
         .route("/healthz", get(|| async { "ok" }))
         .fallback(handler::not_found)
         .method_not_allowed_fallback(handler::method_not_allowed)

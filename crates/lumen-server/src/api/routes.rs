@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
+use crate::feedback::{ClaimFeedbackBody, ClaimFeedbackReply};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -605,6 +606,17 @@ pub async fn feedback(
             .reprioritise_after_feedback(&body.trace_id, &e.config.sampling)?;
     }
     Ok((StatusCode::CREATED, Json(stored)))
+}
+
+#[utoipa::path(post, path = "/v1/feedback/claims", request_body = ClaimFeedbackBody, responses((status = 201, body = ClaimFeedbackReply)))]
+pub async fn claim_feedback(
+    State(e): S,
+    Extension(caller): C,
+    Json(body): Json<ClaimFeedbackBody>,
+) -> ApiResult<(StatusCode, Json<ClaimFeedbackReply>)> {
+    e.readable_trace(&caller, &body.trace_id)?;
+    let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body)?;
+    Ok((StatusCode::CREATED, Json(reply)))
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}/gaps", params(("id" = String, Path)), responses((status = 200, body = GapReport)))]

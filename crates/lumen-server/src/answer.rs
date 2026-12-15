@@ -131,6 +131,9 @@ fn word_stream(text: String) -> TokenStream {
     futures::stream::iter(words.into_iter().map(Ok)).boxed()
 }
 
+pub const WEAK_EVIDENCE_MESSAGE: &str =
+    "The retrieved evidence is too weak to answer this question.";
+
 impl Engine {
     pub fn answer(
         self: &Arc<Self>,
@@ -257,12 +260,7 @@ impl Engine {
         };
         let early = pre
             .reason
-            .map(|r| {
-                (
-                    r,
-                    "The retrieved evidence is too weak to answer this question.".to_string(),
-                )
-            })
+            .map(|r| (r, WEAK_EVIDENCE_MESSAGE.to_string()))
             .or_else(|| {
                 unmentioned.map(|term| {
                     (

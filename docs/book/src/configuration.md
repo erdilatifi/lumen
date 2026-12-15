@@ -26,6 +26,10 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `onnx_threads` | integer 1 to 256 | `LUMEN_ONNX_THREADS` |
 | `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
 | `learning.retention_days` | integer 0 to 36500 | `LUMEN_LEARNING_RETENTION_DAYS` |
+| `proxy.collections` | quoted comma list | `LUMEN_PROXY_COLLECTIONS` |
+| `proxy.max_passages` | integer 1 to 256 | `LUMEN_PROXY_MAX_PASSAGES` |
+| `proxy.budget_tokens` | integer 64 to 32000 | `LUMEN_PROXY_BUDGET_TOKENS` |
+| `proxy.on_not_found` | `"pass"` or `"answer"` | `LUMEN_PROXY_ON_NOT_FOUND` |
 
 Secrets do not belong in the file: a key ending in `_key` or `_token` is refused. An unknown key, a wrong type, a value out of range or a duplicate key stops Lumen with exit 2 and names the line and the key.
 
@@ -78,6 +82,10 @@ Each row also records two probabilities of being picked for review. The audit pr
 | Key in `lumen.toml` | Variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `learning.capture_verify` | `LUMEN_LEARNING_CAPTURE_VERIFY` | `true` | Store the inputs and claim rows of `POST /v1/verify` and of `lumen proxy` replies. When off, neither stores anything. Answers from your collections are recorded either way. |
+| `proxy.collections` | `LUMEN_PROXY_COLLECTIONS` | none | Collections `lumen proxy` searches for every request. See [Search your own documents](proxy.md#search-your-own-documents). |
+| `proxy.max_passages` | `LUMEN_PROXY_MAX_PASSAGES` | `5` | Most passages the proxy adds to a request. |
+| `proxy.budget_tokens` | `LUMEN_PROXY_BUDGET_TOKENS` | `1500` | Token budget for those passages. |
+| `proxy.on_not_found` | `LUMEN_PROXY_ON_NOT_FOUND` | `pass` | `answer` replies "not found" without calling the upstream when the search finds nothing and the request has no evidence. |
 | `learning.retention_days` | `LUMEN_LEARNING_RETENTION_DAYS` | `90` | Delete claim rows and signals older than this many days, and the stored traces of verify and proxy requests. `0` keeps everything. |
 
 Pruning runs at start and then hourly while the server or the proxy runs. It never deletes a claim that has a review label or is part of a holdout, nor the trace and signals of such a claim. Traces of answers and retrievals are not deleted.

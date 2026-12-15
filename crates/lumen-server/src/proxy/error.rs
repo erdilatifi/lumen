@@ -5,6 +5,7 @@ use crate::api::verify::problem;
 
 pub const STATUS_HEADER: &str = "x-lumen-status";
 pub const REASON_HEADER: &str = "x-lumen-reason";
+pub const TRACE_HEADER: &str = "x-lumen-trace";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProxyError {
@@ -36,6 +37,22 @@ pub enum ProxyError {
     InvalidRequest(String),
     #[error("model '{0}' is not in --allow-model")]
     ModelNotAllowed(String),
+    #[error("unknown collection: {0}")]
+    UnknownCollection(String),
+    #[error("{0}")]
+    CollectionPolicy(String),
+    #[error("retrieval failed: {0}")]
+    Retrieval(String),
+    #[error(
+        "this proxy has no knowledge to search; start it with `lumen proxy --collection NAME` to retrieve from a collection"
+    )]
+    RetrievalOff,
+    #[error("{0}")]
+    FeedbackTarget(String),
+    #[error(
+        "capture is off, so there is nothing to attach feedback to; set learning.capture_verify = true"
+    )]
+    CaptureOff,
     #[error("no evidence found in the request; see `lumen proxy check`")]
     NoEvidence,
     #[error(
@@ -75,6 +92,12 @@ impl ProxyError {
             Self::BodyTooLarge(_) => "proxy/body-too-large",
             Self::InvalidRequest(_) => "proxy/invalid-request",
             Self::ModelNotAllowed(_) => "proxy/model-not-allowed",
+            Self::UnknownCollection(_) => "proxy/unknown-collection",
+            Self::CollectionPolicy(_) => "proxy/collection-policy",
+            Self::Retrieval(_) => "proxy/retrieval-failed",
+            Self::RetrievalOff => "proxy/retrieval-off",
+            Self::FeedbackTarget(_) => "proxy/unknown-feedback-target",
+            Self::CaptureOff => "proxy/capture-off",
             Self::NoEvidence => "proxy/no-evidence",
             Self::Busy => "proxy/busy",
             Self::UpstreamRedirect => "proxy/upstream-redirect",
@@ -93,7 +116,14 @@ impl ProxyError {
             Self::UnsupportedRoute(_) => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed { .. } => StatusCode::METHOD_NOT_ALLOWED,
             Self::BodyTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::InvalidRequest(_) | Self::ModelNotAllowed(_) => StatusCode::BAD_REQUEST,
+            Self::InvalidRequest(_)
+            | Self::ModelNotAllowed(_)
+            | Self::UnknownCollection(_)
+            | Self::RetrievalOff => StatusCode::BAD_REQUEST,
+            Self::CollectionPolicy(_) => StatusCode::FORBIDDEN,
+            Self::Retrieval(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::FeedbackTarget(_) => StatusCode::NOT_FOUND,
+            Self::CaptureOff => StatusCode::CONFLICT,
             Self::NoEvidence => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
             Self::UpstreamRedirect

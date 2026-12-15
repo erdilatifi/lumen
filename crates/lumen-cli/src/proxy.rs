@@ -5,18 +5,21 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 use lumen_certify::{Binding, CertificateFile, Enforcer};
-use lumen_server::ServerConfig;
 use lumen_server::capture::Capture;
 use lumen_server::proxy::error::ProxyError;
 use lumen_server::proxy::evidence::Rule;
 use lumen_server::proxy::gate::{TOKEN_ENV, outside_profile_warning, resolve_token, rotate_token};
 use lumen_server::proxy::handler::{Inspection, inspect};
+use lumen_server::proxy::retrieval::{
+    DEFAULT_BUDGET_TOKENS, DEFAULT_MAX_PASSAGES, NotFound, Retrieval, parse_collections,
+};
 use lumen_server::proxy::upstream::{UpstreamKind, key_from_env};
 use lumen_server::proxy::{
     DEFAULT_MAX_QUEUE, DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_PORT, DEFAULT_TIMEOUT_S,
     DEFAULT_VERIFY_PERMITS, Mode as ProxyMode, NoEvidence, OnModelMismatch as ProxyMismatch,
     ProxyConfig, ProxyState,
 };
+use lumen_server::{Engine, ServerConfig};
 use lumen_store::Store;
 use lumen_verify::Checker;
 use lumen_verify::format::PassageInput;
@@ -46,6 +49,12 @@ pub enum Mode {
 pub enum OnNoEvidence {
     Pass,
     Block,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum OnNotFound {
+    Pass,
+    Answer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -160,6 +169,35 @@ pub struct Args {
     no_evidence: OnNoEvidence,
     #[arg(long, default_value = EVIDENCE_DEFAULT, help = EVIDENCE_HELP)]
     evidence: Rule,
+    #[arg(
+        long = "collection",
+        env = "LUMEN_PROXY_COLLECTIONS",
+        value_delimiter = ',',
+        help = "Collection to search for every request before the upstream is called, repeatable; the best passages are added to the last user message and verified against. A request can override it with the X-Lumen-Collections header or metadata.lumen_collections"
+    )]
+    collections: Vec<String>,
+    #[arg(
+        long,
+        env = "LUMEN_PROXY_MAX_PASSAGES",
+        default_value_t = DEFAULT_MAX_PASSAGES,
+        help = "Most retrieved passages added to a request"
+    )]
+    max_passages: usize,
+    #[arg(
+        long,
+        env = "LUMEN_PROXY_BUDGET_TOKENS",
+        default_value_t = DEFAULT_BUDGET_TOKENS,
+        help = "Token budget for the retrieved passages added to a request"
+    )]
+    budget_tokens: usize,
+    #[arg(
+        long,
+        value_enum,
+        env = "LUMEN_PROXY_ON_NOT_FOUND",
+        default_value = "pass",
+        help = "When the collections hold nothing relevant and the request brings no evidence: pass lets the upstream answer and marks it unverified; answer replies not found without calling the upstream"
+    )]
+    on_not_found: OnNotFound,
     #[arg(long, default_value_t = DEFAULT_VERIFY_PERMITS, help = "Replies verified at the same time")]
     permits: usize,
     #[arg(long, default_value_t = DEFAULT_MAX_QUEUE, help = "Requests waiting beyond the permits before 503")]
@@ -331,11 +369,23 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
         }
         _ => None,
     };
+    let collections = parse_collections(&args.collections.join(","))?;
+    let engine = if collections.is_empty() {
+        None
+    } else {
+        Some(Engine::new(config.clone())?)
+    };
     let capture = if config.capture_verify {
-        let store = Arc::new(Store::open(&config.db_path())?);
-        store.set_retention_days(config.retention_days);
-        store.apply_retention(lumen_core::now_ms())?;
-        Store::keep_leases(&store, Duration::from_secs(10));
+        let store = match &engine {
+            Some(engine) => engine.store.clone(),
+            None => {
+                let store = Arc::new(Store::open(&config.db_path())?);
+                store.set_retention_days(config.retention_days);
+                store.apply_retention(lumen_core::now_ms())?;
+                Store::keep_leases(&store, Duration::from_secs(10));
+                store
+            }
+        };
         Some(Capture {
             store,
             sampling: config.sampling,
@@ -345,6 +395,16 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
     };
     let proxy = ProxyConfig {
         capture,
+        engine,
+        retrieval: Retrieval {
+            collections,
+            max_passages: args.max_passages,
+            budget_tokens: args.budget_tokens,
+        },
+        on_not_found: match args.on_not_found {
+            OnNotFound::Pass => NotFound::Pass,
+            OnNotFound::Answer => NotFound::Answer,
+        },
         kind: match args.kind {
             Kind::Openai => UpstreamKind::OpenAi,
             Kind::Azure => UpstreamKind::Azure,
