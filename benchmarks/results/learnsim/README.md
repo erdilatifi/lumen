@@ -11,7 +11,7 @@ lumen-lab learnsim run --preset full --out ../benchmarks/results/learnsim/2026-1
 lumen-lab learnsim pm2 --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/2026-12-15-pm2.json
 ```
 
-Every number is in those files with its config and seed. The full grid is 310 runs (5 seeds) in 784 s; the smoke grid is 8 runs in 6 s.
+Every number is in those files with its config and seed. The files are written compact (one line); read them with `python -m json.tool` or `jq`. Their `provenance` names the shards by repo-relative path and by run id 48291373993, so a clean checkout reproduces them with the commands above. The full grid is 310 runs (5 seeds) in 784 s; the smoke grid is 8 runs in 6 s.
 
 ## Harness checks (prereg)
 
@@ -24,9 +24,9 @@ Every number is in those files with its config and seed. The full grid is 310 ru
 | V5 `oracle` mean eval BAcc at least `none` | mean difference -0.33 over 5 seeds | **fail** |
 | V6 smoke inside the CI limit | 6 s locally; the CI job records its own time | see PR |
 
-V2 fails because natural items are harder than controls: labeller weights come from controls, which overstate natural accuracy. The error rises with the gap (0.021, 0.068, 0.193), which is the synthetic-control optimism of design section 6 and the reason PM-3 matters. The label model is not touched here.
+V2 fails because natural items are harder than controls: labeller weights come from controls, which overstate natural accuracy. The error rises with the gap (0.021, 0.068, 0.193), which is the synthetic-control optimism of design section 6 and the reason PM-3 matters. The label model is not touched here. Gates use `UCB(R_obs) + m` (design 5.5), so the label-error excess is charged to the gate and not hidden; S5 is required to take m from natural-item evidence.
 
-V5 fails with the stand-in. The stand-in is a score-cut selector and never beats the product's own verdict by enough to be chosen on most collections; where it is chosen the small eval slices decide the sign (seed 4: AggreFact-CNN has 91 eval claims with about 5 unsupported, and BAcc falls from 70.3 to 46.7 when the oracle switches). The `oracle` arm is therefore not a ceiling for S5; S5 should replace it with the oracle version of its own recipe.
+V5 fails with the stand-in. The stand-in is a score-cut selector and never beats the product's own verdict by enough to be chosen on most collections; where it is chosen the small eval slices decide the sign (seed 4: AggreFact-CNN has 91 eval claims with about 5 unsupported, and BAcc falls from 70.3 to 46.7 when the oracle switches). The `oracle` arm is therefore not a ceiling for S5: S5 replaces it with the oracle version of its own recipe.
 
 ## What the full grid shows (mean over seeds 0 to 4, all 11 collections)
 

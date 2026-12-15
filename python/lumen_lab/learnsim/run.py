@@ -337,10 +337,29 @@ def recommend(cells: dict[str, Any]) -> dict[str, Any]:
     return {"kappa": chosen, "by_kappa": {str(k): v for k, v in sorted(by_kappa.items())}}
 
 
-def provenance(shards: Path) -> dict[str, Any]:
+def relative(value: str | Path) -> str:
+    path = Path(value)
+    if path.is_absolute():
+        try:
+            return path.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            return path.name
+    return path.as_posix()
+
+
+def shard_run(shards: Path) -> str | None:
+    for path in sorted(shards.glob("*.json")):
+        run = json.loads(path.read_text(encoding="utf-8")).get("run", {})
+        return str(run.get("id")) if run.get("id") is not None else None
+    return None
+
+
+def provenance(shards: Path, argv: list[str] | None = None) -> dict[str, Any]:
+    arguments = [relative(a) if Path(a).is_absolute() else a for a in (sys.argv[1:] if argv is None else argv)]
     return {
-        "command": " ".join(sys.argv),
-        "shards": str(shards),
+        "command": " ".join(["lumen-lab", *arguments]),
+        "shards": relative(shards),
+        "shard_run": shard_run(shards),
         "platform": platform.platform(),
         "python": platform.python_version(),
         "prereg": "docs/prereg/2026-12-15-learn-sim.md",
@@ -349,7 +368,7 @@ def provenance(shards: Path) -> dict[str, Any]:
 
 def write(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    path.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 
 
 def cmd_run(args: argparse.Namespace) -> None:

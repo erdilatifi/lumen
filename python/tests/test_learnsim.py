@@ -11,7 +11,7 @@ from lumen_lab.learnsim.cli_runner import LumenCli, find_binary
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, Claim, load_pool, shipped_bacc, split
 from lumen_lab.learnsim.labellers import HONEST, SPAMMER, T2, T3, Labeller, answer, build_pool
 from lumen_lab.learnsim.pipeline import Config, simulate
-from lumen_lab.learnsim.run import PRESETS, check_reproduction, evaluate, run_grid
+from lumen_lab.learnsim.run import PRESETS, check_reproduction, evaluate, provenance, run_grid, write
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARDS = ROOT / DEFAULT_SHARDS
@@ -155,3 +155,14 @@ def test_smoke_grid_runs_and_is_reproducible() -> None:
     two.pop("wall_seconds")
     assert json.dumps(one, sort_keys=True) == json.dumps(two, sort_keys=True)
     assert any(v for v in one["adversary_impact"].values())
+
+
+def test_provenance_is_repo_relative_and_names_the_run(tmp_path: Path) -> None:
+    out = provenance(SHARDS, ["learnsim", "run", "--shards", str(SHARDS), "--out", "../benchmarks/results/x.json"])
+    assert out["shards"] == DEFAULT_SHARDS
+    assert out["shard_run"] == "48291373993"
+    assert out["command"] == f"lumen-lab learnsim run --shards {DEFAULT_SHARDS} --out ../benchmarks/results/x.json"
+    assert str(ROOT) not in json.dumps(out)
+    target = tmp_path / "r.json"
+    write(target, {"a": [1, 2]})
+    assert target.read_text(encoding="utf-8") == '{"a":[1,2]}\n'
