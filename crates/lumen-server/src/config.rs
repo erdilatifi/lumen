@@ -29,6 +29,26 @@ pub struct ServerConfig {
     pub sampling: Sampling,
     pub capture_verify: bool,
     pub retention_days: u32,
+    pub review: ReviewConfig,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReviewConfig {
+    pub daily_budget: u32,
+    pub control_share: f64,
+}
+
+pub const DEFAULT_REVIEW_BUDGET: u32 = 10;
+pub const DEFAULT_CONTROL_SHARE: f64 = 0.15;
+pub const MAX_REVIEW_BUDGET: u32 = 1000;
+
+impl Default for ReviewConfig {
+    fn default() -> Self {
+        Self {
+            daily_budget: DEFAULT_REVIEW_BUDGET,
+            control_share: DEFAULT_CONTROL_SHARE,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -79,6 +99,19 @@ fn verify_limits() -> Limits {
         max_passages: read("LUMEN_VERIFY_MAX_PASSAGES", default.max_passages),
         max_sentences: read("LUMEN_VERIFY_MAX_SENTENCES", default.max_sentences),
         max_bytes: read("LUMEN_VERIFY_MAX_BYTES", default.max_bytes),
+    }
+}
+
+fn review() -> ReviewConfig {
+    let default = ReviewConfig::default();
+    ReviewConfig {
+        daily_budget: env("LUMEN_REVIEW_DAILY_BUDGET")
+            .and_then(|v| v.parse().ok())
+            .map_or(default.daily_budget, |v: u32| v.min(MAX_REVIEW_BUDGET)),
+        control_share: env("LUMEN_REVIEW_CONTROL_SHARE")
+            .and_then(|v| v.parse().ok())
+            .filter(|v: &f64| v.is_finite() && (0.0..=0.5).contains(v))
+            .unwrap_or(default.control_share),
     }
 }
 
@@ -162,6 +195,7 @@ impl ServerConfig {
             retention_days: env("LUMEN_LEARNING_RETENTION_DAYS")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(lumen_store::DEFAULT_RETENTION_DAYS),
+            review: review(),
         })
     }
 

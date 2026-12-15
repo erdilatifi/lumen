@@ -1,0 +1,877 @@
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use lumen_core::config::PipelineConfig;
+use lumen_server::config::ReviewConfig;
+use lumen_server::{Engine, ServerConfig};
+use lumen_store::{
+    ClaimDraft, ClaimEvidence, ClaimRecord, LabelStream, LabelType, ReviewMode, Role, Sampling,
+};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+const SOURCE: &str = "Rust 1.0 shipped in 2015 with Cargo. Ownership moves values between owners.";
+const CLAIM: &str = "Rust 1.0 shipped in 2015 with Cargo.";
+
+fn engine(dir: &Path, review: ReviewConfig) -> Arc<Engine> {
+    build(
+        dir,
+        review,
+        Sampling {
+            beta: 0.0,
+            ..Sampling::default()
+        },
+    )
+}
+
+fn build(dir: &Path, review: ReviewConfig, sampling: Sampling) -> Arc<Engine> {
+    let mut pipeline = PipelineConfig {
+        embedder: "hash-256".into(),
+        ..PipelineConfig::default()
+    };
+    pipeline.verify.model = "lexical".into();
+    pipeline.rerank.model = "lexical".into();
+    Engine::new(ServerConfig {
+        data_dir: dir.to_path_buf(),
+        configs_dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs"),
+        models_dir: dir.join("models"),
+        web_dir: None,
+        pipeline,
+        providers: Vec::new(),
+        vector_backend: "flat".into(),
+        qdrant_url: None,
+        require_auth: false,
+        rate_per_minute: 60_000,
+        latency_budget_ms: 20_000,
+        no_llm: true,
+        verify_open: false,
+        verify_limits: lumen_verify::Limits::default(),
+        glossary: Default::default(),
+        sampling,
+        capture_verify: true,
+        retention_days: 90,
+        review,
+    })
+    .unwrap()
+}
+
+fn plain(share: f64, budget: u32) -> ReviewConfig {
+    ReviewConfig {
+        daily_budget: budget,
+        control_share: share,
+    }
+}
+
+fn key(engine: &Engine, name: &str, role: Role) -> String {
+    let key = lumen_server::api::guard::generate_key();
+    engine
+        .store
+        .insert_api_key(
+            name,
+            &key[..12],
+            &lumen_server::api::guard::hash_key(&key),
+            &["*".to_string()],
+            Some(role),
+        )
+        .unwrap();
+    key
+}
+
+fn principal(engine: &Engine, name: &str) -> String {
+    let id = engine
+        .store
+        .api_keys()
+        .unwrap()
+        .into_iter()
+        .find(|k| k.name == name)
+        .unwrap()
+        .id;
+    format!("key:{id}")
+}
+
+async fn call(
+    engine: &Arc<Engine>,
+    key: &str,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {key}"))
+        .body(
+            body.map(|b| Body::from(b.to_string()))
+                .unwrap_or_else(Body::empty),
+        )
+        .unwrap();
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 16 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+fn trace(id: &str) -> lumen_store::TraceRecord {
+    serde_json::from_value(json!({
+        "id": id, "collection_id": null, "index_id": null, "kind": "verify",
+        "origin": "api", "query": "", "answer": null, "abstained": false,
+        "confidence": null, "coverage": null, "top_score": null, "generator": null,
+        "timings": lumen_core::events::StageTimings::default(), "hits": [],
+        "sources": [{
+            "tag": "s1", "document_id": "doc", "revision": 1, "chunk_ids": [],
+            "start": 0, "end": SOURCE.chars().count(), "text": SOURCE, "tokens": 12, "score": 0.9
+        }],
+        "claims": [], "abstain": null, "status": null, "shown_answer": null, "created_at": 1
+    }))
+    .unwrap()
+}
+
+struct Seeded {
+    sampling: Sampling,
+    asker: Option<String>,
+    origin: &'static str,
+    verdict: &'static str,
+    score: f64,
+}
+
+impl Default for Seeded {
+    fn default() -> Self {
+        Self {
+            sampling: Sampling {
+                audit_p: 1.0,
+                beta: 0.0,
+                ..Sampling::default()
+            },
+            asker: None,
+            origin: "api",
+            verdict: "supported",
+            score: 0.93,
+        }
+    }
+}
+
+fn seed(engine: &Engine, name: &str, claim: &str, how: Seeded) -> ClaimRecord {
+    let end = claim.chars().count().min(SOURCE.chars().count());
+    let mut record = ClaimRecord::new(
+        ClaimDraft {
+            trace_id: name.to_string(),
+            collection_id: None,
+            sentence_index: 0,
+            claim_text: claim.to_string(),
+            evidence: vec![ClaimEvidence::new(
+                "doc",
+                Some("1".into()),
+                0,
+                end,
+                &SOURCE.chars().take(end).collect::<String>(),
+            )],
+            verdict: how.verdict.into(),
+            score: how.score,
+            scores: json!({ "fast": { "verdict": how.verdict, "score": how.score } }),
+            model_id: "verifier:secret-model@sha256:abc".into(),
+            backend: "onnx".into(),
+            probability: 0.5,
+            disagreement: false,
+            created_at: 1_000,
+        },
+        &how.sampling,
+    );
+    record.asker = how.asker;
+    let mut traced = trace(name);
+    traced.origin = how.origin.into();
+    engine
+        .store
+        .insert_trace_with_claims(&traced, std::slice::from_ref(&record))
+        .unwrap();
+    record
+}
+
+fn quiet() -> Seeded {
+    Seeded {
+        sampling: Sampling {
+            audit_p: 0.0,
+            beta: 0.0,
+            ..Sampling::default()
+        },
+        ..Seeded::default()
+    }
+}
+
+fn label(label: &str, evidence_shown: &str) -> Value {
+    json!({ "label": label, "evidence_shown": evidence_shown })
+}
+
+#[tokio::test]
+async fn an_inline_dispute_is_queued_and_a_blind_label_is_stored_with_what_was_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let alice = key(&engine, "alice", Role::Editor);
+    let bob = key(&engine, "bob", Role::Editor);
+    let claim = seed(&engine, "t1", CLAIM, quiet());
+
+    let (status, empty) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        empty["item"].is_null(),
+        "nothing is queued before a dispute"
+    );
+
+    let (status, result) = call(
+        &engine,
+        &alice,
+        "POST",
+        &format!("/v1/claims/{}/judgements", claim.id),
+        Some(json!({ "stance": "dispute", "reason": "wrong_source" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{result}");
+    assert_eq!(result["queued"], true);
+
+    let alice_labeller = engine
+        .store
+        .labeller_by_principal(&principal(&engine, "alice"))
+        .unwrap()
+        .expect("a labeller exists after the first judgement");
+    let inline = engine.store.judgements_for_claim(&claim.id).unwrap();
+    assert_eq!(inline.len(), 1);
+    assert_eq!(inline[0].labeller_id, alice_labeller.id);
+    assert_eq!(inline[0].review_mode, ReviewMode::Inline);
+    assert_eq!(inline[0].stream, LabelStream::Nominated);
+    assert_eq!(inline[0].reason.as_deref(), Some("wrong_source"));
+    assert_eq!(inline[0].label_type, LabelType::Human);
+
+    let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    let item = &next["item"];
+    assert_eq!(item["claim"], CLAIM);
+    assert_eq!(item["sources"][0]["text"], SOURCE);
+    let item_id = item["id"].as_str().unwrap().to_string();
+
+    let (status, done) = call(
+        &engine,
+        &bob,
+        "POST",
+        &format!("/v1/review/{item_id}/label"),
+        Some(json!({
+            "label": "unsupported", "evidence_shown": "partly", "seconds": 7.5,
+            "span": { "source": "s1", "start": 0, "end": 10 }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["progress"]["answered_today"], 1);
+
+    let bob_labeller = engine
+        .store
+        .labeller_by_principal(&principal(&engine, "bob"))
+        .unwrap()
+        .unwrap();
+    let blind: Vec<_> = engine
+        .store
+        .judgements_for_claim(&claim.id)
+        .unwrap()
+        .into_iter()
+        .filter(|j| j.review_mode == ReviewMode::Blind)
+        .collect();
+    assert_eq!(blind.len(), 1);
+    let stored = &blind[0];
+    assert_eq!(stored.labeller_id, bob_labeller.id);
+    assert_eq!(stored.label_type, LabelType::Human);
+    assert_eq!(stored.stream, LabelStream::Nominated);
+    assert_eq!(
+        stored.shown, *item,
+        "shown is exactly what the endpoint returned"
+    );
+    assert_eq!(stored.seconds, Some(7.5));
+    assert_eq!(stored.evidence_shown.map(|e| e.as_str()), Some("partly"));
+    assert_eq!(stored.item_id.as_deref(), Some(item_id.as_str()));
+    assert_eq!(
+        stored.span.as_ref().unwrap(),
+        &json!({ "source": "s1", "start": 0, "end": 10 })
+    );
+    assert!(stored.reason.is_none());
+}
+
+#[tokio::test]
+async fn a_blind_item_carries_no_verdict_score_model_or_other_judgements() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let alice = key(&engine, "alice", Role::Editor);
+    let bob = key(&engine, "bob", Role::Editor);
+    let claim = seed(&engine, "t1", CLAIM, Seeded::default());
+    call(
+        &engine,
+        &alice,
+        "POST",
+        &format!("/v1/claims/{}/judgements", claim.id),
+        Some(json!({ "stance": "dispute", "reason": "misread" })),
+    )
+    .await;
+
+    let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    let keys: BTreeSet<_> = next.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        BTreeSet::from(["item".to_string(), "progress".to_string()])
+    );
+    let item = next["item"].as_object().unwrap();
+    let item_keys: BTreeSet<_> = item.keys().cloned().collect();
+    assert_eq!(
+        item_keys,
+        BTreeSet::from(["id".to_string(), "claim".to_string(), "sources".to_string()])
+    );
+    for source in item["sources"].as_array().unwrap() {
+        let source_keys: BTreeSet<_> = source.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(
+            source_keys,
+            BTreeSet::from(["id".to_string(), "title".to_string(), "text".to_string()])
+        );
+    }
+    let text = next.to_string();
+    for secret in [
+        "secret-model",
+        "onnx",
+        "0.93",
+        "wrong_source",
+        "misread",
+        "dispute",
+    ] {
+        assert!(!text.contains(secret), "{secret} leaked into {text}");
+    }
+    let label = call(
+        &engine,
+        &bob,
+        "POST",
+        &format!("/v1/review/{}/label", item["id"].as_str().unwrap()),
+        Some(label("supported", "yes")),
+    )
+    .await;
+    let reply: BTreeSet<_> = label.1.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(reply, BTreeSet::from(["progress".to_string()]));
+}
+
+#[tokio::test]
+async fn planted_controls_look_like_real_items_are_graded_and_kept_for_the_label_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(1.0, 10));
+    let bob = key(&engine, "bob", Role::Editor);
+    for i in 0..3 {
+        seed(&engine, &format!("t{i}"), CLAIM, Seeded::default());
+    }
+
+    let mut seen = Vec::new();
+    for round in 0..3 {
+        let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+        let item = next["item"].clone();
+        let item_id = item["id"].as_str().unwrap().to_string();
+        let row = engine.store.review_item(&item_id).unwrap().unwrap();
+        assert!(
+            row.is_control(),
+            "share 1.0 plants a control while bases remain"
+        );
+        let truth = row.control_truth.clone().unwrap();
+        let kind = row.control_kind.clone().unwrap();
+        if truth == "supported" {
+            assert_eq!(kind, "positive");
+            assert!(SOURCE.contains(item["claim"].as_str().unwrap()));
+        } else {
+            assert_ne!(item["claim"], CLAIM, "a negative control is a mutation");
+            assert!(["date", "entity", "number", "negation"].contains(&kind.as_str()));
+        }
+        let answer = if round == 2 {
+            "unsure"
+        } else if (truth == "supported") == (round == 0) {
+            "supported"
+        } else {
+            "unsupported"
+        };
+        let (status, _) = call(
+            &engine,
+            &bob,
+            "POST",
+            &format!("/v1/review/{item_id}/label"),
+            Some(label(answer, "yes")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let graded = engine.store.review_item(&item_id).unwrap().unwrap();
+        let expected = match (round, truth.as_str()) {
+            (2, _) => "unsure",
+            (0, _) => "correct",
+            _ => "incorrect",
+        };
+        assert_eq!(graded.outcome.as_deref(), Some(expected), "{round} {truth}");
+        let judgement = engine.store.judgement_for_item(&item_id).unwrap().unwrap();
+        assert_eq!(judgement.label_type, LabelType::Control);
+        assert_eq!(judgement.stream, LabelStream::Control);
+        assert_eq!(judgement.review_mode, ReviewMode::Blind);
+        assert_eq!(judgement.shown, item);
+        seen.push(item);
+    }
+    let shape =
+        |v: &Value| -> BTreeSet<String> { v.as_object().unwrap().keys().cloned().collect() };
+    assert_eq!(shape(&seen[0]), shape(&seen[1]));
+}
+
+#[tokio::test]
+async fn a_control_is_never_built_from_the_labellers_own_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(1.0, 10));
+    let bob = key(&engine, "bob", Role::Editor);
+    let mine = seed(
+        &engine,
+        "mine",
+        CLAIM,
+        Seeded {
+            asker: Some(principal(&engine, "bob")),
+            ..Seeded::default()
+        },
+    );
+    let other = seed(&engine, "other", CLAIM, Seeded::default());
+
+    let mut controls = 0;
+    for _ in 0..4 {
+        let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+        let Some(id) = next["item"]["id"].as_str().map(String::from) else {
+            break;
+        };
+        let row = engine.store.review_item(&id).unwrap().unwrap();
+        if row.is_control() {
+            controls += 1;
+            assert_eq!(row.claim_id, other.id);
+            assert_ne!(row.claim_id, mine.id);
+        }
+        call(
+            &engine,
+            &bob,
+            "POST",
+            &format!("/v1/review/{id}/label"),
+            Some(label("supported", "yes")),
+        )
+        .await;
+    }
+    assert_eq!(controls, 1);
+}
+
+#[tokio::test]
+async fn the_daily_budget_is_enforced_and_only_an_admin_changes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let admin = key(&engine, "root", Role::Admin);
+    let bob = key(&engine, "bob", Role::Editor);
+    for i in 0..5 {
+        seed(&engine, &format!("t{i}"), CLAIM, Seeded::default());
+    }
+
+    let (_, settings) = call(&engine, &bob, "GET", "/v1/review/settings", None).await;
+    assert_eq!(settings["daily_budget"], 10);
+    assert_eq!(settings["default_daily_budget"], 10);
+    let (status, _) = call(
+        &engine,
+        &bob,
+        "PUT",
+        "/v1/review/settings",
+        Some(json!({ "daily_budget": 1 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(
+        &engine,
+        &admin,
+        "PUT",
+        "/v1/review/settings",
+        Some(json!({ "daily_budget": 5000 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, updated) = call(
+        &engine,
+        &admin,
+        "PUT",
+        "/v1/review/settings",
+        Some(json!({ "daily_budget": 2 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["daily_budget"], 2);
+
+    for done in 1..=2 {
+        let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+        assert_eq!(next["progress"]["answered_today"], done - 1);
+        let id = next["item"]["id"].as_str().unwrap().to_string();
+        let (_, reply) = call(
+            &engine,
+            &bob,
+            "POST",
+            &format!("/v1/review/{id}/label"),
+            Some(label("supported", "yes")),
+        )
+        .await;
+        assert_eq!(reply["progress"]["answered_today"], done);
+    }
+    let (_, spent) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    assert!(spent["item"].is_null());
+    assert_eq!(spent["progress"]["remaining"], 0);
+    assert_eq!(spent["progress"]["budget"], 2);
+
+    let (_, other) = call(&engine, &admin, "GET", "/v1/review/next", None).await;
+    assert!(!other["item"].is_null(), "the budget is per reviewer");
+}
+
+#[tokio::test]
+async fn a_claim_judged_inline_never_comes_back_to_that_user_as_a_blind_item() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let alice = key(&engine, "alice", Role::Editor);
+    let bob = key(&engine, "bob", Role::Editor);
+    let first = seed(&engine, "t1", CLAIM, Seeded::default());
+    let second = seed(&engine, "t2", CLAIM, Seeded::default());
+    let (status, _) = call(
+        &engine,
+        &alice,
+        "POST",
+        &format!("/v1/claims/{}/judgements", first.id),
+        Some(json!({ "stance": "confirm" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (_, mine) = call(&engine, &alice, "GET", "/v1/review/next", None).await;
+    let id = mine["item"]["id"].as_str().unwrap().to_string();
+    let row = engine.store.review_item(&id).unwrap().unwrap();
+    assert_eq!(row.claim_id, second.id);
+    call(
+        &engine,
+        &alice,
+        "POST",
+        &format!("/v1/review/{id}/label"),
+        Some(label("supported", "yes")),
+    )
+    .await;
+    let (_, none) = call(&engine, &alice, "GET", "/v1/review/next", None).await;
+    assert!(none["item"].is_null(), "both claims are now alice's own");
+
+    let mut claims = BTreeSet::new();
+    for _ in 0..2 {
+        let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+        let id = next["item"]["id"].as_str().unwrap().to_string();
+        claims.insert(engine.store.review_item(&id).unwrap().unwrap().claim_id);
+        call(
+            &engine,
+            &bob,
+            "POST",
+            &format!("/v1/review/{id}/label"),
+            Some(label("supported", "yes")),
+        )
+        .await;
+    }
+    assert_eq!(claims, BTreeSet::from([first.id, second.id]));
+}
+
+#[tokio::test]
+async fn audit_comes_before_active_which_comes_before_nominated() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let alice = key(&engine, "alice", Role::Editor);
+    let bob = key(&engine, "bob", Role::Editor);
+    let nominated = seed(&engine, "n", CLAIM, quiet());
+    let active = seed(
+        &engine,
+        "a",
+        CLAIM,
+        Seeded {
+            sampling: Sampling {
+                audit_p: 0.0,
+                beta: 100.0,
+                ..Sampling::default()
+            },
+            ..Seeded::default()
+        },
+    );
+    let audit = seed(&engine, "u", CLAIM, Seeded::default());
+    call(
+        &engine,
+        &alice,
+        "POST",
+        &format!("/v1/claims/{}/judgements", nominated.id),
+        Some(json!({ "stance": "dispute", "reason": "other" })),
+    )
+    .await;
+
+    let mut order = Vec::new();
+    for _ in 0..3 {
+        let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+        let id = next["item"]["id"].as_str().unwrap().to_string();
+        let row = engine.store.review_item(&id).unwrap().unwrap();
+        order.push((row.claim_id.clone(), row.stream));
+        call(
+            &engine,
+            &bob,
+            "POST",
+            &format!("/v1/review/{id}/label"),
+            Some(label("supported", "yes")),
+        )
+        .await;
+    }
+    assert_eq!(
+        order,
+        vec![
+            (audit.id, LabelStream::Audit),
+            (active.id, LabelStream::Active),
+            (nominated.id, LabelStream::Nominated),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_open_item_is_served_again_until_it_is_labelled_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let bob = key(&engine, "bob", Role::Editor);
+    let carol = key(&engine, "carol", Role::Editor);
+    seed(&engine, "t1", CLAIM, Seeded::default());
+    seed(&engine, "t2", CLAIM, Seeded::default());
+
+    let (_, a) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    let (_, b) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    assert_eq!(a["item"], b["item"]);
+    let id = a["item"]["id"].as_str().unwrap().to_string();
+
+    let (status, _) = call(
+        &engine,
+        &carol,
+        "POST",
+        &format!("/v1/review/{id}/label"),
+        Some(label("supported", "yes")),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "an item belongs to the reviewer it was served to"
+    );
+    let outside = json!({ "label": "supported", "evidence_shown": "yes", "span": { "source": "s1", "start": 0, "end": 99999 } });
+    let (status, _) = call(
+        &engine,
+        &bob,
+        "POST",
+        &format!("/v1/review/{id}/label"),
+        Some(outside),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let unknown = json!({ "label": "supported", "evidence_shown": "yes", "span": { "source": "zz", "start": 0, "end": 3 } });
+    let (status, _) = call(
+        &engine,
+        &bob,
+        "POST",
+        &format!("/v1/review/{id}/label"),
+        Some(unknown),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &engine,
+        &bob,
+        "POST",
+        &format!("/v1/review/{id}/label"),
+        Some(label("supported", "yes")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(
+        &engine,
+        &bob,
+        "POST",
+        &format!("/v1/review/{id}/label"),
+        Some(label("supported", "yes")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = call(
+        &engine,
+        &bob,
+        "POST",
+        "/v1/review/nope/label",
+        Some(label("supported", "yes")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &engine,
+        &bob,
+        "POST",
+        &format!("/v1/review/{id}/label"),
+        Some(json!({ "label": "supported" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn inline_judgements_are_validated_listed_and_not_repeated() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = build(dir.path(), plain(0.0, 10), Sampling::default());
+    let alice = key(&engine, "alice", Role::Editor);
+    let reader = key(&engine, "reader", Role::Reader);
+    let claim = seed(&engine, "t1", CLAIM, quiet());
+    let uri = format!("/v1/claims/{}/judgements", claim.id);
+
+    let (status, _) = call(
+        &engine,
+        &alice,
+        "POST",
+        "/v1/claims/missing/judgements",
+        Some(json!({ "stance": "confirm" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &engine,
+        &reader,
+        "POST",
+        &uri,
+        Some(json!({ "stance": "confirm" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(
+        engine
+            .store
+            .labeller_by_principal(&principal(&engine, "reader"))
+            .unwrap()
+            .is_none()
+    );
+    let (status, _) = call(
+        &engine,
+        &alice,
+        "POST",
+        &uri,
+        Some(json!({ "stance": "confirm", "reason": "other" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &engine,
+        &alice,
+        "POST",
+        &uri,
+        Some(json!({ "stance": "dispute", "reason": "bogus" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = call(
+        &engine,
+        &alice,
+        "POST",
+        &uri,
+        Some(json!({ "stance": "dispute", "span": { "source": "s1", "start": 5, "end": 5 } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, before) = call(&engine, &alice, "GET", "/v1/traces/t1/claims", None).await;
+    assert_eq!(before[0]["id"], claim.id);
+    assert!(before[0]["stance"].is_null());
+
+    let body = json!({ "stance": "dispute", "reason": "missing_evidence", "span": { "source": "s1", "start": 2, "end": 9 } });
+    let (status, _) = call(&engine, &alice, "POST", &uri, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(&engine, &alice, "POST", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let (_, after) = call(&engine, &alice, "GET", "/v1/traces/t1/claims", None).await;
+    assert_eq!(after[0]["stance"], "dispute");
+    assert_eq!(after[0]["reason"], "missing_evidence");
+    let judged = engine.store.judgements_for_claim(&claim.id).unwrap();
+    assert_eq!(judged[0].span.as_ref().unwrap()["end"], 9);
+    assert_eq!(judged[0].shown["verdict"], "supported");
+    let raised = engine.store.claim(&claim.id).unwrap().unwrap();
+    assert_eq!(
+        raised.active_p,
+        engine
+            .config
+            .sampling
+            .active_probability(&lumen_store::Priority {
+                dispute: true,
+                ..Default::default()
+            })
+    );
+}
+
+#[tokio::test]
+async fn review_needs_the_editor_role() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let reader = key(&engine, "reader", Role::Reader);
+    seed(&engine, "t1", CLAIM, Seeded::default());
+    let (status, _) = call(&engine, &reader, "GET", "/v1/review/next", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_openapi_document_lists_the_review_routes() {
+    let spec: Value = serde_json::from_str(&lumen_server::api::openapi_json()).unwrap();
+    for path in [
+        "/v1/claims/{id}/judgements",
+        "/v1/review/next",
+        "/v1/review/{item}/label",
+        "/v1/review/settings",
+        "/v1/traces/{id}/claims",
+    ] {
+        assert!(spec["paths"][path].is_object(), "{path}");
+    }
+    assert!(spec["components"]["schemas"]["ReviewItem"]["properties"]["verdict"].is_null());
+    assert!(spec["components"]["schemas"]["ReviewItem"]["properties"]["score"].is_null());
+}
+
+#[tokio::test]
+async fn a_proxied_claim_is_disputed_inline_and_reaches_the_blind_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let alice = key(&engine, "alice", Role::Editor);
+    let bob = key(&engine, "bob", Role::Editor);
+    let claim = seed(
+        &engine,
+        "proxied",
+        CLAIM,
+        Seeded {
+            origin: "proxy",
+            ..quiet()
+        },
+    );
+    assert_eq!(
+        engine.store.trace("proxied").unwrap().unwrap().origin,
+        "proxy"
+    );
+
+    let (status, refs) = call(&engine, &alice, "GET", "/v1/traces/proxied/claims", None).await;
+    assert_eq!(status, StatusCode::OK, "{refs}");
+    assert_eq!(refs[0]["id"], claim.id);
+
+    let (status, result) = call(
+        &engine,
+        &alice,
+        "POST",
+        &format!("/v1/claims/{}/judgements", claim.id),
+        Some(json!({ "stance": "dispute", "reason": "wrong_source" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{result}");
+    assert_eq!(result["queued"], true);
+
+    let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    assert_eq!(next["item"]["claim"], CLAIM);
+    assert_eq!(next["item"]["sources"][0]["text"], SOURCE);
+}

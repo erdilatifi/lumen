@@ -33,6 +33,7 @@ fn process(dir: &Path) -> Arc<Engine> {
         sampling: Default::default(),
         capture_verify: true,
         retention_days: 90,
+        review: Default::default(),
     })
     .unwrap()
 }
