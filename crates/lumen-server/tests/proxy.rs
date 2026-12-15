@@ -808,10 +808,9 @@ async fn shutting_the_proxy_down_releases_the_database() {
     let path = dir.path().join("lumen.db");
     let store = Arc::new(lumen_store::Store::open(&path).unwrap());
     lumen_store::Store::keep_leases(&store, Duration::from_secs(10));
-    let held = Arc::downgrade(&store);
     let mut captured = config(&mock(PASSAGE).await);
     captured.capture = Some(lumen_server::capture::Capture {
-        store,
+        store: store.clone(),
         sampling: Default::default(),
     });
     let state = Arc::new(ProxyState::new(captured, None).unwrap());
@@ -830,13 +829,12 @@ async fn shutting_the_proxy_down_releases_the_database() {
         .unwrap()
         .unwrap()
         .unwrap();
-    for _ in 0..400 {
-        if held.strong_count() == 0 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
-    assert_eq!(held.strong_count(), 0);
     assert!(!dir.path().join("lumen.db-wal").exists());
-    std::fs::remove_file(&path).unwrap();
+    let moved = dir.path().join("moved.db");
+    std::fs::rename(&path, &moved).unwrap();
+    let reopened = lumen_store::Store::open(&moved).unwrap();
+    let traces = reopened.traces(None, 10).unwrap();
+    assert_eq!(traces.len(), 1);
+    assert_eq!(reopened.claims_for_trace(&traces[0].id).unwrap().len(), 1);
+    drop(store);
 }

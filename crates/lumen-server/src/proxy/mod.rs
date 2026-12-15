@@ -7,8 +7,8 @@ pub mod stream;
 pub mod upstream;
 
 use std::net::IpAddr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
@@ -18,6 +18,7 @@ use lumen_certify::{CertifyError, Enforcer};
 use lumen_verify::Checker;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tokio::task::JoinHandle;
 
 use crate::capture::Capture;
 use error::ProxyError;
@@ -127,6 +128,29 @@ pub struct ProxyState {
     verify: Arc<Semaphore>,
     capacity: usize,
     verified: AtomicU64,
+    writes: Mutex<Vec<JoinHandle<()>>>,
+}
+
+impl ProxyState {
+    fn track(&self, write: JoinHandle<()>) {
+        let mut writes = self.writes.lock().unwrap_or_else(|e| e.into_inner());
+        writes.retain(|w| !w.is_finished());
+        writes.push(write);
+    }
+
+    async fn close(&self) -> std::io::Result<()> {
+        let writes = std::mem::take(&mut *self.writes.lock().unwrap_or_else(|e| e.into_inner()));
+        for write in writes {
+            write.await.map_err(std::io::Error::other)?;
+        }
+        let Some(store) = self.config.capture.as_ref().map(|c| c.store.clone()) else {
+            return Ok(());
+        };
+        tokio::task::spawn_blocking(move || store.close())
+            .await
+            .map_err(std::io::Error::other)?
+            .map_err(std::io::Error::other)
+    }
 }
 
 fn is_local_host(host: &str) -> bool {
@@ -221,6 +245,7 @@ impl ProxyState {
             verify: Arc::new(Semaphore::new(config.verify_permits)),
             capacity,
             verified: AtomicU64::new(0),
+            writes: Mutex::default(),
             config,
         })
     }
@@ -258,7 +283,9 @@ pub async fn serve_until(
     listener: TcpListener,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
-    axum::serve(listener, router(state))
+    let served = axum::serve(listener, router(state.clone()))
         .with_graceful_shutdown(shutdown)
-        .await
+        .await;
+    let closed = state.close().await;
+    served.and(closed)
 }

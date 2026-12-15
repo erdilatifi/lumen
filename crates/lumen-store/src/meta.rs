@@ -419,6 +419,18 @@ impl Store {
         Ok(store)
     }
 
+    pub fn close(&self) -> Result<()> {
+        self.write()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(db)?;
+        for conn in self.conns.iter().rev() {
+            let mut held = conn.lock().unwrap_or_else(|e| e.into_inner());
+            let open = std::mem::replace(&mut *held, Connection::open_in_memory().map_err(db)?);
+            open.close().map_err(|(_, e)| db(e))?;
+        }
+        Ok(())
+    }
+
     pub fn keep_leases(store: &Arc<Self>, every: Duration) {
         let store = Arc::downgrade(store);
         std::thread::spawn(move || {

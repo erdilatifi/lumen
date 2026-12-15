@@ -8,6 +8,7 @@ use lumen_verify::claims::strip_citations;
 use lumen_verify::format::PassageInput;
 use lumen_verify::{Escalated, Report, Request, SentenceReport};
 use serde_json::{Map, Value, json};
+use tokio::task::JoinHandle;
 
 const LEXICAL: &str = "lexical";
 
@@ -30,7 +31,7 @@ impl Capture {
         request: &Request,
         report: &Report,
         escalated: &[Escalated],
-    ) {
+    ) -> JoinHandle<()> {
         let (trace, claims) =
             verify_trace(new_id(), origin, request, report, escalated, &self.sampling);
         let store = self.store.clone();
@@ -38,7 +39,7 @@ impl Capture {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
                 tracing::warn!(error = %e, "failed to write trace");
             }
-        });
+        })
     }
 }
 

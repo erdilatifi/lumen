@@ -419,7 +419,7 @@ pub(super) async fn judge(
         }
     }
     if let Some(capture) = &state.config.capture {
-        capture.record("proxy", &request, &report, &escalated);
+        state.track(capture.record("proxy", &request, &report, &escalated));
     }
     let kept = report.verified_text.trim().to_string();
     let status = match (&notice, kept.is_empty()) {
