@@ -339,7 +339,7 @@ async fn annotate_streams_the_answer_then_sources_and_a_trace() {
         .split("\n\n")
         .filter_map(|e| e.strip_prefix("data: "))
         .filter(|d| d.contains("\"lumen\""))
-        .next_back()
+        .last()
         .expect("a lumen event");
     let lumen: Value = serde_json::from_str(last).unwrap();
     assert_eq!(lumen["lumen"]["trace_id"], trace);
