@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 use crate::access::Caller;
 use crate::config::MAX_REVIEW_BUDGET;
 use crate::engine::Engine;
-use crate::mutate::{entities_of, mutate};
+use crate::mutate::{entities_of, mutants, normalise, occurs_in};
 
 pub const BUDGET_KEY: &str = "review.daily_budget";
 const SCAN: usize = 1000;
@@ -222,6 +222,22 @@ fn real_item(e: &Engine, caller: &Caller, labeller: &Labeller) -> Result<Option<
     Ok(None)
 }
 
+fn clean_mutant(
+    sentence: &str,
+    pool: &[String],
+    pick: u64,
+    sources: &[ReviewSource],
+) -> Option<(String, &'static str)> {
+    mutants(sentence, pool, pick)
+        .into_iter()
+        .find(|(text, _, introduced)| {
+            !sources
+                .iter()
+                .any(|s| occurs_in(introduced, &s.text) || occurs_in(text, &s.text))
+        })
+        .map(|(text, kind, _)| (text, kind.name()))
+}
+
 fn control_item(
     e: &Engine,
     caller: &Caller,
@@ -247,6 +263,12 @@ fn control_item(
     let start = (unit("review-base", &parts) * bases.len() as f64) as usize;
     let pick = (unit("review-pick", &parts) * 1_000_000.0) as u64;
     let negative_first = unit("review-kind", &parts) < 0.5;
+    let already: Vec<String> = e
+        .store
+        .judged_claim_texts(&labeller.id)?
+        .iter()
+        .map(|t| normalise(t))
+        .collect();
     for offset in 0..bases.len().min(TRIES) {
         let base = &bases[(start + offset) % bases.len()];
         let Some(evidence) = evidence_for(e, base) else {
@@ -259,13 +281,14 @@ fn control_item(
         };
         for negative in attempts {
             let built = if negative {
-                mutate(&base.claim_text, &pool, pick)
-                    .map(|(text, kind)| (text, kind.name(), UNSUPPORTED))
+                clean_mutant(&base.claim_text, &pool, pick, &evidence.sources)
+                    .map(|(text, kind)| (text, kind, UNSUPPORTED))
             } else {
                 evidence
                     .quotes
                     .iter()
-                    .find_map(|q| first_sentence(q))
+                    .filter_map(|q| first_sentence(q))
+                    .find(|q| !already.contains(&normalise(q)))
                     .map(|text| (text, POSITIVE, SUPPORTED))
             };
             let Some((text, kind, truth)) = built else {
@@ -329,6 +352,59 @@ pub fn next(e: &Engine, caller: &Caller) -> Result<ReviewNext> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn shown(text: &str) -> Vec<ReviewSource> {
+        vec![ReviewSource {
+            id: "s1".into(),
+            title: None,
+            text: text.into(),
+        }]
+    }
+
+    #[test]
+    fn an_entity_swap_into_an_entity_the_source_names_is_rejected() {
+        let pool = vec!["Berlin".to_string(), "Madrid".to_string()];
+        let claim = "The team in London owns the repository.";
+        let source = "The team in London owns the repository. Berlin and Paris also host teams.";
+        for pick in 0..20 {
+            let (text, _) = clean_mutant(claim, &pool, pick, &shown(source)).unwrap_or_default();
+            assert!(
+                !text.contains("Berlin") && !text.contains("Paris"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_year_shift_landing_on_another_year_in_the_source_is_rejected() {
+        let claim = "It was released in 2019.";
+        let source = "It was released in 2019 and updated in 2020, 2021 and 2022.";
+        for pick in 0..20 {
+            if let Some((text, kind)) = clean_mutant(claim, &[], pick, &shown(source)) {
+                assert_ne!(kind, "date", "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_negation_the_source_already_states_is_rejected() {
+        let claim = "The value is moved.";
+        let source = "The value is not moved. The value is moved.";
+        for pick in 0..20 {
+            if let Some((text, _)) = clean_mutant(claim, &[], pick, &shown(source)) {
+                assert_ne!(normalise(&text), normalise("The value is not moved."));
+            }
+        }
+    }
+
+    #[test]
+    fn a_clean_mutant_still_passes() {
+        let claim = "Rust 1.0 shipped in 2015.";
+        let source = "Rust 1.0 shipped in 2015.";
+        let (text, kind) = clean_mutant(claim, &[], 0, &shown(source)).unwrap();
+        assert_eq!(kind, "date");
+        assert!(!text.contains("2015"));
+    }
 
     #[test]
     fn grading_treats_unsure_as_neither_right_nor_wrong() {

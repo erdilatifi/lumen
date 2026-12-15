@@ -53,7 +53,11 @@ const ORDER: [Mutation; 4] = [
     Mutation::Negation,
 ];
 
-pub fn mutate(sentence: &str, entities: &[String], pick: u64) -> Option<(String, Mutation)> {
+pub fn mutate(
+    sentence: &str,
+    entities: &[String],
+    pick: u64,
+) -> Option<(String, Mutation, String)> {
     (0..ORDER.len()).find_map(|step| {
         let kind = ORDER[(pick as usize).wrapping_add(step) % ORDER.len()];
         let changed = match kind {
@@ -62,10 +66,57 @@ pub fn mutate(sentence: &str, entities: &[String], pick: u64) -> Option<(String,
             Mutation::Number => bump_number(sentence).or_else(|| bump_number_word(sentence)),
             Mutation::Negation => remove_negation(sentence).or_else(|| insert_negation(sentence)),
         };
-        changed
-            .filter(|c| c != sentence)
-            .map(|changed| (changed, kind))
+        changed.filter(|c| c != sentence).map(|changed| {
+            let introduced = introduced(sentence, &changed, kind);
+            (changed, kind, introduced)
+        })
     })
+}
+
+const ATTEMPTS: u64 = 16;
+
+pub fn mutants(sentence: &str, entities: &[String], pick: u64) -> Vec<(String, Mutation, String)> {
+    let mut found: Vec<(String, Mutation, String)> = Vec::new();
+    for offset in 0..ATTEMPTS {
+        if let Some(m) = mutate(sentence, entities, pick.wrapping_add(offset))
+            && !found.iter().any(|f| f.0 == m.0)
+        {
+            found.push(m);
+        }
+    }
+    found
+}
+
+pub fn normalise(text: &str) -> String {
+    let spaced: String = text
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() {
+                c.to_lowercase().next().unwrap_or(c)
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    spaced.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn occurs_in(token: &str, text: &str) -> bool {
+    let token = normalise(token);
+    !token.is_empty() && format!(" {} ", normalise(text)).contains(&format!(" {token} "))
+}
+
+fn introduced(original: &str, changed: &str, kind: Mutation) -> String {
+    if kind == Mutation::Negation {
+        return changed.to_string();
+    }
+    let before = normalise(original);
+    let before: Vec<&str> = before.split_whitespace().collect();
+    let after = normalise(changed);
+    after
+        .split_whitespace()
+        .find(|w| !before.contains(w))
+        .map_or_else(|| changed.to_string(), str::to_string)
 }
 
 fn splice(sentence: &str, start: usize, end: usize, with: &str) -> String {
@@ -203,7 +254,7 @@ mod tests {
 
     fn only(kind: Mutation, sentence: &str, entities: &[String]) -> Option<String> {
         (0..4u64).find_map(|pick| match mutate(sentence, entities, pick) {
-            Some((text, k)) if k == kind => Some(text),
+            Some((text, k, _)) if k == kind => Some(text),
             _ => None,
         })
     }
@@ -267,7 +318,7 @@ mod tests {
         ];
         for sentence in sentences {
             for pick in 0..12 {
-                if let Some((changed, _)) = mutate(sentence, &[], pick) {
+                if let Some((changed, _, _)) = mutate(sentence, &[], pick) {
                     assert_ne!(changed, sentence);
                 }
             }
@@ -277,5 +328,27 @@ mod tests {
     #[test]
     fn a_sentence_with_nothing_to_change_is_skipped() {
         assert_eq!(mutate("Ownership moves values.", &[], 0), None);
+    }
+}
+
+#[cfg(test)]
+mod grounding_tests {
+    use super::*;
+
+    #[test]
+    fn the_introduced_token_is_reported() {
+        let (_, kind, token) = mutate("Rust 1.0 shipped in 2015.", &[], 0).unwrap();
+        assert_eq!(kind, Mutation::Date);
+        assert!(token.starts_with("201") && token != "2015");
+        let (_, _, token) = mutate("There are three owners.", &[], 1).unwrap();
+        assert_eq!(token, "four");
+    }
+
+    #[test]
+    fn occurrence_is_case_insensitive_and_bounded_by_words() {
+        assert!(occurs_in("Berlin", "The office in berlin, Germany."));
+        assert!(occurs_in("2021", "from 2019 to 2021."));
+        assert!(!occurs_in("2021", "room 20215"));
+        assert!(!occurs_in("Lin", "Berlin"));
     }
 }

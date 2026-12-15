@@ -139,6 +139,20 @@ impl Store {
         Ok(self.claim(claim_id)?.and_then(|c| c.asker))
     }
 
+    pub fn judged_claim_texts(&self, labeller_id: &str) -> Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT c.claim_text FROM judgements j JOIN claims c ON c.id = j.claim_id
+                 WHERE j.labeller_id = ?1 AND j.label_type = 'human'",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map(params![labeller_id], |r| r.get::<_, String>(0))
+            .map_err(db)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(db)
+    }
+
     pub fn inline_judgement(&self, claim_id: &str, labeller_id: &str) -> Result<Option<Judgement>> {
         let conn = self.read();
         conn.query_row(
@@ -561,6 +575,25 @@ mod tests {
         want.sort();
         assert_eq!(bases, want);
         assert_eq!(s.control_bases(&me.id, None, 100).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn judged_claim_texts_list_what_the_reviewer_already_labelled() {
+        let (_dir, s) = store();
+        let a = seed(&s, "a", "supported", None);
+        seed(&s, "b", "supported", None);
+        let me = s.labeller_for_principal("key:me").unwrap();
+        assert!(s.judged_claim_texts(&me.id).unwrap().is_empty());
+        s.insert_judgement(&Judgement::new(
+            &a.id,
+            &me.id,
+            Label::Supported,
+            ReviewMode::Inline,
+            LabelStream::Nominated,
+            json!({}),
+        ))
+        .unwrap();
+        assert_eq!(s.judged_claim_texts(&me.id).unwrap(), vec![a.claim_text]);
     }
 
     #[test]
