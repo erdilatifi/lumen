@@ -84,7 +84,7 @@ The checker's own paths:
 | --- | --- | --- |
 | Python | `lumen_verify.check(answer, passages)` | [Python](docs/book/src/paths/python.md) |
 | Command line | `lumen verify answers.jsonl --out reports.jsonl` | [CLI](docs/book/src/paths/cli.md) |
-| OpenAI proxy | `lumen proxy --upstream https://api.openai.com/v1` | [Proxy](docs/book/src/paths/proxy.md), [LangChain through the proxy](docs/book/src/langchain.md) |
+| OpenAI proxy | `lumen proxy --upstream https://api.openai.com/v1`; add `--collection NAME` to search your documents first | [Proxy](docs/book/src/paths/proxy.md), [LangChain through the proxy](docs/book/src/langchain.md) |
 | GitHub Action | `uses: erdilatifi/lumen@v0.1.0` with `input: answers.jsonl` | [Action](docs/book/src/paths/action.md) |
 
 **Also on `main`, installed from source until the next release:** a pytest plugin and adapters for LangChain, LlamaIndex, Haystack, Ragas and DeepEval ([integrations guide](docs/book/src/integrations.md), [observability](docs/book/src/integrations-observability.md)). The published package does not hold them yet. From a checkout, run `pip install "./sdk/python[langchain]"` with the extra you need; a source install carries no binary, so put `lumen` on your `PATH` or set `LUMEN_BIN`.

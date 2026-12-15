@@ -6,6 +6,7 @@ pub mod capture;
 pub mod certify;
 pub mod config;
 pub mod engine;
+pub mod feedback;
 pub mod gaps;
 pub mod ingest;
 pub mod intervene;

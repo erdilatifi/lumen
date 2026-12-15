@@ -4,7 +4,7 @@
 
 ## What it checks
 
-The answer the upstream model returns, against the passages sent in the request as a system message or tool results.
+The answer the upstream model returns, against the passages sent in the request as a system message or tool results and, with `--collection`, the passages the proxy retrieves from your collections.
 
 ## Input
 
@@ -13,6 +13,10 @@ An OpenAI chat-completions request to `http://127.0.0.1:7702/v1`, authenticated 
 ## Output
 
 `--mode filter` (the default) returns only the supported sentences. `--mode annotate` streams the upstream text unchanged and sends the report in a last chunk. Every reply carries a `lumen` object with the report.
+
+## Retrieval and feedback
+
+`--collection NAME` makes the proxy search your collections before it calls the model and cite what it used; every checked reply carries `X-Lumen-Trace`, and `POST /v1/feedback` with `confirm` or `dispute` per claim feeds the review queue. See [Search your own documents](../proxy.md#search-your-own-documents) and [Feedback](../proxy.md#feedback).
 
 ## Presets
 

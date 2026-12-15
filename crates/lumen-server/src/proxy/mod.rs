@@ -1,14 +1,16 @@
 pub mod error;
 pub mod evidence;
+pub mod feedback;
 pub mod gate;
 pub mod handler;
+pub mod retrieval;
 pub mod sse;
 pub mod stream;
 pub mod upstream;
 
 use std::net::IpAddr;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
@@ -18,8 +20,8 @@ use lumen_certify::{CertifyError, Enforcer};
 use lumen_verify::Checker;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
-use tokio::task::JoinHandle;
 
+use crate::Engine;
 use crate::capture::Capture;
 use error::ProxyError;
 use upstream::{Upstream, UpstreamKind};
@@ -88,6 +90,9 @@ pub struct ProxyConfig {
     pub enforcer: Option<Enforcer>,
     pub on_model_mismatch: OnModelMismatch,
     pub capture: Option<Capture>,
+    pub engine: Option<Arc<Engine>>,
+    pub retrieval: retrieval::Retrieval,
+    pub on_not_found: retrieval::NotFound,
 }
 
 impl ProxyConfig {
@@ -116,6 +121,9 @@ impl ProxyConfig {
             enforcer: None,
             on_model_mismatch: OnModelMismatch::Provisional,
             capture: None,
+            engine: None,
+            retrieval: retrieval::Retrieval::default(),
+            on_not_found: retrieval::NotFound::Pass,
         }
     }
 }
@@ -128,21 +136,10 @@ pub struct ProxyState {
     verify: Arc<Semaphore>,
     capacity: usize,
     verified: AtomicU64,
-    writes: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl ProxyState {
-    fn track(&self, write: JoinHandle<()>) {
-        let mut writes = self.writes.lock().unwrap_or_else(|e| e.into_inner());
-        writes.retain(|w| !w.is_finished());
-        writes.push(write);
-    }
-
     async fn close(&self) -> std::io::Result<()> {
-        let writes = std::mem::take(&mut *self.writes.lock().unwrap_or_else(|e| e.into_inner()));
-        for write in writes {
-            write.await.map_err(std::io::Error::other)?;
-        }
         let Some(store) = self.config.capture.as_ref().map(|c| c.store.clone()) else {
             return Ok(());
         };
@@ -237,6 +234,26 @@ impl ProxyState {
             config.max_response_bytes,
             config.upstream_timeout,
         )?;
+        if config.retrieval.max_passages == 0 || config.retrieval.budget_tokens == 0 {
+            return startup("--max-passages and --budget-tokens must be at least 1".into());
+        }
+        match &config.engine {
+            None if !config.retrieval.collections.is_empty() => {
+                return startup("--collection needs the engine; none was opened".into());
+            }
+            None if config.on_not_found == retrieval::NotFound::Answer => {
+                return startup("--on-not-found answer needs --collection".into());
+            }
+            Some(engine) => {
+                for name in &config.retrieval.collections {
+                    let collection = engine
+                        .collection(name)
+                        .map_err(|e| ProxyError::Startup(e.to_string()))?;
+                    retrieval::check_policy(name, collection.llm_policy, upstream.is_local())?;
+                }
+            }
+            None => {}
+        }
         let capacity = config.verify_permits + config.max_queue;
         Ok(Self {
             upstream,
@@ -245,7 +262,6 @@ impl ProxyState {
             verify: Arc::new(Semaphore::new(config.verify_permits)),
             capacity,
             verified: AtomicU64::new(0),
-            writes: Mutex::default(),
             config,
         })
     }
@@ -267,6 +283,7 @@ pub fn router(state: Arc<ProxyState>) -> Router {
     Router::new()
         .route("/v1/chat/completions", post(handler::chat))
         .route("/v1/models", get(handler::models))
+        .route("/v1/feedback", post(feedback::claims))
         .route("/healthz", get(|| async { "ok" }))
         .fallback(handler::not_found)
         .method_not_allowed_fallback(handler::method_not_allowed)

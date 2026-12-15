@@ -15,14 +15,29 @@ pub struct Counts {
     pub system: usize,
     pub context: usize,
     pub user: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub retrieved: usize,
     pub passages: usize,
     pub dropped: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct Provenance {
+    pub trace_id: Option<String>,
+    pub collection_id: Option<String>,
+    pub collections: Vec<String>,
+    pub citations: Vec<super::retrieval::Citation>,
 }
 
 pub struct Evidence {
     pub passages: Vec<PassageInput>,
     pub question: Option<String>,
     pub counts: Counts,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +175,7 @@ pub fn collect(messages: &[Value], rule: &Rule) -> Evidence {
         passages,
         question,
         counts,
+        provenance: Provenance::default(),
     }
 }
 

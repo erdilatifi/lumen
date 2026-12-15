@@ -2947,3 +2947,128 @@ async fn old_verify_traces_are_pruned_at_start_unless_retention_is_off() {
         assert_eq!(engine.store.trace("old").unwrap().is_some(), kept);
     }
 }
+
+fn captured_trace(
+    engine: &Engine,
+    collection: Option<&str>,
+) -> (String, Vec<lumen_store::ClaimRecord>) {
+    let request: lumen_verify::Request = serde_json::from_value(json!({
+        "format": lumen_verify::FORMAT,
+        "answer": "Each value in Rust has an owner. Rust has no garbage collector.",
+        "passages": ["Each value in Rust has an owner. There can only be one owner at a time."],
+        "options": { "assurance": "exact" }
+    }))
+    .unwrap();
+    let report =
+        lumen_verify::check::check_exact(&request, &lumen_verify::Limits::default()).unwrap();
+    let sampling = lumen_store::Sampling::default();
+    let (mut trace, mut claims) = lumen_server::capture::verify_trace(
+        "t-claims".into(),
+        "proxy",
+        &request,
+        &report,
+        &[],
+        &sampling,
+    );
+    trace.collection_id = collection.map(String::from);
+    for claim in &mut claims {
+        claim.collection_id = collection.map(String::from);
+    }
+    engine
+        .store
+        .insert_trace_with_claims(&trace, &claims)
+        .unwrap();
+    (trace.id, claims)
+}
+
+#[tokio::test]
+async fn claim_feedback_lands_in_the_capture_tables_the_review_queue_reads() {
+    use lumen_store::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let docs = engine.collection("docs").unwrap().id;
+    let (trace, claims) = captured_trace(&engine, Some(&docs));
+    assert!(claims.len() >= 2, "{claims:?}");
+    let before = claims[1].active_p;
+    let owner = key_as(&engine, "owner", &["*"], Some(Role::Reader));
+    let body = json!({ "trace_id": trace, "claims": [
+        { "index": 0, "verdict": "confirm" },
+        { "claim_id": claims[1].id, "verdict": "dispute" }
+    ] });
+    let (status, reply) = call_as(&engine, &owner, "POST", "/v1/feedback/claims", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{reply}");
+    assert_eq!(reply["recorded"].as_array().unwrap().len(), 2);
+    let signals = engine.store.signals_for_trace(&trace).unwrap();
+    let kinds = |claim: &str| -> Vec<String> {
+        let mut kinds: Vec<String> = signals
+            .iter()
+            .filter(|s| s.claim_id.as_deref() == Some(claim))
+            .map(|s| s.kind.clone())
+            .collect();
+        kinds.sort();
+        kinds
+    };
+    assert_eq!(kinds(&claims[0].id), [lumen_store::APP_CONFIRM]);
+    assert_eq!(
+        kinds(&claims[1].id),
+        [lumen_store::APP_DISPUTE, lumen_store::NOMINATED]
+    );
+    let after = engine.store.claim(&claims[1].id).unwrap().unwrap().active_p;
+    assert!(after >= before, "{after} < {before}");
+    assert!(
+        after >= 0.1,
+        "a disputed claim must be queued for review: {after}"
+    );
+}
+
+#[tokio::test]
+async fn claim_feedback_checks_the_key_the_trace_and_the_claim() {
+    use lumen_store::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (trace, _) = captured_trace(&engine, None);
+    let owner = key_as(&engine, "owner", &["*"], Some(Role::Reader));
+    let outsider = key_as(&engine, "outsider", &["other"], Some(Role::Reader));
+    let ok = json!({ "trace_id": trace, "claims": [{ "index": 0, "verdict": "confirm" }] });
+
+    let (status, _) = call(&engine, "POST", "/v1/feedback/claims", Some(ok.clone())).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call_as(
+        &engine,
+        "no-such-key",
+        "POST",
+        "/v1/feedback/claims",
+        Some(ok.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call_as(&engine, &outsider, "POST", "/v1/feedback/claims", Some(ok)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for (body, want) in [
+        (
+            json!({ "trace_id": "missing", "claims": [{ "index": 0, "verdict": "confirm" }] }),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            json!({ "trace_id": trace, "claims": [{ "index": 99, "verdict": "confirm" }] }),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            json!({ "trace_id": trace, "claims": [{ "index": 0, "verdict": "maybe" }] }),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({ "trace_id": trace, "claims": [{ "verdict": "confirm" }] }),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({ "trace_id": trace, "claims": [] }),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let (status, problem) =
+            call_as(&engine, &owner, "POST", "/v1/feedback/claims", Some(body)).await;
+        assert_eq!(status, want, "{problem}");
+    }
+    assert!(engine.store.signals_for_trace(&trace).unwrap().is_empty());
+}

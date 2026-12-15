@@ -8,4 +8,6 @@ Put the verifier between an OpenAI-compatible client and its model, with no chan
 4. Send the passages in the request, as a system message or tool results; the proxy checks the answer against them.
 5. Read `X-Lumen-Status` on each reply: `verified` when the answer was checked, `unverified` with `X-Lumen-Reason` when it passed through.
 
+To let the proxy search your own documents and take feedback on its answers, add `--collection NAME` and see [Search your own documents](../proxy.md#search-your-own-documents); `examples/proxy-retrieval/run.sh` runs that with curl, Python and Node.
+
 `examples/proxy-openai/run.sh` runs this with a mock upstream and the unmodified `openai` SDK. Modes, evidence rules and streaming are on [the proxy page](../proxy.md).

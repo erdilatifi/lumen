@@ -43,9 +43,27 @@ impl Capture {
         report: &Report,
         escalated: &[Escalated],
     ) -> JoinHandle<()> {
-        let (trace, mut claims) =
-            verify_trace(new_id(), origin, request, report, escalated, &self.sampling);
-        claims.iter_mut().for_each(|c| c.asker.clone_from(&asker));
+        self.record_traced(new_id(), None, origin, asker, request, report, escalated)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_traced(
+        &self,
+        trace_id: String,
+        collection_id: Option<String>,
+        origin: &str,
+        asker: Option<String>,
+        request: &Request,
+        report: &Report,
+        escalated: &[Escalated],
+    ) -> JoinHandle<()> {
+        let (mut trace, mut claims) =
+            verify_trace(trace_id, origin, request, report, escalated, &self.sampling);
+        trace.collection_id.clone_from(&collection_id);
+        for claim in &mut claims {
+            claim.collection_id.clone_from(&collection_id);
+            claim.asker.clone_from(&asker);
+        }
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {

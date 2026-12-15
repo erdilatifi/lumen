@@ -137,6 +137,10 @@ impl Upstream {
         }
     }
 
+    pub fn is_local(&self) -> bool {
+        is_loopback(&self.url)
+    }
+
     pub fn has_key(&self) -> bool {
         self.key.is_some()
     }

@@ -50,6 +50,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         trace_provenance,
         remap_spans,
         feedback,
+        claim_feedback,
         gaps,
         projection,
         projection_meta,
@@ -212,6 +213,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/traces/{id}/provenance", get(trace_provenance))
         .route("/v1/traces/{id}/promote", post(promote))
         .route("/v1/feedback", post(feedback))
+        .route("/v1/feedback/claims", post(claim_feedback))
         .route("/v1/claims/{id}/judgements", post(review::judge_claim))
         .route("/v1/traces/{id}/claims", get(review::trace_claims))
         .route("/v1/review/next", get(review::review_next))

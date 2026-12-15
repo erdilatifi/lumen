@@ -11,9 +11,10 @@ enum Kind {
     Profile,
     Flag,
     Days,
+    Tokens,
 }
 
-const KEYS: [(&str, &str, Kind); 10] = [
+const KEYS: [(&str, &str, Kind); 14] = [
     ("profile", "LUMEN_PROFILE", Kind::Profile),
     ("data_dir", "LUMEN_DATA_DIR", Kind::Text),
     ("configs_dir", "LUMEN_CONFIGS_DIR", Kind::Text),
@@ -32,6 +33,18 @@ const KEYS: [(&str, &str, Kind); 10] = [
         "LUMEN_LEARNING_RETENTION_DAYS",
         Kind::Days,
     ),
+    ("proxy.collections", "LUMEN_PROXY_COLLECTIONS", Kind::Text),
+    (
+        "proxy.max_passages",
+        "LUMEN_PROXY_MAX_PASSAGES",
+        Kind::Count,
+    ),
+    (
+        "proxy.budget_tokens",
+        "LUMEN_PROXY_BUDGET_TOKENS",
+        Kind::Tokens,
+    ),
+    ("proxy.on_not_found", "LUMEN_PROXY_ON_NOT_FOUND", Kind::Text),
 ];
 
 pub const SECRETS: [&str; 2] = ["LUMEN_UPSTREAM_API_KEY", "LUMEN_PROXY_TOKEN"];
@@ -146,6 +159,9 @@ fn entry(key: &str, value: Scalar) -> Result<(&'static str, String), String> {
         (Kind::Count, _) => return Err("expected an integer".into()),
         (Kind::Flag, Scalar::Bool(b)) => b.to_string(),
         (Kind::Flag, _) => return Err("expected true or false".into()),
+        (Kind::Tokens, Scalar::Int(n)) if (64..=32_000).contains(&n) => n.to_string(),
+        (Kind::Tokens, Scalar::Int(_)) => return Err("must be between 64 and 32000".into()),
+        (Kind::Tokens, _) => return Err("expected an integer".into()),
         (Kind::Days, Scalar::Int(n)) if (0..=36_500).contains(&n) => n.to_string(),
         (Kind::Days, Scalar::Int(_)) => return Err("must be between 0 and 36500".into()),
         (Kind::Days, _) => return Err("expected an integer".into()),

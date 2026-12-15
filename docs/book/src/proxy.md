@@ -4,7 +4,7 @@
 
 ## What the proxy checks, and what it does not
 
-The proxy checks that the answer follows from the evidence, not that the evidence is true. Evidence is whatever the request carries: tool results, system prompts and context blocks in the user message. A tool that returns a poisoned page, or a user who pastes false context, produces evidence the proxy will accept. An answer that repeats it is reported as supported.
+The proxy checks that the answer follows from the evidence, not that the evidence is true. Evidence is whatever the request carries (tool results, system prompts and context blocks in the user message) and, with `--collection`, the passages the proxy retrieves from your collections. A tool that returns a poisoned page, or a user who pastes false context, produces evidence the proxy will accept. An answer that repeats it is reported as supported.
 
 System prompts count as evidence by default, because a system prompt that states a fact supports an answer that repeats it. If your system prompts hold instructions only, leave them out:
 
@@ -70,13 +70,84 @@ Every reply carries a `lumen` object (a top-level field, or the last chunk of a 
 
 The per-sentence verdicts and scores are in `lumen.report`, the same report `lumen verify` writes.
 
+## Search your own documents
+
+By default the proxy checks an answer only against what the request carries. With `--collection NAME` it also searches your Lumen collections for every request, before the upstream is called:
+
+```sh
+lumen ingest ./handbook --collection handbook
+lumen proxy --upstream https://api.openai.com/v1 --collection handbook
+```
+
+For each chat request the proxy takes the last user message, runs the same hybrid search and re-ranker as `lumen ask` on the collection, and adds the best passages to that message as a `<context>` block that numbers each source (`[1] deploys.md`). The model is asked to cite them as `[n]`. The same passages join the request's own evidence under the `--evidence` rule, so the answer is checked against both. The client's code does not change.
+
+| Flag | Config key | Default | Meaning |
+|---|---|---|---|
+| `--collection NAME` (repeatable, or comma list) | `proxy.collections` | none | collections searched for every request |
+| `--max-passages N` | `proxy.max_passages` | 5 | most passages added to a request |
+| `--budget-tokens N` | `proxy.budget_tokens` | 1500 | token budget for the added passages |
+| `--on-not-found pass\|answer` | `proxy.on_not_found` | `pass` | what to do when nothing relevant is found, see below |
+
+A request can choose its own collections with the header `X-Lumen-Collections: handbook,runbooks` or `metadata: {"lumen_collections": "handbook"}`. `none` turns search off for that request. The `lumen_collections` key is removed from `metadata` before the request goes upstream. An unknown collection is a 400 that names it; a proxy started without `--collection` answers 400 to such a request.
+
+The collection's policy decides whether its text may leave the machine. A `local_only` collection is refused, at start and per request, when `--upstream` is not on this machine; a `no_llm` collection is never used. Allow a hosted model with `lumen ingest PATH --collection NAME --policy remote_allowed`.
+
+### Citations
+
+Every reply that used retrieval lists its sources in `lumen.sources`: `id`, `collection`, `document_id`, `uri`, `title`, `revision`, `start`, `end` (character offsets in the document) and `score`. `lumen.collections` names the collections searched, and `lumen.evidence.retrieved` counts the passages added. In `--mode annotate` the text also ends with a footer:
+
+```
+[lumen: sources]
+[1] deploys.md
+```
+
+A stream carries the same `lumen` object in its last chunk and the footer as a last content chunk.
+
+### When nothing is found
+
+If the search finds nothing relevant, the passages are not added and the request goes on with the evidence it carries. With none, the `--no-evidence` rule applies: `pass` forwards it marked `X-Lumen-Status: unverified`, `X-Lumen-Reason: no_evidence` and a warning that names the collections searched; `block` answers 422. A reply is never marked `verified` without evidence.
+
+`--on-not-found answer` goes further: when the search finds nothing relevant and the request brings no evidence of its own, the proxy answers `The retrieved evidence is too weak to answer this question.` (or `The documents do not mention X.`), the same words `lumen ask` uses, with `X-Lumen-Status: abstained` and `X-Lumen-Reason: not_found`. The upstream is not called, so it cannot guess. This works for streaming and non-streaming requests.
+
+## Feedback
+
+Every reply whose evidence was checked carries a trace id, in the header `X-Lumen-Trace` and in `lumen.trace_id`. The proxy has stored one claim per checked sentence under that id, numbered from 0 in the order of the answer. The app can tell the proxy which claims were right:
+
+```sh
+curl -sS http://127.0.0.1:7702/v1/feedback \
+  -H "authorization: Bearer $OPENAI_API_KEY" -H 'content-type: application/json' \
+  -d '{"trace_id": "'"$TRACE"'", "claims": [{"index": 0, "verdict": "confirm"}, {"index": 1, "verdict": "dispute"}]}'
+```
+
+`verdict` is `confirm` or `dispute`; a claim is named by `index` or by `claim_id`. A reply of `201` lists what was recorded. The feedback is written next to the claim in `<data>/lumen.db`: a dispute also queues the claim for review (it raises its sampling probability and adds a `nominated` signal), a confirmation is kept as a signal. The same body works on the API server at `POST /v1/feedback/claims`, where the API key's role and groups decide whether the trace is visible; the older `POST /v1/feedback` still takes a verdict for a whole trace.
+
+A trace exists only when the reply carried evidence and `learning.capture_verify` is on. Without capture the proxy answers `409` to feedback and sends no trace id. An unknown trace or claim is a 404, a bad verdict a 400, and a wrong token a 401.
+
+The Python helper is in `lumen-verify`, the TypeScript one in `sdk/typescript`:
+
+```python
+from lumen_verify import dispute
+
+raw = client.chat.completions.with_raw_response.create(model="gpt-4o", messages=messages)
+dispute(raw.headers["X-Lumen-Trace"], 1)
+```
+
+```js
+import { dispute } from "@lumen/proxy";
+
+const reply = await (await fetch(`${base}/chat/completions`, init)).json();
+await dispute(reply, [1]);
+```
+
+Both read `OPENAI_BASE_URL` and `OPENAI_API_KEY` unless given `base_url` and `token`. `examples/proxy-retrieval/run.sh` runs the curl, Python and Node versions against a mock upstream and checks the result.
+
 ## When the proxy does not verify
 
 These requests pass through unchanged, marked `X-Lumen-Status: unverified` with `X-Lumen-Reason`: tool calls (`tool_calls`), JSON output (`structured_output`), `n > 1` (`n_gt_1`), non-text parts (`images`), an empty answer (`empty_answer`), and a request with no evidence (`no_evidence`).
 
 A streamed reply that fails part way is also `unverified`, and its `lumen` chunk carries a warning that names the cause and the fix: the upstream reply grew past `--max-response-bytes` (`upstream_too_large`), it ran past `--timeout` (`upstream_timeout`), it sent an error event or broke the connection (`upstream_error`), or it ended before `[DONE]` without a finish reason (`upstream_cut`). See [Troubleshooting](troubleshooting.md#stream-cut).
 
-With no evidence, `--no-evidence pass` (the default) forwards the request and appends `[lumen: unverified, no evidence found in the request]` to the answer. `--no-evidence block` answers 422 and sends nothing upstream.
+With no evidence, `--no-evidence pass` (the default) forwards the request and appends `[lumen: unverified, no evidence found in the request]` to the answer. `--no-evidence block` answers 422 and sends nothing upstream. With `--collection` set, the search runs first and this rule applies to what is left.
 
 ## Certificates
 
