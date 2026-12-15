@@ -402,7 +402,7 @@ jobs:
                   "2a4f614a701367a02d51389039afc998faeda637",
                   "3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6",
               )
-              record = {"name": os.environ["BACKEND"], "margin": 0.35, "supported_index": 1, "max_tokens": 512}
+              record = {"name": os.environ["BACKEND"], "margin": 0.36, "supported_index": 1, "max_tokens": 512}
               (out / "backend.json").write_text(json.dumps(record) + "\n", encoding="utf-8")
           EOF
       - if: ${{ startsWith(inputs.premises, 'lumen-ground-') }}
