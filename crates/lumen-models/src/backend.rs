@@ -82,6 +82,33 @@ impl BackendRecord {
     }
 }
 
+pub fn verify_weights(dir: &Path, record: &BackendRecord) -> Result<String> {
+    let weights = dir.join("model.onnx");
+    if !weights.is_file() {
+        return Err(Error::Model(format!(
+            "backend '{}': {} is missing",
+            record.name,
+            weights.display()
+        )));
+    }
+    let actual = crate::registry::sha256_file(&weights)?;
+    if !actual.eq_ignore_ascii_case(record.onnx_sha256.trim()) {
+        return Err(Error::Model(format!(
+            "backend '{}': model.onnx is corrupt or was changed after export (sha256 {actual}, {RECORD} pins {})",
+            record.name, record.onnx_sha256
+        )));
+    }
+    Ok(actual)
+}
+
+pub fn install_hint(id: &str) -> String {
+    if crate::registry::spec(id).is_some() {
+        format!("run `lumen pull {id}`")
+    } else {
+        format!("reinstall it with `lumen models install <checkpoint dir> --as {id}`")
+    }
+}
+
 pub fn backend_dir(name: &str, root: &Path) -> Option<PathBuf> {
     match name.strip_prefix("onnx:") {
         Some(dir) => Some(PathBuf::from(dir)),

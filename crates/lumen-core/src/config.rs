@@ -425,4 +425,22 @@ mod tests {
 ";
         assert!(PipelineConfig::from_yaml(wide).is_ok());
     }
+
+    #[test]
+    fn each_verify_tier_takes_its_own_model_name() {
+        let c = PipelineConfig::from_yaml(
+            "verify:
+  model: fast-student
+  cascade:
+    model: strong-student
+    low: 0.25
+    high: 0.85
+",
+        )
+        .unwrap();
+        assert_eq!(c.verify.model, "fast-student");
+        let cascade = c.verify.cascade.unwrap();
+        assert_eq!(cascade.model, "strong-student");
+        assert_eq!((cascade.low, cascade.high), (0.25, 0.85));
+    }
 }

@@ -1,0 +1,42 @@
+name: int8-export
+
+on:
+  pull_request:
+    paths:
+      - benchmarks/train/btm/int8_export.py
+      - .github/workflows/int8-export.yml
+  workflow_dispatch:
+    inputs:
+      models:
+        description: JSON list of Hugging Face model ids
+        default: '["cross-encoder/nli-deberta-v3-small","cross-encoder/nli-deberta-v3-base","tasksource/ModernBERT-base-nli"]'
+
+permissions:
+  contents: read
+
+jobs:
+  int8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJson(inputs.models || '["cross-encoder/nli-deberta-v3-small","cross-encoder/nli-deberta-v3-base","tasksource/ModernBERT-base-nli"]') }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q onnx onnxruntime tokenizers datasets numpy sentencepiece protobuf transformers torch --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Export FP32, quantise variants and measure
+        run: |
+          slug=$(echo "${{ matrix.model }}" | tr '/' '-')
+          mkdir -p "$RUNNER_TEMP/out"
+          python3 benchmarks/train/btm/int8_export.py "${{ matrix.model }}" \
+            --out "$RUNNER_TEMP/out/$slug.json" --export "$RUNNER_TEMP/out/$slug" --work "$RUNNER_TEMP/work" | tee "$RUNNER_TEMP/out/$slug.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: int8-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/out

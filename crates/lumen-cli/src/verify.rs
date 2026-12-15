@@ -413,7 +413,8 @@ async fn load_escalation(id: &str, root: &Path) -> Result<Loaded, VerifyError> {
     })?;
     lumen_models::open_verifier(id, root).await.map_err(|e| {
         VerifyError::Unavailable(format!(
-            "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+            "verifier '{id}' cannot load ({e}); {}",
+            lumen_models::install_hint(id)
         ))
     })
 }
@@ -425,7 +426,12 @@ pub(crate) async fn open(
     lumen_models::verifier_weights(id, models_dir)?;
     lumen_models::open_verifier(id, models_dir)
         .await
-        .map_err(|e| anyhow::anyhow!("verifier '{id}' cannot load ({e}); run `lumen pull {id}`"))
+        .map_err(|e| {
+            anyhow::anyhow!(
+                "verifier '{id}' cannot load ({e}); {}",
+                lumen_models::install_hint(id)
+            )
+        })
 }
 
 fn prepare(args: &Args) -> Result<(Vec<Request>, Vec<Rule>), InputError> {

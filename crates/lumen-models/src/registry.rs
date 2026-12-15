@@ -313,6 +313,10 @@ pub async fn load_reranker(id: &str, root: &Path) -> Result<Arc<dyn Reranker>> {
 }
 
 pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
+    load_checked(id, root, true).await
+}
+
+async fn load_checked(id: &str, root: &Path, check: bool) -> Result<Arc<dyn Verifier>> {
     if id == "lexical" {
         return Ok(Arc::new(LexicalVerifier));
     }
@@ -326,14 +330,24 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
                 let dir = crate::download::ensure(s, root).await?;
                 Ok(Arc::new(crate::onnx::OnnxNli::load(s.id, &dir)?))
             }
-            None => Ok(Arc::new(crate::onnx::OnnxNli::from_record(&backend(
-                id, root,
-            )?)?)),
+            None => {
+                let dir = backend(id, root)?;
+                if check {
+                    let record = crate::backend::BackendRecord::load(&dir)?;
+                    let verified = dir.clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::backend::verify_weights(&verified, &record)
+                    })
+                    .await
+                    .map_err(|e| Error::Model(e.to_string()))??;
+                }
+                Ok(Arc::new(crate::onnx::OnnxNli::from_record(&dir)?))
+            }
         }
     }
     #[cfg(not(feature = "onnx"))]
     {
-        let _ = root;
+        let _ = (root, check);
         Err(onnx_disabled(id))
     }
 }
@@ -398,7 +412,25 @@ pub async fn weights_sha256(id: &str, root: &Path) -> Result<Option<String>> {
 
 pub async fn open_verifier(id: &str, root: &Path) -> Result<(Arc<dyn Verifier>, Option<String>)> {
     let sha256 = weights_sha256(id, root).await?;
-    Ok((load_verifier(id, root).await?, sha256))
+    if let Some(actual) = &sha256 {
+        pinned(id, root, actual)?;
+    }
+    Ok((load_checked(id, root, false).await?, sha256))
+}
+
+fn pinned(id: &str, root: &Path, actual: &str) -> Result<()> {
+    if nli_spec(id).is_some() || judge_dir(id, root).is_some() {
+        return Ok(());
+    }
+    let record = crate::backend::BackendRecord::load(&backend(id, root)?)?;
+    if actual.eq_ignore_ascii_case(record.onnx_sha256.trim()) {
+        return Ok(());
+    }
+    Err(Error::Model(format!(
+        "backend '{id}': model.onnx is corrupt or was changed after export (sha256 {actual}, {} pins {})",
+        crate::backend::RECORD,
+        record.onnx_sha256
+    )))
 }
 
 pub async fn pull(id: &str, root: &Path) -> Result<std::path::PathBuf> {
