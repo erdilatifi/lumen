@@ -185,3 +185,61 @@ async fn retrieval_scores_and_verdicts_are_the_same_on_every_os() {
         );
     }
 }
+
+fn percentile(sorted: &[f64], p: f64) -> f64 {
+    sorted[((sorted.len() as f64 * p).ceil() as usize).clamp(1, sorted.len()) - 1]
+}
+
+#[tokio::test]
+async fn writing_the_trace_before_replying_costs_this_much() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), LlmPolicy::LocalOnly).await;
+    let reply = "The Eiffel Tower is 330 metres tall.";
+    let (up, _) = upstream(reply, Duration::ZERO).await;
+    let plain = ProxyConfig {
+        engine: None,
+        retrieval: Retrieval::default(),
+        capture: None,
+        ..config(&up, &engine)
+    };
+    let traced = ProxyConfig {
+        engine: None,
+        retrieval: Retrieval::default(),
+        ..config(&up, &engine)
+    };
+    let off = start(plain).await;
+    let on = start(traced).await;
+    let body = json!({ "model": "m", "messages": [
+        { "role": "system", "content": "The Eiffel Tower is 330 metres tall and stands in Paris." },
+        { "role": "user", "content": "How tall is the Eiffel Tower?" }
+    ] });
+    let mut times = [Vec::new(), Vec::new()];
+    for round in 0..230 {
+        for (i, url) in [&off, &on].into_iter().enumerate() {
+            let start = std::time::Instant::now();
+            let response = post_json(url, "/v1/chat/completions", &body)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            response.bytes().await.unwrap();
+            if round >= 30 {
+                times[i].push(start.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+    }
+    for t in &mut times {
+        t.sort_by(f64::total_cmp);
+    }
+    eprintln!(
+        "LATENCY os={} n={} no_trace p50={:.2} p95={:.2} ms; trace_before_reply p50={:.2} p95={:.2} ms; added p50={:.2} p95={:.2} ms",
+        std::env::consts::OS,
+        times[0].len(),
+        percentile(&times[0], 0.5),
+        percentile(&times[0], 0.95),
+        percentile(&times[1], 0.5),
+        percentile(&times[1], 0.95),
+        percentile(&times[1], 0.5) - percentile(&times[0], 0.5),
+        percentile(&times[1], 0.95) - percentile(&times[0], 0.95),
+    );
+}
