@@ -3025,8 +3025,7 @@ async fn claim_feedback_checks_the_key_the_trace_and_the_claim() {
     use lumen_store::Role;
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
-    let docs = engine.collection("docs").unwrap().id;
-    let (trace, _) = captured_trace(&engine, Some(&docs));
+    let (trace, _) = captured_trace(&engine, None);
     let owner = key_as(&engine, "owner", &["*"], Some(Role::Reader));
     let outsider = key_as(&engine, "outsider", &["other"], Some(Role::Reader));
     let ok = json!({ "trace_id": trace, "claims": [{ "index": 0, "verdict": "confirm" }] });
