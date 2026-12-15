@@ -43,6 +43,83 @@ fn fit_reports_decisions_reliabilities_and_agreement() {
     assert_eq!(body["reliability"].as_array().unwrap().len(), 2);
 }
 
+fn banded_input(bands: bool) -> Value {
+    let easy = json!({"tp": 300, "fn": 0, "tn": 300, "fp": 0});
+    let mid = json!({"tp": 50, "fn": 5, "tn": 50, "fp": 5});
+    let hard = json!({"tp": 30, "fn": 10, "tn": 30, "fp": 10});
+    let controls = |n: u64| {
+        let mut c = json!({"tp": 380, "fn": 15, "tn": 380, "fp": 15, "natural": n});
+        if bands {
+            c["bands"] = json!([easy.clone(), mid.clone(), hard.clone()]);
+        }
+        c
+    };
+    let mut items = vec![
+        json!({"group": 0, "audit": true}),
+        json!({"group": 0, "audit": true}),
+    ];
+    if bands {
+        items[0]["band"] = json!(0);
+        items[1]["band"] = json!(2);
+    }
+    json!({
+        "items": items,
+        "votes": [
+            {"item": 0, "labeller": 0, "supported": true},
+            {"item": 1, "labeller": 0, "supported": true}
+        ],
+        "controls": [controls(60), controls(60)]
+    })
+}
+
+#[test]
+fn fit_without_bands_keeps_its_old_output_and_with_bands_adds_optional_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, body: &Value| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, body.to_string()).unwrap();
+        path
+    };
+    let plain = write("plain.json", &banded_input(false));
+    let (ok, old, err) = run(&["learn", "fit", plain.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert!(old.get("banded").is_none());
+    assert!(old["reliability"][0].get("bands").is_none());
+    let mut with_null_band = banded_input(false);
+    with_null_band["items"][0]["band"] = Value::Null;
+    let nulls = write("nulls.json", &with_null_band);
+    let (ok, same, err) = run(&["learn", "fit", nulls.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert_eq!(old, same);
+    let banded = write("banded.json", &banded_input(true));
+    let (ok, new, err) = run(&["learn", "fit", banded.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert_eq!(new["banded"], true);
+    let bands = new["reliability"][0]["bands"].as_array().unwrap();
+    assert_eq!(bands.len(), 3);
+    assert!(
+        bands[0]["weight_sensitivity"].as_f64().unwrap()
+            > bands[2]["weight_sensitivity"].as_f64().unwrap()
+    );
+    assert_eq!(new["decisions"][0]["status"], "trusted");
+    assert_eq!(new["decisions"][1]["status"], "pending");
+    assert_eq!(old["decisions"][1]["status"], "trusted");
+}
+
+#[test]
+fn fit_rejects_more_bands_than_exist() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("many.json");
+    let input = json!({
+        "items": [{"group": 0, "audit": true, "band": 0}],
+        "controls": [{"bands": [{"tp": 1}, {"tp": 1}, {"tp": 1}, {"tp": 1}]}]
+    });
+    std::fs::write(&path, input.to_string()).unwrap();
+    let (ok, _, err) = run(&["learn", "fit", path.to_str().unwrap()]);
+    assert!(!ok);
+    assert!(err.contains("bands"), "{err}");
+}
+
 #[test]
 fn fit_rejects_a_vote_for_an_unknown_labeller() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,4 +1,5 @@
 use lumen_core::{Result, now_ms};
+use lumen_stats::labels::BANDS;
 use rusqlite::{OptionalExtension, Row, params};
 use serde_json::Value;
 
@@ -20,6 +21,7 @@ pub struct ReviewItemRow {
     pub served_at: i64,
     pub answered_at: Option<i64>,
     pub outcome: Option<String>,
+    pub difficulty_band: Option<u8>,
 }
 
 impl ReviewItemRow {
@@ -40,12 +42,19 @@ impl ReviewItemRow {
             served_at: now_ms(),
             answered_at: None,
             outcome: None,
+            difficulty_band: None,
         }
     }
 
     pub fn is_control(&self) -> bool {
         self.stream == LabelStream::Control
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ServedBands {
+    pub real: [u64; BANDS],
+    pub controls: [u64; BANDS],
 }
 
 #[derive(Debug, Clone)]
@@ -56,7 +65,7 @@ pub struct Candidate {
 }
 
 const ITEM_SQL: &str = "SELECT id, labeller_id, claim_id, stream, control_kind, control_truth, shown, served_at, answered_at,
-    outcome FROM review_items";
+    outcome, difficulty_band FROM review_items";
 
 fn item_row(r: &Row) -> rusqlite::Result<ReviewItemRow> {
     let shown: String = r.get(6)?;
@@ -71,6 +80,7 @@ fn item_row(r: &Row) -> rusqlite::Result<ReviewItemRow> {
         served_at: r.get(7)?,
         answered_at: r.get(8)?,
         outcome: r.get(9)?,
+        difficulty_band: r.get::<_, Option<i64>>(10)?.map(|b| b as u8),
     })
 }
 
@@ -101,6 +111,16 @@ impl Store {
             },
         )
         .map_err(db)
+    }
+
+    pub fn register_labeller(&self, id: &str, principal: &str) -> Result<()> {
+        self.write()
+            .execute(
+                "INSERT OR IGNORE INTO labellers (id, principal, created_at) VALUES (?1, ?2, ?3)",
+                params![id, principal, now_ms()],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
@@ -287,13 +307,46 @@ impl Store {
         )
     }
 
+    pub fn served_bands(&self, labeller_id: &str) -> Result<ServedBands> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT stream = 'control', difficulty_band, count(*) FROM review_items
+                 WHERE labeller_id = ?1 AND difficulty_band IS NOT NULL GROUP BY 1, 2",
+            )
+            .map_err(db)?;
+        let rows = stmt
+            .query_map([labeller_id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)? != 0,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(db)?;
+        let mut served = ServedBands::default();
+        for row in rows {
+            let (control, band, n) = row.map_err(db)?;
+            let Some(k) = usize::try_from(band).ok().filter(|k| *k < BANDS) else {
+                continue;
+            };
+            let slot = if control {
+                &mut served.controls
+            } else {
+                &mut served.real
+            };
+            slot[k] += n.max(0) as u64;
+        }
+        Ok(served)
+    }
+
     pub fn insert_review_item(&self, item: &ReviewItemRow) -> Result<bool> {
         let changed = self
             .write()
             .execute(
                 "INSERT INTO review_items (id, labeller_id, claim_id, stream, control_kind, control_truth, shown,
-                 served_at)
-                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+                 served_at, difficulty_band)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
                  WHERE NOT EXISTS (SELECT 1 FROM review_items WHERE labeller_id = ?2 AND answered_at IS NULL)",
                 params![
                     item.id,
@@ -303,7 +356,8 @@ impl Store {
                     item.control_kind,
                     item.control_truth,
                     to_json(&item.shown),
-                    item.served_at
+                    item.served_at,
+                    item.difficulty_band.map(i64::from)
                 ],
             )
             .map_err(db)?;

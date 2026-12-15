@@ -875,3 +875,78 @@ async fn a_proxied_claim_is_disputed_inline_and_reaches_the_blind_queue() {
     assert_eq!(next["item"]["claim"], CLAIM);
     assert_eq!(next["item"]["sources"][0]["text"], SOURCE);
 }
+
+async fn band_run() -> ([u32; 3], [u32; 3]) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.5, 200));
+    let bob = key(&engine, "bob", Role::Editor);
+    engine
+        .store
+        .register_labeller("fixed-labeller", &principal(&engine, "bob"))
+        .unwrap();
+    let real = |score: f64| Seeded {
+        verdict: "unsupported",
+        score,
+        ..Seeded::default()
+    };
+    let base = |score: f64| Seeded { score, ..quiet() };
+    let mix = [(0.05, 12), (0.25, 12), (0.45, 24)];
+    for (score, n) in mix {
+        for i in 0..n {
+            seed(&engine, &format!("r{score}-{i}"), CLAIM, real(score));
+        }
+    }
+    for (score, n) in [(0.97, 40), (0.80, 40), (0.58, 40)] {
+        for i in 0..n {
+            seed(&engine, &format!("b{score}-{i}"), CLAIM, base(score));
+        }
+    }
+    let mut controls = [0_u32; 3];
+    let mut reals = [0_u32; 3];
+    for _ in 0..90 {
+        let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+        let Some(id) = next["item"]["id"].as_str().map(str::to_string) else {
+            break;
+        };
+        let row = engine.store.review_item(&id).unwrap().unwrap();
+        let band = usize::from(
+            row.difficulty_band
+                .expect("every served row carries a band"),
+        );
+        if row.is_control() {
+            controls[band] += 1;
+        } else {
+            reals[band] += 1;
+        }
+        let (status, _) = call(
+            &engine,
+            &bob,
+            "POST",
+            &format!("/v1/review/{id}/label"),
+            Some(label("supported", "yes")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    (reals, controls)
+}
+
+#[tokio::test]
+async fn controls_are_planted_in_the_same_score_bands_as_the_queue_and_the_band_is_stored() {
+    let (reals, controls) = band_run().await;
+    assert_eq!(band_run().await, (reals, controls), "same ids, same counts");
+    let total = |h: &[u32; 3]| f64::from(h.iter().sum::<u32>());
+    assert!(
+        total(&reals) >= 40.0 && total(&controls) >= 30.0,
+        "{reals:?} {controls:?}"
+    );
+    for k in 0..3 {
+        let real_share = f64::from(reals[k]) / total(&reals);
+        let control_share = f64::from(controls[k]) / total(&controls);
+        assert!(
+            (real_share - control_share).abs() < 0.15,
+            "band {k}: real {reals:?} controls {controls:?}"
+        );
+    }
+    assert!(controls[2] > controls[0], "{controls:?}");
+}

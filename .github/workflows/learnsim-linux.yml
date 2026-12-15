@@ -1,0 +1,49 @@
+name: learnsim-linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - python/lumen_lab/learnsim/**
+      - crates/lumen-stats/src/labels.rs
+      - crates/lumen-cli/src/learn.rs
+      - .github/workflows/learnsim-linux.yml
+
+permissions:
+  contents: read
+
+jobs:
+  learnsim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: V1, V2, V3 and V5 checks, seeds 0 to 4
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: |
+          uv run lumen-lab learnsim check --seeds 0 1 2 3 4 --replicates 100 --out ../benchmarks/results/learnsim/linux-checks.json
+      - name: V2 rerun with difficulty-matched controls and the band-aware model
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: uv run lumen-lab learnsim v2 --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/linux-v2-rerun.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: learnsim-linux
+          path: |
+            benchmarks/results/learnsim/linux-checks.json
+            benchmarks/results/learnsim/linux-v2-rerun.json

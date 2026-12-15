@@ -4,7 +4,7 @@ use lumen_core::events::{ClaimCheck, ClaimStatus, StageTimings};
 use lumen_core::now_ms;
 use lumen_core::pack::Source;
 use lumen_store::{ClaimDraft, ClaimEvidence, ClaimRecord, Sampling, Store, TraceRecord, new_id};
-use lumen_verify::claims::strip_citations;
+use lumen_verify::claims::{strip_citations, thresholds};
 use lumen_verify::format::PassageInput;
 use lumen_verify::{Escalated, Report, Request, SentenceReport};
 use serde_json::{Map, Value, json};
@@ -94,6 +94,10 @@ fn shipped_verdict(claim: &ClaimCheck) -> String {
     }
 }
 
+fn cut(backend: &str) -> f64 {
+    f64::from(thresholds(backend, None).supported)
+}
+
 pub fn answer_claims(
     trace: &TraceRecord,
     backend: &str,
@@ -125,7 +129,7 @@ pub fn answer_claims(
                     .collect(),
                 verdict: shipped_verdict(c),
                 score: f64::from(c.score),
-                scores: json!({ tier: { "verdict": c.verdict, "score": c.score } }),
+                scores: json!({ tier: { "verdict": c.verdict, "score": c.score, "cut": cut(backend) } }),
                 model_id: model_id.to_string(),
                 backend: backend.to_string(),
                 probability: f64::from(c.score),
@@ -211,13 +215,18 @@ pub fn verify_trace(
                 model_entry("verifier", first, report.verifier.backend_sha256.as_deref());
             match tiers {
                 Some(t) => {
+                    let accurate = report
+                        .verifier
+                        .escalation
+                        .as_ref()
+                        .map_or(first.as_str(), |e| e.backend.as_str());
                     scores.insert(
                         "fast".into(),
-                        json!({ "verdict": t.fast.verdict, "score": t.fast.score }),
+                        json!({ "verdict": t.fast.verdict, "score": t.fast.score, "cut": cut(first) }),
                     );
                     scores.insert(
                         "accurate".into(),
-                        json!({ "verdict": t.accurate.verdict, "score": t.accurate.score }),
+                        json!({ "verdict": t.accurate.verdict, "score": t.accurate.score, "cut": cut(accurate) }),
                     );
                     if let Some(e) = &report.verifier.escalation {
                         model_id.push(';');
@@ -232,7 +241,7 @@ pub fn verify_trace(
                     let tier = if backend == LEXICAL { LEXICAL } else { "fast" };
                     scores.insert(
                         tier.into(),
-                        json!({ "verdict": s.verdict, "score": s.score }),
+                        json!({ "verdict": s.verdict, "score": s.score, "cut": cut(backend) }),
                     );
                 }
             }

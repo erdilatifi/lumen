@@ -1,6 +1,7 @@
 use lumen_core::{Result, now_ms};
 use lumen_store::{
-    Candidate, ClaimRecord, Label, LabelStream, Labeller, ReviewItemRow, TraceRecord, unit,
+    BANDS, Candidate, ClaimRecord, Label, LabelStream, Labeller, ReviewItemRow, ServedBands,
+    TraceRecord, unit,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +21,7 @@ const MAX_QUOTE: usize = 300;
 const SUPPORTED: &str = "supported";
 const UNSUPPORTED: &str = "unsupported";
 const POSITIVE: &str = "positive";
+const POOL_WEIGHT: f64 = 10.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct ReviewSource {
@@ -216,6 +218,7 @@ fn real_item(e: &Engine, caller: &Caller, labeller: &Labeller) -> Result<Option<
             continue;
         };
         let mut row = ReviewItemRow::new(&labeller.id, &candidate.claim.id, stream, Value::Null);
+        row.difficulty_band = Some(band_of(&candidate.claim));
         row.shown = payload(&row.id, &candidate.claim.claim_text, evidence.sources);
         return Ok(Some(row));
     }
@@ -230,12 +233,85 @@ fn clean_mutant(
 ) -> Option<(String, &'static str)> {
     mutants(sentence, pool, pick)
         .into_iter()
-        .find(|(text, _, introduced)| {
+        .filter(|(text, _, introduced)| {
             !sources
                 .iter()
                 .any(|s| occurs_in(introduced, &s.text) || occurs_in(text, &s.text))
         })
+        .min_by_key(|(text, _, _)| edit_size(sentence, text))
         .map(|(text, kind, _)| (text, kind.name()))
+}
+
+fn edit_size(original: &str, changed: &str) -> usize {
+    let before = normalise(original);
+    let after = normalise(changed);
+    let before: Vec<&str> = before.split_whitespace().collect();
+    let after: Vec<&str> = after.split_whitespace().collect();
+    let removed = before.iter().filter(|w| !after.contains(w)).count();
+    let added = after.iter().filter(|w| !before.contains(w)).count();
+    removed + added
+}
+
+fn band_of(claim: &ClaimRecord) -> u8 {
+    claim.band() as u8
+}
+
+fn shares(real: [u64; BANDS], pool: [u64; BANDS]) -> [f64; BANDS] {
+    let pool_total: u64 = pool.iter().sum();
+    let mut mass = [0.0; BANDS];
+    for k in 0..BANDS {
+        mass[k] = real[k] as f64;
+        if pool_total > 0 {
+            mass[k] += POOL_WEIGHT * pool[k] as f64 / pool_total as f64;
+        }
+    }
+    let total: f64 = mass.iter().sum();
+    if total <= 0.0 {
+        return [1.0 / BANDS as f64; BANDS];
+    }
+    mass.map(|m| m / total)
+}
+
+fn pick_band(
+    shares: &[f64; BANDS],
+    served: &[u64; BANDS],
+    available: &[bool; BANDS],
+) -> Option<usize> {
+    let planted: u64 = served.iter().sum();
+    (0..BANDS)
+        .filter(|&k| available[k])
+        .map(|k| (k, shares[k] * (planted + 1) as f64 - served[k] as f64))
+        .max_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
+        .map(|(k, _)| k)
+}
+
+fn order_bases(bands: &[usize], chosen: usize, start: usize) -> Vec<usize> {
+    let n = bands.len();
+    let mut order: Vec<usize> = (0..n).map(|o| (start + o) % n.max(1)).collect();
+    order.sort_by_key(|&i| bands[i].abs_diff(chosen));
+    order
+}
+
+fn pool_bands(
+    e: &Engine,
+    caller: &Caller,
+    labeller: &Labeller,
+    served: &ServedBands,
+) -> Result<[u64; BANDS]> {
+    let mut pool = [0_u64; BANDS];
+    if served.real.iter().sum::<u64>() >= POOL_WEIGHT as u64 {
+        return Ok(pool);
+    }
+    for c in e
+        .store
+        .review_candidates(&labeller.id, SCAN)?
+        .into_iter()
+        .filter(|c| e.sees(caller, c.claim.collection_id.as_deref()))
+        .filter(|c| stream_of(c).is_some())
+    {
+        pool[band_of(&c.claim) as usize] += 1;
+    }
+    Ok(pool)
 }
 
 fn control_item(
@@ -261,6 +337,16 @@ fn control_item(
         .flat_map(|c| entities_of(&c.claim_text))
         .collect();
     let start = (unit("review-base", &parts) * bases.len() as f64) as usize;
+    let served_bands = e.store.served_bands(&labeller.id)?;
+    let mut available = [false; BANDS];
+    for base in &bases {
+        available[band_of(base) as usize] = true;
+    }
+    let queue = pool_bands(e, caller, labeller, &served_bands)?;
+    let target = shares(served_bands.real, queue);
+    let chosen = pick_band(&target, &served_bands.controls, &available).unwrap_or(0);
+    let base_bands: Vec<usize> = bases.iter().map(|b| band_of(b) as usize).collect();
+    let order = order_bases(&base_bands, chosen, start);
     let pick = (unit("review-pick", &parts) * 1_000_000.0) as u64;
     let negative_first = unit("review-kind", &parts) < 0.5;
     let already: Vec<String> = e
@@ -269,8 +355,8 @@ fn control_item(
         .iter()
         .map(|t| normalise(t))
         .collect();
-    for offset in 0..bases.len().min(TRIES) {
-        let base = &bases[(start + offset) % bases.len()];
+    for &index in order.iter().take(TRIES) {
+        let base = &bases[index];
         let Some(evidence) = evidence_for(e, base) else {
             continue;
         };
@@ -298,6 +384,7 @@ fn control_item(
                 ReviewItemRow::new(&labeller.id, &base.id, LabelStream::Control, Value::Null);
             row.control_kind = Some(kind.to_string());
             row.control_truth = Some(truth.to_string());
+            row.difficulty_band = Some(band_of(base));
             row.shown = payload(&row.id, &text, evidence.sources.clone());
             return Ok(Some(row));
         }
@@ -352,6 +439,7 @@ pub fn next(e: &Engine, caller: &Caller) -> Result<ReviewNext> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn shown(text: &str) -> Vec<ReviewSource> {
         vec![ReviewSource {
@@ -443,5 +531,120 @@ mod tests {
     fn spans_are_cut_by_character_not_byte() {
         assert_eq!(slice("héllo wörld", 6, 11), "wörld");
         assert_eq!(slice("abc", 5, 9), "");
+    }
+
+    #[test]
+    fn picked_control_bands_follow_the_target_shares() {
+        let target = [0.2, 0.3, 0.5];
+        let mut served = [0_u64; BANDS];
+        for _ in 0..300 {
+            let k = pick_band(&target, &served, &[true; BANDS]).unwrap();
+            served[k] += 1;
+        }
+        for k in 0..BANDS {
+            let share = served[k] as f64 / 300.0;
+            assert!((share - target[k]).abs() < 0.02, "{k} {share}");
+        }
+    }
+
+    #[test]
+    fn a_band_without_bases_is_never_picked() {
+        let target = [0.2, 0.3, 0.5];
+        let mut served = [0_u64; BANDS];
+        for _ in 0..50 {
+            let k = pick_band(&target, &served, &[true, true, false]).unwrap();
+            assert_ne!(k, 2);
+            served[k] += 1;
+        }
+        assert_eq!(pick_band(&target, &served, &[false; BANDS]), None);
+    }
+
+    #[test]
+    fn the_target_blends_served_items_with_the_waiting_queue() {
+        assert_eq!(shares([0; BANDS], [0; BANDS]), [1.0 / 3.0; BANDS]);
+        let served = shares([10, 0, 0], [0, 0, 5]);
+        assert!((served[0] - 0.5).abs() < 1e-9 && (served[2] - 0.5).abs() < 1e-9);
+        let only_pool = shares([0; BANDS], [0, 4, 4]);
+        assert!(only_pool[0].abs() < 1e-9 && (only_pool[1] - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn bases_come_in_the_chosen_band_first_then_the_nearest() {
+        let bands = [0, 2, 1, 2, 0];
+        let order = order_bases(&bands, 2, 1);
+        assert_eq!(&order[..2], &[1, 3]);
+        assert_eq!(bands[order[2]], 1);
+        assert!(order_bases(&[], 1, 0).is_empty());
+    }
+
+    #[test]
+    fn the_planted_mutant_is_the_smallest_clean_edit() {
+        let claim = "The team in London shipped 12 builds in 2019.";
+        let pool = vec!["Berlin".to_string(), "Madrid".to_string()];
+        let source = shown(claim);
+        for pick in 0..30 {
+            let Some((text, _)) = clean_mutant(claim, &pool, pick, &source) else {
+                continue;
+            };
+            let smallest = mutants(claim, &pool, pick)
+                .into_iter()
+                .filter(|(t, _, introduced)| !occurs_in(introduced, claim) && !occurs_in(t, claim))
+                .map(|(t, _, _)| edit_size(claim, &t))
+                .min()
+                .unwrap();
+            assert_eq!(edit_size(claim, &text), smallest, "{text}");
+        }
+    }
+
+    fn claim_with(score: f64, scores: Value, backend: &str) -> ClaimRecord {
+        let mut claim: ClaimRecord = serde_json::from_value(json!({
+            "id": "c", "trace_id": "t", "collection_id": null, "sentence_index": 0,
+            "claim_text": "x", "claim_hash": "h", "evidence": [], "evidence_hash": "e",
+            "verdict": "supported", "score": score, "scores": {}, "model_id": "m",
+            "backend": backend, "lumen_version": "v", "artefacts": {},
+            "audit_p": 0.0, "active_p": 0.0, "created_at": 1
+        }))
+        .unwrap();
+        claim.scores = scores;
+        claim
+    }
+
+    #[test]
+    fn a_recorded_cut_decides_the_band() {
+        let at_half = claim_with(0.7, json!({"fast": {"score": 0.7, "cut": 0.5}}), "onnx");
+        let at_sixty = claim_with(0.7, json!({"fast": {"score": 0.7, "cut": 0.6}}), "onnx");
+        assert_eq!(band_of(&at_half), 1);
+        assert_eq!(band_of(&at_sixty), 2);
+    }
+
+    #[test]
+    fn a_row_without_a_cut_falls_back_to_the_registry_threshold() {
+        let old_lexical = claim_with(0.66, json!({"lexical": {"score": 0.66}}), "lexical");
+        let old_model = claim_with(
+            0.6,
+            json!({"fast": {"score": 0.6}}),
+            "nli-deberta-v3-xsmall",
+        );
+        assert!((old_lexical.cut() - 0.6).abs() < 1e-12);
+        assert!((old_model.cut() - 0.5).abs() < 1e-12);
+        assert_eq!(band_of(&old_lexical), 2);
+        assert_eq!(band_of(&old_model), 2);
+        let far = claim_with(0.99, Value::Null, "nli-deberta-v3-xsmall");
+        assert!(band_of(&far) < band_of(&old_model));
+    }
+
+    #[test]
+    fn the_store_fallback_cuts_match_the_checkers_registry_defaults() {
+        for id in [
+            "lexical",
+            "nli-deberta-v3-xsmall",
+            "minicheck-roberta-large",
+        ] {
+            let t = lumen_verify::claims::thresholds(id, None);
+            assert!(
+                (lumen_store::registry_cut(id) - f64::from(t.supported)).abs() < 1e-6,
+                "{id}"
+            );
+        }
     }
 }

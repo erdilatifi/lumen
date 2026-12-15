@@ -337,6 +337,46 @@ def recommend(cells: dict[str, Any]) -> dict[str, Any]:
     return {"kappa": chosen, "by_kappa": {str(k): v for k, v in sorted(by_kappa.items())}}
 
 
+V2_CONDITIONS = {
+    "unmatched_pooled": {"matched": False, "banded": False},
+    "matched_pooled": {"matched": True, "banded": False},
+    "matched_banded": {"matched": True, "banded": True},
+    "unmatched_banded": {"matched": False, "banded": True},
+}
+V2_SAMPLERS = {"v2_check": "random", "gap_sweep": "active+audit"}
+
+
+def v2_rerun(shards: Path, cli: LumenCli, seeds: list[int]) -> dict[str, Any]:
+    pool = load_pool(shards)
+    out: dict[str, Any] = {}
+    for design, sampler in V2_SAMPLERS.items():
+        out[design] = {}
+        for name, spec in V2_CONDITIONS.items():
+            out[design][name] = {}
+            for gap in (0.0, 0.6, 1.2):
+                trusted = wrong = 0
+                for seed in seeds:
+                    cfg = Config(
+                        seed=seed,
+                        budget=None,
+                        sampler=sampler,
+                        gap=gap,
+                        spammer_share=0.0,
+                        control_gap=gap if spec["matched"] else 0.0,
+                        control_spread=0.5 if spec["matched"] else 0.0,
+                        banded=spec["banded"],
+                    )
+                    summary = simulate(split(pool, seed), cfg, cli).summary()
+                    trusted += summary["trusted"]
+                    wrong += summary["trusted_wrong"]
+                out[design][name][str(gap)] = {
+                    "trusted": trusted,
+                    "trusted_wrong": wrong,
+                    "trusted_error": wrong / trusted if trusted else None,
+                }
+    return {"results": out, "seeds": seeds, "target": 0.05, "conditions": V2_CONDITIONS, "samplers": V2_SAMPLERS}
+
+
 def relative(value: str | Path) -> str:
     path = Path(value)
     if path.is_absolute():
@@ -424,6 +464,18 @@ def cmd_pm2(args: argparse.Namespace) -> None:
     print(json.dumps(result["recommendation"]))
 
 
+def cmd_v2(args: argparse.Namespace) -> None:
+    shards = ROOT / args.shards
+    cli = LumenCli(args.lumen)
+    result = v2_rerun(shards, cli, args.seeds)
+    write(Path(args.out), {"provenance": provenance(shards), "v2_rerun": result})
+    print(
+        json.dumps(
+            {d: {c: v["0.6"]["trusted_error"] for c, v in rows.items()} for d, rows in result["results"].items()}
+        )
+    )
+
+
 PM3_PENDING = {
     "status": "pending",
     "reason": "the B3 blind-review agreement files and b3-label-check sheets are not on this machine or in the "
@@ -436,7 +488,8 @@ def register(sub: Any) -> None:
         "learnsim", help="the self-learning simulation benchmark (docs/prereg/2026-12-15-learn-sim.md)"
     )
     inner = parser.add_subparsers(required=True)
-    for name, func, extra in (("run", cmd_run, True), ("check", cmd_check, False), ("pm2", cmd_pm2, False)):
+    commands = (("run", cmd_run, True), ("check", cmd_check, False), ("pm2", cmd_pm2, False), ("v2", cmd_v2, False))
+    for name, func, extra in commands:
         p = inner.add_parser(name)
         p.add_argument("--shards", default=DEFAULT_SHARDS)
         p.add_argument("--lumen", default=None, help="path to a lumen binary with `learn fit`; defaults to LUMEN_BIN")

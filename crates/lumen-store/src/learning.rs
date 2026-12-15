@@ -204,7 +204,38 @@ pub fn evidence_hash(evidence: &[ClaimEvidence]) -> String {
     hash(to_json(&spans).as_bytes())
 }
 
+pub const LEXICAL_CUT: f64 = 0.6;
+pub const VERIFIER_CUT: f64 = 0.5;
+const CUT_TIERS: [&str; 3] = ["accurate", "fast", "lexical"];
+
+pub fn registry_cut(backend: &str) -> f64 {
+    if backend == "lexical" {
+        LEXICAL_CUT
+    } else {
+        VERIFIER_CUT
+    }
+}
+
+pub fn claim_cut(scores: &Value, backend: &str) -> f64 {
+    CUT_TIERS
+        .iter()
+        .find_map(|tier| scores.get(tier)?.get("cut")?.as_f64())
+        .unwrap_or_else(|| registry_cut(backend))
+}
+
+pub fn claim_band(scores: &Value, backend: &str, score: f64) -> usize {
+    lumen_stats::labels::band_of_score(score, claim_cut(scores, backend))
+}
+
 impl ClaimRecord {
+    pub fn cut(&self) -> f64 {
+        claim_cut(&self.scores, &self.backend)
+    }
+
+    pub fn band(&self) -> usize {
+        claim_band(&self.scores, &self.backend, self.score)
+    }
+
     pub fn new(draft: ClaimDraft, sampling: &Sampling) -> Self {
         let priority = Priority {
             disagreement: draft.disagreement,
@@ -1020,7 +1051,7 @@ mod tests {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 13);
+        assert_eq!(version, 14);
     }
 
     #[test]

@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use lumen_stats::labels::{
-    self, ControlTally, Decision, Item, ItemContext, NoiseReference, Settings, Unit, Vote,
-    total_inclusion,
+    self, BANDS, BandCounts, BandData, ControlTally, Decision, Item, ItemContext, NoiseReference,
+    Settings, Unit, Vote, total_inclusion,
 };
 use lumen_store::{LabelSettings, Store, status_name};
 use serde::Deserialize;
@@ -97,6 +97,8 @@ struct ItemIn {
     champion_supported: Option<bool>,
     #[serde(default)]
     excluded: bool,
+    #[serde(default)]
+    band: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +126,20 @@ struct ControlIn {
     fp: u64,
     #[serde(default)]
     natural: u64,
+    #[serde(default)]
+    bands: Vec<BandIn>,
+}
+
+#[derive(Deserialize)]
+struct BandIn {
+    #[serde(default)]
+    tp: u64,
+    #[serde(default, rename = "fn")]
+    fn_: u64,
+    #[serde(default)]
+    tn: u64,
+    #[serde(default)]
+    fp: u64,
 }
 
 #[derive(Deserialize)]
@@ -131,6 +147,7 @@ struct PriorIn {
     sensitivity: Option<f64>,
     specificity: Option<f64>,
     strength: Option<f64>,
+    band_strength: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -195,6 +212,7 @@ pub fn fit(path: &str) -> Result<Value> {
         settings.fit.prior.sensitivity = p.sensitivity.unwrap_or(settings.fit.prior.sensitivity);
         settings.fit.prior.specificity = p.specificity.unwrap_or(settings.fit.prior.specificity);
         settings.fit.prior.strength = p.strength.unwrap_or(settings.fit.prior.strength);
+        settings.fit.band_strength = p.band_strength.unwrap_or(settings.fit.band_strength);
     }
     settings.threshold = input.threshold.unwrap_or(settings.threshold);
     settings.rereview = input.rereview.unwrap_or(settings.rereview);
@@ -232,36 +250,106 @@ pub fn fit(path: &str) -> Result<Value> {
             blind: v.blind,
         })
         .collect();
+    let band_counts: Vec<[BandCounts; BANDS]> = input
+        .controls
+        .iter()
+        .map(|c| {
+            if c.bands.len() > BANDS {
+                anyhow::bail!("controls[].bands has at most {BANDS} entries");
+            }
+            let mut row = [BandCounts::default(); BANDS];
+            for (slot, b) in row.iter_mut().zip(&c.bands) {
+                *slot = BandCounts {
+                    true_positive: b.tp,
+                    false_negative: b.fn_,
+                    true_negative: b.tn,
+                    false_positive: b.fp,
+                };
+            }
+            Ok(row)
+        })
+        .collect::<Result<_>>()?;
     let controls: Vec<ControlTally> = input
         .controls
         .iter()
-        .map(|c| ControlTally {
-            true_positive: c.tp,
-            false_negative: c.fn_,
-            true_negative: c.tn,
-            false_positive: c.fp,
-            natural: c.natural,
+        .zip(&band_counts)
+        .map(|(c, bands)| {
+            let totals_given = c.tp + c.fn_ + c.tn + c.fp > 0;
+            let sum = |pick: fn(&BandCounts) -> u64| bands.iter().map(pick).sum::<u64>();
+            ControlTally {
+                true_positive: if totals_given {
+                    c.tp
+                } else {
+                    sum(|b| b.true_positive)
+                },
+                false_negative: if totals_given {
+                    c.fn_
+                } else {
+                    sum(|b| b.false_negative)
+                },
+                true_negative: if totals_given {
+                    c.tn
+                } else {
+                    sum(|b| b.true_negative)
+                },
+                false_positive: if totals_given {
+                    c.fp
+                } else {
+                    sum(|b| b.false_positive)
+                },
+                natural: c.natural,
+            }
         })
         .collect();
-    let a = labels::analyse(&items, &context, &votes, &controls, &settings)?;
+    let band_data = input
+        .items
+        .iter()
+        .any(|i| i.band.is_some())
+        .then(|| BandData {
+            item_bands: input.items.iter().map(|i| i.band).collect(),
+            controls: band_counts,
+        });
+    let a = labels::analyse_with_bands(
+        &items,
+        &context,
+        &votes,
+        &controls,
+        band_data.as_ref(),
+        &settings,
+    )?;
     let reliability: Vec<Value> = a
         .model
         .reliability
         .iter()
         .map(|r| {
-            json!({
+            let mut row = json!({
                 "sensitivity": r.sensitivity, "specificity": r.specificity,
                 "sensitivity_lo": r.sensitivity_lo, "specificity_lo": r.specificity_lo,
                 "weight_sensitivity": r.weight_sensitivity, "weight_specificity": r.weight_specificity,
                 "controls": r.controls, "votes": r.votes, "weighted": r.weighted,
-            })
+            });
+            if let Some(bands) = &r.bands {
+                row["bands"] = bands
+                    .iter()
+                    .map(|b| {
+                        json!({
+                            "sensitivity": b.sensitivity, "specificity": b.specificity,
+                            "sensitivity_lo": b.sensitivity_lo, "specificity_lo": b.specificity_lo,
+                            "weight_sensitivity": b.weight_sensitivity,
+                            "weight_specificity": b.weight_specificity,
+                            "controls": b.controls, "weighted": b.weighted,
+                        })
+                    })
+                    .collect();
+            }
+            row
         })
         .collect();
     let miss = match &a.miss_bound {
         Ok(m) => json!({"upper": m.upper, "binding_tier": m.binding_tier, "error": null}),
         Err(e) => json!({"upper": null, "binding_tier": null, "error": e.to_string()}),
     };
-    Ok(json!({
+    let mut out = json!({
         "reliability": reliability,
         "prevalence": a.model.prevalence,
         "posterior": a.model.posterior,
@@ -280,7 +368,11 @@ pub fn fit(path: &str) -> Result<Value> {
         "converged": a.model.converged,
         "single_labeller": a.model.single_labeller,
         "active_labellers": a.model.active_labellers,
-    }))
+    });
+    if a.model.banded {
+        out["banded"] = json!(true);
+    }
+    Ok(out)
 }
 
 pub fn estimate(path: &str, level: f64) -> Result<Value> {

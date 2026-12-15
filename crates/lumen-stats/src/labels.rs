@@ -10,7 +10,31 @@ pub const MIN_WEIGHT: f64 = 0.70;
 pub const NATURAL_CONTROLS_FLOOR: u64 = 50;
 pub const ACCEPT_THRESHOLD: f64 = 0.95;
 pub const KAPPA_FLOOR: f64 = 0.60;
+pub const BANDS: usize = 3;
+pub const BAND_REFERENCE_CUT: f64 = 0.5;
+pub const BAND_EDGES: [f64; 2] = [0.35, 0.15];
 const EPS: f64 = 1e-6;
+const BAND_RESIDUAL_CLAMP: f64 = 3.0;
+const BAND_PRIOR_BOUNDS: (f64, f64) = (0.02, 0.98);
+
+pub fn band_margin(score: f64, cut: f64) -> f64 {
+    let side = if score >= cut { 1.0 - cut } else { cut };
+    if !(score.is_finite() && cut.is_finite() && side > 0.0) {
+        return 1.0;
+    }
+    BAND_REFERENCE_CUT * (score - cut).abs() / side
+}
+
+pub fn band_of_score(score: f64, cut: f64) -> usize {
+    let margin = band_margin(score, cut);
+    if margin < BAND_EDGES[1] {
+        2
+    } else if margin < BAND_EDGES[0] {
+        1
+    } else {
+        0
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Prior {
@@ -36,6 +60,7 @@ pub struct FitOptions {
     pub convergence: f64,
     pub default_prevalence: f64,
     pub pessimism: f64,
+    pub band_strength: f64,
 }
 
 impl Default for FitOptions {
@@ -46,6 +71,7 @@ impl Default for FitOptions {
             convergence: 1e-9,
             default_prevalence: 0.5,
             pessimism: 0.05,
+            band_strength: 20.0,
         }
     }
 }
@@ -60,6 +86,12 @@ impl FitOptions {
             return Err(StatsError::InvalidArgument {
                 name: "prior strength",
                 value: self.prior.strength,
+            });
+        }
+        if !(self.band_strength.is_finite() && self.band_strength > 0.0) {
+            return Err(StatsError::InvalidArgument {
+                name: "band strength",
+                value: self.band_strength,
             });
         }
         if !(self.convergence.is_finite() && self.convergence > 0.0) || self.max_iterations == 0 {
@@ -95,6 +127,60 @@ impl ControlTally {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BandCounts {
+    pub true_positive: u64,
+    pub false_negative: u64,
+    pub true_negative: u64,
+    pub false_positive: u64,
+}
+
+impl BandCounts {
+    pub fn positives(&self) -> u64 {
+        self.true_positive + self.false_negative
+    }
+
+    pub fn negatives(&self) -> u64 {
+        self.true_negative + self.false_positive
+    }
+
+    pub fn answered(&self) -> u64 {
+        self.positives() + self.negatives()
+    }
+
+    pub fn add(&mut self, other: &BandCounts) {
+        self.true_positive += other.true_positive;
+        self.false_negative += other.false_negative;
+        self.true_negative += other.true_negative;
+        self.false_positive += other.false_positive;
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BandData {
+    pub item_bands: Vec<Option<usize>>,
+    pub controls: Vec<[BandCounts; BANDS]>,
+}
+
+impl BandData {
+    fn active(&self) -> bool {
+        self.controls.iter().flatten().any(|c| c.answered() > 0)
+            && self.item_bands.iter().any(Option::is_some)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BandReliability {
+    pub sensitivity: f64,
+    pub specificity: f64,
+    pub sensitivity_lo: f64,
+    pub specificity_lo: f64,
+    pub weight_sensitivity: f64,
+    pub weight_specificity: f64,
+    pub controls: u64,
+    pub weighted: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Vote {
     pub item: usize,
@@ -120,6 +206,7 @@ pub struct Reliability {
     pub controls: u64,
     pub votes: usize,
     pub weighted: bool,
+    pub bands: Option<[BandReliability; BANDS]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,7 +319,9 @@ pub struct LabelModel {
     pub converged: bool,
     pub single_labeller: bool,
     pub active_labellers: usize,
+    pub banded: bool,
     items: Vec<Item>,
+    item_bands: Vec<Option<usize>>,
     votes: Vec<Vec<Vote>>,
     tallies: Vec<ControlTally>,
 }
@@ -244,15 +333,145 @@ struct Accumulator {
     false_positive: f64,
 }
 
+impl Accumulator {
+    fn of(c: &ControlTally) -> Self {
+        Self {
+            true_positive: c.true_positive as f64,
+            false_negative: c.false_negative as f64,
+            true_negative: c.true_negative as f64,
+            false_positive: c.false_positive as f64,
+        }
+    }
+
+    fn of_band(c: &BandCounts) -> Self {
+        Self {
+            true_positive: c.true_positive as f64,
+            false_negative: c.false_negative as f64,
+            true_negative: c.true_negative as f64,
+            false_positive: c.false_positive as f64,
+        }
+    }
+
+    fn add(&mut self, supported: bool, p: f64) {
+        if supported {
+            self.true_positive += p;
+            self.false_positive += 1.0 - p;
+        } else {
+            self.false_negative += p;
+            self.true_negative += 1.0 - p;
+        }
+    }
+}
+
+struct BandState {
+    prior_sens: Vec<[f64; BANDS]>,
+    prior_spec: Vec<[f64; BANDS]>,
+    sens: Vec<[f64; BANDS]>,
+    spec: Vec<[f64; BANDS]>,
+}
+
+fn residual(observed: u64, total: u64, expected: f64) -> f64 {
+    let rate = (observed as f64 + 0.5) / (total as f64 + 1.0);
+    (logit(rate) - logit(expected)).clamp(-BAND_RESIDUAL_CLAMP, BAND_RESIDUAL_CLAMP)
+}
+
+fn band_priors(
+    data: &BandData,
+    labellers: usize,
+    options: &FitOptions,
+) -> (Vec<[f64; BANDS]>, Vec<[f64; BANDS]>) {
+    let (a_bar, b_bar, strength) = (
+        options.prior.sensitivity,
+        options.prior.specificity,
+        options.band_strength,
+    );
+    let mut pop_sens = [a_bar; BANDS];
+    let mut pop_spec = [b_bar; BANDS];
+    for k in 0..BANDS {
+        let (mut tp, mut p, mut tn, mut n) = (0_u64, 0_u64, 0_u64, 0_u64);
+        for c in data.controls.iter().map(|c| &c[k]) {
+            tp += c.true_positive;
+            p += c.positives();
+            tn += c.true_negative;
+            n += c.negatives();
+        }
+        pop_sens[k] = (strength * a_bar + tp as f64) / (strength + p as f64);
+        pop_spec[k] = (strength * b_bar + tn as f64) / (strength + n as f64);
+    }
+    let bound = |p: f64| p.clamp(BAND_PRIOR_BOUNDS.0, BAND_PRIOR_BOUNDS.1);
+    let mut prior_sens = Vec::with_capacity(labellers);
+    let mut prior_spec = Vec::with_capacity(labellers);
+    for bands in data.controls.iter().take(labellers) {
+        let (mut s_sum, mut s_n, mut p_sum, mut p_n) = (0.0, 0.0, 0.0, 0.0);
+        for k in 0..BANDS {
+            let c = &bands[k];
+            s_sum += c.positives() as f64 * residual(c.true_positive, c.positives(), pop_sens[k]);
+            s_n += c.positives() as f64;
+            p_sum += c.negatives() as f64 * residual(c.true_negative, c.negatives(), pop_spec[k]);
+            p_n += c.negatives() as f64;
+        }
+        let skill_sens = s_sum / (s_n + options.prior.strength);
+        let skill_spec = p_sum / (p_n + options.prior.strength);
+        let mut row_sens = [0.0; BANDS];
+        let mut row_spec = [0.0; BANDS];
+        for k in 0..BANDS {
+            row_sens[k] = bound(sigmoid(logit(pop_sens[k]) + skill_sens));
+            row_spec[k] = bound(sigmoid(logit(pop_spec[k]) + skill_spec));
+        }
+        prior_sens.push(row_sens);
+        prior_spec.push(row_spec);
+    }
+    (prior_sens, prior_spec)
+}
+
+fn posterior_mean(prior: f64, strength: f64, hits: f64, misses: f64) -> f64 {
+    (strength * prior + hits) / (strength + hits + misses)
+}
+
 pub fn fit(
     items: &[Item],
     votes: &[Vote],
     controls: &[ControlTally],
     options: &FitOptions,
 ) -> Result<LabelModel, StatsError> {
+    fit_with_bands(items, votes, controls, None, options)
+}
+
+pub fn fit_with_bands(
+    items: &[Item],
+    votes: &[Vote],
+    controls: &[ControlTally],
+    band_data: Option<&BandData>,
+    options: &FitOptions,
+) -> Result<LabelModel, StatsError> {
     options.check()?;
     let labellers = controls.len();
     let groups = items.iter().map(|i| i.group + 1).max().unwrap_or(1);
+    if let Some(d) = band_data {
+        if d.item_bands.len() != items.len() {
+            return Err(StatsError::LengthMismatch {
+                labelled: items.len(),
+                predictions: d.item_bands.len(),
+            });
+        }
+        if d.controls.len() != labellers {
+            return Err(StatsError::LengthMismatch {
+                labelled: labellers,
+                predictions: d.controls.len(),
+            });
+        }
+        if let Some(&k) = d.item_bands.iter().flatten().find(|&&k| k >= BANDS) {
+            return Err(StatsError::InvalidArgument {
+                name: "band",
+                value: k as f64,
+            });
+        }
+    }
+    let band_data = band_data.filter(|d| d.active());
+    let item_bands: Vec<Option<usize>> = match band_data {
+        Some(d) => d.item_bands.clone(),
+        None => vec![None; items.len()],
+    };
     let mut by_item: Vec<Vec<Vote>> = vec![Vec::new(); items.len()];
     for v in votes {
         if v.item >= items.len() {
@@ -294,44 +513,95 @@ pub fn fit(
         .iter()
         .map(|c| (kappa * b_bar + c.true_negative as f64) / (kappa + c.negatives() as f64))
         .collect();
+    let mut band_state = band_data.map(|d| {
+        let (prior_sens, prior_spec) = band_priors(d, labellers, options);
+        let initial = |prior: &Vec<[f64; BANDS]>, pick: fn(&BandCounts) -> (u64, u64)| {
+            prior
+                .iter()
+                .zip(&d.controls)
+                .map(|(row, counts)| {
+                    let mut out = [0.0; BANDS];
+                    for k in 0..BANDS {
+                        let (hit, total) = pick(&counts[k]);
+                        out[k] = posterior_mean(row[k], kappa, hit as f64, (total - hit) as f64);
+                    }
+                    out
+                })
+                .collect::<Vec<_>>()
+        };
+        let sens = initial(&prior_sens, |c| (c.true_positive, c.positives()));
+        let spec = initial(&prior_spec, |c| (c.true_negative, c.negatives()));
+        BandState {
+            prior_sens,
+            prior_spec,
+            sens,
+            spec,
+        }
+    });
     let mut pi = vec![options.default_prevalence; groups];
     let mut post = vec![0.5; items.len()];
     let mut iterations = 0;
     let mut converged = false;
     while iterations < options.max_iterations {
         iterations += 1;
-        e_step(items, &by_item, &pi, &sens, &spec, &mut post);
+        e_step(
+            items,
+            &by_item,
+            &item_bands,
+            &pi,
+            &sens,
+            &spec,
+            band_state.as_ref(),
+            &mut post,
+        );
         let mut change = 0.0_f64;
         if !single_labeller {
-            let mut acc: Vec<Accumulator> = controls
-                .iter()
-                .map(|c| Accumulator {
-                    true_positive: c.true_positive as f64,
-                    false_negative: c.false_negative as f64,
-                    true_negative: c.true_negative as f64,
-                    false_positive: c.false_positive as f64,
-                })
-                .collect();
+            let mut acc: Vec<Accumulator> = controls.iter().map(Accumulator::of).collect();
+            let mut band_acc: Vec<[Accumulator; BANDS]> = match band_data {
+                Some(d) => d
+                    .controls
+                    .iter()
+                    .map(|row| std::array::from_fn(|k| Accumulator::of_band(&row[k])))
+                    .collect(),
+                None => Vec::new(),
+            };
             for (i, item_votes) in by_item.iter().enumerate() {
                 for v in item_votes {
-                    let a = &mut acc[v.labeller];
-                    if v.supported {
-                        a.true_positive += post[i];
-                        a.false_positive += 1.0 - post[i];
-                    } else {
-                        a.false_negative += post[i];
-                        a.true_negative += 1.0 - post[i];
+                    acc[v.labeller].add(v.supported, post[i]);
+                    if let Some(k) = item_bands[i] {
+                        band_acc[v.labeller][k].add(v.supported, post[i]);
                     }
                 }
             }
             for (j, a) in acc.iter().enumerate() {
-                let s = (kappa * a_bar + a.true_positive)
-                    / (kappa + a.true_positive + a.false_negative);
-                let p = (kappa * b_bar + a.true_negative)
-                    / (kappa + a.true_negative + a.false_positive);
+                let s = posterior_mean(a_bar, kappa, a.true_positive, a.false_negative);
+                let p = posterior_mean(b_bar, kappa, a.true_negative, a.false_positive);
                 change = change.max((s - sens[j]).abs()).max((p - spec[j]).abs());
                 sens[j] = s;
                 spec[j] = p;
+            }
+            if let Some(state) = band_state.as_mut() {
+                for (j, row) in band_acc.iter().enumerate() {
+                    for (k, a) in row.iter().enumerate() {
+                        let s = posterior_mean(
+                            state.prior_sens[j][k],
+                            kappa,
+                            a.true_positive,
+                            a.false_negative,
+                        );
+                        let p = posterior_mean(
+                            state.prior_spec[j][k],
+                            kappa,
+                            a.true_negative,
+                            a.false_positive,
+                        );
+                        change = change
+                            .max((s - state.sens[j][k]).abs())
+                            .max((p - state.spec[j][k]).abs());
+                        state.sens[j][k] = s;
+                        state.spec[j][k] = p;
+                    }
+                }
             }
         }
         let mut sum = vec![0.0; groups];
@@ -354,18 +624,33 @@ pub fn fit(
             break;
         }
     }
-    e_step(items, &by_item, &pi, &sens, &spec, &mut post);
-    let reliability = reliabilities(&sens, &spec, controls, &voted, options)?;
+    e_step(
+        items,
+        &by_item,
+        &item_bands,
+        &pi,
+        &sens,
+        &spec,
+        band_state.as_ref(),
+        &mut post,
+    );
+    let reliability = reliabilities(
+        &sens,
+        &spec,
+        controls,
+        &voted,
+        band_data.zip(band_state.as_ref()),
+        options,
+    )?;
     let pessimistic = items
         .iter()
         .enumerate()
         .map(|(i, item)| {
             let tuples: Vec<(f64, f64, bool)> = by_item[i]
                 .iter()
-                .filter(|v| reliability[v.labeller].weighted)
-                .map(|v| {
-                    let r = &reliability[v.labeller];
-                    (r.weight_sensitivity, r.weight_specificity, v.supported)
+                .filter_map(|v| {
+                    vote_weights(&reliability[v.labeller], item_bands[i])
+                        .map(|(a, b)| (a, b, v.supported))
                 })
                 .collect();
             posterior(pi[item.group], &tuples)
@@ -380,24 +665,59 @@ pub fn fit(
         converged,
         single_labeller,
         active_labellers,
+        banded: band_state.is_some(),
         items: items.to_vec(),
+        item_bands,
         votes: by_item,
         tallies: controls.to_vec(),
     })
 }
 
+fn vote_weights(r: &Reliability, band: Option<usize>) -> Option<(f64, f64)> {
+    if !r.weighted {
+        return None;
+    }
+    match (band, &r.bands) {
+        (Some(k), Some(bands)) => {
+            let b = &bands[k];
+            b.weighted
+                .then_some((b.weight_sensitivity, b.weight_specificity))
+        }
+        _ => Some((r.weight_sensitivity, r.weight_specificity)),
+    }
+}
+
+fn vote_rates(
+    sens: &[f64],
+    spec: &[f64],
+    bands: Option<&BandState>,
+    band: Option<usize>,
+    labeller: usize,
+) -> (f64, f64) {
+    match (band, bands) {
+        (Some(k), Some(state)) => (state.sens[labeller][k], state.spec[labeller][k]),
+        _ => (sens[labeller], spec[labeller]),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn e_step(
     items: &[Item],
     by_item: &[Vec<Vote>],
+    item_bands: &[Option<usize>],
     pi: &[f64],
     sens: &[f64],
     spec: &[f64],
+    bands: Option<&BandState>,
     post: &mut [f64],
 ) {
     for (i, item) in items.iter().enumerate() {
         let tuples: Vec<(f64, f64, bool)> = by_item[i]
             .iter()
-            .map(|v| (sens[v.labeller], spec[v.labeller], v.supported))
+            .map(|v| {
+                let (a, b) = vote_rates(sens, spec, bands, item_bands[i], v.labeller);
+                (a, b, v.supported)
+            })
             .collect();
         post[i] = posterior(pi[item.group], &tuples);
     }
@@ -408,6 +728,7 @@ fn reliabilities(
     spec: &[f64],
     controls: &[ControlTally],
     voted: &[usize],
+    banded: Option<(&BandData, &BandState)>,
     options: &FitOptions,
 ) -> Result<Vec<Reliability>, StatsError> {
     let (kappa, a_bar, b_bar) = (
@@ -429,7 +750,8 @@ fn reliabilities(
                 kappa * (1.0 - b_bar) + c.false_positive as f64,
                 options.pessimism,
             )?;
-            let (weight_sens, weight_spec) = if c.natural < NATURAL_CONTROLS_FLOOR {
+            let capped = c.natural < NATURAL_CONTROLS_FLOOR;
+            let (weight_sens, weight_spec) = if capped {
                 (sens_lo.min(a_bar), spec_lo.min(b_bar))
             } else {
                 (sens_lo, spec_lo)
@@ -437,6 +759,43 @@ fn reliabilities(
             let weighted = c.answered() >= MIN_CONTROLS_ANSWERED
                 && weight_sens >= MIN_WEIGHT
                 && weight_spec >= MIN_WEIGHT;
+            let bands = banded
+                .map(
+                    |(data, state)| -> Result<[BandReliability; BANDS], StatsError> {
+                        let mut out = [None; BANDS];
+                        for (k, slot) in out.iter_mut().enumerate() {
+                            let counts = &data.controls[j][k];
+                            let (pa, pb) = (state.prior_sens[j][k], state.prior_spec[j][k]);
+                            let lo_s = beta_quantile(
+                                kappa * pa + counts.true_positive as f64,
+                                kappa * (1.0 - pa) + counts.false_negative as f64,
+                                options.pessimism,
+                            )?;
+                            let lo_p = beta_quantile(
+                                kappa * pb + counts.true_negative as f64,
+                                kappa * (1.0 - pb) + counts.false_positive as f64,
+                                options.pessimism,
+                            )?;
+                            let (ws, wp) = if capped {
+                                (lo_s.min(a_bar), lo_p.min(b_bar))
+                            } else {
+                                (lo_s, lo_p)
+                            };
+                            *slot = Some(BandReliability {
+                                sensitivity: state.sens[j][k],
+                                specificity: state.spec[j][k],
+                                sensitivity_lo: lo_s,
+                                specificity_lo: lo_p,
+                                weight_sensitivity: ws,
+                                weight_specificity: wp,
+                                controls: counts.answered(),
+                                weighted: ws >= MIN_WEIGHT && wp >= MIN_WEIGHT,
+                            });
+                        }
+                        Ok(out.map(|b| b.unwrap_or(EMPTY_BAND)))
+                    },
+                )
+                .transpose()?;
             Ok(Reliability {
                 sensitivity: sens[j],
                 specificity: spec[j],
@@ -447,10 +806,22 @@ fn reliabilities(
                 controls: c.answered(),
                 votes: voted[j],
                 weighted,
+                bands,
             })
         })
         .collect()
 }
+
+const EMPTY_BAND: BandReliability = BandReliability {
+    sensitivity: 0.0,
+    specificity: 0.0,
+    sensitivity_lo: 0.0,
+    specificity_lo: 0.0,
+    weight_sensitivity: 0.0,
+    weight_specificity: 0.0,
+    controls: 0,
+    weighted: false,
+};
 
 impl LabelModel {
     pub fn items(&self) -> usize {
@@ -473,16 +844,16 @@ impl LabelModel {
         }
         let weighted: Vec<WeightedVote> = self.votes[item]
             .iter()
-            .filter(|v| self.reliability[v.labeller].weighted)
-            .map(|v| {
-                let r = &self.reliability[v.labeller];
-                WeightedVote {
-                    sensitivity: r.weight_sensitivity,
-                    specificity: r.weight_specificity,
-                    supported: v.supported,
-                    blind: v.blind,
-                    labeller: v.labeller,
-                }
+            .filter_map(|v| {
+                vote_weights(&self.reliability[v.labeller], self.item_bands[item]).map(|(a, b)| {
+                    WeightedVote {
+                        sensitivity: a,
+                        specificity: b,
+                        supported: v.supported,
+                        blind: v.blind,
+                        labeller: v.labeller,
+                    }
+                })
             })
             .collect();
         decide(
@@ -554,7 +925,11 @@ impl LabelModel {
                     .filter(|o| o.labeller != v.labeller)
                     .map(|o| {
                         let r = &self.reliability[o.labeller];
-                        (r.sensitivity, r.specificity, o.supported)
+                        let (a, b) = match (self.item_bands[i], &r.bands) {
+                            (Some(k), Some(bands)) => (bands[k].sensitivity, bands[k].specificity),
+                            _ => (r.sensitivity, r.specificity),
+                        };
+                        (a, b, o.supported)
                     })
                     .collect();
                 let p = posterior(self.prevalence[item.group], &others);
@@ -868,13 +1243,24 @@ pub fn analyse(
     controls: &[ControlTally],
     settings: &Settings,
 ) -> Result<Analysis, StatsError> {
+    analyse_with_bands(items, context, votes, controls, None, settings)
+}
+
+pub fn analyse_with_bands(
+    items: &[Item],
+    context: &[ItemContext],
+    votes: &[Vote],
+    controls: &[ControlTally],
+    bands: Option<&BandData>,
+    settings: &Settings,
+) -> Result<Analysis, StatsError> {
     if context.len() != items.len() {
         return Err(StatsError::LengthMismatch {
             labelled: items.len(),
             predictions: context.len(),
         });
     }
-    let model = fit(items, votes, controls, &settings.fit)?;
+    let model = fit_with_bands(items, votes, controls, bands, &settings.fit)?;
     let decisions = context
         .iter()
         .enumerate()
@@ -1671,5 +2057,297 @@ mod tests {
         .unwrap();
         assert_eq!(model.votes_for(0).len(), 1);
         assert!(!model.votes_for(0)[0].supported);
+    }
+
+    fn counts(per_class: u64, sens: f64, spec: f64) -> BandCounts {
+        let tp = (per_class as f64 * sens).round() as u64;
+        let tn = (per_class as f64 * spec).round() as u64;
+        BandCounts {
+            true_positive: tp,
+            false_negative: per_class - tp,
+            true_negative: tn,
+            false_positive: per_class - tn,
+        }
+    }
+
+    fn tally_of(bands: &[BandCounts; BANDS]) -> ControlTally {
+        let mut t = ControlTally {
+            natural: 100,
+            ..ControlTally::default()
+        };
+        for b in bands {
+            t.true_positive += b.true_positive;
+            t.false_negative += b.false_negative;
+            t.true_negative += b.true_negative;
+            t.false_positive += b.false_positive;
+        }
+        t
+    }
+
+    struct Draw(u64);
+
+    impl Draw {
+        fn next(&mut self) -> f64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (self.0 >> 11) as f64 / (1_u64 << 53) as f64
+        }
+    }
+
+    #[test]
+    fn bands_follow_the_distance_from_the_cut() {
+        assert_eq!(band_of_score(0.99, 0.5), 0);
+        assert_eq!(band_of_score(0.01, 0.5), 0);
+        assert_eq!(band_of_score(0.85, 0.5), 0);
+        assert_eq!(band_of_score(0.80, 0.5), 1);
+        assert_eq!(band_of_score(0.20, 0.5), 1);
+        assert_eq!(band_of_score(0.64, 0.5), 2);
+        assert_eq!(band_of_score(0.5, 0.5), 2);
+        assert_eq!(band_of_score(0.36, 0.5), 2);
+        assert_eq!(band_of_score(f64::NAN, 0.5), 0);
+    }
+
+    #[test]
+    fn the_band_follows_the_cut_of_the_tier_not_a_fixed_half() {
+        assert_eq!(band_of_score(0.55, 0.5), 2);
+        assert_eq!(band_of_score(0.55, 0.6), 2);
+        assert_eq!(band_of_score(0.75, 0.5), 1);
+        assert_eq!(band_of_score(0.75, 0.6), 1);
+        assert_eq!(band_of_score(0.7, 0.5), 1);
+        assert_eq!(band_of_score(0.7, 0.6), 2);
+        assert_eq!(band_of_score(0.95, 0.6), 0);
+        assert_eq!(band_of_score(0.2, 0.6), 1);
+        assert_eq!(band_of_score(0.5, 0.6), 2);
+        assert_eq!(band_of_score(0.0, 0.6), 0);
+        assert!((band_margin(0.8, 0.6) - 0.25).abs() < 1e-12);
+        assert_eq!(band_of_score(0.5, 1.0), 1);
+    }
+
+    #[test]
+    fn without_bands_the_banded_fit_is_the_plain_fit() {
+        let items: Vec<Item> = (0..12)
+            .map(|i| Item {
+                group: i % 2,
+                audit: i % 3 == 0,
+            })
+            .collect();
+        let votes: Vec<Vote> = (0..12)
+            .flat_map(|i| {
+                (0..2).map(move |j| Vote {
+                    item: i,
+                    labeller: j,
+                    supported: (i + j) % 3 != 0,
+                    blind: true,
+                })
+            })
+            .collect();
+        let tally = ControlTally {
+            true_positive: 18,
+            false_negative: 2,
+            true_negative: 17,
+            false_positive: 3,
+            natural: 0,
+        };
+        let plain = fit(&items, &votes, &[tally, tally], &FitOptions::default()).unwrap();
+        let empty = BandData {
+            item_bands: vec![Some(1); items.len()],
+            controls: vec![[BandCounts::default(); BANDS]; 2],
+        };
+        let banded = fit_with_bands(
+            &items,
+            &votes,
+            &[tally, tally],
+            Some(&empty),
+            &FitOptions::default(),
+        )
+        .unwrap();
+        assert!(!banded.banded);
+        assert_eq!(plain.posterior, banded.posterior);
+        assert_eq!(plain.pessimistic, banded.pessimistic);
+        assert_eq!(plain.reliability, banded.reliability);
+        assert_eq!(plain.prevalence, banded.prevalence);
+        let none = fit_with_bands(
+            &items,
+            &votes,
+            &[tally, tally],
+            None,
+            &FitOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(plain.reliability, none.reliability);
+    }
+
+    #[test]
+    fn band_data_must_match_the_inputs() {
+        let items = [Item {
+            group: 0,
+            audit: true,
+        }];
+        let controls = [ControlTally::default()];
+        let short = BandData {
+            item_bands: vec![],
+            controls: vec![[BandCounts::default(); BANDS]],
+        };
+        assert!(
+            fit_with_bands(&items, &[], &controls, Some(&short), &FitOptions::default()).is_err()
+        );
+        let wrong = BandData {
+            item_bands: vec![Some(BANDS)],
+            controls: vec![[BandCounts::default(); BANDS]],
+        };
+        assert!(
+            fit_with_bands(&items, &[], &controls, Some(&wrong), &FitOptions::default()).is_err()
+        );
+    }
+
+    #[test]
+    fn the_band_model_recovers_simulated_per_band_reliabilities() {
+        let truth_sens = [0.98, 0.90, 0.74];
+        let truth_spec = [0.97, 0.92, 0.78];
+        let bands: [BandCounts; BANDS] =
+            std::array::from_fn(|k| counts(300, truth_sens[k], truth_spec[k]));
+        let items = [Item {
+            group: 0,
+            audit: true,
+        }];
+        let with_item = BandData {
+            item_bands: vec![Some(2)],
+            controls: vec![bands],
+        };
+        let model = fit_with_bands(
+            &items,
+            &[],
+            &[tally_of(&bands)],
+            Some(&with_item),
+            &FitOptions::default(),
+        )
+        .unwrap();
+        assert!(model.banded);
+        let r = model.reliability[0].bands.unwrap();
+        for k in 0..BANDS {
+            assert!((r[k].sensitivity - truth_sens[k]).abs() < 0.03, "{k}");
+            assert!((r[k].specificity - truth_spec[k]).abs() < 0.03, "{k}");
+            assert!(r[k].sensitivity_lo < r[k].sensitivity);
+        }
+        assert!(r[0].weight_sensitivity > r[1].weight_sensitivity);
+        assert!(r[1].weight_sensitivity > r[2].weight_sensitivity);
+        assert!(r[0].weighted && r[1].weighted);
+        assert!(!r[2].weighted);
+    }
+
+    #[test]
+    fn easy_controls_cannot_vouch_for_a_labeller_on_hard_claims() {
+        let bands = [
+            counts(400, 0.99, 0.99),
+            counts(30, 0.85, 0.85),
+            counts(20, 0.70, 0.70),
+        ];
+        let tally = tally_of(&bands);
+        let items = [
+            Item {
+                group: 0,
+                audit: true,
+            },
+            Item {
+                group: 0,
+                audit: true,
+            },
+        ];
+        let votes = [
+            Vote {
+                item: 0,
+                labeller: 0,
+                supported: true,
+                blind: true,
+            },
+            Vote {
+                item: 1,
+                labeller: 0,
+                supported: true,
+                blind: true,
+            },
+        ];
+        let data = BandData {
+            item_bands: vec![Some(0), Some(2)],
+            controls: vec![bands],
+        };
+        let pooled = fit(&items, &votes, &[tally], &FitOptions::default()).unwrap();
+        let banded = fit_with_bands(
+            &items,
+            &votes,
+            &[tally],
+            Some(&data),
+            &FitOptions::default(),
+        )
+        .unwrap();
+        assert!((pooled.pessimistic[0] - pooled.pessimistic[1]).abs() < 1e-12);
+        assert!((banded.pessimistic[0] - pooled.pessimistic[0]).abs() < 0.05);
+        assert!(!banded.reliability[0].bands.unwrap()[2].weighted);
+        let easy = banded.decide(0, None, false, 0.95).unwrap();
+        let hard = banded.decide(1, None, false, 0.95).unwrap();
+        assert_eq!(easy, Decision::Trusted { supported: true });
+        assert_eq!(hard, Decision::Pending);
+        let flat = pooled.decide(1, None, false, 0.95).unwrap();
+        assert_eq!(flat, Decision::Trusted { supported: true });
+    }
+
+    #[test]
+    fn two_banded_labellers_recover_band_accuracy_from_votes_and_controls() {
+        let truth = [0.97, 0.88, 0.75];
+        let mut rng = Draw(7);
+        let mut items = Vec::new();
+        let mut item_bands = Vec::new();
+        let mut votes = Vec::new();
+        let mut hits = [0_u32; BANDS];
+        let mut totals = [0_u32; BANDS];
+        for i in 0..1500 {
+            let k = i % BANDS;
+            let truth_supported = rng.next() < 0.5;
+            items.push(Item {
+                group: 0,
+                audit: true,
+            });
+            item_bands.push(Some(k));
+            for j in 0..2 {
+                let correct = rng.next() < truth[k];
+                if j == 0 {
+                    totals[k] += 1;
+                    hits[k] += u32::from(correct);
+                }
+                votes.push(Vote {
+                    item: i,
+                    labeller: j,
+                    supported: if correct {
+                        truth_supported
+                    } else {
+                        !truth_supported
+                    },
+                    blind: true,
+                });
+            }
+        }
+        let bands: [BandCounts; BANDS] = std::array::from_fn(|k| counts(60, truth[k], truth[k]));
+        let tally = tally_of(&bands);
+        let data = BandData {
+            item_bands,
+            controls: vec![bands, bands],
+        };
+        let model = fit_with_bands(
+            &items,
+            &votes,
+            &[tally, tally],
+            Some(&data),
+            &FitOptions::default(),
+        )
+        .unwrap();
+        assert!(model.converged);
+        let r = model.reliability[0].bands.unwrap();
+        for k in 0..BANDS {
+            assert!((r[k].sensitivity - truth[k]).abs() < 0.05, "{k}");
+            assert!((r[k].specificity - truth[k]).abs() < 0.05, "{k}");
+        }
+        assert!(r[0].sensitivity > r[1].sensitivity && r[1].sensitivity > r[2].sensitivity);
     }
 }
