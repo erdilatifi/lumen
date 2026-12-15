@@ -547,7 +547,7 @@ The MAP fit is two-parameter Newton on audit labels, done in microseconds. With 
 $$\mathcal L(\theta) = \underbrace{\sum_{i\in T} w_i\,\mathrm{BCE}\big(f_\theta(x_i),\ \tilde y_i\big)}_{\text{trusted local labels}} + \underbrace{\gamma\sum_{r\in\mathcal R}\mathrm{BCE}\big(f_\theta(x_r), y_r\big)}_{\text{rehearsal}} + \underbrace{\tfrac{\mu}{2}\sum_k F_k\,(\theta_k-\theta_{0,k})^2}_{\text{EWC}} + \tfrac{\nu}{2}\|\theta-\theta_0\|^2$$
 
 - $\tilde y_i$ is the label-model posterior (soft label) and $w_i = |2\tilde y_i - 1|$.
-- $\mathcal R$ is the shipped rehearsal pack: a licensed, stratified sample of the B3 version 3 training data, at most 20,000 pairs, subject to ADR 0022. It is mixed 1:1 per batch [ref 36]. Rehearsal replays the base model's own training data, so it adds no new label source. A20 says "own human labels only", though, so this is listed as owner decision 6.
+- $\mathcal R$ is the shipped rehearsal pack: a licensed, stratified sample of the B3 version 3 training data, at most 20,000 pairs, subject to ADR 0022. It is mixed 1:1 per batch [ref 36]. Rehearsal replays the base model's own training data, so it adds no new label source. A20 says "own human labels only", though, so the owner decided it (decision 6): the pack ships.
 - $F$ is the release's Fisher diagonal, computed once by the maintainers and shipped with the model. It is restricted to the trainable parameters [ref 35].
 - The $\nu$ term is L2-SP [ref 37]. For LoRA it is the norm of $BA$.
 - LoRA alone already forgets less than full fine-tuning [ref 41]. Rehearsal and EWC are there because the floors (swaps, RAGTruth) are exactly "old tasks".
@@ -620,7 +620,7 @@ The safety point is the first row. Training the checker that a claim is "support
 - **Use.**
   - They form a per-deployment regression suite: a local G1 in the deployment's own domain. A candidate must catch at least as many as the champion (G2 ratchet).
   - They are also the deployment's backdoor probes (8.2).
-- **Never as labels.** Probes never train and never enter risk estimates. This follows A20's "own human labels only". Owner decision 7 could relax this later for training negatives, but only after evidence.
+- **Never as labels.** Probes never train and never enter risk estimates. This follows A20's "own human labels only". Owner decision 7 confirms this: probes are never training data.
 - **Validity.** Some mutations stay true, for example a swap to a synonym. Only mutation types whose blind-review agreement with the construction label is at least 0.97 are used (**PM-14**, measured from B3 review files and the `b3-label-check` sheets).
 
 ### 6.7 Consolidation and the three clocks
@@ -981,11 +981,8 @@ Decided by the owner on 2026-12-15:
 3. **Default review budget and audit rate:** 10 claims a day and a 2% audit rate.
 4. **Local adapter training:** off by default, opt-in with one click once its conditions hold.
 5. **Trademark policy** for "Lumen" and the certification mark: drafted alongside S8.
-
-Open:
-
-6. **Rehearsal on the base model's own licensed training data** during L3 training (6.3): recommended yes. It adds no new label source, but A20's wording says "own human labels only".
-7. **Construction-labelled probes as training negatives** (6.6): recommended no for now. They are used for gates only until learn-sim shows they help without raising risk.
+6. **Rehearsal on the base model's own licensed training data** during L3 training (6.3): yes, the rehearsal pack ships. It adds no new label source; A20's "own human labels only" governs the labels that move the model, and rehearsal only holds it near the base.
+7. **Construction-labelled probes as training negatives** (6.6): no. Probes are used for gates only and are never training data.
 
 ## Planned measurements
 
