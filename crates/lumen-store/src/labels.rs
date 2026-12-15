@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use lumen_core::{Result, now_ms};
 use lumen_stats::labels::{
-    self, Analysis, ControlTally, Decision, Item, ItemContext, Settings, Unit, Vote,
+    self, Analysis, BANDS, BandCounts, BandData, ControlTally, Decision, Item, ItemContext,
+    Settings, Unit, Vote, band_of_score,
 };
 use rusqlite::params;
 use serde::Serialize;
@@ -31,6 +32,21 @@ pub struct LabellerReport {
     pub weight_specificity: f64,
     pub controls: u64,
     pub votes: usize,
+    pub weighted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bands: Option<Vec<BandReport>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BandReport {
+    pub band: usize,
+    pub sensitivity: f64,
+    pub specificity: f64,
+    pub sensitivity_lo: f64,
+    pub specificity_lo: f64,
+    pub weight_sensitivity: f64,
+    pub weight_specificity: f64,
+    pub controls: u64,
     pub weighted: bool,
 }
 
@@ -113,6 +129,7 @@ struct Loaded {
     claims: Vec<LoadedClaim>,
     votes: Vec<Vote>,
     controls: Vec<ControlTally>,
+    band_controls: Vec<[BandCounts; BANDS]>,
     groups: Vec<String>,
 }
 
@@ -120,6 +137,7 @@ struct LoadedClaim {
     id: String,
     claim_hash: String,
     champion_supported: Option<bool>,
+    band: Option<usize>,
     item: Item,
 }
 
@@ -161,7 +179,7 @@ impl Store {
             let mut stmt = conn
                 .prepare(
                     "SELECT j.claim_id, j.labeller_id, j.label, j.review_mode, c.collection_id,
-                            c.audit_p, c.claim_hash, c.verdict
+                            c.audit_p, c.claim_hash, c.verdict, c.score
                      FROM judgements j JOIN claims c ON c.id = j.claim_id
                      WHERE j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')
                      ORDER BY j.created_at, j.id",
@@ -178,12 +196,22 @@ impl Store {
                         r.get::<_, f64>(5)?,
                         r.get::<_, String>(6)?,
                         r.get::<_, String>(7)?,
+                        r.get::<_, f64>(8)?,
                     ))
                 })
                 .map_err(db)?;
             for row in rows {
-                let (claim_id, labeller, label, mode, collection, audit_p, claim_hash, verdict) =
-                    row.map_err(db)?;
+                let (
+                    claim_id,
+                    labeller,
+                    label,
+                    mode,
+                    collection,
+                    audit_p,
+                    claim_hash,
+                    verdict,
+                    score,
+                ) = row.map_err(db)?;
                 let (Some(supported), Some(&labeller)) =
                     (label_value(&label), index.get(labeller.as_str()))
                 else {
@@ -201,6 +229,7 @@ impl Store {
                             id: claim_id.clone(),
                             claim_hash,
                             champion_supported: champion(&verdict),
+                            band: Some(band_of_score(score)),
                             item: Item {
                                 group,
                                 audit: drawn(&claim_id, Draw::Audit, audit_p),
@@ -219,10 +248,11 @@ impl Store {
             }
         }
         let mut controls = vec![ControlTally::default(); labellers.len()];
+        let mut band_controls = vec![[BandCounts::default(); BANDS]; labellers.len()];
         {
             let mut stmt = conn
                 .prepare(
-                    "SELECT j.labeller_id, r.control_truth, r.outcome
+                    "SELECT j.labeller_id, r.control_truth, r.outcome, r.difficulty_band
                      FROM judgements j JOIN review_items r ON r.id = j.item_id
                      WHERE j.label_type = 'control' AND r.outcome IS NOT NULL",
                 )
@@ -233,21 +263,33 @@ impl Store {
                         r.get::<_, String>(0)?,
                         r.get::<_, Option<String>>(1)?,
                         r.get::<_, String>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
                     ))
                 })
                 .map_err(db)?;
             for row in rows {
-                let (labeller, truth, outcome) = row.map_err(db)?;
+                let (labeller, truth, outcome, band) = row.map_err(db)?;
                 let Some(&j) = index.get(labeller.as_str()) else {
                     continue;
                 };
-                let t = &mut controls[j];
+                let mut one = BandCounts::default();
                 match (truth.as_deref(), outcome.as_str()) {
-                    (Some("supported"), "correct") => t.true_positive += 1,
-                    (Some("supported"), "incorrect") => t.false_negative += 1,
-                    (Some("unsupported"), "correct") => t.true_negative += 1,
-                    (Some("unsupported"), "incorrect") => t.false_positive += 1,
-                    _ => {}
+                    (Some("supported"), "correct") => one.true_positive = 1,
+                    (Some("supported"), "incorrect") => one.false_negative = 1,
+                    (Some("unsupported"), "correct") => one.true_negative = 1,
+                    (Some("unsupported"), "incorrect") => one.false_positive = 1,
+                    _ => continue,
+                }
+                let t = &mut controls[j];
+                t.true_positive += one.true_positive;
+                t.false_negative += one.false_negative;
+                t.true_negative += one.true_negative;
+                t.false_positive += one.false_positive;
+                if let Some(k) = band
+                    .and_then(|k| usize::try_from(k).ok())
+                    .filter(|k| *k < BANDS)
+                {
+                    band_controls[j][k].add(&one);
                 }
             }
         }
@@ -256,6 +298,7 @@ impl Store {
             claims,
             votes,
             controls,
+            band_controls,
             groups,
         })
     }
@@ -390,11 +433,16 @@ impl Store {
                 excluded: settings.exclude_hashes.contains(&c.claim_hash),
             })
             .collect();
-        let analysis = labels::analyse(
+        let band_data = BandData {
+            item_bands: loaded.claims.iter().map(|c| c.band).collect(),
+            controls: loaded.band_controls.clone(),
+        };
+        let analysis = labels::analyse_with_bands(
             &items,
             &context,
             &loaded.votes,
             &loaded.controls,
+            Some(&band_data),
             &settings.stats,
         )
         .map_err(|e| lumen_core::Error::Invalid(e.to_string()))?;
@@ -488,6 +536,23 @@ impl Store {
                     controls: r.controls,
                     votes: r.votes,
                     weighted: r.weighted,
+                    bands: r.bands.map(|bands| {
+                        bands
+                            .iter()
+                            .enumerate()
+                            .map(|(band, b)| BandReport {
+                                band,
+                                sensitivity: b.sensitivity,
+                                specificity: b.specificity,
+                                sensitivity_lo: b.sensitivity_lo,
+                                specificity_lo: b.specificity_lo,
+                                weight_sensitivity: b.weight_sensitivity,
+                                weight_specificity: b.weight_specificity,
+                                controls: b.controls,
+                                weighted: b.weighted,
+                            })
+                            .collect()
+                    }),
                 })
                 .collect(),
             trusted: count("trusted"),
@@ -666,7 +731,19 @@ mod tests {
     }
 
     fn control(s: &Store, labeller: &str, base: &str, truth: &str, outcome: &str) {
+        control_in_band(s, labeller, base, truth, outcome, None);
+    }
+
+    fn control_in_band(
+        s: &Store,
+        labeller: &str,
+        base: &str,
+        truth: &str,
+        outcome: &str,
+        band: Option<u8>,
+    ) {
         let mut row = ReviewItemRow::new(labeller, base, LabelStream::Control, json!({}));
+        row.difficulty_band = band;
         row.control_kind = Some("number".into());
         row.control_truth = Some(truth.into());
         assert!(s.insert_review_item(&row).unwrap());
@@ -849,5 +926,66 @@ mod tests {
                 .iter()
                 .all(|u| u.inclusion > 0.0 && u.inclusion <= 1.0)
         );
+    }
+
+    fn hard_labeller(s: &Store, banded: bool) -> (String, ClaimRecord) {
+        let base = seed(s, "t-base", "api", "supported", "Base claim.");
+        let target = seed(s, "t-hard", "api", "supported", "Hard claim.");
+        let a = s.labeller_for_principal("owner").unwrap();
+        let band = |k: u8| banded.then_some(k);
+        for _ in 0..400 {
+            control_in_band(s, &a.id, &base.id, "supported", "correct", band(0));
+            control_in_band(s, &a.id, &base.id, "unsupported", "correct", band(0));
+        }
+        for i in 0..20 {
+            let outcome = if i < 14 { "correct" } else { "incorrect" };
+            control_in_band(s, &a.id, &base.id, "supported", outcome, band(2));
+            control_in_band(s, &a.id, &base.id, "unsupported", outcome, band(2));
+        }
+        blind(s, &target.id, &a.id, Label::Unsupported);
+        (a.id, target)
+    }
+
+    #[test]
+    fn a_labeller_who_is_weak_on_hard_controls_does_not_vouch_for_a_hard_claim() {
+        let (_flat_dir, flat) = store();
+        let (_, target) = hard_labeller(&flat, false);
+        let report = flat.recompute_labels(&settings()).unwrap();
+        let status = |r: &LabelReport, id: &str| {
+            r.labels
+                .iter()
+                .find(|l| l.claim_id == id)
+                .map(|l| l.status.clone())
+                .unwrap()
+        };
+        assert_eq!(status(&report, &target.id), "trusted");
+        assert!(report.labellers[0].bands.is_none());
+
+        let (_banded_dir, banded) = store();
+        let (_, target) = hard_labeller(&banded, true);
+        let report = banded.recompute_labels(&settings()).unwrap();
+        assert_eq!(status(&report, &target.id), "pending");
+        let bands = report.labellers[0].bands.as_ref().unwrap();
+        assert_eq!(bands.len(), 3);
+        assert!(bands[0].weighted && !bands[2].weighted);
+        assert!(bands[2].sensitivity_lo < bands[0].sensitivity_lo);
+    }
+
+    #[test]
+    fn the_band_of_a_served_item_is_stored_and_counted() {
+        let (_dir, s) = store();
+        let base = seed(&s, "t-base", "api", "supported", "Base claim.");
+        let a = s.labeller_for_principal("owner").unwrap();
+        control_in_band(&s, &a.id, &base.id, "supported", "correct", Some(2));
+        control_in_band(&s, &a.id, &base.id, "supported", "correct", Some(2));
+        control_in_band(&s, &a.id, &base.id, "supported", "correct", None);
+        let mut real = ReviewItemRow::new(&a.id, &base.id, LabelStream::Audit, json!({}));
+        real.difficulty_band = Some(1);
+        s.insert_review_item(&real).unwrap();
+        let served = s.served_bands(&a.id).unwrap();
+        assert_eq!(served.controls, [0, 0, 2]);
+        assert_eq!(served.real, [0, 1, 0]);
+        let stored = s.review_item(&real.id).unwrap().unwrap();
+        assert_eq!(stored.difficulty_band, Some(1));
     }
 }

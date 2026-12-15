@@ -16,10 +16,11 @@ pub use labels::{
     MissReport, status_name,
 };
 pub use learning::*;
+pub use lumen_stats::labels::{BANDS, band_of_score};
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
-pub use review::{Candidate, ReviewItemRow};
+pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 
