@@ -3,21 +3,19 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::routing::post;
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_server::capture::Capture;
-use lumen_server::mock::{self, MockOptions};
-use lumen_server::proxy::retrieval::{NotFound, Retrieval};
-use lumen_server::proxy::{self, Mode, NoEvidence, ProxyConfig, ProxyState};
+use lumen_server::proxy::retrieval::Retrieval;
+use lumen_server::proxy::{self, Mode, ProxyConfig, ProxyState};
 use lumen_server::{Engine, ServerConfig};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 type Seen = Arc<Mutex<Vec<Value>>>;
 const TOKEN: &str = "0123456789abcdef0123456789abcdef-test";
-const TOWER: &str = "The Eiffel Tower is 330 metres tall.";
 const DOCS: &[(&str, &str)] = &[
     (
         "deploys.md",
@@ -139,9 +137,14 @@ async fn retrieval_scores_and_verdicts_are_the_same_on_every_os() {
     let collection = engine.collection("docs").unwrap();
     let floor = engine.calibration_for(&collection.id).retrieval_floor;
     eprintln!("PARITY os={} floor={floor:?}", std::env::consts::OS);
-    for text in [
-        "When do deploys run?",
-        "When do deploys run every weekday from the main branch?",
+    assert!((floor - 0.35).abs() < 1e-6, "retrieval floor {floor}");
+    for (text, top, status) in [
+        ("When do deploys run?", 0.29632688_f32, "unverified"),
+        (
+            "When do deploys run every weekday from the main branch?",
+            0.55528384,
+            "abstained",
+        ),
     ] {
         let found = engine
             .retrieve(&lumen_server::retrieve::RetrieveRequest {
@@ -171,6 +174,13 @@ async fn retrieval_scores_and_verdicts_are_the_same_on_every_os() {
                 .map(|s| (s.document_id.len(), s.start, s.end, s.text.len(), s.score))
                 .collect::<Vec<_>>()
         );
+        assert!(
+            (found.signals.top_score - top).abs() < 1e-4,
+            "{text}: top score {} on {}",
+            found.signals.top_score,
+            std::env::consts::OS
+        );
+        assert_eq!(found.hits[0].document_title, "deploys.md");
         let response = post_json(&proxy, "/v1/chat/completions", &question(text))
             .send()
             .await
@@ -190,6 +200,12 @@ async fn retrieval_scores_and_verdicts_are_the_same_on_every_os() {
             body["lumen"]["status"],
             body["lumen"]["reason"]
         );
+        assert_eq!(
+            body["lumen"]["status"],
+            status,
+            "{text}: {body} on {}",
+            std::env::consts::OS
+        );
     }
 }
 
@@ -198,6 +214,7 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
 }
 
 #[tokio::test]
+#[ignore = "measurement: cargo test --release -p lumen-server --test proxy_parity -- --ignored --nocapture"]
 async fn writing_the_trace_before_replying_costs_this_much() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path(), LlmPolicy::LocalOnly).await;
