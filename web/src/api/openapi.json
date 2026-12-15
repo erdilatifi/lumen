@@ -1477,6 +1477,126 @@
           }
         }
       },
+      "ClaimEvidence": {
+        "type": "object",
+        "required": [
+          "source_id",
+          "start",
+          "end",
+          "text_hash"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "ClaimRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "trace_id",
+          "sentence_index",
+          "claim_text",
+          "claim_hash",
+          "evidence",
+          "evidence_hash",
+          "verdict",
+          "score",
+          "scores",
+          "model_id",
+          "backend",
+          "lumen_version",
+          "artefacts",
+          "audit_p",
+          "active_p",
+          "created_at"
+        ],
+        "properties": {
+          "active_p": {
+            "type": "number",
+            "format": "double"
+          },
+          "artefacts": {
+            "type": "object"
+          },
+          "audit_p": {
+            "type": "number",
+            "format": "double"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "claim_hash": {
+            "type": "string"
+          },
+          "claim_text": {
+            "type": "string"
+          },
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimEvidence"
+            }
+          },
+          "evidence_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lumen_version": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "scores": {
+            "type": "object"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          }
+        }
+      },
       "ClaimStatus": {
         "type": "string",
         "enum": [
@@ -4519,9 +4639,16 @@
           {
             "type": "object",
             "required": [
-              "feedback"
+              "feedback",
+              "claim_rows"
             ],
             "properties": {
+              "claim_rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ClaimRecord"
+                }
+              },
               "feedback": {
                 "type": "array",
                 "items": {

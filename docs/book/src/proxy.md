@@ -55,6 +55,8 @@ prints the sources per kind and the passages with their ids and lengths. Exit co
 
 `--mode filter` (the default) calls the upstream without streaming, verifies, and returns only the supported sentences. If none is supported, the reply is `I could not verify an answer to this from the provided sources.` A streaming client gets the checked text as one chunk.
 
+Checked replies are kept locally. For each one the proxy stores the question, the answer, the evidence passages and one [claim row](configuration.md#claim-capture) per checked sentence in `<data>/lumen.db`. Nothing is sent anywhere. Unreviewed rows are deleted after `learning.retention_days` (90), and `learning.capture_verify = false` stores nothing.
+
 `--mode annotate` streams the upstream tokens as they arrive and keeps the text. When the upstream finishes, the proxy verifies and sends one more chunk with the report before `[DONE]`.
 
 Every reply carries a `lumen` object (a top-level field, or the last chunk of a stream with empty `choices`) and the header `X-Lumen-Status`:

@@ -14,6 +14,7 @@ use super::BODY_LIMIT_BYTES;
 use super::error::{ApiError, ApiResult};
 use super::guard::admit;
 use crate::access::Caller;
+use crate::capture::Capture;
 use crate::engine::Engine;
 
 pub const NEEDS_KEY: &str = "/v1/verify needs an API key: run lumen key create (any active key makes every /v1 route and /mcp require a key), or set LUMEN_VERIFY_OPEN=1 on a trusted single-user machine";
@@ -128,14 +129,16 @@ pub async fn verify(
     let (request, report) = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let report = match &checker {
-            Some(checker) => checker.check(&request, &limits).map(|o| o.report),
-            None => check_exact(&request, &limits),
+            Some(checker) => checker
+                .check(&request, &limits)
+                .map(|o| (o.report, o.escalated)),
+            None => check_exact(&request, &limits).map(|report| (report, Vec::new())),
         };
         (request, report)
     })
     .await
     .map_err(|err| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
-    let mut report = report.map_err(rejected)?;
+    let (mut report, escalated) = report.map_err(rejected)?;
     if let Some(certification) = certification {
         certification
             .record(&request, &report)
@@ -153,6 +156,13 @@ pub async fn verify(
                 release_exact(&mut report, &exact);
             }
         }
+    }
+    if e.config.capture_verify {
+        Capture {
+            store: e.store.clone(),
+            sampling: e.config.sampling,
+        }
+        .record("api", &request, &report, &escalated);
     }
     Ok(Json(report))
 }

@@ -9,9 +9,11 @@ enum Kind {
     Text,
     Count,
     Profile,
+    Flag,
+    Days,
 }
 
-const KEYS: [(&str, &str, Kind); 8] = [
+const KEYS: [(&str, &str, Kind); 10] = [
     ("profile", "LUMEN_PROFILE", Kind::Profile),
     ("data_dir", "LUMEN_DATA_DIR", Kind::Text),
     ("configs_dir", "LUMEN_CONFIGS_DIR", Kind::Text),
@@ -20,6 +22,16 @@ const KEYS: [(&str, &str, Kind); 8] = [
     ("host", "LUMEN_HOST", Kind::Text),
     ("cpu_budget", "LUMEN_CPU_BUDGET", Kind::Count),
     ("onnx_threads", "LUMEN_ONNX_THREADS", Kind::Count),
+    (
+        "learning.capture_verify",
+        "LUMEN_LEARNING_CAPTURE_VERIFY",
+        Kind::Flag,
+    ),
+    (
+        "learning.retention_days",
+        "LUMEN_LEARNING_RETENTION_DAYS",
+        Kind::Days,
+    ),
 ];
 
 pub const SECRETS: [&str; 2] = ["LUMEN_UPSTREAM_API_KEY", "LUMEN_PROXY_TOKEN"];
@@ -56,6 +68,7 @@ pub struct Settings {
 enum Scalar {
     Text(String),
     Int(i64),
+    Bool(bool),
 }
 
 pub fn parse(text: &str) -> Result<Vec<(&'static str, String)>> {
@@ -87,10 +100,14 @@ pub fn parse(text: &str) -> Result<Vec<(&'static str, String)>> {
 fn scalar(text: &str) -> Result<Scalar, String> {
     let Some(body) = text.strip_prefix('"') else {
         let bare = text.split_once('#').map_or(text, |(value, _)| value).trim();
-        return bare
-            .parse::<i64>()
-            .map(Scalar::Int)
-            .map_err(|_| "expected a quoted string or an integer".into());
+        return match bare {
+            "true" => Ok(Scalar::Bool(true)),
+            "false" => Ok(Scalar::Bool(false)),
+            _ => bare
+                .parse::<i64>()
+                .map(Scalar::Int)
+                .map_err(|_| "expected a quoted string, an integer, true or false".into()),
+        };
     };
     let mut out = String::new();
     let mut chars = body.chars();
@@ -126,13 +143,18 @@ fn entry(key: &str, value: Scalar) -> Result<(&'static str, String), String> {
     let text = match (kind, value) {
         (Kind::Count, Scalar::Int(n)) if (1..=256).contains(&n) => n.to_string(),
         (Kind::Count, Scalar::Int(_)) => return Err("must be between 1 and 256".into()),
-        (Kind::Count, Scalar::Text(_)) => return Err("expected an integer".into()),
+        (Kind::Count, _) => return Err("expected an integer".into()),
+        (Kind::Flag, Scalar::Bool(b)) => b.to_string(),
+        (Kind::Flag, _) => return Err("expected true or false".into()),
+        (Kind::Days, Scalar::Int(n)) if (0..=36_500).contains(&n) => n.to_string(),
+        (Kind::Days, Scalar::Int(_)) => return Err("must be between 0 and 36500".into()),
+        (Kind::Days, _) => return Err("expected an integer".into()),
         (Kind::Profile, Scalar::Text(t)) if lumen_models::Profile::parse(&t).is_some() => t,
         (Kind::Profile, Scalar::Text(_)) => {
             return Err("expected lite, standard, workstation or server".into());
         }
         (Kind::Text, Scalar::Text(t)) => t,
-        (_, Scalar::Int(_)) => return Err("expected a quoted string".into()),
+        (_, Scalar::Int(_) | Scalar::Bool(_)) => return Err("expected a quoted string".into()),
     };
     Ok((variable, text))
 }
@@ -227,7 +249,7 @@ impl Settings {
         println!("config file: {}", report["file"].as_str().unwrap_or("none"));
         for key in report["keys"].as_array().into_iter().flatten() {
             println!(
-                "{:<14} {:<28} {}",
+                "{:<24} {:<28} {}",
                 key["key"].as_str().unwrap_or_default(),
                 key["value"].as_str().unwrap_or("-"),
                 key["source"].as_str().unwrap_or_default()
@@ -298,5 +320,14 @@ mod tests {
         assert!(error("host = \"a\\n\"").contains("escapes"));
         assert!(error("host = \"a").contains("unterminated"));
         assert!(error("host").contains("expected key = value"));
+        assert!(error("learning.capture_verify = 1").contains("expected true or false"));
+        assert!(error("learning.retention_days = -1").contains("between 0 and 36500"));
+        assert_eq!(
+            parse("learning.capture_verify = false\nlearning.retention_days = 7").unwrap(),
+            vec![
+                ("LUMEN_LEARNING_CAPTURE_VERIFY", "false".to_string()),
+                ("LUMEN_LEARNING_RETENTION_DAYS", "7".to_string()),
+            ]
+        );
     }
 }

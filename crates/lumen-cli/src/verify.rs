@@ -632,6 +632,7 @@ fn check_all(checker: Option<&Checker>, requests: &[Request], limits: &Limits) -
             None => Outcome {
                 report: lumen_verify::check::check_exact(request, limits)?,
                 quoted: 0,
+                escalated: Vec::new(),
             },
         };
         checked.millis.push(t.elapsed().as_secs_f64() * 1000.0);

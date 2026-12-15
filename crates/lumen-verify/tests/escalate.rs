@@ -152,3 +152,23 @@ fn lazy_loads_once_and_keeps_the_outcome() {
     assert!(matches!(lazy.get(), Err(VerifyError::DoesNotFit(_))));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn an_escalated_sentence_keeps_the_first_tier_verdict_and_score() {
+    let (checker, _) = cascade(0.5, false);
+    let outcome = checker.check(&request("high"), &Limits::default()).unwrap();
+    let [tiers] = outcome.escalated.as_slice() else {
+        panic!("expected one escalated sentence");
+    };
+    let sentence = &outcome.report.sentences[0];
+    assert_eq!(tiers.sentence, sentence.index);
+    assert!((tiers.fast.score - 0.5).abs() < 1e-4);
+    assert_eq!(tiers.accurate.verdict, sentence.verdict);
+    assert_eq!(tiers.accurate.score, sentence.score);
+    assert_ne!(tiers.fast.verdict, tiers.accurate.verdict);
+    let (standard, _) = cascade(0.5, true);
+    let outcome = standard
+        .check(&request("standard"), &Limits::default())
+        .unwrap();
+    assert!(outcome.escalated.is_empty());
+}

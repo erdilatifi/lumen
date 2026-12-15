@@ -30,6 +30,9 @@ fn process(dir: &Path) -> Arc<Engine> {
         verify_open: false,
         verify_limits: lumen_verify::Limits::default(),
         glossary: Default::default(),
+        sampling: Default::default(),
+        capture_verify: true,
+        retention_days: 90,
     })
     .unwrap()
 }

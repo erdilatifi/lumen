@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -12,11 +12,12 @@ use lumen_core::types::{
 use lumen_core::{Error, Result, content_hash, now_ms};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
 
+use crate::learning::nominate;
 use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 9] = [
+const MIGRATIONS: [(i64, &str); 10] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -47,8 +48,13 @@ const MIGRATIONS: [(i64, &str); 9] = [
         10,
         include_str!("../../../migrations/sqlite/0010_leases.sql"),
     ),
+    (
+        11,
+        include_str!("../../../migrations/sqlite/0011_learning.sql"),
+    ),
 ];
 const LEASE_MS: i64 = 60_000;
+const RETENTION_EVERY_MS: i64 = 3_600_000;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const READERS: usize = 4;
 
@@ -65,6 +71,7 @@ pub struct Store {
     next: AtomicUsize,
     owner: String,
     host: String,
+    pub(crate) retention_days: AtomicU32,
 }
 
 fn host_name() -> String {
@@ -84,11 +91,11 @@ pub enum DocumentChange {
     Unchanged,
 }
 
-fn db(e: rusqlite::Error) -> Error {
+pub(crate) fn db(e: rusqlite::Error) -> Error {
     Error::Storage(e.to_string())
 }
 
-fn json<T: serde::Serialize>(v: &T) -> String {
+pub(crate) fn to_json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "null".into())
 }
 
@@ -136,6 +143,38 @@ fn migrate(conn: &Connection) -> Result<()> {
         tx.pragma_update(None, "user_version", target).map_err(db)?;
     }
     tx.commit().map_err(db)
+}
+
+pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()> {
+    conn.execute(
+            "INSERT OR REPLACE INTO traces (id, collection_id, index_id, kind, origin, query, answer, abstained, confidence,
+             coverage, top_score, generator, timings, hits, sources, claims, abstain, created_at, status, shown_answer)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+            params![
+                t.id,
+                t.collection_id,
+                t.index_id,
+                t.kind,
+                t.origin,
+                t.query,
+                t.answer,
+                t.abstained,
+                t.confidence,
+                t.coverage,
+                t.top_score,
+                t.generator,
+                to_json(&t.timings),
+                to_json(&t.hits),
+                to_json(&t.sources),
+                to_json(&t.claims),
+                t.abstain.as_ref().map(to_json),
+                t.created_at,
+                t.status.map(|s| s.as_str()),
+                t.shown_answer
+            ],
+        )
+        .map_err(db)?;
+    Ok(())
 }
 
 const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
@@ -354,7 +393,7 @@ fn symbol_row(r: &Row) -> rusqlite::Result<Symbol> {
     })
 }
 
-fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<T>>) -> Result<Vec<T>> {
+pub(crate) fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<T>>) -> Result<Vec<T>> {
     rows.collect::<rusqlite::Result<Vec<T>>>().map_err(db)
 }
 
@@ -374,14 +413,28 @@ impl Store {
             next: AtomicUsize::new(0),
             owner: new_id(),
             host: host_name(),
+            retention_days: AtomicU32::new(0),
         };
         store.expire_leases(now_ms())?;
         Ok(store)
     }
 
+    pub fn close(&self) -> Result<()> {
+        self.write()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(db)?;
+        for conn in self.conns.iter().rev() {
+            let mut held = conn.lock().unwrap_or_else(|e| e.into_inner());
+            let open = std::mem::replace(&mut *held, Connection::open_in_memory().map_err(db)?);
+            open.close().map_err(|(_, e)| db(e))?;
+        }
+        Ok(())
+    }
+
     pub fn keep_leases(store: &Arc<Self>, every: Duration) {
         let store = Arc::downgrade(store);
         std::thread::spawn(move || {
+            let mut pruned_at = now_ms();
             loop {
                 std::thread::sleep(every);
                 let Some(store) = store.upgrade() else {
@@ -390,6 +443,9 @@ impl Store {
                 let now = now_ms();
                 let _ = store.renew_leases(now);
                 let _ = store.expire_leases(now);
+                if now - pruned_at >= RETENTION_EVERY_MS && store.apply_retention(now).is_ok() {
+                    pruned_at = now;
+                }
             }
         });
     }
@@ -453,11 +509,11 @@ impl Store {
         Ok(())
     }
 
-    fn write(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn write(&self) -> MutexGuard<'_, Connection> {
         self.conns[0].lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn read(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn read(&self) -> MutexGuard<'_, Connection> {
         for _ in 0..READERS {
             let i = 1 + self.next.fetch_add(1, Ordering::Relaxed) % READERS;
             if let Ok(guard) = self.conns[i].try_lock() {
@@ -835,7 +891,7 @@ impl Store {
                  owner_id, host, pid, heartbeat_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'building', ?8, ?9, ?10, ?11, ?12, ?9)
                  ON CONFLICT(collection_id, chunker_hash, embedder, backend) DO NOTHING",
-                params![id, collection_id, chunker, chunker_hash, embedder, backend, dim as i64, json(config), now_ms(),
+                params![id, collection_id, chunker, chunker_hash, embedder, backend, dim as i64, to_json(config), now_ms(),
                     self.owner, self.host, std::process::id()],
             )
             .map_err(db)?;
@@ -975,7 +1031,7 @@ impl Store {
                     ordinal as i64,
                     d.start as i64,
                     d.end as i64,
-                    json(&d.heading_path),
+                    to_json(&d.heading_path),
                     d.text,
                     tokens as i64,
                     revision
@@ -1231,36 +1287,7 @@ impl Store {
     }
 
     pub fn insert_trace(&self, t: &TraceRecord) -> Result<()> {
-        self.write()
-            .execute(
-                "INSERT OR REPLACE INTO traces (id, collection_id, index_id, kind, origin, query, answer, abstained, confidence,
-                 coverage, top_score, generator, timings, hits, sources, claims, abstain, created_at, status, shown_answer)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
-                params![
-                    t.id,
-                    t.collection_id,
-                    t.index_id,
-                    t.kind,
-                    t.origin,
-                    t.query,
-                    t.answer,
-                    t.abstained,
-                    t.confidence,
-                    t.coverage,
-                    t.top_score,
-                    t.generator,
-                    json(&t.timings),
-                    json(&t.hits),
-                    json(&t.sources),
-                    json(&t.claims),
-                    t.abstain.as_ref().map(json),
-                    t.created_at,
-                    t.status.map(|s| s.as_str()),
-                    t.shown_answer
-                ],
-            )
-            .map_err(db)?;
-        Ok(())
+        insert_trace_row(&self.write(), t)
     }
 
     pub fn trace(&self, id: &str) -> Result<Option<TraceRecord>> {
@@ -1336,12 +1363,15 @@ impl Store {
             note: note.map(String::from),
             created_at: now_ms(),
         };
-        self.write()
-            .execute(
-                "INSERT INTO feedback (id, trace_id, verdict, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![fb.id, fb.trace_id, fb.verdict, fb.note, fb.created_at],
-            )
-            .map_err(db)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        tx.execute(
+            "INSERT INTO feedback (id, trace_id, verdict, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![fb.id, fb.trace_id, fb.verdict, fb.note, fb.created_at],
+        )
+        .map_err(db)?;
+        nominate(&tx, &fb.trace_id, fb.created_at)?;
+        tx.commit().map_err(db)?;
         Ok(fb)
     }
 
@@ -1372,7 +1402,7 @@ impl Store {
             .execute(
                 "INSERT OR REPLACE INTO projections (index_id, method, chunk_pks, positions, assignment, bounds, clusters, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![p.index_id, p.method, pks, pos, assignment, json(&p.bounds), json(&p.clusters), p.created_at],
+                params![p.index_id, p.method, pks, pos, assignment, to_json(&p.bounds), to_json(&p.clusters), p.created_at],
             )
             .map_err(db)?;
         Ok(())
@@ -1572,8 +1602,8 @@ impl Store {
                         c.eval_set_id,
                         c.question,
                         c.answer,
-                        json(&c.gold_spans),
-                        json(&c.anchors),
+                        to_json(&c.gold_spans),
+                        to_json(&c.anchors),
                         c.kind,
                         c.source,
                         c.split,
@@ -1657,13 +1687,13 @@ impl Store {
                     r.id,
                     r.experiment_id,
                     r.config_name,
-                    json(&r.config),
-                    json(&r.metrics),
-                    json(&r.intervals),
+                    to_json(&r.config),
+                    to_json(&r.metrics),
+                    to_json(&r.intervals),
                     r.latency_p50_ms,
                     r.latency_p95_ms,
                     r.cost,
-                    r.per_case.as_ref().map(json),
+                    r.per_case.as_ref().map(to_json),
                     r.created_at
                 ],
             )
@@ -1707,7 +1737,7 @@ impl Store {
         self.write()
             .execute(
                 "INSERT INTO api_keys (id, name, prefix, hash, created_at, groups, role) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![id, name, prefix, hash, created_at, json(&groups), role.as_str()],
+                params![id, name, prefix, hash, created_at, to_json(&groups), role.as_str()],
             )
             .map_err(db)?;
         Ok(ApiKey {
@@ -1774,7 +1804,7 @@ impl Store {
         self.write()
             .execute(
                 "UPDATE api_keys SET groups = ?2 WHERE id = ?1",
-                params![key.id, json(&groups)],
+                params![key.id, to_json(&groups)],
             )
             .map_err(db)?;
         key.groups = groups;
@@ -1786,7 +1816,7 @@ impl Store {
         self.write()
             .execute(
                 "UPDATE collections SET read_groups = ?2 WHERE id = ?1",
-                params![collection_id, json(&groups)],
+                params![collection_id, to_json(&groups)],
             )
             .map_err(db)?;
         Ok(())

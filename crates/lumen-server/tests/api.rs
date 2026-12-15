@@ -88,6 +88,9 @@ async fn build_engine(
         verify_open: false,
         verify_limits: lumen_verify::Limits::default(),
         glossary: Default::default(),
+        sampling: Default::default(),
+        capture_verify: true,
+        retention_days: 90,
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();
@@ -2807,4 +2810,139 @@ async fn a_build_that_dies_is_interrupted_not_left_running() {
     assert!(task.await.is_err());
     let indexes = e.store.indexes(&collection.id).unwrap();
     assert_eq!(indexes[0].status, IndexStatus::Interrupted);
+}
+
+async fn claims_written(engine: &Engine, id: &str) -> Vec<lumen_store::ClaimRecord> {
+    for _ in 0..400 {
+        let claims = engine.store.claims_for_trace(id).unwrap();
+        if !claims.is_empty() {
+            return claims;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("no claim rows for trace {id} within 10 s");
+}
+
+#[tokio::test]
+async fn every_checked_sentence_of_an_answer_becomes_a_claim_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, bytes) = call(&engine, "POST", "/v1/query", Some(json!({ "collection": "docs", "query": "What happens when the owner goes out of scope?", "stream": true }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let events = sse_events(&bytes);
+    let checked = events.iter().filter(|e| e["type"] == "claim_check").count();
+    let trace_id = events.last().unwrap()["trace_id"].as_str().unwrap();
+    let claims = claims_written(&engine, trace_id).await;
+    assert_eq!(claims.len(), checked);
+    for claim in &claims {
+        assert_eq!(
+            claim.id,
+            lumen_store::claim_id(trace_id, claim.sentence_index)
+        );
+        assert_eq!(claim.backend, "lexical");
+        assert!(
+            claim
+                .model_id
+                .starts_with("verifier:lexical;embedder:hash-256"),
+            "{}",
+            claim.model_id
+        );
+        assert_eq!(claim.audit_p, 0.02);
+        assert!((0.0..=1.0).contains(&claim.active_p));
+        assert!(claim.collection_id.is_some());
+    }
+
+    let (status, trace) = call_json(&engine, "GET", &format!("/v1/traces/{trace_id}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{trace}");
+    assert_eq!(trace["claim_rows"].as_array().unwrap().len(), checked);
+    assert!(engine.store.signals_for_trace(trace_id).unwrap().is_empty());
+
+    let (status, feedback) = call_json(
+        &engine,
+        "POST",
+        "/v1/feedback",
+        Some(json!({ "trace_id": trace_id, "verdict": "wrong" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{feedback}");
+    assert_eq!(feedback["verdict"], "wrong");
+    let signals = engine.store.signals_for_trace(trace_id).unwrap();
+    assert_eq!(signals.len(), claims.len());
+    assert!(signals.iter().all(|s| s.kind == "nominated"));
+    for (after, before) in engine
+        .store
+        .claims_for_trace(trace_id)
+        .unwrap()
+        .iter()
+        .zip(&claims)
+    {
+        assert!(
+            after.active_p > before.active_p,
+            "{} {}",
+            after.active_p,
+            before.active_p
+        );
+    }
+}
+
+#[tokio::test]
+async fn verify_requests_leave_claim_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.sampling.audit_p = 1.0;
+    })
+    .await;
+    let (status, report) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let mut traces = Vec::new();
+    for _ in 0..400 {
+        traces = engine.store.traces(None, 10).unwrap();
+        if !traces.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(traces[0].kind, "verify");
+    let claims = claims_written(&engine, &traces[0].id).await;
+    assert_eq!(claims.len(), report["sentences"].as_array().unwrap().len());
+    assert_eq!(claims[0].backend, "lexical");
+    assert_eq!(claims[0].audit_p, 1.0);
+    assert!(claims[0].audit_drawn());
+    assert!(!claims[0].evidence.is_empty());
+}
+
+#[tokio::test]
+async fn capture_verify_off_stores_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.capture_verify = false;
+    })
+    .await;
+    let (status, report) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(engine.store.traces(None, 10).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn old_verify_traces_are_pruned_at_start_unless_retention_is_off() {
+    for (retention_days, kept) in [(0, true), (90, false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let old: lumen_store::TraceRecord = serde_json::from_value(json!({
+            "id": "old", "collection_id": null, "index_id": null, "kind": "verify",
+            "origin": "api", "query": "", "answer": null, "abstained": false,
+            "confidence": null, "coverage": null, "top_score": null, "generator": null,
+            "timings": lumen_core::events::StageTimings::default(), "hits": [],
+            "sources": [], "claims": [], "abstain": null, "status": null,
+            "shown_answer": null, "created_at": 1
+        }))
+        .unwrap();
+        let store = lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap();
+        store.insert_trace(&old).unwrap();
+        drop(store);
+        let engine = engine_with(dir.path(), |c| c.retention_days = retention_days).await;
+        assert_eq!(engine.store.trace("old").unwrap().is_some(), kept);
+    }
 }

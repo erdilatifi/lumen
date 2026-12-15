@@ -21,7 +21,7 @@ pub mod recheck;
 pub mod request;
 pub mod typed;
 
-pub use check::{Checker, Outcome};
+pub use check::{Checker, Escalated, Judged, Outcome};
 pub use escalate::{Escalation, Lazy, LazyVerifier, Loaded};
 pub use format::{
     CertificateInfo, MonitorInfo, Reason, Report, Request, SentenceReport, VerdictName,
