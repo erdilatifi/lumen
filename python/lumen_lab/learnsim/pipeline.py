@@ -8,6 +8,12 @@ from lumen_lab.learnsim.labellers import Labeller, answer, build_pool
 
 SAMPLERS = ("random", "active", "active+audit")
 MAX_VOTES = 3
+BANDS = 3
+BAND_EDGES = (0.215, 0.484)
+
+
+def band_of(difficulty: float) -> int:
+    return sum(difficulty >= edge for edge in BAND_EDGES)
 
 
 @dataclass(frozen=True)
@@ -24,6 +30,7 @@ class Config:
     gap: float = 0.6
     control_gap: float = 0.0
     control_spread: float = 0.0
+    banded: bool = False
     honest_mean: float = 16 / 18
     prior_sensitivity: float = 0.9
     prior_specificity: float = 0.9
@@ -105,11 +112,15 @@ def draw_probabilities(cfg: Config, collection: Collection) -> tuple[float, dict
 
 
 def fit_payload(
-    cfg: Config, items: list[Item], votes_by_labeller: list[dict[str, int]], pool_size: int
+    cfg: Config,
+    items: list[Item],
+    votes_by_labeller: list[dict[str, int]],
+    pool_size: int,
+    band_tallies: list[list[dict[str, int]]] | None = None,
 ) -> tuple[dict[str, Any], list[int]]:
     voted = [n for n, item in enumerate(items) if item.votes]
     index = {n: k for k, n in enumerate(voted)}
-    payload = {
+    payload: dict[str, Any] = {
         "items": [
             {
                 "group": items[n].collection,
@@ -136,6 +147,13 @@ def fit_payload(
         "pessimism": 0.05,
         "max_iterations": 500,
     }
+    if band_tallies is not None:
+        entries = payload["items"]
+        rows = payload["controls"]
+        for position, n in enumerate(voted):
+            entries[position]["band"] = band_of(items[n].difficulty)
+        for k, control in enumerate(rows):
+            control["bands"] = [dict(cell) for cell in band_tallies[k]]
     return payload, voted
 
 
@@ -158,6 +176,7 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
         audits.append(audit)
         actives.append(active)
     controls = [{"tp": 0, "fn": 0, "tn": 0, "fp": 0} for _ in pool]
+    band_tallies = [[{"tp": 0, "fn": 0, "tn": 0, "fp": 0} for _ in range(BANDS)] for _ in pool]
     items: list[Item] = []
     queues: list[list[int]] = [[] for _ in collections]
     followups: list[list[int]] = [[] for _ in collections]
@@ -196,10 +215,12 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                 if plant:
                     k = rng.randrange(len(pool))
                     truth = rng.random() < 0.5
-                    shift = cfg.control_gap + (abs(rng.gauss(0, cfg.control_spread)) if cfg.control_spread > 0 else 0.0)
+                    spread = abs(rng.gauss(0, cfg.control_spread)) if cfg.control_spread > 0 else 0.0
+                    shift = cfg.control_gap + spread
                     said = answer(pool[k], truth, rng, False, c, cfg.gap, shift)
                     cell = ("tp" if said else "fn") if truth else ("fp" if said else "tn")
                     controls[k][cell] += 1
+                    band_tallies[k][band_of(spread)][cell] += 1
                     planted += 1
                     if slots is not None:
                         slots -= 1
@@ -220,7 +241,7 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
             queues[c] = queue
         trusted: dict[int, list[tuple[Claim, bool]]] = {c: [] for c in range(len(collections))}
         if any(item.votes for item in items):
-            payload, voted = fit_payload(cfg, items, controls, len(pool))
+            payload, voted = fit_payload(cfg, items, controls, len(pool), band_tallies if cfg.banded else None)
             output = cli.fit(payload)
             fit_calls += 1
             for position, decision in enumerate(output["decisions"]):

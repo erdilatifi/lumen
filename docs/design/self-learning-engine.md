@@ -460,6 +460,16 @@ A true error is either observed as an error, or its label is a miss, which happe
 - Prevalence is estimated per collection from labelled audit-drawn claims. The reviewer miss bound is `miss_bound` over two tiers: the local controls of weighted labellers and, when given, a population reference.
 - Claims that need a second label, need adjudication or are flagged for re-review are nominated with `--enqueue`; labels are never flipped automatically.
 
+### 5.7 Difficulty bands (S4b)
+
+Controls are easier than natural claims, so control-based reliabilities overstate accuracy on real items. S4b removes the cause and corrects the estimate.
+
+- **Band.** The difficulty proxy is the checker's stored score. The band is the distance of the score from the cut: `lumen_stats::labels::band_of_score` returns 0 (margin 0.35 or more), 1 (0.15 to 0.35) or 2 (under 0.15, near the cut). The cut is 0.5. It is a proxy, not a measure of how hard a human finds the claim.
+- **Matched controls.** `review_items.difficulty_band` (migration 0014) stores the band of every served item, real or control. A control is planted in the band whose share of controls lags furthest behind the share of real items served to that reviewer, with the waiting queue standing in until 10 real items have been served. A negative control uses the smallest clean mutation (fewest words changed), and the base claim's band is the control's band.
+- **Band-aware reliability.** `fit_with_bands` estimates sensitivity and specificity per labeller and band. The population band mean is the prior mean shrunk by `band_strength` (default 20) pseudo-controls. A labeller's band prior is that mean shifted in logit space by the labeller's skill, which is the shrunk average residual over bands, so a labeller whose controls were mostly easy gets no credit on hard bands. The 5% quantile of the band's control-only Beta posterior is that band's weight, with the same 0.70 floor, 20-control gate and population cap as before. A vote on a claim is weighted by the band of that claim. A band with no weight carries no vote.
+- **Why not hard controls only.** The fallback of estimating from hard-band controls alone discards most controls and cannot give a weight for the easy band. Hierarchical pooling was stable in simulation (ledger in `benchmarks/results/learnsim/README.md`), so the fallback was not needed.
+- **Compatibility.** Without `items[].band` and `controls[].bands`, `lumen learn fit` gives the same output as before. The JSON adds an optional `bands` array to each reliability row and `banded: true` when the band model ran. Controls without a band are left out of the band estimates and still count in the pooled ones.
+
 ## 6. What learns, and how
 
 The learners come in order of risk and of labels needed. Each produces an immutable artefact (table `artefacts`) that goes through section 7's gates.

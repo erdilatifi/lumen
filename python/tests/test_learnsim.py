@@ -175,3 +175,31 @@ def test_control_difficulty_profile_lowers_control_accuracy() -> None:
     matched = sum(answer(honest, True, rng, False, 0, 0.6, 0.6) for _ in range(4000)) / 4000
     assert easy > matched + 0.05
     assert Config().control_gap == 0.0 and Config().control_spread == 0.0
+
+
+def test_band_edges_split_the_natural_difficulty_into_tertiles() -> None:
+    from lumen_lab.learnsim.pipeline import band_of
+
+    rng = random.Random(11)
+    counts = [0, 0, 0]
+    for _ in range(30000):
+        counts[band_of(abs(rng.gauss(0, 0.5)))] += 1
+    for n in counts:
+        assert abs(n / 30000 - 1 / 3) < 0.02
+
+
+def test_banded_payload_is_optional_and_leaves_the_plain_payload_alone() -> None:
+    from lumen_lab.learnsim.pipeline import Item, fit_payload
+
+    item = Item(0, Claim("s", 0, 1, 1, 0.5, 0), 0.0, 0.0, True, False, 0.6)
+    item.votes.append((0, True))
+    empty = {"tp": 0, "fn": 0, "tn": 0, "fp": 0}
+    hard = {"tp": 0, "fn": 1, "tn": 0, "fp": 1}
+    tallies = [[{"tp": 1, "fn": 0, "tn": 1, "fp": 0}, empty, hard]]
+    controls = [{"tp": 1, "fn": 1, "tn": 1, "fp": 1}]
+    plain, _ = fit_payload(Config(), [item], controls, 1)
+    banded, _ = fit_payload(Config(banded=True), [item], controls, 1, tallies)
+    assert "band" not in plain["items"][0] and "bands" not in plain["controls"][0]
+    assert banded["items"][0]["band"] == 2
+    assert banded["controls"][0]["bands"][2] == hard
+    assert {k: v for k, v in banded["items"][0].items() if k != "band"} == plain["items"][0]
