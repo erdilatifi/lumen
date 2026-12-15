@@ -33,3 +33,8 @@ Among the finalists whose fit risk is at most 0.05, whose human-label agreement 
 ## Guard
 
 Whatever is shipped, continuous integration fails when the recorded release risk of the shipped default is above 0.05, or when the code and configuration that decide `supported` change without a new recorded figure.
+
+## Addendum, 2026-12-15: where the floors are read
+
+Added after the local floor figures were seen. "Run through the same product build" names no machine. The record does: the 101 of 106 swaps bar is read by `verify-speed` (`benchmarks/results/aggrefact-2026-12-08-stage2-gated.md`), which runs on a Linux runner. The floors are therefore read by that workflow's method on the same candidate commits, all in one job. Local batch reads are diagnostics. Candidates, bars and the rule are unchanged.
+
