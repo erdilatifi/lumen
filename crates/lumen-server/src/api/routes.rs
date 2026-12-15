@@ -21,8 +21,8 @@ use lumen_core::types::{
 use lumen_core::{Error, now_ms};
 use lumen_ingest::IngestSource;
 use lumen_store::{
-    ApiKey, EvalCase, EvalSet, Experiment, Feedback, Job, Role, RunResult, TraceRecord,
-    TraceSummary, new_id,
+    ApiKey, ClaimRecord, EvalCase, EvalSet, Experiment, Feedback, Job, Role, RunResult,
+    TraceRecord, TraceSummary, new_id,
 };
 use serde::{Deserialize, Serialize};
 use tokio_stream::StreamExt;
@@ -524,6 +524,7 @@ pub struct TraceDetail {
     #[serde(flatten)]
     pub trace: TraceRecord,
     pub feedback: Vec<Feedback>,
+    pub claim_rows: Vec<ClaimRecord>,
 }
 
 #[utoipa::path(get, path = "/v1/traces/{id}", params(("id" = String, Path)), responses((status = 200, body = TraceDetail)))]
@@ -535,6 +536,7 @@ pub async fn get_trace(
     let trace = e.readable_trace(&caller, &id)?;
     Ok(Json(TraceDetail {
         feedback: e.store.feedback(&id)?,
+        claim_rows: e.store.claims_for_trace(&id)?,
         trace,
     }))
 }
@@ -595,13 +597,14 @@ pub async fn feedback(
         .note
         .as_deref()
         .map(|n| n.chars().take(2000).collect::<String>());
-    Ok((
-        StatusCode::CREATED,
-        Json(
-            e.store
-                .insert_feedback(&body.trace_id, &body.verdict, note.as_deref())?,
-        ),
-    ))
+    let stored = e
+        .store
+        .insert_feedback(&body.trace_id, &body.verdict, note.as_deref())?;
+    if body.verdict != "helpful" {
+        e.store
+            .reprioritise_after_feedback(&body.trace_id, &e.config.sampling)?;
+    }
+    Ok((StatusCode::CREATED, Json(stored)))
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}/gaps", params(("id" = String, Path)), responses((status = 200, body = GapReport)))]

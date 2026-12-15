@@ -4,6 +4,7 @@ use std::sync::Arc;
 use lumen_core::config::PipelineConfig;
 use lumen_core::{Error, Result};
 use lumen_llm::ProviderConfig;
+use lumen_store::Sampling;
 use lumen_verify::Limits;
 use lumen_verify::typed::Glossary;
 use serde::Deserialize;
@@ -25,6 +26,7 @@ pub struct ServerConfig {
     pub verify_open: bool,
     pub verify_limits: Limits,
     pub glossary: Arc<Glossary>,
+    pub sampling: Sampling,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +66,30 @@ fn verify_limits() -> Limits {
         max_passages: read("LUMEN_VERIFY_MAX_PASSAGES", default.max_passages),
         max_sentences: read("LUMEN_VERIFY_MAX_SENTENCES", default.max_sentences),
         max_bytes: read("LUMEN_VERIFY_MAX_BYTES", default.max_bytes),
+    }
+}
+
+fn sampling() -> Sampling {
+    let default = Sampling::default();
+    let read = |name: &str, fallback: f64| {
+        env(name)
+            .and_then(|v| v.parse().ok())
+            .filter(|v: &f64| v.is_finite() && *v >= 0.0)
+            .unwrap_or(fallback)
+    };
+    Sampling {
+        audit_p: read("LUMEN_AUDIT_P", default.audit_p).min(1.0),
+        beta: read("LUMEN_ACTIVE_BETA", default.beta),
+        disagreement_weight: read(
+            "LUMEN_ACTIVE_WEIGHT_DISAGREEMENT",
+            default.disagreement_weight,
+        ),
+        uncertainty_weight: read(
+            "LUMEN_ACTIVE_WEIGHT_UNCERTAINTY",
+            default.uncertainty_weight,
+        ),
+        dispute_weight: read("LUMEN_ACTIVE_WEIGHT_DISPUTE", default.dispute_weight),
+        feedback_weight: read("LUMEN_ACTIVE_WEIGHT_FEEDBACK", default.feedback_weight),
     }
 }
 
@@ -124,6 +150,7 @@ impl ServerConfig {
             verify_open: env("LUMEN_VERIFY_OPEN").is_some_and(|v| v == "1" || v == "true"),
             verify_limits: verify_limits(),
             glossary: Arc::default(),
+            sampling: sampling(),
         })
     }
 

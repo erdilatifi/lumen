@@ -28,7 +28,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
-| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries with every stage. `POST /v1/traces/{id}/promote` turns one into an eval case. |
+| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. `POST /v1/traces/{id}/promote` turns one into an eval case. |
 | `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. |
 | `POST /v1/feedback` | Record `helpful`, `wrong` or `wrong_source` on a traced answer, with an optional note. |
 | `/v1/eval-sets`, `/v1/eval-cases/{id}`, `/v1/eval-sets/{id}/reanchor` | Test sets, case edits, re-anchoring after documents change. |
@@ -54,6 +54,7 @@ curl -H "Authorization: Bearer $LUMEN_KEY" -H "Content-Type: application/json" \
 
 - It needs an API key even on localhost, unless the server starts with `LUMEN_VERIFY_OPEN=1`. Creating a key turns authentication on for every `/v1` route and `/mcp`.
 - The verifier is the active pipeline's `verify.model`, and it is never replaced by another model. If it is not downloaded or does not load, the answer is `503 verify/model-unavailable` naming `lumen pull <id>`. Nothing is downloaded.
+- A checked request is stored in the local database as a trace of kind `verify`, with its question, answer, passages and one [claim row](configuration.md#claim-capture) per checked sentence. Only the owner and keys in group `*` can read it.
 - Limits: 64 passages, 200 sentences and 1 MB per request (`LUMEN_VERIFY_MAX_PASSAGES`, `LUMEN_VERIFY_MAX_SENTENCES`, `LUMEN_VERIFY_MAX_BYTES`, the last capped at the 8 MB body limit). Over a limit is `413 verify/too-large`; a malformed request is `400 verify/invalid-request`.
 - With `options.assurance: "exact"` no model runs, so `verify/model-unavailable` cannot happen; the check still takes one of the two slots.
 - With `options.assurance: "high"` the sentences inside the `verify.cascade` band are judged again by the cascade backend, loaded once on first need. It answers `503 verify/backend-unavailable` when that backend is not downloaded and `503 verify/does-not-fit` when it needs more free memory than there is; it never falls back to the first verdict. Without a cascade in the pipeline, `high` is `400 verify/invalid-request`.

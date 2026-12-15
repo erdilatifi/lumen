@@ -6,6 +6,7 @@ use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_certify::{CertifyError, OnAlarm, release_exact};
+use lumen_store::new_id;
 use lumen_verify::check::check_exact;
 use lumen_verify::request::parse;
 use lumen_verify::{Checker, Escalation, Lazy, Limits, Report, VerifyError};
@@ -154,5 +155,8 @@ pub async fn verify(
             }
         }
     }
+    let (trace, claims) =
+        crate::capture::verify_trace(new_id(), &request, &report, &e.config.sampling);
+    e.write_trace(trace, claims);
     Ok(Json(report))
 }

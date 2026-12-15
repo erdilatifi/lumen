@@ -49,6 +49,28 @@ A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
 
+## Claim capture
+
+Every sentence that an answer or a `POST /v1/verify` request checks is stored as one claim row in the local database: the sentence, its evidence spans, the verdict, the scores and the models that produced them. `GET /v1/traces/{id}` returns the rows as `claim_rows`. Nothing is sent anywhere, and every review label is stored with consent `local`, which means not shared.
+
+Each row also records two probabilities of being picked for review. The audit probability is the same for every claim. The active probability is `min(1, beta * q)`, where `q` is the weighted sum of the signals below. The pick itself is derived from the claim id, so it can be reproduced from the row.
+
+| Signal in `q` | Value |
+| --- | --- |
+| Tier disagreement | 1 if the fast and accurate tiers disagreed. No checker reports this yet, so it is 0. |
+| Uncertainty | `1 - abs(2p - 1)`, where `p` is the support probability: 1 at 0.5, 0 at 0 or 1. |
+| Inline dispute | 1 if a user disputed the claim. No route records this yet. |
+| Answer feedback | 1 after `wrong` or `wrong_source` feedback on the trace. |
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LUMEN_AUDIT_P` | `0.02` | Audit inclusion probability, 0 to 1. |
+| `LUMEN_ACTIVE_BETA` | `0.1` | `beta` in the active probability. |
+| `LUMEN_ACTIVE_WEIGHT_DISAGREEMENT` | `1` | Weight of tier disagreement. |
+| `LUMEN_ACTIVE_WEIGHT_UNCERTAINTY` | `1` | Weight of uncertainty. |
+| `LUMEN_ACTIVE_WEIGHT_DISPUTE` | `1` | Weight of an inline dispute. |
+| `LUMEN_ACTIVE_WEIGHT_FEEDBACK` | `1` | Weight of non-helpful answer feedback. |
+
 ## Providers
 
 `configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. Each answer names the provider and model that wrote it.

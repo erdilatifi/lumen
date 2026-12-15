@@ -9,11 +9,15 @@ use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
-use lumen_store::{FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, VectorIndex};
+use lumen_store::{
+    ClaimRecord, FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, TraceRecord,
+    VectorIndex,
+};
 use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
@@ -211,6 +215,41 @@ impl Engine {
         };
         map.insert(id.to_string(), v.clone());
         Ok(v)
+    }
+
+    pub async fn model_hash(&self, id: &str) -> Option<String> {
+        if let Some(known) = self.verifier_hashes.lock().await.get(id) {
+            return known.clone();
+        }
+        let sha256 = lumen_models::weights_sha256(id, &self.config.models_dir)
+            .await
+            .ok()?;
+        self.verifier_hashes
+            .lock()
+            .await
+            .insert(id.to_string(), sha256.clone());
+        sha256
+    }
+
+    pub async fn model_id(&self, models: &[(&str, String)]) -> String {
+        let mut entries = Vec::with_capacity(models.len());
+        for (role, id) in models {
+            let sha256 = match *role {
+                "verifier" => self.model_hash(id).await,
+                _ => lumen_models::spec(id).map(|s| s.sha256[0].to_string()),
+            };
+            entries.push(model_entry(role, id, sha256.as_deref()));
+        }
+        entries.join(";")
+    }
+
+    pub fn write_trace(self: &Arc<Self>, trace: TraceRecord, claims: Vec<ClaimRecord>) {
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
+                tracing::warn!(error = %e, "failed to write trace");
+            }
+        });
     }
 
     pub async fn strict_verifier(&self, id: &str) -> Result<(Arc<dyn Verifier>, Option<String>)> {
