@@ -39,6 +39,7 @@ class Config:
     day_claims: int = 200
     max_days: int = 60
     target: int = 0
+    hard_rule: str | None = None
 
 
 @dataclass
@@ -63,6 +64,7 @@ class DayBatch:
     served: dict[int, list[tuple[Claim, bool]]]
     reviews: int
     controls: int
+    audit: dict[int, set[int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -202,6 +204,9 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                     drawn_now.append(len(items) - 1)
             drawn_now.sort(key=lambda n: not items[n].audit_drawn)
             queues[c].extend(drawn_now)
+        audited = {
+            c: {items[n].claim.index for n in queues[c] if items[n].audit_drawn} for c in range(len(collections))
+        }
         reviews = 0
         planted = 0
         served: dict[int, list[tuple[Claim, bool]]] = {c: [] for c in range(len(collections))}
@@ -248,6 +253,12 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                 item = items[voted[position]]
                 before = item.status
                 item.status = decision["status"]
+                if item.status == "trusted" and cfg.hard_rule and band_of(item.difficulty) == BANDS - 1:
+                    given = {value for _, value in item.votes}
+                    if len(item.votes) < 2:
+                        item.status = "needs_second_label"
+                    elif cfg.hard_rule == "unanimous" and len(given) > 1:
+                        item.status = "adjudicate"
                 if item.status == "trusted":
                     item.trusted = bool(decision["supported"])
                     if before != "trusted":
@@ -258,7 +269,7 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                     and len(item.votes) < MAX_VOTES
                 ):
                     followups[item.collection].append(voted[position])
-        batches.append(DayBatch(day, arrivals, trusted, served, reviews, planted))
+        batches.append(DayBatch(day, arrivals, trusted, served, reviews, planted, audited))
         arrived_all = (day + 1) * cfg.day_claims >= longest
         if arrived_all and not any(queues) and not any(followups):
             break

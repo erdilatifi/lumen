@@ -1,0 +1,72 @@
+import type { LearnInterval, LearnStatus, ScopeStatus } from "@/api/types";
+import { useCollections, useLearnStatus } from "@/api/queries";
+import { SectionTitle } from "@/components/ui/misc";
+import { cn, percent, timeAgo } from "@/lib/utils";
+
+const range = (i: LearnInterval) => `${percent(i.lower)} – ${percent(i.upper)}`;
+
+function CutLine({ scope }: { scope: ScopeStatus }) {
+  const at = (v: number) => `${Math.max(0, Math.min(1, v)) * 100}%`;
+  return (
+    <div className="relative my-3 h-3" role="img" aria-label={`shipped cut ${scope.global_cut.toFixed(2)}, champion cut ${scope.cut.toFixed(2)}, certified ${scope.certified_cut.toFixed(2)}`}>
+      <span className="absolute inset-x-0 top-1.5 h-px bg-line-strong" />
+      <span className="absolute top-0 h-3 w-px bg-faint" style={{ left: at(scope.global_cut) }} />
+      <span className="absolute top-0 h-3 w-px border-l border-dashed border-muted" style={{ left: at(scope.certified_cut) }} />
+      <span className="absolute top-0.5 size-2 -translate-x-1/2 border border-fg bg-fg" style={{ left: at(scope.cut) }} />
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="label-mono">{label}</dt>
+      <dd className="tabular font-mono text-xs">{value}</dd>
+    </div>
+  );
+}
+
+function Scope({ scope, name }: { scope: ScopeStatus; name: string }) {
+  const latest = scope.alarms[0];
+  return (
+    <li className="border-t border-line py-3 first:border-t-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="label-mono truncate text-fg">{name}</span>
+        {scope.boosted && <span className="label-mono border border-line-strong px-1">audit ×2</span>}
+      </div>
+      <CutLine scope={scope} />
+      <dl className="space-y-1">
+        <Row label="champion cut" value={scope.cut.toFixed(2)} />
+        <Row label="shipped cut" value={scope.global_cut.toFixed(2)} />
+        <Row label="certified cut" value={scope.certified_cut.toFixed(2)} />
+        <Row label="audit labels" value={`${scope.audit_labels}${scope.holdout ? ` · ${scope.holdout} held out` : ""}`} />
+        <Row label="error rate" value={scope.risk ? range(scope.risk) : "no labels yet"} />
+        <Row label="support at cut" value={scope.probability_at_cut ? range(scope.probability_at_cut) : "needs 50 labels"} />
+      </dl>
+      <p className={cn("label-mono mt-2", latest ? "text-unsupported" : "text-faint")}>
+        {latest ? `alarm ${timeAgo(latest.created_at)} · ${scope.alarms.length} total` : "no alarms"}
+      </p>
+    </li>
+  );
+}
+
+export function LearnView({ status, names }: { status: LearnStatus; names: Map<string, string> }) {
+  const label = (scope: string) => (scope === "deployment" ? "deployment" : (names.get(scope.replace("collection:", "")) ?? scope));
+  return (
+    <section aria-label="Calibration" className="brackets panel m-3 p-3">
+      <SectionTitle>Calibration</SectionTitle>
+      <ul>
+        {status.scopes.map((s) => (
+          <Scope key={s.scope} scope={s} name={label(s.scope)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function LearnPanel() {
+  const status = useLearnStatus();
+  const collections = useCollections();
+  if (!status.data?.scopes?.some((s) => s.audit_labels > 0 || s.alarms.length > 0)) return null;
+  return <LearnView status={status.data} names={new Map((collections.data ?? []).map((c) => [c.id, c.name]))} />;
+}

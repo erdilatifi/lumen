@@ -37,6 +37,7 @@ import { usePalette, useProjection } from "@/observatory/data";
 import { applyDetail, detailWeights, tints } from "@/observatory/detail";
 import { NO_FOCUS, isFocused, litFocus, pinPoint, pinRegion, type Focus } from "@/observatory/focus";
 import { HoverTip } from "@/observatory/hover-tip";
+import { LearnPanel } from "@/observatory/learn-panel";
 import { ModeEmpty } from "@/observatory/mode-empty";
 import { clusterCells, skylinePillars, type Pillar, type Vec3 } from "@/observatory/geometry";
 import type { Tag } from "@/observatory/labels";
@@ -867,6 +868,7 @@ export default function ObservatoryScreen() {
             )}
           </div>
         )}
+        <LearnPanel />
       </aside>
     </div>
   );

@@ -99,6 +99,8 @@ A control judgement is stored on the base claim's `claim_id` with `label_type = 
 | `proxy.on_not_found` | `LUMEN_PROXY_ON_NOT_FOUND` | `pass` | `answer` replies "not found" without calling the upstream when the search finds nothing and the request has no evidence. |
 | `learning.retention_days` | `LUMEN_LEARNING_RETENTION_DAYS` | `90` | Delete claim rows and signals older than this many days, and the stored traces of verify and proxy requests. `0` keeps everything. |
 
+Per-collection calibration and cuts are learned from the audit-drawn, trusted labels. A label given in the review queue starts the step in the background, and `lumen learn update` runs it on demand; `lumen learn status` shows each collection's cuts and alarms, and `lumen learn artefacts` shows every stored artefact with its gate report. The champion cut is recorded and shown; it does not change the verdict of any answer in this version. When the drift monitor alarms, the champion pointer goes back to the shipped cut (or the certified one if stricter) and new claims of that collection are audit-drawn twice as often for 30 days.
+
 Pruning runs at start and then hourly while the server or the proxy runs. It never deletes a claim that has a review label or is part of a holdout, nor the trace and signals of such a claim. Traces of answers and retrievals are not deleted.
 
 ## Providers

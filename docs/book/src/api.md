@@ -34,6 +34,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `POST /v1/claims/{id}/judgements`, `GET /v1/traces/{id}/claims` | Confirm or dispute one checked claim, with a reason (`wrong_source`, `missing_evidence`, `misread`, `outdated`, `other`) and an optional "show me where" span. The claim is then queued for blind review. The second route lists a trace's claim ids with your own judgement of each. |
 | `GET /v1/review/next`, `POST /v1/review/{item}/label` | The blind review queue: the next claim with its cited sources and no verdict or score, then the label (`supported`, `unsupported`, `contradicted`, `unsure`), whether the evidence was among the sources shown (`yes`, `partly`, `no`), an optional span and the time taken. Needs the editor role. |
 | `GET /v1/review/settings`, `PUT /v1/review/settings` | The daily review budget (10 by default). Changing it needs the owner or an admin key in group `*`. |
+| `GET /v1/learn`, `GET /v1/learn/artefacts` | Per collection: the shipped cut, the champion cut, the certified cut, the audit error interval and the drift alarms; and the stored calibration and threshold artefacts with their gate reports. Needs the owner or an admin key in group `*`. |
 | `/v1/eval-sets`, `/v1/eval-cases/{id}`, `/v1/eval-sets/{id}/reanchor` | Test sets, case edits, re-anchoring after documents change. |
 | `/v1/experiments`, `/v1/calibration` | Lab results and the abstention threshold. |
 | `/v1/indexes/{id}/chunks`, `/vectors`, `/projection`, `/embed` | Index contents for the Observatory and the lab. |

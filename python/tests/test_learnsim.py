@@ -135,7 +135,7 @@ def test_oracle_receives_the_served_truth(pool: dict[str, list[Claim]]) -> None:
     cli = LumenCli()
     cols = split(pool, 0, ["AggreFact-CNN", "Lfqa", "Wice"])
     trace = simulate(cols, Config(budget=None, sampler="random", labellers=6), cli)
-    rows = evaluate(trace, cols, ["none", "oracle", "standin"])
+    rows = evaluate(trace, cols, ["none", "oracle", "standin"], cli=cli)
     last = max(r["day"] for r in rows)
     final = {a: [r["bacc"] for r in rows if r["arm"] == a and r["day"] == last] for a in ("none", "oracle", "standin")}
     none = sum(final["none"]) / 3

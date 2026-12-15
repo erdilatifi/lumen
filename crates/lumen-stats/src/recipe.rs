@@ -254,6 +254,7 @@ pub struct Data<'a> {
     pub global: &'a [Labelled],
     pub unlabelled: &'a [f64],
     pub queries_used: u32,
+    pub start: f64,
 }
 
 fn queryable(kind: &'static str, data: &Data, query: u32, s: &Settings) -> Option<GateReport> {
@@ -430,7 +431,7 @@ pub fn run(data: &Data, champion: Champion, s: &Settings) -> Result<Outcome, Sta
         },
     )?;
     let certified = certified_cut(data.train, s)?;
-    let drift = drift(data.stream, champion.cut, certified.min(champion.cut), s)?;
+    let drift = drift(data.stream, data.start, certified.min(data.start), s)?;
     let mut next = champion;
     next.certified = certified;
     let mut queries = data.queries_used;
@@ -536,6 +537,7 @@ mod tests {
             global: &[],
             unlabelled: &[],
             queries_used: 0,
+            start: 0.5,
         }
     }
 

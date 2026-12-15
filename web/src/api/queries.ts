@@ -27,12 +27,13 @@ export const keys = {
   claimRefs: (trace: string) => ["claim-refs", trace] as const,
   reviewNext: ["review-next"] as const,
   reviewSettings: ["review-settings"] as const,
+  learnStatus: ["learn-status"] as const,
 };
 
 export const useHealth = () =>
   useQuery({ queryKey: keys.health, queryFn: () => backend().health(), refetchInterval: 15_000, retry: false });
 
-const useCollections = () => useQuery({ queryKey: keys.collections, queryFn: () => backend().collections() });
+export const useCollections = () => useQuery({ queryKey: keys.collections, queryFn: () => backend().collections() });
 
 export function useCollection() {
   const name = useApp((s) => s.collection);
@@ -102,3 +103,6 @@ export const useReviewNext = () =>
 
 export const useReviewSettings = () =>
   useQuery({ queryKey: keys.reviewSettings, queryFn: () => backend().reviewSettings(), retry: false });
+
+export const useLearnStatus = () =>
+  useQuery({ queryKey: keys.learnStatus, queryFn: () => backend().learnStatus(), retry: false });

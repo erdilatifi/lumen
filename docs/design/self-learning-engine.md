@@ -470,6 +470,18 @@ Controls are easier than natural claims, so control-based reliabilities overstat
 - **Why not hard controls only.** The fallback of estimating from hard-band controls alone discards most controls and cannot give a weight for the easy band. Hierarchical pooling was stable in simulation (ledger in `benchmarks/results/learnsim/README.md`), so the fallback was not needed.
 - **Compatibility.** Without `items[].band` and `controls[].bands`, `lumen learn fit` gives the same output as before. The JSON adds an optional `bands` array to each reliability row and `banded: true` when the band model ran. Controls without a band are left out of the band estimates and still count in the pooled ones.
 
+### 5.8 Implementation notes (S5)
+
+- `lumen-stats::{calibrate, gate, recipe}` hold the whole recipe as pure code. `lumen learn calibrate` runs it on JSON for the learn-sim harness, and the store runs the same code for `lumen learn update` and after a review label.
+- **Verdict rule.** A cut equal to the shipped one leaves every recorded verdict as it is. A stricter cut removes supported verdicts below it; a looser one adds them between it and the shipped cut.
+- **Serving.** The champion cut is stored, shown and monitored. It is not yet applied to served verdicts; that is a separate change, to be made only once learn-sim shows that the recipe helps.
+- **Noise charge.** Gates charge `UCB(R_obs) + m` with `m = max(miss_bound.upper, 0.055)`. The floor is above the cap of 0.05, so no looser cut can be certified until the label-noise evidence improves. Tightening needs no certificate.
+- **Registry.** Artefacts are content-addressed and never edited (table `artefacts`, migration 0015 adds `payload`); `champions` holds one pointer per scope and kind, moved in one transaction. A claim without a collection belongs to the scope `deployment`.
+- **Holdouts.** A scope freezes `max(100, 30%)` of its audit labels once it has 200, reads them through Thresholdout with a budget of 20 queries, then retires them into training.
+- **Drift.** ACI and the e-process replay the audit labels since the last rollback from the cut that rollback restored, so the step gives the same result however often it runs.
+- **Regression cases.** A rollback records the audit errors behind the alarm in `regression_cases`, sends them to blind review again and keeps them from retention.
+- **G1.** A calibration or threshold artefact changes no model, so the frozen floors of G1 are untouched by it.
+
 ## 6. What learns, and how
 
 The learners come in order of risk and of labels needed. Each produces an immutable artefact (table `artefacts`) that goes through section 7's gates.

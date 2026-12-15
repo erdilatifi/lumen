@@ -28,6 +28,7 @@ import type {
   ReviewLabelled,
   ReviewNext,
   ReviewSettings,
+  LearnStatus,
   Settings,
   SystemInfo,
   TraceRecord,
@@ -90,6 +91,7 @@ export interface Backend {
   reviewNext(): Promise<ReviewNext>;
   reviewLabel(item: string, body: ReviewLabelBody): Promise<ReviewLabelled>;
   reviewSettings(): Promise<ReviewSettings>;
+  learnStatus(): Promise<LearnStatus>;
   setReviewBudget(dailyBudget: number): Promise<ReviewSettings>;
 }
 
@@ -218,6 +220,7 @@ export class LiveBackend implements Backend {
   reviewLabel = (item: string, body: ReviewLabelBody) =>
     this.request<ReviewLabelled>("POST", `/v1/review/${item}/label`, body);
   reviewSettings = () => this.request<ReviewSettings>("GET", "/v1/review/settings");
+  learnStatus = () => this.request<LearnStatus>("GET", "/v1/learn");
   setReviewBudget = (daily_budget: number) =>
     this.request<ReviewSettings>("PUT", "/v1/review/settings", { daily_budget });
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
@@ -475,6 +478,9 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   reviewSettings = async (): Promise<ReviewSettings> => {
+    throw new ReadOnlyError();
+  };
+  learnStatus = async (): Promise<LearnStatus> => {
     throw new ReadOnlyError();
   };
   setReviewBudget = async (): Promise<ReviewSettings> => {

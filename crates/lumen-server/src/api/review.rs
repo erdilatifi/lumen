@@ -284,9 +284,9 @@ pub async fn review_label(
     if !e.store.answer_review_item(&row.id, &judgement, outcome)? {
         return Err(conflict("this item was already labelled"));
     }
-    Ok(Json(ReviewLabelled {
-        progress: progress(&e, &labeller)?,
-    }))
+    let progress = progress(&e, &labeller)?;
+    super::learn::refresh(e);
+    Ok(Json(ReviewLabelled { progress }))
 }
 
 #[utoipa::path(get, path = "/v1/review/settings",

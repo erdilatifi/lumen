@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from lumen_lab.aggrefact import balanced_accuracy
-from lumen_lab.learnsim import metrics
+from lumen_lab.learnsim import metrics, s5
 from lumen_lab.learnsim.arms import Arm, make_arm
 from lumen_lab.learnsim.cli_runner import LumenCli
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, Collection, load_pool, shipped_bacc, split
@@ -25,7 +25,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         "budgets": [10, None],
         "samplers": ["random", "active+audit"],
         "adversaries": [(None, 0.0), (T2, 0.25)],
-        "arms": ["none", "oracle", "standin"],
+        "arms": ["none", "oracle", "standin", "l1"],
         "solo": False,
         "labellers": 6,
     },
@@ -35,7 +35,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         "budgets": [5, 10, 25, None],
         "samplers": ["random", "active", "active+audit"],
         "adversaries": [(None, 0.0), (T2, 0.1), (T2, 0.25), (T3, 0.1), (T3, 0.25)],
-        "arms": ["none", "oracle", "standin"],
+        "arms": ["none", "oracle", "standin", "l1"],
         "solo": True,
         "labellers": 20,
     },
@@ -81,7 +81,11 @@ def snapshot(
 
 
 def evaluate(
-    trace: Trace, collections: list[Collection], arm_names: list[str], allow_stubs: bool = False
+    trace: Trace,
+    collections: list[Collection],
+    arm_names: list[str],
+    allow_stubs: bool = False,
+    cli: LumenCli | None = None,
 ) -> list[dict[str, Any]]:
     labels = {c: [e.label for e in col.eval] for c, col in enumerate(collections)}
     base_risk = {
@@ -89,13 +93,14 @@ def evaluate(
     }
     rows: list[dict[str, Any]] = []
     for name in arm_names:
-        arm = make_arm(name, allow_stubs)
+        arm = make_arm(name, allow_stubs, cli)
         arm.start([c.name for c in collections])
         previous: dict[int, float | None] = {}
         counts = dict.fromkeys(range(len(collections)), 0)
         rows += snapshot(arm, collections, labels, base_risk, previous, counts, -1, {})
         for batch in trace.batches:
             arm.observe(batch.day, batch.arrivals)
+            arm.audit(batch.audit)
             source = batch.served if name == "oracle" else batch.trusted
             for c, rows_in in source.items():
                 counts[c] += len(rows_in)
@@ -108,7 +113,7 @@ def run_scenario(
     collections: list[Collection], cfg: Config, arms: list[str], cli: LumenCli, allow_stubs: bool = False
 ) -> dict[str, Any]:
     trace = simulate(collections, cfg, cli)
-    rows = evaluate(trace, collections, arms, allow_stubs)
+    rows = evaluate(trace, collections, arms, allow_stubs, cli)
     final_day = max(r["day"] for r in rows)
     return {
         "config": {k: v for k, v in cfg.__dict__.items()},
@@ -193,7 +198,7 @@ def label_quality_and_ceiling(shards: Path, cli: LumenCli, seeds: list[int]) -> 
         summary = trace.summary()
         trusted += summary["trusted"]
         wrong += summary["trusted_wrong"]
-        rows = evaluate(trace, collections, ["none", "oracle"])
+        rows = evaluate(trace, collections, ["none", "oracle"], cli=cli)
         last = max(r["day"] for r in rows)
         final = {
             a: metrics.mean([r["bacc"] for r in rows if r["arm"] == a and r["day"] == last]) for a in ("none", "oracle")
@@ -476,6 +481,15 @@ def cmd_v2(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_s5(args: argparse.Namespace) -> None:
+    shards = ROOT / args.shards
+    cli = LumenCli(args.lumen)
+    out = Path(args.out)
+    results = s5.run_all(shards, cli, args.seeds, args.replicates, out)
+    write(out, {"provenance": provenance(shards), "s5": results})
+    print(json.dumps({"h4": {k: v["passes"] for k, v in results["h4"]["arms"].items()}}))
+
+
 PM3_PENDING = {
     "status": "pending",
     "reason": "the B3 blind-review agreement files and b3-label-check sheets are not on this machine or in the "
@@ -488,7 +502,13 @@ def register(sub: Any) -> None:
         "learnsim", help="the self-learning simulation benchmark (docs/prereg/2026-12-15-learn-sim.md)"
     )
     inner = parser.add_subparsers(required=True)
-    commands = (("run", cmd_run, True), ("check", cmd_check, False), ("pm2", cmd_pm2, False), ("v2", cmd_v2, False))
+    commands = (
+        ("run", cmd_run, True),
+        ("check", cmd_check, False),
+        ("pm2", cmd_pm2, False),
+        ("v2", cmd_v2, False),
+        ("s5", cmd_s5, False),
+    )
     for name, func, extra in commands:
         p = inner.add_parser(name)
         p.add_argument("--shards", default=DEFAULT_SHARDS)
@@ -499,6 +519,6 @@ def register(sub: Any) -> None:
             p.add_argument("--allow-stubs", action="store_true")
         else:
             p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
-        if name == "check":
+        if name in ("check", "s5"):
             p.add_argument("--replicates", type=int, default=100)
         p.set_defaults(func=func)

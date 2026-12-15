@@ -3,7 +3,9 @@ import math
 from typing import Protocol
 
 from lumen_lab.aggrefact import balanced_accuracy
+from lumen_lab.learnsim.cli_runner import LumenCli
 from lumen_lab.learnsim.data import Claim
+from lumen_lab.learnsim.l1 import L1Arm
 
 MIN_LABELS = 20
 MIN_CLASS = 5
@@ -17,6 +19,8 @@ class Arm(Protocol):
     def start(self, collections: list[str]) -> None: ...
 
     def observe(self, day: int, arrivals: dict[int, list[Claim]]) -> None: ...
+
+    def audit(self, drawn: dict[int, set[int]]) -> None: ...
 
     def ingest(
         self, day: int, trusted: dict[int, list[tuple[Claim, bool]]], served: dict[int, list[tuple[Claim, bool]]]
@@ -35,6 +39,9 @@ class NoLearning:
         return None
 
     def observe(self, day: int, arrivals: dict[int, list[Claim]]) -> None:
+        return None
+
+    def audit(self, drawn: dict[int, set[int]]) -> None:
         return None
 
     def ingest(
@@ -139,14 +146,17 @@ class ThresholdArm(NoLearning):
         return [int(c.score >= cut) for c in claims]
 
 
-STUBS = ("l1", "l1+l3", "l1+l2+l3")
+STUBS = ("l1+l3", "l1+l2+l3")
+L1_ARMS = ("oracle", "l1", "l1-all", "l1-gated")
 
 
-def make_arm(name: str, allow_stubs: bool = False) -> Arm:
+def make_arm(name: str, allow_stubs: bool = False, cli: LumenCli | None = None, eta: float | None = None) -> Arm:
     if name == "none":
         return NoLearning()
-    if name == "oracle":
-        return ThresholdArm("oracle", True)
+    if name in L1_ARMS:
+        if cli is None:
+            raise ValueError(f"arm {name} needs a lumen binary")
+        return L1Arm(name, cli, name == "oracle", name == "l1-all", name == "l1-gated", eta)
     if name == "standin":
         return ThresholdArm("standin", False)
     if name in STUBS:
