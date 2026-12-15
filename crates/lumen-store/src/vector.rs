@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
 
 use futures::future::BoxFuture;
@@ -151,6 +152,7 @@ fn estimate(bytes: &[u8], bits: CodeBits, q: &[f32]) -> f32 {
     }
 }
 
+#[derive(Default)]
 struct Inner {
     ids: Vec<u64>,
     codes: Vec<u8>,
@@ -188,6 +190,7 @@ pub struct FlatIndex {
     path: PathBuf,
     inner: RwLock<Inner>,
     file: Mutex<File>,
+    seen: AtomicU64,
     rescored: Mutex<Rescored>,
 }
 
@@ -221,35 +224,92 @@ impl FlatIndex {
             .truncate(false)
             .open(&path)
             .map_err(io)?;
-        let row = 8 + dim * 4;
+        let index = Self {
+            dim,
+            bits,
+            rotation: Rotation::new(dim),
+            path,
+            inner: RwLock::new(Inner::default()),
+            file: Mutex::new(file),
+            seen: AtomicU64::new(0),
+            rescored: Mutex::new(Rescored::default()),
+        };
+        let _shared = index.hold(false)?;
+        index.load(index.generation())?;
+        Ok(index)
+    }
+
+    fn hold(&self, exclusive: bool) -> Result<File> {
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.with_extension("lock"))
+            .map_err(io)?;
+        match exclusive {
+            true => lock.lock(),
+            false => lock.lock_shared(),
+        }
+        .map_err(io)?;
+        Ok(lock)
+    }
+
+    fn generation(&self) -> u64 {
+        std::fs::metadata(self.path.with_extension("generation")).map_or(0, |m| m.len())
+    }
+
+    fn advance(&self) -> Result<()> {
+        OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(self.path.with_extension("generation"))
+            .and_then(|mut f| f.write_all(b"."))
+            .map_err(io)?;
+        self.seen.store(self.generation(), Ordering::Release);
+        Ok(())
+    }
+
+    fn current(&self, exclusive: bool) -> Result<File> {
+        let held = self.hold(exclusive)?;
+        let generation = self.generation();
+        if self.seen.load(Ordering::Acquire) != generation {
+            self.load(generation)?;
+        }
+        Ok(held)
+    }
+
+    fn load(&self, generation: u64) -> Result<()> {
+        let mut inner = self
+            .inner
+            .write()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        let mut file = self
+            .file
+            .lock()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        let row = self.row_bytes();
         let count = file.metadata().map_err(io)?.len() as usize / row;
-        let rotation = Rotation::new(dim);
-        let mut inner = Inner {
+        let mut fresh = Inner {
             ids: Vec::with_capacity(count),
-            codes: Vec::with_capacity(count * bits.row_bytes(dim)),
+            codes: Vec::with_capacity(count * self.width()),
             scales: Vec::with_capacity(count),
             slacks: Vec::with_capacity(count),
             rows: HashMap::with_capacity(count),
         };
-        let mut reader = BufReader::with_capacity(1 << 20, &file);
+        file.seek(SeekFrom::Start(0)).map_err(io)?;
+        let mut reader = BufReader::with_capacity(1 << 20, &mut *file);
         let mut buf = vec![0u8; row];
-        let mut v = Vec::with_capacity(dim);
+        let mut v = Vec::with_capacity(self.dim);
         for _ in 0..count {
             reader.read_exact(&mut buf).map_err(io)?;
             let id = u64::from_le_bytes(buf[..8].try_into().unwrap_or_default());
             v.clear();
             v.extend(decode(&buf[8..]));
-            inner.push(id, encode(&rotation.apply(&v), bits));
+            fresh.push(id, encode(&self.rotation.apply(&v), self.bits));
         }
-        Ok(Self {
-            dim,
-            bits,
-            rotation,
-            path,
-            inner: RwLock::new(inner),
-            file: Mutex::new(file),
-            rescored: Mutex::new(Rescored::default()),
-        })
+        *inner = fresh;
+        self.seen.store(generation, Ordering::Release);
+        Ok(())
     }
 
     fn width(&self) -> usize {
@@ -286,6 +346,7 @@ impl FlatIndex {
     }
 
     fn upsert_sync(&self, items: &[(u64, Vec<f32>)]) -> Result<()> {
+        let _exclusive = self.current(true)?;
         let mut inner = self
             .inner
             .write()
@@ -315,10 +376,12 @@ impl FlatIndex {
             };
             self.write_row(&mut file, row, *id, v)?;
         }
-        file.flush().map_err(io)
+        file.flush().map_err(io)?;
+        self.advance()
     }
 
     fn delete_sync(&self, ids: &[u64]) -> Result<()> {
+        let _exclusive = self.current(true)?;
         let mut inner = self
             .inner
             .write()
@@ -352,10 +415,12 @@ impl FlatIndex {
         }
         file.set_len((inner.ids.len() * self.row_bytes()) as u64)
             .map_err(io)?;
-        file.flush().map_err(io)
+        file.flush().map_err(io)?;
+        self.advance()
     }
 
     fn search_sync(&self, query: &[f32], k: usize) -> Result<Vec<(u64, f32)>> {
+        let _shared = self.current(false)?;
         let inner = self
             .inner
             .read()
@@ -415,6 +480,7 @@ impl FlatIndex {
     }
 
     fn vectors_sync(&self, limit: usize) -> Result<Vec<(u64, Vec<f32>)>> {
+        let _shared = self.current(false)?;
         let inner = self
             .inner
             .read()
@@ -455,6 +521,7 @@ impl VectorIndex for FlatIndex {
 
     fn len(&self) -> BoxFuture<'_, Result<usize>> {
         Box::pin(async move {
+            let _shared = self.current(false)?;
             Ok(self
                 .inner
                 .read()
