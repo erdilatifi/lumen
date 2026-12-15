@@ -68,6 +68,18 @@ fn probability(p: f64) -> f64 {
     }
 }
 
+pub fn unit(domain: &str, parts: &[&str]) -> f64 {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(domain.as_bytes());
+    for part in parts {
+        hasher.update(&[0]);
+        hasher.update(part.as_bytes());
+    }
+    let mut head = [0u8; 8];
+    head.copy_from_slice(&hasher.finalize().as_bytes()[..8]);
+    (u64::from_le_bytes(head) >> 11) as f64 / (1u64 << 53) as f64
+}
+
 pub fn drawn(claim_id: &str, stream: Draw, p: f64) -> bool {
     let domain: &[u8] = match stream {
         Draw::Audit => b"audit",

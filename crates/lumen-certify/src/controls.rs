@@ -16,7 +16,7 @@ pub fn control_count(answers: usize, share: f64) -> usize {
     (share * answers as f64 / (1.0 - share)).floor() as usize
 }
 
-fn bump_number(sentence: &str) -> Option<String> {
+pub fn bump_number(sentence: &str) -> Option<String> {
     let bytes = sentence.as_bytes();
     let start = bytes.iter().position(u8::is_ascii_digit)?;
     let end = start
@@ -50,7 +50,7 @@ fn words(sentence: &str) -> Vec<(usize, &str)> {
     found
 }
 
-fn bump_number_word(sentence: &str) -> Option<String> {
+pub fn bump_number_word(sentence: &str) -> Option<String> {
     words(sentence).into_iter().find_map(|(start, word)| {
         let lower = word.to_lowercase();
         let index = NUMBER_WORDS.iter().position(|w| *w == lower)?;
@@ -64,7 +64,7 @@ fn bump_number_word(sentence: &str) -> Option<String> {
     })
 }
 
-fn remove_negation(sentence: &str) -> Option<String> {
+pub fn remove_negation(sentence: &str) -> Option<String> {
     words(sentence).into_iter().find_map(|(start, word)| {
         NEGATIONS.contains(&word.to_lowercase().as_str()).then(|| {
             let end = (start + word.len() + 1).min(sentence.len());
@@ -73,7 +73,7 @@ fn remove_negation(sentence: &str) -> Option<String> {
     })
 }
 
-fn insert_negation(sentence: &str) -> Option<String> {
+pub fn insert_negation(sentence: &str) -> Option<String> {
     words(sentence).into_iter().find_map(|(start, word)| {
         AUXILIARIES
             .contains(&word.to_lowercase().as_str())
