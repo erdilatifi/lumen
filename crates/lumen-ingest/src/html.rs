@@ -21,6 +21,7 @@ static BOILERPLATE: LazyLock<Regex> = LazyLock::new(|| {
 });
 const LINK_LISTS: &[&str] = &["ul", "ol", "div", "section", "aside"];
 const LINK_DENSITY: f32 = 0.7;
+const MAX_DEPTH: usize = 128;
 const MIN_LINKS: usize = 3;
 const CONTENT_ROOTS: &[&str] = &["main", "[role=main]", "article", "body"];
 const BLOCKS: &[&str] = &[
@@ -55,7 +56,7 @@ pub fn to_text(html: &str) -> (String, Option<String>) {
         .filter_map(|css| Selector::parse(css).ok())
         .find_map(|s| doc.select(&s).next())
         .unwrap_or(doc.root_element());
-    walk(root, &mut out);
+    walk(root, &mut out, 0);
     let text = BLANKS.replace_all(out.trim(), "\n\n").to_string();
     (text, title)
 }
@@ -99,19 +100,31 @@ fn link_list(el: ElementRef) -> bool {
     total > 0 && linked as f32 / total as f32 > LINK_DENSITY
 }
 
-fn cells(row: ElementRef) -> Vec<String> {
+fn cells(row: ElementRef, depth: usize) -> Vec<String> {
     row.children()
         .filter_map(ElementRef::wrap)
         .filter(|c| matches!(c.value().name(), "th" | "td"))
-        .map(inline_text)
+        .map(|c| inline_text(c, depth + 1))
         .collect()
 }
 
-fn table(el: ElementRef, out: &mut String) {
-    let Ok(rows) = Selector::parse("tr") else {
-        return;
-    };
-    let mut rows = el.select(&rows).map(|r| (r, cells(r))).peekable();
+fn own_rows(table: ElementRef) -> impl Iterator<Item = ElementRef> {
+    table
+        .children()
+        .filter_map(ElementRef::wrap)
+        .flat_map(|child| match child.value().name() {
+            "tr" => vec![child],
+            "thead" | "tbody" | "tfoot" => child
+                .children()
+                .filter_map(ElementRef::wrap)
+                .filter(|row| row.value().name() == "tr")
+                .collect(),
+            _ => Vec::new(),
+        })
+}
+
+fn table(el: ElementRef, out: &mut String, depth: usize) {
+    let mut rows = own_rows(el).map(|r| (r, cells(r, depth))).peekable();
     let header = match rows.peek() {
         Some((first, _))
             if first
@@ -148,23 +161,49 @@ fn hidden(e: &scraper::node::Element) -> bool {
         || e.attr("style").is_some_and(|s| HIDDEN_STYLE.is_match(s))
 }
 
-fn inline_text(el: ElementRef) -> String {
+fn inline_text(el: ElementRef, depth: usize) -> String {
     let mut out = String::new();
-    walk(el, &mut out);
+    walk(el, &mut out, depth);
     collapse(&out)
 }
 
-fn walk(el: ElementRef, out: &mut String) {
+fn push_text(out: &mut String, raw: &str) {
+    let text = SPACES.replace_all(raw, " ");
+    if out.ends_with(['\n', ' ']) || out.is_empty() {
+        out.push_str(text.trim_start());
+    } else {
+        out.push_str(&text);
+    }
+}
+
+fn flatten(el: ElementRef, out: &mut String) {
+    let mut pending: Vec<_> = el.children().collect();
+    pending.reverse();
+    while let Some(node) = pending.pop() {
+        match node.value() {
+            Node::Text(t) => push_text(out, t),
+            Node::Element(e) if !(SKIP.contains(&e.name()) || hidden(e) || boilerplate(e)) => {
+                if BLOCKS.contains(&e.name()) && !out.ends_with(['\n', ' ']) {
+                    out.push(' ');
+                }
+                let first = pending.len();
+                pending.extend(node.children());
+                pending[first..].reverse();
+            }
+            _ => {}
+        }
+    }
+}
+
+fn walk(el: ElementRef, out: &mut String, depth: usize) {
+    if depth >= MAX_DEPTH {
+        flatten(el, out);
+        return;
+    }
+    let depth = depth + 1;
     for child in el.children() {
         match child.value() {
-            Node::Text(t) => {
-                let text = SPACES.replace_all(t, " ");
-                if out.ends_with(['\n', ' ']) || out.is_empty() {
-                    out.push_str(text.trim_start());
-                } else {
-                    out.push_str(&text);
-                }
-            }
+            Node::Text(t) => push_text(out, t),
             Node::Element(e) => {
                 let Some(child_el) = ElementRef::wrap(child) else {
                     continue;
@@ -176,7 +215,7 @@ fn walk(el: ElementRef, out: &mut String) {
                 match name {
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                         let level = name[1..].parse::<usize>().unwrap_or(1);
-                        let text = inline_text(child_el);
+                        let text = inline_text(child_el, depth);
                         out.push_str(&format!("\n\n{} {}\n\n", "#".repeat(level), text));
                     }
                     "pre" => {
@@ -192,10 +231,10 @@ fn walk(el: ElementRef, out: &mut String) {
                             out.push_str(&format!("[image: {alt}] "));
                         }
                     }
-                    "table" => table(child_el, out),
+                    "table" => table(child_el, out, depth),
                     "li" => {
                         let mut item = String::new();
-                        walk(child_el, &mut item);
+                        walk(child_el, &mut item, depth);
                         out.push_str("\n- ");
                         out.push_str(item.trim_start());
                     }
@@ -206,10 +245,10 @@ fn walk(el: ElementRef, out: &mut String) {
                     }
                     _ if BLOCKS.contains(&name) => {
                         out.push_str("\n\n");
-                        walk(child_el, out);
+                        walk(child_el, out, depth);
                         out.push_str("\n\n");
                     }
-                    _ => walk(child_el, out),
+                    _ => walk(child_el, out, depth),
                 }
             }
             _ => {}

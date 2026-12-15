@@ -255,7 +255,7 @@ fn unescape(text: &str) -> String {
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
         rest = &rest[amp..];
-        let Some(semi) = rest.find(';').filter(|&s| s <= 10) else {
+        let Some(semi) = rest.bytes().take(11).position(|b| b == b';') else {
             out.push('&');
             rest = &rest[1..];
             continue;
@@ -389,5 +389,14 @@ mod tests {
             unescape("a &lt;b&gt; &#65; & c &bogus;"),
             "a <b> A & c &bogus;"
         );
+    }
+
+    #[test]
+    fn a_run_of_stray_ampersands_is_read_in_linear_time() {
+        let text = "&".repeat(4_000_000);
+        let (sent, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sent.send(unescape(&text).len()));
+        let read = done.recv_timeout(std::time::Duration::from_secs(20));
+        assert_eq!(read, Ok(4_000_000));
     }
 }
