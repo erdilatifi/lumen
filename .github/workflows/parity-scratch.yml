@@ -1,0 +1,19 @@
+name: parity-scratch
+on:
+  push:
+    branches: [claude/p1-proxy-pipeline-8959ae]
+jobs:
+  parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo test -p lumen-server --test proxy_parity -- --nocapture 2>&1 | grep -E "PARITY|panicked|error" 
+        shell: bash
