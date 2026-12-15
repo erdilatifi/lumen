@@ -5,7 +5,7 @@ from openai import OpenAI
 client = OpenAI(max_retries=0)
 raw = client.chat.completions.with_raw_response.create(
     model="m",
-    messages=[{"role": "user", "content": "When do deploys run?"}],
+    messages=[{"role": "user", "content": "When do deploys run every weekday from the main branch?"}],
 )
 reply = raw.parse()
 lumen = (reply.model_extra or {})["lumen"]

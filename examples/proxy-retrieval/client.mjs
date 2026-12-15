@@ -7,7 +7,7 @@ const token = process.env.OPENAI_API_KEY;
 const response = await fetch(`${base}/chat/completions`, {
   method: "POST",
   headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-  body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "When do deploys run?" }] }),
+  body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "When do deploys run every weekday from the main branch?" }] }),
 });
 const reply = await response.json();
 assert.equal(response.headers.get("x-lumen-status"), "verified");

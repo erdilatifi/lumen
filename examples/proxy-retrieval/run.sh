@@ -28,7 +28,7 @@ wait_for 7793
 wait_for 7794
 
 curl -fsS -D "$work/headers.txt" -H "authorization: Bearer $OPENAI_API_KEY" -H 'content-type: application/json' \
-  -d '{"model":"m","messages":[{"role":"user","content":"When do deploys run?"}]}' \
+  -d '{"model":"m","messages":[{"role":"user","content":"When do deploys run every weekday from the main branch?"}]}' \
   "$OPENAI_BASE_URL/chat/completions" > "$work/curl.json"
 grep -qi '^x-lumen-status: verified' "$work/headers.txt" || { cat "$work/headers.txt" "$work/curl.json" >&2; echo "curl reply was not verified" >&2; exit 1; }
 grep -qi '^x-lumen-trace: ' "$work/headers.txt" || { cat "$work/headers.txt" >&2; echo "curl reply carried no trace" >&2; exit 1; }
