@@ -15,6 +15,7 @@ use lumen_server::{Engine, ServerConfig};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+type Seen = Arc<Mutex<Vec<Value>>>;
 const TOKEN: &str = "0123456789abcdef0123456789abcdef-test";
 const TOWER: &str = "The Eiffel Tower is 330 metres tall.";
 const DOCS: &[(&str, &str)] = &[
@@ -82,6 +83,7 @@ async fn engine(dir: &Path, policy: LlmPolicy) -> Arc<Engine> {
         sampling: Default::default(),
         capture_verify: true,
         retention_days: 90,
+        review: Default::default(),
     };
     let engine = Engine::new(config).unwrap();
     let collection = engine.store.create_collection("docs", policy).unwrap();
@@ -152,7 +154,12 @@ async fn retrieval_scores_and_verdicts_are_the_same_on_every_os() {
         let hits: Vec<String> = found
             .hits
             .iter()
-            .map(|h| format!("{}:{:?}:{:?}", h.document_title, h.score, h.rerank_score))
+            .map(|h| {
+                format!(
+                    "{}:{:?}:{:?}",
+                    h.document_title, h.fused_score, h.rerank_score
+                )
+            })
             .collect();
         eprintln!(
             "PARITY os={} q={text:?} top_score={:?} hits={hits:?} sources={:?}",
@@ -242,4 +249,15 @@ async fn writing_the_trace_before_replying_costs_this_much() {
         percentile(&times[1], 0.5) - percentile(&times[0], 0.5),
         percentile(&times[1], 0.95) - percentile(&times[0], 0.95),
     );
+}
+
+fn question(text: &str) -> Value {
+    json!({ "model": "m", "messages": [{ "role": "user", "content": text }] })
+}
+
+fn post_json(proxy: &str, path: &str, body: &Value) -> reqwest::RequestBuilder {
+    reqwest::Client::new()
+        .post(format!("{proxy}{path}"))
+        .bearer_auth(TOKEN)
+        .json(body)
 }
