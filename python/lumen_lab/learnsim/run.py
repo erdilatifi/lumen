@@ -27,6 +27,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         "adversaries": [(None, 0.0), (T2, 0.25)],
         "arms": ["none", "oracle", "standin"],
         "solo": False,
+        "labellers": 6,
     },
     "full": {
         "subsets": None,
@@ -36,6 +37,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         "adversaries": [(None, 0.0), (T2, 0.1), (T2, 0.25), (T3, 0.1), (T3, 0.25)],
         "arms": ["none", "oracle", "standin"],
         "solo": True,
+        "labellers": 20,
     },
 }
 
@@ -179,32 +181,78 @@ def check_reproduction(shards: Path, seed: int = 0) -> dict[str, Any]:
     }
 
 
+def label_quality_and_ceiling(shards: Path, cli: LumenCli, seeds: list[int]) -> dict[str, Any]:
+    pool = load_pool(shards)
+    trusted = wrong = 0
+    gains = []
+    per_seed = []
+    for seed in seeds:
+        collections = split(pool, seed)
+        cfg = Config(seed=seed, budget=None, sampler="random", spammer_share=0.0)
+        trace = simulate(collections, cfg, cli)
+        summary = trace.summary()
+        trusted += summary["trusted"]
+        wrong += summary["trusted_wrong"]
+        rows = evaluate(trace, collections, ["none", "oracle"])
+        last = max(r["day"] for r in rows)
+        final = {
+            a: metrics.mean([r["bacc"] for r in rows if r["arm"] == a and r["day"] == last]) for a in ("none", "oracle")
+        }
+        gains.append((final["oracle"] or 0.0) - (final["none"] or 0.0))
+        per_seed.append(
+            {
+                "seed": seed,
+                "none": final["none"],
+                "oracle": final["oracle"],
+                "trusted": summary["trusted"],
+                "trusted_wrong": summary["trusted_wrong"],
+            }
+        )
+    error = wrong / trusted if trusted else None
+    return {
+        "v2_trusted_error": error,
+        "v2_passes": error is not None and error <= 0.05,
+        "v5_oracle_minus_none": sum(gains) / len(gains),
+        "v5_passes": sum(gains) / len(gains) >= 0.0,
+        "per_seed": per_seed,
+        "config": {
+            "budget": "all",
+            "sampler": "random",
+            "spammer_share": 0.0,
+            "adversary_share": 0.0,
+            "gap": 0.6,
+            "labellers": 20,
+        },
+    }
+
+
 def estimator_coverage(
     shards: Path, cli: LumenCli, seeds: list[int], replicates: int = 100, audit_p: float = 0.02
 ) -> dict[str, Any]:
     pool = load_pool(shards)
-    claims = [c for cs in pool.values() for c in cs]
-    truth = sum(1 for c in claims if c.pred != c.label) / len(claims)
-    mean_u = sum(uncertainty(c) for c in claims) / len(claims)
-    active = {id(c): min(1.0, 0.05 * uncertainty(c) / mean_u) for c in claims}
     hit = {"audit_only": 0, "active_inference": 0}
     total = 0
     widths: dict[str, list[float]] = {"audit_only": [], "active_inference": []}
+    truths = []
     for seed in seeds:
+        claims = [c for col in split(pool, seed) for c in col.stream]
+        truth = sum(1 for c in claims if c.pred != c.label) / len(claims)
+        truths.append(round(truth, 5))
+        mean_u = sum(uncertainty(c) for c in claims) / len(claims)
+        active = [min(1.0, 0.05 * uncertainty(c) / mean_u) for c in claims]
         for rep in range(replicates):
             rng = random.Random(f"{seed}:coverage:{rep}")
             units = []
-            for c in claims:
+            for c, p in zip(claims, active, strict=True):
                 audit_drawn = rng.random() < audit_p
-                active_drawn = rng.random() < active[id(c)]
-                drawn = audit_drawn or active_drawn
+                active_drawn = rng.random() < p
                 units.append(
                     {
                         "audit_p": audit_p,
-                        "active_p": active[id(c)],
+                        "active_p": p,
                         "audit_drawn": audit_drawn,
                         "active_drawn": active_drawn,
-                        "label": float(c.pred != c.label) if drawn else None,
+                        "label": float(c.pred != c.label) if audit_drawn or active_drawn else None,
                         "prediction": uncertainty(c),
                     }
                 )
@@ -216,7 +264,7 @@ def estimator_coverage(
                     hit[key] += 1
                 widths[key].append(interval["upper"] - interval["lower"])
     return {
-        "true_error": round(truth, 5),
+        "true_error_by_seed": truths,
         "cases": total,
         "coverage": {k: hit[k] / total for k in hit},
         "mean_width": {k: sum(v) / len(v) for k, v in widths.items()},
@@ -260,7 +308,20 @@ def pm2_sweep(shards: Path, cli: LumenCli, seeds: list[int]) -> dict[str, Any]:
                         "trusted": trusted,
                         "drawn": drawn,
                     }
-    return {"cells": cells, "recommendation": recommend(cells), "seeds": seeds}
+    gaps: dict[str, Any] = {}
+    for gap in (0.0, 0.6, 1.2):
+        runs = []
+        for seed in seeds:
+            cfg = Config(seed=seed, budget=None, sampler="active+audit", gap=gap, spammer_share=0.0)
+            runs.append(simulate(split(pool, seed), cfg, cli).summary())
+        trusted = sum(r["trusted"] for r in runs)
+        wrong = sum(r["trusted_wrong"] for r in runs)
+        gaps[str(gap)] = {
+            "trusted": trusted,
+            "trusted_wrong": wrong,
+            "trusted_error": wrong / trusted if trusted else None,
+        }
+    return {"cells": cells, "recommendation": recommend(cells), "gap_sweep": gaps, "seeds": seeds}
 
 
 def recommend(cells: dict[str, Any]) -> dict[str, Any]:
@@ -311,10 +372,29 @@ def cmd_check(args: argparse.Namespace) -> None:
     cli = LumenCli(args.lumen)
     repro = check_reproduction(shards)
     coverage = estimator_coverage(shards, cli, args.seeds, args.replicates)
+    quality = label_quality_and_ceiling(shards, cli, args.seeds)
     write(
-        Path(args.out), {"provenance": provenance(shards), "v1_reproduction": repro, "v3_estimator_coverage": coverage}
+        Path(args.out),
+        {
+            "provenance": provenance(shards),
+            "v1_reproduction": repro,
+            "v2_v5_labels_and_ceiling": quality,
+            "v3_estimator_coverage": coverage,
+        },
     )
-    print(json.dumps({"v1": repro["passes"], "v3": coverage["passes"], "coverage": coverage["coverage"]}))
+    print(
+        json.dumps(
+            {
+                "v1": repro["passes"],
+                "v2": quality["v2_passes"],
+                "v2_error": quality["v2_trusted_error"],
+                "v3": coverage["passes"],
+                "coverage": coverage["coverage"],
+                "v5": quality["v5_passes"],
+                "v5_gain": quality["v5_oracle_minus_none"],
+            }
+        )
+    )
 
 
 def cmd_pm2(args: argparse.Namespace) -> None:

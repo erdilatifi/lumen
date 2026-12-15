@@ -1,4 +1,5 @@
 import itertools
+import math
 from typing import Protocol
 
 from lumen_lab.aggrefact import balanced_accuracy
@@ -6,7 +7,7 @@ from lumen_lab.learnsim.data import Claim
 
 MIN_LABELS = 20
 MIN_CLASS = 5
-MIN_GAIN = 0.01
+SWITCH_P = 0.05
 
 
 class Arm(Protocol):
@@ -68,6 +69,35 @@ def best_cut(claims: list[Claim], labels: list[int]) -> tuple[float, float] | No
     return best
 
 
+def cross_validated(claims: list[Claim], labels: list[int], folds: int = 5) -> list[int] | None:
+    predictions = [0] * len(claims)
+    for fold in range(folds):
+        train = [i for i in range(len(claims)) if i % folds != fold]
+        found = best_cut([claims[i] for i in train], [labels[i] for i in train])
+        if found is None:
+            return None
+        for i in range(len(claims)):
+            if i % folds == fold:
+                predictions[i] = int(claims[i].score >= found[0])
+    return predictions
+
+
+def sign_test_p(wins: int, losses: int) -> float:
+    n = wins + losses
+    if n == 0:
+        return 1.0
+    return math.ldexp(float(sum(math.comb(n, k) for k in range(wins, n + 1))), -n)
+
+
+def beats_shipped(claims: list[Claim], labels: list[int]) -> bool:
+    held = cross_validated(claims, labels)
+    if held is None:
+        return False
+    wins = sum(1 for c, y, h in zip(claims, labels, held, strict=True) if h == y and c.pred != y)
+    losses = sum(1 for c, y, h in zip(claims, labels, held, strict=True) if h != y and c.pred == y)
+    return wins > losses and sign_test_p(wins, losses) <= SWITCH_P
+
+
 class ThresholdArm(NoLearning):
     stub = False
 
@@ -96,8 +126,7 @@ class ThresholdArm(NoLearning):
             if len(labels) < MIN_LABELS or positives < MIN_CLASS or len(labels) - positives < MIN_CLASS:
                 continue
             found = best_cut(claims, labels)
-            shipped = balanced_accuracy(labels, [claim.pred for claim in claims])
-            cut = found[0] if found and shipped is not None and found[1] > shipped + MIN_GAIN else None
+            cut = found[0] if found and beats_shipped(claims, labels) else None
             if cut != self.rule[c]:
                 self.rule[c] = cut
                 promotions[c] = promotions.get(c, 0) + 1

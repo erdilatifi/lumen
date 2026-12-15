@@ -65,6 +65,7 @@ class Trace:
     pool: list[Labeller]
     stream_units: list[tuple[int, Claim, float, float, bool, bool]]
     fit_calls: int
+    controls: list[dict[str, int]] = field(default_factory=list)
 
     def summary(self) -> dict[str, Any]:
         drawn = len(self.items)
@@ -227,10 +228,14 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                     item.trusted = bool(decision["supported"])
                     if before != "trusted":
                         trusted[item.collection].append((item.claim, item.trusted))
-                elif not solo and item.status in ("needs_second_label", "adjudicate") and len(item.votes) < MAX_VOTES:
+                elif (
+                    not solo
+                    and item.status in ("pending", "needs_second_label", "adjudicate")
+                    and len(item.votes) < MAX_VOTES
+                ):
                     followups[item.collection].append(voted[position])
         batches.append(DayBatch(day, arrivals, trusted, served, reviews, planted))
         arrived_all = (day + 1) * cfg.day_claims >= longest
         if arrived_all and not any(queues) and not any(followups):
             break
-    return Trace(cfg, [c.name for c in collections], batches, items, pool, units, fit_calls)
+    return Trace(cfg, [c.name for c in collections], batches, items, pool, units, fit_calls, controls)
