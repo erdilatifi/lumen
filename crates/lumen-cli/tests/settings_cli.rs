@@ -1,5 +1,6 @@
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -18,13 +19,18 @@ const VARIABLES: [&str; 12] = [
     "LUMEN_PROXY_TOKEN",
 ];
 
-fn lumen(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+fn command(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_lumen"));
     command.args(args).current_dir(root);
     for variable in VARIABLES {
         command.env_remove(variable);
     }
-    command.envs(env.iter().copied()).output().unwrap()
+    command.envs(env.iter().copied());
+    command
+}
+
+fn lumen(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+    command(root, args, env).output().unwrap()
 }
 
 fn json(output: &Output) -> Value {
@@ -174,13 +180,29 @@ fn serve_listens_where_lumen_toml_and_dotenv_say() {
     let root = tempfile::tempdir().unwrap();
     let data = root.path().join("data").display().to_string();
     let refused = |env: &[(&str, &str)]| {
-        let output = lumen(
+        let log = root.path().join("serve.log");
+        let mut child = command(
             root.path(),
             &["--data-dir", &data, "serve", "--port", "0"],
             env,
-        );
-        assert!(!output.status.success());
-        String::from_utf8_lossy(&output.stderr).into_owned()
+        )
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(&log).unwrap())
+        .spawn()
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(!status.success());
+                return std::fs::read_to_string(&log).unwrap();
+            }
+            if Instant::now() > deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("serve kept running instead of refusing the host");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     };
     std::fs::write(root.path().join("lumen.toml"), "host = \"from toml\"\n").unwrap();
     assert!(refused(&[]).contains("cannot listen on `from toml`"));
