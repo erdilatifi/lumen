@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use lumen_core::config::{ChunkerKind, PipelineConfig};
+use lumen_core::text::CharMap;
 use lumen_core::traits::{EmbedKind, Embedder};
 use lumen_core::types::SourceDoc;
 use lumen_ingest::symbols::rust_symbols;
@@ -39,6 +40,7 @@ fn soup() -> impl Strategy<Value = String> {
 }
 
 fn chunks_point_into_the_text(doc: &SourceDoc, max_tokens: usize, overlap: usize) {
+    let map = CharMap::new(&doc.text);
     for kind in [
         ChunkerKind::Fixed,
         ChunkerKind::Recursive,
@@ -50,8 +52,9 @@ fn chunks_point_into_the_text(doc: &SourceDoc, max_tokens: usize, overlap: usize
         config.chunker.max_tokens = max_tokens;
         config.chunker.overlap_tokens = overlap;
         for chunk in build_chunker(&config, Arc::new(Lengths)).chunk(doc) {
+            let span = map.to_byte(chunk.start)..map.to_byte(chunk.end);
             assert_eq!(
-                doc.text.get(chunk.start..chunk.end),
+                doc.text.get(span),
                 Some(chunk.text.as_str()),
                 "{kind:?} {}..{}",
                 chunk.start,
@@ -94,6 +97,20 @@ fn pdf(body: &str) -> Vec<u8> {
         .bytes(),
     );
     out
+}
+
+#[test]
+fn chunk_offsets_count_characters_in_multibyte_text() {
+    for text in ["use ? \n\n漢字</div>}", "use ? 漢字}", "'&- 🦀(mod >\n```"] {
+        let doc = uploaded("a.txt", text.as_bytes()).unwrap().unwrap();
+        chunks_point_into_the_text(&doc, 16, 0);
+        let chunks = build_chunker(&PipelineConfig::default(), Arc::new(Lengths)).chunk(&doc);
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(
+            (chunks[0].start, chunks[0].end),
+            (0, doc.text.chars().count())
+        );
+    }
 }
 
 proptest! {
