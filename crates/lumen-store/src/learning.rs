@@ -1003,7 +1003,7 @@ mod tests {
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
+            "DROP TABLE label_runs; DROP TABLE claim_labels; DROP TABLE labeller_reliability; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
              DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 10;",
         )
         .unwrap();
@@ -1020,7 +1020,7 @@ mod tests {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 12);
+        assert_eq!(version, 13);
     }
 
     #[test]

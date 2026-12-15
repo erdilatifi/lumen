@@ -1,4 +1,5 @@
 mod keyword;
+mod labels;
 mod learning;
 mod meta;
 mod qdrant;
@@ -8,6 +9,10 @@ mod sampling;
 mod vector;
 
 pub use keyword::KeywordIndex;
+pub use labels::{
+    AgreementReport, ClaimLabel, EstimateReport, LabelReport, LabelSettings, LabellerReport,
+    MissReport, status_name,
+};
 pub use learning::*;
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};

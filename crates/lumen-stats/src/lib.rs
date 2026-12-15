@@ -2,6 +2,7 @@ mod betting;
 mod binomial;
 mod certificate;
 mod error;
+pub mod labels;
 mod ltt;
 mod mondrian;
 mod monitor;

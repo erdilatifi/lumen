@@ -70,7 +70,7 @@ fn counts(k: u64, n: u64) -> Result<(), StatsError> {
     Ok(())
 }
 
-fn beta_quantile(a: f64, b: f64, q: f64) -> Result<f64, StatsError> {
+pub(crate) fn beta_quantile(a: f64, b: f64, q: f64) -> Result<f64, StatsError> {
     let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
     loop {
         let mid = 0.5 * (lo + hi);

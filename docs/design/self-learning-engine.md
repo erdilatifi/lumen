@@ -451,6 +451,15 @@ $$R_{\text{true}} \le R_{\text{obs}} + m.$$
 
 A true error is either observed as an error, or its label is a miss, which happens with probability at most $m$. Gates use $\mathrm{UCB}(R_{\text{obs}}) + m^{\mathrm{UCB}}$, so noisier review makes the loop more conservative, never less.
 
+### 5.6 Implementation notes (S3)
+
+- Module `lumen-stats::labels` is pure. `lumen learn labels` recomputes reliabilities, trusted labels and the run summary from the local judgements; `lumen learn fit` and `lumen learn estimate` run the same code on JSON for the learn-sim harness.
+- Votes are blind and adjudication labels of non-control claims. `unsure` is an abstention: it is neither a vote nor a control hit or miss. Planted controls only anchor reliabilities and are never claim labels.
+- The 5% quantiles come from the control-only Beta posteriors, so the weights never rest on the model's own soft labels. Until 50 natural controls exist the weights are also capped at the population means, which is why one blind label at the default prior (0.9) is never trusted on its own.
+- "Active labellers" are those with at least one counted vote. The two-person rule counts distinct blind labellers with positive weight.
+- Prevalence is estimated per collection from labelled audit-drawn claims. The reviewer miss bound is `miss_bound` over two tiers: the local controls of weighted labellers and, when given, a population reference.
+- Claims that need a second label, need adjudication or are flagged for re-review are nominated with `--enqueue`; labels are never flipped automatically.
+
 ## 6. What learns, and how
 
 The learners come in order of risk and of labels needed. Each produces an immutable artefact (table `artefacts`) that goes through section 7's gates.

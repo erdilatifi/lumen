@@ -2,6 +2,7 @@ mod bench;
 mod certify;
 mod doctor;
 mod evidence;
+mod learn;
 mod proxy;
 mod settings;
 mod stats;
@@ -376,6 +377,11 @@ Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs l
     Evidence {
         #[command(subcommand)]
         action: evidence::EvidenceAction,
+    },
+    #[command(about = "Label model and estimators of the self-learning engine")]
+    Learn {
+        #[command(subcommand)]
+        action: learn::LearnAction,
     },
     #[command(about = "Statistics over exported reference answers")]
     Stats {
@@ -794,6 +800,12 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
     match &cli.command {
         Command::Init { preset } => return init(*preset),
         Command::Evidence { action } => std::process::exit(i32::from(evidence::run(action))),
+        Command::Learn {
+            action: learn::LearnAction::Fit { input },
+        } => return learn::print(learn::fit(input)),
+        Command::Learn {
+            action: learn::LearnAction::Estimate { units, level },
+        } => return learn::print(learn::estimate(units, *level)),
         Command::Config {
             action: ConfigAction::Show { json },
         } => return settings?.show(*json),
@@ -1343,6 +1355,15 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 std::process::exit(i32::from(verify::INPUT_ERROR));
             }
         },
+        Command::Learn {
+            action: learn::LearnAction::Labels(args),
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            learn::print(learn::labels_report(&store, &args))
+        }
+        Command::Learn { .. } => Ok(()),
         Command::Openapi => {
             println!("{}", lumen_server::api::openapi_json());
             Ok(())
