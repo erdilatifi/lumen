@@ -141,6 +141,7 @@ fn trace(id: &str) -> lumen_store::TraceRecord {
 struct Seeded {
     sampling: Sampling,
     asker: Option<String>,
+    origin: &'static str,
     verdict: &'static str,
     score: f64,
 }
@@ -154,6 +155,7 @@ impl Default for Seeded {
                 ..Sampling::default()
             },
             asker: None,
+            origin: "api",
             verdict: "supported",
             score: 0.93,
         }
@@ -187,9 +189,11 @@ fn seed(engine: &Engine, name: &str, claim: &str, how: Seeded) -> ClaimRecord {
         &how.sampling,
     );
     record.asker = how.asker;
+    let mut traced = trace(name);
+    traced.origin = how.origin.into();
     engine
         .store
-        .insert_trace_with_claims(&trace(name), std::slice::from_ref(&record))
+        .insert_trace_with_claims(&traced, std::slice::from_ref(&record))
         .unwrap();
     record
 }
@@ -830,4 +834,44 @@ async fn the_openapi_document_lists_the_review_routes() {
     }
     assert!(spec["components"]["schemas"]["ReviewItem"]["properties"]["verdict"].is_null());
     assert!(spec["components"]["schemas"]["ReviewItem"]["properties"]["score"].is_null());
+}
+
+#[tokio::test]
+async fn a_proxied_claim_is_disputed_inline_and_reaches_the_blind_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let alice = key(&engine, "alice", Role::Editor);
+    let bob = key(&engine, "bob", Role::Editor);
+    let claim = seed(
+        &engine,
+        "proxied",
+        CLAIM,
+        Seeded {
+            origin: "proxy",
+            ..quiet()
+        },
+    );
+    assert_eq!(
+        engine.store.trace("proxied").unwrap().unwrap().origin,
+        "proxy"
+    );
+
+    let (status, refs) = call(&engine, &alice, "GET", "/v1/traces/proxied/claims", None).await;
+    assert_eq!(status, StatusCode::OK, "{refs}");
+    assert_eq!(refs[0]["id"], claim.id);
+
+    let (status, result) = call(
+        &engine,
+        &alice,
+        "POST",
+        &format!("/v1/claims/{}/judgements", claim.id),
+        Some(json!({ "stance": "dispute", "reason": "wrong_source" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{result}");
+    assert_eq!(result["queued"], true);
+
+    let (_, next) = call(&engine, &bob, "GET", "/v1/review/next", None).await;
+    assert_eq!(next["item"]["claim"], CLAIM);
+    assert_eq!(next["item"]["sources"][0]["text"], SOURCE);
 }
