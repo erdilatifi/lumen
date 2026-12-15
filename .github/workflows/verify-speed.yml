@@ -36,6 +36,8 @@ jobs:
         run: target/release/lumen pull nli-deberta-v3-xsmall
       - name: Scores do not depend on composition or order
         run: cargo test --release --locked -p lumen-cli --test verify_equivalence -- --ignored --nocapture
+      - name: A trained checkpoint installs, loads and fails cleanly when corrupt
+        run: cargo test --release --locked -p lumen-cli --test model_dropin -- --ignored --nocapture
       - name: Build base
         run: |
           git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"

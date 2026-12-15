@@ -272,7 +272,8 @@ impl Engine {
         }
         self.strict_verifier(id).await.map_err(|e| {
             VerifyError::Unavailable(format!(
-                "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+                "verifier '{id}' cannot load ({e}); {}",
+                lumen_models::install_hint(id)
             ))
         })
     }

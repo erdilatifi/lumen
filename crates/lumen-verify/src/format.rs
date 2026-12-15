@@ -157,6 +157,23 @@ pub struct VerifierInfo {
     pub escalation: Option<EscalationInfo>,
 }
 
+pub const TIER_FAST: &str = "fast";
+pub const TIER_ACCURATE: &str = "accurate";
+pub const TIER_LEXICAL: &str = "lexical";
+
+impl VerifierInfo {
+    pub fn tier_of(&self, sentence_backend: Option<&str>) -> &'static str {
+        let answered = sentence_backend.unwrap_or(&self.backend);
+        if answered == TIER_LEXICAL {
+            return TIER_LEXICAL;
+        }
+        match &self.escalation {
+            Some(e) if e.backend == answered && e.backend != self.backend => TIER_ACCURATE,
+            _ => TIER_FAST,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct SentenceReport {
     pub index: usize,
@@ -294,5 +311,41 @@ impl Summary {
             VerdictName::Uncertain => &mut self.uncertain,
         };
         *slot += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(backend: &str, escalation: Option<&str>) -> VerifierInfo {
+        VerifierInfo {
+            name: "lumen-verify".into(),
+            version: "0".into(),
+            backend: backend.into(),
+            backend_sha256: None,
+            calibration: None,
+            mode: "m".into(),
+            uncertain_margin: 0.0,
+            assurance: None,
+            escalation: escalation.map(|e| EscalationInfo {
+                backend: e.into(),
+                backend_sha256: None,
+                low: 0.3,
+                high: 0.9,
+                escalated: 1,
+            }),
+        }
+    }
+
+    #[test]
+    fn the_tier_that_answered_follows_the_sentence_backend() {
+        let v = info("fast-model", Some("strong-model"));
+        assert_eq!(v.tier_of(None), TIER_FAST);
+        assert_eq!(v.tier_of(Some("fast-model")), TIER_FAST);
+        assert_eq!(v.tier_of(Some("strong-model")), TIER_ACCURATE);
+        assert_eq!(info("fast-model", None).tier_of(None), TIER_FAST);
+        assert_eq!(info("lexical", None).tier_of(None), TIER_LEXICAL);
+        assert_eq!(info("same", Some("same")).tier_of(Some("same")), TIER_FAST);
     }
 }

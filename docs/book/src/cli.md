@@ -21,6 +21,7 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen audit [--limit 50]` | Latest changes made through the API: who, method, path and status. |
 | `lumen openapi` | Print the OpenAPI document. |
 | `lumen pull [model]` | Download a model ahead of first use and check its hashes, such as `lumen pull nli-deberta-v3-xsmall` for the verifier. With no model it fetches the extractive reader `tinyroberta-squad2`. The ids are in [Models and licences](models.md). |
+| `lumen models install <dir> [--as <name>]` | Install a trained verifier checkpoint into `<models>/backends/<name>/` after checking `model.onnx` against `onnx_sha256` and scoring a probe pair. See [Install a trained checkpoint](models.md#install-a-trained-checkpoint). |
 | `lumen proxy --upstream <url>` | An OpenAI-compatible proxy on port 7702 that verifies each reply against the evidence in its request. See [Verifying proxy](proxy.md). |
 | `lumen collection list` / `lumen collection groups <collection> [groups]` | List collections, or set the comma-separated read groups of one; with no groups it is open. |
 | `lumen evidence <record\|check\|export\|import>` | Build, re-check and export portable evidence records; sends nothing. See [Evidence records](evidence.md). |

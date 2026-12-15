@@ -392,6 +392,11 @@ Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs l
         )]
         model: String,
     },
+    #[command(about = "Manage trained verifier checkpoints")]
+    Models {
+        #[command(subcommand)]
+        action: ModelsAction,
+    },
     #[command(about = "Delete old document revisions that nothing cites")]
     Gc {
         #[arg(
@@ -453,6 +458,22 @@ enum IndexAction {
     List,
     #[command(about = "Remove an index")]
     Rm { id: String },
+}
+
+#[derive(Subcommand)]
+enum ModelsAction {
+    #[command(
+        about = "Install a trained verifier checkpoint into <models>/backends/<name> after checking its hash and scoring a probe pair"
+    )]
+    Install {
+        #[arg(help = "Folder with backend.json, model.onnx, tokenizer.json and config.json")]
+        dir: std::path::PathBuf,
+        #[arg(
+            long = "as",
+            help = "Name to install it under; the default is the name in backend.json. Use it with --backend, verify.model or verify.cascade.model"
+        )]
+        name: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1352,6 +1373,25 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             println!("{model} is in {}", dir.display());
             Ok(())
         }
+        Command::Models { action } => match action {
+            ModelsAction::Install { dir, name } => {
+                let installed =
+                    lumen_models::install_backend(&dir, name.as_deref(), &config.models_dir)?;
+                println!(
+                    "{} {} ({} MiB, sha256 {})\nuse it with --backend {}, verify.model or verify.cascade.model",
+                    if installed.replaced {
+                        "replaced"
+                    } else {
+                        "installed"
+                    },
+                    installed.dir.display(),
+                    installed.bytes / (1 << 20),
+                    installed.sha256,
+                    installed.name
+                );
+                Ok(())
+            }
+        },
         Command::Gc { days } => {
             let store = lumen_store::Store::open(&config.db_path())?;
             let cutoff = lumen_core::now_ms() - i64::from(days) * 86_400_000;

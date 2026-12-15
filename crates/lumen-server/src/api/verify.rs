@@ -108,7 +108,10 @@ pub async fn verify(
             problem(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "verify/model-unavailable",
-                format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
+                format!(
+                    "verifier '{id}' is unavailable ({err}); {}",
+                    lumen_models::install_hint(&id)
+                ),
             )
         })?;
         let mut checker = Checker::new(verifier, sha256);

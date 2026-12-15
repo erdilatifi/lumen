@@ -5,6 +5,7 @@ mod download;
 mod guard;
 mod hardware;
 mod hash;
+mod install;
 mod judge;
 mod lexical;
 #[cfg(feature = "onnx")]
@@ -13,13 +14,16 @@ mod profile;
 mod registry;
 mod wait;
 
-pub use backend::{BackendRecord, Input, Output, RECORD, backend_dir};
+pub use backend::{
+    BackendRecord, Input, Output, RECORD, backend_dir, install_hint, verify_weights,
+};
 pub use batcher::{EmbedBatcher, Queued};
 pub use cpu::{CpuBudget, OrtPool, cpu_budget, ort_pool};
 pub use download::models_dir;
 pub use guard::{ModelsError, admit_verifier, fits, need_mb};
 pub use hardware::Hardware;
 pub use hash::HashEmbedder;
+pub use install::{Installed, install_backend};
 pub use judge::{JudgeRecord, LlmJudge};
 pub use lexical::{LexicalReranker, LexicalVerifier};
 pub use profile::{

@@ -34,6 +34,33 @@ The `hash-256` embedder and the `lexical` reranker and verifier are code, not do
 
 A verifier added with `lumen-lab backend-export` records its own `licence` and `source` in `backend.json`; check them before you share the directory.
 
+## Install a trained checkpoint
+
+A checkpoint folder holds `backend.json`, `model.onnx`, `tokenizer.json` and `config.json`. One command puts it where `verify.model` and `verify.cascade.model` can name it:
+
+```powershell
+lumen models install ./btm-g-base-s2 --as student-base
+```
+
+The command refuses the folder before copying anything when `model.onnx` is missing or its SHA-256 differs from `onnx_sha256` in `backend.json`, when the name is a built-in id such as `nli-deberta-v3-xsmall`, or when a file is missing. It copies into a staging folder, loads the copy and scores a probe pair, and only then replaces `<models>/backends/<name>/`; a failure leaves an earlier install of the same name untouched. `--as` rewrites `name` in the installed `backend.json`, which is the name reports carry.
+
+Every later load re-hashes `model.onnx` against `backend.json`. A file that was edited or truncated after installing stops the verifier with "model.onnx is corrupt or was changed after export" and the fix, `lumen models install <checkpoint folder> --as <name>`; Lumen does not fall back to another model, because that would change verdicts without telling anyone.
+
+The installed model's SHA-256 is the version. `verifier.backend_sha256` in each report and `model_id` (`verifier:<name>@sha256:<hash>`) on each captured claim row carry it.
+
+Two tiers can be set apart. `verify.model` is the fast tier that checks every sentence. `verify.cascade.model` is the strong tier; with `assurance: high` it re-judges sentences whose fast score lies between `low` and `high`.
+
+```yaml
+verify:
+  model: student-small
+  cascade:
+    model: student-base
+    low: 0.3
+    high: 0.9
+```
+
+A report's `sentences[].backend` names the model that answered each sentence when the cascade is in play. A captured claim row records the answering tier under `scores.answered` (`tier` is `fast`, `accurate` for the strong tier, or `lexical`, and `model` the backend id).
+
 ## Bring your own checker
 
 `verify.model` can name any checker in `<models folder>/backends/<name>/`, so a stronger model than the shipped one can do the checking. Two kinds are read:
