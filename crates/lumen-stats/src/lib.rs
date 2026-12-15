@@ -1,13 +1,16 @@
 mod betting;
 mod binomial;
+pub mod calibrate;
 mod certificate;
 mod error;
+pub mod gate;
 pub mod labels;
 mod ltt;
 mod mondrian;
 mod monitor;
 mod noise;
 mod ppi;
+pub mod recipe;
 mod special;
 
 pub use betting::{ConfidenceSequence, EProcess};
