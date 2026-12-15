@@ -113,6 +113,16 @@ impl Store {
         .map_err(db)
     }
 
+    pub fn register_labeller(&self, id: &str, principal: &str) -> Result<()> {
+        self.write()
+            .execute(
+                "INSERT OR IGNORE INTO labellers (id, principal, created_at) VALUES (?1, ?2, ?3)",
+                params![id, principal, now_ms()],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
         self.read()
             .query_row(

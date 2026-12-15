@@ -876,11 +876,14 @@ async fn a_proxied_claim_is_disputed_inline_and_reaches_the_blind_queue() {
     assert_eq!(next["item"]["sources"][0]["text"], SOURCE);
 }
 
-#[tokio::test]
-async fn controls_are_planted_in_the_same_score_bands_as_the_queue_and_the_band_is_stored() {
+async fn band_run() -> ([u32; 3], [u32; 3]) {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path(), plain(0.5, 200));
     let bob = key(&engine, "bob", Role::Editor);
+    engine
+        .store
+        .register_labeller("fixed-labeller", &principal(&engine, "bob"))
+        .unwrap();
     let real = |score: f64| Seeded {
         verdict: "unsupported",
         score,
@@ -925,9 +928,16 @@ async fn controls_are_planted_in_the_same_score_bands_as_the_queue_and_the_band_
         .await;
         assert_eq!(status, StatusCode::OK);
     }
+    (reals, controls)
+}
+
+#[tokio::test]
+async fn controls_are_planted_in_the_same_score_bands_as_the_queue_and_the_band_is_stored() {
+    let (reals, controls) = band_run().await;
+    assert_eq!(band_run().await, (reals, controls), "same ids, same counts");
     let total = |h: &[u32; 3]| f64::from(h.iter().sum::<u32>());
     assert!(
-        total(&reals) >= 30.0 && total(&controls) >= 25.0,
+        total(&reals) >= 40.0 && total(&controls) >= 30.0,
         "{reals:?} {controls:?}"
     );
     for k in 0..3 {
