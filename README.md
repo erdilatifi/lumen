@@ -139,6 +139,12 @@ Without an LLM, answers are extractive: Lumen copies the best sentences from the
 
 How the pipeline and the crates fit together is on the [architecture page](docs/book/src/architecture.md).
 
+## Sharing is off by default
+
+**Nothing is shared unless you consent**, claim by claim. Labels, traces and local models are stored in your deployment, and Lumen has no code that uploads labels or share packages. (What a configured language model receives when it writes an answer is set by the collection's LLM policy.)
+
+If you want to contribute reviewed claims to a shared dataset, the Share screen shows each one redacted, exactly as it would be packaged, with the [contributor data agreement](crates/lumen-server/src/share/licence.md) (a draft, not yet legally reviewed). `lumen share preview` and `lumen share package` then write a signed file on your machine; you decide whether to hand it to anyone. The shared service that would receive it does not exist yet. Consent can be withdrawn. Details: [command line](docs/book/src/cli.md#sharing-claims), [ADR 0023](docs/adr/0023-shared-learning-local-side.md).
+
 ## Limits
 
 - **The default pipeline answers questions it should refuse.** In one read of held-out questions with the shipped default and a mock LLM, it answered 7 of 8 unanswerable questions on the Rust docs and 10 of 16 on rmcp, and 57.0% and 36.5% of shown answers counted as wrong under a lexical rule, not a judge (synthetic-retrieval-labelled; [claim 79](docs/claims-ledger.md#claim-79)). Retrieval on the same questions gave recall@2k 0.901 and 0.949 (synthetic-retrieval-labelled; [claim 78](docs/claims-ledger.md#claim-78)). The old default was not run on them, so neither figure shows a change.
@@ -165,7 +171,7 @@ PDFs are read for their text layer, so tables and multi-column layouts can come 
 
 ## Licence
 
-Apache-2.0 ([`LICENSE`](LICENSE)). The default pipeline loads IBM's `granite-embedding-small-english-r2` and `granite-reranker-english-r2` (Apache-2.0, trained without MS MARCO) and the `nli-deberta-v3-xsmall` verifier (Apache-2.0, fine-tuned on SNLI and MultiNLI). The pipeline before M49, `configs/pipelines/m48-default.yaml`, used `ms-marco-minilm-l6`, whose MS MARCO training data allows non-commercial research use only; claims 78 and 79 are measured with the shipped default, and the figures marked "old default" were taken with this one and not repeated. The [models page](docs/book/src/models.md) lists every model's licence and training data, and [ADR 0019](docs/adr/0019-commercial-default-models.md) records the audit and its measured cost.
+Apache-2.0 ([`LICENSE`](LICENSE)); the project names are covered by a draft [trademark policy](docs/legal/trademark-policy.md). The default pipeline loads IBM's `granite-embedding-small-english-r2` and `granite-reranker-english-r2` (Apache-2.0, trained without MS MARCO) and the `nli-deberta-v3-xsmall` verifier (Apache-2.0, fine-tuned on SNLI and MultiNLI). The pipeline before M49, `configs/pipelines/m48-default.yaml`, used `ms-marco-minilm-l6`, whose MS MARCO training data allows non-commercial research use only; claims 78 and 79 are measured with the shipped default, and the figures marked "old default" were taken with this one and not repeated. The [models page](docs/book/src/models.md) lists every model's licence and training data, and [ADR 0019](docs/adr/0019-commercial-default-models.md) records the audit and its measured cost.
 
 The recorded demo in `web/public/replay` and the benchmark claims in `benchmarks/labels` contain text from [The Rust Programming Language](https://github.com/rust-lang/book) and [The Rust Reference](https://github.com/rust-lang/reference), both © the Rust Project Developers and licensed under MIT or Apache-2.0. Corpus B, [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk), is fetched at a pinned commit and not redistributed.
 

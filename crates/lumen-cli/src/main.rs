@@ -6,6 +6,7 @@ mod learn;
 mod learn_engine;
 mod proxy;
 mod settings;
+mod share;
 mod stats;
 mod verify;
 
@@ -383,6 +384,11 @@ Records follow lumen-evidence/0.1 (schemas/evidence-0.1.json). Everything runs l
     Learn {
         #[command(subcommand)]
         action: learn::LearnAction,
+    },
+    #[command(about = "Choose, redact and package claims to share; writes files, sends nothing")]
+    Share {
+        #[command(subcommand)]
+        action: share::ShareAction,
     },
     #[command(about = "Statistics over exported reference answers")]
     Stats {
@@ -1365,6 +1371,12 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 std::process::exit(i32::from(verify::INPUT_ERROR));
             }
         },
+        Command::Share { action } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            learn::print(share::run(&store, &config.data_dir, &action))
+        }
         Command::Learn {
             action: learn::LearnAction::Labels(args),
         } => {

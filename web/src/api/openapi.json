@@ -114,6 +114,97 @@
         }
       }
     },
+    "/v1/claims/{id}/consent": {
+      "put": {
+        "tags": [
+          "share"
+        ],
+        "operationId": "share_consent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareConsentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "consent is recorded for exactly the previewed text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareItem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no claim this caller reviewed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the text changed since the preview, the licence is not the current one, or the claim may not be shared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "share"
+        ],
+        "operationId": "share_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "consent is withdrawn; an already packaged record is queued for a signed withdrawal request"
+          },
+          "404": {
+            "description": "no claim this caller reviewed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/claims/{id}/judgements": {
       "post": {
         "tags": [
@@ -163,6 +254,56 @@
           },
           "409": {
             "description": "this caller already judged this claim inline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/claims/{id}/share": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "operationId": "share_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharePreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "a preview with these redaction terms; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareItem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no claim this caller reviewed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1011,6 +1152,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/share/claims": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "operationId": "share_claims",
+        "responses": {
+          "200": {
+            "description": "the caller's reviewed claims that have a trusted label, redacted exactly as they would be packaged; nothing is sent anywhere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareList"
                 }
               }
             }
@@ -5330,6 +5491,162 @@
             "type": "string"
           }
         }
+      },
+      "ShareConsentBody": {
+        "type": "object",
+        "required": [
+          "licence",
+          "content_hash"
+        ],
+        "properties": {
+          "content_hash": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "redact": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ShareItem": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "claim",
+          "evidence",
+          "label",
+          "model",
+          "reliability",
+          "found",
+          "possible_names",
+          "redact",
+          "content_hash",
+          "state",
+          "waiting_for"
+        ],
+        "properties": {
+          "blocked": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claim": {
+            "type": "string"
+          },
+          "claim_id": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "found": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "label": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "possible_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redact": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reliability": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ShareState"
+          },
+          "waiting_for": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ShareLicence": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareList": {
+        "type": "object",
+        "required": [
+          "licence",
+          "claims",
+          "pending_withdrawals"
+        ],
+        "properties": {
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareItem"
+            }
+          },
+          "licence": {
+            "$ref": "#/components/schemas/ShareLicence"
+          },
+          "pending_withdrawals": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SharePreviewBody": {
+        "type": "object",
+        "properties": {
+          "redact": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ShareState": {
+        "type": "string",
+        "enum": [
+          "not_shared",
+          "shared",
+          "stale"
+        ]
       },
       "Signals": {
         "type": "object",

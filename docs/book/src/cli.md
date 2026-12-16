@@ -155,3 +155,20 @@ Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`
 | `guards-set`, `guards-check` | Build the typed-guard check sets, then read their test half once and report per-kind fire and hold rates. |
 | `swapset`, `swap-t1` | Build the extended constructed swap set from committed corpora, then test T1 on its test half. |
 | `bakeoff-sample`, `bakeoff-power`, `bakeoff-report` | Pick the registered bake-off sample from a logged fit read, compute the smallest detectable AUROC gain, then rank backends, bound guard false fires, fit the combiner and apply the default-backend rule. |
+
+## Sharing claims
+
+Nothing is shared unless a reviewer consents to that claim, on the Share screen of the web app or through `PUT /v1/claims/{id}/consent`. These commands work on the local database and write files; none of them sends anything.
+
+| Command | What it does |
+| --- | --- |
+| `lumen share preview` | Prints the records as they would be packaged, the claims rejected with the reason, and an `approval` value for this batch. `--eval-set FILE` adds a JSON, JSONL or text file of evaluation items to reject matches against; `--claim ID` selects claims and fails if one may not be shared. |
+| `lumen share package --approve VALUE --out FILE` | Writes the signed package. It fails when the batch changed since the preview or the file exists. |
+| `lumen share verify FILE` | Checks the signature and prints the contents. |
+| `lumen share withdraw --claim ID` | Withdraws every consent for a claim. `--record ID` does it for a packaged record whose claim was deleted. |
+| `lumen share withdrawals --out FILE` | Writes a signed withdrawal request for the withdrawn records. |
+| `lumen share status` | Lists what was packaged and which collections are blocked. |
+| `lumen share block NAME` / `unblock NAME` | Keeps a collection out of every package, for data under terms that forbid training. |
+
+A package is rejected for a claim without consent from every reviewer whose label counts, for one that names Decido-1, for one that matches an evaluation set of this deployment, and for one in a blocked collection. These checks are local and do not replace reading the preview: redaction is pattern based and can miss personal data. The signing key is `share.key` in the data directory; keep it, because a withdrawal must be signed with the key that signed the package.
+

@@ -22,6 +22,7 @@ pub mod proxy;
 pub mod rerank;
 pub mod retrieve;
 pub mod review;
+pub mod share;
 pub mod symbols;
 
 pub use config::ServerConfig;
