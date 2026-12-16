@@ -38,7 +38,7 @@ jobs:
           mkdir -p "$out"
           uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/base"
           uv run --no-sync lumen-lab learn parity-study --base "$RUNNER_TEMP/base" --work "$RUNNER_TEMP/study" --report "$out/linux-parity-study.json" $SEARCH
-          { nproc; grep -m1 "model name" /proc/cpuinfo; grep -o -m1 "avx512_vnni\|avx_vnni" /proc/cpuinfo; free -b; } > "$out/linux-parity-machine.txt"
+          { nproc; grep -m1 "model name" /proc/cpuinfo; { grep -o -m1 "avx512_vnni\|avx_vnni" /proc/cpuinfo || echo "no vnni"; }; free -b; } > "$out/linux-parity-machine.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

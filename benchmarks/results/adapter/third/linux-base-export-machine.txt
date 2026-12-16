@@ -1,0 +1,5 @@
+4
+model name	: INTEL(R) XEON(R) PLATINUM 8573C
+               total        used        free      shared  buff/cache   available
+Mem:     16758390784  1083572224 10141810688    53788672  5948387328 15674818560
+Swap:     3221221376           0  3221221376
