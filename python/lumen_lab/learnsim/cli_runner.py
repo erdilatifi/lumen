@@ -42,8 +42,10 @@ class LumenCli:
     def fit(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self.run(["learn", "fit"], json.dumps(payload))
 
-    def memory(self, entries: list[dict[str, Any]], routes: list[dict[str, Any]]) -> dict[str, Any]:
-        return self.run(["learn", "memory"], json.dumps({"entries": entries, "routes": routes}))
+    def memory(
+        self, entries: list[dict[str, Any]], routes: list[dict[str, Any]], gates: list[list[bool]] | None = None
+    ) -> dict[str, Any]:
+        return self.run(["learn", "memory"], json.dumps({"entries": entries, "routes": routes, "gates": gates or []}))
 
     def calibrate(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = self.run(["learn", "calibrate"], json.dumps({"calls": calls}))["results"]

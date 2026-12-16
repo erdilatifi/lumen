@@ -1000,4 +1000,56 @@ async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
         events.iter().filter(|e| e.kind == "consolidation").count(),
         2
     );
+    let names: Vec<&str> = done.steps.iter().map(|s| s.name.as_str()).collect();
+    let at = |name| names.iter().position(|n| *n == name).unwrap();
+    assert!(at("probes") < at("calibration") && at("calibration") < at("gates"));
+}
+
+#[tokio::test]
+async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let now = lumen_core::now_ms();
+    assert!(
+        engine
+            .store
+            .try_lease("consolidation", "other process", now, 60_000)
+            .unwrap()
+    );
+    assert!(
+        lumen_server::consolidate::run(engine.clone(), &|| false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    engine
+        .store
+        .release_lease("consolidation", "other process")
+        .unwrap();
+    let (job, _) = engine.store.create_job("ingest", None, None).unwrap();
+    engine
+        .store
+        .update_job(&job.id, "running", 0.1, None)
+        .unwrap();
+    assert!(
+        lumen_server::consolidate::run(engine.clone(), &|| false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    engine.store.update_job(&job.id, "done", 1.0, None).unwrap();
+    assert!(
+        lumen_server::consolidate::run(engine.clone(), &|| false)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn health_checks_and_the_learning_panel_do_not_count_as_use() {
+    assert!(!lumen_server::api::wakes("/health"));
+    assert!(!lumen_server::api::wakes("/metrics"));
+    assert!(!lumen_server::api::wakes("/v1/learn"));
+    assert!(lumen_server::api::wakes("/v1/query"));
 }

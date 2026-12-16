@@ -90,14 +90,17 @@ A control judgement is stored on the base claim's `claim_id` with `label_type = 
 
 ### Memory and nightly consolidation
 
-A trusted label is remembered for the pair of claim and evidence it was given on. The evidence includes each source's id, revision and span, so a new revision of a source matches nothing. When a later claim of the same pair is captured, its row records the remembered verdict under `artefacts.memory` and is audit-drawn twice as often. The served verdict does not change in this version.
+A trusted label is remembered for the pair of claim and evidence it was given on. The evidence includes each source's id, revision and span, so a new revision of a source matches nothing, and a claim with no evidence is never remembered. When a later claim of the same pair is captured, its row records the remembered verdict under `artefacts.memory` and is audit-drawn twice as often.
 
-While `lumen serve` runs, a consolidation starts once a day at the set UTC hour, after the server has had no request for the idle time, on mains power (read on Linux and Windows) and with enough free memory. It runs the label model, refits calibration, updates near-memory features, counts where each disagreement is routed, lists contradicting trusted claims, makes and scores probes, and records a report the Observatory shows. It stops at the next step when free memory drops below the minimum. `lumen learn consolidate` runs it now.
+In answers, a remembered verdict that differs from the checker's is served only after the collection's own audit labels show that remembered verdicts beat the checker: the memory gate needs at least eight audited cases where they disagreed and the reviewer sided with memory before the first switch, and it goes back to shadow if memory later loses. A served sentence is marked "reviewed" with the date of the review; its checker score is unchanged. The Observatory's learning panel shows each collection's gate as `shadow` or `served` with its right and wrong counts. `/v1/verify`, the proxy and certified responses always keep the checker's verdict.
+
+While `lumen serve` runs, a consolidation starts once a day at the set UTC hour, after the server has had no request for the idle time (health checks, metrics and the learning panel do not count), on mains power (read on Linux and Windows), with enough free memory and with no ingest job or index build running. Only one consolidation runs at a time, also across processes. It runs the label model, refits calibration, updates near-memory features, counts where each disagreement is routed, lists contradicting trusted claims, makes and scores probes, and records a report the Observatory shows. It stops at the next step when free memory drops below the minimum. `lumen learn consolidate` runs it now.
 
 Probes are mutated copies of trusted supported claims, kept apart from claims and judgements: they never train a model and never enter a risk estimate. Only negation probes are made, because it is the one mutation type whose human-label agreement meets the 0.97 bar (design section 6.9).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |
 | `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly run off. |
 | `LUMEN_LEARNING_CONSOLIDATE_HOUR` | `2` | UTC hour of the run, 0 to 23. |
 | `LUMEN_LEARNING_IDLE_SECONDS` | `300` | Quiet time needed before the run. |

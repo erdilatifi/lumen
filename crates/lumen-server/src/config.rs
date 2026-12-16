@@ -39,6 +39,7 @@ pub struct ConsolidationConfig {
     pub hour_utc: u32,
     pub idle_seconds: u64,
     pub min_free_mb: u64,
+    pub serve_memory: bool,
 }
 
 impl Default for ConsolidationConfig {
@@ -48,6 +49,7 @@ impl Default for ConsolidationConfig {
             hour_utc: 2,
             idle_seconds: 300,
             min_free_mb: 1024,
+            serve_memory: true,
         }
     }
 }
@@ -144,6 +146,7 @@ fn consolidation() -> ConsolidationConfig {
         hour_utc: read("LUMEN_LEARNING_CONSOLIDATE_HOUR", default.hour_utc.into()).min(23) as u32,
         idle_seconds: read("LUMEN_LEARNING_IDLE_SECONDS", default.idle_seconds),
         min_free_mb: read("LUMEN_LEARNING_MIN_FREE_MB", default.min_free_mb),
+        serve_memory: env("LUMEN_LEARNING_MEMORY").is_none_or(|v| v != "0" && v != "false"),
     }
 }
 

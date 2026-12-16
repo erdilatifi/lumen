@@ -20,3 +20,25 @@ CREATE TABLE IF NOT EXISTS probes (
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS probes_by_scope ON probes(scope);
+
+CREATE TABLE IF NOT EXISTS probe_attempts (
+    claim_id TEXT PRIMARY KEY REFERENCES claims(id) ON DELETE CASCADE,
+    made INTEGER NOT NULL,
+    attempted_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS memory_gates (
+    scope TEXT PRIMARY KEY,
+    applies INTEGER NOT NULL,
+    wins INTEGER NOT NULL,
+    losses INTEGER NOT NULL,
+    e_value REAL NOT NULL,
+    switches INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS leases (
+    name TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+);

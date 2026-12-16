@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 pub const TWO_LABELLERS: usize = 2;
 pub const LOOSEN_TAU: f64 = 0.99;
 pub const NEIGHBOURS: usize = 8;
+pub const GATE_BET: f64 = 0.5;
+pub const GATE_DELTA: f64 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
@@ -33,6 +35,44 @@ pub fn apply(entry: &Entry, shipped_supported: bool, active_labellers: usize) ->
         (true, false) => Some(Effect::Tightens),
         _ => may_loosen(entry, active_labellers).then_some(Effect::Loosens),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Gate {
+    pub applies: bool,
+    pub wins: usize,
+    pub losses: usize,
+    pub e_value: f64,
+    pub switches: usize,
+}
+
+pub fn gate(outcomes: &[bool]) -> Gate {
+    let mut state = Gate {
+        applies: false,
+        wins: 0,
+        losses: 0,
+        e_value: 1.0,
+        switches: 0,
+    };
+    for &right in outcomes {
+        if right {
+            state.wins += 1;
+        } else {
+            state.losses += 1;
+        }
+        let favours = right != state.applies;
+        state.e_value *= if favours {
+            1.0 + GATE_BET
+        } else {
+            1.0 - GATE_BET
+        };
+        if state.e_value >= 1.0 / GATE_DELTA {
+            state.applies = !state.applies;
+            state.e_value = 1.0;
+            state.switches += 1;
+        }
+    }
+    state
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -179,6 +219,25 @@ mod tests {
             Some(Effect::Loosens)
         );
         assert_eq!(apply(&entry(true, 1, 0.5), true, 3), Some(Effect::Confirms));
+    }
+
+    #[test]
+    fn memory_applies_only_once_its_audited_flips_beat_the_checker_and_stops_when_they_lose() {
+        let none = gate(&[]);
+        assert!(!none.applies && none.e_value == 1.0);
+        let seven = gate(&[true; 7]);
+        assert!(!seven.applies, "{seven:?}");
+        let eight = gate(&[true; 8]);
+        assert!(eight.applies && eight.switches == 1 && eight.e_value == 1.0);
+        let coin: Vec<bool> = (0..400).map(|i| i % 2 == 0).collect();
+        assert!(!gate(&coin).applies);
+        let mut worse = vec![true; 8];
+        worse.extend([false; 8]);
+        let back = gate(&worse);
+        assert!(!back.applies && back.switches == 2 && back.wins == 8 && back.losses == 8);
+        let mut mixed = vec![true; 8];
+        mixed.extend([false, true, false, true]);
+        assert!(gate(&mixed).applies);
     }
 
     #[test]

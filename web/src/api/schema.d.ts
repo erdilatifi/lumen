@@ -701,6 +701,7 @@ export interface components {
             clause_decided?: boolean;
             end: number;
             evidence: components["schemas"]["EvidenceSpan"][];
+            memory?: components["schemas"]["Remembered"] | null;
             /** Format: float */
             score: number;
             sentence: string;
@@ -1096,6 +1097,17 @@ export interface components {
         };
         /** @enum {string} */
         LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
+        MemoryGate: {
+            applies: boolean;
+            /** Format: double */
+            e_value: number;
+            losses: number;
+            scope: string;
+            switches: number;
+            /** Format: int64 */
+            updated_at: number;
+            wins: number;
+        };
         MonitorInfo: {
             action?: string | null;
             /** Format: double */
@@ -1359,6 +1371,14 @@ export interface components {
             report: components["schemas"]["ReanchorReport"];
             spans: components["schemas"]["Remap"][];
         };
+        Remembered: {
+            checker: components["schemas"]["Verdict"];
+            checker_status?: components["schemas"]["ClaimStatus"] | null;
+            claim_id: string;
+            supported: boolean;
+            /** Format: int64 */
+            verified_at: number;
+        };
         Report: {
             certificate?: components["schemas"]["CertificateInfo"] | null;
             format: string;
@@ -1555,6 +1575,7 @@ export interface components {
             /** Format: double */
             global_cut: number;
             holdout: number;
+            memory?: components["schemas"]["MemoryGate"] | null;
             probability_at_cut?: components["schemas"]["Interval"] | null;
             risk?: components["schemas"]["Interval"] | null;
             scope: string;

@@ -30,6 +30,13 @@ describe("LearnPanel", () => {
     expect(screen.getByText("audit ×2")).toBeInTheDocument();
     expect(screen.getByText("needs 50 labels")).toBeInTheDocument();
     expect(screen.getByText(/1 total/)).toBeInTheDocument();
+    expect(screen.getByText("shadow · no audited flips")).toBeInTheDocument();
+  });
+
+  it("says whether remembered verdicts are served and how their audited flips went", () => {
+    const memory = { scope: "collection:c1", applies: true, wins: 9, losses: 1, e_value: 1, switches: 1, updated_at: 1 };
+    render(<LearnView status={{ alpha: 0.05, scopes: [{ ...scope, memory }] }} names={new Map()} />);
+    expect(screen.getByText("served · 9 right · 1 wrong")).toBeInTheDocument();
   });
 
   it("shows the last consolidation and why the compute went where it did", () => {

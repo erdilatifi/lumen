@@ -33,11 +33,20 @@ def test_repeats_redraw_only_pairs_that_already_arrived() -> None:
 
 
 def test_labels_that_disagree_are_not_remembered() -> None:
-    claim = collection().stream[0]
-    yes = Item(0, claim, 0.02, 1.0, True, True, 0.0, votes=[(1, True), (2, True)], trusted=True, pessimistic=0.97)
-    no = Item(0, claim, 0.02, 1.0, True, True, 0.0, votes=[(3, False)], trusted=False)
+    yes = (True, 0.97, [(1, True), (2, True)])
+    no = (False, 0.99, [(3, False)])
     assert s5b.entry_of([yes]) == {"supported": True, "supporting_blind": 2, "pessimistic": 0.97}
     assert s5b.entry_of([yes, no]) is None
+
+
+def test_memory_knows_only_the_labels_it_had_on_the_day() -> None:
+    claim = collection().stream[0]
+    item = Item(0, claim, 0.02, 1.0, True, True, 0.0, votes=[(1, True), (2, False), (3, False)])
+    item.history = [(2, "trusted", True, 0.96, 1), (5, "pending", None, 0.96, 2), (7, "trusted", False, 0.98, 3)]
+    assert s5b.known_on(item, 2) is None
+    assert s5b.known_on(item, 3) == (True, 0.96, [(1, True)])
+    assert s5b.known_on(item, 6) is None
+    assert s5b.known_on(item, 8) == (False, 0.98, [(1, True), (2, False), (3, False)])
 
 
 def test_dropped_evidence_keeps_the_truth_and_looks_unsupported() -> None:
@@ -83,4 +92,7 @@ def test_the_whole_run_works_on_a_synthetic_pool() -> None:
     out9 = s5b.h9(pool, cli, [0])
     assert out7["budgets"]["all"]["runs"][0]["changed_without_repeats"] == 0
     assert out7["budgets"]["all"]["runs"][0]["repeats"] > 0
+    gated = out7["budgets"]["all"]["runs"][0]["gated"]
+    assert gated["changed"] <= out7["budgets"]["all"]["runs"][0]["changed"]
+    assert gated["first_day"] is None or gated["audited_flips"] >= 8
     assert out9["checkpoints"]["all"]["pairs"] == 1

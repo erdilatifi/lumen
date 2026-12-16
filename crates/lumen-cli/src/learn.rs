@@ -86,7 +86,7 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
     },
     #[command(
         about = "Run the memory and error-routing rules on JSON",
-        long_about = "Run the episodic-memory rules and the error-routing table on JSON and print the result.\n\nINPUT is {\"entries\": [{\"entry\": {\"supported\", \"supporting_blind\", \"pessimistic\"}, \"shipped_supported\", \"active_labellers\"}], \"routes\": [{\"label_supported\", \"shipped_supported\", \"shown\", \"several_claims\", \"near_threshold\"}]}. Exit codes: 0 done, 2 input error."
+        long_about = "Run the episodic-memory rules and the error-routing table on JSON and print the result.\n\nINPUT is {\"entries\": [{\"entry\": {\"supported\", \"supporting_blind\", \"pessimistic\"}, \"shipped_supported\", \"active_labellers\"}], \"routes\": [{\"label_supported\", \"shipped_supported\", \"shown\", \"several_claims\", \"near_threshold\"}], \"gates\": [[true, false]]}. Each gate is the serving gate over audited memory flips in label order, true where the remembered verdict was right. Exit codes: 0 done, 2 input error."
     )]
     Memory {
         #[arg(help = "A JSON file, or - for stdin")]

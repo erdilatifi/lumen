@@ -36,35 +36,60 @@ def repeat_stream(col: Collection, seed: int) -> Collection:
     return Collection(col.name, out, col.holdout, col.eval)
 
 
-def entry_of(items: Sequence[Item]) -> dict[str, Any] | None:
-    values = {i.trusted for i in items}
+def known_on(item: Item, day: int) -> tuple[bool, float, list[tuple[int, bool]]] | None:
+    state = None
+    for when, status, trusted, pessimistic, votes in item.history:
+        if when >= day:
+            break
+        state = (status, trusted, pessimistic, votes)
+    if state is None or state[0] != "trusted" or state[1] is None:
+        return None
+    return state[1], state[2], item.votes[: state[3]]
+
+
+def entry_of(known: Sequence[tuple[bool, float, list[tuple[int, bool]]]]) -> dict[str, Any] | None:
+    values = {supported for supported, _, _ in known}
     if len(values) != 1:
         return None
-    last = items[-1]
+    supported, pessimistic, _ = known[-1]
     return {
-        "supported": bool(last.trusted),
-        "supporting_blind": len({k for i in items for k, said in i.votes if said}),
-        "pessimistic": last.pessimistic,
+        "supported": supported,
+        "supporting_blind": len({k for _, _, votes in known for k, said in votes if said}),
+        "pessimistic": pessimistic,
     }
 
 
-def memory_rows(trace: Trace) -> list[tuple[int, Claim, dict[str, Any] | None, bool]]:
-    released: dict[tuple[int, int], list[Item]] = {}
+Row = tuple[int, Claim, dict[str, Any] | None, bool, int, Item | None]
+
+
+def arrival_items(trace: Trace) -> list[Item | None]:
+    out: list[Item | None] = []
+    drawn = iter(trace.items)
+    for _, _, _, _, audit, active in trace.stream_units:
+        out.append(next(drawn) if audit or active else None)
+    return out
+
+
+def memory_rows(trace: Trace) -> list[Row]:
+    labelled: dict[tuple[int, int], list[Item]] = {}
     for item in trace.items:
-        if item.released_day is not None and item.status == "trusted":
-            released.setdefault((item.collection, item.claim.index), []).append(item)
+        if item.history:
+            labelled.setdefault((item.collection, item.claim.index), []).append(item)
     seen: set[tuple[int, int]] = set()
-    rows = []
+    rows: list[Row] = []
+    own = iter(arrival_items(trace))
     for batch in trace.batches:
         for c, arrivals in batch.arrivals.items():
             for claim in arrivals:
+                item = next(own)
                 key = (c, claim.index)
                 repeated = key in seen
                 seen.add(key)
                 if not repeated:
                     continue
-                known = [i for i in released.get(key, []) if i.released_day is not None and i.released_day < batch.day]
-                rows.append((c, claim, entry_of(known) if known else None, bool(known)))
+                states = [known_on(i, batch.day) for i in labelled.get(key, [])]
+                known = [s for s in states if s is not None]
+                rows.append((c, claim, entry_of(known) if known else None, bool(known), batch.day, item))
     return rows
 
 
@@ -72,16 +97,53 @@ def rate(wrong: int, total: int) -> float | None:
     return wrong / total if total else None
 
 
+def released(item: Item) -> tuple[int, bool] | None:
+    for day, status, trusted, _, _ in item.history:
+        if status == "trusted" and trusted is not None:
+            return day, trusted
+    return None
+
+
+def gated_answers(
+    cli: LumenCli, trace: Trace, rows: list[Row], remembered: dict[int, tuple[bool, str]]
+) -> tuple[dict[int, bool], int | None, int]:
+    events = []
+    for n, (supported, effect) in remembered.items():
+        item = rows[n][5]
+        if effect == "confirms" or item is None or not item.audit_drawn:
+            continue
+        known = released(item)
+        if known is not None:
+            events.append((known[0], n, known[1] == supported))
+    events.sort()
+    days = [batch.day for batch in trace.batches]
+    prefixes = [[right for day, _, right in events if day < d] for d in days]
+    gates = cli.memory([], [], prefixes)["gates"]
+    applies = {d: bool(g["applies"]) for d, g in zip(days, gates, strict=True)}
+    first = next((d for d in days if applies[d]), None)
+    answers = {
+        n: supported
+        for n, (supported, effect) in remembered.items()
+        if effect == "confirms" or applies.get(rows[n][4], False)
+    }
+    return answers, first, len(events)
+
+
 def h7_run(cli: LumenCli, trace: Trace) -> dict[str, Any]:
     rows = memory_rows(trace)
     voters = {k for item in trace.items for k, _ in item.votes}
-    asked = [(n, e) for n, (_, _, e, _) in enumerate(rows) if e is not None]
+    asked = [(n, row[2]) for n, row in enumerate(rows) if row[2] is not None]
     effects = cli.memory(
         [{"entry": e, "shipped_supported": bool(rows[n][1].pred), "active_labellers": len(voters)} for n, e in asked],
         [],
     )["entries"]
-    answers = {n: int(e["supported"]) for (n, e), effect in zip(asked, effects, strict=True) if effect}
-    preds = [answers.get(n, claim.pred) for n, (_, claim, _, _) in enumerate(rows)]
+    remembered = {
+        n: (bool(e["supported"]), str(effect)) for (n, e), effect in zip(asked, effects, strict=True) if effect
+    }
+    answers = {n: int(supported) for n, (supported, _) in remembered.items()}
+    preds = [answers.get(n, row[1].pred) for n, row in enumerate(rows)]
+    gated, first_day, outcomes = gated_answers(cli, trace, rows, remembered)
+    gated_preds = [int(gated[n]) if n in gated else row[1].pred for n, row in enumerate(rows)]
     known = [n for n, row in enumerate(rows) if row[3]]
     labels = [row[1].label for row in rows]
     shipped = [row[1].pred for row in rows]
@@ -95,6 +157,13 @@ def h7_run(cli: LumenCli, trace: Trace) -> dict[str, Any]:
         "l0_risk": metrics.false_support_risk(labels, preds),
         "none_risk": metrics.false_support_risk(labels, shipped),
         "labeller_error": summary["trusted_error"],
+        "gated": {
+            "changed": sum(int(gated_preds[n] != shipped[n]) for n in range(len(rows))),
+            "error_known": rate(sum(gated_preds[n] != labels[n] for n in known), len(known)),
+            "risk": metrics.false_support_risk(labels, gated_preds),
+            "first_day": first_day,
+            "audited_flips": outcomes,
+        },
     }
 
 

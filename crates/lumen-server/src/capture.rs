@@ -1,9 +1,14 @@
 use std::sync::Arc;
 
-use lumen_core::events::{ClaimCheck, ClaimStatus, StageTimings};
+use lumen_core::events::{ClaimCheck, ClaimStatus, Remembered, StageTimings};
 use lumen_core::now_ms;
 use lumen_core::pack::Source;
-use lumen_store::{ClaimDraft, ClaimEvidence, ClaimRecord, Sampling, Store, TraceRecord, new_id};
+use lumen_core::types::Verdict;
+use lumen_stats::memory::Effect;
+use lumen_store::{
+    ClaimDraft, ClaimEvidence, ClaimRecord, MemoryHit, Sampling, Store, TraceRecord, claim_hash,
+    evidence_hash, new_id, remember,
+};
 use lumen_verify::claims::{strip_citations, thresholds};
 use lumen_verify::format::PassageInput;
 use lumen_verify::{Escalated, Report, Request, SentenceReport};
@@ -91,9 +96,91 @@ fn name<T: serde::Serialize>(v: &T) -> String {
 }
 
 fn shipped_verdict(claim: &ClaimCheck) -> String {
-    match claim.status {
+    let (verdict, status) = checker_of(claim);
+    match status {
         Some(ClaimStatus::Contradicted) => name(&ClaimStatus::Contradicted),
-        _ => name(&claim.verdict),
+        _ => name(&verdict),
+    }
+}
+
+fn checker_of(claim: &ClaimCheck) -> (Verdict, Option<ClaimStatus>) {
+    match &claim.memory {
+        Some(m) => (m.checker, m.checker_status),
+        None => (claim.verdict, claim.status),
+    }
+}
+
+fn evidence_of(claim: &ClaimCheck) -> Vec<ClaimEvidence> {
+    claim
+        .evidence
+        .iter()
+        .map(|e| {
+            ClaimEvidence::new(
+                &e.document_id,
+                Some(e.revision.to_string()),
+                e.start,
+                e.end,
+                &e.text,
+            )
+        })
+        .collect()
+}
+
+pub fn recall(store: &Store, collection: Option<&str>, claim: &ClaimCheck) -> Option<MemoryHit> {
+    let found = store.memory_lookup(
+        &claim_hash(&strip_citations(&claim.sentence)),
+        &evidence_hash(&evidence_of(claim)),
+        collection,
+        shipped_verdict(claim) == "supported",
+    );
+    match found {
+        Ok(hit) => hit,
+        Err(e) => {
+            tracing::warn!(error = %e, "claim memory lookup failed");
+            None
+        }
+    }
+}
+
+pub fn serve_memory(mut claim: ClaimCheck, hit: Option<&MemoryHit>) -> ClaimCheck {
+    let Some(hit) = hit.filter(|h| h.applies && h.effect != Effect::Confirms) else {
+        return claim;
+    };
+    let guarded = matches!(
+        claim.status,
+        Some(ClaimStatus::Contradicted | ClaimStatus::Stale)
+    );
+    if hit.supported && guarded {
+        return claim;
+    }
+    claim.memory = Some(Remembered {
+        claim_id: hit.claim_id.clone(),
+        supported: hit.supported,
+        verified_at: hit.verified_at,
+        checker: claim.verdict,
+        checker_status: claim.status,
+    });
+    if hit.supported {
+        claim.verdict = Verdict::Supported;
+        claim.status = None;
+    } else {
+        claim.verdict = Verdict::Unsupported;
+        claim.status = Some(ClaimStatus::Unsupported);
+    }
+    claim
+}
+
+fn served_hit(m: &Remembered) -> MemoryHit {
+    MemoryHit {
+        claim_id: m.claim_id.clone(),
+        supported: m.supported,
+        effect: if m.supported {
+            Effect::Loosens
+        } else {
+            Effect::Tightens
+        },
+        verified_at: m.verified_at,
+        applies: true,
     }
 }
 
@@ -117,29 +204,21 @@ pub fn answer_claims(
                 collection_id: trace.collection_id.clone(),
                 sentence_index: c.sentence_index,
                 claim_text: strip_citations(&c.sentence),
-                evidence: c
-                    .evidence
-                    .iter()
-                    .map(|e| {
-                        ClaimEvidence::new(
-                            &e.document_id,
-                            Some(e.revision.to_string()),
-                            e.start,
-                            e.end,
-                            &e.text,
-                        )
-                    })
-                    .collect(),
+                evidence: evidence_of(c),
                 verdict: shipped_verdict(c),
                 score: f64::from(c.score),
-                scores: json!({ tier: { "verdict": c.verdict, "score": c.score, "cut": cut(backend) } }),
+                scores: json!({ tier: { "verdict": checker_of(c).0, "score": c.score, "cut": cut(backend) } }),
                 model_id: model_id.to_string(),
                 backend: backend.to_string(),
                 probability: f64::from(c.score),
                 disagreement: false,
                 created_at: trace.created_at,
             };
-            ClaimRecord::new(draft, sampling)
+            let mut record = ClaimRecord::new(draft, sampling);
+            if let Some(m) = &c.memory {
+                remember(&mut record, &served_hit(m), true);
+            }
+            record
         })
         .collect()
 }

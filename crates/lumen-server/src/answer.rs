@@ -16,7 +16,7 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
 
-use crate::capture::{Lineage, answer_claims};
+use crate::capture::{Lineage, answer_claims, recall, serve_memory};
 use crate::engine::Engine;
 use crate::intervene::{EvidenceEdits, scrub, suspect_tags};
 use crate::plan::{answer_checks, completeness, evidence_checks, locate, support};
@@ -399,6 +399,8 @@ impl Engine {
             let stale = Arc::new(retrieval.stale.clone());
             let store = self.store.clone();
             let engine = self.clone();
+            let collection = retrieval.collection.id.clone();
+            let remembers = self.config.consolidation.serve_memory;
             tokio::spawn(async move {
                 let models = engine.verify_models(verify_model, judge_model).await;
                 let outcome = match reader_task {
@@ -441,44 +443,57 @@ impl Engine {
                     let j = judge.clone().filter(|_| !settled).map(|(j, _)| j);
                     let q = question.clone();
                     let store = store.clone();
+                    let collection = collection.clone();
                     let spawned = Instant::now();
-                    let Ok((result, score, queue_ms)) = tokio::task::spawn_blocking(move || {
-                        let waited = ms(spawned);
-                        lumen_models::take_lock_wait_ms();
-                        let evidence = Evidence {
-                            question: &q,
-                            sources: &s,
-                            chunks: &c,
-                        };
-                        let result = lumen_verify::typed::apply(
-                            check(v.as_ref(), index, &sentence, offsets, evidence, staged),
-                            &g,
-                            &lumen_verify::typed::SHIPPED,
-                        );
-                        let score = j
-                            .filter(|_| result.verdict == Verdict::Supported)
-                            .and_then(|j| {
-                                let claim = strip_citations(&sentence);
-                                let claim = match symbols
-                                    .then(|| declared_body(&store, &result.evidence))
-                                    .flatten()
-                                {
-                                    Some(body) => format!(
-                                        "{claim}
+                    let Ok((result, score, queue_ms, hit)) =
+                        tokio::task::spawn_blocking(move || {
+                            let waited = ms(spawned);
+                            lumen_models::take_lock_wait_ms();
+                            let evidence = Evidence {
+                                question: &q,
+                                sources: &s,
+                                chunks: &c,
+                            };
+                            let result = lumen_verify::typed::apply(
+                                check(v.as_ref(), index, &sentence, offsets, evidence, staged),
+                                &g,
+                                &lumen_verify::typed::SHIPPED,
+                            );
+                            let score = j
+                                .filter(|_| result.verdict == Verdict::Supported)
+                                .and_then(|j| {
+                                    let claim = strip_citations(&sentence);
+                                    let claim = match symbols
+                                        .then(|| declared_body(&store, &result.evidence))
+                                        .flatten()
+                                    {
+                                        Some(body) => format!(
+                                            "{claim}
 {body}"
-                                    ),
-                                    None => claim,
-                                };
-                                j.score(&q, &[claim]).ok()
-                            })
-                            .and_then(|s| s.first().copied());
-                        (result, score, waited + lumen_models::take_lock_wait_ms())
-                    })
-                    .await
+                                        ),
+                                        None => claim,
+                                    };
+                                    j.score(&q, &[claim]).ok()
+                                })
+                                .and_then(|s| s.first().copied());
+                            let hit = remembers
+                                .then(|| recall(&store, Some(&collection), &result))
+                                .flatten();
+                            (
+                                result,
+                                score,
+                                waited + lumen_models::take_lock_wait_ms(),
+                                hit,
+                            )
+                        })
+                        .await
                     else {
                         continue;
                     };
-                    let result = mark_stale(locate(result, found.as_ref()), &stale);
+                    let result = serve_memory(
+                        mark_stale(locate(result, found.as_ref()), &stale),
+                        hit.as_ref(),
+                    );
                     {
                         let mut spent = verify_ms.lock().unwrap_or_else(|e| e.into_inner());
                         spent.0 += ms(t);

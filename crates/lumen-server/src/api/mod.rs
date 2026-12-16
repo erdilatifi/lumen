@@ -288,14 +288,20 @@ pub fn router(engine: Arc<Engine>) -> Router {
     }
 }
 
+pub fn wakes(path: &str) -> bool {
+    !matches!(path, "/health" | "/metrics" | "/v1/learn")
+}
+
 async fn touch(
     State(engine): State<Arc<Engine>>,
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    engine
-        .last_request
-        .store(lumen_core::now_ms(), std::sync::atomic::Ordering::Relaxed);
+    if wakes(request.uri().path()) {
+        engine
+            .last_request
+            .store(lumen_core::now_ms(), std::sync::atomic::Ordering::Relaxed);
+    }
     next.run(request).await
 }
 

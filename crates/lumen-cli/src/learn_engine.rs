@@ -192,6 +192,8 @@ struct MemoryCalls {
     entries: Vec<MemoryIn>,
     #[serde(default)]
     routes: Vec<lumen_stats::memory::Disagreement>,
+    #[serde(default)]
+    gates: Vec<Vec<bool>>,
 }
 
 pub fn memory(text: &str) -> Result<Value> {
@@ -207,7 +209,12 @@ pub fn memory(text: &str) -> Result<Value> {
         .iter()
         .map(lumen_stats::memory::route)
         .collect();
-    Ok(json!({ "entries": effects, "routes": routes }))
+    let gates: Vec<_> = input
+        .gates
+        .iter()
+        .map(|g| lumen_stats::memory::gate(g))
+        .collect();
+    Ok(json!({ "entries": effects, "routes": routes, "gates": gates }))
 }
 
 pub fn artefacts(store: &Store) -> Result<Value> {

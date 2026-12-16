@@ -26,6 +26,8 @@ const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 86_400_000;
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 const CALIBRATION_GAIN: f64 = 0.0;
+const LEASE: &str = "consolidation";
+const LEASE_MS: i64 = 6 * HOUR_MS;
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -80,6 +82,10 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
+    fn pressed(&self) -> bool {
+        (self.pressure)()
+    }
+
     fn may(&mut self, name: &str) -> bool {
         if !self.stopped && (self.pressure)() {
             self.stopped = true;
@@ -138,6 +144,9 @@ impl Run<'_> {
         if !pending.is_empty() {
             let embedder = self.engine.embedder(&id).await?;
             for item in pending {
+                if self.pressed() {
+                    break;
+                }
                 let Some(evidence) = evidence_for(&self.engine, &item.claim) else {
                     continue;
                 };
@@ -214,8 +223,10 @@ impl Run<'_> {
         for source in store.probe_sources(PROBE_LIMIT)? {
             let claim = source.claim;
             let Some(evidence) = evidence_for(&self.engine, &claim) else {
+                store.probe_attempted(&claim.id, 0, now_ms())?;
                 continue;
             };
+            let mut kept = 0;
             let pool = entities_of(&claim.claim_text);
             let pick = u64::from_str_radix(claim.id.get(..8).unwrap_or("0"), 16).unwrap_or(0);
             for (text, kind, introduced) in mutants(&claim.claim_text, &pool, pick) {
@@ -228,7 +239,7 @@ impl Run<'_> {
                     continue;
                 }
                 let id = lumen_store::claim_hash(&format!("{}\0{text}", claim.id));
-                made += usize::from(store.insert_probe(&Probe {
+                kept += usize::from(store.insert_probe(&Probe {
                     id,
                     scope: scope_of(claim.collection_id.as_deref()),
                     claim_id: claim.id.clone(),
@@ -239,6 +250,8 @@ impl Run<'_> {
                     created_at: now_ms(),
                 })?);
             }
+            store.probe_attempted(&claim.id, kept, now_ms())?;
+            made += kept;
         }
         Ok(made)
     }
@@ -261,6 +274,9 @@ impl Run<'_> {
         let checker = Arc::new(checker);
         let mut scored = 0;
         for probe in pending {
+            if self.pressed() {
+                break;
+            }
             let Some(claim) = store.claim(&probe.claim_id)? else {
                 continue;
             };
@@ -342,6 +358,21 @@ pub async fn run(
     let Some(_heavy) = Heavy::take() else {
         return Ok(None);
     };
+    let owner = lumen_store::new_id();
+    if engine.store.heavy_work_running()?
+        || !engine.store.try_lease(LEASE, &owner, now_ms(), LEASE_MS)?
+    {
+        return Ok(None);
+    }
+    let result = steps(engine.clone(), pressure).await;
+    engine.store.release_lease(LEASE, &owner)?;
+    result.map(Some)
+}
+
+async fn steps(
+    engine: Arc<Engine>,
+    pressure: &(dyn Fn() -> bool + Send + Sync),
+) -> Result<Consolidation> {
     let mut run = Run {
         report: Consolidation {
             started_at: now_ms(),
@@ -354,10 +385,6 @@ pub async fn run(
     if run.may("labels") {
         let result = run.labels();
         run.outcome("labels", result);
-    }
-    if run.may("calibration") {
-        let result = run.calibration();
-        run.outcome("calibration", result);
     }
     if run.may("replay") {
         run.push(
@@ -382,6 +409,10 @@ pub async fn run(
         let result = run.probes().await;
         run.outcome("probes", result);
     }
+    if run.may("calibration") {
+        let result = run.calibration();
+        run.outcome("calibration", result);
+    }
     if run.may("gates") {
         let result = run.gates();
         run.outcome("gates", result);
@@ -391,7 +422,7 @@ pub async fn run(
     run.engine
         .store
         .record_event(DEPLOYMENT, EVENT, &detail, now_ms())?;
-    Ok(Some(run.report))
+    Ok(run.report)
 }
 
 fn last_run(engine: &Engine) -> Option<i64> {
@@ -419,6 +450,7 @@ pub fn spawn(engine: Arc<Engine>) {
             let now = now_ms();
             if !due(now, last_run(&engine), config.hour_utc)
                 || !idle(&engine, now)
+                || engine.store.heavy_work_running().unwrap_or(true)
                 || lumen_models::on_battery()
                 || low_memory(config.min_free_mb)
             {

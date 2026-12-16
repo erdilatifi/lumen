@@ -63,6 +63,18 @@ pub struct ClaimCheck {
     #[serde(skip)]
     #[schema(ignore)]
     pub contradictions: Vec<Contradiction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Remembered>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Remembered {
+    pub claim_id: String,
+    pub supported: bool,
+    pub verified_at: i64,
+    pub checker: Verdict,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checker_status: Option<ClaimStatus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

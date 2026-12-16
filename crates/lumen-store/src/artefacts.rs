@@ -97,6 +97,7 @@ pub struct ScopeStatus {
     pub boosted: bool,
     pub champions: Vec<StoredArtefact>,
     pub alarms: Vec<LearnEvent>,
+    pub memory: Option<crate::MemoryGate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -349,7 +350,7 @@ impl Store {
                         coalesce((SELECT max(j.created_at) FROM judgements j WHERE j.claim_id = c.id
                             AND j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')),
                             c.created_at) AS labelled_at,
-                        l.supported
+                        l.supported, c.artefacts
                  FROM claims c LEFT JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
                  ORDER BY labelled_at, c.created_at, c.id",
             )
@@ -370,7 +371,13 @@ impl Store {
             let scores: Value = serde_json::from_str(&scores).unwrap_or(Value::Null);
             cuts.insert(scope.clone(), claim_cut(&scores, &backend));
             let Some(label) = supported else { continue };
-            if !drawn(&id, Draw::Audit, audit_p) {
+            let artefacts: String = r.get(9).map_err(db)?;
+            let artefacts: Value = serde_json::from_str(&artefacts).unwrap_or(Value::Null);
+            if !drawn(
+                &id,
+                Draw::Audit,
+                crate::memory::base_audit_p(&artefacts, audit_p),
+            ) {
                 continue;
             }
             labels.push(AuditLabel {
@@ -535,6 +542,7 @@ impl Store {
             }
             reports.push(self.learn_scope(scope, global_cut, &mine, &global, &settings, now)?);
         }
+        self.refresh_memory_gates(now)?;
         Ok(reports)
     }
 
@@ -816,6 +824,7 @@ impl Store {
                     .chain(champions.calibration)
                     .collect(),
                 alarms,
+                memory: self.memory_gate(scope)?,
             });
         }
         if scopes.is_empty() {
@@ -832,6 +841,7 @@ impl Store {
                 boosted: false,
                 champions: Vec::new(),
                 alarms: Vec::new(),
+                memory: None,
             });
         }
         let consolidation = self

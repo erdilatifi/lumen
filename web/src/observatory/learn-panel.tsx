@@ -42,6 +42,14 @@ function Scope({ scope, name }: { scope: ScopeStatus; name: string }) {
         <Row label="audit labels" value={`${scope.audit_labels}${scope.holdout ? ` · ${scope.holdout} held out` : ""}`} />
         <Row label="error rate" value={scope.risk ? range(scope.risk) : "no labels yet"} />
         <Row label="support at cut" value={scope.probability_at_cut ? range(scope.probability_at_cut) : "needs 50 labels"} />
+        <Row
+          label="memory"
+          value={
+            scope.memory
+              ? `${scope.memory.applies ? "served" : "shadow"} · ${scope.memory.wins} right · ${scope.memory.losses} wrong`
+              : "shadow · no audited flips"
+          }
+        />
       </dl>
       <p className={cn("label-mono mt-2", latest ? "text-unsupported" : "text-faint")}>
         {latest ? `alarm ${timeAgo(latest.created_at)} · ${scope.alarms.length} total` : "no alarms"}

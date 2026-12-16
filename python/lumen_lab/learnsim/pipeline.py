@@ -56,6 +56,7 @@ class Item:
     trusted: bool | None = None
     pessimistic: float = 0.0
     released_day: int | None = None
+    history: list[tuple[int, str, bool | None, float, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -274,6 +275,8 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                     and len(item.votes) < MAX_VOTES
                 ):
                     followups[item.collection].append(voted[position])
+                state = item.trusted if item.status == "trusted" else None
+                item.history.append((day, item.status, state, item.pessimistic, len(item.votes)))
         batches.append(DayBatch(day, arrivals, trusted, served, reviews, planted, audited))
         arrived_all = (day + 1) * cfg.day_claims >= longest
         if arrived_all and not any(queues) and not any(followups):

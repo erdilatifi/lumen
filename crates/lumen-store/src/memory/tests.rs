@@ -288,3 +288,186 @@ fn probes_never_reach_labels_or_risk_estimates() {
     assert_eq!(s.probes(Some("collection:c")).unwrap()[0].score, Some(0.1));
     assert!(s.probes(Some("deployment")).unwrap().is_empty());
 }
+
+#[test]
+fn a_claim_without_evidence_is_never_remembered() {
+    let (_dir, s) = store();
+    let empty = crate::learning::evidence_hash(&[]);
+    s.write()
+        .execute(
+            "UPDATE claims SET evidence = '[]', evidence_hash = ?1",
+            params![empty],
+        )
+        .unwrap();
+    let labelled = make(&s, Made::new(1, "It ships.", "supported", Some(false)));
+    s.write()
+        .execute(
+            "UPDATE claims SET evidence = '[]', evidence_hash = ?1 WHERE id = ?2",
+            params![empty, labelled.id],
+        )
+        .unwrap();
+    assert_eq!(
+        s.memory_lookup(&labelled.claim_hash, &empty, Some("c"), true)
+            .unwrap(),
+        None
+    );
+}
+
+#[test]
+fn two_labellers_on_separate_rows_of_one_pair_pass_the_two_person_rule() {
+    let (_dir, s) = store();
+    reviewers(&s, &["key:a", "key:b"]);
+    let first = make(&s, Made::new(1, "It ships.", "unsupported", Some(true)));
+    vote(
+        &s,
+        &first,
+        "key:a",
+        Label::Supported,
+        crate::EvidenceShown::Yes,
+    );
+    let second = make(&s, Made::new(2, "It ships.", "unsupported", Some(true)));
+    assert_eq!(lookup(&s, &second, false), None);
+    vote(
+        &s,
+        &second,
+        "key:b",
+        Label::Supported,
+        crate::EvidenceShown::Yes,
+    );
+    assert_eq!(lookup(&s, &second, false).unwrap().effect, Effect::Loosens);
+}
+
+#[test]
+fn opposite_labels_on_two_revisions_of_one_source_are_no_contradiction() {
+    let (_dir, s) = store();
+    make(&s, Made::new(1, "It ships.", "supported", Some(true)));
+    make(
+        &s,
+        Made {
+            revision: "2",
+            ..Made::new(2, "It ships.", "supported", Some(false))
+        },
+    );
+    let changed = s.claims_for_trace("t2").unwrap();
+    let mut moved = changed[0].evidence.clone();
+    moved[0].text_hash = "other".into();
+    s.write()
+        .execute(
+            "UPDATE claims SET evidence = ?1 WHERE id = ?2",
+            params![serde_json::to_string(&moved).unwrap(), changed[0].id],
+        )
+        .unwrap();
+    assert!(s.contradictions().unwrap().is_empty());
+}
+
+#[test]
+fn a_claim_that_yields_no_probe_is_not_picked_again() {
+    let (_dir, s) = store();
+    let base = make(&s, Made::new(1, "It ships.", "supported", Some(true)));
+    assert_eq!(s.probe_sources(10).unwrap().len(), 1);
+    s.probe_attempted(&base.id, 0, 5).unwrap();
+    assert!(s.probe_sources(10).unwrap().is_empty());
+}
+
+fn served(s: &Store, n: usize, remembered: bool, label: bool) {
+    let mut claim = make(&s, Made::new(n, &format!("Claim {n}."), "supported", None));
+    let hit = MemoryHit {
+        claim_id: "earlier".into(),
+        supported: remembered,
+        effect: if remembered {
+            Effect::Confirms
+        } else {
+            Effect::Tightens
+        },
+        verified_at: 1,
+        applies: false,
+    };
+    claim.audit_p = 0.5;
+    remember(&mut claim, &hit, false);
+    s.write()
+        .execute(
+            "UPDATE claims SET artefacts = ?1, audit_p = 1.0 WHERE id = ?2",
+            params![serde_json::to_string(&claim.artefacts).unwrap(), claim.id],
+        )
+        .unwrap();
+    label_as(s, &claim.id, label, 0.999);
+}
+
+#[test]
+fn memory_is_served_only_after_its_audited_flips_beat_the_checker() {
+    let (_dir, s) = store();
+    make(
+        &s,
+        Made::new(100, "The cap is five.", "supported", Some(false)),
+    );
+    let next = make(&s, Made::new(101, "The cap is five.", "supported", None));
+    assert!(!lookup(&s, &next, true).unwrap().applies);
+    for n in 0..7 {
+        served(&s, n + 1, false, false);
+    }
+    s.refresh_memory_gates(1).unwrap();
+    let gate = s.memory_gate("collection:c").unwrap().unwrap();
+    assert!(!gate.applies && gate.wins == 7);
+    assert!(!lookup(&s, &next, true).unwrap().applies);
+    served(&s, 8, false, false);
+    s.refresh_memory_gates(2).unwrap();
+    assert!(s.memory_gate("collection:c").unwrap().unwrap().applies);
+    assert!(lookup(&s, &next, true).unwrap().applies);
+    assert!(!lookup(&s, &next, false).unwrap().applies);
+    for n in 0..8 {
+        served(&s, n + 9, false, true);
+    }
+    s.refresh_memory_gates(3).unwrap();
+    let back = s.memory_gate("collection:c").unwrap().unwrap();
+    assert!(!back.applies && back.losses == 8);
+}
+
+#[test]
+fn a_remembered_claim_enters_the_uniform_audit_stream_at_the_base_rate() {
+    let base = 0.3;
+    let mut claim = ClaimRecord::new(
+        ClaimDraft {
+            trace_id: "t".into(),
+            collection_id: None,
+            sentence_index: 0,
+            claim_text: "x".into(),
+            evidence: vec![],
+            verdict: "supported".into(),
+            score: 0.9,
+            scores: json!({}),
+            model_id: "m".into(),
+            backend: "fast".into(),
+            probability: 0.9,
+            disagreement: false,
+            created_at: 1,
+        },
+        &Sampling::default(),
+    );
+    claim.artefacts = json!({ "band": 1 });
+    claim.audit_p = base;
+    let hit = MemoryHit {
+        claim_id: "e".into(),
+        supported: true,
+        effect: Effect::Confirms,
+        verified_at: 1,
+        applies: false,
+    };
+    remember(&mut claim, &hit, false);
+    assert_eq!(claim.artefacts["band"], 1);
+    assert!((claim.audit_p - 0.6).abs() < 1e-12);
+    assert!((base_audit_p(&claim.artefacts, claim.audit_p) - base).abs() < 1e-12);
+    assert!((base_audit_p(&json!({}), 0.6) - 0.6).abs() < 1e-12);
+}
+
+#[test]
+fn one_consolidation_lease_is_held_at_a_time_across_processes() {
+    let (_dir, s) = store();
+    assert!(s.try_lease("consolidation", "a", 0, 100).unwrap());
+    assert!(!s.try_lease("consolidation", "b", 50, 100).unwrap());
+    assert!(s.try_lease("consolidation", "b", 100, 100).unwrap());
+    s.release_lease("consolidation", "a").unwrap();
+    assert!(!s.try_lease("consolidation", "a", 150, 100).unwrap());
+    s.release_lease("consolidation", "b").unwrap();
+    assert!(s.try_lease("consolidation", "a", 150, 100).unwrap());
+    assert!(!s.heavy_work_running().unwrap());
+}
