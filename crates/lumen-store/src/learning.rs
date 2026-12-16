@@ -1040,7 +1040,7 @@ mod tests {
         conn.execute_batch(
             "DROP TABLE label_runs; DROP TABLE claim_labels; DROP TABLE labeller_reliability; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
              DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts;
-             DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE near_vectors; DROP TABLE probes; DROP TABLE retrieval_exposures; DROP TABLE chunk_support; DROP TABLE claims; PRAGMA user_version = 10;",
+             DROP TABLE shadow_scores; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE near_vectors; DROP TABLE probes; DROP TABLE retrieval_exposures; DROP TABLE chunk_support; DROP TABLE claims; PRAGMA user_version = 10;",
         )
         .unwrap();
         drop(conn);
@@ -1056,7 +1056,7 @@ mod tests {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 18);
+        assert_eq!(version, 19);
     }
 
     #[test]

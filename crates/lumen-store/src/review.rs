@@ -62,6 +62,7 @@ pub struct Candidate {
     pub claim: ClaimRecord,
     pub nominated: bool,
     pub blind_labels: usize,
+    pub flip: bool,
 }
 
 const ITEM_SQL: &str = "SELECT id, labeller_id, claim_id, stream, control_kind, control_truth, shown, served_at, answered_at,
@@ -256,7 +257,9 @@ impl Store {
                      OR EXISTS (SELECT 1 FROM judgements j WHERE j.claim_id = c.id AND j.review_mode = 'inline'
                                 AND j.label_type = 'human')),
                     (SELECT count(*) FROM judgements j WHERE j.claim_id = c.id AND j.review_mode = 'blind'
-                     AND j.label_type = 'human')
+                     AND j.label_type = 'human'),
+                    EXISTS (SELECT 1 FROM shadow_scores f JOIN champions p ON p.artefact_id = f.artefact_id
+                            WHERE p.kind = 'verifier_shadow' AND f.claim_id = c.id AND f.flip = 1)
                  FROM claims c WHERE {} ORDER BY c.created_at DESC, c.id LIMIT ?2",
                 unjudged("c")
             ))
@@ -269,6 +272,7 @@ impl Store {
                         claim: claim_row(r)?,
                         nominated: r.get::<_, i64>(19)? != 0,
                         blind_labels: r.get::<_, i64>(20)? as usize,
+                        flip: r.get::<_, i64>(21)? != 0,
                     })
                 },
             )

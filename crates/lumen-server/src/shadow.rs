@@ -1,0 +1,215 @@
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use lumen_core::traits::Verifier;
+use lumen_core::{Error, Result, now_ms};
+use lumen_store::{ShadowOutcome, ShadowPending, ShadowScore, ShadowTarget, Store};
+use lumen_verify::claims::thresholds;
+
+use crate::consolidate::low_memory;
+use crate::engine::Engine;
+
+const CHECK_EVERY: Duration = Duration::from_secs(20);
+const BATCH: usize = 16;
+const QUIET_MS: i64 = 5_000;
+
+fn top(verifier: &dyn Verifier, pending: &ShadowPending, premises: &[String]) -> Result<f64> {
+    let scores = verifier.entailment(&pending.claim, premises)?;
+    scores
+        .into_iter()
+        .map(f64::from)
+        .reduce(f64::max)
+        .ok_or_else(|| Error::Model("the verifier returned no score".into()))
+}
+
+fn supported(verifier: &dyn Verifier, score: f64) -> bool {
+    score >= f64::from(thresholds(verifier.id(), verifier.tuning()).supported)
+}
+
+pub fn score_batch(
+    store: &Store,
+    target: &ShadowTarget,
+    champion: &dyn Verifier,
+    candidate: &dyn Verifier,
+    limit: usize,
+) -> Result<usize> {
+    let pending = store.shadow_pending(target, champion.id(), limit)?;
+    let mut rows = Vec::with_capacity(pending.len());
+    for claim in &pending {
+        let outcome = match &claim.premises {
+            Some(premises) => {
+                let champion_score = top(champion, claim, premises)?;
+                let candidate_score = top(candidate, claim, premises)?;
+                Some(ShadowOutcome {
+                    champion_score,
+                    candidate_score,
+                    champion_supported: supported(champion, champion_score),
+                    candidate_supported: supported(candidate, candidate_score),
+                })
+            }
+            None => None,
+        };
+        rows.push(ShadowScore {
+            claim_id: claim.claim_id.clone(),
+            outcome,
+        });
+    }
+    store.record_shadow(&target.artefact_id, &rows, now_ms())?;
+    Ok(rows.len())
+}
+
+pub async fn load_candidate(engine: &Engine, target: &ShadowTarget) -> Result<Arc<dyn Verifier>> {
+    let models = &engine.config.models_dir;
+    let found = lumen_models::weights_sha256(&target.backend, models).await?;
+    if found.as_deref() != Some(target.onnx_sha256.as_str()) {
+        return Err(Error::Model(format!(
+            "shadow backend '{}' does not match the pinned weights hash",
+            target.backend
+        )));
+    }
+    lumen_models::load_verifier(&target.backend, models).await
+}
+
+fn busy(engine: &Engine) -> bool {
+    now_ms().saturating_sub(engine.last_request.load(Ordering::Relaxed)) < QUIET_MS
+        || engine.store.heavy_work_running().unwrap_or(true)
+        || lumen_models::on_battery()
+        || low_memory(engine.config.consolidation.min_free_mb)
+}
+
+type Loaded = (ShadowTarget, Arc<dyn Verifier>);
+
+async fn tick(engine: &Arc<Engine>, loaded: &mut Option<Loaded>) -> Result<()> {
+    let Some(target) = engine.store.shadow_target()? else {
+        *loaded = None;
+        return Ok(());
+    };
+    if busy(engine) {
+        return Ok(());
+    }
+    let champion = engine
+        .verifier(&engine.config.pipeline.verify.model)
+        .await?;
+    if champion.id() == "lexical" {
+        return Ok(());
+    }
+    if loaded.as_ref().is_none_or(|(t, _)| *t != target) {
+        *loaded = None;
+        let candidate = load_candidate(engine, &target).await?;
+        *loaded = Some((target.clone(), candidate));
+    }
+    let Some((_, candidate)) = loaded else {
+        return Ok(());
+    };
+    loop {
+        let (store, target, champion, candidate) = (
+            engine.store.clone(),
+            target.clone(),
+            champion.clone(),
+            candidate.clone(),
+        );
+        let scored = tokio::task::spawn_blocking(move || {
+            score_batch(
+                &store,
+                &target,
+                champion.as_ref(),
+                candidate.as_ref(),
+                BATCH,
+            )
+        })
+        .await
+        .map_err(|e| Error::Model(e.to_string()))??;
+        if scored < BATCH || busy(engine) {
+            return Ok(());
+        }
+    }
+}
+
+pub fn spawn(engine: Arc<Engine>) {
+    tokio::spawn(async move {
+        let mut loaded = None;
+        loop {
+            tokio::time::sleep(CHECK_EVERY).await;
+            if let Err(error) = tick(&engine, &mut loaded).await {
+                tracing::warn!(%error, "shadow scoring failed");
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use lumen_core::events::StageTimings;
+    use lumen_store::{ClaimDraft, ClaimEvidence, ClaimRecord, Sampling, TraceRecord};
+    use serde_json::json;
+
+    use super::*;
+
+    struct Fixed(&'static str, f32);
+
+    impl Verifier for Fixed {
+        fn id(&self) -> &str {
+            self.0
+        }
+
+        fn entailment(&self, _claim: &str, premises: &[String]) -> Result<Vec<f32>> {
+            Ok(vec![self.1; premises.len()])
+        }
+    }
+
+    #[test]
+    fn the_candidate_is_scored_beside_the_champion_and_nothing_served_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        store.set_shadow("cand", "abc", "base", 0).unwrap();
+        let target = store.shadow_target().unwrap().unwrap();
+        let trace: TraceRecord = serde_json::from_value(json!({
+            "id": "t", "collection_id": null, "index_id": null, "kind": "verify",
+            "origin": "api", "query": "", "answer": null, "abstained": false,
+            "confidence": null, "coverage": null, "top_score": null, "generator": null,
+            "timings": StageTimings::default(), "hits": [],
+            "sources": [{"tag": "p1", "document_id": "d", "revision": 1, "chunk_ids": [],
+                         "start": 0, "end": 14, "text": "Logs are kept.", "tokens": 0, "score": 0.0}],
+            "claims": [], "abstain": null, "status": null, "shown_answer": null, "created_at": 1
+        }))
+        .unwrap();
+        let claim = ClaimRecord::new(
+            ClaimDraft {
+                trace_id: "t".into(),
+                collection_id: None,
+                sentence_index: 0,
+                claim_text: "Logs are kept.".into(),
+                evidence: vec![ClaimEvidence::new("d", None, 0, 14, "Logs are kept.")],
+                verdict: "supported".into(),
+                score: 0.9,
+                scores: json!({}),
+                model_id: "m".into(),
+                backend: "base".into(),
+                probability: 0.9,
+                disagreement: false,
+                created_at: 1,
+            },
+            &Sampling::default(),
+        );
+        store
+            .insert_trace_with_claims(&trace, std::slice::from_ref(&claim))
+            .unwrap();
+        let champion = Fixed("base", 0.9);
+        let candidate = Fixed("cand", 0.1);
+        assert_eq!(
+            score_batch(&store, &target, &champion, &candidate, 8).unwrap(),
+            1
+        );
+        let report = store.shadow_report(10).unwrap();
+        assert_eq!((report.scored, report.flips), (1, 1));
+        let after = store.claim(&claim.id).unwrap().unwrap();
+        assert_eq!((after.verdict.as_str(), after.score), ("supported", 0.9));
+        assert_eq!(after.scores, claim.scores);
+        assert_eq!(after.active_p, 1.0);
+        assert_eq!(
+            score_batch(&store, &target, &champion, &candidate, 8).unwrap(),
+            0
+        );
+    }
+}

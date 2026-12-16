@@ -167,6 +167,10 @@ fn target(supported: bool, posterior: f64) -> (f64, f64) {
 }
 
 fn premise_from(claim: &ClaimRecord, trace: &TraceRecord) -> Option<String> {
+    quotes_from(claim, trace).map(|q| q.join("\n"))
+}
+
+pub(crate) fn quotes_from(claim: &ClaimRecord, trace: &TraceRecord) -> Option<Vec<String>> {
     let mut quotes: Vec<String> = Vec::new();
     for evidence in &claim.evidence {
         let quote = trace
@@ -185,7 +189,7 @@ fn premise_from(claim: &ClaimRecord, trace: &TraceRecord) -> Option<String> {
             quotes.push(quote);
         }
     }
-    (!quotes.is_empty()).then(|| quotes.join("\n"))
+    (!quotes.is_empty()).then_some(quotes)
 }
 
 #[cfg(test)]

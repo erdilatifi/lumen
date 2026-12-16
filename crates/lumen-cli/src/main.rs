@@ -1397,6 +1397,14 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             })
         }
         Command::Learn {
+            action: learn::LearnAction::Shadow { action },
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            learn::print(learn::shadow(&store, &config.models_dir, action).await)
+        }
+        Command::Learn {
             action: learn::LearnAction::Update,
         } => {
             let db = config.db_path();
