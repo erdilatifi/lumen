@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use crate::feedback::{ClaimFeedbackBody, ClaimFeedbackReply};
+use crate::feedback::{ClaimFeedbackBody, ClaimFeedbackReply, SourceSignalBody, SourceSignalReply};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -616,6 +616,17 @@ pub async fn claim_feedback(
 ) -> ApiResult<(StatusCode, Json<ClaimFeedbackReply>)> {
     e.readable_trace(&caller, &body.trace_id)?;
     let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body)?;
+    Ok((StatusCode::CREATED, Json(reply)))
+}
+
+#[utoipa::path(post, path = "/v1/feedback/signals", request_body = SourceSignalBody, responses((status = 201, body = SourceSignalReply)))]
+pub async fn source_signal(
+    State(e): S,
+    Extension(caller): C,
+    Json(body): Json<SourceSignalBody>,
+) -> ApiResult<(StatusCode, Json<SourceSignalReply>)> {
+    e.readable_trace(&caller, &body.trace_id)?;
+    let reply = crate::feedback::record_signal(&e.store, &body)?;
     Ok((StatusCode::CREATED, Json(reply)))
 }
 

@@ -21,6 +21,7 @@ use crate::capture::{Lineage, answer_claims, recall, serve_memory};
 use crate::engine::Engine;
 use crate::intervene::{EvidenceEdits, scrub, suspect_tags};
 use crate::plan::{answer_checks, completeness, evidence_checks, locate, support};
+use crate::rerank::Observe;
 use crate::retrieve::{Retrieval, RetrieveRequest};
 use crate::symbols::declared_body;
 use crate::verify::{
@@ -65,6 +66,7 @@ pub struct AnswerRequest {
 }
 
 struct Finished {
+    exposures: Vec<lumen_store::Exposure>,
     answer: String,
     verified_answer: Option<String>,
     status: AnswerStatus,
@@ -185,7 +187,13 @@ impl Engine {
         let started = Instant::now();
         let trace_id = new_id();
         let pipeline = self.effective_pipeline(&req.retrieve)?;
-        let mut retrieval = self.retrieve(&req.retrieve).await?;
+        let observe = req.evidence.is_none().then(|| Observe {
+            seed: trace_id.clone(),
+            explore: self.config.consolidation.explore,
+        });
+        let mut retrieval = self
+            .retrieve_observed(&req.retrieve, observe.as_ref())
+            .await?;
         if let Some(edits) = &req.evidence {
             self.intervene(&mut retrieval, edits)?;
         }
@@ -301,6 +309,7 @@ impl Engine {
                 tx,
                 trace,
                 Finished {
+                    exposures: std::mem::take(&mut retrieval.exposures),
                     answer: String::new(),
                     verified_answer: None,
                     status: AnswerStatus::Abstained,
@@ -704,6 +713,7 @@ impl Engine {
             tx,
             trace,
             Finished {
+                exposures: std::mem::take(&mut retrieval.exposures),
                 answer,
                 verified_answer,
                 status,
@@ -785,6 +795,7 @@ impl Engine {
         done: Finished,
     ) {
         let Finished {
+            exposures,
             answer,
             verified_answer,
             status,
@@ -863,7 +874,7 @@ impl Engine {
                 }
                 _ => Vec::new(),
             };
-            engine.write_trace(trace, claims);
+            engine.write_trace(trace, claims, exposures);
         });
     }
 

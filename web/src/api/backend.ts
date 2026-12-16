@@ -48,6 +48,8 @@ export interface AskRequest {
   provider?: string;
 }
 
+export type SourceSignalKind = "open_source" | "copy_span";
+
 export interface Backend {
   readonly mode: "live" | "replay";
   health(): Promise<boolean>;
@@ -66,6 +68,7 @@ export interface Backend {
   trace(id: string): Promise<TraceRecord>;
   provenance(id: string): Promise<unknown>;
   feedback(traceId: string, verdict: string, note?: string): Promise<void>;
+  signal(traceId: string, kind: SourceSignalKind, source: string): Promise<void>;
   gaps(collection: string): Promise<GapReport>;
   projectionMeta(indexId: string, method?: string): Promise<ProjectionMeta>;
   projection(indexId: string, method?: string): Promise<ArrayBuffer>;
@@ -186,6 +189,10 @@ export class LiveBackend implements Backend {
   provenance = (id: string) => this.request<unknown>("GET", `/v1/traces/${id}/provenance`);
   feedback = (trace_id: string, verdict: string, note?: string) =>
     this.request<undefined>("POST", "/v1/feedback", { trace_id, verdict, note });
+
+  signal = async (trace_id: string, kind: SourceSignalKind, source: string) => {
+    await this.request<unknown>("POST", "/v1/feedback/signals", { trace_id, kind, source });
+  };
   gaps = (c: string) => this.request<GapReport>("GET", `/v1/collections/${c}/gaps`);
   projectionMeta = (id: string, method?: string) =>
     this.request<ProjectionMeta>("GET", `/v1/indexes/${id}/projection/meta${qs({ method })}`);
@@ -421,6 +428,7 @@ export class ReplayBackend implements Backend {
   feedback = async () => {
     throw new ReadOnlyError();
   };
+  signal = async () => {};
   gaps = async (c: string) => this.file<GapReport>(`gaps/${await this.collectionId(c)}.json`);
   projectionMeta = async (id: string, method?: string) => {
     const methods = (await this.manifest()).projections[id] ?? [];

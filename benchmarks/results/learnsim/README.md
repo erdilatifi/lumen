@@ -189,3 +189,33 @@ Run 49702444165 (`learnsim-linux`, pull request 64, commit 84e9165). File: `linu
 **H9** is unchanged, as expected: routed risk 0.1615 against 0.1807, difference 0.0193, 95% CI [0.0004, 0.0487]; equal-count checkpoints as in the first run. **H9 passes narrowly** on the stand-in learner.
 
 The same run reproduced `linux-s5.json` and `linux-checks-s5.json` byte for byte, and the v2 rerun apart from its provenance block.
+
+## S6: the L2 re-ranker on synthetic retrieval
+
+Run 49765726847 (`learnsim-linux`, pull request 65, commit cfdd418), rules from the prereg addendum "the L2 arm (S6)", committed before the run. That run's file is kept as `linux-l2-first.json`. The review rerun (run 49773916581, commit 75de7b8, prereg addendum "S6 review rerun") is `linux-l2.json`; it changed only the replay pass counts, as the addendum predicted (below).
+
+```
+lumen-lab learnsim l2 --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/linux-l2.json
+```
+
+**This run says nothing about real retrieval quality.** The shards hold no text, so the 8 candidates per claim are drawn with a signal planted in two features that today's simulated order does not use. A re-ranker that fits them must do better than `none`; the run checks that the mechanism finds the signal, and that the gates and the exploration rules behave.
+
+**Checks.** L1 holds: `noexplore` fits exactly the weights of `explicit` in every collection and seed, so clicks without exploration are not used. L2 holds by rule: the noise floor 0.055 is above alpha 0.05, G3 refuses every candidate, and what is served is `none`. No accuracy gain reaches a user in this version.
+
+**Candidates, not served** (eval slice, pooled over 5 seeds):
+
+| Arm | Evidence in context (recall at 4) | False-support risk | Supported released | Wrong among them |
+| --- | --- | --- | --- | --- |
+| `none` (served) | 0.855 (4977 of 5818) | 0.139 | 3182 | 441 |
+| `explicit` | 0.941 (5476) | 0.128 | 3444 | 441 |
+| `explore` | 0.918 (5341) | 0.131 | 3371 | 441 |
+| `noexplore` | 0.941 (5476) | 0.128 | 3444 | 441 |
+
+- The wrong count is 441 in every arm, because the stand-in checker cannot turn an unsupported claim into a supported one. The lower risk is only the larger denominator. This run cannot show that a re-ranker does not raise false support.
+- **Clicks made it worse here.** `explore` finds less evidence than `explicit` in all 5 seeds (0.908 to 0.934 against 0.929 to 0.948), and its pooled risk is higher (0.131 against 0.128). Exploration is the only way implicit signals reach the re-ranker, and in this run they hurt. The cause was not measured; the propensities at positions 3 and 4 came out above the true values (below), which leaves part of the position bias in the click weights, and clicks on chunks without evidence add noise. Exploration stays off by default.
+- The false-support risk of the recorded verdicts alone is far above alpha in every arm, so G3 would refuse these candidates with a noise floor of zero too, on these labels.
+- **Replay gate:** first run, at p below 0.05: `explicit` passed in 22 of 55 collection-seeds (recall did not drop in 53), `explore` in 22 (did not drop in 45). Review rerun, at p below 0.025 (delta split between the replay test and G3, design section 7): 17 of 55 for each arm; every other field of the file (recall, risk, propensities, check L1) is identical to the first run. `explicit` fitted nonzero weights in 52 of 55, `explore` in 55.
+- **Replay here is easier than in a deployment.** learn-sim marks a supported claim's evidence chunk relevant even when it was outside the context, so a candidate can win a pair by bringing it in. In a deployment evidence is only confirmed on chunks that were in the context, so the champion already has nearly all of it within the context size and replay rarely passes (design 6.10, "What the gates cannot do yet").
+- **Propensities:** mean estimates 1.00, 0.50, 0.36, 0.27 for positions 1 to 4 against the true 1, 0.50, 0.33, 0.25.
+
+The same run reproduced `linux-s5.json`, `linux-checks-s5.json` and `linux-s5b.json` apart from their provenance blocks; the review rerun reproduced them byte for byte.

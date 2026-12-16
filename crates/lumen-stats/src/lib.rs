@@ -12,6 +12,7 @@ mod monitor;
 mod noise;
 mod ppi;
 pub mod recipe;
+pub mod rerank;
 mod special;
 
 pub use betting::{ConfidenceSequence, EProcess};

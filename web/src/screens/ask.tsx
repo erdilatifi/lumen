@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, t
 import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
+import { sendSignal } from "@/lib/source-signal";
 import type { ClaimCheck, Hit, Source } from "@/api/types";
 import { AnswerText } from "@/components/answer";
 import { ClaimJudge } from "@/components/claim-judge";
@@ -60,13 +61,14 @@ function highlight(text: string, needles: string[]) {
   return out;
 }
 
-function SourceCard({
+export function SourceCard({
   source,
   hit,
   evidence,
   active,
   focused,
   onSelect,
+  onCopy,
 }: {
   source: Source;
   hit?: Hit;
@@ -74,6 +76,7 @@ function SourceCard({
   active: boolean;
   focused: boolean;
   onSelect: () => void;
+  onCopy: () => void;
 }) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -84,6 +87,7 @@ function SourceCard({
     <li
       ref={ref}
       {...tilt}
+      onCopy={onCopy}
       className={cn(
         "tilt animate-rise border bg-surface/70 p-3 backdrop-blur-sm",
         active ? "glow-dense border-fg" : focused ? "border-fg/50" : "border-line hover:border-line-strong",
@@ -181,7 +185,10 @@ export function AnswerPanel({
       answer={state.answer}
       claims={state.claims}
       streaming={streaming}
-      onCite={(t) => setActiveTag(activeTag === t ? null : t)}
+      onCite={(t) => {
+        if (activeTag !== t) sendSignal(state, "open_source", t);
+        setActiveTag(activeTag === t ? null : t);
+      }}
       activeTag={activeTag}
       onFocusClaim={setFocus}
       suspect={state.retrieval?.suspect ?? []}
@@ -453,7 +460,11 @@ export function AskScreen() {
                 evidence={evidenceFor(s.tag)}
                 active={activeTag === s.tag}
                 focused={!!focus?.cited.includes(s.tag)}
-                onSelect={() => setActiveTag(activeTag === s.tag ? null : s.tag)}
+                onSelect={() => {
+                  if (activeTag !== s.tag) sendSignal(state, "open_source", s.tag);
+                  setActiveTag(activeTag === s.tag ? null : s.tag);
+                }}
+                onCopy={() => sendSignal(state, "copy_span", s.tag)}
               />
             ))}
           </ul>

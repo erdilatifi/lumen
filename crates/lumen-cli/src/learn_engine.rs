@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use lumen_stats::calibrate::{Labelled, Platt};
 use lumen_stats::recipe::{self, Champion, Data, Example, GateReport, Settings};
+use lumen_stats::rerank::{self, Query, Weights};
 use lumen_store::{LearnSettings, Store};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -177,6 +178,51 @@ pub fn update(store: &Store) -> Result<Value> {
 
 pub fn status(store: &Store) -> Result<Value> {
     Ok(serde_json::to_value(store.learn_status(now())?)?)
+}
+
+#[derive(Deserialize)]
+struct RerankCall {
+    #[serde(default)]
+    train: Vec<Query>,
+    #[serde(default)]
+    holdout: Vec<Query>,
+    #[serde(default)]
+    rank: Vec<Query>,
+    #[serde(default)]
+    champion: Weights,
+}
+
+#[derive(Deserialize)]
+struct RerankCalls {
+    calls: Vec<RerankCall>,
+}
+
+pub fn rerank(text: &str) -> Result<Value> {
+    let input: RerankCalls = serde_json::from_str(text)?;
+    let mut results = Vec::with_capacity(input.calls.len());
+    for call in input.calls {
+        let propensity = rerank::propensities(&call.train);
+        let pairs: Vec<_> = call
+            .train
+            .iter()
+            .flat_map(|q| rerank::pairs(q, &propensity))
+            .collect();
+        let weights = rerank::train(&pairs, rerank::L2_PENALTY);
+        let replay = rerank::replay(&call.holdout, &call.champion, &weights)?;
+        let rankings: Vec<Vec<usize>> = call
+            .rank
+            .iter()
+            .map(|q| rerank::order(&q.candidates, &weights))
+            .collect();
+        results.push(json!({
+            "weights": weights,
+            "propensities": propensity,
+            "train_pairs": pairs.len(),
+            "replay": replay,
+            "rankings": rankings,
+        }));
+    }
+    Ok(json!({ "results": results }))
 }
 
 #[derive(Deserialize)]

@@ -17,7 +17,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 15] = [
+const MIGRATIONS: [(i64, &str); 16] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -71,6 +71,10 @@ const MIGRATIONS: [(i64, &str); 15] = [
     (
         16,
         include_str!("../../../migrations/sqlite/0016_memory.sql"),
+    ),
+    (
+        17,
+        include_str!("../../../migrations/sqlite/0017_rerank.sql"),
     ),
 ];
 const LEASE_MS: i64 = 60_000;
@@ -1450,6 +1454,18 @@ impl Store {
                         created_at: r.get(7)?,
                     })
                 },
+            )
+            .optional()
+            .map_err(db)
+    }
+
+    pub fn projection_stamp(&self, index_id: &str) -> Result<Option<(String, i64)>> {
+        self.read()
+            .query_row(
+                "SELECT method, created_at FROM projections WHERE index_id = ?1
+                 ORDER BY CASE method WHEN 'umap' THEN 0 WHEN 'umap-tuned' THEN 1 ELSE 2 END, created_at DESC LIMIT 1",
+                [index_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(db)
