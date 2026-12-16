@@ -113,3 +113,15 @@ Read plainly: L1 on this stream does not help. A collection gets 4 to 19 audit l
 **PM-7** (Thresholdout noise and query budget, stricter cuts queried against a holdout of 100 claims; 100 replicates a cell). Target: at most 0.05 of passes false. **Missed in every cell.** Share of passes false by noise, over budgets 5 to 50: 0: 0.27 to 0.28; 0.005: 0.35 to 0.37; 0.01: 0.33 to 0.40; 0.02: 0.39 to 0.43; 0.05: 0.48. At the defaults (noise 0.01, budget 20) it is 0.40, with a false pass in 0.54 of runs. A holdout of 100 claims is too small to separate close cuts, and noise only adds to it. Defaults are unchanged. This probe calls the gates on stricter cuts; in production a tightening move needs no gate, and no looser move can pass.
 
 **Gap remedy** (two-labeller rules for hard-band claims, sweep design). Kept only if the gap 1.2 trusted-label error is at most 0.05 without losing more than half the trusted labels. Matched controls at gap 1.2: none 0.147 (974 trusted), two 0.153 (946), unanimous 0.129 (822). Unmatched: 0.154 (13596), 0.112 (11096), 0.127 (10820). **Not met; the rule is not added to the label model.** At gap 0.6 it does not help either (matched 0.054, 0.067, 0.067).
+
+### Review rerun
+
+Written before the rerun. The S5 review found code defects, so under the prereg's stopping rule the whole S5 set is rerun once, with nothing else changed: same seeds, replicates, arms, redesigns and targets. The redesigns of the addendum (`l1-all` for H1 and H6, `l1-gated` for H4) were already used in run 49664780352; no new redesign is added, and the prereg names none for PM-7. The ACI step is the PM-5 choice, 0.005, now the default.
+
+Defects fixed before the rerun:
+
+- The certified cut counted unshipped claims scored at or above the shipped cut as released at every looser cut, although the verdict rule never releases them. Labelled supported, they made the Learn-then-Test risk look lower than it is. Latent here, because the noise charge closes loosening.
+- G2 and the non-inferiority check compared a Thresholdout answer, often the training value, with the champion's value from another read or the raw holdout, so the two sides came from different samples. Both now read the paired change, candidate minus champion. It affects PM-7 and `l1-gated`.
+- A loosening candidate that cannot pass G3 (charge above the cap) still spent a holdout query; repeated after every label, it used up the holdout and blocked the calibration gate. It is now refused without a query.
+- The harness never retired a holdout whose query budget was spent; the store does, and draws a new one from fresh labels. The harness now does the same.
+- Store only (no learn-sim effect): the drift monitor ordered audit labels by claim time and dropped, after a rollback, labels that arrived later for older claims.
