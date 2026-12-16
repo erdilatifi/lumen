@@ -141,3 +141,27 @@ Run 49684206978 (`learnsim-linux`, pull request 63, recipe at commit 5c022ee, AC
 | PM-7: share of passes false (target 0.05) | 0.27 to 0.48 | 0.21 to 0.31 | **missed** |
 
 PM-5 again chooses 0.005 (time in violation 0 and final BAcc 69.10). The review fixes do not change the cut path of `l1`, `l1-all` or `oracle`: their cuts move only by ungated tightening and rollback. So the fall in `l1-all` false promotions and in the V5 gap comes from the smaller ACI step; with eta 0.02 one error raised the cut by 0.019, enough to drop BAcc by more than a point on a small eval slice. PM-7 at the defaults (noise 0.01, budget 20) is 0.24, with a false pass in 0.41 of runs; at noise 0 it is 0.24 at every budget. PM-7 does not depend on eta, so its fall comes from the paired reads; the rest come from a 100-claim holdout that cannot tell close cuts apart, so the target is missed for a reason no noise or budget in the grid fixes. The gap remedy numbers are unchanged, as expected, since no label-model code changed.
+
+## S5b: H7 and H9 on Linux
+
+Run 49693199799 (`learnsim-linux`, pull request 64, commit 0455d6c), rules from the prereg addendum of 2026-12-16, committed before the run. File: `linux-s5b.json`.
+
+```
+lumen-lab learnsim s5b --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/linux-s5b.json
+```
+
+**H7** (L0 memory on repeat traffic; every seed must lower error on known repeats to at most the labeller error rate and lower risk). Budget `all`:
+
+| Seed | L0 error on known repeats | Error without L0 | Labeller error | Risk with L0 | Risk without | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 0.1012 | 0.3183 | 0.0661 | 0.0987 | 0.1559 | fail |
+| 1 | 0.0397 | 0.2749 | 0.0426 | 0.0621 | 0.1560 | pass |
+| 2 | 0.0285 | 0.3190 | 0.0313 | 0.0652 | 0.1111 | pass |
+| 3 | 0.0582 | 0.2525 | 0.0419 | 0.0641 | 0.1164 | fail |
+| 4 | 0.0726 | 0.3157 | 0.0387 | 0.0636 | 0.1485 | fail |
+
+**H7 fails.** L0 lowered error and risk in every seed, but in 3 of 5 seeds its error on known repeats stayed above the labellers' own. On the control stream without repeat traffic L0 changed no prediction in any seed. At budget 10 (no bar) no repeat has a trusted label in any seed, so risk equals the run without memory. The near-memory clause of H7 was not evaluated: the committed shards carry no claim text.
+
+**H9** (routing disagreements by the "was the evidence shown?" answer, stand-in for L3, all labels, budget `all`): routed risk 0.1615 against 0.1807 unrouted, difference 0.0193, 95% CI [0.0004, 0.0487] over 55 pairs. **H9 passes**, narrowly: the lower bound is barely above zero, and routed training used 20782 rows against 24085. At equal label counts the effect does not show: n=50 difference 0.0009 [-0.0024, 0.0038], n=100 -0.0024 [-0.0065, 0.0003], n=200 -0.0026 [-0.0065, -0.000001] (unrouted slightly lower). The stand-in is not the L3 recipe of S7, which has to measure this again.
+
+The same run reproduced `linux-s5.json`, `linux-checks-s5.json` and the v2 rerun.
