@@ -1,0 +1,5 @@
+4
+model name	: Intel(R) Xeon(R) 6975P-C
+               total        used        free      shared  buff/cache   available
+Mem:     16463388672  1017249792  9850089472    55709696  6003982336 15446138880
+Swap:     3221221376           0  3221221376

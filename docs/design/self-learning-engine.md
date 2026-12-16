@@ -717,6 +717,7 @@ The loop never edits the frozen benchmarks and never reads test or lock splits.
 - **Pack and Fisher file.** ADR 0022. No pack or Fisher file is published yet, so no adapter is eligible.
 - **Export and parity.** The merged model is exported with the TorchScript ONNX exporter and quantised QInt8 per channel; parity compares the two on the adjudicated claim pairs under the P-B9 rule. The result is a backend directory with `backend.json` (cut 0.5, margin 0.36, as the built-in checker), which `lumen verify --backend` loads by its existing path.
 - **G1.** `lumen-lab learn gate` runs the swaps and human-label floors and the G2 ratchet on a candidate. It does not evaluate the RAGTruth fit-risk floor, so it never reports a pass.
+- **PM-4.** On a 4-thread, 16 GB CI runner with synthetic data, training peaks at 0.93 GB (head-only), 1.64 GB (BitFit) and 1.69 GB (LoRA). Export, quantisation and parity raise the process peak to about 2.45 GB, above the 2.0 GB training budget. P-B9 parity fails, also on the untrained export. Records are in `benchmarks/results/adapter/`.
 - **Not built.** G3 and G4 for adapters, G5 shadow scoring in the server, promotion and the nightly training job. Nothing in the server loads an adapter, so served verdicts are unchanged. G3 would refuse every adapter in this version for the same reason it refuses re-rankers (5.8).
 
 ## 7. Shipping a learned change: gates, shadow, rollback

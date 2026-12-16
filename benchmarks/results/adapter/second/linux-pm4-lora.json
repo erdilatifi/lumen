@@ -1,0 +1,28 @@
+{
+  "mode": "lora",
+  "labels": 2000,
+  "rehearsal_pairs": 2000,
+  "fisher": true,
+  "epochs": 3,
+  "steps": 1500,
+  "trainable_parameters": 296451,
+  "losses": [
+    1.4270398796062145,
+    1.3978735438743606,
+    1.3961631624074653
+  ],
+  "seconds": 1735.62,
+  "peak_rss_bytes": 1694175232,
+  "threads": 4,
+  "eligible": false,
+  "ineligible_because": "no checked rehearsal pack or Fisher file",
+  "data_sha256": "268d41007848c3f1a242ce9bb07b7774dc709ac51ef343a029ff1452c5a52cec",
+  "pack_sha256": "450fd4ccd13ce9e487f1af4f23fac709e3ed1df8d37edcdce7e6a324e5230504",
+  "parity": {
+    "pairs": 100,
+    "spearman": 0.9923912391239122,
+    "max_gap": 0.06537819108032539,
+    "passed": false
+  },
+  "peak_rss_after_export_bytes": 2449838080
+}

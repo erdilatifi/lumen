@@ -17,3 +17,20 @@ The labels and rehearsal pairs are synthetic (random words, 2,000 of each, 3 epo
 - **P-B9 parity fails in all four exports**: Spearman passes, the largest gap is above 0.03. The untrained export fails too, so the gap comes from QInt8 quantisation of this checker, not from training.
 - The untrained export matches the champion on both floor sets, so the export path loads and serves through `lumen`.
 - Adapters trained on random labels also pass the swaps and human floors. These floors alone do not reject a badly trained adapter.
+
+## Second run (`second/`, run 49806028156, commit bc05295)
+
+The same inputs after lowering training memory: the Fisher diagonal is kept only for trained parameters, and the trusted, rehearsal and penalty terms are back-propagated one at a time.
+
+| Mode | Training peak RSS | Peak through export | Training wall time | int8 to fp32 Spearman / largest gap | Swaps (champion 101 of 106) | Human (champion 94 of 100) |
+| --- | --- | --- | --- | --- | --- | --- |
+| untrained export | not trained | 2.44 GB | not trained | 0.9914 / 0.183 | 101 | 94 |
+| head | 0.93 GB | 2.45 GB | 302 s | 0.9909 / 0.086 | 103 | 94 |
+| BitFit | 1.64 GB | 2.45 GB | 1848 s | 0.9934 / 0.074 | 103 | 94 |
+| LoRA | 1.69 GB | 2.45 GB | 1736 s | 0.9924 / 0.065 | 102 | 93 |
+
+- **Training is within the 2.0 GB budget** of design 6.3 in all three modes.
+- **The export step is not**: ONNX export, QInt8 quantisation and the parity check raise the process peak to about 2.45 GB. The budget is worded for training, but a machine needs this much to produce a backend.
+- **P-B9 parity still fails in all four exports.**
+- The LoRA candidate here loses one pair on the human set and fails the G2 ratchet. It was trained on random labels, and the same mode kept 94 in the first run, so repeated runs of one configuration can differ.
+
