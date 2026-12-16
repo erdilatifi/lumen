@@ -37,7 +37,7 @@ The trainer checks the format string and the hash before it reads a row.
 
 **What.** For each base weight tensor, the mean over pack pairs of the squared gradient of the log-likelihood of the pair's label, taken on the fp32 base model one pair at a time. It is computed once per release by the maintainers.
 
-**Format `lumen-fisher/1`.** A safetensors file with one tensor per parameter name, same shape as the parameter, and metadata `format`, `model`, `revision`, `weights_sha256`, `pack_sha256` and `rows`. The trainer refuses a file whose weights hash is not the base it loaded.
+**Format `lumen-fisher/1`.** A safetensors file with one tensor per parameter name, same shape as the parameter, and metadata `format`, `model`, `revision`, `weights_sha256`, `pack_sha256` and `rows`. The trainer refuses a file whose weights hash is not the base it loaded. An adapter is eligible only when the file's `pack_sha256` is the hash of the pack it trained with.
 
 **Use.** The penalty applies to the weights a mode trains. For LoRA the trained change of a target weight is the product `B A` times the scale, and both the elastic term and the L2 term are applied to that product.
 
