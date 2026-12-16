@@ -55,7 +55,7 @@ def run(base_folder: Path, work: Path, pairs: Sequence[tuple[str, str]]) -> dict
     seconds: dict[str, float] = {"fp32": round(fp32_seconds, 2)}
 
     def measure(name: str, **options: Any) -> float:
-        path = work / f"{name}.onnx"
+        path = work / f"variant-{len(variants)}.onnx"
         quant.quantise(fp32, path, **options)
         values, spent = quant.timed(probs, path)
         variants[name] = {"max_gap": round(quant.gap(reference, values), 6), "seconds": round(spent, 2)}
