@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import sys
+from pathlib import Path
+from typing import Any
+
+from lumen_lab.adapter import data, gate, pack
+from lumen_lab.adapter.model import MODES, fetch_base
+from lumen_lab.paths import ROOT
+
+PROBES = "benchmarks/labels/claims-human-adjudicated.jsonl"
+WORDS = "the cache index server key query file user data model token request response error value".split()
+
+
+def write_json(path: Path, body: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def probe_pairs(path: Path) -> list[tuple[str, str]]:
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return [(r["premise"]["text"] if isinstance(r["premise"], dict) else r["premise"], r["claim"]) for r in rows]
+
+
+def synthetic(count: int, seed: int) -> list[dict[str, Any]]:
+    rng = random.Random(seed)
+    rows = []
+    for i in range(count):
+        premise = " ".join(rng.choice(WORDS) for _ in range(220)) + "."
+        claim = " ".join(rng.choice(WORDS) for _ in range(18)) + "."
+        rows.append(
+            {"premise": premise, "claim": claim, "label": i % 2, "source": "rust-book", "construction": "synthetic"}
+        )
+    return rows
+
+
+def cmd_fetch(args: argparse.Namespace) -> None:
+    fetch_base(Path(args.base))
+
+
+def cmd_synth(args: argparse.Namespace) -> None:
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(r) + "\n" for r in synthetic(args.count, args.seed)), encoding="utf-8")
+
+
+def cmd_pack(args: argparse.Namespace) -> None:
+    print(json.dumps(pack.build(Path(args.pairs), Path(args.out), args.size, args.seed), indent=2))
+
+
+def cmd_fisher(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter import fisher
+    from lumen_lab.adapter.model import load_base
+
+    base = load_base(Path(args.base))
+    rows, digest, _ = rehearsal_pairs(Path(args.pack))
+    if args.rows and len(rows) > args.rows:
+        rows = random.Random(args.seed).sample(rows, args.rows)
+    fisher.save(Path(args.out), fisher.compute(base, rows), base, digest, len(rows))
+
+
+def rehearsal_pairs(path: Path) -> tuple[list[data.Example], str, bool]:
+    if path.is_file():
+        return data.read(path), data_hash(path), False
+    rows, digest = pack.load(path)
+    return rows, digest, True
+
+
+def cmd_train(args: argparse.Namespace) -> None:
+    import torch
+
+    from lumen_lab.adapter import export, fisher, train
+    from lumen_lab.adapter.model import load_base
+
+    torch.set_num_threads(args.threads)
+    trusted = data.read(Path(args.data))
+    short = data.shortfall(trusted)
+    if short and not args.allow_ineligible:
+        sys.exit(short)
+    folder = Path(args.base)
+    base = load_base(folder, args.max_tokens)
+    rehearsal, pack_sha, packed = rehearsal_pairs(Path(args.pack)) if args.pack else ([], None, False)
+    diagonal = fisher.load(Path(args.fisher), base) if args.fisher else None
+    settings = train.Settings(
+        mode=args.mode,
+        epochs=args.epochs,
+        batch=args.batch,
+        learning_rate=args.learning_rate,
+        gamma=args.gamma,
+        mu=args.mu,
+        nu=args.nu,
+        seed=args.seed,
+    )
+    adapter, report = train.train(base, trusted, rehearsal, diagonal, settings)
+    report["eligible"] = not short and packed and diagonal is not None
+    report["ineligible_because"] = short or ("" if report["eligible"] else "no checked rehearsal pack or Fisher file")
+    report["data_sha256"] = data_hash(Path(args.data))
+    report["pack_sha256"] = pack_sha
+    if args.out:
+        record = export.backend_dir(
+            base, folder, adapter.merge(), Path(args.out), Path(args.out).name, probe_pairs(Path(args.probes)), report
+        )
+        report["parity"] = record["adapter"]["parity"]
+        report["peak_rss_after_export_bytes"] = train.peak_rss()
+    if args.report:
+        write_json(Path(args.report), report)
+    print(json.dumps(report, indent=2))
+
+
+def data_hash(path: Path) -> str:
+    from lumen_lab.backends import sha256
+
+    return sha256(path)
+
+
+def cmd_gate(args: argparse.Namespace) -> None:
+    lumen = args.lumen or os.environ.get("LUMEN_BIN") or str(ROOT / "target" / "release" / "lumen")
+    report = gate.run(lumen, args.candidate, Path(args.models) if args.models else None)
+    if args.report:
+        write_json(Path(args.report), report)
+    print(json.dumps(report, indent=2))
+
+
+def register(sub: Any) -> None:
+    parser = sub.add_parser("learn", help="train a verifier adapter from trusted labels (design 6.3, ADR 0022)")
+    inner = parser.add_subparsers(required=True)
+
+    p = inner.add_parser("fetch-base", help="download the pinned base checker weights")
+    p.add_argument("--base", required=True)
+    p.set_defaults(func=cmd_fetch)
+
+    p = inner.add_parser("synth", help="write synthetic pairs for timing runs; they train nothing that ships")
+    p.add_argument("--count", type=int, required=True)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_synth)
+
+    p = inner.add_parser("pack", help="build a rehearsal pack from licensed pairs")
+    p.add_argument("--pairs", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--size", type=int, default=pack.MAX_PAIRS)
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(func=cmd_pack)
+
+    p = inner.add_parser("fisher", help="compute the Fisher diagonal of the base weights on a pack")
+    p.add_argument("--base", required=True)
+    p.add_argument("--pack", required=True)
+    p.add_argument("--rows", type=int, default=2000)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_fisher)
+
+    p = inner.add_parser("train", help="train an adapter and export it as a verifier backend")
+    p.add_argument("--base", required=True)
+    p.add_argument("--data", required=True, help="JSONL from `lumen learn export`")
+    p.add_argument("--mode", choices=MODES, default="head")
+    p.add_argument("--pack", help="a rehearsal pack folder; a JSONL file works for timing runs only")
+    p.add_argument("--fisher")
+    p.add_argument("--out", help="backend directory to write; its name is the backend name")
+    p.add_argument("--report")
+    p.add_argument("--probes", default=str(ROOT / PROBES), help="pairs for the fp32 to int8 parity check")
+    p.add_argument("--epochs", type=int, default=3)
+    p.add_argument("--batch", type=int, default=8)
+    p.add_argument("--learning-rate", type=float, default=2e-4)
+    p.add_argument("--gamma", type=float, default=1.0)
+    p.add_argument("--mu", type=float, default=1.0)
+    p.add_argument("--nu", type=float, default=0.01)
+    p.add_argument("--max-tokens", type=int, default=256)
+    p.add_argument("--threads", type=int, default=4)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--allow-ineligible", action="store_true", help="train below 500 labels or 100 per class")
+    p.set_defaults(func=cmd_train)
+
+    p = inner.add_parser("gate", help="run the G1 floor sets and the G2 ratchet on a candidate backend")
+    p.add_argument("--candidate", required=True, help="a backend name or onnx:<dir>")
+    p.add_argument("--lumen")
+    p.add_argument("--models")
+    p.add_argument("--report")
+    p.set_defaults(func=cmd_gate)

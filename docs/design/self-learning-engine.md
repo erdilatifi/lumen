@@ -710,6 +710,15 @@ The loop never edits the frozen benchmarks and never reads test or lock splits.
   - G3 runs the checker the way `/v1/verify` does, at the cut plus the backend margin, while Ask decides at the recorded cut (5.8, "Recorded and applied cut"). So G3 counts fewer released claims than Ask would.
 - **Measured.** learn-sim (`benchmarks/results/learnsim/README.md`, synthetic retrieval): the explicit-label re-ranker finds more evidence than today's order; adding explored clicks finds less than labels alone in all 5 seeds; clicks without exploration fit exactly the weights of labels alone; G3 refuses every candidate.
 
+### 6.11 Implementation notes (S7, first part)
+
+- **Export.** `lumen learn export` writes the trusted labels an adapter may train on. The premise is the stored evidence of the claim, resolved from the answer's sources and checked against the stored hash; a claim whose evidence cannot be resolved is left out. Claims in any holdout are left out. A disagreement trains the checker only when the routing table of 6.5 sends it there, and a "supported" label whose evidence was not shown, or only partly shown, never does, also when the checker agreed. The weight is `|2p - 1|` of the label posterior, and the target is the trusted class, not the posterior. The command needs `LUMEN_LEARNING_ADAPTER`, 500 labels, 100 per class, and kappa 0.60 when more than one person labels.
+- **Trainer.** `lumen-lab learn train` (extra `learn`) in three modes. Head-only re-fits the pooler and classifier on cached first-token states. BitFit adds every bias. LoRA wraps the query and value projections (rank 8, alpha 16) and trains the head too; the wrapper is in `lumen-lab`, so `peft` is not needed. Dropout stays off. The loss on each batch is the mean over its trusted labels plus gamma times the mean over the same number of rehearsal pairs, plus the elastic and L2 terms of 6.3 over the trained change. Gamma, mu and nu are unfitted defaults (1, 1, 0.01) until PM-6.
+- **Pack and Fisher file.** ADR 0022. No pack or Fisher file is published yet, so no adapter is eligible.
+- **Export and parity.** The merged model is exported with the TorchScript ONNX exporter and quantised QInt8 per channel; parity compares the two on the adjudicated claim pairs under the P-B9 rule. The result is a backend directory with `backend.json` (cut 0.5, margin 0.36, as the built-in checker), which `lumen verify --backend` loads by its existing path.
+- **G1.** `lumen-lab learn gate` runs the swaps and human-label floors and the G2 ratchet on a candidate. It does not evaluate the RAGTruth fit-risk floor, so it never reports a pass.
+- **Not built.** G3 and G4 for adapters, G5 shadow scoring in the server, promotion and the nightly training job. Nothing in the server loads an adapter, so served verdicts are unchanged. G3 would refuse every adapter in this version for the same reason it refuses re-rankers (5.8).
+
 ## 7. Shipping a learned change: gates, shadow, rollback
 
 Candidate $C$, current champion $H$. Every gate's value and bound goes into `gate_report`. All gates run in one job and share $\delta = 0.05$, Bonferroni-split across the tests used.

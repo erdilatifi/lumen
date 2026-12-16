@@ -1,0 +1,230 @@
+import json
+import random
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lumen_lab.adapter import data, gate, pack
+from lumen_lab.adapter.data import DataError, Example
+
+VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", *"cache flush stop keys expire logs kept backups run night".split()]
+
+
+def rows(count: int, source: str = "rust-book") -> list[dict[str, Any]]:
+    rng = random.Random(0)
+    return [
+        {
+            "premise": " ".join(rng.choices(VOCAB[4:], k=12)),
+            "claim": " ".join(rng.choices(VOCAB[4:], k=4)),
+            "label": i % 2,
+            "source": source,
+            "construction": "exact" if i % 4 else "swap",
+        }
+        for i in range(count)
+    ]
+
+
+def examples(count: int) -> list[Example]:
+    return [data.parse(r, i) for i, r in enumerate(rows(count))]
+
+
+def write_lines(path: Path, items: list[dict[str, Any]]) -> Path:
+    path.write_text("".join(json.dumps(r) + "\n" for r in items), encoding="utf-8")
+    return path
+
+
+def test_pack_is_reproducible_stratified_and_checked(tmp_path: Path) -> None:
+    source = write_lines(tmp_path / "pairs.jsonl", rows(200))
+    first = pack.build(source, tmp_path / "a", size=40, seed=1)
+    second = pack.build(source, tmp_path / "b", size=40, seed=1)
+    assert first == second
+    assert first["rows"] == 40
+    assert (tmp_path / "a" / pack.ROWS).read_bytes() == (tmp_path / "b" / pack.ROWS).read_bytes()
+    loaded, digest = pack.load(tmp_path / "a")
+    assert len(loaded) == 40 and digest == first["sha256"]
+    assert sum(e.label for e in loaded) == 20
+    (tmp_path / "a" / pack.ROWS).write_bytes(pack.encode(rows(3)))
+    with pytest.raises(DataError, match="hash"):
+        pack.load(tmp_path / "a")
+
+
+def test_pack_refuses_unlicensed_sources(tmp_path: Path) -> None:
+    source = write_lines(tmp_path / "pairs.jsonl", rows(4, "anli"))
+    with pytest.raises(DataError, match="not licensed"):
+        pack.build(source, tmp_path / "out")
+
+
+def test_training_conditions() -> None:
+    assert "at least 500" in data.shortfall(examples(100))
+    assert data.shortfall(examples(600)) == ""
+    assert data.shortfall([Example("p", "c", 1.0)] * 600)
+
+
+def test_bad_rows_are_refused() -> None:
+    for row in ({"claim": "c", "premise": "", "label": 1}, {"claim": "c", "premise": "p", "label": 2}):
+        with pytest.raises(DataError):
+            data.parse(row, 1)
+
+
+def test_gate_counts_contradicted_as_not_supported() -> None:
+    labels = {"a": "supported", "b": "unsupported"}
+    scored = [
+        {"id": "a", "verifier": "v", "verdict": "supported", "status": None},
+        {"id": "b", "verifier": "v", "verdict": "supported", "status": "contradicted"},
+    ]
+    assert gate.count(labels, scored, "v") == {"right": 2, "of": 2, "kappa": 1.0}
+
+
+def test_gate_never_passes_without_the_ragtruth_floor() -> None:
+    good = {"swaps": {"right": 106, "kappa": 1.0}, "human": {"right": 100, "kappa": 1.0}}
+    verdict = gate.judge(good, good)
+    assert verdict["floor_sets_passed"] and not verdict["passed"]
+    worse = {"swaps": {"right": 101, "kappa": 1.0}, "human": {"right": 93, "kappa": 0.5}}
+    verdict = gate.judge(good, worse)
+    assert not verdict["g1"]["human"] and not verdict["g1"]["human_kappa"] and not verdict["g2"]["swaps"]
+
+
+@pytest.fixture
+def tiny(tmp_path: Path) -> Path:
+    pytest.importorskip("torch")
+    pytest.importorskip("onnxruntime")
+    import tokenizers
+    import torch
+    import transformers
+
+    folder = tmp_path / "base"
+    folder.mkdir()
+    torch.manual_seed(0)
+    config = transformers.DebertaV2Config(
+        vocab_size=len(VOCAB),
+        hidden_size=32,
+        num_hidden_layers=2,
+        num_attention_heads=2,
+        intermediate_size=64,
+        max_position_embeddings=64,
+        relative_attention=True,
+        position_buckets=8,
+        pos_att_type=["p2c", "c2p"],
+        type_vocab_size=0,
+        pad_token_id=0,
+        pooler_hidden_size=32,
+        id2label={0: "contradiction", 1: "entailment", 2: "neutral"},
+        label2id={"contradiction": 0, "entailment": 1, "neutral": 2},
+    )
+    transformers.DebertaV2ForSequenceClassification(config).save_pretrained(folder)
+    tok = tokenizers.Tokenizer(tokenizers.models.WordLevel({w: i for i, w in enumerate(VOCAB)}, unk_token="[UNK]"))
+    tok.pre_tokenizer = tokenizers.pre_tokenizers.Whitespace()
+    tok.post_processor = tokenizers.processors.TemplateProcessing(
+        single="[CLS] $A [SEP]",
+        pair="[CLS] $A [SEP] $B:1 [SEP]:1",
+        special_tokens=[("[CLS]", 2), ("[SEP]", 3)],
+    )
+    tok.save(str(folder / "tokenizer.json"))
+    return folder
+
+
+@pytest.mark.parametrize("mode", ["head", "bitfit", "lora"])
+def test_each_mode_trains_only_its_parameters_and_merges(tiny: Path, mode: str) -> None:
+    import torch
+
+    from lumen_lab.adapter import fisher, train
+    from lumen_lab.adapter.model import encode, load_base
+
+    base = load_base(tiny, 64)
+    before = {name: p.detach().clone() for name, p in base.model.named_parameters()}
+    diagonal = fisher.compute(base, examples(4))
+    settings = train.Settings(mode=mode, epochs=2, batch=4, learning_rate=1e-2)
+    adapter, report = train.train(base, examples(8), examples(8), diagonal, settings)
+    assert report["steps"] == 8 and report["fisher"] and report["peak_rss_bytes"] > 0
+    ids, mask = encode(base.tokenizer, [("cache flush stop", "keys expire")])
+    with torch.no_grad():
+        adapted = adapter.model(input_ids=ids, attention_mask=mask).logits
+        merged = adapter.merge()
+        assert torch.allclose(adapted, merged(input_ids=ids, attention_mask=mask).logits, atol=1e-5)
+    changed = {name for name, p in merged.named_parameters() if not torch.equal(p, before[name])}
+    allowed = {
+        "head": lambda n: n.startswith(("pooler.", "classifier.")),
+        "bitfit": lambda n: n.startswith(("pooler.", "classifier.")) or n.endswith(".bias"),
+        "lora": lambda n: n.startswith(("pooler.", "classifier.")) or "query_proj" in n or "value_proj" in n,
+    }[mode]
+    assert changed and all(allowed(n) for n in changed)
+    if mode != "head":
+        assert any(n.startswith("deberta.") for n in changed)
+
+
+def test_elastic_penalty_holds_weights_near_the_base(tiny: Path) -> None:
+    import torch
+
+    from lumen_lab.adapter import train
+    from lumen_lab.adapter.model import load_base
+
+    moved = {}
+    for nu in (0.0, 100.0):
+        base = load_base(tiny, 64)
+        settings = train.Settings(mode="lora", epochs=2, batch=4, learning_rate=1e-2, nu=nu)
+        adapter, _ = train.train(base, examples(8), [], None, settings)
+        with torch.no_grad():
+            moved[nu] = sum(float((d**2).sum()) for _, d in adapter.deltas())
+    assert moved[100.0] < moved[0.0]
+
+
+def test_fisher_file_round_trips_and_refuses_other_weights(tiny: Path, tmp_path: Path) -> None:
+    from lumen_lab.adapter import fisher
+    from lumen_lab.adapter.model import load_base
+
+    base = load_base(tiny, 64)
+    diagonal = fisher.compute(base, examples(3))
+    assert all(bool((v >= 0).all()) for v in diagonal.values())
+    fisher.save(tmp_path / "f.safetensors", diagonal, base, "abc", 3)
+    assert fisher.load(tmp_path / "f.safetensors", base).keys() == diagonal.keys()
+    base.weights_sha256 = "other"
+    with pytest.raises(DataError):
+        fisher.load(tmp_path / "f.safetensors", base)
+
+
+def test_export_writes_a_backend_with_parity(tiny: Path, tmp_path: Path) -> None:
+    from lumen_lab import backends
+    from lumen_lab.adapter import export
+    from lumen_lab.adapter.model import load_base
+
+    base = load_base(tiny, 64)
+    probes = [(e.premise, e.claim) for e in examples(12)]
+    record = export.backend_dir(base, tiny, base.model, tmp_path / "out", "out", probes, {"mode": "head"})
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [
+        "backend.json",
+        "config.json",
+        "model.onnx",
+        "tokenizer.json",
+    ]
+    assert record["supported_index"] == 1 and record["margin"] == 0.36
+    assert record["onnx_sha256"] == backends.sha256(tmp_path / "out" / "model.onnx")
+    assert record["adapter"]["parity"]["pairs"] == 12
+
+
+def test_fp32_export_matches_torch_at_other_lengths(tiny: Path, tmp_path: Path) -> None:
+    import numpy as np
+    import torch
+
+    from lumen_lab.adapter import export
+    from lumen_lab.adapter.model import encode, load_base
+
+    base = load_base(tiny, 64)
+    export.onnx_export(base.model, tmp_path / "model.onnx")
+    pairs = [("cache " * n, "keys expire") for n in (1, 9, 40)]
+    got = export.probabilities(tmp_path / "model.onnx", base, pairs)
+    with torch.no_grad():
+        ids = [encode(base.tokenizer, [p]) for p in pairs]
+        want = [float(base.model(input_ids=i, attention_mask=m).logits.softmax(-1)[0, 1]) for i, m in ids]
+    assert np.abs(got - np.array(want)).max() < 1e-4
+
+
+def test_parity_rule() -> None:
+    import numpy as np
+
+    from lumen_lab.adapter import export
+
+    a = np.linspace(0.0, 1.0, 50)
+    assert export.parity(a, a + 0.001)["passed"]
+    assert not export.parity(a, a[::-1])["passed"]
+    assert not export.parity(a, a + 0.05)["passed"]

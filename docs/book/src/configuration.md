@@ -25,6 +25,7 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `cpu_budget` | integer 1 to 256 | `LUMEN_CPU_BUDGET` |
 | `onnx_threads` | integer 1 to 256 | `LUMEN_ONNX_THREADS` |
 | `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
+| `learning.adapter` | `true` or `false` | `LUMEN_LEARNING_ADAPTER` |
 | `learning.explore` | `true` or `false` | `LUMEN_LEARNING_EXPLORE` |
 | `learning.retention_days` | integer 0 to 36500 | `LUMEN_LEARNING_RETENTION_DAYS` |
 | `proxy.collections` | quoted comma list | `LUMEN_PROXY_COLLECTIONS` |
@@ -102,6 +103,7 @@ Probes are mutated copies of trusted supported claims, kept apart from claims an
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |
+| `LUMEN_LEARNING_ADAPTER` | off | `1` or `true` opts this deployment into local adapter training; without it `lumen learn export` refuses. |
 | `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |
 | `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly run off. |
 | `LUMEN_LEARNING_CONSOLIDATE_HOUR` | `2` | UTC hour of the run, 0 to 23. |

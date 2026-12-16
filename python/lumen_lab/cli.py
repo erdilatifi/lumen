@@ -88,6 +88,7 @@ from lumen_lab import (
     trust,
     verify_input,
 )
+from lumen_lab.adapter.run import register as adapter_register
 from lumen_lab.client import Lumen
 from lumen_lab.learnsim.run import register as learnsim_register
 from lumen_lab.llm import Llm, providers
@@ -3765,6 +3766,7 @@ def main() -> None:
     p.set_defaults(func=cmd_exact_measure)
 
     learnsim_register(sub)
+    adapter_register(sub)
 
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")

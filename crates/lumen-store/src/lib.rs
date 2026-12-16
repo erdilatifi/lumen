@@ -1,3 +1,4 @@
+mod adapter;
 mod artefacts;
 mod claim_feedback;
 mod keyword;
@@ -12,6 +13,7 @@ mod review;
 mod sampling;
 mod vector;
 
+pub use adapter::{AdapterCounts, AdapterExample, AdapterExport};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
     NewArtefact, ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, scope_of,

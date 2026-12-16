@@ -1,0 +1,225 @@
+use std::collections::HashSet;
+
+use lumen_core::Result;
+use lumen_stats::memory::{Disagreement, Shown, Target, route};
+use rusqlite::{OptionalExtension, params};
+use serde::Serialize;
+
+use crate::learning::{ClaimRecord, hash};
+use crate::memory::Trusted;
+use crate::meta::{Store, db};
+use crate::records::TraceRecord;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AdapterExample {
+    pub claim_id: String,
+    pub collection_id: Option<String>,
+    pub claim: String,
+    pub premise: String,
+    pub supported: bool,
+    pub weight: f64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct AdapterCounts {
+    pub trusted: usize,
+    pub held_out: usize,
+    pub routed_elsewhere: usize,
+    pub no_evidence: usize,
+    pub supported: usize,
+    pub not_supported: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AdapterExport {
+    #[serde(skip)]
+    pub examples: Vec<AdapterExample>,
+    pub counts: AdapterCounts,
+    pub kappa: Option<f64>,
+    pub team: bool,
+}
+
+impl Store {
+    pub fn adapter_examples(&self) -> Result<AdapterExport> {
+        let held: HashSet<String> = self
+            .holdouts()?
+            .into_iter()
+            .flat_map(|h| h.claim_ids)
+            .collect();
+        let mut out = AdapterExport::default();
+        let (kappa, labellers) = self.latest_agreement()?;
+        out.kappa = kappa;
+        out.team = labellers > 1;
+        for t in self.trusted_claims()? {
+            out.counts.trusted += 1;
+            if held.contains(&t.claim.id) {
+                out.counts.held_out += 1;
+                continue;
+            }
+            if !self.trains_the_checker(&t)? {
+                out.counts.routed_elsewhere += 1;
+                continue;
+            }
+            let Some(premise) = self.premise_of(&t.claim)? else {
+                out.counts.no_evidence += 1;
+                continue;
+            };
+            let posterior: f64 = self
+                .read()
+                .query_row(
+                    "SELECT posterior FROM claim_labels WHERE claim_id = ?1",
+                    params![t.claim.id],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            if t.supported {
+                out.counts.supported += 1;
+            } else {
+                out.counts.not_supported += 1;
+            }
+            out.examples.push(AdapterExample {
+                claim_id: t.claim.id,
+                collection_id: t.claim.collection_id,
+                claim: t.claim.claim_text,
+                premise,
+                supported: t.supported,
+                weight: (2.0 * posterior - 1.0).abs().clamp(0.0, 1.0),
+                created_at: t.claim.created_at,
+            });
+        }
+        Ok(out)
+    }
+
+    fn latest_agreement(&self) -> Result<(Option<f64>, u64)> {
+        let summary: Option<String> = self
+            .read()
+            .query_row(
+                "SELECT summary FROM label_runs ORDER BY created_at DESC, id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        let value: serde_json::Value = summary
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        Ok((
+            value["agreement"]["kappa"].as_f64(),
+            value["agreement"]["labellers"].as_u64().unwrap_or(0),
+        ))
+    }
+
+    fn trains_the_checker(&self, t: &Trusted) -> Result<bool> {
+        let shipped = t.claim.verdict == "supported";
+        let votes = self.judgements_for_claim(&t.claim.id)?;
+        let blind: Vec<_> = votes
+            .iter()
+            .filter(|j| {
+                j.label_type == crate::LabelType::Human
+                    && j.review_mode != crate::ReviewMode::Inline
+            })
+            .collect();
+        let said =
+            |want: crate::EvidenceShown| blind.iter().any(|j| j.evidence_shown == Some(want));
+        let shown = if said(crate::EvidenceShown::No) {
+            Some(Shown::No)
+        } else if said(crate::EvidenceShown::Partly) {
+            Some(Shown::Partly)
+        } else if said(crate::EvidenceShown::Yes) {
+            Some(Shown::Yes)
+        } else {
+            None
+        };
+        if t.supported && matches!(shown, Some(Shown::No | Shown::Partly)) {
+            return Ok(false);
+        }
+        if shipped == t.supported {
+            return Ok(true);
+        }
+        Ok(route(&Disagreement {
+            label_supported: t.supported,
+            shipped_supported: shipped,
+            shown,
+            several_claims: blind
+                .iter()
+                .any(|j| j.reason.as_deref() == Some("several_claims")),
+            near_threshold: t.claim.band() == 2,
+        })
+        .contains(&Target::Checker))
+    }
+
+    fn premise_of(&self, claim: &ClaimRecord) -> Result<Option<String>> {
+        let Some(trace) = self.trace(&claim.trace_id)? else {
+            return Ok(None);
+        };
+        Ok(premise_from(claim, &trace))
+    }
+}
+
+fn premise_from(claim: &ClaimRecord, trace: &TraceRecord) -> Option<String> {
+    let mut quotes: Vec<String> = Vec::new();
+    for evidence in &claim.evidence {
+        let quote = trace
+            .sources
+            .iter()
+            .filter(|s| s.document_id == evidence.source_id && s.start <= evidence.start)
+            .map(|s| {
+                s.text
+                    .chars()
+                    .skip(evidence.start - s.start)
+                    .take(evidence.end.saturating_sub(evidence.start))
+                    .collect::<String>()
+            })
+            .find(|q| hash(q.as_bytes()) == evidence.text_hash)?;
+        if !quotes.contains(&quote) {
+            quotes.push(quote);
+        }
+    }
+    (!quotes.is_empty()).then(|| quotes.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::learning::ClaimEvidence;
+
+    fn claim(evidence: Vec<ClaimEvidence>) -> ClaimRecord {
+        serde_json::from_value(json!({
+            "id": "c", "trace_id": "t", "collection_id": null, "sentence_index": 0,
+            "claim_text": "Logs are kept.", "claim_hash": "h", "evidence": evidence, "evidence_hash": "e",
+            "verdict": "supported", "score": 0.9, "scores": {}, "model_id": "m", "backend": "b",
+            "lumen_version": "0", "artefacts": {}, "audit_p": 0.1, "active_p": 0.0, "created_at": 0
+        }))
+        .unwrap()
+    }
+
+    fn trace(text: &str) -> TraceRecord {
+        serde_json::from_value(json!({
+            "id": "t", "collection_id": null, "index_id": null, "kind": "ask", "origin": "api",
+            "query": "q", "answer": null, "abstained": false, "claims": [], "abstain": null, "hits": [],
+            "confidence": null, "coverage": null, "top_score": null, "generator": null,
+            "timings": lumen_core::events::StageTimings::default(),
+            "status": null, "shown_answer": null, "created_at": 0,
+            "sources": [{"tag": "S1", "document_id": "d", "chunk_ids": ["k"], "tokens": 8, "score": 1.0, "start": 100, "end": 140, "text": text}]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_premise_is_the_evidence_the_checker_saw_or_nothing() {
+        let text = "Über logs. Logs are kept a week.";
+        let span = ClaimEvidence::new("d", None, 111, 132, "Logs are kept a week.");
+        assert_eq!(
+            premise_from(&claim(vec![span.clone()]), &trace(text)).as_deref(),
+            Some("Logs are kept a week.")
+        );
+        assert_eq!(
+            premise_from(&claim(vec![span]), &trace("another text")),
+            None
+        );
+        assert_eq!(premise_from(&claim(Vec::new()), &trace(text)), None);
+    }
+}

@@ -75,9 +75,9 @@ pub struct ContradictionPair {
     pub source_conflict: bool,
 }
 
-struct Trusted {
-    claim: ClaimRecord,
-    supported: bool,
+pub(crate) struct Trusted {
+    pub(crate) claim: ClaimRecord,
+    pub(crate) supported: bool,
 }
 
 fn vector_bytes(v: &[f32]) -> Vec<u8> {
@@ -414,7 +414,7 @@ impl Store {
         Ok(reverted.is_some_and(|t| t >= at))
     }
 
-    fn trusted_claims(&self) -> Result<Vec<Trusted>> {
+    pub(crate) fn trusted_claims(&self) -> Result<Vec<Trusted>> {
         let conn = self.read();
         let mut stmt = conn
             .prepare(&format!(
