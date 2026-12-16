@@ -23,3 +23,20 @@ The preregistration allows no rerun for a degenerate metric, and none was made.
 ## Memory
 
 Peak resident size per process: Python 66 MB, `lumen` 66 MB, against the 2.0 GB limit.
+
+## Review rerun
+
+Written before the rerun. The S10 review found a code defect in selection, so under the prereg's stopping rule the whole H8 run is repeated once with nothing else changed: same seeds, population, generations, Thresholdout constants, slices and folds.
+
+- **The defect.** A guard compared the Thresholdout answer for a candidate with the Thresholdout answer it had kept for the elite, each read on its own. On a tie the two answers differ only by their Laplace noise, so the noise chose the elite. In run 49893148347 every recipe tied on training fitness, and 7 of the 11 fold winners still differed from the shipped recipe. That is the same fault the S5 review fixed in G2 (unpaired reads).
+- **The fix.** A guard now keeps its elite unless the candidate is strictly better on training fitness (labels-to-target, then area), and then asks Thresholdout once for the paired change, candidate minus elite, on that measure. It replaces the elite only if the answer is below 0. A tie spends no holdout query. `test_ties_and_holdout_contradictions_keep_the_shipped_recipe` fails on the old code and passes on the new.
+
+## Why the recipes tie: the learner has no headroom
+
+`lumen-lab recipe headroom` (`headroom.json`, split seed 0, the same dev shards) asks how far any acceptance cut could move eval BAcc, which bounds what any recipe can gain through the `l1` arm. It takes every claim of a subset's stream and sim-holdout slices with its true label, far more than the 200-label cap and with no labeller noise, and picks the cut with the best BAcc there (ties go to the lower cut). It then reads eval BAcc at that cut.
+
+- That cut beats the recorded verdicts by more than the 1.0-point margin on 1 of 11 subsets (TofuEval-MediaS, +1.08). It is worse on TofuEval-MeetB (-1.08) and Wice (-11.8) and moves nothing on 7.
+- Even the best cut chosen on the eval slice itself, which no learner can know, beats the recorded verdicts by more than 1.0 point on only 4 of 11 subsets.
+- The lowest score of a claim the checker called supported is 0.5503, so a cut below 0.55 changes no verdict, and the loosening path is closed (design 5.8).
+
+So the ties are not a coarse metric or a wrong target. With perfect labels and far more than 200 of them, a single tightening cut per collection cannot reliably beat the shipped verdicts on these dev shards, and the oracle arm, which defines the target, cannot either. Every recipe meets the target before its first label because there is nothing left for this learner to gain. This is a ceiling of the L1 learner on this data. A recipe comparison that can pass needs a learner that can move verdicts by more than the margin, such as the S7 adapter (L3), and that needs a new dated preregistration.

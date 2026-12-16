@@ -879,13 +879,19 @@ The maintainers keep a *population* of recipes, and each release is a generation
 - **Shipping.** The winning recipe ships as next release's default. In a deployment, a new recipe is just another artefact: it runs as a challenger at Clock 2 and passes G1 to G6 before it replaces the old one.
 - **Success criterion (H8).** $L^*(R_{g+1}) < L^*(R_g)$ on collections unseen by both generations' selection: the system gets better at learning, not only better on a fixed benchmark.
 
-**Built (S10).** `python/lumen_lab/recipe` is the search; `crates/lumen-store/src/artefacts/recipes.rs` is the artefact and its challenger. H8 fails: the recorded verdicts already meet the labels-to-target goal in every held-out cell, so no recipe can be told apart from the shipped one (`benchmarks/results/recipe/`). What differs from the text above:
+**Built (S10).** `python/lumen_lab/recipe` is the search; `crates/lumen-store/src/artefacts/recipes.rs` is the artefact and its challenger. H8 fails: the recorded verdicts already meet the labels-to-target goal in every held-out cell, so no recipe can be told apart from the shipped one (`benchmarks/results/recipe/`). This is a ceiling of the L1 learner on the dev shards, not a fault of the metric: a cut chosen with the true labels of every stream and sim-holdout claim beats the recorded eval BAcc by more than the 1.0-point margin on 1 of 11 subsets (`lumen-lab recipe headroom`, `headroom.json`). H8 can only pass with a learner that has headroom, such as L3, under a new dated preregistration. What differs from the text above:
 
 - The recipe applied by a deployment is κ, τ, the re-review cut, η and the audit rate. τ and the audit rate have the shipped values as their lower bounds. τ_loosen, the LTT grid, the active weights and the L3 knobs are carried as fixed values and a file that changes one is refused.
 - The noise charge, α and δ are not part of a recipe.
 - The gates are G1 (no deployment-wide cut moves; the store has no floor sets, so a move is refused), G4 on the H8 evidence in the file, G5 (200 new claims or 14 days, flips sent to blind review), then G2 to G4 per moved cut on the holdout through Thresholdout. G6 rolls the recipe back on a drift alarm.
+- A cut "moves" when the cut the challenger's loop would propose differs from the cut the champion's loop would propose on the same labels. Both proposals come from the same code with the same data, so only the recipe differs. Flips are counted between the two proposals.
+- If a moved scope's holdout has no queries left, the recipe keeps shadowing until a fresh holdout is drawn; it is not rejected for that. A scope with no holdout at all still refuses the recipe.
+- On promotion the recipe's parent becomes the recipe it replaced, so G6 restores that one. Each alarm steps back one recipe, down to the shipped recipe.
+- A recipe never changes a served verdict by itself. It changes the trusted labels (κ, τ, re-review), the ACI step and the audit rate; every cut the loop later proposes under it still passes the Clock 1 gates. So a recipe that moves no cut is promoted on G1, G4 and G5 alone, even when the shadow saw no claims.
 - The G4 evidence is read from the file; a deployment does not recompute it.
-- Domain elites are stored in the file, and `--domain` stages one. No collection carries a domain tag, so nothing picks a domain by itself.
+- Domain elites are stored in the file, and `--domain` stages one. No collection carries a domain tag, so nothing picks a domain by itself. A tag needs a collection setting and a way to stage per scope, and the recipe is deployment-wide in this version; with every recipe tied (H8), a per-domain default would carry no evidence.
+- The search's elite guards keep their elite unless a candidate is strictly better on training fitness and Thresholdout's answer for the paired change agrees, so a tie keeps the shipped recipe.
+- The capability comparison against Optuna TPE and random search (H-I in `docs/prereg/2026-12-16-capability-eval.md`) belongs to the capability evaluation, not to S10.
 - Commons telemetry (9.3) does not feed the fitness.
 
 ## 10. Measurement: the learn-sim benchmark
