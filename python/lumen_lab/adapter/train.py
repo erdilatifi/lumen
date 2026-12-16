@@ -130,6 +130,8 @@ def train(
     rng = random.Random(settings.seed)
     base.model.eval()
     adapter = prepare(base.model, settings.mode, settings.seed)
+    if fisher is not None:
+        fisher = {name: fisher[name] for name, _ in adapter.deltas()}
     replayed = list(rehearsal)
     if settings.mode == "head" and len(replayed) > len(trusted) * settings.epochs:
         replayed = rng.sample(replayed, len(trusted) * settings.epochs)
@@ -141,13 +143,15 @@ def train(
         total, count = 0.0, 0
         for own, replay in batches(trusted, replayed, settings.batch, rng):
             optimiser.zero_grad(set_to_none=True)
-            loss = cross_entropy(forward(own), base.supported_index, own)
-            if replay:
-                loss = loss + settings.gamma * cross_entropy(forward(replay), base.supported_index, replay)
-            loss = loss + penalty(adapter, fisher, settings.mu, settings.nu)
-            loss.backward()
+            for rows, scale in ((own, 1.0), (replay, settings.gamma)):
+                if rows:
+                    part = scale * cross_entropy(forward(rows), base.supported_index, rows)
+                    part.backward()
+                    total += float(part.detach())
+            part = penalty(adapter, fisher, settings.mu, settings.nu)
+            part.backward()
+            total += float(part.detach())
             optimiser.step()
-            total += float(loss.detach())
             count += 1
             steps += 1
         losses.append(total / count)

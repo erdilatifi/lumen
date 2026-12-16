@@ -1,0 +1,24 @@
+{
+  "mode": "head",
+  "labels": 2000,
+  "rehearsal_pairs": 0,
+  "fisher": false,
+  "epochs": 0,
+  "steps": 0,
+  "trainable_parameters": 148995,
+  "losses": [],
+  "seconds": 194.34,
+  "peak_rss_bytes": 862445568,
+  "threads": 4,
+  "eligible": false,
+  "ineligible_because": "no checked rehearsal pack or Fisher file",
+  "data_sha256": "268d41007848c3f1a242ce9bb07b7774dc709ac51ef343a029ff1452c5a52cec",
+  "pack_sha256": null,
+  "parity": {
+    "pairs": 100,
+    "spearman": 0.9914431443144313,
+    "max_gap": 0.18328352134211218,
+    "passed": false
+  },
+  "peak_rss_after_export_bytes": 2387148800
+}

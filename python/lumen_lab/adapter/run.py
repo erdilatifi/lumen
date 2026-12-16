@@ -84,7 +84,6 @@ def cmd_train(args: argparse.Namespace) -> None:
     folder = Path(args.base)
     base = load_base(folder, args.max_tokens)
     rehearsal, pack_sha, packed = rehearsal_pairs(Path(args.pack)) if args.pack else ([], None, False)
-    diagonal = fisher.load(Path(args.fisher), base) if args.fisher else None
     settings = train.Settings(
         mode=args.mode,
         epochs=args.epochs,
@@ -95,8 +94,10 @@ def cmd_train(args: argparse.Namespace) -> None:
         nu=args.nu,
         seed=args.seed,
     )
-    adapter, report = train.train(base, trusted, rehearsal, diagonal, settings)
-    report["eligible"] = not short and packed and diagonal is not None
+    adapter, report = train.train(
+        base, trusted, rehearsal, fisher.load(Path(args.fisher), base) if args.fisher else None, settings
+    )
+    report["eligible"] = not short and packed and args.fisher is not None
     report["ineligible_because"] = short or ("" if report["eligible"] else "no checked rehearsal pack or Fisher file")
     report["data_sha256"] = data_hash(Path(args.data))
     report["pack_sha256"] = pack_sha
