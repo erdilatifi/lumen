@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use lumen_core::{Error, Result};
 use lumen_stats::calibrate::{Labelled, Platt, venn_abers};
@@ -12,6 +12,10 @@ use utoipa::ToSchema;
 use crate::learning::{claim_cut, hash, registry_cut};
 use crate::meta::{Store, collect, db, to_json};
 use crate::sampling::{Draw, drawn, unit};
+
+mod recipes;
+
+pub use recipes::{LoopRecipe, RECIPE, RECIPE_FORMAT, SHADOW_CLAIMS, SHADOW_DAYS, fixed_knobs};
 
 pub const THRESHOLD: &str = "threshold";
 pub const CALIBRATION: &str = "calibration";
@@ -343,6 +347,13 @@ impl Store {
     }
 
     fn audit_labels(&self) -> Result<(Vec<AuditLabel>, BTreeMap<String, f64>)> {
+        self.audit_labels_with(None)
+    }
+
+    fn audit_labels_with(
+        &self,
+        relabelled: Option<&HashMap<String, bool>>,
+    ) -> Result<(Vec<AuditLabel>, BTreeMap<String, f64>)> {
         let conn = self.read();
         let mut stmt = conn
             .prepare(
@@ -370,7 +381,11 @@ impl Store {
             let scope = scope_of(collection.as_deref());
             let scores: Value = serde_json::from_str(&scores).unwrap_or(Value::Null);
             cuts.insert(scope.clone(), claim_cut(&scores, &backend));
-            let Some(label) = supported else { continue };
+            let label = match relabelled {
+                Some(map) => map.get(&id).map(|&b| i64::from(b)),
+                None => supported,
+            };
+            let Some(label) = label else { continue };
             let artefacts: String = r.get(9).map_err(db)?;
             let artefacts: Value = serde_json::from_str(&artefacts).unwrap_or(Value::Null);
             if !drawn(
@@ -541,6 +556,11 @@ impl Store {
     pub fn learn(&self, settings: &LearnSettings, now: i64) -> Result<Vec<LearnReport>> {
         let mut settings = *settings;
         settings.miss_upper = settings.miss_upper.or(self.last_miss_upper()?);
+        if let Some(champion) = self.champion_recipe()?
+            && settings.eta == recipe::DEFAULT_ETA
+        {
+            settings.eta = champion.eta;
+        }
         let (labels, cuts) = self.audit_labels()?;
         let held: HashSet<String> = self
             .holdouts()?
@@ -565,6 +585,8 @@ impl Store {
             reports.push(self.learn_scope(scope, global_cut, &mine, &global, &settings, now)?);
         }
         self.refresh_memory_gates(now)?;
+        self.roll_back_recipe(&reports, now)?;
+        self.judge_recipe(&settings, now)?;
         Ok(reports)
     }
 

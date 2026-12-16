@@ -93,6 +93,7 @@ from lumen_lab.client import Lumen
 from lumen_lab.learnsim.run import register as learnsim_register
 from lumen_lab.llm import Llm, providers
 from lumen_lab.paths import CORPORA_DIR, ROOT, RUNS
+from lumen_lab.recipe.run import register as recipe_register
 
 LABEL_NOTES = {
     "human": "Labels written by hand.",
@@ -3766,6 +3767,7 @@ def main() -> None:
     p.set_defaults(func=cmd_exact_measure)
 
     learnsim_register(sub)
+    recipe_register(sub)
     adapter_register(sub)
 
     if isinstance(sys.stdout, io.TextIOWrapper):

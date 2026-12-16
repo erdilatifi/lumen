@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Subcommand;
@@ -121,6 +121,16 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
             help = "Write the file even when the training conditions do not hold"
         )]
         allow_ineligible: bool,
+    },
+    #[command(
+        about = "Stage a learning recipe as the challenger, or list the stored recipes",
+        long_about = "Stage a lumen-recipe/1 file as the challenger to the recipe the learning loop runs with, or list the stored recipes.\n\nThe challenger changes nothing until it has shadowed for 200 new claims or 14 days and passed every gate at the next consolidation or `lumen learn update`. Exit codes: 0 done, 2 input error or a refused file."
+    )]
+    Recipe {
+        #[arg(help = "A recipe file to stage; without it, the stored recipes are listed")]
+        file: Option<PathBuf>,
+        #[arg(long, help = "Stage the recipe's best entry for one domain family")]
+        domain: Option<String>,
     },
     #[command(about = "Each collection's shipped and champion cut, risk interval and alarms")]
     Status,
@@ -300,6 +310,17 @@ pub fn export(
     report["examples"] = json!(export.examples.len());
     report["eligible"] = json!(short.is_none());
     Ok(report)
+}
+
+pub fn recipe(store: &Store, file: Option<&Path>, domain: Option<&str>) -> Result<Value> {
+    if let Some(path) = file {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("cannot read {}", path.display()))?;
+        let document: Value = serde_json::from_str(&text).context("the recipe is not JSON")?;
+        let id = store.stage_recipe(&document, domain, lumen_core::now_ms())?;
+        return Ok(json!({ "staged": id }));
+    }
+    Ok(json!({ "champion": store.champion_recipe()?, "recipes": store.recipes()? }))
 }
 
 pub fn calibrate(path: &str) -> Result<Value> {

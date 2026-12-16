@@ -879,6 +879,15 @@ The maintainers keep a *population* of recipes, and each release is a generation
 - **Shipping.** The winning recipe ships as next release's default. In a deployment, a new recipe is just another artefact: it runs as a challenger at Clock 2 and passes G1 to G6 before it replaces the old one.
 - **Success criterion (H8).** $L^*(R_{g+1}) < L^*(R_g)$ on collections unseen by both generations' selection: the system gets better at learning, not only better on a fixed benchmark.
 
+**Built (S10).** `python/lumen_lab/recipe` is the search; `crates/lumen-store/src/artefacts/recipes.rs` is the artefact and its challenger. The H8 run and its result are in `benchmarks/results/recipe/`. What differs from the text above:
+
+- The recipe applied by a deployment is κ, τ, the re-review cut, η and the audit rate. τ and the audit rate have the shipped values as their lower bounds. τ_loosen, the LTT grid, the active weights and the L3 knobs are carried as fixed values and a file that changes one is refused.
+- The noise charge, α and δ are not part of a recipe.
+- The gates are G1 (no deployment-wide cut moves; the store has no floor sets, so a move is refused), G4 on the H8 evidence in the file, G5 (200 new claims or 14 days, flips sent to blind review), then G2 to G4 per moved cut on the holdout through Thresholdout. G6 rolls the recipe back on a drift alarm.
+- The G4 evidence is read from the file; a deployment does not recompute it.
+- Domain elites are stored in the file, and `--domain` stages one. No collection carries a domain tag, so nothing picks a domain by itself.
+- Commons telemetry (9.3) does not feed the fitness.
+
 ## 10. Measurement: the learn-sim benchmark
 
 The goal is to prove, before any user sees it, that the loop improves accuracy, never breaks floors, and resists poisoning. Dev splits only.
