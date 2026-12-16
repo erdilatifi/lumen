@@ -142,7 +142,7 @@ Run 49684206978 (`learnsim-linux`, pull request 63, recipe at commit 5c022ee, AC
 
 PM-5 again chooses 0.005 (time in violation 0 and final BAcc 69.10). The review fixes do not change the cut path of `l1`, `l1-all` or `oracle`: their cuts move only by ungated tightening and rollback. So the fall in `l1-all` false promotions and in the V5 gap comes from the smaller ACI step; with eta 0.02 one error raised the cut by 0.019, enough to drop BAcc by more than a point on a small eval slice. PM-7 at the defaults (noise 0.01, budget 20) is 0.24, with a false pass in 0.41 of runs; at noise 0 it is 0.24 at every budget. PM-7 does not depend on eta, so its fall comes from the paired reads; the rest come from a 100-claim holdout that cannot tell close cuts apart, so the target is missed for a reason no noise or budget in the grid fixes. The gap remedy numbers are unchanged, as expected, since no label-model code changed.
 
-## S5b: H7 and H9 on Linux
+## S5b: H7 and H9 on Linux (first run, superseded)
 
 Run 49693199799 (`learnsim-linux`, pull request 64, commit 0455d6c), rules from the prereg addendum of 2026-12-16, committed before the run. File: `linux-s5b-first.json` (renamed after the review rerun).
 
@@ -165,3 +165,27 @@ lumen-lab learnsim s5b --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/li
 **H9** (routing disagreements by the "was the evidence shown?" answer, stand-in for L3, all labels, budget `all`): routed risk 0.1615 against 0.1807 unrouted, difference 0.0193, 95% CI [0.0004, 0.0487] over 55 pairs. **H9 passes**, narrowly: the lower bound is barely above zero, and routed training used 20782 rows against 24085. At equal label counts the effect does not show: n=50 difference 0.0009 [-0.0024, 0.0038], n=100 -0.0024 [-0.0065, 0.0003], n=200 -0.0026 [-0.0065, -0.000001] (unrouted slightly lower). The stand-in is not the L3 recipe of S7, which has to measure this again.
 
 The same run reproduced `linux-s5.json`, `linux-checks-s5.json` and the v2 rerun.
+
+## S5b review rerun
+
+The review found that the first run's `l0` arm read each trusted label, posterior and vote list as they stood at the end of the run, so a repeat on day 3 could use a correction made on day 9. The rerun gives a repeat only what was known at the end of the day before it arrived, and counts the two-person rule over all trusted items of the pair, as the store now does. Plan, stopping rule and the descriptive `gated` row: prereg addendum "S5b review rerun", committed in 84e9165 before the run. H9's code did not change.
+
+Run 49702444165 (`learnsim-linux`, pull request 64, commit 84e9165). File: `linux-s5b.json`. Same command as above.
+
+**H7**, budget `all`:
+
+| Seed | L0 error on known repeats | Error without L0 | Labeller error | Risk with L0 | Risk without | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 0.1671 | 0.3259 | 0.0661 | 0.1191 | 0.1559 | fail |
+| 1 | 0.0916 | 0.2832 | 0.0426 | 0.0721 | 0.1560 | fail |
+| 2 | 0.0615 | 0.3077 | 0.0313 | 0.0858 | 0.1111 | fail |
+| 3 | 0.1288 | 0.2625 | 0.0419 | 0.0927 | 0.1164 | fail |
+| 4 | 0.1391 | 0.3132 | 0.0387 | 0.0696 | 0.1485 | fail |
+
+**H7 fails in all 5 seeds** (the first run's 2 passing seeds came from the look-ahead). Without the look-ahead L0's error on known repeats is 2.0 to 3.6 times the labellers' error rate. L0 still lowers error on known repeats (by 0.13 to 0.25) and false-support risk (by 0.02 to 0.08) in every seed, and it changed no prediction on the streams without repeats. Budget 10 is unchanged: no repeat has a trusted label in any seed. The near-memory clause stays unevaluated (design 6.9).
+
+**Gated L0** (descriptive, no bar): the shipped serving gate saw 11 to 15 audited flips per seed. It opened on day 7 in seeds 0 and 2 and on day 6 in seed 1; it never opened in seeds 3 and 4. Each stream's arrivals end on day 6 (about 1,250 arrivals at 200 a day), so the gate opened on the last arrival day or after it. It served 8 remembered verdicts in seed 1 (error on known repeats 0.2807 against 0.2832 without memory, risk 0.1555 against 0.1560) and none in the other seeds. On this traffic the gate keeps served verdicts almost exactly as they were. learn-sim does not double the audit draw of remembered arrivals, so a deployment's gate would see about twice as many flips.
+
+**H9** is unchanged, as expected: routed risk 0.1615 against 0.1807, difference 0.0193, 95% CI [0.0004, 0.0487]; equal-count checkpoints as in the first run. **H9 passes narrowly** on the stand-in learner.
+
+The same run reproduced `linux-s5.json` and `linux-checks-s5.json` byte for byte, and the v2 rerun apart from its provenance block.

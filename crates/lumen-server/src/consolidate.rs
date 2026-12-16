@@ -29,8 +29,6 @@ const CALIBRATION_GAIN: f64 = 0.0;
 const LEASE: &str = "consolidation";
 const LEASE_MS: i64 = 6 * HOUR_MS;
 
-static BUSY: AtomicBool = AtomicBool::new(false);
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Step {
     pub name: String,
@@ -49,17 +47,17 @@ pub struct Consolidation {
     pub probes_caught: Option<usize>,
 }
 
-struct Heavy;
+struct Heavy<'a>(&'a AtomicBool);
 
-impl Heavy {
-    fn take() -> Option<Self> {
-        (!BUSY.swap(true, Ordering::AcqRel)).then_some(Self)
+impl<'a> Heavy<'a> {
+    fn take(flag: &'a AtomicBool) -> Option<Self> {
+        (!flag.swap(true, Ordering::AcqRel)).then_some(Self(flag))
     }
 }
 
-impl Drop for Heavy {
+impl Drop for Heavy<'_> {
     fn drop(&mut self) {
-        BUSY.store(false, Ordering::Release);
+        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -355,7 +353,7 @@ pub async fn run(
     engine: Arc<Engine>,
     pressure: &(dyn Fn() -> bool + Send + Sync),
 ) -> Result<Option<Consolidation>> {
-    let Some(_heavy) = Heavy::take() else {
+    let Some(_heavy) = Heavy::take(&engine.consolidating) else {
         return Ok(None);
     };
     let owner = lumen_store::new_id();
@@ -479,9 +477,10 @@ mod tests {
 
     #[test]
     fn only_one_heavy_job_runs_at_a_time() {
-        let first = Heavy::take().unwrap();
-        assert!(Heavy::take().is_none());
+        let flag = AtomicBool::new(false);
+        let first = Heavy::take(&flag).unwrap();
+        assert!(Heavy::take(&flag).is_none());
         drop(first);
-        assert!(Heavy::take().is_some());
+        assert!(Heavy::take(&flag).is_some());
     }
 }

@@ -81,7 +81,7 @@ def memory_rows(trace: Trace) -> list[Row]:
     for batch in trace.batches:
         for c, arrivals in batch.arrivals.items():
             for claim in arrivals:
-                item = next(own)
+                arrived = next(own)
                 key = (c, claim.index)
                 repeated = key in seen
                 seen.add(key)
@@ -89,7 +89,7 @@ def memory_rows(trace: Trace) -> list[Row]:
                     continue
                 states = [known_on(i, batch.day) for i in labelled.get(key, [])]
                 known = [s for s in states if s is not None]
-                rows.append((c, claim, entry_of(known) if known else None, bool(known), batch.day, item))
+                rows.append((c, claim, entry_of(known) if known else None, bool(known), batch.day, arrived))
     return rows
 
 
