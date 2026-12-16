@@ -320,3 +320,19 @@ def test_train_command_runs_each_stage_in_its_own_process(tiny: Path, tmp_path: 
     assert report["peak_rss_any_stage_bytes"] == max(report["peak_rss_stages"].values())
     assert report["parity"]["pairs"] == 16 and not report["eligible"]
     assert sorted(p.name for p in (tmp_path / "models").iterdir()) == ["cand"]
+
+
+def test_blockwise_int8_keeps_scores_on_the_tiny_model(tiny: Path, tmp_path: Path) -> None:
+    import onnx
+
+    from lumen_lab.adapter import export, quant
+    from lumen_lab.adapter.model import load_base
+
+    export.onnx_export(load_base(tiny, 64).model, tmp_path / "fp32.onnx")
+    quant.blockwise(tmp_path / "fp32.onnx", tmp_path / "int8.onnx")
+    ops = {n.op_type for n in onnx.load(str(tmp_path / "int8.onnx")).graph.node}
+    assert "MatMulNBits" in ops
+    scorer = export.Scorer(tiny / "tokenizer.json", 1, 64)
+    pairs = [(e.premise, e.claim) for e in examples(12)]
+    fp32 = export.probabilities(tmp_path / "fp32.onnx", scorer, pairs)
+    assert quant.gap(fp32, export.probabilities(tmp_path / "int8.onnx", scorer, pairs)) < 0.03

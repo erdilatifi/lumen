@@ -23,8 +23,20 @@ def quantise_stage(source: Path, dest: Path, keep: Sequence[str]) -> None:
     quant.quantise(source, dest, exclude=quant.kept(quant.weighted_nodes(source), set(keep)))
 
 
+BLOCKWISE: dict[str, dict[str, Any]] = {
+    "block32_int8_compute": {"block": 32, "accuracy": 4},
+    "block32_fp32_compute": {"block": 32, "accuracy": None},
+    "block128_int8_compute": {"block": 128, "accuracy": 4},
+    "block32_int8_compute_gather": {"block": 32, "accuracy": 4, "gather": True},
+}
+
+
 def run(
-    base_folder: Path, work: Path, pairs: Sequence[tuple[str, str]], confirm: Sequence[tuple[str, str]]
+    base_folder: Path,
+    work: Path,
+    pairs: Sequence[tuple[str, str]],
+    confirm: Sequence[tuple[str, str]],
+    search: bool = True,
 ) -> dict[str, Any]:
     work.mkdir(parents=True, exist_ok=True)
     config = json.loads((base_folder / "config.json").read_text(encoding="utf-8"))
@@ -58,23 +70,34 @@ def run(
     measure("all")
     measure("all_reduce_range", reduce_range=True)
     measure("matmul_only", gather=False)
-    for group, members in groups.items():
-        measure(f"only:{group}", only=members)
-    calls = {"n": 0}
+    blockwise: dict[str, Any] = {}
+    for name, options in BLOCKWISE.items():
+        path = work / f"{name}.onnx"
+        quant.blockwise(fp32, path, **options)
+        values, spent = quant.timed(probs, path)
+        blockwise[name] = {
+            **options,
+            "selection": {**export.parity(reference, values), "seconds": round(spent, 2)},
+            "confirmation": checked_on(fp32, path, scorer, confirm),
+            "megabytes": round(path.stat().st_size / 1e6, 1),
+        }
+        path.unlink()
+    checked = {"all": confirmation(fp32, work / "confirm.onnx", scorer, confirm, [])}
+    steps: list[dict[str, Any]] = []
+    fine: dict[str, Any] = {}
+    if search:
+        for group, members in groups.items():
+            measure(f"only:{group}", only=members)
+        calls = {"n": 0}
 
-    def exclude(keep: Sequence[str]) -> float:
-        calls["n"] += 1
-        return measure(f"greedy:{calls['n']}", exclude=keep)
+        def exclude(keep: Sequence[str]) -> float:
+            calls["n"] += 1
+            return measure(f"greedy:{calls['n']}", exclude=keep)
 
-    steps = quant.greedy(nodes, exclude, export.MAX_GAP, list(groups))
-    fine = quant.ranked(nodes, exclude, export.MAX_GAP)
-    chosen = fine["steps"][-1]["keep_fp32"]
-    checked = {
-        "all": confirmation(fp32, work / "confirm.onnx", scorer, confirm, []),
-        "chosen": confirmation(
-            fp32, work / "confirm.onnx", scorer, confirm, quant.kept(nodes, set(chosen), quant.unit_of)
-        ),
-    }
+        steps = quant.greedy(nodes, exclude, export.MAX_GAP, list(groups))
+        fine = quant.ranked(nodes, exclude, export.MAX_GAP)
+        chosen = quant.kept(nodes, set(fine["steps"][-1]["keep_fp32"]), quant.unit_of)
+        checked["chosen"] = confirmation(fp32, work / "confirm.onnx", scorer, confirm, chosen)
     xenova = reference_gaps(work / "xenova", base_folder, pairs, reference)
     return {
         "pairs": len(pairs),
@@ -83,6 +106,7 @@ def run(
         "peak_rss_bytes": memory,
         "seconds_fp32": seconds["fp32"],
         "variants": variants,
+        "blockwise": blockwise,
         "greedy": steps,
         "units": fine,
         "confirmation": {"pairs": len(confirm), **checked},
@@ -94,11 +118,15 @@ def confirmation(
     fp32: Path, dest: Path, scorer: export.Scorer, pairs: Sequence[tuple[str, str]], exclude: Sequence[str]
 ) -> dict[str, Any]:
     quant.quantise(fp32, dest, exclude=exclude)
-    reference, fp32_seconds = quant.timed(lambda p: export.probabilities(p, scorer, pairs), fp32)
-    values, seconds = quant.timed(lambda p: export.probabilities(p, scorer, pairs), dest)
-    result = export.parity(reference, values)
+    result = checked_on(fp32, dest, scorer, pairs)
     dest.unlink()
-    return {**result, "seconds": round(seconds, 2), "seconds_fp32": round(fp32_seconds, 2)}
+    return result
+
+
+def checked_on(fp32: Path, other: Path, scorer: export.Scorer, pairs: Sequence[tuple[str, str]]) -> dict[str, Any]:
+    reference, fp32_seconds = quant.timed(lambda p: export.probabilities(p, scorer, pairs), fp32)
+    values, seconds = quant.timed(lambda p: export.probabilities(p, scorer, pairs), other)
+    return {**export.parity(reference, values), "seconds": round(seconds, 2), "seconds_fp32": round(fp32_seconds, 2)}
 
 
 def reference_gaps(

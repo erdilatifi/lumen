@@ -17,7 +17,7 @@ MAX_GAP = 0.03
 MAX_TOKENS = 512
 THRESHOLDS = {"supported": 0.5, "partial": 0.2}
 MARGIN = 0.36
-KEEP_FP32: tuple[str, ...] = ()
+QUANTISED = {"weights": "int8", "block": 32, "op": "MatMulNBits", "accuracy_level": 4}
 
 
 def onnx_export(model: Any, path: Path) -> None:
@@ -39,7 +39,7 @@ def onnx_export(model: Any, path: Path) -> None:
 
 
 def quantise(source: Path, dest: Path) -> None:
-    quant.quantise(source, dest, exclude=quant.kept(quant.weighted_nodes(source), set(KEEP_FP32)))
+    quant.blockwise(source, dest, QUANTISED["block"], QUANTISED["accuracy_level"])
 
 
 class Scorer:
@@ -149,6 +149,7 @@ def backend_dir(
         "source": f"https://huggingface.co/{REPO}",
         "revision": REVISION,
         "onnx_sha256": backends.sha256(int8),
+        "export": {"tool": "lumen-lab learn train", "quantized": QUANTISED},
         "adapter": {**adapter, "parity": result, "peak_rss_stages": peaks},
     }
     (dest / "backend.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")

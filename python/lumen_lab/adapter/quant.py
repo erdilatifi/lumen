@@ -68,6 +68,31 @@ def quantise(
     )
 
 
+def blockwise(source: Path, dest: Path, block: int = 32, accuracy: int | None = 4, gather: bool = False) -> None:
+    import onnx
+    from onnxruntime.quantization.matmul_nbits_quantizer import MatMulNBitsQuantizer
+
+    quantiser = MatMulNBitsQuantizer(
+        onnx.load(str(source)), bits=8, block_size=block, is_symmetric=True, accuracy_level=accuracy
+    )
+    quantiser.process()
+    if not gather:
+        quantiser.model.save_model_to_file(str(dest), False)
+        return
+    staged = dest.with_suffix(".staged.onnx")
+    quantiser.model.save_model_to_file(str(staged), False)
+    try:
+        quantise(staged, dest, only=[n for n in weighted_nodes(staged) if n not in matmul_nodes(staged)])
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def matmul_nodes(path: Path) -> set[str]:
+    import onnx
+
+    return {n.name for n in onnx.load(str(path), load_external_data=False).graph.node if n.op_type == "MatMul"}
+
+
 def gap(fp32: Sequence[float], other: Sequence[float]) -> float:
     return max(abs(a - b) for a, b in zip(fp32, other, strict=True))
 

@@ -31,11 +31,13 @@ jobs:
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Quantisation recipes on the untrained base, selected on the swaps set
         working-directory: python
+        env:
+          SEARCH: ${{ github.event_name == 'workflow_dispatch' && '--search' || '' }}
         run: |
           out=../benchmarks/results/adapter/parity
           mkdir -p "$out"
           uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/base"
-          uv run --no-sync lumen-lab learn parity-study --base "$RUNNER_TEMP/base" --work "$RUNNER_TEMP/study" --report "$out/linux-parity-study.json"
+          uv run --no-sync lumen-lab learn parity-study --base "$RUNNER_TEMP/base" --work "$RUNNER_TEMP/study" --report "$out/linux-parity-study.json" $SEARCH
           { nproc; grep -m1 "model name" /proc/cpuinfo; grep -o -m1 "avx512_vnni\|avx_vnni" /proc/cpuinfo; free -b; } > "$out/linux-parity-machine.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

@@ -1,0 +1,7 @@
+4
+model name	: Intel(R) Xeon(R) 6975P-C
+avx_vnni
+avx512_vnni
+               total        used        free      shared  buff/cache   available
+Mem:     16463380480   993996800 12126945280    51249152  3745693696 15469383680
+Swap:     3221221376           0  3221221376

@@ -149,7 +149,9 @@ def data_hash(path: Path) -> str:
 def cmd_parity_study(args: argparse.Namespace) -> None:
     from lumen_lab.adapter import study
 
-    report = study.run(Path(args.base), Path(args.work), probe_pairs(Path(args.pairs)), probe_pairs(Path(args.probes)))
+    report = study.run(
+        Path(args.base), Path(args.work), probe_pairs(Path(args.pairs)), probe_pairs(Path(args.probes)), args.search
+    )
     report["pairs_file"] = Path(args.pairs).resolve().relative_to(ROOT).as_posix()
     write_json(Path(args.report), report)
     print(json.dumps(report, indent=2))
@@ -218,6 +220,7 @@ def register(sub: Any) -> None:
     p.add_argument("--work", required=True)
     p.add_argument("--pairs", default=str(ROOT / SELECTION), help="selection pairs, not the parity probes")
     p.add_argument("--probes", default=str(ROOT / PROBES), help="pairs that confirm the chosen recipe")
+    p.add_argument("--search", action="store_true", help="also search which layers to keep in fp32 (about an hour)")
     p.add_argument("--report", required=True)
     p.set_defaults(func=cmd_parity_study)
 
