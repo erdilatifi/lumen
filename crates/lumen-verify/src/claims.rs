@@ -684,7 +684,6 @@ pub fn contradiction_cited(
         answer_span: None,
         clause_decided: false,
         contradictions,
-        memory: None,
     })
 }
 
@@ -741,7 +740,6 @@ pub fn assess_cited(
             answer_span: None,
             clause_decided: false,
             contradictions: Vec::new(),
-            memory: None,
         };
     }
     let t = thresholds(verifier.id(), verifier.tuning());
@@ -873,7 +871,6 @@ pub fn assess_cited(
         answer_span: None,
         clause_decided,
         contradictions: Vec::new(),
-        memory: None,
     }
 }
 
@@ -1468,7 +1465,6 @@ mod tests {
             answer_span: None,
             clause_decided: false,
             contradictions: Vec::new(),
-            memory: None,
         }
     }
 
@@ -1573,7 +1569,6 @@ mod tests {
             answer_span: None,
             clause_decided: false,
             contradictions: Vec::new(),
-            memory: None,
         };
         let stale = ["old".to_string()];
         assert_eq!(
@@ -1984,7 +1979,6 @@ mod tests {
             answer_span: None,
             clause_decided: false,
             contradictions: Vec::new(),
-            memory: None,
         };
         assert_eq!(
             guard(claim(Verdict::Supported, &["12"])).verdict,

@@ -233,7 +233,6 @@ mod tests {
                 answer_span: None,
                 clause_decided: false,
                 contradictions: Vec::new(),
-                memory: None,
             }],
             abstain: None,
             status: Some(AnswerStatus::Verified),

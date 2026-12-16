@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -5,7 +6,7 @@ use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
 use lumen_core::events::{
     AnswerStatus, ClaimCheck, Completeness, CompletenessStatus, Outcome, QueryEvent, ReaderOutcome,
-    SlotCheck, SupportStatus, settle,
+    Remembered, SlotCheck, SupportStatus, settle,
 };
 use lumen_core::question::analyze;
 use lumen_core::types::Verdict;
@@ -79,6 +80,7 @@ struct Finished {
     dropped: Vec<usize>,
     lineage: Option<Lineage>,
     asker: Option<String>,
+    remembered: BTreeMap<usize, Remembered>,
 }
 
 fn missing_slot(completeness: &Completeness, complete: bool) -> Option<&SlotCheck> {
@@ -314,6 +316,7 @@ impl Engine {
                     dropped: Vec::new(),
                     lineage: None,
                     asker,
+                    remembered: BTreeMap::new(),
                 },
             )
             .await;
@@ -380,6 +383,7 @@ impl Engine {
             .filter(|_| verify)
             .map(|min| (pipeline.relevance_model().to_string(), min));
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
+        let remembered: Arc<Mutex<BTreeMap<usize, Remembered>>> = Arc::default();
         let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
         let verify_ms: Arc<Mutex<(f64, f64)>> = Arc::default();
         let verify_failed: Arc<Mutex<Option<String>>> = Arc::default();
@@ -388,6 +392,7 @@ impl Engine {
         let verify_task = {
             let tx = tx.clone();
             let claims = claims.clone();
+            let remembered = remembered.clone();
             let relevance = relevance.clone();
             let verify_ms = verify_ms.clone();
             let verify_failed = verify_failed.clone();
@@ -503,10 +508,16 @@ impl Engine {
                         let mut best = relevance.lock().unwrap_or_else(|e| e.into_inner());
                         *best = Some(best.map_or(score, |b| b.max(score)));
                     }
+                    if let Some(memory) = &result.memory {
+                        remembered
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .insert(result.sentence_index, memory.clone());
+                    }
                     claims
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .push(result.clone());
+                        .push(result.claim.clone());
                     let _ = tx.send(QueryEvent::ClaimCheck(result)).await;
                 }
             })
@@ -688,6 +699,7 @@ impl Engine {
                 models.insert(0, ("verifier", backend.clone()));
                 Lineage { backend, models }
             });
+        let remembered = std::mem::take(&mut *remembered.lock().unwrap_or_else(|e| e.into_inner()));
         self.finish(
             tx,
             trace,
@@ -707,6 +719,7 @@ impl Engine {
                 dropped,
                 lineage,
                 asker,
+                remembered,
             },
         )
         .await;
@@ -787,6 +800,7 @@ impl Engine {
             dropped,
             lineage,
             asker,
+            remembered,
         } = done;
         let abstained = status == AnswerStatus::Abstained;
         trace.shown_answer = settle(Outcome {
@@ -829,8 +843,13 @@ impl Engine {
             let claims = match &lineage {
                 Some(lineage) if !trace.claims.is_empty() => {
                     let model_id = engine.model_id(&lineage.models).await;
-                    let mut claims =
-                        answer_claims(&trace, &lineage.backend, &model_id, &engine.config.sampling);
+                    let mut claims = answer_claims(
+                        &trace,
+                        &lineage.backend,
+                        &model_id,
+                        &engine.config.sampling,
+                        &remembered,
+                    );
                     claims.iter_mut().for_each(|c| c.asker.clone_from(&asker));
                     let store = engine.store.clone();
                     tokio::task::spawn_blocking(move || {

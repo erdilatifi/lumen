@@ -143,7 +143,6 @@ fn guards(asked: &Value, claim: &str) -> Value {
         answer_span: None,
         clause_decided: false,
         contradictions: Vec::new(),
-        memory: None,
     };
     blocked(&typed::apply(
         guard(check),

@@ -1612,6 +1612,28 @@
         },
         "additionalProperties": false
       },
+      "CheckedClaim": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ClaimCheck"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "memory": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Remembered"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
       "Chunk": {
         "type": "object",
         "required": [
@@ -1786,16 +1808,6 @@
             "items": {
               "$ref": "#/components/schemas/EvidenceSpan"
             }
-          },
-          "memory": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Remembered"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "score": {
             "type": "number",
@@ -3890,7 +3902,7 @@
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ClaimCheck"
+                "$ref": "#/components/schemas/CheckedClaim"
               },
               {
                 "type": "object",

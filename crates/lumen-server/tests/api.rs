@@ -3174,17 +3174,6 @@ async fn a_remembered_verdict_is_served_and_marked_only_once_its_gate_passes() {
     assert!(
         (row.audit_p - 2.0 * row.artefacts["memory"]["audit_p"].as_f64().unwrap()).abs() < 1e-12
     );
-    let trace = engine
-        .store
-        .trace(done["trace_id"].as_str().unwrap())
-        .unwrap()
-        .unwrap();
-    let kept = trace
-        .claims
-        .iter()
-        .find(|c| c.sentence_index == index)
-        .unwrap();
-    assert!(kept.memory.is_some());
 
     let off = tempfile::tempdir().unwrap();
     let plain = engine_with(off.path(), |c| c.consolidation.serve_memory = false).await;

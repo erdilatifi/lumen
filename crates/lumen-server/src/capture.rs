@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use lumen_core::events::{ClaimCheck, ClaimStatus, Remembered, StageTimings};
+use std::collections::BTreeMap;
+
+use lumen_core::events::{CheckedClaim, ClaimCheck, ClaimStatus, Remembered, StageTimings};
 use lumen_core::now_ms;
 use lumen_core::pack::Source;
 use lumen_core::types::Verdict;
@@ -95,16 +97,16 @@ fn name<T: serde::Serialize>(v: &T) -> String {
         .unwrap_or_default()
 }
 
-fn shipped_verdict(claim: &ClaimCheck) -> String {
-    let (verdict, status) = checker_of(claim);
+fn shipped_verdict(claim: &ClaimCheck, memory: Option<&Remembered>) -> String {
+    let (verdict, status) = checker_of(claim, memory);
     match status {
         Some(ClaimStatus::Contradicted) => name(&ClaimStatus::Contradicted),
         _ => name(&verdict),
     }
 }
 
-fn checker_of(claim: &ClaimCheck) -> (Verdict, Option<ClaimStatus>) {
-    match &claim.memory {
+fn checker_of(claim: &ClaimCheck, memory: Option<&Remembered>) -> (Verdict, Option<ClaimStatus>) {
+    match memory {
         Some(m) => (m.checker, m.checker_status),
         None => (claim.verdict, claim.status),
     }
@@ -131,7 +133,7 @@ pub fn recall(store: &Store, collection: Option<&str>, claim: &ClaimCheck) -> Op
         &claim_hash(&strip_citations(&claim.sentence)),
         &evidence_hash(&evidence_of(claim)),
         collection,
-        shipped_verdict(claim) == "supported",
+        shipped_verdict(claim, None) == "supported",
     );
     match found {
         Ok(hit) => hit,
@@ -142,18 +144,24 @@ pub fn recall(store: &Store, collection: Option<&str>, claim: &ClaimCheck) -> Op
     }
 }
 
-pub fn serve_memory(mut claim: ClaimCheck, hit: Option<&MemoryHit>) -> ClaimCheck {
+pub fn serve_memory(mut claim: ClaimCheck, hit: Option<&MemoryHit>) -> CheckedClaim {
     let Some(hit) = hit.filter(|h| h.applies && h.effect != Effect::Confirms) else {
-        return claim;
+        return CheckedClaim {
+            claim,
+            memory: None,
+        };
     };
     let guarded = matches!(
         claim.status,
         Some(ClaimStatus::Contradicted | ClaimStatus::Stale)
     );
     if hit.supported && guarded {
-        return claim;
+        return CheckedClaim {
+            claim,
+            memory: None,
+        };
     }
-    claim.memory = Some(Remembered {
+    let memory = Some(Remembered {
         claim_id: hit.claim_id.clone(),
         supported: hit.supported,
         verified_at: hit.verified_at,
@@ -167,7 +175,7 @@ pub fn serve_memory(mut claim: ClaimCheck, hit: Option<&MemoryHit>) -> ClaimChec
         claim.verdict = Verdict::Unsupported;
         claim.status = Some(ClaimStatus::Unsupported);
     }
-    claim
+    CheckedClaim { claim, memory }
 }
 
 fn served_hit(m: &Remembered) -> MemoryHit {
@@ -193,21 +201,23 @@ pub fn answer_claims(
     backend: &str,
     model_id: &str,
     sampling: &Sampling,
+    remembered: &BTreeMap<usize, Remembered>,
 ) -> Vec<ClaimRecord> {
     let tier = if backend == LEXICAL { LEXICAL } else { "fast" };
     trace
         .claims
         .iter()
         .map(|c| {
+            let memory = remembered.get(&c.sentence_index);
             let draft = ClaimDraft {
                 trace_id: trace.id.clone(),
                 collection_id: trace.collection_id.clone(),
                 sentence_index: c.sentence_index,
                 claim_text: strip_citations(&c.sentence),
                 evidence: evidence_of(c),
-                verdict: shipped_verdict(c),
+                verdict: shipped_verdict(c, memory),
                 score: f64::from(c.score),
-                scores: json!({ tier: { "verdict": checker_of(c).0, "score": c.score, "cut": cut(backend) } }),
+                scores: json!({ tier: { "verdict": checker_of(c, memory).0, "score": c.score, "cut": cut(backend) } }),
                 model_id: model_id.to_string(),
                 backend: backend.to_string(),
                 probability: f64::from(c.score),
@@ -215,7 +225,7 @@ pub fn answer_claims(
                 created_at: trace.created_at,
             };
             let mut record = ClaimRecord::new(draft, sampling);
-            if let Some(m) = &c.memory {
+            if let Some(m) = memory {
                 remember(&mut record, &served_hit(m), true);
             }
             record

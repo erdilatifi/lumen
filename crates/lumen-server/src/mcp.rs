@@ -352,7 +352,7 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     for ev in events {
         match ev {
             QueryEvent::Retrieval { sources: s, .. } => sources = s,
-            QueryEvent::ClaimCheck(c) => claims.push(c),
+            QueryEvent::ClaimCheck(c) => claims.push(c.claim),
             QueryEvent::Abstain { message, .. } => reason = Some(message),
             QueryEvent::Done {
                 trace_id,

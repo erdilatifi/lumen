@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ClaimCheck } from "@/api/types";
+import type { CheckedClaim, ClaimCheck } from "@/api/types";
 import { AnswerText } from "./answer";
 
 const sentence = "The cache is shared across threads. [S1]";
@@ -32,7 +32,7 @@ describe("AnswerText", () => {
     const remembered = {
       ...claim("unsupported"),
       memory: { claim_id: "c1", supported: false, verified_at: Date.UTC(2026, 11, 3), checker: "supported" },
-    } as ClaimCheck;
+    } as CheckedClaim;
     render(<AnswerText answer={sentence} claims={{ 0: remembered }} streaming={false} onCite={() => {}} />);
     expect(screen.getByText("reviewed")).toHaveAttribute("title", "Verified by review on 2026-12-03");
   });

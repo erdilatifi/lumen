@@ -170,7 +170,7 @@ The same run reproduced `linux-s5.json`, `linux-checks-s5.json` and the v2 rerun
 
 The review found that the first run's `l0` arm read each trusted label, posterior and vote list as they stood at the end of the run, so a repeat on day 3 could use a correction made on day 9. The rerun gives a repeat only what was known at the end of the day before it arrived, and counts the two-person rule over all trusted items of the pair, as the store now does. Plan, stopping rule and the descriptive `gated` row: prereg addendum "S5b review rerun", committed in 84e9165 before the run. H9's code did not change.
 
-Run 49702444165 (`learnsim-linux`, pull request 64, commit 84e9165). File: `linux-s5b.json`. Same command as above.
+Run 49702444165 (`learnsim-linux`, pull request 64, commit 84e9165). File: `linux-s5b.json`. Same command as above. Run 49703959384 (commit d322159) reproduced it: its `linux-s5b.json` equals this file apart from `provenance`.
 
 **H7**, budget `all`:
 

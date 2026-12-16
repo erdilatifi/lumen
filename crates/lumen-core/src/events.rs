@@ -63,8 +63,22 @@ pub struct ClaimCheck {
     #[serde(skip)]
     #[schema(ignore)]
     pub contradictions: Vec<Contradiction>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CheckedClaim {
+    #[serde(flatten)]
+    pub claim: ClaimCheck,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<Remembered>,
+}
+
+impl std::ops::Deref for CheckedClaim {
+    type Target = ClaimCheck;
+
+    fn deref(&self) -> &ClaimCheck {
+        &self.claim
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -196,7 +210,7 @@ pub enum QueryEvent {
         sentence_index: usize,
         source_tags: Vec<String>,
     },
-    ClaimCheck(ClaimCheck),
+    ClaimCheck(CheckedClaim),
     Abstain {
         reason: AbstainReason,
         confidence: f32,

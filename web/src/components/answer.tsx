@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import type { ClaimCheck } from "@/api/types";
+import type { CheckedClaim, ClaimCheck } from "@/api/types";
 import { linkPieces, liveUrls } from "@/lib/links";
 import { cn } from "@/lib/utils";
 import { VerdictIcon } from "./verdict";
@@ -71,7 +71,7 @@ export function AnswerText({
   suspect = [],
 }: {
   answer: string;
-  claims: Record<number, ClaimCheck>;
+  claims: Record<number, CheckedClaim>;
   streaming: boolean;
   onCite: (tag: string) => void;
   activeTag?: string | null;

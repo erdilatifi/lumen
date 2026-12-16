@@ -656,6 +656,9 @@ export interface components {
             /** Format: double */
             threshold: number;
         };
+        CheckedClaim: components["schemas"]["ClaimCheck"] & {
+            memory?: components["schemas"]["Remembered"] | null;
+        };
         Chunk: {
             document_id: string;
             end: number;
@@ -701,7 +704,6 @@ export interface components {
             clause_decided?: boolean;
             end: number;
             evidence: components["schemas"]["EvidenceSpan"][];
-            memory?: components["schemas"]["Remembered"] | null;
             /** Format: float */
             score: number;
             sentence: string;
@@ -1276,7 +1278,7 @@ export interface components {
             source_tags: string[];
             /** @enum {string} */
             type: "citation";
-        } | (components["schemas"]["ClaimCheck"] & {
+        } | (components["schemas"]["CheckedClaim"] & {
             /** @enum {string} */
             type: "claim_check";
         }) | {
