@@ -187,11 +187,9 @@ def test_fisher_file_round_trips_and_refuses_other_weights(tiny: Path, tmp_path:
 def test_export_writes_a_backend_with_parity(tiny: Path, tmp_path: Path) -> None:
     from lumen_lab import backends
     from lumen_lab.adapter import export
-    from lumen_lab.adapter.model import load_base
 
-    base = load_base(tiny, 64)
     probes = [(e.premise, e.claim) for e in examples(12)]
-    record = export.backend_dir(base, tiny, base.model, tmp_path / "out", "out", probes, {"mode": "head"})
+    record = export.backend_dir(tiny, None, tmp_path / "out", "out", probes, {"mode": "head"})
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [
         "backend.json",
         "config.json",
@@ -298,3 +296,27 @@ def test_ranked_keeps_the_most_helpful_units_until_the_gap_closes() -> None:
     assert result["order"][:2] == ["/m/layer.1/ffn", "/m/layer.3/ffn"]
     assert [s["keep_fp32"] for s in result["steps"]] == [["/m/layer.1/ffn"], ["/m/layer.1/ffn", "/m/layer.3/ffn"]]
     assert result["steps"][-1]["max_gap"] == pytest.approx(0.012)
+
+
+def test_train_command_runs_each_stage_in_its_own_process(tiny: Path, tmp_path: Path) -> None:
+    import argparse
+
+    from lumen_lab.adapter import run
+
+    labels = write_lines(tmp_path / "labels.jsonl", rows(16))
+    parser = argparse.ArgumentParser()
+    run.register(parser.add_subparsers())
+    out, report_path = tmp_path / "models" / "cand", tmp_path / "report.json"
+    args = parser.parse_args(
+        [
+            *("learn", "train", "--base", str(tiny), "--data", str(labels), "--mode", "lora", "--epochs", "1"),
+            *("--batch", "4", "--max-tokens", "64", "--allow-ineligible", "--probes", str(labels)),
+            *("--out", str(out), "--report", str(report_path)),
+        ]
+    )
+    args.func(args)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert set(report["peak_rss_stages"]) == {"train", "export", "quantise", "scores_fp32", "scores_int8"}
+    assert report["peak_rss_any_stage_bytes"] == max(report["peak_rss_stages"].values())
+    assert report["parity"]["pairs"] == 16 and not report["eligible"]
+    assert sorted(p.name for p in (tmp_path / "models").iterdir()) == ["cand"]

@@ -71,20 +71,15 @@ def rehearsal_pairs(path: Path) -> tuple[list[data.Example], str, bool]:
     return rows, digest, True
 
 
-def cmd_train(args: argparse.Namespace) -> None:
+def train_stage(args: argparse.Namespace, weights: Path | None) -> dict[str, Any]:
     import torch
 
-    from lumen_lab.adapter import export, fisher, train
+    from lumen_lab.adapter import fisher, train
     from lumen_lab.adapter.model import load_base
 
     torch.set_num_threads(args.threads)
-    trusted = data.read(Path(args.data))
-    short = data.shortfall(trusted)
-    if short and not args.allow_ineligible:
-        sys.exit(short)
-    folder = Path(args.base)
-    base = load_base(folder, args.max_tokens)
-    rehearsal, pack_sha, packed = rehearsal_pairs(Path(args.pack)) if args.pack else ([], None, False)
+    base = load_base(Path(args.base), args.max_tokens)
+    rehearsal = rehearsal_pairs(Path(args.pack))[0] if args.pack else []
     settings = train.Settings(
         mode=args.mode,
         epochs=args.epochs,
@@ -96,19 +91,44 @@ def cmd_train(args: argparse.Namespace) -> None:
         seed=args.seed,
     )
     adapter, report = train.train(
-        base, trusted, rehearsal, fisher.load(Path(args.fisher), base) if args.fisher else None, settings
+        base,
+        data.read(Path(args.data)),
+        rehearsal,
+        fisher.load(Path(args.fisher), base) if args.fisher else None,
+        settings,
     )
+    if weights is not None:
+        torch.save(adapter.merge().state_dict(), weights)
+    return report
+
+
+def cmd_train(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter import export, fisher, quant
+
+    short = data.shortfall(data.read(Path(args.data)))
+    if short and not args.allow_ineligible:
+        sys.exit(short)
+    packed, pack_sha = False, None
+    if args.pack:
+        _, pack_sha, packed = rehearsal_pairs(Path(args.pack))
+    out = Path(args.out) if args.out else None
+    weights = out.parent / f".{out.name}.weights.pt" if out else None
+    if weights is not None:
+        weights.parent.mkdir(parents=True, exist_ok=True)
+    report, peak = quant.in_child(train_stage, args, weights)
     matched = args.fisher is not None and packed and fisher.pack_of(Path(args.fisher)) == pack_sha
     report["eligible"] = not short and matched
     report["ineligible_because"] = short or ("" if matched else ineligible(packed, args.fisher is not None))
     report["data_sha256"] = data_hash(Path(args.data))
     report["pack_sha256"] = pack_sha
-    if args.out:
-        record = export.backend_dir(
-            base, folder, adapter.merge(), Path(args.out), Path(args.out).name, probe_pairs(Path(args.probes)), report
-        )
+    if out is not None and weights is not None:
+        try:
+            record = export.backend_dir(Path(args.base), weights, out, out.name, probe_pairs(Path(args.probes)), report)
+        finally:
+            weights.unlink(missing_ok=True)
         report["parity"] = record["adapter"]["parity"]
-        report["peak_rss_after_export_bytes"] = train.peak_rss()
+        report["peak_rss_stages"] = {"train": peak, **record["adapter"]["peak_rss_stages"]}
+        report["peak_rss_any_stage_bytes"] = max(report["peak_rss_stages"].values())
     if args.report:
         write_json(Path(args.report), report)
     print(json.dumps(report, indent=2))

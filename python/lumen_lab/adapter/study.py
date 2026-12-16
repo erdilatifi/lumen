@@ -19,18 +19,8 @@ XENOVA_FILES = {
 }
 
 
-def export_stage(base_folder: Path, dest: Path) -> None:
-    from lumen_lab.adapter.model import load_base
-
-    export.onnx_export(load_base(base_folder).model, dest)
-
-
 def quantise_stage(source: Path, dest: Path, keep: Sequence[str]) -> None:
     quant.quantise(source, dest, exclude=quant.kept(quant.weighted_nodes(source), set(keep)))
-
-
-def probs_stage(onnx: Path, tokenizer: Path, index: int, pairs: Sequence[tuple[str, str]]) -> list[float]:
-    return export.probabilities(onnx, export.Scorer(tokenizer, index), pairs)
 
 
 def run(
@@ -41,10 +31,10 @@ def run(
     scorer = export.Scorer(base_folder / "tokenizer.json", backends.supported_label(config))
     fp32 = work / "fp32.onnx"
     memory: dict[str, int] = {}
-    _, memory["export"] = quant.in_child(export_stage, base_folder, fp32)
+    _, memory["export"] = quant.in_child(export.export_stage, base_folder, None, fp32)
     _, memory["quantise_all"] = quant.in_child(quantise_stage, fp32, work / "all.onnx", ())
     _, memory["parity_fp32"] = quant.in_child(
-        probs_stage, fp32, base_folder / "tokenizer.json", scorer.index, pairs[:20]
+        export.scores_stage, fp32, base_folder / "tokenizer.json", scorer.index, pairs[:20]
     )
 
     def probs(path: Path) -> list[float]:
