@@ -1,3 +1,4 @@
+mod artefacts;
 mod claim_feedback;
 mod keyword;
 mod labels;
@@ -9,6 +10,10 @@ mod review;
 mod sampling;
 mod vector;
 
+pub use artefacts::{
+    BOOST_DAYS, CALIBRATION, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
+    NewArtefact, ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, scope_of,
+};
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use keyword::KeywordIndex;
 pub use labels::{

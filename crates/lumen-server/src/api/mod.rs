@@ -1,6 +1,7 @@
 pub mod certify;
 pub mod error;
 pub mod guard;
+pub mod learn;
 pub mod openai;
 pub mod review;
 pub mod routes;
@@ -66,7 +67,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         review::review_next,
         review::review_label,
         review::get_review_settings,
-        review::put_review_settings
+        review::put_review_settings,
+        learn::learn_status,
+        learn::learn_artefacts
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -98,6 +101,12 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         crate::review::ReviewProgress,
         crate::review::ReviewNext,
         crate::review::ReviewSettings,
+        learn::LearnArtefacts,
+        lumen_store::LearnStatus,
+        lumen_store::ScopeStatus,
+        lumen_store::Interval,
+        lumen_store::StoredArtefact,
+        lumen_store::LearnEvent,
         lumen_store::EvidenceShown,
         lumen_verify::format::SentenceReport,
         lumen_verify::format::EvidenceReport,
@@ -222,6 +231,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/review/settings",
             get(review::get_review_settings).put(review::put_review_settings),
         )
+        .route("/v1/learn", get(learn::learn_status))
+        .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(
             "/v1/indexes/{id}/projection",
             get(projection).put(put_projection),

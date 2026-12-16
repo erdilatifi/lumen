@@ -75,6 +75,25 @@ INPUT is {\"items\": [{\"group\", \"audit\", \"champion_supported\", \"excluded\
         input: String,
     },
     #[command(
+        about = "Run the L1 calibration recipe on a JSON input without a database",
+        long_about = "Run the per-collection calibration, certified cut, drift control and gate recipe on a JSON input without a database, and print the result as JSON.
+
+INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", \"queries_used\", \"train\", \"holdout\", \"stream\", \"global\", \"unlabelled\", \"probes\"}]}. Claim rows are [score, shipped_supported, label] with 0 or 1 for the last two. Exit codes: 0 done, 2 input error."
+    )]
+    Calibrate {
+        #[arg(help = "A JSON file, or - for stdin")]
+        input: String,
+    },
+    #[command(
+        about = "Recompute labels, then update each collection's calibration and cut",
+        long_about = "Recompute trusted labels, then run the calibration, certified cut and drift recipe for every collection, gate the candidates and move the champion pointers. The report is printed as JSON. Exit codes: 0 done, 2 input error."
+    )]
+    Update,
+    #[command(about = "Each collection's shipped and champion cut, risk interval and alarms")]
+    Status,
+    #[command(about = "Stored artefacts with their gate reports, and recent learning events")]
+    Artefacts,
+    #[command(
         about = "Horvitz-Thompson and active-inference estimates from JSONL units",
         long_about = "Horvitz-Thompson and active-inference estimates from JSONL units, printed as JSON.
 
@@ -202,6 +221,10 @@ fn decision_json(d: Decision) -> Value {
         }
         _ => json!({"status": status_name(d), "supported": null}),
     }
+}
+
+pub fn calibrate(path: &str) -> Result<Value> {
+    crate::learn_engine::calibrate(&read(path)?)
 }
 
 pub fn fit(path: &str) -> Result<Value> {

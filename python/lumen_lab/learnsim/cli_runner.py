@@ -42,6 +42,10 @@ class LumenCli:
     def fit(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self.run(["learn", "fit"], json.dumps(payload))
 
+    def calibrate(self, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = self.run(["learn", "calibrate"], json.dumps({"calls": calls}))["results"]
+        return results
+
     def estimate(self, units: list[dict[str, Any]], level: float = 0.95) -> dict[str, Any]:
         text = "\n".join(json.dumps(u) for u in units)
         self.calls += 1

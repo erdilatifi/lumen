@@ -653,6 +653,66 @@
         }
       }
     },
+    "/v1/learn": {
+      "get": {
+        "tags": [
+          "learn"
+        ],
+        "operationId": "learn_status",
+        "responses": {
+          "200": {
+            "description": "each collection's shipped and champion cut, risk interval and alarms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the owner or an admin key in group '*' reads it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/learn/artefacts": {
+      "get": {
+        "tags": [
+          "learn"
+        ],
+        "operationId": "learn_artefacts",
+        "responses": {
+          "200": {
+            "description": "stored artefacts with their gate reports and recent events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnArtefacts"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the owner or an admin key in group '*' reads it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/query": {
       "post": {
         "tags": [],
@@ -3048,6 +3108,23 @@
           }
         }
       },
+      "Interval": {
+        "type": "object",
+        "required": [
+          "lower",
+          "upper"
+        ],
+        "properties": {
+          "lower": {
+            "type": "number",
+            "format": "double"
+          },
+          "upper": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Item": {
         "type": "object",
         "required": [
@@ -3180,6 +3257,74 @@
           }
         },
         "additionalProperties": false
+      },
+      "LearnArtefacts": {
+        "type": "object",
+        "required": [
+          "artefacts",
+          "events"
+        ],
+        "properties": {
+          "artefacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredArtefact"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LearnEvent"
+            }
+          }
+        }
+      },
+      "LearnEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "scope",
+          "kind",
+          "detail",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "detail": {
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "LearnStatus": {
+        "type": "object",
+        "required": [
+          "alpha",
+          "scopes"
+        ],
+        "properties": {
+          "alpha": {
+            "type": "number",
+            "format": "double"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeStatus"
+            }
+          }
+        }
       },
       "LlmPolicy": {
         "type": "string",
@@ -4833,6 +4978,80 @@
           }
         }
       },
+      "ScopeStatus": {
+        "type": "object",
+        "required": [
+          "scope",
+          "global_cut",
+          "cut",
+          "certified_cut",
+          "audit_labels",
+          "holdout",
+          "boosted",
+          "champions",
+          "alarms"
+        ],
+        "properties": {
+          "alarms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LearnEvent"
+            }
+          },
+          "audit_labels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "boosted": {
+            "type": "boolean"
+          },
+          "certified_cut": {
+            "type": "number",
+            "format": "double"
+          },
+          "champions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredArtefact"
+            }
+          },
+          "cut": {
+            "type": "number",
+            "format": "double"
+          },
+          "global_cut": {
+            "type": "number",
+            "format": "double"
+          },
+          "holdout": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "probability_at_cut": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
       "SentenceReport": {
         "type": "object",
         "required": [
@@ -5223,6 +5442,63 @@
           "confirm",
           "dispute"
         ]
+      },
+      "StoredArtefact": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "base_model",
+          "train_labels_hash",
+          "status",
+          "payload",
+          "created_at",
+          "status_at"
+        ],
+        "properties": {
+          "base_model": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gate_report": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": {
+            "type": "object"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "status_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "train_labels_hash": {
+            "type": "string"
+          }
+        }
       },
       "Summary": {
         "type": "object",

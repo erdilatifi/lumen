@@ -91,7 +91,9 @@ pub struct Pruned {
     pub traces: usize,
 }
 
-const KEPT_CLAIMS: &str = "SELECT claim_id FROM judgements UNION SELECT value FROM holdouts, json_each(holdouts.claim_ids)";
+const KEPT_CLAIMS: &str =
+    "SELECT claim_id FROM judgements UNION SELECT claim_id FROM regression_cases
+    UNION SELECT value FROM holdouts, json_each(holdouts.claim_ids)";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct ClaimEvidence {
@@ -476,7 +478,9 @@ fn insert_claim_rows(conn: &Connection, claims: &[ClaimRecord]) -> Result<()> {
         .prepare(
             "INSERT OR IGNORE INTO claims (id, trace_id, collection_id, sentence_index, claim_text, claim_hash, evidence,
              evidence_hash, verdict, score, scores, model_id, backend, lumen_version, artefacts, audit_p, active_p, created_at, asker)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+             min(1.0, ?16 * (1 + EXISTS (SELECT 1 FROM champions WHERE boost_until > ?18
+                 AND scope = coalesce('collection:' || ?3, 'deployment')))), ?17, ?18, ?19)",
         )
         .map_err(db)?;
     for c in claims {
@@ -1035,7 +1039,8 @@ mod tests {
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
             "DROP TABLE label_runs; DROP TABLE claim_labels; DROP TABLE labeller_reliability; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
-             DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 10;",
+             DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts;
+             DROP TABLE claims; PRAGMA user_version = 10;",
         )
         .unwrap();
         drop(conn);
@@ -1051,7 +1056,7 @@ mod tests {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 14);
+        assert_eq!(version, 15);
     }
 
     #[test]

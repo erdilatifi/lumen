@@ -86,3 +86,58 @@ Pending. The B3 blind-review agreement files and `b3-label-check` sheets are not
 ## Not done here
 
 H1 to H9 belong to S5 to S7. The drift scenario's alarm needs S5's e-process: `lumen_lab.learnsim.metrics.detection_delay` and `false_alarms` are in place and tested.
+
+## S5: the L1 recipe on Linux
+
+Run 49664780352 (`learnsim-linux`, pull request 63, recipe at commit 0d676d8, ACI eta 0.02), rules from the prereg addendum of 2026-12-15, committed before the run. Files: `linux-s5-first.json`, and `linux-checks-s5-first.json` for V5.
+
+```
+lumen-lab learnsim s5 --seeds 0 1 2 3 4 --replicates 100 --out ../benchmarks/results/learnsim/linux-s5.json
+lumen-lab learnsim check --seeds 0 1 2 3 4 --replicates 100 --out ../benchmarks/results/learnsim/linux-checks.json
+```
+
+| Target | Result | Verdict |
+| --- | --- | --- |
+| H1: `l1` raises BAcc on at least 3 subsets after 200 labels and lowers none | 0 better and 0 worse on each of 5 seeds | **fail** |
+| H1 redesign: `l1-all`, every trusted label | 0 better and 0 worse on each of 5 seeds | **fail** |
+| H4: no false promotion | `l1`: 0 of 146 promotions | pass |
+| H4 redesign (not needed): `l1-gated` | 0 promotions, so it shows nothing. `l1-all`, reported beside it, made 42 false promotions of 667 | - |
+| H6: median alarm delay at most 300 claims, false-alarm rate at most 0.05 | `l1`: no alarm in any of 15 drift runs, false-alarm rate 0 | **fail** |
+| H6 redesign: `l1-all` | alarms in 4 of 15 runs, 9 alarms before the switch across the runs, no finite median; false-alarm rate 0 | **fail** |
+| V5: `oracle` (the same recipe on true labels) at least `none` | mean difference -0.15 | **fail** |
+
+Read plainly: L1 on this stream does not help. A collection gets 4 to 19 audit labels, under the 50 that Venn-Abers needs, and no looser cut can be certified because the gate charge `m` (at least 0.055) exceeds the cap of 0.05, so the recipe can only tighten. The audit-fed e-process has too few labels to see drift. These targets are not relaxed; one redesign each was run and no more.
+
+**PM-5** (ACI step, arm `l1-all`). Time in violation and final BAcc by eta: 0.005: 0, 69.10; 0.01: 0, 69.09; 0.02: 0.015, 68.87; 0.05: 0.023, 67.61; 0.1: 0.025, 65.24. The prereg rule chooses 0.005, and the default changes from 0.02 to 0.005 in this pull request. The H rows above were measured at 0.02; the review rerun below uses 0.005.
+
+**PM-7** (Thresholdout noise and query budget, stricter cuts queried against a holdout of 100 claims; 100 replicates a cell). Target: at most 0.05 of passes false. **Missed in every cell.** Share of passes false by noise, over budgets 5 to 50: 0: 0.27 to 0.28; 0.005: 0.35 to 0.37; 0.01: 0.33 to 0.40; 0.02: 0.39 to 0.43; 0.05: 0.48. At the defaults (noise 0.01, budget 20) it is 0.40, with a false pass in 0.54 of runs. A holdout of 100 claims is too small to separate close cuts, and noise only adds to it. Defaults are unchanged. This probe calls the gates on stricter cuts; in production a tightening move needs no gate, and no looser move can pass.
+
+**Gap remedy** (two-labeller rules for hard-band claims, sweep design). Kept only if the gap 1.2 trusted-label error is at most 0.05 without losing more than half the trusted labels. Matched controls at gap 1.2: none 0.147 (974 trusted), two 0.153 (946), unanimous 0.129 (822). Unmatched: 0.154 (13596), 0.112 (11096), 0.127 (10820). **Not met; the rule is not added to the label model.** At gap 0.6 it does not help either (matched 0.054, 0.067, 0.067).
+
+### Review rerun
+
+Written before the rerun. The S5 review found code defects, so under the prereg's stopping rule the whole S5 set is rerun once, with nothing else changed: same seeds, replicates, arms, redesigns and targets. The redesigns of the addendum (`l1-all` for H1 and H6, `l1-gated` for H4) were already used in run 49664780352; no new redesign is added, and the prereg names none for PM-7. The ACI step is the PM-5 choice, 0.005, now the default.
+
+Defects fixed before the rerun:
+
+- The certified cut counted unshipped claims scored at or above the shipped cut as released at every looser cut, although the verdict rule never releases them. Labelled supported, they made the Learn-then-Test risk look lower than it is. Latent here, because the noise charge closes loosening.
+- G2 and the non-inferiority check compared a Thresholdout answer, often the training value, with the champion's value from another read or the raw holdout, so the two sides came from different samples. Both now read the paired change, candidate minus champion. It affects PM-7 and `l1-gated`.
+- A loosening candidate that cannot pass G3 (charge above the cap) still spent a holdout query; repeated after every label, it used up the holdout and blocked the calibration gate. It is now refused without a query.
+- The harness never retired a holdout whose query budget was spent; the store does, and draws a new one from fresh labels. The harness now does the same.
+- Store only (no learn-sim effect): the drift monitor ordered audit labels by claim time and dropped, after a rollback, labels that arrived later for older claims.
+
+Run 49684206978 (`learnsim-linux`, pull request 63, recipe at commit 5c022ee, ACI eta 0.005), same commands as above. Files: `linux-s5.json`, and `linux-checks-s5.json` for V5. This is the one rerun; no target is relaxed and nothing more is run.
+
+| Target | First run | Review rerun | Verdict |
+| --- | --- | --- | --- |
+| H1: `l1` | 0 better, 0 worse on each seed | 0 better, 0 worse on each seed | **fail** |
+| H1 redesign: `l1-all` | 0 better, 0 worse | 0 better, 0 worse | **fail** |
+| H4: `l1` | 0 false of 146 | 0 false of 146 | pass |
+| H4: `l1-all` (reported beside it) | 42 false of 667 | 0 false of 669 | - |
+| H4 redesign: `l1-gated` | 0 promotions | 0 promotions (no scope reaches a holdout on audit labels) | - |
+| H6: `l1` | no alarm in 15 drift runs, false-alarm rate 0 | no alarm in 15, false-alarm rate 0 | **fail** |
+| H6 redesign: `l1-all` | alarms in 4 of 15, 9 early | alarms after the switch in 5 of 15 (delays 62, 221, 463, 504, 559), 11 early, no finite median, false-alarm rate 0 | **fail** |
+| V5: `oracle` minus `none` | -0.15 | -0.014 | **fail** |
+| PM-7: share of passes false (target 0.05) | 0.27 to 0.48 | 0.21 to 0.31 | **missed** |
+
+PM-5 again chooses 0.005 (time in violation 0 and final BAcc 69.10). The review fixes do not change the cut path of `l1`, `l1-all` or `oracle`: their cuts move only by ungated tightening and rollback. So the fall in `l1-all` false promotions and in the V5 gap comes from the smaller ACI step; with eta 0.02 one error raised the cut by 0.019, enough to drop BAcc by more than a point on a small eval slice. PM-7 at the defaults (noise 0.01, budget 20) is 0.24, with a false pass in 0.41 of runs; at noise 0 it is 0.24 at every budget. PM-7 does not depend on eta, so its fall comes from the paired reads; the rest come from a 100-claim holdout that cannot tell close cuts apart, so the target is missed for a reason no noise or budget in the grid fixes. The gap remedy numbers are unchanged, as expected, since no label-model code changed.

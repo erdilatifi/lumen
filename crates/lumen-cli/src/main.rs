@@ -3,6 +3,7 @@ mod certify;
 mod doctor;
 mod evidence;
 mod learn;
+mod learn_engine;
 mod proxy;
 mod settings;
 mod stats;
@@ -804,6 +805,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             action: learn::LearnAction::Fit { input },
         } => return learn::print(learn::fit(input)),
         Command::Learn {
+            action: learn::LearnAction::Calibrate { input },
+        } => return learn::print(learn::calibrate(input)),
+        Command::Learn {
             action: learn::LearnAction::Estimate { units, level },
         } => return learn::print(learn::estimate(units, *level)),
         Command::Config {
@@ -1362,6 +1366,21 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             anyhow::ensure!(db.is_file(), "no database at {}", db.display());
             let store = lumen_store::Store::open(&db)?;
             learn::print(learn::labels_report(&store, &args))
+        }
+        Command::Learn {
+            action:
+                action @ (learn::LearnAction::Update
+                | learn::LearnAction::Status
+                | learn::LearnAction::Artefacts),
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            learn::print(match action {
+                learn::LearnAction::Update => learn_engine::update(&store),
+                learn::LearnAction::Status => learn_engine::status(&store),
+                _ => learn_engine::artefacts(&store),
+            })
         }
         Command::Learn { .. } => Ok(()),
         Command::Openapi => {

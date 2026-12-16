@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/feedback/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["claim_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/indexes/{id}/chunks": {
         parameters: {
             query?: never;
@@ -284,6 +300,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/learn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["learn_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/learn/artefacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["learn_artefacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -669,6 +717,23 @@ export interface components {
             start: number;
             text_hash: string;
         };
+        ClaimFeedback: {
+            claim_id?: string | null;
+            index?: number | null;
+            verdict: string;
+        };
+        ClaimFeedbackBody: {
+            claims: components["schemas"]["ClaimFeedback"][];
+            trace_id: string;
+        };
+        ClaimFeedbackReply: {
+            recorded: components["schemas"]["ClaimReceipt"][];
+            trace_id: string;
+        };
+        ClaimReceipt: {
+            claim_id: string;
+            verdict: string;
+        };
         ClaimRecord: {
             /** Format: double */
             active_p: number;
@@ -972,6 +1037,12 @@ export interface components {
             judgement_id: string;
             queued: boolean;
         };
+        Interval: {
+            /** Format: double */
+            lower: number;
+            /** Format: double */
+            upper: number;
+        };
         Item: {
             id: string;
             passages: string[];
@@ -1004,6 +1075,23 @@ export interface components {
                 [key: string]: components["schemas"]["Label"];
             };
             reviewer: string;
+        };
+        LearnArtefacts: {
+            artefacts: components["schemas"]["StoredArtefact"][];
+            events: components["schemas"]["LearnEvent"][];
+        };
+        LearnEvent: {
+            /** Format: int64 */
+            created_at: number;
+            detail: Record<string, never>;
+            id: string;
+            kind: string;
+            scope: string;
+        };
+        LearnStatus: {
+            /** Format: double */
+            alpha: number;
+            scopes: components["schemas"]["ScopeStatus"][];
         };
         /** @enum {string} */
         LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
@@ -1453,6 +1541,22 @@ export interface components {
             /** Format: int32 */
             vector_bits: number;
         };
+        ScopeStatus: {
+            alarms: components["schemas"]["LearnEvent"][];
+            audit_labels: number;
+            boosted: boolean;
+            /** Format: double */
+            certified_cut: number;
+            champions: components["schemas"]["StoredArtefact"][];
+            /** Format: double */
+            cut: number;
+            /** Format: double */
+            global_cut: number;
+            holdout: number;
+            probability_at_cut?: components["schemas"]["Interval"] | null;
+            risk?: components["schemas"]["Interval"] | null;
+            scope: string;
+        };
         SentenceReport: {
             backend?: string | null;
             end: number;
@@ -1563,6 +1667,21 @@ export interface components {
         };
         /** @enum {string} */
         Stance: "confirm" | "dispute";
+        StoredArtefact: {
+            base_model: string;
+            /** Format: int64 */
+            created_at: number;
+            gate_report?: Record<string, never> | null;
+            id: string;
+            kind: string;
+            parent_id?: string | null;
+            payload: Record<string, never>;
+            scope: string;
+            status: string;
+            /** Format: int64 */
+            status_at: number;
+            train_labels_hash: string;
+        };
         Summary: {
             contradicted: number;
             partial: number;
@@ -2096,6 +2215,29 @@ export interface operations {
             };
         };
     };
+    claim_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimFeedbackBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimFeedbackReply"];
+                };
+            };
+        };
+    };
     list_chunks: {
         parameters: {
             query?: never;
@@ -2177,6 +2319,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+        };
+    };
+    learn_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description each collection's shipped and champion cut, risk interval and alarms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnStatus"];
+                };
+            };
+            /** @description only the owner or an admin key in group '*' reads it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    learn_artefacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description stored artefacts with their gate reports and recent events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnArtefacts"];
+                };
+            };
+            /** @description only the owner or an admin key in group '*' reads it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
