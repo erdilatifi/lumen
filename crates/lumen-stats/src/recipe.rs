@@ -63,11 +63,14 @@ impl Settings {
                 return Err(StatsError::InvalidProbability { name, value });
             }
         }
-        if !(self.eta >= 0.0 && self.eta.is_finite()) {
-            return Err(StatsError::InvalidArgument {
-                name: "eta",
-                value: self.eta,
-            });
+        for (name, value) in [
+            ("eta", self.eta),
+            ("threshold", self.threshold),
+            ("holdout_noise", self.holdout_noise),
+        ] {
+            if !(value >= 0.0 && value.is_finite()) {
+                return Err(StatsError::InvalidArgument { name, value });
+            }
         }
         Ok(())
     }
@@ -145,8 +148,10 @@ pub fn certified_cut(examples: &[Example], s: &Settings) -> Result<f64, StatsErr
         .map(|e| {
             let support = if e.shipped {
                 e.score.max(s.global_cut)
+            } else if e.score < s.global_cut {
+                e.score
             } else {
-                e.score.min(s.global_cut - EPSILON).max(0.0)
+                0.0
             };
             Answer {
                 sentences: vec![Sentence {
@@ -284,26 +289,34 @@ pub fn gate_threshold(
         return Ok(refused);
     }
     let holdout = data.holdout;
-    let n = holdout.len() as u64;
     let thresholdout = Thresholdout {
         threshold: s.threshold,
         noise: s.holdout_noise,
         seed: s.seed,
     };
     let delta = s.delta / TESTS;
-    let risk = |cut: f64, slot: u32| {
-        let h = tally(holdout, cut, s.global_cut);
-        let t = tally(data.train, cut, s.global_cut);
-        let value = thresholdout.answer(
-            query,
-            slot,
-            rate(t.errors, t.released),
-            rate(h.errors, h.released),
-        );
-        (value.clamp(0.0, 1.0), h.released)
+    let paired = |examples: &[Example]| {
+        let c = tally(examples, candidate, s.global_cut);
+        let h = tally(examples, champion, s.global_cut);
+        let n = examples.len() as u64;
+        (
+            rate(c.errors, c.released) - rate(h.errors, h.released),
+            rate(c.wrong, n) - rate(h.wrong, n),
+            c,
+        )
     };
-    let (champion_risk, _) = risk(champion, 0);
-    let (candidate_risk, released) = risk(candidate, 1);
+    let (train_risk, train_wrong, trained) = paired(data.train);
+    let (holdout_risk, holdout_wrong, held) = paired(holdout);
+    let risk_change = thresholdout.answer(query, 0, train_risk, holdout_risk);
+    let candidate_risk = thresholdout
+        .answer(
+            query,
+            1,
+            rate(trained.errors, trained.released),
+            rate(held.errors, held.released),
+        )
+        .clamp(0.0, 1.0);
+    let released = held.released;
     let loosens = holdout.iter().any(|e| {
         supported(e.score, e.shipped, candidate, s.global_cut)
             && !supported(e.score, e.shipped, champion, s.global_cut)
@@ -318,21 +331,14 @@ pub fn gate_threshold(
         losses += u64::from(h && !c);
     }
     let p = mcnemar_one_sided(wins, losses)?;
-    let train_errors = tally(data.train, candidate, s.global_cut).wrong;
-    let error_rate = thresholdout.answer(
-        query,
-        2,
-        rate(train_errors, data.train.len() as u64),
-        rate(tally(holdout, candidate, s.global_cut).wrong, n),
-    );
-    let champion_error = rate(tally(holdout, champion, s.global_cut).wrong, n);
+    let wrong_change = thresholdout.answer(query, 2, train_wrong, holdout_wrong);
     let gates = vec![
         Gate {
             name: "G2_ratchet",
             required: true,
-            passed: candidate_risk <= champion_risk + EPSILON,
-            value: candidate_risk,
-            bound: champion_risk,
+            passed: risk_change <= EPSILON,
+            value: risk_change,
+            bound: 0.0,
         },
         Gate {
             name: "G3_local_risk",
@@ -351,9 +357,9 @@ pub fn gate_threshold(
         Gate {
             name: "G4_non_inferiority",
             required: !loosens,
-            passed: error_rate <= champion_error + EPSILON,
-            value: error_rate,
-            bound: champion_error,
+            passed: wrong_change <= EPSILON,
+            value: wrong_change,
+            bound: 0.0,
         },
     ];
     Ok(GateReport::of(KIND, holdout.len(), query, gates))
@@ -450,6 +456,19 @@ pub fn run(data: &Data, champion: Champion, s: &Settings) -> Result<Outcome, Sta
         if candidate_cut > champion.cut && !s.gate_tightening {
             next.cut = candidate_cut;
             promoted_cut = true;
+        } else if candidate_cut < champion.cut && s.alpha - s.noise <= 0.0 {
+            cut_report = Some(GateReport::of(
+                "threshold",
+                data.holdout.len(),
+                queries,
+                vec![Gate {
+                    name: "G3_noise_charge",
+                    required: true,
+                    passed: false,
+                    value: s.noise,
+                    bound: s.alpha,
+                }],
+            ));
         } else {
             let report = gate_threshold(data, champion.cut, candidate_cut, queries, s)?;
             queries += u32::from(report.holdout > 0 && report.query < s.query_budget);
@@ -610,6 +629,64 @@ mod tests {
         .unwrap();
         assert_eq!(held.champion.cut, 0.5);
         assert!(!held.cut_report.unwrap().passed);
+    }
+
+    #[test]
+    fn unshipped_claims_above_the_shipped_cut_never_count_as_released() {
+        let mut examples = many(400, 0.9, false, true);
+        examples.extend(many(5, 0.47, false, false));
+        let quiet = Settings {
+            noise: 0.0,
+            ..Settings::new(0.5)
+        };
+        assert_eq!(certified_cut(&examples, &quiet).unwrap(), 0.5);
+        let loose = tally(&examples, 0.45, 0.5);
+        assert_eq!((loose.released, loose.errors), (5, 5));
+    }
+
+    #[test]
+    fn a_cut_that_changes_no_verdict_is_not_inferior() {
+        let mut train = many(69, 0.9, true, true);
+        train.extend(many(31, 0.9, true, false));
+        let mut holdout = many(70, 0.9, true, true);
+        holdout.extend(many(30, 0.9, true, false));
+        let s = Settings {
+            gate_tightening: true,
+            holdout_noise: 0.0,
+            ..Settings::new(0.5)
+        };
+        let report = gate_threshold(&data(&train, &holdout, &[]), 0.5, 0.6, 0, &s).unwrap();
+        assert!(report.passed, "{report:?}");
+        let mut worse = many(60, 0.55, true, true);
+        worse.extend(many(40, 0.9, true, true));
+        let refused = gate_threshold(&data(&worse, &worse, &[]), 0.5, 0.6, 0, &s).unwrap();
+        assert!(!refused.passed);
+        let gate = |name| refused.gates.iter().find(|g| g.name == name).unwrap();
+        assert!(gate("G2_ratchet").passed);
+        assert!((gate("G4_non_inferiority").value - 0.6).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_uncertifiable_loosening_spends_no_holdout_query() {
+        let holdout = many(120, 0.9, true, true);
+        let champion = Champion {
+            cut: 0.6,
+            ..Champion::shipped(0.5)
+        };
+        let s = Settings::new(0.5);
+        let out = run(&data(&holdout, &holdout, &[]), champion, &s).unwrap();
+        assert_eq!(out.champion.cut, 0.6);
+        let report = out.cut_report.unwrap();
+        assert_eq!(report.gates[0].name, "G3_noise_charge");
+        assert!(!report.passed);
+        assert_eq!(out.queries_used, u32::from(out.platt_report.is_some()));
+        let quiet = Settings { noise: 0.0, ..s };
+        let gated = run(&data(&holdout, &holdout, &[]), champion, &quiet).unwrap();
+        assert_eq!(gated.cut_report.unwrap().gates[0].name, "G2_ratchet");
+        assert_eq!(
+            gated.queries_used,
+            1 + u32::from(gated.platt_report.is_some())
+        );
     }
 
     #[test]

@@ -71,6 +71,26 @@ def test_an_alarm_is_recorded_and_the_stream_restarts() -> None:
     assert not arm.alarm()
 
 
+def test_a_spent_holdout_is_retired_into_training_and_redrawn_from_fresh_labels() -> None:
+    arm = L1Arm("l1-all", FakeCli([]), all_labels=True)
+    arm.start(["a"])
+    rows = [(c, c.label) for c in claims(250)]
+    arm.freeze(0, rows)
+    first = set(arm.holdout[0])
+    assert len(first) == 100
+    arm.queries[0] = 20
+    arm.freeze(0, rows)
+    assert arm.holdout[0] == set()
+    assert arm.retired[0] == first
+    assert arm.queries[0] == 0
+    more = rows + [(c, c.label) for c in claims(400)[250:]]
+    arm.freeze(0, more)
+    assert len(arm.holdout[0]) == 100
+    assert not arm.holdout[0] & first
+    payload = arm.payload(0, more, [])
+    assert len(payload["train"]) == len(more) - 100
+
+
 def test_drift_stream_renumbers_and_marks_the_switch() -> None:
     a = Collection("x", claims(3), [], claims(2))
     b = Collection("y", claims(2), [], claims(1))

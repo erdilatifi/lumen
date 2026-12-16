@@ -120,7 +120,7 @@ struct AuditLabel {
     id: String,
     scope: String,
     example: Example,
-    created_at: i64,
+    labelled_at: i64,
 }
 
 struct Champions {
@@ -332,9 +332,12 @@ impl Store {
         let mut stmt = conn
             .prepare(
                 "SELECT c.id, c.collection_id, c.audit_p, c.score, c.scores, c.backend, c.verdict,
-                        c.created_at, l.supported
+                        coalesce((SELECT max(j.created_at) FROM judgements j WHERE j.claim_id = c.id
+                            AND j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')),
+                            c.created_at) AS labelled_at,
+                        l.supported
                  FROM claims c LEFT JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
-                 ORDER BY c.created_at, c.id",
+                 ORDER BY labelled_at, c.created_at, c.id",
             )
             .map_err(db)?;
         let mut rows = stmt.query([]).map_err(db)?;
@@ -366,7 +369,7 @@ impl Store {
                     shipped: verdict == "supported",
                     label: label != 0,
                 },
-                created_at: r.get(7).map_err(db)?,
+                labelled_at: r.get(7).map_err(db)?,
                 id,
                 scope,
             });
@@ -544,7 +547,7 @@ impl Store {
             mine.iter().partition(|l| held.contains(l.id.as_str()));
         let champions = self.champions(scope)?;
         let since = champions.reverted_at.unwrap_or(i64::MIN);
-        let stream: Vec<&&AuditLabel> = mine.iter().filter(|l| l.created_at > since).collect();
+        let stream: Vec<&&AuditLabel> = mine.iter().filter(|l| l.labelled_at > since).collect();
         let examples =
             |rows: &[&&AuditLabel]| -> Vec<Example> { rows.iter().map(|l| l.example).collect() };
         let calibration = champions.calibration.as_ref();
@@ -683,7 +686,7 @@ impl Store {
                 params![
                     scope,
                     THRESHOLD,
-                    stream.last().map_or(now, |l| l.created_at),
+                    stream.last().map_or(now, |l| l.labelled_at),
                     out.champion.cut,
                     now.saturating_add(BOOST_DAYS * DAY_MS)
                 ],

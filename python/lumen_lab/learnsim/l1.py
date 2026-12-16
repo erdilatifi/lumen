@@ -49,6 +49,7 @@ class L1Arm:
             c: {"cut": GLOBAL_CUT, "certified": GLOBAL_CUT, "alpha": 1.0, "beta": 0.0} for c in n
         }
         self.holdout: dict[int, set[int]] = {c: set() for c in n}
+        self.retired: dict[int, set[int]] = {c: set() for c in n}
         self.queries: dict[int, int] = dict.fromkeys(n, 0)
         self.since: dict[int, int] = dict.fromkeys(n, 0)
         self.reverted: dict[int, float] = dict.fromkeys(n, GLOBAL_CUT)
@@ -67,11 +68,17 @@ class L1Arm:
         return [row for index, row in self.labels[c].items() if self.all_labels or index in self.drawn[c]]
 
     def freeze(self, c: int, rows: list[tuple[Claim, int]]) -> None:
-        if self.holdout[c] or len(rows) < 2 * HOLDOUT_MIN:
+        if self.holdout[c]:
+            if self.queries[c] < QUERY_BUDGET:
+                return
+            self.retired[c] |= self.holdout[c]
+            self.holdout[c] = set()
+            self.queries[c] = 0
+        fresh = [claim.index for claim, _ in rows if claim.index not in self.retired[c]]
+        if len(fresh) < 2 * HOLDOUT_MIN:
             return
-        size = max(HOLDOUT_MIN, -int(-len(rows) * HOLDOUT_SHARE // 1))
-        ordered = sorted((claim.index for claim, _ in rows), key=lambda i: holdout_order(i, c))
-        self.holdout[c] = set(ordered[:size])
+        size = max(HOLDOUT_MIN, -int(-len(fresh) * HOLDOUT_SHARE // 1))
+        self.holdout[c] = set(sorted(fresh, key=lambda i: holdout_order(i, c))[:size])
 
     def payload(self, c: int, rows: list[tuple[Claim, int]], everything: list[list[float]]) -> dict[str, Any]:
         def encode(part: list[tuple[Claim, int]]) -> list[list[float]]:

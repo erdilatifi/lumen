@@ -16,20 +16,29 @@ type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
 
 static REFRESHING: AtomicBool = AtomicBool::new(false);
+static PENDING: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn refresh(engine: Arc<Engine>) {
+    PENDING.store(true, Ordering::Release);
     if REFRESHING.swap(true, Ordering::AcqRel) {
         return;
     }
     tokio::task::spawn_blocking(move || {
-        let store = &engine.store;
-        let done = store
-            .recompute_labels(&LabelSettings::default())
-            .and_then(|_| store.learn(&LearnSettings::default(), now_ms()));
-        if let Err(error) = done {
-            tracing::warn!(%error, "learning step failed");
+        loop {
+            while PENDING.swap(false, Ordering::AcqRel) {
+                let store = &engine.store;
+                let done = store
+                    .recompute_labels(&LabelSettings::default())
+                    .and_then(|_| store.learn(&LearnSettings::default(), now_ms()));
+                if let Err(error) = done {
+                    tracing::warn!(%error, "learning step failed");
+                }
+            }
+            REFRESHING.store(false, Ordering::Release);
+            if !PENDING.load(Ordering::Acquire) || REFRESHING.swap(true, Ordering::AcqRel) {
+                break;
+            }
         }
-        REFRESHING.store(false, Ordering::Release);
     });
 }
 

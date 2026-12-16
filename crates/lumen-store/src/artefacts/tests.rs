@@ -135,6 +135,39 @@ fn an_alarm_reverts_the_pointer_records_cases_and_boosts_audit() {
 }
 
 #[test]
+fn a_label_given_after_a_rollback_feeds_the_monitor_even_for_an_older_claim() {
+    let (_dir, s) = store();
+    s.promote_artefact(&artefact(0.7, "t"), NOW).unwrap();
+    for n in 1..=80 {
+        claim(&s, n, 0.99, "supported", Some(false));
+    }
+    assert!(s.learn(&LearnSettings::default(), NOW + 1).unwrap()[0].rolled_back);
+    s.write()
+        .execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', NULL, 0)",
+            [],
+        )
+        .unwrap();
+    for n in 1001..=1080 {
+        let c = claim(&s, n, 0.99, "supported", Some(false));
+        s.write()
+            .execute("UPDATE claims SET created_at = 5 WHERE id = ?1", [&c.id])
+            .unwrap();
+        s.write()
+            .execute(
+                "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+                 VALUES (?1, ?2, 'r', 'unsupported', 'human', 'blind', 'audit', '{}', ?3)",
+                params![format!("j{n}"), c.id, NOW + 10],
+            )
+            .unwrap();
+    }
+    let again = s.learn(&LearnSettings::default(), NOW + 20).unwrap();
+    assert!(again[0].rolled_back);
+    let status = s.learn_status(NOW + 21).unwrap();
+    assert_eq!(status.scopes[0].alarms.len(), 2);
+}
+
+#[test]
 fn the_boost_doubles_the_audit_probability_of_new_claims() {
     let (_dir, s) = store();
     s.promote_artefact(&artefact(0.5, "x"), NOW).unwrap();
