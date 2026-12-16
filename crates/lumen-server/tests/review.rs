@@ -950,3 +950,27 @@ async fn controls_are_planted_in_the_same_score_bands_as_the_queue_and_the_band_
     }
     assert!(controls[2] > controls[0], "{controls:?}");
 }
+
+#[tokio::test]
+async fn only_an_admin_reads_the_learning_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let admin = key(&engine, "root", Role::Admin);
+    let bob = key(&engine, "bob", Role::Editor);
+    seed(&engine, "t0", CLAIM, Seeded::default());
+
+    let (status, _) = call(&engine, &bob, "GET", "/v1/learn", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(&engine, &bob, "GET", "/v1/learn/artefacts", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, learn) = call(&engine, &admin, "GET", "/v1/learn", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(learn["alpha"], 0.05);
+    let scope = &learn["scopes"][0];
+    assert_eq!(scope["cut"], scope["global_cut"]);
+    assert_eq!(scope["audit_labels"], 0);
+    let (status, stored) = call(&engine, &admin, "GET", "/v1/learn/artefacts", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(stored["artefacts"], json!([]));
+    assert_eq!(stored["events"], json!([]));
+}
