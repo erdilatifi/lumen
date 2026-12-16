@@ -1,0 +1,139 @@
+{
+  "pairs": 106,
+  "max_tokens": 512,
+  "groups": {
+    "/deberta/embeddings/word_embeddings": 1,
+    "/deberta/encoder/layer/attention/output/dense": 12,
+    "/deberta/encoder/layer/attention/self/key_proj": 12,
+    "/deberta/encoder/layer/attention/self/query_proj": 12,
+    "/deberta/encoder/layer/attention/self/value_proj": 12,
+    "/deberta/encoder/layer/intermediate/dense": 12,
+    "/deberta/encoder/layer/output/dense": 12
+  },
+  "peak_rss_bytes": {
+    "export": 1669603328,
+    "quantise_all": 1596915712,
+    "parity_fp32": 713576448
+  },
+  "seconds_fp32": 10.28,
+  "variants": {
+    "all": {
+      "max_gap": 0.200361,
+      "seconds": 6.61,
+      "megabytes": 87.3
+    },
+    "all_reduce_range": {
+      "max_gap": 0.24285,
+      "seconds": 6.61,
+      "megabytes": 87.3
+    },
+    "matmul_only": {
+      "max_gap": 0.228372,
+      "seconds": 6.92,
+      "megabytes": 234.9
+    }
+  },
+  "blockwise": {
+    "block32_int8_compute": {
+      "block": 32,
+      "accuracy": 4,
+      "selection": {
+        "pairs": 106,
+        "spearman": 0.9987203063203768,
+        "max_gap": 0.06542299362556037,
+        "passed": false,
+        "seconds": 9.83
+      },
+      "confirmation": {
+        "pairs": 100,
+        "spearman": 0.9993039303930392,
+        "max_gap": 0.026364323013952695,
+        "passed": true,
+        "seconds": 9.51,
+        "seconds_fp32": 10.07
+      },
+      "megabytes": 237.3
+    },
+    "block32_fp32_compute": {
+      "block": 32,
+      "accuracy": null,
+      "selection": {
+        "pairs": 106,
+        "spearman": 0.9992946570269795,
+        "max_gap": 0.02966230294849237,
+        "passed": true,
+        "seconds": 12.39
+      },
+      "confirmation": {
+        "pairs": 100,
+        "spearman": 0.9996519651965194,
+        "max_gap": 0.021100482829175315,
+        "passed": true,
+        "seconds": 11.73,
+        "seconds_fp32": 10.05
+      },
+      "megabytes": 237.3
+    },
+    "block128_int8_compute": {
+      "block": 128,
+      "accuracy": 4,
+      "selection": {
+        "pairs": 106,
+        "spearman": 0.995526110285412,
+        "max_gap": 0.06493573325986701,
+        "passed": false,
+        "seconds": 8.7
+      },
+      "confirmation": {
+        "pairs": 100,
+        "spearman": 0.9984758475847583,
+        "max_gap": 0.056791430055095904,
+        "passed": false,
+        "seconds": 8.42,
+        "seconds_fp32": 10.06
+      },
+      "megabytes": 235.4
+    },
+    "block32_int8_compute_gather": {
+      "block": 32,
+      "accuracy": 4,
+      "gather": true,
+      "selection": {
+        "pairs": 106,
+        "spearman": 0.9984583217875408,
+        "max_gap": 0.05981082202596555,
+        "passed": false,
+        "seconds": 9.68
+      },
+      "confirmation": {
+        "pairs": 100,
+        "spearman": 0.9987038703870386,
+        "max_gap": 0.0343057053229372,
+        "passed": false,
+        "seconds": 9.04,
+        "seconds_fp32": 9.93
+      },
+      "megabytes": 90.1
+    }
+  },
+  "greedy": [],
+  "units": {},
+  "confirmation": {
+    "pairs": 100,
+    "all": {
+      "pairs": 100,
+      "spearman": 0.9911671167116711,
+      "max_gap": 0.18328352134211218,
+      "passed": false,
+      "seconds": 6.45,
+      "seconds_fp32": 10.06
+    }
+  },
+  "xenova": {
+    "shipped_int8_vs_its_fp32": 0.326346,
+    "shipped_int8_vs_our_fp32": 0.326346,
+    "their_fp32_vs_our_fp32": 1e-06,
+    "seconds_both": 17.92
+  },
+  "pairs_file": "benchmarks/labels/claims-swaps.jsonl"
+}

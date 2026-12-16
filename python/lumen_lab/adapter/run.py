@@ -12,8 +12,9 @@ from lumen_lab.adapter import data, gate, pack
 from lumen_lab.adapter.model import MODES, fetch_base
 from lumen_lab.paths import ROOT
 
-PROBES = "benchmarks/labels/claims-human-adjudicated.jsonl"
-SELECTION = "benchmarks/labels/claims-swaps.jsonl"
+HUMAN = "benchmarks/labels/claims-human-adjudicated.jsonl"
+SWAPS = "benchmarks/labels/claims-swaps.jsonl"
+PROBES = (SWAPS, HUMAN)
 WORDS = "the cache index server key query file user data model token request response error value".split()
 
 
@@ -123,7 +124,8 @@ def cmd_train(args: argparse.Namespace) -> None:
     report["pack_sha256"] = pack_sha
     if out is not None and weights is not None:
         try:
-            record = export.backend_dir(Path(args.base), weights, out, out.name, probe_pairs(Path(args.probes)), report)
+            probes = [pair for path in args.probes for pair in probe_pairs(Path(path))]
+            record = export.backend_dir(Path(args.base), weights, out, out.name, probes, report)
         finally:
             weights.unlink(missing_ok=True)
         report["parity"] = record["adapter"]["parity"]
@@ -202,7 +204,12 @@ def register(sub: Any) -> None:
     p.add_argument("--fisher")
     p.add_argument("--out", help="backend directory to write; its name is the backend name")
     p.add_argument("--report")
-    p.add_argument("--probes", default=str(ROOT / PROBES), help="pairs for the fp32 to int8 parity check")
+    p.add_argument(
+        "--probes",
+        nargs="+",
+        default=[str(ROOT / path) for path in PROBES],
+        help="pairs for the fp32 to int8 parity check; the int8 model ships only if it passes on all of them",
+    )
     p.add_argument("--epochs", type=int, default=3)
     p.add_argument("--batch", type=int, default=8)
     p.add_argument("--learning-rate", type=float, default=2e-4)
@@ -218,8 +225,8 @@ def register(sub: Any) -> None:
     p = inner.add_parser("parity-study", help="measure fp32 to int8 gaps of quantisation recipes on the base")
     p.add_argument("--base", required=True)
     p.add_argument("--work", required=True)
-    p.add_argument("--pairs", default=str(ROOT / SELECTION), help="selection pairs, not the parity probes")
-    p.add_argument("--probes", default=str(ROOT / PROBES), help="pairs that confirm the chosen recipe")
+    p.add_argument("--pairs", default=str(ROOT / SWAPS), help="selection pairs")
+    p.add_argument("--probes", default=str(ROOT / HUMAN), help="pairs that confirm the chosen recipe")
     p.add_argument("--search", action="store_true", help="also search which layers to keep in fp32 (about an hour)")
     p.add_argument("--report", required=True)
     p.set_defaults(func=cmd_parity_study)

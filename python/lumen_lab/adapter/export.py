@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -105,8 +106,16 @@ def export_stage(base_folder: Path, weights: Path | None, dest: Path) -> None:
     onnx_export(model, dest)
 
 
-def scores_stage(onnx: Path, tokenizer: Path, index: int, pairs: Sequence[tuple[str, str]]) -> list[float]:
-    return probabilities(onnx, Scorer(tokenizer, index), pairs)
+def scores_stage(
+    onnx: Path, tokenizer: Path, index: int, pairs: Sequence[tuple[str, str]]
+) -> tuple[list[float], float]:
+    started = time.perf_counter()
+    values = probabilities(onnx, Scorer(tokenizer, index), pairs)
+    return values, round(time.perf_counter() - started, 2)
+
+
+def chosen(result: dict[str, Any]) -> str:
+    return "int8" if result["passed"] else "fp32"
 
 
 def backend_dir(
@@ -127,10 +136,12 @@ def backend_dir(
     _, peaks["export"] = quant.in_child(export_stage, base_folder, weights, fp32)
     _, peaks["quantise"] = quant.in_child(quantise, fp32, int8)
     tokenizer_path = base_folder / "tokenizer.json"
-    reference, peaks["scores_fp32"] = quant.in_child(scores_stage, fp32, tokenizer_path, index, probes)
-    scored, peaks["scores_int8"] = quant.in_child(scores_stage, int8, tokenizer_path, index, probes)
-    result = parity(reference, scored)
-    fp32.unlink()
+    (reference, fp32_seconds), peaks["scores_fp32"] = quant.in_child(scores_stage, fp32, tokenizer_path, index, probes)
+    (scored, int8_seconds), peaks["scores_int8"] = quant.in_child(scores_stage, int8, tokenizer_path, index, probes)
+    result = {**parity(reference, scored), "seconds_fp32": fp32_seconds, "seconds_int8": int8_seconds}
+    result["shipped"] = chosen(result)
+    if result["shipped"] == "fp32":
+        fp32.replace(int8)
     for extra in dest.glob("model.fp32.onnx*"):
         extra.unlink()
     tokenizer = json.loads((base_folder / "tokenizer.json").read_text(encoding="utf-8"))
@@ -151,7 +162,7 @@ def backend_dir(
         "source": f"https://huggingface.co/{REPO}",
         "revision": REVISION,
         "onnx_sha256": backends.sha256(int8),
-        "export": {"tool": "lumen-lab learn train", "quantized": QUANTISED},
+        "export": {"tool": "lumen-lab learn train", "quantized": QUANTISED if result["shipped"] == "int8" else "none"},
         "adapter": {**adapter, "parity": result, "peak_rss_stages": peaks},
     }
     (dest / "backend.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")

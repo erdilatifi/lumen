@@ -301,7 +301,7 @@ def test_ranked_keeps_the_most_helpful_units_until_the_gap_closes() -> None:
 def test_train_command_runs_each_stage_in_its_own_process(tiny: Path, tmp_path: Path) -> None:
     import argparse
 
-    from lumen_lab.adapter import run
+    from lumen_lab.adapter import export, run
 
     labels = write_lines(tmp_path / "labels.jsonl", rows(16))
     parser = argparse.ArgumentParser()
@@ -310,15 +310,16 @@ def test_train_command_runs_each_stage_in_its_own_process(tiny: Path, tmp_path: 
     args = parser.parse_args(
         [
             *("learn", "train", "--base", str(tiny), "--data", str(labels), "--mode", "lora", "--epochs", "1"),
-            *("--batch", "4", "--max-tokens", "64", "--allow-ineligible", "--probes", str(labels)),
-            *("--out", str(out), "--report", str(report_path)),
+            *("--batch", "4", "--max-tokens", "64", "--allow-ineligible"),
+            *("--out", str(out), "--report", str(report_path), "--probes", str(labels), str(labels)),
         ]
     )
     args.func(args)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert set(report["peak_rss_stages"]) == {"train", "export", "quantise", "scores_fp32", "scores_int8"}
     assert report["peak_rss_any_stage_bytes"] == max(report["peak_rss_stages"].values())
-    assert report["parity"]["pairs"] == 16 and not report["eligible"]
+    assert report["parity"]["pairs"] == 32 and not report["eligible"]
+    assert report["parity"]["shipped"] == export.chosen(report["parity"])
     assert sorted(p.name for p in (tmp_path / "models").iterdir()) == ["cand"]
 
 
@@ -336,3 +337,10 @@ def test_blockwise_int8_keeps_scores_on_the_tiny_model(tiny: Path, tmp_path: Pat
     pairs = [(e.premise, e.claim) for e in examples(12)]
     fp32 = export.probabilities(tmp_path / "fp32.onnx", scorer, pairs)
     assert quant.gap(fp32, export.probabilities(tmp_path / "int8.onnx", scorer, pairs)) < 0.03
+
+
+def test_fp32_ships_when_int8_misses_parity() -> None:
+    from lumen_lab.adapter import export
+
+    assert export.chosen({"passed": True}) == "int8"
+    assert export.chosen({"passed": False}) == "fp32"
