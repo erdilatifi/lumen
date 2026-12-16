@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - python/lumen_lab/recipe/**
+      - python/tests/test_recipe.py
       - python/lumen_lab/learnsim/pipeline.py
       - crates/lumen-store/src/artefacts/recipes.rs
       - .github/workflows/recipe-linux.yml
@@ -30,11 +31,22 @@ jobs:
           python-version: "3.13"
       - run: uv sync --frozen
         working-directory: python
+      - name: Lint and types
+        working-directory: python
+        run: |
+          uv run ruff check lumen_lab/recipe tests/test_recipe.py
+          uv run ruff format --check lumen_lab/recipe tests/test_recipe.py
+          uv run mypy lumen_lab/recipe tests/test_recipe.py
       - name: Recipe tests with the built binary
         working-directory: python
         env:
           LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
         run: uv run pytest -q tests/test_recipe.py
+      - name: Headroom of the acceptance cut
+        working-directory: python
+        run: |
+          uv run lumen-lab recipe headroom
+          git diff --exit-code ../benchmarks/results/recipe/headroom.json
       - name: H8, leave one subset out
         working-directory: python
         env:
@@ -46,3 +58,4 @@ jobs:
           path: |
             benchmarks/results/recipe/linux-h8.json
             benchmarks/results/recipe/linux-recipe.json
+            benchmarks/results/recipe/headroom.json

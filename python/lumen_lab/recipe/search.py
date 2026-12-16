@@ -1,7 +1,6 @@
 import math
 import random
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Any, Protocol
 
 from lumen_lab.recipe.fitness import CAP_LABELS
@@ -40,38 +39,38 @@ class Thresholdout:
         return train
 
 
-@dataclass
-class Elite:
-    recipe: Recipe
-    answer: tuple[float, float]
-
-
 class Guard:
     def __init__(self, evaluator: Evaluator, names: Sequence[str], seeds: Sequence[int], tag: str) -> None:
         self.evaluator = evaluator
         self.names = list(names)
         self.seeds = seeds
         self.holdout = Thresholdout(tag)
-        self.elite: Elite | None = None
+        self.elite: Recipe | None = None
         self.seen: set[Recipe] = set()
 
-    def train(self, recipe: Recipe) -> tuple[float, float]:
-        labels, aulc = self.evaluator.mean(recipe, self.names, self.seeds, "stream")
+    def fitness(self, recipe: Recipe, part: str) -> tuple[float, float]:
+        labels, aulc = self.evaluator.mean(recipe, self.names, self.seeds, part)
         return labels / CAP_LABELS, -aulc / 100
+
+    def train(self, recipe: Recipe) -> tuple[float, float]:
+        return self.fitness(recipe, "stream")
 
     def offer(self, recipe: Recipe) -> None:
         if recipe in self.seen:
             return
         self.seen.add(recipe)
-        train = self.train(recipe)
-        labels, aulc = self.evaluator.mean(recipe, self.names, self.seeds, "holdout")
-        first = self.holdout.answer(train[0], labels / CAP_LABELS)
-        second = self.holdout.answer(train[1], -aulc / 100)
-        if first is None or second is None:
+        if self.elite is None:
+            self.elite = recipe
             return
-        answered = (first, second)
-        if self.elite is None or answered < self.elite.answer:
-            self.elite = Elite(recipe, answered)
+        mine, theirs = self.train(recipe), self.train(self.elite)
+        axis = 0 if mine[0] != theirs[0] else 1
+        change = mine[axis] - theirs[axis]
+        if change >= 0:
+            return
+        held = self.fitness(recipe, "holdout")[axis] - self.fitness(self.elite, "holdout")[axis]
+        answer = self.holdout.answer(change, held)
+        if answer is not None and answer < 0:
+            self.elite = recipe
 
 
 def search(
@@ -120,7 +119,7 @@ def search(
             child = mutate(rng.choice(survivors), rng)
             if child not in members:
                 members.append(child)
-    elites = {name: guard.elite.recipe for name, guard in guards.items() if guard.elite}
+    elites = {name: guard.elite for name, guard in guards.items() if guard.elite}
     winner = elites.pop("overall", default)
     return {
         "winner": winner,

@@ -7,6 +7,7 @@ import pytest
 from lumen_lab.learnsim.data import Claim, Collection
 from lumen_lab.recipe import run
 from lumen_lab.recipe.fitness import CAP_LABELS, score_curve
+from lumen_lab.recipe.headroom import collection
 from lumen_lab.recipe.search import QUERY_BUDGET, Thresholdout, search
 from lumen_lab.recipe.space import BOUNDS, FAMILIES, FIXED, FORMAT, Recipe, artefact, family_of, mutate
 
@@ -73,6 +74,29 @@ def test_search_finds_a_better_recipe_and_never_reads_the_eval_slice() -> None:
     assert search(Fake(), ["Lfqa", "Wice", "Reveal"], seeds=(0,), tag="t")["winner"] == found["winner"]
 
 
+class Tied:
+    def mean(self, recipe: Recipe, names: object, seeds: object, part: str) -> tuple[float, float]:
+        if part == "stream":
+            return 0.0, 70.0
+        return 0.0, 60.0 + random.Random(str(recipe)).random() * 20
+
+
+class Overfit:
+    def mean(self, recipe: Recipe, names: object, seeds: object, part: str) -> tuple[float, float]:
+        if part == "stream":
+            return 100 - 1000 * recipe.eta, 50.0
+        return 100 + 20000 * recipe.eta, 50.0
+
+
+def test_ties_and_holdout_contradictions_keep_the_shipped_recipe() -> None:
+    for evaluator in (Tied(), Overfit()):
+        for tag in ("a", "b", "c"):
+            found = search(evaluator, ["Lfqa", "Wice", "Reveal"], seeds=(0,), tag=tag)
+            assert found["winner"] == Recipe()
+            assert all(r == Recipe() for r in found["domains"].values())
+    assert set(search(Tied(), ["Lfqa"], seeds=(0,), tag="a")["queries"].values()) == {0}
+
+
 def test_h8_passes_only_with_an_interval_above_zero() -> None:
     def cell(subset: str, first: float, second: float) -> dict[str, object]:
         return {
@@ -114,3 +138,14 @@ def test_h8_runs_end_to_end_with_a_lumen_binary(tmp_path: Path) -> None:
 
     cell = Fitness(collections, LumenCli(binary)).cell(Recipe(), "Lfqa", 0)
     assert set(cell) == {"stream", "holdout", "eval"}
+
+
+def test_headroom_finds_the_cut_all_labels_choose_and_its_eval_gain() -> None:
+    def part(offset: int) -> list[Claim]:
+        rows = [(1, 1, 0.9), (1, 1, 0.95), (0, 1, 0.6), (0, 1, 0.65), (0, 0, 0.1), (1, 0, 0.2)]
+        return [Claim("x", offset + i, label, pred, score, offset + i) for i, (label, pred, score) in enumerate(rows)]
+
+    row = collection(Collection("x", part(0), part(10), part(20)))
+    assert row["cut_from_all_labels"] == 0.9
+    assert row["recorded"] < row["eval_at_that_cut"] == row["hindsight_best"]
+    assert row["beats_margin"] and row["lowest_supported_score"] == 0.6

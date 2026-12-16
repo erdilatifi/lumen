@@ -12,6 +12,7 @@ from typing import Any
 
 from lumen_lab.learnsim.cli_runner import LumenCli, find_binary
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, load_pool, split
+from lumen_lab.recipe import headroom
 from lumen_lab.recipe.fitness import CAP_LABELS, Fitness
 from lumen_lab.recipe.search import GENERATIONS, POPULATION, SEEDS, search
 from lumen_lab.recipe.space import Recipe, artefact
@@ -172,6 +173,13 @@ def cmd_h8(args: argparse.Namespace) -> None:
     print(json.dumps(results["h8"], indent=1, sort_keys=True))
 
 
+def cmd_headroom(args: argparse.Namespace) -> None:
+    value = headroom.headroom(ROOT / args.shards)
+    value["shards"] = relative(ROOT / args.shards)
+    headroom.write(Path(args.out), value)
+    print(json.dumps({k: value[k] for k in ("beats_margin", "hindsight_beats_margin")}, sort_keys=True))
+
+
 def register(sub: Any) -> None:
     parser = sub.add_parser("recipe", help="recipe evolution (docs/prereg/2026-12-16-recipe-h8.md)")
     inner = parser.add_subparsers(required=True)
@@ -182,3 +190,7 @@ def register(sub: Any) -> None:
     p.add_argument("--recipe-out", default=str(ROOT / ARTEFACT))
     p.add_argument("--workers", type=int, default=4)
     p.set_defaults(func=cmd_h8)
+    q = inner.add_parser("headroom", help="how much any acceptance cut can gain on each eval slice")
+    q.add_argument("--shards", default=DEFAULT_SHARDS)
+    q.add_argument("--out", default=str(ROOT / headroom.RESULTS))
+    q.set_defaults(func=cmd_headroom)
