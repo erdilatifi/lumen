@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 
 use super::{
     AuditLabel, DAY_MS, DEPLOYMENT, LearnReport, LearnSettings, StoredArtefact, artefact_row,
-    number,
 };
 use crate::labels::LabelSettings;
 use crate::learning::hash;
@@ -204,11 +203,15 @@ impl Store {
 
     fn plans(&self, challenger: &LoopRecipe, settings: &LearnSettings) -> Result<Vec<Plan>> {
         let champion = self.champion_recipe()?.unwrap_or_default();
-        let mut labelling = LabelSettings::default();
-        apply_labels(&mut labelling, challenger, &LoopRecipe::default());
-        let challenger_labels: HashMap<String, bool> = self.dry_labels(&labelling)?;
         let (current, cuts) = self.audit_labels_with(None)?;
-        let (relabelled, _) = self.audit_labels_with(Some(&challenger_labels))?;
+        let relabelled = if same_labelling(&champion, challenger) {
+            current.clone()
+        } else {
+            let mut labelling = LabelSettings::default();
+            apply_labels(&mut labelling, challenger, &LoopRecipe::default());
+            let challenger_labels: HashMap<String, bool> = self.dry_labels(&labelling)?;
+            self.audit_labels_with(Some(&challenger_labels))?.0
+        };
         let mut plans = Vec::new();
         for (scope, &global_cut) in &cuts {
             let mine: Vec<&AuditLabel> = current.iter().filter(|l| &l.scope == scope).collect();
@@ -257,8 +260,7 @@ impl Store {
                 .map(|out| out.candidate_cut)
                 .map_err(|e| Error::Storage(format!("recipe {scope}: {e}")))
             };
-            let champion_cut = number(state.threshold.as_ref(), "cut")
-                .map_or_else(|| cut(&mine, champion.eta), Ok)?;
+            let champion_cut = cut(&mine, champion.eta)?;
             let challenger_cut = cut(&theirs, challenger.eta)?;
             let flips = mine
                 .iter()
@@ -335,13 +337,22 @@ impl Store {
             return Ok(Some(detail));
         }
         let report = self.recipe_gates(&staged, &plans, settings, claims)?;
+        if report["waiting"] == true {
+            let detail = json!({
+                "artefact": staged.id, "claims": claims, "scopes": scopes, "report": report,
+                "waiting_for": "a holdout with queries left",
+            });
+            self.record_event(DEPLOYMENT, "recipe_shadow", &detail, now)?;
+            return Ok(Some(detail));
+        }
         let passed = report["passed"] == true;
         if passed {
+            let replaced = self.champion_artefact(DEPLOYMENT, RECIPE)?.map(|a| a.id);
             let mut conn = self.write();
             let tx = conn.transaction().map_err(db)?;
             tx.execute(
-                "UPDATE artefacts SET gate_report = ?2 WHERE id = ?1",
-                params![staged.id, to_json(&report)],
+                "UPDATE artefacts SET gate_report = ?2, parent_id = ?3 WHERE id = ?1",
+                params![staged.id, to_json(&report), replaced],
             )
             .map_err(db)?;
             super::point_in(&tx, DEPLOYMENT, RECIPE, &staged.id, "retired", now)?;
@@ -398,6 +409,12 @@ impl Store {
             ),
         ];
         let early = gates.iter().all(|g| g["passed"] == true);
+        let spent = moved.iter().any(|p| {
+            !p.holdout.is_empty() && p.queries >= recipe::Settings::new(p.global_cut).query_budget
+        });
+        if early && spent {
+            return Ok(json!({ "kind": RECIPE, "passed": false, "waiting": true, "gates": gates }));
+        }
         for plan in moved.iter().filter(|_| early) {
             if plan.holdout.is_empty() {
                 gates.push(gate(
@@ -491,6 +508,12 @@ impl Store {
             now,
         )
     }
+}
+
+fn same_labelling(a: &LoopRecipe, b: &LoopRecipe) -> bool {
+    a.prior_strength == b.prior_strength
+        && a.accept_threshold == b.accept_threshold
+        && a.rereview == b.rereview
 }
 
 fn apply_labels(settings: &mut LabelSettings, recipe: &LoopRecipe, shipped: &LoopRecipe) {

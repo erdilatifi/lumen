@@ -122,6 +122,7 @@ pub struct LearnReport {
     pub gates: Vec<Value>,
 }
 
+#[derive(Clone)]
 struct AuditLabel {
     id: String,
     scope: String,

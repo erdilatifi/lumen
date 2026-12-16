@@ -141,8 +141,14 @@ fn a_recipe_that_moves_a_cut_without_a_holdout_is_refused() {
     for n in 1..=30 {
         claim(&s, n, 0.9, "supported", Some(n > 2));
     }
+    let challenger = LoopRecipe {
+        eta: 0.05,
+        ..LoopRecipe::default()
+    };
+    let plans = s.plans(&challenger, &LearnSettings::default()).unwrap();
+    assert!(plans[0].challenger_cut > plans[0].champion_cut + EPSILON);
     let id = s
-        .stage_recipe(&document(0.05, 0.02, "pass"), None, NOW)
+        .stage_recipe(&labelled_as_shipped(0.05, 0.02, "pass"), None, NOW)
         .unwrap();
     s.learn(&LearnSettings::default(), after_shadow()).unwrap();
     assert_eq!(status(&s, &id), "rejected");
@@ -198,4 +204,115 @@ fn the_shipped_artefact_is_refused_because_h8_failed() {
     };
     assert!(passed("G1_floors") && passed("G5_shadow"));
     assert!(!passed("G4_labels_to_target"));
+}
+
+fn shipped_knobs(audit_p: f64, h8: &str) -> Value {
+    labelled_as_shipped(0.005, audit_p, h8)
+}
+
+fn labelled_as_shipped(eta: f64, audit_p: f64, h8: &str) -> Value {
+    let mut doc = document(eta, audit_p, h8);
+    doc["knobs"]["prior_strength"] = json!(10.0);
+    doc["knobs"]["accept_threshold"] = json!(0.95);
+    doc
+}
+
+#[test]
+fn the_recipe_gates_compare_what_each_recipe_would_propose_not_the_served_cut() {
+    let (_dir, s) = store();
+    for n in 1..=30 {
+        claim(&s, n, 0.9, "supported", Some(true));
+    }
+    s.promote_artefact(
+        &crate::NewArtefact {
+            kind: crate::THRESHOLD,
+            scope: "collection:c",
+            base_model: "lumen-verify",
+            train_labels_hash: "t",
+            payload: json!({ "cut": 0.8, "certified": 0.5, "global_cut": 0.5 }),
+            gate_report: None,
+        },
+        NOW,
+    )
+    .unwrap();
+    let challenger = LoopRecipe {
+        audit_p: 0.05,
+        ..LoopRecipe::default()
+    };
+    let plans = s.plans(&challenger, &LearnSettings::default()).unwrap();
+    assert_eq!(plans.len(), 1);
+    assert!((plans[0].champion_cut - plans[0].challenger_cut).abs() < EPSILON);
+    assert!(plans[0].flips.is_empty());
+    let id = s
+        .stage_recipe(&shipped_knobs(0.05, "pass"), None, NOW)
+        .unwrap();
+    s.learn(&LearnSettings::default(), after_shadow()).unwrap();
+    assert_eq!(status(&s, &id), "champion");
+}
+
+#[test]
+fn a_spent_holdout_budget_keeps_the_recipe_waiting_instead_of_rejecting_it() {
+    let (_dir, s) = store();
+    let id = s
+        .stage_recipe(&document(0.05, 0.02, "pass"), None, NOW)
+        .unwrap();
+    let staged = s.recipes().unwrap().remove(0);
+    let example = Example {
+        score: 0.9,
+        shipped: true,
+        label: true,
+    };
+    let plan = |queries: u32| Plan {
+        scope: "collection:c".into(),
+        global_cut: 0.5,
+        champion_cut: 0.5,
+        challenger_cut: 0.6,
+        holdout: vec![example; 100],
+        train: vec![example; 100],
+        holdout_id: None,
+        queries,
+        flips: Vec::new(),
+    };
+    let budget = recipe::Settings::new(0.5).query_budget;
+    let spent = s
+        .recipe_gates(&staged, &[plan(budget)], &LearnSettings::default(), 0)
+        .unwrap();
+    assert_eq!(spent["waiting"], true);
+    let open = s
+        .recipe_gates(&staged, &[plan(budget - 1)], &LearnSettings::default(), 0)
+        .unwrap();
+    assert!(open.get("waiting").is_none());
+    assert!(open.to_string().contains("G2"), "{open}");
+    assert_eq!(status(&s, &id), "shadow");
+}
+
+#[test]
+fn a_rollback_restores_the_recipe_that_was_replaced_not_a_stale_parent() {
+    let (_dir, s) = store();
+    let first = s
+        .stage_recipe(&document(0.02, 0.05, "pass"), None, NOW)
+        .unwrap();
+    s.learn(&LearnSettings::default(), after_shadow()).unwrap();
+    assert_eq!(status(&s, &first), "champion");
+    let second = s
+        .stage_recipe(&shipped_knobs(0.05, "pass"), None, after_shadow() + 1)
+        .unwrap();
+    let staged = s.recipes().unwrap();
+    let parent = |id: &str, all: &[StoredArtefact]| {
+        all.iter().find(|a| a.id == id).unwrap().parent_id.clone()
+    };
+    assert_eq!(parent(&second, &staged), Some(first.clone()));
+    for n in 1..=80 {
+        claim(&s, n, 0.99, "supported", Some(false));
+    }
+    let reports = s
+        .learn(&LearnSettings::default(), after_shadow() + 2)
+        .unwrap();
+    assert!(reports[0].rolled_back);
+    assert_eq!(status(&s, &first), "rolled_back");
+    assert_eq!(s.champion_recipe().unwrap(), None);
+    s.learn(&LearnSettings::default(), 3 * after_shadow())
+        .unwrap();
+    assert_eq!(status(&s, &second), "champion");
+    assert_eq!(parent(&second, &s.recipes().unwrap()), None);
 }
