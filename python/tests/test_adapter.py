@@ -224,7 +224,7 @@ def test_parity_scores_at_the_serving_length(tiny: Path) -> None:
     from lumen_lab.adapter import export
 
     scorer = export.Scorer(tiny / "tokenizer.json", 1)
-    long = scorer.inputs(["input_ids", "attention_mask"], "cache " * 400, "keys expire")
+    long = scorer.inputs(["input_ids", "attention_mask"], "cache " * 600, "keys expire")
     assert long["input_ids"].shape == (1, export.MAX_TOKENS)
     assert scorer.inputs(["input_ids", "token_type_ids"], "cache", "keys")["token_type_ids"].sum() == 0
 
