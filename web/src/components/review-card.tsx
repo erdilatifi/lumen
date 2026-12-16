@@ -52,6 +52,7 @@ export function ReviewCard({
   const [startedAt] = useState(() => Date.now());
   const [label, setLabel] = useState<ReviewLabel | null>(null);
   const [evidence, setEvidence] = useState<EvidenceShown | null>(null);
+  const [several, setSeveral] = useState(false);
   const [where, setWhere] = useState(false);
   const [span, setSpan] = useState<ReviewSpan | null>(null);
   const [tag, setTag] = useState(item.sources[0]?.id ?? "");
@@ -113,6 +114,11 @@ export function ReviewCard({
         <Choice name="Evidence shown" options={EVIDENCE_ANSWERS} value={evidence} onChange={setEvidence} />
       </section>
 
+      <label className="flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" checked={several} onChange={(e) => setSeveral(e.target.checked)} />
+        This sentence holds several claims and only some are supported
+      </label>
+
       <Button
         disabled={!label || !evidence || busy}
         onClick={() =>
@@ -121,6 +127,7 @@ export function ReviewCard({
           onSubmit({
             label,
             evidence_shown: evidence,
+            several_claims: several,
             span: span ?? undefined,
             seconds: Math.round(((Date.now() - startedAt) / 1000) * 10) / 10,
           })

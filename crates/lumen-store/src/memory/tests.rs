@@ -1,0 +1,290 @@
+use serde_json::json;
+
+use super::*;
+use crate::learning::{ClaimDraft, ClaimEvidence, Judgement, Label, LabelStream, ReviewMode};
+use crate::records::TraceRecord;
+use crate::sampling::Sampling;
+
+struct Made<'a> {
+    n: usize,
+    text: &'a str,
+    revision: &'a str,
+    verdict: &'a str,
+    label: Option<bool>,
+}
+
+impl<'a> Made<'a> {
+    fn new(n: usize, text: &'a str, verdict: &'a str, label: Option<bool>) -> Self {
+        Self {
+            n,
+            text,
+            revision: "1",
+            verdict,
+            label,
+        }
+    }
+}
+
+fn store() -> (tempfile::TempDir, Store) {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Store::open(&dir.path().join("lumen.db")).unwrap();
+    (dir, s)
+}
+
+fn make(s: &Store, made: Made) -> ClaimRecord {
+    let id = format!("t{}", made.n);
+    let trace: TraceRecord = serde_json::from_value(json!({
+        "id": id, "collection_id": "c", "index_id": null, "kind": "verify",
+        "origin": "api", "query": "", "answer": null, "abstained": false,
+        "confidence": null, "coverage": null, "top_score": null, "generator": null,
+        "timings": lumen_core::events::StageTimings::default(), "hits": [],
+        "sources": [], "claims": [], "abstain": null, "status": null,
+        "shown_answer": null, "created_at": made.n as i64
+    }))
+    .unwrap();
+    let mut claim = ClaimRecord::new(
+        ClaimDraft {
+            trace_id: id,
+            collection_id: Some("c".into()),
+            sentence_index: 0,
+            claim_text: made.text.into(),
+            evidence: vec![ClaimEvidence::new(
+                "doc",
+                Some(made.revision.into()),
+                0,
+                5,
+                "value",
+            )],
+            verdict: made.verdict.into(),
+            score: 0.9,
+            scores: json!({ "fast": { "cut": 0.5 } }),
+            model_id: "m".into(),
+            backend: "fast".into(),
+            probability: 0.9,
+            disagreement: false,
+            created_at: made.n as i64,
+        },
+        &Sampling::default(),
+    );
+    claim.audit_p = 1.0;
+    s.insert_trace_with_claims(&trace, std::slice::from_ref(&claim))
+        .unwrap();
+    if let Some(label) = made.label {
+        label_as(s, &claim.id, label, 0.999);
+    }
+    claim
+}
+
+fn label_as(s: &Store, id: &str, supported: bool, pessimistic: f64) {
+    s.write()
+        .execute(
+            "INSERT OR REPLACE INTO claim_labels (claim_id, status, supported, posterior, pessimistic,
+             votes, blind_votes, champion_supported, run_id, updated_at)
+             VALUES (?1, 'trusted', ?2, 1.0, ?3, 1, 1, NULL, 'r', 1)",
+            params![id, i64::from(supported), pessimistic],
+        )
+        .unwrap();
+}
+
+fn vote(s: &Store, claim: &ClaimRecord, who: &str, label: Label, shown: crate::EvidenceShown) {
+    let labeller = s.labeller_for_principal(who).unwrap();
+    let mut j = Judgement::new(
+        &claim.id,
+        &labeller.id,
+        label,
+        ReviewMode::Blind,
+        LabelStream::Audit,
+        json!({}),
+    );
+    j.evidence_shown = Some(shown);
+    s.insert_judgement(&j).unwrap();
+}
+
+fn reviewers(s: &Store, names: &[&str]) {
+    for name in names {
+        let id = s.labeller_for_principal(name).unwrap().id;
+        s.write()
+            .execute(
+                "INSERT OR REPLACE INTO labeller_reliability (labeller_id, sensitivity, specificity,
+                 sensitivity_lo, specificity_lo, weight_sensitivity, weight_specificity, controls,
+                 votes, weighted, run_id, updated_at) VALUES (?1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 'r', 1)",
+                params![id],
+            )
+            .unwrap();
+    }
+}
+
+fn lookup(s: &Store, claim: &ClaimRecord, shipped: bool) -> Option<MemoryHit> {
+    s.memory_lookup(
+        &claim.claim_hash,
+        &claim.evidence_hash,
+        claim.collection_id.as_deref(),
+        shipped,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_new_revision_of_the_source_forgets_the_remembered_verdict() {
+    let (_dir, s) = store();
+    make(
+        &s,
+        Made::new(1, "The cap is five.", "supported", Some(false)),
+    );
+    let same = make(&s, Made::new(2, "the cap is five", "supported", None));
+    let hit = lookup(&s, &same, true).expect("same claim on the same evidence");
+    assert!(!hit.supported && hit.effect == Effect::Tightens);
+    let newer = make(
+        &s,
+        Made {
+            revision: "2",
+            ..Made::new(3, "The cap is five.", "supported", None)
+        },
+    );
+    assert_ne!(newer.evidence_hash, same.evidence_hash);
+    assert_eq!(lookup(&s, &newer, true), None);
+}
+
+#[test]
+fn a_hit_is_recorded_beside_the_shipped_verdict_and_doubles_the_audit_draw() {
+    let (_dir, s) = store();
+    make(
+        &s,
+        Made::new(1, "The cap is five.", "supported", Some(false)),
+    );
+    let mut next = vec![make(
+        &s,
+        Made::new(2, "The cap is five.", "supported", None),
+    )];
+    next[0].audit_p = 0.02;
+    assert_eq!(s.mark_memory(&mut next).unwrap(), 1);
+    assert_eq!(next[0].verdict, "supported");
+    assert_eq!(next[0].artefacts["memory"]["supported"], false);
+    assert_eq!(next[0].artefacts["memory"]["applied"], false);
+    assert!((next[0].audit_p - 0.04).abs() < 1e-12);
+}
+
+#[test]
+fn loosening_needs_two_labellers_and_no_alarm_since_the_label() {
+    let (_dir, s) = store();
+    let base = make(&s, Made::new(1, "It ships.", "unsupported", Some(true)));
+    reviewers(&s, &["key:a", "key:b"]);
+    vote(
+        &s,
+        &base,
+        "key:a",
+        Label::Supported,
+        crate::EvidenceShown::Yes,
+    );
+    assert_eq!(lookup(&s, &base, false), None);
+    assert_eq!(lookup(&s, &base, true).unwrap().effect, Effect::Confirms);
+    vote(
+        &s,
+        &base,
+        "key:b",
+        Label::Supported,
+        crate::EvidenceShown::Yes,
+    );
+    assert_eq!(lookup(&s, &base, false).unwrap().effect, Effect::Loosens);
+    s.write()
+        .execute(
+            "INSERT INTO champions (scope, kind, artefact_id, updated_at, reverted_at)
+             VALUES ('collection:c', 'threshold', 'x', 1, ?1)",
+            params![i64::MAX],
+        )
+        .unwrap();
+    assert_eq!(lookup(&s, &base, false), None);
+    assert!(lookup(&s, &base, true).is_some());
+}
+
+#[test]
+fn labels_that_disagree_on_one_pair_decide_nothing_and_are_listed() {
+    let (_dir, s) = store();
+    let yes = make(&s, Made::new(1, "It ships.", "supported", Some(true)));
+    make(&s, Made::new(2, "It ships.", "supported", Some(false)));
+    assert_eq!(lookup(&s, &yes, true), None);
+    let pairs = s.contradictions().unwrap();
+    assert_eq!(pairs.len(), 1);
+    assert!(!pairs[0].source_conflict);
+}
+
+#[test]
+fn routing_counts_follow_the_reviewers_evidence_answer() {
+    let (_dir, s) = store();
+    let missing = make(&s, Made::new(1, "Missing.", "unsupported", Some(true)));
+    vote(
+        &s,
+        &missing,
+        "key:a",
+        Label::Supported,
+        crate::EvidenceShown::No,
+    );
+    let wrong = make(&s, Made::new(2, "Wrong.", "supported", Some(false)));
+    vote(
+        &s,
+        &wrong,
+        "key:a",
+        Label::Unsupported,
+        crate::EvidenceShown::Yes,
+    );
+    let counts = s.routed_counts().unwrap();
+    assert_eq!(counts.disagreements, 2);
+    assert_eq!((counts.retrieval, counts.checker), (1, 1));
+    assert_eq!(counts.calibration, 1);
+}
+
+#[test]
+fn near_features_come_from_other_trusted_pairs_only() {
+    let (_dir, s) = store();
+    let a = make(&s, Made::new(1, "A.", "supported", Some(true)));
+    let b = make(&s, Made::new(2, "B.", "supported", Some(false)));
+    let unlabelled = make(&s, Made::new(3, "C.", "supported", None));
+    assert_eq!(s.near_pending("e", 10).unwrap().len(), 2);
+    s.put_near_vector(&a.id, "e", &[1.0, 0.0]).unwrap();
+    s.put_near_vector(&b.id, "e", &[0.0, 1.0]).unwrap();
+    assert!(s.near_pending("e", 10).unwrap().is_empty());
+    let f = s.near_of("e", &[1.0, 0.0], None).unwrap().unwrap();
+    assert!((f.support - 1.0).abs() < 1e-9 && f.neighbours == 2);
+    let only_b = s.near_of("e", &[1.0, 0.0], Some(&a.id)).unwrap().unwrap();
+    assert_eq!(only_b.neighbours, 1);
+    assert_eq!(s.refresh_near_features("e").unwrap(), 2);
+    assert_eq!(s.near_of("other", &[1.0, 0.0], None).unwrap(), None);
+    assert!(
+        s.near_pending("e", 10)
+            .unwrap()
+            .iter()
+            .all(|p| p.claim.id != unlabelled.id)
+    );
+}
+
+#[test]
+fn probes_never_reach_labels_or_risk_estimates() {
+    let (_dir, s) = store();
+    let base = make(&s, Made::new(1, "It ships.", "supported", Some(true)));
+    let claims = |s: &Store| {
+        (
+            s.trusted_labels().unwrap(),
+            s.audit_units(None).unwrap().len(),
+            s.estimator_units(None).unwrap().len(),
+            s.claims_for_trace("t1").unwrap().len(),
+        )
+    };
+    let before = claims(&s);
+    let probe = Probe {
+        id: "p".into(),
+        scope: "collection:c".into(),
+        claim_id: base.id.clone(),
+        kind: "negation".into(),
+        text: "It does not ship.".into(),
+        model_id: None,
+        score: None,
+        created_at: 1,
+    };
+    assert!(s.insert_probe(&probe).unwrap());
+    assert!(!s.insert_probe(&probe).unwrap());
+    s.score_probe("p", "m", 0.1).unwrap();
+    assert_eq!(claims(&s), before);
+    assert!(s.probe_sources(10).unwrap().is_empty());
+    assert_eq!(s.probes(Some("collection:c")).unwrap()[0].score, Some(0.1));
+    assert!(s.probes(Some("deployment")).unwrap().is_empty());
+}

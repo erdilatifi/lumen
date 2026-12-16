@@ -50,6 +50,7 @@ pub struct Engine {
     query_vectors: Mutex<QueryCache>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
+    pub last_request: std::sync::atomic::AtomicI64,
 }
 
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -86,6 +87,7 @@ impl Engine {
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
+            last_request: Default::default(),
         }))
     }
 

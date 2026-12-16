@@ -179,6 +179,37 @@ pub fn status(store: &Store) -> Result<Value> {
     Ok(serde_json::to_value(store.learn_status(now())?)?)
 }
 
+#[derive(Deserialize)]
+struct MemoryIn {
+    entry: lumen_stats::memory::Entry,
+    shipped_supported: bool,
+    active_labellers: usize,
+}
+
+#[derive(Deserialize)]
+struct MemoryCalls {
+    #[serde(default)]
+    entries: Vec<MemoryIn>,
+    #[serde(default)]
+    routes: Vec<lumen_stats::memory::Disagreement>,
+}
+
+pub fn memory(text: &str) -> Result<Value> {
+    let input: MemoryCalls =
+        serde_json::from_str(text).context("input is not valid JSON for `learn memory`")?;
+    let effects: Vec<_> = input
+        .entries
+        .iter()
+        .map(|e| lumen_stats::memory::apply(&e.entry, e.shipped_supported, e.active_labellers))
+        .collect();
+    let routes: Vec<_> = input
+        .routes
+        .iter()
+        .map(lumen_stats::memory::route)
+        .collect();
+    Ok(json!({ "entries": effects, "routes": routes }))
+}
+
 pub fn artefacts(store: &Store) -> Result<Value> {
     Ok(json!({
         "artefacts": store.stored_artefacts()?,

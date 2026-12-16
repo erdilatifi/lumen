@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from lumen_lab.aggrefact import balanced_accuracy
-from lumen_lab.learnsim import metrics, s5
+from lumen_lab.learnsim import metrics, s5, s5b
 from lumen_lab.learnsim.arms import Arm, make_arm
 from lumen_lab.learnsim.cli_runner import LumenCli
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, Collection, load_pool, shipped_bacc, split
@@ -490,6 +490,13 @@ def cmd_s5(args: argparse.Namespace) -> None:
     print(json.dumps({"h4": {k: v["passes"] for k, v in results["h4"]["arms"].items()}}))
 
 
+def cmd_s5b(args: argparse.Namespace) -> None:
+    shards = ROOT / args.shards
+    results = s5b.run_all(shards, LumenCli(args.lumen), args.seeds)
+    write(Path(args.out), {"provenance": provenance(shards), "s5b": results})
+    print(json.dumps({"h7": results["h7"]["passes"], "h9": results["h9"]["passes"]}))
+
+
 PM3_PENDING = {
     "status": "pending",
     "reason": "the B3 blind-review agreement files and b3-label-check sheets are not on this machine or in the "
@@ -508,6 +515,7 @@ def register(sub: Any) -> None:
         ("pm2", cmd_pm2, False),
         ("v2", cmd_v2, False),
         ("s5", cmd_s5, False),
+        ("s5b", cmd_s5b, False),
     )
     for name, func, extra in commands:
         p = inner.add_parser(name)

@@ -1091,6 +1091,7 @@ export interface components {
         LearnStatus: {
             /** Format: double */
             alpha: number;
+            consolidation?: components["schemas"]["LearnEvent"] | null;
             scopes: components["schemas"]["ScopeStatus"][];
         };
         /** @enum {string} */
@@ -1447,6 +1448,7 @@ export interface components {
             label: components["schemas"]["ReviewLabel"];
             /** Format: double */
             seconds?: number | null;
+            several_claims?: boolean;
             span?: components["schemas"]["ReviewSpan"] | null;
         };
         ReviewLabelled: {

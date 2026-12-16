@@ -102,6 +102,8 @@ pub struct ReviewLabelBody {
     pub evidence_shown: EvidenceShown,
     pub span: Option<ReviewSpan>,
     pub seconds: Option<f64>,
+    #[serde(default)]
+    pub several_claims: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -275,6 +277,7 @@ pub async fn review_label(
     judgement.seconds = Some(seconds);
     judgement.item_id = Some(row.id.clone());
     judgement.evidence_shown = Some(body.evidence_shown);
+    judgement.reason = body.several_claims.then(|| "several_claims".to_string());
     judgement.created_at = now;
     let outcome = row
         .control_truth

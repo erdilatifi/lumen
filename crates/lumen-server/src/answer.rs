@@ -817,7 +817,15 @@ impl Engine {
                     let mut claims =
                         answer_claims(&trace, &lineage.backend, &model_id, &engine.config.sampling);
                     claims.iter_mut().for_each(|c| c.asker.clone_from(&asker));
-                    claims
+                    let store = engine.store.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(e) = store.mark_memory(&mut claims) {
+                            tracing::warn!(error = %e, "claim memory lookup failed");
+                        }
+                        claims
+                    })
+                    .await
+                    .unwrap_or_default()
                 }
                 _ => Vec::new(),
             };

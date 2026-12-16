@@ -103,6 +103,7 @@ pub struct ScopeStatus {
 pub struct LearnStatus {
     pub alpha: f64,
     pub scopes: Vec<ScopeStatus>,
+    pub consolidation: Option<LearnEvent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -317,6 +318,19 @@ impl Store {
             })
             .map_err(db)?,
         )
+    }
+
+    pub fn record_event(&self, scope: &str, kind: &str, detail: &Value, now: i64) -> Result<()> {
+        let text = to_json(detail);
+        let id = hash(format!("{scope}\0{kind}\0{now}\0{text}").as_bytes());
+        self.write()
+            .execute(
+                "INSERT OR IGNORE INTO learn_events (id, scope, kind, detail, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id, scope, kind, text, now],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 
     pub fn regression_cases(&self) -> Result<Vec<String>> {
@@ -567,7 +581,7 @@ impl Store {
         let holdout_examples = examples(&test);
         let stream_examples = examples(&stream);
         let unlabelled = self.unlabelled_scores(scope)?;
-        let out = recipe::run(
+        let mut out = recipe::run(
             &Data {
                 train: &train_examples,
                 holdout: &holdout_examples,
@@ -588,6 +602,17 @@ impl Store {
                     params![h.0, out.queries_used],
                 )
                 .map_err(db)?;
+        }
+        let probes: Vec<f64> = self
+            .probes(Some(scope))?
+            .iter()
+            .filter_map(|p| p.score)
+            .collect();
+        if out.promoted_cut
+            && !lumen_stats::gate::probe_gate(&probes, champion.cut, out.champion.cut)
+        {
+            out.promoted_cut = false;
+            out.champion.cut = champion.cut;
         }
         let mut ids: Vec<&str> = train.iter().map(|l| l.id.as_str()).collect();
         ids.sort_unstable();
@@ -809,9 +834,14 @@ impl Store {
                 alarms: Vec::new(),
             });
         }
+        let consolidation = self
+            .learn_events(Some(DEPLOYMENT), 200)?
+            .into_iter()
+            .find(|e| e.kind == "consolidation");
         Ok(LearnStatus {
             alpha: recipe::ALPHA,
             scopes,
+            consolidation,
         })
     }
 }

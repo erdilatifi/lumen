@@ -50,6 +50,31 @@ function Scope({ scope, name }: { scope: ScopeStatus; name: string }) {
   );
 }
 
+interface Night {
+  steps?: { name: string; status: string; detail: string }[];
+  allocated_to?: string | null;
+  routed?: { disagreements: number };
+}
+
+function Consolidation({ event }: { event: NonNullable<LearnStatus["consolidation"]> }) {
+  const night = event.detail as Night;
+  return (
+    <div className="border-t border-line pt-3">
+      <p className="label-mono text-fg">last consolidation · {timeAgo(event.created_at)}</p>
+      <ul className="mt-2 space-y-1">
+        {(night.steps ?? []).map((s) => (
+          <li key={s.name} className="text-xs">
+            <span className={cn("label-mono mr-2", s.status === "done" || s.status === "skipped" ? "text-faint" : "text-unsupported")}>
+              {s.name.replace("_", " ")} · {s.status}
+            </span>
+            {s.detail}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function LearnView({ status, names }: { status: LearnStatus; names: Map<string, string> }) {
   const label = (scope: string) => (scope === "deployment" ? "deployment" : (names.get(scope.replace("collection:", "")) ?? scope));
   return (
@@ -60,6 +85,7 @@ export function LearnView({ status, names }: { status: LearnStatus; names: Map<s
           <Scope key={s.scope} scope={s} name={label(s.scope)} />
         ))}
       </ul>
+      {status.consolidation && <Consolidation event={status.consolidation} />}
     </section>
   );
 }
@@ -67,6 +93,6 @@ export function LearnView({ status, names }: { status: LearnStatus; names: Map<s
 export function LearnPanel() {
   const status = useLearnStatus();
   const collections = useCollections();
-  if (!status.data?.scopes?.some((s) => s.audit_labels > 0 || s.alarms.length > 0)) return null;
+  if (!status.data?.consolidation && !status.data?.scopes?.some((s) => s.audit_labels > 0 || s.alarms.length > 0)) return null;
   return <LearnView status={status.data} names={new Map((collections.data ?? []).map((c) => [c.id, c.name]))} />;
 }

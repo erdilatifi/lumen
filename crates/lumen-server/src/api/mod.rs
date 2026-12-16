@@ -277,7 +277,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
             guard_state,
             guard::guard,
         ))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES));
+        .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES))
+        .layer(axum::middleware::from_fn_with_state(engine.clone(), touch));
     match &engine.config.web_dir {
         Some(dir) => {
             let index = dir.join("index.html");
@@ -285,6 +286,17 @@ pub fn router(engine: Arc<Engine>) -> Router {
         }
         None => api,
     }
+}
+
+async fn touch(
+    State(engine): State<Arc<Engine>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    engine
+        .last_request
+        .store(lumen_core::now_ms(), std::sync::atomic::Ordering::Relaxed);
+    next.run(request).await
 }
 
 async fn unknown_route(uri: Uri) -> ApiError {
@@ -315,6 +327,9 @@ pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()>
         latency_budget_ms = engine.config.latency_budget_ms,
         "lumen listening"
     );
+    if engine.config.consolidation.nightly {
+        crate::consolidate::spawn(engine.clone());
+    }
     axum::serve(
         listener,
         router(engine).into_make_service_with_connect_info::<SocketAddr>(),

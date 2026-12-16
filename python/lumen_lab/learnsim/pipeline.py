@@ -54,6 +54,8 @@ class Item:
     votes: list[tuple[int, bool]] = field(default_factory=list)
     status: str = "pending"
     trusted: bool | None = None
+    pessimistic: float = 0.0
+    released_day: int | None = None
 
 
 @dataclass
@@ -261,6 +263,9 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                         item.status = "adjudicate"
                 if item.status == "trusted":
                     item.trusted = bool(decision["supported"])
+                    item.pessimistic = output.get("pessimistic", [0.0] * len(voted))[position]
+                    if item.released_day is None:
+                        item.released_day = day
                     if before != "trusted":
                         trusted[item.collection].append((item.claim, item.trusted))
                 elif (

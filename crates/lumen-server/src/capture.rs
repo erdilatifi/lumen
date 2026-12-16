@@ -66,6 +66,9 @@ impl Capture {
         }
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
+            if let Err(e) = store.mark_memory(&mut claims) {
+                tracing::warn!(error = %e, "claim memory lookup failed");
+            }
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
                 tracing::warn!(error = %e, "failed to write trace");
             }

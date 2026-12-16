@@ -808,6 +808,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             action: learn::LearnAction::Calibrate { input },
         } => return learn::print(learn::calibrate(input)),
         Command::Learn {
+            action: learn::LearnAction::Memory { input },
+        } => return learn::print(learn::memory(input)),
+        Command::Learn {
             action: learn::LearnAction::Estimate { units, level },
         } => return learn::print(learn::estimate(units, *level)),
         Command::Config {
@@ -1381,6 +1384,15 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 learn::LearnAction::Status => learn_engine::status(&store),
                 _ => learn_engine::artefacts(&store),
             })
+        }
+        Command::Learn {
+            action: learn::LearnAction::Consolidate,
+        } => {
+            let min_free_mb = config.consolidation.min_free_mb;
+            let engine = Engine::new(config)?;
+            let pressure = move || lumen_server::consolidate::low_memory(min_free_mb);
+            let report = lumen_server::consolidate::run(engine, &pressure).await?;
+            learn::print(Ok(serde_json::to_value(report)?))
         }
         Command::Learn { .. } => Ok(()),
         Command::Openapi => {

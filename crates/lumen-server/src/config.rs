@@ -30,6 +30,26 @@ pub struct ServerConfig {
     pub capture_verify: bool,
     pub retention_days: u32,
     pub review: ReviewConfig,
+    pub consolidation: ConsolidationConfig,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConsolidationConfig {
+    pub nightly: bool,
+    pub hour_utc: u32,
+    pub idle_seconds: u64,
+    pub min_free_mb: u64,
+}
+
+impl Default for ConsolidationConfig {
+    fn default() -> Self {
+        Self {
+            nightly: true,
+            hour_utc: 2,
+            idle_seconds: 300,
+            min_free_mb: 1024,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,6 +135,18 @@ fn review() -> ReviewConfig {
     }
 }
 
+fn consolidation() -> ConsolidationConfig {
+    let default = ConsolidationConfig::default();
+    let read =
+        |name: &str, fallback: u64| env(name).and_then(|v| v.parse().ok()).unwrap_or(fallback);
+    ConsolidationConfig {
+        nightly: env("LUMEN_LEARNING_CONSOLIDATE").is_none_or(|v| v != "0" && v != "false"),
+        hour_utc: read("LUMEN_LEARNING_CONSOLIDATE_HOUR", default.hour_utc.into()).min(23) as u32,
+        idle_seconds: read("LUMEN_LEARNING_IDLE_SECONDS", default.idle_seconds),
+        min_free_mb: read("LUMEN_LEARNING_MIN_FREE_MB", default.min_free_mb),
+    }
+}
+
 fn sampling() -> Sampling {
     let default = Sampling::default();
     let read = |name: &str, fallback: f64| {
@@ -196,6 +228,7 @@ impl ServerConfig {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(lumen_store::DEFAULT_RETENTION_DAYS),
             review: review(),
+            consolidation: consolidation(),
         })
     }
 

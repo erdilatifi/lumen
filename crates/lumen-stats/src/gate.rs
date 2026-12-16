@@ -61,6 +61,14 @@ pub fn risk_upper(errors: u64, released: u64, delta: f64) -> Result<f64, StatsEr
     cp_upper(errors.min(released), released, delta)
 }
 
+pub fn probes_caught(scores: &[f64], cut: f64) -> usize {
+    scores.iter().filter(|s| **s < cut).count()
+}
+
+pub fn probe_gate(scores: &[f64], champion: f64, candidate: f64) -> bool {
+    probes_caught(scores, candidate) >= probes_caught(scores, champion)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +84,14 @@ mod tests {
         let far = t.answer(0, 0, 0.30, 0.80);
         assert!((far - 0.80).abs() < 0.05, "{far}");
         assert_eq!(far, t.answer(0, 0, 0.30, 0.80));
+    }
+
+    #[test]
+    fn a_looser_cut_that_lets_a_probe_through_fails_the_probe_gate() {
+        let scores = [0.2, 0.55, 0.9];
+        assert!(probe_gate(&scores, 0.5, 0.7));
+        assert!(!probe_gate(&scores, 0.6, 0.5));
+        assert!(probe_gate(&[], 0.6, 0.1));
     }
 
     #[test]

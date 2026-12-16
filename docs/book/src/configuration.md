@@ -88,6 +88,21 @@ A control judgement is stored on the base claim's `claim_id` with `label_type = 
 | `LUMEN_REVIEW_DAILY_BUDGET` | `10` | Claims one reviewer is served a day (UTC), 0 to 1000. The owner or an admin key changes it in Settings or with `PUT /v1/review/settings`, which then overrides the variable. |
 | `LUMEN_REVIEW_CONTROL_SHARE` | `0.15` | Share of served items that are planted controls, 0 to 0.5. |
 
+### Memory and nightly consolidation
+
+A trusted label is remembered for the pair of claim and evidence it was given on. The evidence includes each source's id, revision and span, so a new revision of a source matches nothing. When a later claim of the same pair is captured, its row records the remembered verdict under `artefacts.memory` and is audit-drawn twice as often. The served verdict does not change in this version.
+
+While `lumen serve` runs, a consolidation starts once a day at the set UTC hour, after the server has had no request for the idle time, on mains power (read on Linux and Windows) and with enough free memory. It runs the label model, refits calibration, updates near-memory features, counts where each disagreement is routed, lists contradicting trusted claims, makes and scores probes, and records a report the Observatory shows. It stops at the next step when free memory drops below the minimum. `lumen learn consolidate` runs it now.
+
+Probes are mutated copies of trusted supported claims, kept apart from claims and judgements: they never train a model and never enter a risk estimate. Only negation probes are made, because it is the one mutation type whose human-label agreement meets the 0.97 bar (design section 6.9).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly run off. |
+| `LUMEN_LEARNING_CONSOLIDATE_HOUR` | `2` | UTC hour of the run, 0 to 23. |
+| `LUMEN_LEARNING_IDLE_SECONDS` | `300` | Quiet time needed before the run. |
+| `LUMEN_LEARNING_MIN_FREE_MB` | `1024` | Free memory below which the run does not start or stops. |
+
 ### Keeping and pruning
 
 | Key in `lumen.toml` | Variable | Default | Meaning |

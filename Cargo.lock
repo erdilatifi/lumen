@@ -2045,6 +2045,7 @@ dependencies = [
  "lumen-ingest",
  "lumen-llm",
  "lumen-models",
+ "lumen-stats",
  "lumen-store",
  "lumen-verify",
  "regex",
@@ -2071,6 +2072,7 @@ version = "0.1.2"
 dependencies = [
  "fastrand",
  "proptest",
+ "serde",
  "serde_json",
  "thiserror",
 ]

@@ -1,0 +1,455 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use lumen_core::traits::EmbedKind;
+use lumen_core::{Error, Result, now_ms};
+use lumen_stats::memory::{Learner, allocate};
+use lumen_store::{ContradictionPair, LabelSettings, LearnSettings, Probe, RoutedCounts, scope_of};
+use lumen_verify::Checker;
+use lumen_verify::Limits;
+use lumen_verify::request::parse;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use utoipa::ToSchema;
+
+use crate::engine::Engine;
+use crate::mutate::{entities_of, mutants, occurs_in};
+use crate::review::evidence_for;
+
+pub const EVENT: &str = "consolidation";
+pub const PROBE_KINDS: [&str; 1] = ["negation"];
+const DEPLOYMENT: &str = "deployment";
+const PROBE_LIMIT: usize = 50;
+const NEAR_LIMIT: usize = 200;
+const HOUR_MS: i64 = 3_600_000;
+const DAY_MS: i64 = 86_400_000;
+const CHECK_EVERY: Duration = Duration::from_secs(60);
+const CALIBRATION_GAIN: f64 = 0.0;
+
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Step {
+    pub name: String,
+    pub status: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Consolidation {
+    pub started_at: i64,
+    pub steps: Vec<Step>,
+    pub routed: RoutedCounts,
+    pub allocated_to: Option<String>,
+    pub contradictions: Vec<ContradictionPair>,
+    pub probes: usize,
+    pub probes_caught: Option<usize>,
+}
+
+struct Heavy;
+
+impl Heavy {
+    fn take() -> Option<Self> {
+        (!BUSY.swap(true, Ordering::AcqRel)).then_some(Self)
+    }
+}
+
+impl Drop for Heavy {
+    fn drop(&mut self) {
+        BUSY.store(false, Ordering::Release);
+    }
+}
+
+pub fn low_memory(min_free_mb: u64) -> bool {
+    lumen_models::Hardware::detect()
+        .available_ram_mb
+        .is_some_and(|free| free < min_free_mb)
+}
+
+pub fn due(now: i64, last_run: Option<i64>, hour_utc: u32) -> bool {
+    let hour = now.rem_euclid(DAY_MS) / HOUR_MS;
+    hour == i64::from(hour_utc) && last_run.is_none_or(|t| now - t >= 20 * HOUR_MS)
+}
+
+struct Run<'a> {
+    engine: Arc<Engine>,
+    report: Consolidation,
+    pressure: &'a (dyn Fn() -> bool + Send + Sync),
+    stopped: bool,
+}
+
+impl Run<'_> {
+    fn may(&mut self, name: &str) -> bool {
+        if !self.stopped && (self.pressure)() {
+            self.stopped = true;
+        }
+        if self.stopped {
+            self.push(name, "stopped", "memory pressure");
+        }
+        !self.stopped
+    }
+
+    fn push(&mut self, name: &str, status: &str, detail: impl Into<String>) {
+        self.report.steps.push(Step {
+            name: name.into(),
+            status: status.into(),
+            detail: detail.into(),
+        });
+    }
+
+    fn outcome(&mut self, name: &str, result: Result<String>) {
+        match result {
+            Ok(detail) => self.push(name, "done", detail),
+            Err(error) => self.push(name, "failed", error.to_string()),
+        }
+    }
+
+    fn labels(&self) -> Result<String> {
+        let report = self.engine.store.recompute_labels(&LabelSettings {
+            enqueue: true,
+            ..LabelSettings::default()
+        })?;
+        Ok(format!(
+            "{} claims modelled, {} queued for review",
+            report.labels.len(),
+            report.enqueued
+        ))
+    }
+
+    fn calibration(&self) -> Result<String> {
+        let reports = self
+            .engine
+            .store
+            .learn(&LearnSettings::default(), now_ms())?;
+        let promoted: usize = reports.iter().map(|r| r.promoted.len()).sum();
+        let rolled_back = reports.iter().filter(|r| r.rolled_back).count();
+        Ok(format!(
+            "{} scopes refitted, {promoted} artefacts promoted, {rolled_back} rolled back",
+            reports.len()
+        ))
+    }
+
+    async fn near(&self) -> Result<String> {
+        let id = self.engine.config.pipeline.embedder.clone();
+        let store = &self.engine.store;
+        let pending = store.near_pending(&id, NEAR_LIMIT)?;
+        let mut added = 0;
+        if !pending.is_empty() {
+            let embedder = self.engine.embedder(&id).await?;
+            for item in pending {
+                let Some(evidence) = evidence_for(&self.engine, &item.claim) else {
+                    continue;
+                };
+                let text = format!("{}\n{}", item.claim.claim_text, evidence.quotes.join("\n"));
+                let model = embedder.model.clone();
+                let mut vectors =
+                    tokio::task::spawn_blocking(move || model.embed(&[text], EmbedKind::Passage))
+                        .await
+                        .map_err(|e| Error::Storage(e.to_string()))??;
+                if let Some(vector) = vectors.pop() {
+                    store.put_near_vector(&item.claim.id, &id, &vector)?;
+                    added += 1;
+                }
+            }
+        }
+        let total = store.refresh_near_features(&id)?;
+        Ok(format!(
+            "{added} pairs embedded, features refreshed for {total}"
+        ))
+    }
+
+    fn allocation(&mut self) -> Result<String> {
+        let routed = self.engine.store.routed_counts()?;
+        let learners = [
+            Learner {
+                name: "calibration",
+                available: true,
+                gain_per_label: Some(CALIBRATION_GAIN),
+                routed: routed.calibration,
+            },
+            Learner {
+                name: "retrieval",
+                available: false,
+                gain_per_label: None,
+                routed: routed.retrieval,
+            },
+            Learner {
+                name: "checker",
+                available: false,
+                gain_per_label: None,
+                routed: routed.checker,
+            },
+        ];
+        let chosen = allocate(&learners).map(String::from);
+        let detail = chosen.clone().map_or_else(
+            || "no learner that exists here has a measured gain above zero".to_string(),
+            |name| format!("the night's compute goes to {name}"),
+        );
+        self.report.routed = routed;
+        self.report.allocated_to = chosen;
+        Ok(detail)
+    }
+
+    fn contradictions(&mut self) -> Result<String> {
+        let pairs = self.engine.store.contradictions()?;
+        let claims: Vec<String> = pairs
+            .iter()
+            .filter(|p| !p.source_conflict)
+            .flat_map(|p| [p.supported_claim.clone(), p.unsupported_claim.clone()])
+            .collect();
+        let queued = self.engine.store.nominate_claims(&claims)?;
+        let conflicts = pairs.iter().filter(|p| p.source_conflict).count();
+        let detail = format!(
+            "{} pairs, {queued} claims queued for adjudication, {conflicts} source conflicts",
+            pairs.len()
+        );
+        self.report.contradictions = pairs;
+        Ok(detail)
+    }
+
+    fn generate_probes(&self) -> Result<usize> {
+        let store = &self.engine.store;
+        let mut made = 0;
+        for source in store.probe_sources(PROBE_LIMIT)? {
+            let claim = source.claim;
+            let Some(evidence) = evidence_for(&self.engine, &claim) else {
+                continue;
+            };
+            let pool = entities_of(&claim.claim_text);
+            let pick = u64::from_str_radix(claim.id.get(..8).unwrap_or("0"), 16).unwrap_or(0);
+            for (text, kind, introduced) in mutants(&claim.claim_text, &pool, pick) {
+                if !PROBE_KINDS.contains(&kind.name())
+                    || evidence
+                        .sources
+                        .iter()
+                        .any(|s| occurs_in(&introduced, &s.text) || occurs_in(&text, &s.text))
+                {
+                    continue;
+                }
+                let id = lumen_store::claim_hash(&format!("{}\0{text}", claim.id));
+                made += usize::from(store.insert_probe(&Probe {
+                    id,
+                    scope: scope_of(claim.collection_id.as_deref()),
+                    claim_id: claim.id.clone(),
+                    kind: kind.name().into(),
+                    text,
+                    model_id: None,
+                    score: None,
+                    created_at: now_ms(),
+                })?);
+            }
+        }
+        Ok(made)
+    }
+
+    async fn score_probes(&self) -> Result<usize> {
+        let store = &self.engine.store;
+        let model = self.engine.config.pipeline.verify.model.clone();
+        let pending: Vec<Probe> = store
+            .probes(None)?
+            .into_iter()
+            .filter(|p| p.model_id.as_deref() != Some(model.as_str()))
+            .take(PROBE_LIMIT)
+            .collect();
+        if pending.is_empty() {
+            return Ok(0);
+        }
+        let (verifier, sha256) = self.engine.strict_verifier(&model).await?;
+        let mut checker = Checker::new(verifier, sha256);
+        checker.glossary = self.engine.config.glossary.clone();
+        let checker = Arc::new(checker);
+        let mut scored = 0;
+        for probe in pending {
+            let Some(claim) = store.claim(&probe.claim_id)? else {
+                continue;
+            };
+            let Some(evidence) = evidence_for(&self.engine, &claim) else {
+                continue;
+            };
+            let passages: Vec<&str> = evidence.sources.iter().map(|s| s.text.as_str()).collect();
+            let body = json!({
+                "format": lumen_verify::FORMAT,
+                "answer": probe.text,
+                "passages": passages,
+            });
+            let limits = Limits::default();
+            let Ok(request) = parse(body.to_string().as_bytes(), &limits) else {
+                continue;
+            };
+            let permit = self
+                .engine
+                .verify_permits
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|e| Error::Storage(e.to_string()))?;
+            let checker = checker.clone();
+            let outcome = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                checker.check(&request, &limits)
+            })
+            .await
+            .map_err(|e| Error::Storage(e.to_string()))?
+            .map_err(|e| Error::Invalid(e.to_string()))?;
+            let score = outcome
+                .report
+                .sentences
+                .iter()
+                .map(|s| s.score)
+                .min_by(f64::total_cmp);
+            if let Some(score) = score {
+                store.score_probe(&probe.id, &model, score)?;
+                scored += 1;
+            }
+        }
+        Ok(scored)
+    }
+
+    async fn probes(&mut self) -> Result<String> {
+        let made = self.generate_probes()?;
+        let scored = self.score_probes().await?;
+        self.report.probes = self.engine.store.probes(None)?.len();
+        Ok(format!("{made} new probes, {scored} scored"))
+    }
+
+    fn gates(&mut self) -> Result<String> {
+        let store = &self.engine.store;
+        let mut caught = 0;
+        let mut total = 0;
+        for status in store.learn_status(now_ms())?.scopes {
+            let scores: Vec<f64> = store
+                .probes(Some(&status.scope))?
+                .iter()
+                .filter_map(|p| p.score)
+                .collect();
+            total += scores.len();
+            caught += lumen_stats::gate::probes_caught(&scores, status.cut);
+        }
+        self.report.probes_caught = (total > 0).then_some(caught);
+        Ok(if total == 0 {
+            "no scored probes yet".to_string()
+        } else {
+            format!("the champion cuts reject {caught} of {total} probes")
+        })
+    }
+}
+
+pub async fn run(
+    engine: Arc<Engine>,
+    pressure: &(dyn Fn() -> bool + Send + Sync),
+) -> Result<Option<Consolidation>> {
+    let Some(_heavy) = Heavy::take() else {
+        return Ok(None);
+    };
+    let mut run = Run {
+        report: Consolidation {
+            started_at: now_ms(),
+            ..Consolidation::default()
+        },
+        engine,
+        pressure,
+        stopped: false,
+    };
+    if run.may("labels") {
+        let result = run.labels();
+        run.outcome("labels", result);
+    }
+    if run.may("calibration") {
+        let result = run.calibration();
+        run.outcome("calibration", result);
+    }
+    if run.may("replay") {
+        run.push(
+            "replay",
+            "skipped",
+            "no adapter learner exists yet, so no training mix is built",
+        );
+    }
+    if run.may("near_memory") {
+        let result = run.near().await;
+        run.outcome("near_memory", result);
+    }
+    if run.may("allocation") {
+        let result = run.allocation();
+        run.outcome("allocation", result);
+    }
+    if run.may("contradictions") {
+        let result = run.contradictions();
+        run.outcome("contradictions", result);
+    }
+    if run.may("probes") {
+        let result = run.probes().await;
+        run.outcome("probes", result);
+    }
+    if run.may("gates") {
+        let result = run.gates();
+        run.outcome("gates", result);
+    }
+    let detail: Value =
+        serde_json::to_value(&run.report).map_err(|e| Error::Storage(e.to_string()))?;
+    run.engine
+        .store
+        .record_event(DEPLOYMENT, EVENT, &detail, now_ms())?;
+    Ok(Some(run.report))
+}
+
+fn last_run(engine: &Engine) -> Option<i64> {
+    engine
+        .store
+        .learn_events(Some(DEPLOYMENT), 200)
+        .ok()?
+        .into_iter()
+        .find(|e| e.kind == EVENT)
+        .map(|e| e.created_at)
+}
+
+fn idle(engine: &Engine, now: i64) -> bool {
+    let quiet = i64::try_from(engine.config.consolidation.idle_seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1000);
+    now.saturating_sub(engine.last_request.load(Ordering::Relaxed)) >= quiet
+}
+
+pub fn spawn(engine: Arc<Engine>) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(CHECK_EVERY).await;
+            let config = engine.config.consolidation;
+            let now = now_ms();
+            if !due(now, last_run(&engine), config.hour_utc)
+                || !idle(&engine, now)
+                || lumen_models::on_battery()
+                || low_memory(config.min_free_mb)
+            {
+                continue;
+            }
+            let pressure = move || low_memory(config.min_free_mb);
+            if let Err(error) = run(engine.clone(), &pressure).await {
+                tracing::warn!(%error, "consolidation failed");
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_is_due_once_in_its_hour() {
+        let at = |day: i64, hour: i64| day * DAY_MS + hour * HOUR_MS;
+        assert!(due(at(3, 2), None, 2));
+        assert!(!due(at(3, 3), None, 2));
+        assert!(!due(at(3, 2) + 60_000, Some(at(3, 2)), 2));
+        assert!(due(at(4, 2), Some(at(3, 2)), 2));
+    }
+
+    #[test]
+    fn only_one_heavy_job_runs_at_a_time() {
+        let first = Heavy::take().unwrap();
+        assert!(Heavy::take().is_none());
+        drop(first);
+        assert!(Heavy::take().is_some());
+    }
+}

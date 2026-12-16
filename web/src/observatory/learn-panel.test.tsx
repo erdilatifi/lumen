@@ -32,6 +32,19 @@ describe("LearnPanel", () => {
     expect(screen.getByText(/1 total/)).toBeInTheDocument();
   });
 
+  it("shows the last consolidation and why the compute went where it did", () => {
+    const consolidation = {
+      id: "n1",
+      scope: "deployment",
+      kind: "consolidation",
+      created_at: 1,
+      detail: { steps: [{ name: "near_memory", status: "done", detail: "3 pairs embedded" }] } as never,
+    };
+    render(<LearnView status={{ alpha: 0.05, scopes: [scope], consolidation }} names={new Map()} />);
+    expect(screen.getByText("near memory · done")).toBeInTheDocument();
+    expect(screen.getByText("3 pairs embedded")).toBeInTheDocument();
+  });
+
   it("draws nothing while there is nothing to show", async () => {
     vi.stubGlobal(
       "fetch",

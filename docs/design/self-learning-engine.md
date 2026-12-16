@@ -686,6 +686,15 @@ The nightly consolidation job runs these steps in order, and stops early under m
 
 The loop never edits the frozen benchmarks and never reads test or lock splits.
 
+### 6.9 Implementation notes (S5b)
+
+- **Exact memory.** `lumen-stats::memory` holds the admission, asymmetry and routing rules; `lumen learn memory` runs them on JSON for learn-sim. The store looks a pair up by `(claim_hash, evidence_hash)` within one collection over trusted labels, so a new revision cannot match. Labels of one pair that disagree are not remembered. A loosening entry needs two blind supporting labellers once two labellers are active, else a pessimistic posterior of 0.99, and is off after an e-process alarm newer than the label.
+- **Serving.** A memory hit is recorded beside the claim (`artefacts.memory`, `applied: false`) and doubles its audit probability; the served verdict and every certified response are unchanged. Applying it is a separate change in `lumen-server`, as for the champion cut (5.8).
+- **Near memory.** The consolidation embeds trusted claim and evidence pairs with the pipeline's embedder and stores the similarity-weighted label and distance of the 8 nearest others. No artefact reads them yet, so they change no verdict.
+- **Routing.** The review screen already asks whether the evidence was shown; it now also asks whether the sentence holds several claims. The worst answer of a claim's blind reviewers decides. A label "supported" without its evidence shown never reaches the checker. A near-threshold claim is one in difficulty band 2.
+- **Probes and PM-14.** Agreement of the owner's blind labels (`benchmarks/labels/claims-human.jsonl`, one labeller, unadjudicated) with the construction label: negation 20 of 20 (1.00), swaps 12 of 15 (0.80). Only negation meets 0.97; the sample is small and the B3 sheets are not in the repository, so entity, number, date and scope probes are off until measured. The probe gate (a candidate must reject at least as many probes as the champion) runs before a threshold promotion.
+- **Consolidation.** Replay builds no training mix, because no adapter learner exists before S7. The executive gives compute to the learner with the most routed errors times its measured gain per label; calibration's measured gain is zero (H1 failed) and L2 and L3 do not exist, so none is chosen. Contradictions are detected between trusted claims with the same normalised text: overlapping evidence goes to adjudication, separate evidence is reported as a source conflict.
+
 ## 7. Shipping a learned change: gates, shadow, rollback
 
 Candidate $C$, current champion $H$. Every gate's value and bound goes into `gate_report`. All gates run in one job and share $\delta = 0.05$, Bonferroni-split across the tests used.

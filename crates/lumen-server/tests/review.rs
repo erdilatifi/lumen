@@ -54,6 +54,7 @@ fn build(dir: &Path, review: ReviewConfig, sampling: Sampling) -> Arc<Engine> {
         capture_verify: true,
         retention_days: 90,
         review,
+        consolidation: Default::default(),
     })
     .unwrap()
 }
@@ -973,4 +974,30 @@ async fn only_an_admin_reads_the_learning_state() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(stored["artefacts"], json!([]));
     assert_eq!(stored["events"], json!([]));
+}
+
+#[tokio::test]
+async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let stopped = lumen_server::consolidate::run(engine.clone(), &|| true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!stopped.steps.is_empty());
+    assert!(stopped.steps.iter().all(|s| s.status == "stopped"));
+    let done = lumen_server::consolidate::run(engine.clone(), &|| false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        done.steps.iter().all(|s| s.status != "failed"),
+        "{:?}",
+        done.steps
+    );
+    let events = engine.store.learn_events(Some("deployment"), 10).unwrap();
+    assert_eq!(
+        events.iter().filter(|e| e.kind == "consolidation").count(),
+        2
+    );
 }

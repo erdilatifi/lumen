@@ -3318,6 +3318,16 @@
             "type": "number",
             "format": "double"
           },
+          "consolidation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LearnEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scopes": {
             "type": "array",
             "items": {
@@ -4642,6 +4652,9 @@
               "null"
             ],
             "format": "double"
+          },
+          "several_claims": {
+            "type": "boolean"
           },
           "span": {
             "oneOf": [
