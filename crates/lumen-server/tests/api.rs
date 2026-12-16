@@ -92,6 +92,7 @@ async fn build_engine(
         capture_verify: true,
         retention_days: 90,
         review: Default::default(),
+        consolidation: Default::default(),
     };
     tweak(&mut config);
     let engine = Engine::new(config).unwrap();
@@ -3071,4 +3072,137 @@ async fn claim_feedback_checks_the_key_the_trace_and_the_claim() {
         assert_eq!(status, want, "{problem}");
     }
     assert!(engine.store.signals_for_trace(&trace).unwrap().is_empty());
+}
+
+async fn asked(engine: &Arc<Engine>, question: &str) -> (Vec<Value>, Value) {
+    let (status, events) = call_json(
+        engine,
+        "POST",
+        "/v1/query",
+        Some(json!({ "collection": "docs", "query": question, "stream": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{events}");
+    let events = events.as_array().unwrap().clone();
+    let checks = events
+        .iter()
+        .filter(|e| e["type"] == "claim_check")
+        .cloned()
+        .collect();
+    let done = events.iter().find(|e| e["type"] == "done").unwrap().clone();
+    trace_written(engine, done["trace_id"].as_str().unwrap()).await;
+    (checks, done)
+}
+
+fn sql(dir: &std::path::Path, statement: &str, values: &[&dyn rusqlite::ToSql]) {
+    rusqlite::Connection::open(dir.join("lumen.db"))
+        .unwrap()
+        .execute(statement, values)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_remembered_verdict_is_served_and_marked_only_once_its_gate_passes() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let question = "What happens when the owner goes out of scope?";
+    let (first, done) = asked(&engine, question).await;
+    let claims = engine
+        .store
+        .claims_for_trace(done["trace_id"].as_str().unwrap())
+        .unwrap();
+    let target = claims
+        .iter()
+        .find(|c| c.verdict == "supported" && !c.evidence.is_empty())
+        .expect("a supported claim with evidence");
+    let index = target.sentence_index;
+    assert!(first.iter().all(|c| c["memory"].is_null()));
+    sql(
+        dir.path(),
+        "INSERT INTO claim_labels (claim_id, status, supported, posterior, pessimistic, votes,
+         blind_votes, champion_supported, run_id, updated_at)
+         VALUES (?1, 'trusted', 0, 0.0, 0.999, 1, 1, NULL, 'r', 1)",
+        &[&target.id],
+    );
+    let scope = format!("collection:{}", target.collection_id.clone().unwrap());
+    sql(
+        dir.path(),
+        "INSERT INTO memory_gates (scope, applies, wins, losses, e_value, switches, updated_at)
+         VALUES (?1, 0, 0, 0, 1.0, 0, 1)",
+        &[&scope],
+    );
+    let check_of = |checks: &[Value]| {
+        checks
+            .iter()
+            .find(|c| c["sentence_index"] == index)
+            .unwrap()
+            .clone()
+    };
+    let (shadow, done) = asked(&engine, question).await;
+    assert_eq!(check_of(&shadow)["verdict"], "supported");
+    assert!(check_of(&shadow)["memory"].is_null());
+    let row = engine
+        .store
+        .claims_for_trace(done["trace_id"].as_str().unwrap())
+        .unwrap()
+        .into_iter()
+        .find(|c| c.sentence_index == index)
+        .unwrap();
+    assert_eq!(row.artefacts["memory"]["applied"], false);
+    assert_eq!(row.artefacts["memory"]["effect"], "tightens");
+    sql(
+        dir.path(),
+        "UPDATE memory_gates SET applies = 1 WHERE scope = ?1",
+        &[&scope],
+    );
+    let (served, done) = asked(&engine, question).await;
+    let check = check_of(&served);
+    assert_eq!(check["verdict"], "unsupported", "{check}");
+    assert_eq!(check["memory"]["supported"], false);
+    assert_eq!(check["memory"]["checker"], "supported");
+    assert_eq!(check["memory"]["claim_id"], target.id.as_str());
+    assert_eq!(check["score"], check_of(&first)["score"]);
+    let row = engine
+        .store
+        .claims_for_trace(done["trace_id"].as_str().unwrap())
+        .unwrap()
+        .into_iter()
+        .find(|c| c.sentence_index == index)
+        .unwrap();
+    assert_eq!(row.verdict, "supported");
+    assert_eq!(row.artefacts["memory"]["applied"], true);
+    assert!(
+        (row.audit_p - 2.0 * row.artefacts["memory"]["audit_p"].as_f64().unwrap()).abs() < 1e-12
+    );
+
+    let off = tempfile::tempdir().unwrap();
+    let plain = engine_with(off.path(), |c| c.consolidation.serve_memory = false).await;
+    let (_, done) = asked(&plain, question).await;
+    let id = plain
+        .store
+        .claims_for_trace(done["trace_id"].as_str().unwrap())
+        .unwrap()
+        .into_iter()
+        .find(|c| c.sentence_index == index)
+        .unwrap()
+        .id;
+    sql(
+        off.path(),
+        "INSERT INTO claim_labels (claim_id, status, supported, posterior, pessimistic, votes,
+         blind_votes, champion_supported, run_id, updated_at)
+         VALUES (?1, 'trusted', 0, 0.0, 0.999, 1, 1, NULL, 'r', 1)",
+        &[&id],
+    );
+    let scope = format!(
+        "collection:{}",
+        plain.store.collection("docs").unwrap().unwrap().id
+    );
+    sql(
+        off.path(),
+        "INSERT INTO memory_gates (scope, applies, wins, losses, e_value, switches, updated_at)
+         VALUES (?1, 1, 8, 0, 1.0, 1, 1)",
+        &[&scope],
+    );
+    let (kept, _) = asked(&plain, question).await;
+    assert_eq!(check_of(&kept)["verdict"], "supported");
 }

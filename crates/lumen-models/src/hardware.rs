@@ -1,5 +1,32 @@
 use std::collections::HashSet;
 
+#[cfg(windows)]
+pub fn on_battery() -> bool {
+    let mut status = windows::PowerStatus::default();
+    let ok = unsafe { windows::GetSystemPowerStatus(&mut status) };
+    ok != 0 && status.ac_line == 0
+}
+
+#[cfg(target_os = "linux")]
+pub fn on_battery() -> bool {
+    let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") else {
+        return false;
+    };
+    let mains: Vec<String> = entries
+        .flatten()
+        .filter(|e| {
+            std::fs::read_to_string(e.path().join("type")).is_ok_and(|t| t.trim() == "Mains")
+        })
+        .filter_map(|e| std::fs::read_to_string(e.path().join("online")).ok())
+        .collect();
+    !mains.is_empty() && mains.iter().all(|m| m.trim() == "0")
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn on_battery() -> bool {
+    false
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hardware {
     pub total_ram_mb: Option<u64>,
@@ -133,8 +160,20 @@ mod windows {
         pub rest: [u64; 2],
     }
 
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct PowerStatus {
+        pub ac_line: u8,
+        pub battery_flag: u8,
+        pub battery_percent: u8,
+        pub system_status: u8,
+        pub life_seconds: u32,
+        pub full_life_seconds: u32,
+    }
+
     #[link(name = "kernel32")]
     unsafe extern "system" {
+        pub fn GetSystemPowerStatus(status: *mut PowerStatus) -> i32;
         pub fn GlobalMemoryStatusEx(buffer: *mut MemoryStatusEx) -> i32;
         pub fn GetLogicalProcessorInformation(buffer: *mut ProcessorInfo, length: *mut u32) -> i32;
     }

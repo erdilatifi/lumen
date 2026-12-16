@@ -34,6 +34,7 @@ fn process(dir: &Path) -> Arc<Engine> {
         capture_verify: true,
         retention_days: 90,
         review: Default::default(),
+        consolidation: Default::default(),
     })
     .unwrap()
 }

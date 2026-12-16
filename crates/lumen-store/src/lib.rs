@@ -3,6 +3,7 @@ mod claim_feedback;
 mod keyword;
 mod labels;
 mod learning;
+mod memory;
 mod meta;
 mod qdrant;
 mod records;
@@ -22,6 +23,10 @@ pub use labels::{
 };
 pub use learning::*;
 pub use lumen_stats::labels::{BANDS, band_of_score};
+pub use memory::{
+    ContradictionPair, MemoryGate, MemoryHit, NearPending, Probe, ProbeSource, RoutedCounts,
+    remember,
+};
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;

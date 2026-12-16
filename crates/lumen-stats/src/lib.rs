@@ -6,6 +6,7 @@ mod error;
 pub mod gate;
 pub mod labels;
 mod ltt;
+pub mod memory;
 mod mondrian;
 mod monitor;
 mod noise;

@@ -656,6 +656,9 @@ export interface components {
             /** Format: double */
             threshold: number;
         };
+        CheckedClaim: components["schemas"]["ClaimCheck"] & {
+            memory?: components["schemas"]["Remembered"] | null;
+        };
         Chunk: {
             document_id: string;
             end: number;
@@ -1091,10 +1094,22 @@ export interface components {
         LearnStatus: {
             /** Format: double */
             alpha: number;
+            consolidation?: components["schemas"]["LearnEvent"] | null;
             scopes: components["schemas"]["ScopeStatus"][];
         };
         /** @enum {string} */
         LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
+        MemoryGate: {
+            applies: boolean;
+            /** Format: double */
+            e_value: number;
+            losses: number;
+            scope: string;
+            switches: number;
+            /** Format: int64 */
+            updated_at: number;
+            wins: number;
+        };
         MonitorInfo: {
             action?: string | null;
             /** Format: double */
@@ -1263,7 +1278,7 @@ export interface components {
             source_tags: string[];
             /** @enum {string} */
             type: "citation";
-        } | (components["schemas"]["ClaimCheck"] & {
+        } | (components["schemas"]["CheckedClaim"] & {
             /** @enum {string} */
             type: "claim_check";
         }) | {
@@ -1358,6 +1373,14 @@ export interface components {
             report: components["schemas"]["ReanchorReport"];
             spans: components["schemas"]["Remap"][];
         };
+        Remembered: {
+            checker: components["schemas"]["Verdict"];
+            checker_status?: components["schemas"]["ClaimStatus"] | null;
+            claim_id: string;
+            supported: boolean;
+            /** Format: int64 */
+            verified_at: number;
+        };
         Report: {
             certificate?: components["schemas"]["CertificateInfo"] | null;
             format: string;
@@ -1447,6 +1470,7 @@ export interface components {
             label: components["schemas"]["ReviewLabel"];
             /** Format: double */
             seconds?: number | null;
+            several_claims?: boolean;
             span?: components["schemas"]["ReviewSpan"] | null;
         };
         ReviewLabelled: {
@@ -1553,6 +1577,7 @@ export interface components {
             /** Format: double */
             global_cut: number;
             holdout: number;
+            memory?: components["schemas"]["MemoryGate"] | null;
             probability_at_cut?: components["schemas"]["Interval"] | null;
             risk?: components["schemas"]["Interval"] | null;
             scope: string;

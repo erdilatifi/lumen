@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import type { AskRequest } from "@/api/backend";
 import { backend } from "@/api/backend-context";
-import type { ClaimCheck, EventOf, QueryEvent } from "@/api/types";
+import type { CheckedClaim, EventOf, QueryEvent } from "@/api/types";
 import { type FinalAnswer, settle } from "./final-answer";
 
 export interface AskState {
@@ -10,7 +10,7 @@ export interface AskState {
   query: string;
   retrieval: EventOf<"retrieval"> | null;
   answer: string;
-  claims: Record<number, ClaimCheck>;
+  claims: Record<number, CheckedClaim>;
   citations: Record<number, string[]>;
   abstain: EventOf<"abstain"> | null;
   done: EventOf<"done"> | null;

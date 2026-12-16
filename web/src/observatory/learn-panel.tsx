@@ -42,11 +42,44 @@ function Scope({ scope, name }: { scope: ScopeStatus; name: string }) {
         <Row label="audit labels" value={`${scope.audit_labels}${scope.holdout ? ` · ${scope.holdout} held out` : ""}`} />
         <Row label="error rate" value={scope.risk ? range(scope.risk) : "no labels yet"} />
         <Row label="support at cut" value={scope.probability_at_cut ? range(scope.probability_at_cut) : "needs 50 labels"} />
+        <Row
+          label="memory"
+          value={
+            scope.memory
+              ? `${scope.memory.applies ? "served" : "shadow"} · ${scope.memory.wins} right · ${scope.memory.losses} wrong`
+              : "shadow · no audited flips"
+          }
+        />
       </dl>
       <p className={cn("label-mono mt-2", latest ? "text-unsupported" : "text-faint")}>
         {latest ? `alarm ${timeAgo(latest.created_at)} · ${scope.alarms.length} total` : "no alarms"}
       </p>
     </li>
+  );
+}
+
+interface Night {
+  steps?: { name: string; status: string; detail: string }[];
+  allocated_to?: string | null;
+  routed?: { disagreements: number };
+}
+
+function Consolidation({ event }: { event: NonNullable<LearnStatus["consolidation"]> }) {
+  const night = event.detail as Night;
+  return (
+    <div className="border-t border-line pt-3">
+      <p className="label-mono text-fg">last consolidation · {timeAgo(event.created_at)}</p>
+      <ul className="mt-2 space-y-1">
+        {(night.steps ?? []).map((s) => (
+          <li key={s.name} className="text-xs">
+            <span className={cn("label-mono mr-2", s.status === "done" || s.status === "skipped" ? "text-faint" : "text-unsupported")}>
+              {s.name.replace("_", " ")} · {s.status}
+            </span>
+            {s.detail}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -60,6 +93,7 @@ export function LearnView({ status, names }: { status: LearnStatus; names: Map<s
           <Scope key={s.scope} scope={s} name={label(s.scope)} />
         ))}
       </ul>
+      {status.consolidation && <Consolidation event={status.consolidation} />}
     </section>
   );
 }
@@ -67,6 +101,6 @@ export function LearnView({ status, names }: { status: LearnStatus; names: Map<s
 export function LearnPanel() {
   const status = useLearnStatus();
   const collections = useCollections();
-  if (!status.data?.scopes?.some((s) => s.audit_labels > 0 || s.alarms.length > 0)) return null;
+  if (!status.data?.consolidation && !status.data?.scopes?.some((s) => s.audit_labels > 0 || s.alarms.length > 0)) return null;
   return <LearnView status={status.data} names={new Map((collections.data ?? []).map((c) => [c.id, c.name]))} />;
 }

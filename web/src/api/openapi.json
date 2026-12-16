@@ -1612,6 +1612,28 @@
         },
         "additionalProperties": false
       },
+      "CheckedClaim": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ClaimCheck"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "memory": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Remembered"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
       "Chunk": {
         "type": "object",
         "required": [
@@ -3318,6 +3340,16 @@
             "type": "number",
             "format": "double"
           },
+          "consolidation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LearnEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scopes": {
             "type": "array",
             "items": {
@@ -3333,6 +3365,46 @@
           "remote_allowed",
           "no_llm"
         ]
+      },
+      "MemoryGate": {
+        "type": "object",
+        "required": [
+          "scope",
+          "applies",
+          "wins",
+          "losses",
+          "e_value",
+          "switches",
+          "updated_at"
+        ],
+        "properties": {
+          "applies": {
+            "type": "boolean"
+          },
+          "e_value": {
+            "type": "number",
+            "format": "double"
+          },
+          "losses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scope": {
+            "type": "string"
+          },
+          "switches": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wins": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "MonitorInfo": {
         "type": "object",
@@ -3830,7 +3902,7 @@
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ClaimCheck"
+                "$ref": "#/components/schemas/CheckedClaim"
               },
               {
                 "type": "object",
@@ -4274,6 +4346,40 @@
           }
         }
       },
+      "Remembered": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "supported",
+          "verified_at",
+          "checker"
+        ],
+        "properties": {
+          "checker": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "checker_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClaimStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "claim_id": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "verified_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Report": {
         "type": "object",
         "required": [
@@ -4642,6 +4748,9 @@
               "null"
             ],
             "format": "double"
+          },
+          "several_claims": {
+            "type": "boolean"
           },
           "span": {
             "oneOf": [
@@ -5026,6 +5135,16 @@
           "holdout": {
             "type": "integer",
             "minimum": 0
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemoryGate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "probability_at_cut": {
             "oneOf": [

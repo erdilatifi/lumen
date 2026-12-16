@@ -97,12 +97,14 @@ pub struct ScopeStatus {
     pub boosted: bool,
     pub champions: Vec<StoredArtefact>,
     pub alarms: Vec<LearnEvent>,
+    pub memory: Option<crate::MemoryGate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct LearnStatus {
     pub alpha: f64,
     pub scopes: Vec<ScopeStatus>,
+    pub consolidation: Option<LearnEvent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -319,6 +321,19 @@ impl Store {
         )
     }
 
+    pub fn record_event(&self, scope: &str, kind: &str, detail: &Value, now: i64) -> Result<()> {
+        let text = to_json(detail);
+        let id = hash(format!("{scope}\0{kind}\0{now}\0{text}").as_bytes());
+        self.write()
+            .execute(
+                "INSERT OR IGNORE INTO learn_events (id, scope, kind, detail, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id, scope, kind, text, now],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
     pub fn regression_cases(&self) -> Result<Vec<String>> {
         let conn = self.read();
         let mut stmt = conn
@@ -335,7 +350,7 @@ impl Store {
                         coalesce((SELECT max(j.created_at) FROM judgements j WHERE j.claim_id = c.id
                             AND j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')),
                             c.created_at) AS labelled_at,
-                        l.supported
+                        l.supported, c.artefacts
                  FROM claims c LEFT JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
                  ORDER BY labelled_at, c.created_at, c.id",
             )
@@ -356,7 +371,13 @@ impl Store {
             let scores: Value = serde_json::from_str(&scores).unwrap_or(Value::Null);
             cuts.insert(scope.clone(), claim_cut(&scores, &backend));
             let Some(label) = supported else { continue };
-            if !drawn(&id, Draw::Audit, audit_p) {
+            let artefacts: String = r.get(9).map_err(db)?;
+            let artefacts: Value = serde_json::from_str(&artefacts).unwrap_or(Value::Null);
+            if !drawn(
+                &id,
+                Draw::Audit,
+                crate::memory::base_audit_p(&artefacts, audit_p),
+            ) {
                 continue;
             }
             labels.push(AuditLabel {
@@ -521,6 +542,7 @@ impl Store {
             }
             reports.push(self.learn_scope(scope, global_cut, &mine, &global, &settings, now)?);
         }
+        self.refresh_memory_gates(now)?;
         Ok(reports)
     }
 
@@ -567,7 +589,7 @@ impl Store {
         let holdout_examples = examples(&test);
         let stream_examples = examples(&stream);
         let unlabelled = self.unlabelled_scores(scope)?;
-        let out = recipe::run(
+        let mut out = recipe::run(
             &Data {
                 train: &train_examples,
                 holdout: &holdout_examples,
@@ -588,6 +610,17 @@ impl Store {
                     params![h.0, out.queries_used],
                 )
                 .map_err(db)?;
+        }
+        let probes: Vec<f64> = self
+            .probes(Some(scope))?
+            .iter()
+            .filter_map(|p| p.score)
+            .collect();
+        if out.promoted_cut
+            && !lumen_stats::gate::probe_gate(&probes, champion.cut, out.champion.cut)
+        {
+            out.promoted_cut = false;
+            out.champion.cut = champion.cut;
         }
         let mut ids: Vec<&str> = train.iter().map(|l| l.id.as_str()).collect();
         ids.sort_unstable();
@@ -791,6 +824,7 @@ impl Store {
                     .chain(champions.calibration)
                     .collect(),
                 alarms,
+                memory: self.memory_gate(scope)?,
             });
         }
         if scopes.is_empty() {
@@ -807,11 +841,17 @@ impl Store {
                 boosted: false,
                 champions: Vec::new(),
                 alarms: Vec::new(),
+                memory: None,
             });
         }
+        let consolidation = self
+            .learn_events(Some(DEPLOYMENT), 200)?
+            .into_iter()
+            .find(|e| e.kind == "consolidation");
         Ok(LearnStatus {
             alpha: recipe::ALPHA,
             scopes,
+            consolidation,
         })
     }
 }

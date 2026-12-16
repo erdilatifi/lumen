@@ -57,9 +57,9 @@ pub struct ReviewSettings {
     pub max_daily_budget: u32,
 }
 
-struct Evidence {
-    sources: Vec<ReviewSource>,
-    quotes: Vec<String>,
+pub(crate) struct Evidence {
+    pub(crate) sources: Vec<ReviewSource>,
+    pub(crate) quotes: Vec<String>,
 }
 
 pub fn daily_budget(e: &Engine) -> u32 {
@@ -194,7 +194,7 @@ fn evidence_of(e: &Engine, claim: &ClaimRecord, trace: &TraceRecord) -> Option<E
     (!sources.is_empty()).then_some(Evidence { sources, quotes })
 }
 
-fn evidence_for(e: &Engine, claim: &ClaimRecord) -> Option<Evidence> {
+pub(crate) fn evidence_for(e: &Engine, claim: &ClaimRecord) -> Option<Evidence> {
     let trace = e.store.trace(&claim.trace_id).ok().flatten()?;
     evidence_of(e, claim, &trace)
 }

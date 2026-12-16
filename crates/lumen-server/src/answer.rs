@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -5,7 +6,7 @@ use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
 use lumen_core::events::{
     AnswerStatus, ClaimCheck, Completeness, CompletenessStatus, Outcome, QueryEvent, ReaderOutcome,
-    SlotCheck, SupportStatus, settle,
+    Remembered, SlotCheck, SupportStatus, settle,
 };
 use lumen_core::question::analyze;
 use lumen_core::types::Verdict;
@@ -16,7 +17,7 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
 
-use crate::capture::{Lineage, answer_claims};
+use crate::capture::{Lineage, answer_claims, recall, serve_memory};
 use crate::engine::Engine;
 use crate::intervene::{EvidenceEdits, scrub, suspect_tags};
 use crate::plan::{answer_checks, completeness, evidence_checks, locate, support};
@@ -79,6 +80,7 @@ struct Finished {
     dropped: Vec<usize>,
     lineage: Option<Lineage>,
     asker: Option<String>,
+    remembered: BTreeMap<usize, Remembered>,
 }
 
 fn missing_slot(completeness: &Completeness, complete: bool) -> Option<&SlotCheck> {
@@ -314,6 +316,7 @@ impl Engine {
                     dropped: Vec::new(),
                     lineage: None,
                     asker,
+                    remembered: BTreeMap::new(),
                 },
             )
             .await;
@@ -380,6 +383,7 @@ impl Engine {
             .filter(|_| verify)
             .map(|min| (pipeline.relevance_model().to_string(), min));
         let claims: Arc<Mutex<Vec<ClaimCheck>>> = Arc::default();
+        let remembered: Arc<Mutex<BTreeMap<usize, Remembered>>> = Arc::default();
         let relevance: Arc<Mutex<Option<f32>>> = Arc::default();
         let verify_ms: Arc<Mutex<(f64, f64)>> = Arc::default();
         let verify_failed: Arc<Mutex<Option<String>>> = Arc::default();
@@ -388,6 +392,7 @@ impl Engine {
         let verify_task = {
             let tx = tx.clone();
             let claims = claims.clone();
+            let remembered = remembered.clone();
             let relevance = relevance.clone();
             let verify_ms = verify_ms.clone();
             let verify_failed = verify_failed.clone();
@@ -399,6 +404,8 @@ impl Engine {
             let stale = Arc::new(retrieval.stale.clone());
             let store = self.store.clone();
             let engine = self.clone();
+            let collection = retrieval.collection.id.clone();
+            let remembers = self.config.consolidation.serve_memory;
             tokio::spawn(async move {
                 let models = engine.verify_models(verify_model, judge_model).await;
                 let outcome = match reader_task {
@@ -441,44 +448,57 @@ impl Engine {
                     let j = judge.clone().filter(|_| !settled).map(|(j, _)| j);
                     let q = question.clone();
                     let store = store.clone();
+                    let collection = collection.clone();
                     let spawned = Instant::now();
-                    let Ok((result, score, queue_ms)) = tokio::task::spawn_blocking(move || {
-                        let waited = ms(spawned);
-                        lumen_models::take_lock_wait_ms();
-                        let evidence = Evidence {
-                            question: &q,
-                            sources: &s,
-                            chunks: &c,
-                        };
-                        let result = lumen_verify::typed::apply(
-                            check(v.as_ref(), index, &sentence, offsets, evidence, staged),
-                            &g,
-                            &lumen_verify::typed::SHIPPED,
-                        );
-                        let score = j
-                            .filter(|_| result.verdict == Verdict::Supported)
-                            .and_then(|j| {
-                                let claim = strip_citations(&sentence);
-                                let claim = match symbols
-                                    .then(|| declared_body(&store, &result.evidence))
-                                    .flatten()
-                                {
-                                    Some(body) => format!(
-                                        "{claim}
+                    let Ok((result, score, queue_ms, hit)) =
+                        tokio::task::spawn_blocking(move || {
+                            let waited = ms(spawned);
+                            lumen_models::take_lock_wait_ms();
+                            let evidence = Evidence {
+                                question: &q,
+                                sources: &s,
+                                chunks: &c,
+                            };
+                            let result = lumen_verify::typed::apply(
+                                check(v.as_ref(), index, &sentence, offsets, evidence, staged),
+                                &g,
+                                &lumen_verify::typed::SHIPPED,
+                            );
+                            let score = j
+                                .filter(|_| result.verdict == Verdict::Supported)
+                                .and_then(|j| {
+                                    let claim = strip_citations(&sentence);
+                                    let claim = match symbols
+                                        .then(|| declared_body(&store, &result.evidence))
+                                        .flatten()
+                                    {
+                                        Some(body) => format!(
+                                            "{claim}
 {body}"
-                                    ),
-                                    None => claim,
-                                };
-                                j.score(&q, &[claim]).ok()
-                            })
-                            .and_then(|s| s.first().copied());
-                        (result, score, waited + lumen_models::take_lock_wait_ms())
-                    })
-                    .await
+                                        ),
+                                        None => claim,
+                                    };
+                                    j.score(&q, &[claim]).ok()
+                                })
+                                .and_then(|s| s.first().copied());
+                            let hit = remembers
+                                .then(|| recall(&store, Some(&collection), &result))
+                                .flatten();
+                            (
+                                result,
+                                score,
+                                waited + lumen_models::take_lock_wait_ms(),
+                                hit,
+                            )
+                        })
+                        .await
                     else {
                         continue;
                     };
-                    let result = mark_stale(locate(result, found.as_ref()), &stale);
+                    let result = serve_memory(
+                        mark_stale(locate(result, found.as_ref()), &stale),
+                        hit.as_ref(),
+                    );
                     {
                         let mut spent = verify_ms.lock().unwrap_or_else(|e| e.into_inner());
                         spent.0 += ms(t);
@@ -488,10 +508,16 @@ impl Engine {
                         let mut best = relevance.lock().unwrap_or_else(|e| e.into_inner());
                         *best = Some(best.map_or(score, |b| b.max(score)));
                     }
+                    if let Some(memory) = &result.memory {
+                        remembered
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .insert(result.sentence_index, memory.clone());
+                    }
                     claims
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .push(result.clone());
+                        .push(result.claim.clone());
                     let _ = tx.send(QueryEvent::ClaimCheck(result)).await;
                 }
             })
@@ -673,6 +699,7 @@ impl Engine {
                 models.insert(0, ("verifier", backend.clone()));
                 Lineage { backend, models }
             });
+        let remembered = std::mem::take(&mut *remembered.lock().unwrap_or_else(|e| e.into_inner()));
         self.finish(
             tx,
             trace,
@@ -692,6 +719,7 @@ impl Engine {
                 dropped,
                 lineage,
                 asker,
+                remembered,
             },
         )
         .await;
@@ -772,6 +800,7 @@ impl Engine {
             dropped,
             lineage,
             asker,
+            remembered,
         } = done;
         let abstained = status == AnswerStatus::Abstained;
         trace.shown_answer = settle(Outcome {
@@ -814,10 +843,23 @@ impl Engine {
             let claims = match &lineage {
                 Some(lineage) if !trace.claims.is_empty() => {
                     let model_id = engine.model_id(&lineage.models).await;
-                    let mut claims =
-                        answer_claims(&trace, &lineage.backend, &model_id, &engine.config.sampling);
+                    let mut claims = answer_claims(
+                        &trace,
+                        &lineage.backend,
+                        &model_id,
+                        &engine.config.sampling,
+                        &remembered,
+                    );
                     claims.iter_mut().for_each(|c| c.asker.clone_from(&asker));
-                    claims
+                    let store = engine.store.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(e) = store.mark_memory(&mut claims) {
+                            tracing::warn!(error = %e, "claim memory lookup failed");
+                        }
+                        claims
+                    })
+                    .await
+                    .unwrap_or_default()
                 }
                 _ => Vec::new(),
             };

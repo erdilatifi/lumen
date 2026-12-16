@@ -85,6 +85,18 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
         input: String,
     },
     #[command(
+        about = "Run the memory and error-routing rules on JSON",
+        long_about = "Run the episodic-memory rules and the error-routing table on JSON and print the result.\n\nINPUT is {\"entries\": [{\"entry\": {\"supported\", \"supporting_blind\", \"pessimistic\"}, \"shipped_supported\", \"active_labellers\"}], \"routes\": [{\"label_supported\", \"shipped_supported\", \"shown\", \"several_claims\", \"near_threshold\"}], \"gates\": [[true, false]]}. Each gate is the serving gate over audited memory flips in label order, true where the remembered verdict was right. Exit codes: 0 done, 2 input error."
+    )]
+    Memory {
+        #[arg(help = "A JSON file, or - for stdin")]
+        input: String,
+    },
+    #[command(
+        about = "Run one consolidation now: labels, calibration, near memory, routing, contradictions, probes, gates"
+    )]
+    Consolidate,
+    #[command(
         about = "Recompute labels, then update each collection's calibration and cut",
         long_about = "Recompute trusted labels, then run the calibration, certified cut and drift recipe for every collection, gate the candidates and move the champion pointers. The report is printed as JSON. Exit codes: 0 done, 2 input error."
     )]
@@ -225,6 +237,10 @@ fn decision_json(d: Decision) -> Value {
 
 pub fn calibrate(path: &str) -> Result<Value> {
     crate::learn_engine::calibrate(&read(path)?)
+}
+
+pub fn memory(path: &str) -> Result<Value> {
+    crate::learn_engine::memory(&read(path)?)
 }
 
 pub fn fit(path: &str) -> Result<Value> {

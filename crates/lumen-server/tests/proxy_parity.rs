@@ -82,6 +82,7 @@ async fn engine(dir: &Path, policy: LlmPolicy) -> Arc<Engine> {
         capture_verify: true,
         retention_days: 90,
         review: Default::default(),
+        consolidation: Default::default(),
     };
     let engine = Engine::new(config).unwrap();
     let collection = engine.store.create_collection("docs", policy).unwrap();
