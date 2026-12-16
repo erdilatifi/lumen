@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -54,6 +54,7 @@ pub struct ShareLicence {
 pub struct ShareList {
     pub licence: ShareLicence,
     pub claims: Vec<ShareItem>,
+    pub awaiting_trust: usize,
     pub pending_withdrawals: usize,
 }
 
@@ -129,21 +130,36 @@ fn reviewer(e: &Engine, caller: &Caller, claim_id: &str) -> ApiResult<(ClaimReco
 }
 
 #[utoipa::path(get, path = "/v1/share/claims",
-    responses((status = 200, description = "the caller's reviewed claims that have a trusted label, redacted exactly as they would be packaged; nothing is sent anywhere", body = ShareList)))]
+    responses((status = 200, description = "the caller's reviewed claims that have a trusted label or a consent, redacted exactly as they would be packaged, and how many reviewed claims still wait for a trusted label; nothing is sent anywhere", body = ShareList)))]
 pub async fn share_claims(State(e): S, Extension(caller): C) -> ApiResult<Json<ShareList>> {
     caller.require(Role::Editor)?;
     let mut claims = Vec::new();
+    let mut awaiting_trust = 0;
     if let Some(labeller) = e.store.labeller_by_principal(&caller.principal())? {
         let policy = Policy::load(&e.store)?;
-        for trusted in e.store.share_trusted()? {
-            let id = &trusted.claim_id;
-            if reviewer(&e, &caller, id).is_err() {
+        let trusted: HashSet<String> = e
+            .store
+            .share_trusted()?
+            .into_iter()
+            .map(|t| t.claim_id)
+            .collect();
+        let consented: HashSet<String> = e.store.share_consented_claims()?.into_iter().collect();
+        for id in e.store.share_reviewed(&labeller.id)? {
+            let visible = e
+                .store
+                .claim(&id)?
+                .is_some_and(|c| e.sees(&caller, c.collection_id.as_deref()));
+            if !visible {
                 continue;
             }
-            claims.push(item(
-                assess_claim(&e.store, &policy, id, None)?,
-                &labeller.id,
-            ));
+            if trusted.contains(&id) || consented.contains(&id) {
+                claims.push(item(
+                    assess_claim(&e.store, &policy, &id, None)?,
+                    &labeller.id,
+                ));
+            } else {
+                awaiting_trust += 1;
+            }
         }
     }
     let pending_withdrawals = match caller.sees_everything() {
@@ -161,6 +177,7 @@ pub async fn share_claims(State(e): S, Extension(caller): C) -> ApiResult<Json<S
             text: LICENCE_TEXT.to_string(),
         },
         claims,
+        awaiting_trust,
         pending_withdrawals,
     }))
 }

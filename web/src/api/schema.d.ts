@@ -1705,6 +1705,7 @@ export interface components {
             text: string;
         };
         ShareList: {
+            awaiting_trust: number;
             claims: components["schemas"]["ShareItem"][];
             licence: components["schemas"]["ShareLicence"];
             pending_withdrawals: number;
@@ -2895,7 +2896,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the caller's reviewed claims that have a trusted label, redacted exactly as they would be packaged; nothing is sent anywhere */
+            /** @description the caller's reviewed claims that have a trusted label or a consent, redacted exactly as they would be packaged, and how many reviewed claims still wait for a trusted label; nothing is sent anywhere */
             200: {
                 headers: {
                     [name: string]: unknown;

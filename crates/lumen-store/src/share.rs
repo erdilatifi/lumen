@@ -31,6 +31,7 @@ pub struct ShareTrusted {
     pub claim_id: String,
     pub supported: bool,
     pub posterior: f64,
+    pub trusted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,23 +83,25 @@ impl Store {
                     claim_id: r.get(0)?,
                     supported: r.get::<_, i64>(1)? != 0,
                     posterior: r.get(2)?,
+                    trusted: true,
                 })
             })
             .map_err(db)?,
         )
     }
 
-    pub fn share_trusted_claim(&self, claim_id: &str) -> Result<Option<ShareTrusted>> {
+    pub fn share_labelled_claim(&self, claim_id: &str) -> Result<Option<ShareTrusted>> {
         self.read()
             .query_row(
-                "SELECT claim_id, supported, posterior FROM claim_labels
-                 WHERE claim_id = ?1 AND status = 'trusted' AND supported IS NOT NULL",
+                "SELECT claim_id, supported, posterior, status = 'trusted' FROM claim_labels
+                 WHERE claim_id = ?1 AND supported IS NOT NULL",
                 [claim_id],
                 |r| {
                     Ok(ShareTrusted {
                         claim_id: r.get(0)?,
                         supported: r.get::<_, i64>(1)? != 0,
                         posterior: r.get(2)?,
+                        trusted: r.get(3)?,
                     })
                 },
             )
@@ -235,10 +238,7 @@ impl Store {
         for r in records {
             tx.execute(
                 "INSERT INTO share_ledger (record_id, claim_id, package_id, licence, packaged_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (record_id) DO UPDATE SET package_id = excluded.package_id,
-                     licence = excluded.licence, packaged_at = excluded.packaged_at,
-                     withdraw_requested_at = NULL, withdrawal_id = NULL",
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![
                     r.record_id,
                     r.claim_id,
@@ -258,6 +258,42 @@ impl Store {
             .prepare(&format!("{RECORD_SELECT} ORDER BY packaged_at, record_id"))
             .map_err(db)?;
         collect(stmt.query_map([], record_row).map_err(db)?)
+    }
+
+    pub fn share_ledger_of(&self, claim_id: &str) -> Result<Vec<ShareRecord>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{RECORD_SELECT} WHERE claim_id = ?1 ORDER BY packaged_at, record_id"
+            ))
+            .map_err(db)?;
+        collect(stmt.query_map([claim_id], record_row).map_err(db)?)
+    }
+
+    pub fn share_reviewed(&self, labeller_id: &str) -> Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT claim_id FROM judgements
+                 WHERE labeller_id = ?1 AND label_type = 'human' AND review_mode IN ('blind', 'adjudication')
+                 ORDER BY claim_id",
+            )
+            .map_err(db)?;
+        collect(stmt.query_map([labeller_id], |r| r.get(0)).map_err(db)?)
+    }
+
+    pub fn claim_generators(&self) -> Result<Vec<(Option<String>, String, i64)>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT t.generator, t.origin, count(*) FROM claims c JOIN traces t ON t.id = c.trace_id
+                 GROUP BY t.generator, t.origin ORDER BY t.generator, t.origin",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map_err(db)?,
+        )
     }
 
     pub fn mark_withdrawn(&self, record_ids: &[String], withdrawal_id: &str) -> Result<()> {

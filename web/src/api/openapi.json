@@ -1167,7 +1167,7 @@
         "operationId": "share_claims",
         "responses": {
           "200": {
-            "description": "the caller's reviewed claims that have a trusted label, redacted exactly as they would be packaged; nothing is sent anywhere",
+            "description": "the caller's reviewed claims that have a trusted label or a consent, redacted exactly as they would be packaged, and how many reviewed claims still wait for a trusted label; nothing is sent anywhere",
             "content": {
               "application/json": {
                 "schema": {
@@ -5611,9 +5611,14 @@
         "required": [
           "licence",
           "claims",
+          "awaiting_trust",
           "pending_withdrawals"
         ],
         "properties": {
+          "awaiting_trust": {
+            "type": "integer",
+            "minimum": 0
+          },
           "claims": {
             "type": "array",
             "items": {

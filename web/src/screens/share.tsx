@@ -52,6 +52,7 @@ export default function ShareScreen() {
           <>
             <Stat label="Reviewed" value={data.claims.length} hint="trusted claims" />
             <Stat label="Consented" value={shared} hint="by you" />
+            <Stat label="Waiting" value={data.awaiting_trust} hint="no trusted label yet" />
           </>
         )}
       </ScreenHeader>
@@ -71,7 +72,9 @@ export default function ShareScreen() {
           )}
           {data.claims.length === 0 ? (
             <Empty icon={<Share2 />} title="Nothing to share">
-              Claims you reviewed appear here once they have a trusted label.
+              Only claims with a trusted label can be shared, so that unreliable labels never reach the shared set. A label becomes trusted once your
+              reliability is measured on enough planted controls, or a second reviewer agrees.
+              {data.awaiting_trust > 0 && ` ${data.awaiting_trust} claim(s) you reviewed are still waiting for that.`}
             </Empty>
           ) : (
             <ul className="space-y-4">

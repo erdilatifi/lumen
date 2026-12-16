@@ -22,11 +22,12 @@ pub const LICENCE_ID: &str = "lumen-cda-1.0";
 pub const LICENCE_TEXT: &str = include_str!("share/licence.md");
 pub const FORMAT: &str = "lumen-commons-package/1";
 pub const BLOCKED_KEY: &str = "share.blocked_collections";
+pub const EVAL_FILES_KEY: &str = "share.eval_files";
+pub const GENERATORS_KEY: &str = "share.allowed_generators";
 pub const KEY_FILE: &str = "share.key";
 pub const MAX_TERMS: usize = 50;
 const MIN_TERM: usize = 2;
 const MAX_TERM: usize = 200;
-const MAX_NAMES: usize = 20;
 const SHINGLE: usize = 13;
 const NOT_NAMES: [&str; 25] = [
     "The",
@@ -57,6 +58,7 @@ const NOT_NAMES: [&str; 25] = [
 ];
 const MIN_CONTAINED: usize = 8;
 const FORBIDDEN: [&str; 1] = ["decido"];
+const UNGENERATED: [&str; 2] = ["none", "mock"];
 
 fn hex_of(bytes: &[u8]) -> String {
     hex::encode(bytes)
@@ -155,6 +157,16 @@ fn rules() -> &'static [Rule] {
                 r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b",
                 always,
             ),
+            rule(
+                "secret",
+                r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*)",
+                always,
+            ),
+            rule(
+                "secret",
+                r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}",
+                always,
+            ),
             rule("secret", r"\b[A-Za-z0-9_+/=-]{32,}", mixed),
             rule(
                 "iban",
@@ -178,6 +190,7 @@ fn rules() -> &'static [Rule] {
                 r"(?:\+\d{1,3}[ .-]?)?(?:\(\d{1,4}\)[ .-]?)?\b\d{2,5}(?:[ .-]\d{2,5}){1,4}\b|\+\d{9,15}\b",
                 phone,
             ),
+            rule("number", r"\b\d{10,15}\b", always),
             rule(
                 "name",
                 r"\b(?:Mr|Mrs|Ms|Mx|Dr|Prof)\.?\s+\p{Lu}[\p{L}'-]+(?:\s+\p{Lu}[\p{L}'-]+)*",
@@ -254,7 +267,7 @@ pub fn possible_names(texts: &[&str]) -> Vec<String> {
             }
         }
     }
-    names.into_iter().take(MAX_NAMES).collect()
+    names.into_iter().collect()
 }
 
 pub fn clean_terms(terms: &[String]) -> Result<Vec<String>> {
@@ -382,23 +395,67 @@ impl EvalIndex {
 #[derive(Debug)]
 pub struct Policy {
     pub blocked_collections: Vec<String>,
+    pub allowed_generators: Vec<String>,
     pub eval: EvalIndex,
 }
 
-pub fn blocked_collections(store: &Store) -> Result<Vec<String>> {
+fn setting_list(store: &Store, key: &str) -> Result<Vec<String>> {
     Ok(store
-        .setting(BLOCKED_KEY)?
+        .setting(key)?
         .and_then(|v| serde_json::from_str(&v).ok())
         .unwrap_or_default())
 }
 
+pub fn blocked_collections(store: &Store) -> Result<Vec<String>> {
+    setting_list(store, BLOCKED_KEY)
+}
+
+pub fn allowed_generators(store: &Store) -> Result<Vec<String>> {
+    setting_list(store, GENERATORS_KEY)
+}
+
+pub fn eval_files(store: &Store) -> Result<Vec<String>> {
+    setting_list(store, EVAL_FILES_KEY)
+}
+
+fn covers(entry: &str, key: &str) -> bool {
+    key == entry
+        || key
+            .strip_prefix(entry)
+            .is_some_and(|rest| rest.starts_with(['/', ':']))
+}
+
+pub fn generator_allowed(allowed: &[String], key: &str) -> bool {
+    UNGENERATED.contains(&key) || allowed.iter().any(|a| covers(a, key))
+}
+
+pub fn generator_key(generator: Option<String>, origin: &str) -> String {
+    generator.unwrap_or_else(|| format!("external:{origin}"))
+}
+
 impl Policy {
     pub fn load(store: &Store) -> Result<Self> {
+        let mut eval = EvalIndex::from_store(store)?;
+        for file in eval_files(store)? {
+            eval.add_file(Path::new(&file))?;
+        }
         Ok(Self {
             blocked_collections: blocked_collections(store)?,
-            eval: EvalIndex::from_store(store)?,
+            allowed_generators: allowed_generators(store)?,
+            eval,
         })
     }
+
+    fn trains(&self, key: &str) -> bool {
+        generator_allowed(&self.allowed_generators, key)
+    }
+}
+
+pub fn provenance(store: &Store, claim: &ClaimRecord) -> Result<String> {
+    Ok(match store.trace(&claim.trace_id)? {
+        Some(trace) => generator_key(trace.generator, &trace.origin),
+        None => "external:unknown".to_string(),
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -409,6 +466,9 @@ pub enum Rejection {
     ForbiddenSource,
     EvalSet,
     BlockedCollection,
+    UnconfirmedTerms,
+    AlreadyShared,
+    WithdrawalPending,
     NoEvidence,
     NotTrusted,
 }
@@ -423,6 +483,15 @@ impl Rejection {
             Self::ForbiddenSource => "comes from a source whose terms forbid training",
             Self::EvalSet => "matches an evaluation set",
             Self::BlockedCollection => "its collection is blocked from sharing",
+            Self::UnconfirmedTerms => {
+                "its text was written by a model or system whose terms on training you have not confirmed; see `lumen share allow-generator`"
+            }
+            Self::AlreadyShared => {
+                "it is already in a package; withdraw it first to share a changed version"
+            }
+            Self::WithdrawalPending => {
+                "its withdrawal is not yet written; run `lumen share withdrawals` first"
+            }
             Self::NoEvidence => "its evidence text is no longer available",
             Self::NotTrusted => "it has no trusted label",
         }
@@ -527,7 +596,7 @@ pub fn assess(
     store: &Store,
     policy: &Policy,
     claim: &ClaimRecord,
-    trusted: &ShareTrusted,
+    trusted: Option<&ShareTrusted>,
     preview: Option<(&str, &[String])>,
 ) -> Result<Assessment> {
     let votes = store.share_votes(&claim.id)?;
@@ -563,7 +632,7 @@ pub fn assess(
     let mut shown: Vec<&str> = vec![&text];
     shown.extend(evidence.iter().map(String::as_str));
     let names = possible_names(&shown);
-    let label = three_way(trusted.supported, &votes);
+    let label = three_way(trusted.is_some_and(|t| t.supported), &votes);
     let mut parts = vec![label, text.as_str()];
     parts.extend(evidence.iter().map(String::as_str));
     let content_hash = digest(&parts);
@@ -572,7 +641,10 @@ pub fn assess(
         .collection_id
         .as_ref()
         .is_some_and(|c| policy.blocked_collections.contains(c));
-    let rejection = if blocked {
+    let ledger = store.share_ledger_of(&claim.id)?;
+    let rejection = if !trusted.is_some_and(|t| t.trusted) {
+        Some(Rejection::NotTrusted)
+    } else if blocked {
         Some(Rejection::BlockedCollection)
     } else if forbidden(store, claim, &votes)? {
         Some(Rejection::ForbiddenSource)
@@ -581,6 +653,15 @@ pub fn assess(
         || quotes.iter().any(|q| policy.eval.matches(q))
     {
         Some(Rejection::EvalSet)
+    } else if !policy.trains(&provenance(store, claim)?) {
+        Some(Rejection::UnconfirmedTerms)
+    } else if ledger
+        .iter()
+        .any(|r| r.withdrawal_id.is_none() && r.withdraw_requested_at.is_some())
+    {
+        Some(Rejection::WithdrawalPending)
+    } else if ledger.iter().any(|r| r.withdraw_requested_at.is_none()) {
+        Some(Rejection::AlreadyShared)
     } else if quotes.iter().all(|q| q.trim().is_empty()) {
         Some(Rejection::NoEvidence)
     } else {
@@ -593,7 +674,7 @@ pub fn assess(
         claim: text,
         evidence,
         label,
-        posterior: trusted.posterior,
+        posterior: trusted.map_or(0.0, |t| t.posterior),
         reliability: bucket(&votes),
         model: claim.model_id.clone(),
         found,
@@ -615,10 +696,8 @@ pub fn assess_claim(
     let claim = store
         .claim(claim_id)?
         .ok_or_else(|| Error::NotFound("claim".into()))?;
-    let trusted = store
-        .share_trusted_claim(claim_id)?
-        .ok_or_else(|| Error::Invalid(Rejection::NotTrusted.reason().into()))?;
-    assess(store, policy, &claim, &trusted, preview)
+    let trusted = store.share_labelled_claim(claim_id)?;
+    assess(store, policy, &claim, trusted.as_ref(), preview)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -682,11 +761,8 @@ pub fn batch(store: &Store, policy: &Policy, only: Option<&[String]>) -> Result<
         let claim = store
             .claim(&id)?
             .ok_or_else(|| Error::NotFound(format!("claim {id}")))?;
-        let Some(trusted) = store.share_trusted_claim(&id)? else {
-            out.rejected.push((id, Rejection::NotTrusted));
-            continue;
-        };
-        let assessment = assess(store, policy, &claim, &trusted, None)?;
+        let trusted = store.share_labelled_claim(&id)?;
+        let assessment = assess(store, policy, &claim, trusted.as_ref(), None)?;
         match assessment.consented_at() {
             Ok(at) => out.included.push((assessment, at)),
             Err(rejection) => out.rejected.push((id, rejection)),
@@ -773,6 +849,16 @@ fn seal(key: &Ed25519KeyPair, payload: &Payload) -> Result<Envelope> {
 }
 
 pub fn open(body: &str) -> Result<Payload> {
+    open_signed(body).map(|(payload, _)| payload)
+}
+
+pub fn public_key(data_dir: &Path) -> Option<String> {
+    let bytes = std::fs::read(data_dir.join(KEY_FILE)).ok()?;
+    let key = Ed25519KeyPair::from_pkcs8(&bytes).ok()?;
+    Some(hex_of(key.public_key().as_ref()))
+}
+
+pub fn open_signed(body: &str) -> Result<(Payload, String)> {
     let bad = |what: &str| Error::Invalid(format!("package: {what}"));
     let envelope: Envelope = serde_json::from_str(body).map_err(|_| bad("not a package"))?;
     if envelope.format != FORMAT {
@@ -783,7 +869,8 @@ pub fn open(body: &str) -> Result<Payload> {
     UnparsedPublicKey::new(&ED25519, key)
         .verify(&signed_bytes(&envelope.payload), &signature)
         .map_err(|_| bad("the signature does not match"))?;
-    serde_json::from_str(&envelope.payload).map_err(|_| bad("unreadable payload"))
+    let payload = serde_json::from_str(&envelope.payload).map_err(|_| bad("unreadable payload"))?;
+    Ok((payload, envelope.public_key))
 }
 
 fn write_new(path: &Path, envelope: &Envelope) -> Result<()> {
@@ -810,11 +897,11 @@ pub fn package(
     }
     let key = load_key(data_dir)?;
     let public = hex_of(key.public_key().as_ref());
-    let records: Vec<PackageRecord> = batch
-        .included
-        .iter()
-        .map(|(a, at)| PackageRecord {
-            id: digest(&[&public, &a.claim_id]),
+    let mut records = Vec::new();
+    for (a, at) in &batch.included {
+        let generation = store.share_ledger_of(&a.claim_id)?.len().to_string();
+        records.push(PackageRecord {
+            id: digest(&[&public, &a.claim_id, &generation]),
             claim: a.claim.clone(),
             evidence: a.evidence.clone(),
             label: a.label.to_string(),
@@ -823,8 +910,8 @@ pub fn package(
             model: a.model.clone(),
             licence: LICENCE_ID.to_string(),
             consented_at: *at,
-        })
-        .collect();
+        });
+    }
     let now = now_ms();
     let envelope = seal(
         &key,
@@ -854,7 +941,10 @@ pub fn package(
             withdrawal_id: None,
         })
         .collect();
-    store.record_shared(&ledger)?;
+    if let Err(e) = store.record_shared(&ledger) {
+        let _ = std::fs::remove_file(out);
+        return Err(e);
+    }
     Ok(records)
 }
 
@@ -862,7 +952,7 @@ pub fn withdrawal_request(store: &Store, data_dir: &Path, out: &Path) -> Result<
     let ids: Vec<String> = store
         .share_ledger()?
         .into_iter()
-        .filter(|r| r.withdraw_requested_at.is_some())
+        .filter(|r| r.withdraw_requested_at.is_some() && r.withdrawal_id.is_none())
         .map(|r| r.record_id)
         .collect();
     if ids.is_empty() {
@@ -903,6 +993,15 @@ mod tests {
             ("SSN 078-05-1120 on file", "national_id"),
             ("Key sk-proj-abcdefghijklmnop1234 leaked", "secret"),
             ("password: hunter2 was set", "secret"),
+            (
+                "Sent Authorization: Bearer abc123def456ghi789 today",
+                "secret",
+            ),
+            (
+                "Key -----BEGIN PRIVATE KEY-----\nMIIEvQIBADAN\n-----END PRIVATE KEY----- was pasted",
+                "secret",
+            ),
+            ("Account 1234567890 was closed", "number"),
             (r"Stored in C:\Users\ana\notes.txt today", "path"),
             ("Ask @ana_lee about it", "handle"),
             ("Dr. Ana Lee signed it", "name"),

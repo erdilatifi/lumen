@@ -26,7 +26,7 @@ function stub(item: typeof claim) {
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
-      if (method === "GET") return new Response(JSON.stringify({ licence, claims: [item], pending_withdrawals: 0 }));
+      if (method === "GET") return new Response(JSON.stringify({ licence, claims: [item], awaiting_trust: 0, pending_withdrawals: 0 }));
       sent.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       if (method === "POST") {
         return new Response(JSON.stringify({ ...item, claim: "[REDACTED] shipped Rust 1.0.", redact: ["Ana Lee"], possible_names: [], content_hash: "h2" }));
@@ -68,6 +68,23 @@ describe("ShareScreen", () => {
       path: "/v1/claims/0123456789abcdef/consent",
       body: { licence: "lumen-cda-1.0", content_hash: "h2", redact: ["Ana Lee"] },
     });
+  });
+
+  it("redacts every suggested name at once", async () => {
+    const sent = stub(claim);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Redact all" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "POST", body: { redact: ["Ana Lee"] } });
+  });
+
+  it("explains an empty screen and counts the claims that wait for a trusted label", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ licence, claims: [], awaiting_trust: 3, pending_withdrawals: 0 }))),
+    );
+    mount();
+    expect(await screen.findByText(/3 claim\(s\) you reviewed are still waiting/)).toBeInTheDocument();
   });
 
   it("offers no consent for a blocked claim and withdraws an earlier one", async () => {

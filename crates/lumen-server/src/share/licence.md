@@ -13,6 +13,8 @@ You choose, claim by claim, what to share. Nothing is shared unless you give con
 
 It contains no source file names, links, collection names, user ids, key ids or question text.
 
+A package also carries the public half of a signing key made on your machine. It stays the same for your deployment, so that contributions from one deployment can be told apart and a withdrawal can be checked. It names no person, but it links your contributions to each other.
+
 ## What you grant
 
 For each record you consent to, you grant the Lumen project a perpetual, worldwide, royalty-free, non-exclusive licence to use it to train, evaluate and distribute models, and to redistribute the claim records themselves. You keep all your own rights in the text.

@@ -6,7 +6,8 @@ use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::LlmPolicy;
 use lumen_server::share::{
-    LICENCE_ID, Payload, Policy, Rejection, batch, open, package, withdrawal_request,
+    EVAL_FILES_KEY, GENERATORS_KEY, LICENCE_ID, Payload, Policy, Rejection, batch, open,
+    open_signed, package, public_key, withdrawal_request,
 };
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
@@ -56,6 +57,7 @@ struct Seeded {
     claim: String,
     model: &'static str,
     collection: Option<String>,
+    generator: Option<&'static str>,
 }
 
 impl Default for Seeded {
@@ -64,6 +66,7 @@ impl Default for Seeded {
             claim: CLAIM.into(),
             model: "lexical",
             collection: None,
+            generator: None,
         }
     }
 }
@@ -76,7 +79,7 @@ fn seed(engine: &Engine, dir: &Path, name: &str, how: Seeded) -> ClaimRecord {
     let trace: lumen_store::TraceRecord = serde_json::from_value(json!({
         "id": name, "collection_id": how.collection, "index_id": null, "kind": "verify",
         "origin": "api", "query": "", "answer": null, "abstained": false,
-        "confidence": null, "coverage": null, "top_score": null, "generator": null,
+        "confidence": null, "coverage": null, "top_score": null, "generator": how.generator,
         "timings": lumen_core::events::StageTimings::default(), "hits": [],
         "sources": [{
             "tag": "s1", "document_id": "doc", "revision": 1, "chunk_ids": [],
@@ -85,6 +88,13 @@ fn seed(engine: &Engine, dir: &Path, name: &str, how: Seeded) -> ClaimRecord {
         "claims": [], "abstain": null, "status": null, "shown_answer": null, "created_at": 1
     }))
     .unwrap();
+    engine
+        .store
+        .set_setting(
+            GENERATORS_KEY,
+            &json!(["external:api", "local"]).to_string(),
+        )
+        .unwrap();
     let record = ClaimRecord::new(
         ClaimDraft {
             trace_id: name.into(),
@@ -394,7 +404,7 @@ async fn a_consented_claim_is_packaged_signed_and_can_be_withdrawn() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         rejections(&e),
-        vec![(claim.id.clone(), Rejection::Unconsented)]
+        vec![(claim.id.clone(), Rejection::WithdrawalPending)]
     );
     let request = dir.path().join("withdraw.json");
     let ids = withdrawal_request(&e.store, dir.path(), &request).unwrap();
@@ -497,4 +507,189 @@ fn the_openapi_document_lists_the_share_routes() {
     ] {
         assert!(spec["paths"][path].is_object(), "{path}");
     }
+}
+
+#[tokio::test]
+async fn text_from_a_model_with_unconfirmed_terms_is_blocked_until_the_owner_allows_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let hosted = seed(
+        &e,
+        dir.path(),
+        "t1",
+        Seeded {
+            generator: Some("openai/gpt-x"),
+            ..Seeded::default()
+        },
+    );
+    let shown = item(&e, &hosted.id).await;
+    assert!(
+        shown["blocked"].as_str().unwrap().contains("terms"),
+        "{shown}"
+    );
+    assert_eq!(consent(&e, &hosted.id).await.0, StatusCode::CONFLICT);
+
+    e.store
+        .set_setting(GENERATORS_KEY, &json!(["openai"]).to_string())
+        .unwrap();
+    assert_eq!(item(&e, &hosted.id).await["blocked"], Value::Null);
+    assert_eq!(consent(&e, &hosted.id).await.0, StatusCode::OK);
+
+    e.store.set_setting(GENERATORS_KEY, "[]").unwrap();
+    assert_eq!(
+        rejections(&e),
+        vec![(hosted.id.clone(), Rejection::UnconfirmedTerms)]
+    );
+
+    let external = seed(&e, dir.path(), "t2", Seeded::default());
+    e.store.set_setting(GENERATORS_KEY, "[]").unwrap();
+    assert!(
+        item(&e, &external.id).await["blocked"]
+            .as_str()
+            .unwrap()
+            .contains("terms")
+    );
+    let local = seed(
+        &e,
+        dir.path(),
+        "t3",
+        Seeded {
+            generator: Some("none"),
+            ..Seeded::default()
+        },
+    );
+    e.store.set_setting(GENERATORS_KEY, "[]").unwrap();
+    assert_eq!(item(&e, &local.id).await["blocked"], Value::Null);
+}
+
+#[tokio::test]
+async fn registered_evaluation_files_apply_to_the_screen_and_to_packaging_alike() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "t1", Seeded::default());
+    assert_eq!(item(&e, &claim.id).await["blocked"], Value::Null);
+    let file = dir.path().join("eval.jsonl");
+    std::fs::write(&file, json!({ "claim": CLAIM, "label": 1 }).to_string()).unwrap();
+    e.store
+        .set_setting(
+            EVAL_FILES_KEY,
+            &json!([file.display().to_string()]).to_string(),
+        )
+        .unwrap();
+    let shown = item(&e, &claim.id).await;
+    assert_eq!(shown["blocked"], Rejection::EvalSet.reason());
+    assert_eq!(consent(&e, &claim.id).await.0, StatusCode::CONFLICT);
+    assert_eq!(rejections(&e), vec![(claim.id.clone(), Rejection::EvalSet)]);
+
+    std::fs::remove_file(&file).unwrap();
+    let (status, problem) = call(&e, "GET", "/v1/share/claims", None).await;
+    assert_ne!(status, StatusCode::OK, "{problem}");
+    assert!(Policy::load(&e.store).is_err());
+}
+
+#[tokio::test]
+async fn a_consented_claim_that_lost_its_trusted_label_can_still_be_withdrawn_in_the_ui() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "t1", Seeded::default());
+    assert_eq!(consent(&e, &claim.id).await.0, StatusCode::OK);
+    database(dir.path())
+        .execute("UPDATE claim_labels SET status = 'pending'", [])
+        .unwrap();
+    let shown = item(&e, &claim.id).await;
+    assert_eq!(shown["state"], "shared", "{shown}");
+    assert_eq!(shown["blocked"], Rejection::NotTrusted.reason());
+    assert_eq!(consent(&e, &claim.id).await.0, StatusCode::CONFLICT);
+    let (status, _) = call(
+        &e,
+        "DELETE",
+        &format!("/v1/claims/{}/consent", claim.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(item(&e, &claim.id).await, Value::Null);
+    assert!(e.store.share_consents(&claim.id).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn reviewed_claims_without_a_trusted_label_are_counted_not_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "t1", Seeded::default());
+    database(dir.path())
+        .execute("UPDATE claim_labels SET status = 'pending'", [])
+        .unwrap();
+    let (status, list) = call(&e, "GET", "/v1/share/claims", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["claims"], json!([]));
+    assert_eq!(list["awaiting_trust"], 1);
+    let (status, _) = call(
+        &e,
+        "PUT",
+        &format!("/v1/claims/{}/consent", claim.id),
+        Some(json!({ "licence": LICENCE_ID, "content_hash": "x" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn a_packaged_claim_is_not_packaged_twice_and_a_reshare_gets_a_new_record_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "t1", Seeded::default());
+    assert_eq!(consent(&e, &claim.id).await.0, StatusCode::OK);
+    let first = batch(&e.store, &policy(&e), None).unwrap();
+    let out = dir.path().join("one.json");
+    let sent = package(&e.store, dir.path(), &first, &first.approval(), &out).unwrap();
+    assert_eq!(
+        rejections(&e),
+        vec![(claim.id.clone(), Rejection::AlreadyShared)]
+    );
+
+    let uri = format!("/v1/claims/{}/consent", claim.id);
+    assert_eq!(
+        call(&e, "DELETE", &uri, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(consent(&e, &claim.id).await.0, StatusCode::CONFLICT);
+    let request = dir.path().join("withdraw.json");
+    assert_eq!(
+        withdrawal_request(&e.store, dir.path(), &request).unwrap(),
+        vec![sent[0].id.clone()]
+    );
+    assert!(withdrawal_request(&e.store, dir.path(), &dir.path().join("again.json")).is_err());
+
+    assert_eq!(consent(&e, &claim.id).await.0, StatusCode::OK);
+    let second = batch(&e.store, &policy(&e), None).unwrap();
+    let again = dir.path().join("two.json");
+    let resent = package(&e.store, dir.path(), &second, &second.approval(), &again).unwrap();
+    assert_ne!(resent[0].id, sent[0].id);
+    let Payload::Withdrawal { record_ids, .. } =
+        open(&std::fs::read_to_string(&request).unwrap()).unwrap()
+    else {
+        panic!("not a withdrawal")
+    };
+    assert!(!record_ids.contains(&resent[0].id));
+}
+
+#[tokio::test]
+async fn a_package_names_its_signer_and_a_forged_signer_does_not_verify() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "t1", Seeded::default());
+    assert_eq!(consent(&e, &claim.id).await.0, StatusCode::OK);
+    let ready = batch(&e.store, &policy(&e), None).unwrap();
+    let out = dir.path().join("package.json");
+    package(&e.store, dir.path(), &ready, &ready.approval(), &out).unwrap();
+    let body = std::fs::read_to_string(&out).unwrap();
+    let (_, signer) = open_signed(&body).unwrap();
+    assert_eq!(Some(signer), public_key(dir.path()));
+
+    let other = tempfile::tempdir().unwrap();
+    lumen_server::share::load_key(other.path()).unwrap();
+    let mut forged: Value = serde_json::from_str(&body).unwrap();
+    forged["public_key"] = json!(public_key(other.path()).unwrap());
+    assert!(open(&forged.to_string()).is_err());
 }

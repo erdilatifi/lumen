@@ -64,6 +64,9 @@ export function ShareCard({
           {shown.possible_names.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted">Possible names. Click to redact:</span>
+              <Button size="sm" variant="outline" onClick={() => preview.mutate([...new Set([...shown.redact, ...shown.possible_names])])} disabled={preview.isPending}>
+                Redact all
+              </Button>
               {shown.possible_names.map((name) => (
                 <Button key={name} size="sm" variant="outline" onClick={() => redact(name)} disabled={preview.isPending}>
                   {name}
