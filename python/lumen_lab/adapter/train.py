@@ -87,16 +87,25 @@ def penalty(adapter: Adapter, fisher: dict[str, Any] | None, mu: float, nu: floa
 
 
 class Forward:
-    def __init__(self, base: Base, adapter: Adapter, rows: Sequence[Example], batch: int) -> None:
+    def __init__(
+        self,
+        base: Base,
+        adapter: Adapter,
+        rows: Sequence[Example],
+        batch: int,
+        cache: dict[tuple[str, str], Any] | None = None,
+    ) -> None:
         self.base = base
-        self.cache: dict[tuple[str, str], Any] = {}
+        self.cache: dict[tuple[str, str], Any] = {} if cache is None or adapter.mode != "head" else cache
         if adapter.mode == "head":
             self.fill(rows, batch)
 
     def fill(self, rows: Sequence[Example], batch: int) -> None:
         import torch
 
-        keys = sorted({(r.premise, r.claim) for r in rows}, key=lambda k: len(k[0]) + len(k[1]))
+        keys = sorted(
+            {(r.premise, r.claim) for r in rows} - self.cache.keys(), key=lambda k: (len(k[0]) + len(k[1]), k)
+        )
         with torch.no_grad():
             for start in range(0, len(keys), batch):
                 chunk = keys[start : start + batch]
@@ -121,6 +130,7 @@ def train(
     rehearsal: Sequence[Example],
     fisher: dict[str, Any] | None,
     settings: Settings,
+    cache: dict[tuple[str, str], Any] | None = None,
 ) -> tuple[Adapter, dict[str, Any]]:
     import torch
 
@@ -135,7 +145,7 @@ def train(
     replayed = list(rehearsal)
     if settings.mode == "head" and len(replayed) > len(trusted) * settings.epochs:
         replayed = rng.sample(replayed, len(trusted) * settings.epochs)
-    forward = Forward(base, adapter, [*trusted, *replayed], settings.batch)
+    forward = Forward(base, adapter, [*trusted, *replayed], settings.batch, cache)
     optimiser = torch.optim.AdamW(adapter.params, lr=settings.learning_rate, weight_decay=0.0)
     losses = []
     steps = 0
