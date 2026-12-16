@@ -7,6 +7,7 @@ import os
 import random
 import re
 import statistics
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -307,17 +308,35 @@ def predictor(learner: Learner) -> Predict:
     return predict
 
 
-def stage(folder: Path, mode: str, rows: Sequence[Example] | None, pairs: Sequence[Pair], seed: int) -> list[float]:
-    return predictor(Learner(folder, mode))(rows, pairs, seed)
+def fit(folder: Path, mode: str, rows: Sequence[Example], seed: int, weights: Path) -> None:
+    learner = Learner(folder, mode)
+    learner.train(rows, seed)
+    learner.torch.save(learner.base.model.state_dict(), weights)
+
+
+def score(folder: Path, mode: str, weights: Path | None, pairs: Sequence[Pair]) -> list[float]:
+    learner = Learner(folder, mode)
+    if weights is not None:
+        state = learner.torch.load(weights, map_location="cpu", mmap=True, weights_only=True)
+        learner.base.model.load_state_dict(state, assign=True)
+    return learner.probabilities(pairs)
 
 
 def isolated(folder: Path, mode: str, peaks: list[int]) -> Predict:
     from lumen_lab.adapter import quant
 
-    def predict(rows: Sequence[Example] | None, pairs: Sequence[Pair], seed: int) -> list[float]:
-        values, peak = quant.in_child(stage, folder, mode, rows, pairs, seed)
+    def run(task: Callable[..., Any], *args: Any) -> Any:
+        result, peak = quant.in_child(task, *args)
         peaks.append(peak)
-        return list(values)
+        return result
+
+    def predict(rows: Sequence[Example] | None, pairs: Sequence[Pair], seed: int) -> list[float]:
+        with tempfile.TemporaryDirectory() as tmp:
+            weights = None
+            if rows is not None:
+                weights = Path(tmp) / "weights.pt"
+                run(fit, folder, mode, rows, seed, weights)
+            return list(run(score, folder, mode, weights, pairs))
 
     return predict
 
