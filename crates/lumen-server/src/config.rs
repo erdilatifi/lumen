@@ -41,6 +41,7 @@ pub struct ConsolidationConfig {
     pub min_free_mb: u64,
     pub serve_memory: bool,
     pub explore: bool,
+    pub local_training: bool,
 }
 
 impl Default for ConsolidationConfig {
@@ -52,6 +53,7 @@ impl Default for ConsolidationConfig {
             min_free_mb: 1024,
             serve_memory: true,
             explore: false,
+            local_training: false,
         }
     }
 }
@@ -150,6 +152,7 @@ fn consolidation() -> ConsolidationConfig {
         min_free_mb: read("LUMEN_LEARNING_MIN_FREE_MB", default.min_free_mb),
         serve_memory: env("LUMEN_LEARNING_MEMORY").is_none_or(|v| v != "0" && v != "false"),
         explore: env("LUMEN_LEARNING_EXPLORE").is_some_and(|v| v == "1" || v == "true"),
+        local_training: env("LUMEN_LEARNING_ADAPTER").is_some_and(|v| v == "1" || v == "true"),
     }
 }
 

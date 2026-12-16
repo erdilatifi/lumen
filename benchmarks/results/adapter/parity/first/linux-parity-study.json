@@ -1,0 +1,259 @@
+{
+  "pairs": 106,
+  "max_tokens": 512,
+  "groups": {
+    "/deberta/embeddings/word_embeddings": 1,
+    "/deberta/encoder/layer/attention/output/dense": 12,
+    "/deberta/encoder/layer/attention/self/key_proj": 12,
+    "/deberta/encoder/layer/attention/self/query_proj": 12,
+    "/deberta/encoder/layer/attention/self/value_proj": 12,
+    "/deberta/encoder/layer/intermediate/dense": 12,
+    "/deberta/encoder/layer/output/dense": 12
+  },
+  "peak_rss_bytes": {
+    "export": 1708339200,
+    "quantise_all": 1596563456,
+    "parity_fp32": 713355264
+  },
+  "seconds_fp32": 9.95,
+  "variants": {
+    "all": {
+      "max_gap": 0.200361,
+      "seconds": 6.27,
+      "megabytes": 87.3
+    },
+    "all_reduce_range": {
+      "max_gap": 0.24285,
+      "seconds": 6.26,
+      "megabytes": 87.3
+    },
+    "matmul_only": {
+      "max_gap": 0.228372,
+      "seconds": 6.52,
+      "megabytes": 234.9
+    },
+    "only:/deberta/embeddings/word_embeddings": {
+      "max_gap": 0.019191,
+      "seconds": 10.03,
+      "megabytes": 137.0
+    },
+    "only:/deberta/encoder/layer/attention/output/dense": {
+      "max_gap": 0.030331,
+      "seconds": 10.06,
+      "megabytes": 279.3
+    },
+    "only:/deberta/encoder/layer/attention/self/key_proj": {
+      "max_gap": 0.01632,
+      "seconds": 10.12,
+      "megabytes": 286.4
+    },
+    "only:/deberta/encoder/layer/attention/self/query_proj": {
+      "max_gap": 0.017572,
+      "seconds": 10.24,
+      "megabytes": 286.4
+    },
+    "only:/deberta/encoder/layer/attention/self/value_proj": {
+      "max_gap": 0.058441,
+      "seconds": 9.99,
+      "megabytes": 279.3
+    },
+    "only:/deberta/encoder/layer/intermediate/dense": {
+      "max_gap": 0.117191,
+      "seconds": 9.25,
+      "megabytes": 263.4
+    },
+    "only:/deberta/encoder/layer/output/dense": {
+      "max_gap": 0.186609,
+      "seconds": 9.14,
+      "megabytes": 263.4
+    },
+    "greedy:1": {
+      "max_gap": 0.200361,
+      "seconds": 6.44,
+      "megabytes": 87.3
+    },
+    "greedy:2": {
+      "max_gap": 0.228372,
+      "seconds": 6.7,
+      "megabytes": 234.9
+    },
+    "greedy:3": {
+      "max_gap": 0.207306,
+      "seconds": 6.77,
+      "megabytes": 92.6
+    },
+    "greedy:4": {
+      "max_gap": 0.333537,
+      "seconds": 6.77,
+      "megabytes": 85.5
+    },
+    "greedy:5": {
+      "max_gap": 0.28414,
+      "seconds": 6.79,
+      "megabytes": 85.5
+    },
+    "greedy:6": {
+      "max_gap": 0.161826,
+      "seconds": 6.73,
+      "megabytes": 92.6
+    },
+    "greedy:7": {
+      "max_gap": 0.196933,
+      "seconds": 7.62,
+      "megabytes": 108.4
+    },
+    "greedy:8": {
+      "max_gap": 0.23608,
+      "seconds": 7.56,
+      "megabytes": 108.5
+    },
+    "greedy:9": {
+      "max_gap": 0.176978,
+      "seconds": 6.96,
+      "megabytes": 240.1
+    },
+    "greedy:10": {
+      "max_gap": 0.166981,
+      "seconds": 7.02,
+      "megabytes": 97.8
+    },
+    "greedy:11": {
+      "max_gap": 0.166195,
+      "seconds": 7.15,
+      "megabytes": 90.8
+    },
+    "greedy:12": {
+      "max_gap": 0.200989,
+      "seconds": 7.01,
+      "megabytes": 90.8
+    },
+    "greedy:13": {
+      "max_gap": 0.154767,
+      "seconds": 7.99,
+      "megabytes": 113.7
+    },
+    "greedy:14": {
+      "max_gap": 0.189624,
+      "seconds": 8.23,
+      "megabytes": 113.8
+    },
+    "greedy:15": {
+      "max_gap": 0.203876,
+      "seconds": 8.16,
+      "megabytes": 261.3
+    },
+    "greedy:16": {
+      "max_gap": 0.128563,
+      "seconds": 8.26,
+      "megabytes": 119.0
+    },
+    "greedy:17": {
+      "max_gap": 0.138592,
+      "seconds": 8.34,
+      "megabytes": 111.9
+    },
+    "greedy:18": {
+      "max_gap": 0.126266,
+      "seconds": 8.19,
+      "megabytes": 111.9
+    },
+    "greedy:19": {
+      "max_gap": 0.047639,
+      "seconds": 9.23,
+      "megabytes": 134.9
+    },
+    "greedy:20": {
+      "max_gap": 0.02347,
+      "seconds": 9.5,
+      "megabytes": 282.5
+    },
+    "greedy:21": {
+      "max_gap": 0.025156,
+      "seconds": 9.63,
+      "megabytes": 140.2
+    },
+    "greedy:22": {
+      "max_gap": 0.020295,
+      "seconds": 9.84,
+      "megabytes": 133.1
+    },
+    "greedy:23": {
+      "max_gap": 0.039996,
+      "seconds": 9.58,
+      "megabytes": 133.1
+    }
+  },
+  "greedy": [
+    {
+      "keep_fp32": [],
+      "max_gap": 0.200361
+    },
+    {
+      "keep_fp32": [
+        "/deberta/encoder/layer/attention/self/value_proj"
+      ],
+      "max_gap": 0.161826,
+      "tried": {
+        "/deberta/embeddings/word_embeddings": 0.228372,
+        "/deberta/encoder/layer/attention/output/dense": 0.207306,
+        "/deberta/encoder/layer/attention/self/key_proj": 0.333537,
+        "/deberta/encoder/layer/attention/self/query_proj": 0.28414,
+        "/deberta/encoder/layer/attention/self/value_proj": 0.161826,
+        "/deberta/encoder/layer/intermediate/dense": 0.196933,
+        "/deberta/encoder/layer/output/dense": 0.23608
+      }
+    },
+    {
+      "keep_fp32": [
+        "/deberta/encoder/layer/attention/self/value_proj",
+        "/deberta/encoder/layer/intermediate/dense"
+      ],
+      "max_gap": 0.154767,
+      "tried": {
+        "/deberta/embeddings/word_embeddings": 0.176978,
+        "/deberta/encoder/layer/attention/output/dense": 0.166981,
+        "/deberta/encoder/layer/attention/self/key_proj": 0.166195,
+        "/deberta/encoder/layer/attention/self/query_proj": 0.200989,
+        "/deberta/encoder/layer/intermediate/dense": 0.154767,
+        "/deberta/encoder/layer/output/dense": 0.189624
+      }
+    },
+    {
+      "keep_fp32": [
+        "/deberta/encoder/layer/attention/self/value_proj",
+        "/deberta/encoder/layer/intermediate/dense",
+        "/deberta/encoder/layer/output/dense"
+      ],
+      "max_gap": 0.047639,
+      "tried": {
+        "/deberta/embeddings/word_embeddings": 0.203876,
+        "/deberta/encoder/layer/attention/output/dense": 0.128563,
+        "/deberta/encoder/layer/attention/self/key_proj": 0.138592,
+        "/deberta/encoder/layer/attention/self/query_proj": 0.126266,
+        "/deberta/encoder/layer/output/dense": 0.047639
+      }
+    },
+    {
+      "keep_fp32": [
+        "/deberta/encoder/layer/attention/self/value_proj",
+        "/deberta/encoder/layer/intermediate/dense",
+        "/deberta/encoder/layer/output/dense",
+        "/deberta/encoder/layer/attention/self/key_proj"
+      ],
+      "max_gap": 0.020295,
+      "tried": {
+        "/deberta/embeddings/word_embeddings": 0.02347,
+        "/deberta/encoder/layer/attention/output/dense": 0.025156,
+        "/deberta/encoder/layer/attention/self/key_proj": 0.020295,
+        "/deberta/encoder/layer/attention/self/query_proj": 0.039996
+      }
+    }
+  ],
+  "xenova": {
+    "shipped_int8_vs_its_fp32": 0.326346,
+    "shipped_int8_vs_our_fp32": 0.326346,
+    "their_fp32_vs_our_fp32": 1e-06,
+    "seconds_both": 17.53
+  },
+  "pairs_file": "benchmarks/labels/claims-swaps.jsonl"
+}

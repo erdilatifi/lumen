@@ -7,7 +7,7 @@ use lumen_stats::labels::{
     self, BANDS, BandCounts, BandData, ControlTally, Decision, Item, ItemContext, NoiseReference,
     Settings, Unit, Vote, total_inclusion,
 };
-use lumen_store::{LabelSettings, Store, status_name};
+use lumen_store::{AdapterExport, LabelSettings, Store, status_name};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -109,6 +109,19 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
         long_about = "Recompute trusted labels, then run the calibration, certified cut and drift recipe for every collection, fit and gate a retrieval re-ranker per collection, and move the champion pointers. The report is printed as JSON: {\"calibration\": [...], \"reranker\": [{\"scope\", \"report\"}]}. Exit codes: 0 done, 2 input error."
     )]
     Update,
+    #[command(
+        about = "Write the trusted labels an adapter may train on, as JSONL",
+        long_about = "Write the trusted labels an adapter may train on as JSONL, one {claim_id, collection_id, claim, premise, supported, label, weight, created_at} object per line, where label is the label-model posterior of supported on the trusted side and weight is |2 label - 1|, and print the counts as JSON. The premise is the evidence the checker saw. Claims in a holdout, errors routed away from the checker and claims without stored evidence are left out. The deployment must have opted in with LUMEN_LEARNING_ADAPTER, and training needs 500 labels, 100 per class, and kappa 0.60 when more than one person labels. The file holds local text and must not leave the machine. Exit codes: 0 done, 2 input error or conditions not met."
+    )]
+    Export {
+        #[arg(help = "The JSONL file to write")]
+        out: PathBuf,
+        #[arg(
+            long,
+            help = "Write the file even when the training conditions do not hold"
+        )]
+        allow_ineligible: bool,
+    },
     #[command(about = "Each collection's shipped and champion cut, risk interval and alarms")]
     Status,
     #[command(about = "Stored artefacts with their gate reports, and recent learning events")]
@@ -241,6 +254,52 @@ fn decision_json(d: Decision) -> Value {
         }
         _ => json!({"status": status_name(d), "supported": null}),
     }
+}
+
+const MIN_LABELS: usize = 500;
+const MIN_PER_CLASS: usize = 100;
+const MIN_KAPPA: f64 = 0.60;
+
+fn shortfall(export: &AdapterExport) -> Option<String> {
+    let c = &export.counts;
+    let labels = export.examples.len();
+    if labels < MIN_LABELS || c.supported < MIN_PER_CLASS || c.not_supported < MIN_PER_CLASS {
+        return Some(format!(
+            "{labels} usable labels ({} supported, {} not); training needs {MIN_LABELS}, {MIN_PER_CLASS} per class",
+            c.supported, c.not_supported
+        ));
+    }
+    if export.team && export.kappa.is_none_or(|k| k < MIN_KAPPA) {
+        return Some(format!("labeller agreement is below kappa {MIN_KAPPA}"));
+    }
+    None
+}
+
+pub fn export(
+    store: &Store,
+    out: &std::path::Path,
+    opted_in: bool,
+    allow_ineligible: bool,
+) -> Result<Value> {
+    anyhow::ensure!(
+        opted_in,
+        "local model training is off; set LUMEN_LEARNING_ADAPTER=1 to opt in"
+    );
+    let export = store.adapter_examples()?;
+    let short = shortfall(&export);
+    if let Some(why) = &short {
+        anyhow::ensure!(allow_ineligible, "{why}");
+    }
+    let mut text = String::new();
+    for example in &export.examples {
+        text.push_str(&serde_json::to_string(example)?);
+        text.push('\n');
+    }
+    std::fs::write(out, text).with_context(|| out.display().to_string())?;
+    let mut report = serde_json::to_value(&export)?;
+    report["examples"] = json!(export.examples.len());
+    report["eligible"] = json!(short.is_none());
+    Ok(report)
 }
 
 pub fn calibrate(path: &str) -> Result<Value> {
@@ -498,5 +557,23 @@ pub fn print(result: Result<Value>) -> Result<()> {
             eprintln!("error: {e:#}");
             std::process::exit(i32::from(crate::verify::INPUT_ERROR));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_needs_the_opt_in_and_the_conditions() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let out = dir.path().join("labels.jsonl");
+        assert!(export(&store, &out, false, true).is_err());
+        assert!(export(&store, &out, true, false).is_err());
+        assert!(!out.exists());
+        let report = export(&store, &out, true, true).unwrap();
+        assert_eq!(report["eligible"], false);
+        assert_eq!(std::fs::read_to_string(out).unwrap(), "");
     }
 }

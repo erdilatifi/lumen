@@ -827,6 +827,15 @@ channels = [
     { name = "onnxruntime" },
     { name = "tokenizers" },
 ]
+learn = [
+    { name = "onnx" },
+    { name = "onnxruntime" },
+    { name = "onnxscript" },
+    { name = "safetensors" },
+    { name = "tokenizers" },
+    { name = "torch" },
+    { name = "transformers" },
+]
 projection = [
     { name = "umap-learn" },
 ]
@@ -848,17 +857,24 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "onnx", marker = "extra == 'backends'", specifier = ">=1.17" },
+    { name = "onnx", marker = "extra == 'learn'", specifier = ">=1.17" },
     { name = "onnxruntime", marker = "extra == 'channels'", specifier = ">=1.20" },
+    { name = "onnxruntime", marker = "extra == 'learn'", specifier = ">=1.20" },
     { name = "onnxscript", marker = "extra == 'backends'", specifier = ">=0.5" },
+    { name = "onnxscript", marker = "extra == 'learn'", specifier = ">=0.5" },
     { name = "py-ecc", specifier = ">=8.0.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "safetensors", marker = "extra == 'backends'", specifier = ">=0.4" },
+    { name = "safetensors", marker = "extra == 'learn'", specifier = ">=0.4" },
     { name = "tokenizers", marker = "extra == 'channels'", specifier = ">=0.21" },
+    { name = "tokenizers", marker = "extra == 'learn'", specifier = ">=0.21" },
     { name = "torch", marker = "extra == 'backends'", specifier = ">=2.5" },
+    { name = "torch", marker = "extra == 'learn'", specifier = ">=2.5" },
     { name = "transformers", marker = "extra == 'backends'", specifier = ">=4.46" },
+    { name = "transformers", marker = "extra == 'learn'", specifier = ">=4.46" },
     { name = "umap-learn", marker = "extra == 'projection'", specifier = ">=0.5.7" },
 ]
-provides-extras = ["projection", "channels", "backends"]
+provides-extras = ["projection", "channels", "learn", "backends"]
 
 [package.metadata.requires-dev]
 dev = [

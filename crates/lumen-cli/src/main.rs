@@ -1412,6 +1412,23 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             })))
         }
         Command::Learn {
+            action:
+                learn::LearnAction::Export {
+                    out,
+                    allow_ineligible,
+                },
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            learn::print(learn::export(
+                &store,
+                &out,
+                config.consolidation.local_training,
+                allow_ineligible,
+            ))
+        }
+        Command::Learn {
             action: learn::LearnAction::Consolidate,
         } => {
             let min_free_mb = config.consolidation.min_free_mb;

@@ -1,0 +1,38 @@
+{
+  "champion": {
+    "swaps": {
+      "right": 101,
+      "of": 106,
+      "kappa": 0.887
+    },
+    "human": {
+      "right": 94,
+      "of": 100,
+      "kappa": 0.873
+    }
+  },
+  "candidate": {
+    "swaps": {
+      "right": 101,
+      "of": 106,
+      "kappa": 0.887
+    },
+    "human": {
+      "right": 93,
+      "of": 100,
+      "kappa": 0.853
+    }
+  },
+  "g1": {
+    "swaps": true,
+    "human": false,
+    "human_kappa": true
+  },
+  "g2": {
+    "swaps": true,
+    "human": false
+  },
+  "ragtruth_fit_risk": "not evaluated",
+  "passed": false,
+  "floor_sets_passed": false
+}

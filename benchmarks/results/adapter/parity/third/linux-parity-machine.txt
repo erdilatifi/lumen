@@ -1,0 +1,6 @@
+4
+model name	: AMD EPYC 9V74 80-Core Processor
+avx512_vnni
+               total        used        free      shared  buff/cache   available
+Mem:     16759431168  1185640448 12172550144    50610176  3813449728 15573790720
+Swap:     3221221376           0  3221221376

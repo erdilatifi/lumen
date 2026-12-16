@@ -1,0 +1,112 @@
+name: adapter-linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - python/lumen_lab/adapter/**
+      - python/tests/test_adapter.py
+      - crates/lumen-models/src/onnx.rs
+      - crates/lumen-models/src/backend.rs
+      - .github/workflows/adapter-linux.yml
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Quantisation recipes on the untrained base, selected on the swaps set
+        working-directory: python
+        env:
+          SEARCH: ${{ github.event_name == 'workflow_dispatch' && '--search' || '' }}
+        run: |
+          out=../benchmarks/results/adapter/parity
+          mkdir -p "$out"
+          uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/base"
+          uv run --no-sync lumen-lab learn parity-study --base "$RUNNER_TEMP/base" --work "$RUNNER_TEMP/study" --report "$out/linux-parity-study.json" $SEARCH
+          { nproc; grep -m1 "model name" /proc/cpuinfo; { grep -o -m1 "avx512_vnni\|avx_vnni" /proc/cpuinfo || echo "no vnni"; }; free -b; } > "$out/linux-parity-machine.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: adapter-parity
+          path: benchmarks/results/adapter/parity/
+
+  adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["base","head","bitfit","lora"]' || '["base"]') }}
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Adapter tests
+        if: matrix.mode == 'base'
+        working-directory: python
+        run: uv run --no-sync pytest -q tests/test_adapter.py -p no:warnings
+      - name: Fetch the base checker and write synthetic timing pairs
+        working-directory: python
+        run: |
+          uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/base"
+          uv run --no-sync lumen-lab learn synth --count 2000 --seed 1 --out "$RUNNER_TEMP/labels.jsonl"
+          uv run --no-sync lumen-lab learn synth --count 2000 --seed 2 --out "$RUNNER_TEMP/replay.jsonl"
+      - name: Export of the untrained base, parity and floor sets
+        if: matrix.mode == 'base'
+        working-directory: python
+        run: |
+          out=../benchmarks/results/adapter
+          mkdir -p "$out"
+          uv run --no-sync lumen-lab learn train --base "$RUNNER_TEMP/base" --data "$RUNNER_TEMP/labels.jsonl" --mode head --epochs 0 \
+            --out "$RUNNER_TEMP/models/backends/base-export" --report "$out/linux-base-export.json"
+          uv run --no-sync lumen-lab learn gate --candidate base-export --lumen ../target/release/lumen --models "$RUNNER_TEMP/models" --report "$out/linux-base-export-gate.json"
+          { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > "$out/linux-base-export-machine.txt"
+      - name: PM-4 for one mode, 2000 labels, 3 epochs, 1 to 1 rehearsal (manual dispatch only)
+        if: matrix.mode != 'base'
+        working-directory: python
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          out=../benchmarks/results/adapter
+          mkdir -p "$out"
+          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/base" --pack "$RUNNER_TEMP/replay.jsonl" --rows 200 --out "$RUNNER_TEMP/fisher.safetensors"
+          uv run --no-sync lumen-lab learn train --base "$RUNNER_TEMP/base" --data "$RUNNER_TEMP/labels.jsonl" --mode "$MODE" \
+            --pack "$RUNNER_TEMP/replay.jsonl" --fisher "$RUNNER_TEMP/fisher.safetensors" \
+            --out "$RUNNER_TEMP/models/backends/$MODE" --report "$out/linux-pm4-$MODE.json"
+          uv run --no-sync lumen-lab learn gate --candidate "$MODE" --lumen ../target/release/lumen --models "$RUNNER_TEMP/models" --report "$out/linux-pm4-$MODE-gate.json"
+          { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > "$out/linux-pm4-$MODE-machine.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: adapter-linux-${{ matrix.mode }}
+          path: benchmarks/results/adapter/linux-*

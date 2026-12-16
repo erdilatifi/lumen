@@ -219,3 +219,7 @@ lumen-lab learnsim l2 --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/lin
 - **Propensities:** mean estimates 1.00, 0.50, 0.36, 0.27 for positions 1 to 4 against the true 1, 0.50, 0.33, 0.25.
 
 The same run reproduced `linux-s5.json`, `linux-checks-s5.json` and `linux-s5b.json` apart from their provenance blocks; the review rerun reproduced them byte for byte.
+
+## S7: H2, H3, H5 and H9 with the real adapter learner
+
+Not evaluated. The adapter trainer exists (design 6.11), but no learn-sim arm uses it yet: the committed dev shards hold no claim or evidence text, so an adapter arm needs the gated dataset in CI, a rehearsal pack and a Fisher file. The S5b H9 result above is still the stand-in's. PM-4 and the int8 parity studies are in `benchmarks/results/adapter/README.md`.

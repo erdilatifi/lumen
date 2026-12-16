@@ -14,7 +14,7 @@ enum Kind {
     Tokens,
 }
 
-const KEYS: [(&str, &str, Kind); 15] = [
+const KEYS: [(&str, &str, Kind); 16] = [
     ("profile", "LUMEN_PROFILE", Kind::Profile),
     ("data_dir", "LUMEN_DATA_DIR", Kind::Text),
     ("configs_dir", "LUMEN_CONFIGS_DIR", Kind::Text),
@@ -28,6 +28,7 @@ const KEYS: [(&str, &str, Kind); 15] = [
         "LUMEN_LEARNING_CAPTURE_VERIFY",
         Kind::Flag,
     ),
+    ("learning.adapter", "LUMEN_LEARNING_ADAPTER", Kind::Flag),
     ("learning.explore", "LUMEN_LEARNING_EXPLORE", Kind::Flag),
     (
         "learning.retention_days",
