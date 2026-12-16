@@ -111,7 +111,7 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
     Update,
     #[command(
         about = "Write the trusted labels an adapter may train on, as JSONL",
-        long_about = "Write the trusted labels an adapter may train on as JSONL, one {claim_id, collection_id, claim, premise, supported, weight, created_at} object per line, and print the counts as JSON. The premise is the evidence the checker saw. Claims in a holdout, errors routed away from the checker and claims without stored evidence are left out. The deployment must have opted in with LUMEN_LEARNING_ADAPTER, and training needs 500 labels, 100 per class, and kappa 0.60 when more than one person labels. The file holds local text and must not leave the machine. Exit codes: 0 done, 2 input error or conditions not met."
+        long_about = "Write the trusted labels an adapter may train on as JSONL, one {claim_id, collection_id, claim, premise, supported, label, weight, created_at} object per line, where label is the label-model posterior of supported on the trusted side and weight is |2 label - 1|, and print the counts as JSON. The premise is the evidence the checker saw. Claims in a holdout, errors routed away from the checker and claims without stored evidence are left out. The deployment must have opted in with LUMEN_LEARNING_ADAPTER, and training needs 500 labels, 100 per class, and kappa 0.60 when more than one person labels. The file holds local text and must not leave the machine. Exit codes: 0 done, 2 input error or conditions not met."
     )]
     Export {
         #[arg(help = "The JSONL file to write")]

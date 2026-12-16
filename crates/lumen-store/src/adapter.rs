@@ -17,6 +17,7 @@ pub struct AdapterExample {
     pub claim: String,
     pub premise: String,
     pub supported: bool,
+    pub label: f64,
     pub weight: f64,
     pub created_at: i64,
 }
@@ -73,6 +74,7 @@ impl Store {
                     |r| r.get(0),
                 )
                 .map_err(db)?;
+            let (label, weight) = target(t.supported, posterior);
             if t.supported {
                 out.counts.supported += 1;
             } else {
@@ -84,7 +86,8 @@ impl Store {
                 claim: t.claim.claim_text,
                 premise,
                 supported: t.supported,
-                weight: (2.0 * posterior - 1.0).abs().clamp(0.0, 1.0),
+                label,
+                weight,
                 created_at: t.claim.created_at,
             });
         }
@@ -157,6 +160,12 @@ impl Store {
     }
 }
 
+fn target(supported: bool, posterior: f64) -> (f64, f64) {
+    let p = posterior.clamp(0.0, 1.0);
+    let label = if supported { p.max(0.5) } else { p.min(0.5) };
+    (label, (2.0 * label - 1.0).abs())
+}
+
 fn premise_from(claim: &ClaimRecord, trace: &TraceRecord) -> Option<String> {
     let mut quotes: Vec<String> = Vec::new();
     for evidence in &claim.evidence {
@@ -206,6 +215,21 @@ mod tests {
             "sources": [{"tag": "S1", "document_id": "d", "chunk_ids": ["k"], "tokens": 8, "score": 1.0, "start": 100, "end": 140, "text": text}]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_target_is_the_posterior_on_the_trusted_side() {
+        let close = |got: (f64, f64), want: (f64, f64)| {
+            assert!(
+                (got.0 - want.0).abs() < 1e-12 && (got.1 - want.1).abs() < 1e-12,
+                "{got:?}"
+            );
+        };
+        close(target(true, 0.97), (0.97, 0.94));
+        close(target(false, 0.1), (0.1, 0.8));
+        close(target(true, 0.3), (0.5, 0.0));
+        close(target(false, 0.8), (0.5, 0.0));
+        close(target(true, 1.2), (1.0, 1.0));
     }
 
     #[test]
