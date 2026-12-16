@@ -17,7 +17,9 @@ MAX_GAP = 0.03
 MAX_TOKENS = 512
 THRESHOLDS = {"supported": 0.5, "partial": 0.2}
 MARGIN = 0.36
-QUANTISED = {"weights": "int8", "block": 32, "op": "MatMulNBits", "accuracy_level": 4}
+BLOCK = 32
+ACCURACY_LEVEL = 4
+QUANTISED = {"weights": "int8", "block": BLOCK, "op": "MatMulNBits", "accuracy_level": ACCURACY_LEVEL}
 
 
 def onnx_export(model: Any, path: Path) -> None:
@@ -39,7 +41,7 @@ def onnx_export(model: Any, path: Path) -> None:
 
 
 def quantise(source: Path, dest: Path) -> None:
-    quant.blockwise(source, dest, QUANTISED["block"], QUANTISED["accuracy_level"])
+    quant.blockwise(source, dest, BLOCK, ACCURACY_LEVEL)
 
 
 class Scorer:
