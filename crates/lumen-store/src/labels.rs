@@ -428,30 +428,24 @@ impl Store {
         Ok(added)
     }
 
-    pub fn recompute_labels(&self, settings: &LabelSettings) -> Result<LabelReport> {
+    pub(crate) fn dry_labels(&self, settings: &LabelSettings) -> Result<HashMap<String, bool>> {
         let loaded = self.load_labels()?;
-        let items: Vec<Item> = loaded.claims.iter().map(|c| c.item).collect();
-        let context: Vec<ItemContext> = loaded
+        let analysis = analyse(&loaded, settings)?;
+        Ok(loaded
             .claims
             .iter()
-            .map(|c| ItemContext {
-                champion_supported: c.champion_supported,
-                excluded: settings.exclude_hashes.contains(&c.claim_hash),
+            .zip(&analysis.decisions)
+            .filter_map(|(c, d)| match d {
+                Decision::Trusted { supported } => Some((c.id.clone(), *supported)),
+                _ => None,
             })
-            .collect();
-        let band_data = BandData {
-            item_bands: loaded.claims.iter().map(|c| c.band).collect(),
-            controls: loaded.band_controls.clone(),
-        };
-        let analysis = labels::analyse_with_bands(
-            &items,
-            &context,
-            &loaded.votes,
-            &loaded.controls,
-            Some(&band_data),
-            &settings.stats,
-        )
-        .map_err(|e| lumen_core::Error::Invalid(e.to_string()))?;
+            .collect())
+    }
+
+    pub fn recompute_labels(&self, settings: &LabelSettings) -> Result<LabelReport> {
+        let settings = &self.with_champion_recipe(settings)?;
+        let loaded = self.load_labels()?;
+        let analysis = analyse(&loaded, settings)?;
         let run_id = new_id();
         let rereview: Vec<String> = analysis
             .rereview
@@ -669,6 +663,31 @@ impl Store {
                 .map_err(db)?,
         )
     }
+}
+
+fn analyse(loaded: &Loaded, settings: &LabelSettings) -> Result<Analysis> {
+    let items: Vec<Item> = loaded.claims.iter().map(|c| c.item).collect();
+    let context: Vec<ItemContext> = loaded
+        .claims
+        .iter()
+        .map(|c| ItemContext {
+            champion_supported: c.champion_supported,
+            excluded: settings.exclude_hashes.contains(&c.claim_hash),
+        })
+        .collect();
+    let band_data = BandData {
+        item_bands: loaded.claims.iter().map(|c| c.band).collect(),
+        controls: loaded.band_controls.clone(),
+    };
+    labels::analyse_with_bands(
+        &items,
+        &context,
+        &loaded.votes,
+        &loaded.controls,
+        Some(&band_data),
+        &settings.stats,
+    )
+    .map_err(|e| lumen_core::Error::Invalid(e.to_string()))
 }
 
 #[cfg(test)]

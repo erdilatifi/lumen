@@ -17,7 +17,8 @@ mod vector;
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
-    NewArtefact, ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, scope_of,
+    LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, SHADOW_CLAIMS, SHADOW_DAYS, ScopeStatus,
+    StoredArtefact, THRESHOLD, artefact_id, fixed_knobs, scope_of,
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use keyword::KeywordIndex;

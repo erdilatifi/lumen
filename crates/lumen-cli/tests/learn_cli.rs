@@ -159,3 +159,45 @@ fn estimate_prints_both_estimators() {
     assert!((estimate - 0.5).abs() < 1e-9);
     assert!(body["active_inference"]["std_error"].as_f64().unwrap() >= 0.0);
 }
+
+#[test]
+fn recipe_stages_the_shipped_file_lists_it_and_refuses_a_bad_one() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    drop(lumen_store::Store::open(&data.join("lumen.db")).unwrap());
+    let shipped = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../benchmarks/results/recipe/linux-recipe.json"
+    );
+    let bad = root.path().join("bad.json");
+    std::fs::write(&bad, r#"{"format": "lumen-recipe/2"}"#).unwrap();
+    let lumen = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_lumen"))
+            .args(["learn", "recipe"])
+            .args(args)
+            .env("LUMEN_DATA_DIR", &data)
+            .env("LUMEN_CONFIGS_DIR", root.path().join("configs"))
+            .env("LUMEN_PROFILE", "lite")
+            .env("LUMEN_NO_LLM", "true")
+            .output()
+            .unwrap()
+    };
+    let staged = lumen(&[shipped]);
+    assert!(
+        staged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&staged.stderr)
+    );
+    let staged: Value = serde_json::from_slice(&staged.stdout).unwrap();
+    let id = staged["staged"].as_str().unwrap();
+    let listed: Value = serde_json::from_slice(&lumen(&[]).stdout).unwrap();
+    assert_eq!(listed["champion"], Value::Null);
+    assert_eq!(listed["recipes"][0]["id"], id);
+    assert_eq!(listed["recipes"][0]["status"], "shadow");
+    let again = lumen(&[shipped]);
+    assert_eq!(again.status.code(), Some(2));
+    let refused = lumen(&[bad.to_str().unwrap()]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("not a recipe"));
+}

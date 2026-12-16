@@ -580,6 +580,7 @@ impl Store {
         trace: &TraceRecord,
         claims: &[ClaimRecord],
     ) -> Result<()> {
+        let claims = &self.raised_audit(claims)?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         insert_trace_row(&tx, trace)?;
@@ -587,7 +588,18 @@ impl Store {
         tx.commit().map_err(db)
     }
 
+    fn raised_audit(&self, claims: &[ClaimRecord]) -> Result<Vec<ClaimRecord>> {
+        let mut claims = claims.to_vec();
+        if let Some(recipe) = self.champion_recipe()? {
+            for claim in claims.iter_mut().filter(|c| c.audit_p > 0.0) {
+                claim.audit_p = claim.audit_p.max(recipe.audit_p);
+            }
+        }
+        Ok(claims)
+    }
+
     pub fn insert_claims(&self, claims: &[ClaimRecord]) -> Result<()> {
+        let claims = &self.raised_audit(claims)?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         insert_claim_rows(&tx, claims)?;

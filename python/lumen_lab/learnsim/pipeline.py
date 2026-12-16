@@ -35,6 +35,8 @@ class Config:
     prior_sensitivity: float = 0.9
     prior_specificity: float = 0.9
     prior_strength: float = 10.0
+    threshold: float = 0.95
+    rereview: float = 0.2
     audit_p: float = 0.02
     day_claims: int = 200
     max_days: int = 60
@@ -146,8 +148,8 @@ def fit_payload(
             "specificity": cfg.prior_specificity,
             "strength": cfg.prior_strength,
         },
-        "threshold": 0.95,
-        "rereview": 0.2,
+        "threshold": cfg.threshold,
+        "rereview": cfg.rereview,
         "miss_delta": 0.05,
         "pessimism": 0.05,
         "max_iterations": 500,
