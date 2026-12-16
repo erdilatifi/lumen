@@ -33,7 +33,9 @@ def probs_stage(onnx: Path, tokenizer: Path, index: int, pairs: Sequence[tuple[s
     return export.probabilities(onnx, export.Scorer(tokenizer, index), pairs)
 
 
-def run(base_folder: Path, work: Path, pairs: Sequence[tuple[str, str]]) -> dict[str, Any]:
+def run(
+    base_folder: Path, work: Path, pairs: Sequence[tuple[str, str]], confirm: Sequence[tuple[str, str]]
+) -> dict[str, Any]:
     work.mkdir(parents=True, exist_ok=True)
     config = json.loads((base_folder / "config.json").read_text(encoding="utf-8"))
     scorer = export.Scorer(base_folder / "tokenizer.json", backends.supported_label(config))
@@ -75,6 +77,14 @@ def run(base_folder: Path, work: Path, pairs: Sequence[tuple[str, str]]) -> dict
         return measure(f"greedy:{calls['n']}", exclude=keep)
 
     steps = quant.greedy(nodes, exclude, export.MAX_GAP, list(groups))
+    fine = quant.ranked(nodes, exclude, export.MAX_GAP)
+    chosen = fine["steps"][-1]["keep_fp32"]
+    checked = {
+        "all": confirmation(fp32, work / "confirm.onnx", scorer, confirm, []),
+        "chosen": confirmation(
+            fp32, work / "confirm.onnx", scorer, confirm, quant.kept(nodes, set(chosen), quant.unit_of)
+        ),
+    }
     xenova = reference_gaps(work / "xenova", base_folder, pairs, reference)
     return {
         "pairs": len(pairs),
@@ -84,8 +94,21 @@ def run(base_folder: Path, work: Path, pairs: Sequence[tuple[str, str]]) -> dict
         "seconds_fp32": seconds["fp32"],
         "variants": variants,
         "greedy": steps,
+        "units": fine,
+        "confirmation": {"pairs": len(confirm), **checked},
         "xenova": xenova,
     }
+
+
+def confirmation(
+    fp32: Path, dest: Path, scorer: export.Scorer, pairs: Sequence[tuple[str, str]], exclude: Sequence[str]
+) -> dict[str, Any]:
+    quant.quantise(fp32, dest, exclude=exclude)
+    reference, fp32_seconds = quant.timed(lambda p: export.probabilities(p, scorer, pairs), fp32)
+    values, seconds = quant.timed(lambda p: export.probabilities(p, scorer, pairs), dest)
+    result = export.parity(reference, values)
+    dest.unlink()
+    return {**result, "seconds": round(seconds, 2), "seconds_fp32": round(fp32_seconds, 2)}
 
 
 def reference_gaps(

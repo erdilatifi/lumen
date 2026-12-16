@@ -31,15 +31,19 @@ def weighted_nodes(path: Path) -> list[str]:
     ]
 
 
-def groups(nodes: Iterable[str]) -> dict[str, list[str]]:
+def unit_of(node: str) -> str:
+    return node.rsplit("/", 1)[0]
+
+
+def groups(nodes: Iterable[str], key: Callable[[str], str] = group_of) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for name in nodes:
-        out.setdefault(group_of(name), []).append(name)
+        out.setdefault(key(name), []).append(name)
     return dict(sorted(out.items()))
 
 
-def kept(nodes: Iterable[str], keep: Collection[str]) -> list[str]:
-    return [n for n in nodes if group_of(n) in keep]
+def kept(nodes: Iterable[str], keep: Collection[str], key: Callable[[str], str] = group_of) -> list[str]:
+    return [n for n in nodes if key(n) in keep]
 
 
 def quantise(
@@ -102,3 +106,20 @@ def measured(task: Callable[..., Any], *args: Any) -> tuple[Any, int]:
     from lumen_lab.adapter.train import peak_rss
 
     return task(*args), peak_rss()
+
+
+def ranked(
+    nodes: Sequence[str],
+    measure: Callable[[Sequence[str]], float],
+    limit: float,
+    key: Callable[[str], str] = unit_of,
+) -> dict[str, Any]:
+    units = list(groups(nodes, key))
+    alone = {u: measure(kept(nodes, {u}, key)) for u in units}
+    order = sorted(units, key=lambda u: (alone[u], u))
+    steps: list[dict[str, Any]] = []
+    for i in range(1, len(order) + 1):
+        steps.append({"keep_fp32": order[:i], "max_gap": measure(kept(nodes, set(order[:i]), key))})
+        if steps[-1]["max_gap"] <= limit:
+            break
+    return {"alone": alone, "order": order, "steps": steps}

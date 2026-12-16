@@ -98,8 +98,9 @@ def cmd_train(args: argparse.Namespace) -> None:
     adapter, report = train.train(
         base, trusted, rehearsal, fisher.load(Path(args.fisher), base) if args.fisher else None, settings
     )
-    report["eligible"] = not short and packed and args.fisher is not None
-    report["ineligible_because"] = short or ("" if report["eligible"] else "no checked rehearsal pack or Fisher file")
+    matched = args.fisher is not None and packed and fisher.pack_of(Path(args.fisher)) == pack_sha
+    report["eligible"] = not short and matched
+    report["ineligible_because"] = short or ("" if matched else ineligible(packed, args.fisher is not None))
     report["data_sha256"] = data_hash(Path(args.data))
     report["pack_sha256"] = pack_sha
     if args.out:
@@ -113,6 +114,12 @@ def cmd_train(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=2))
 
 
+def ineligible(packed: bool, fisher: bool) -> str:
+    if not packed or not fisher:
+        return "no checked rehearsal pack or Fisher file"
+    return "the Fisher file was computed on another rehearsal pack"
+
+
 def data_hash(path: Path) -> str:
     from lumen_lab.backends import sha256
 
@@ -122,7 +129,7 @@ def data_hash(path: Path) -> str:
 def cmd_parity_study(args: argparse.Namespace) -> None:
     from lumen_lab.adapter import study
 
-    report = study.run(Path(args.base), Path(args.work), probe_pairs(Path(args.pairs)))
+    report = study.run(Path(args.base), Path(args.work), probe_pairs(Path(args.pairs)), probe_pairs(Path(args.probes)))
     report["pairs_file"] = Path(args.pairs).resolve().relative_to(ROOT).as_posix()
     write_json(Path(args.report), report)
     print(json.dumps(report, indent=2))
@@ -190,6 +197,7 @@ def register(sub: Any) -> None:
     p.add_argument("--base", required=True)
     p.add_argument("--work", required=True)
     p.add_argument("--pairs", default=str(ROOT / SELECTION), help="selection pairs, not the parity probes")
+    p.add_argument("--probes", default=str(ROOT / PROBES), help="pairs that confirm the chosen recipe")
     p.add_argument("--report", required=True)
     p.set_defaults(func=cmd_parity_study)
 

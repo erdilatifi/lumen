@@ -58,6 +58,13 @@ def save(path: Path, diagonal: dict[str, Any], base: Base, pack_sha256: str, row
     )
 
 
+def pack_of(path: Path) -> str:
+    from safetensors import safe_open
+
+    with safe_open(str(path), framework="pt") as f:
+        return str((f.metadata() or {}).get("pack_sha256", ""))
+
+
 def load(path: Path, base: Base) -> dict[str, Any]:
     from safetensors import safe_open
 

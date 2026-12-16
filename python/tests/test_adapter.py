@@ -177,6 +177,7 @@ def test_fisher_file_round_trips_and_refuses_other_weights(tiny: Path, tmp_path:
     diagonal = fisher.compute(base, examples(3))
     assert all(bool((v >= 0).all()) for v in diagonal.values())
     fisher.save(tmp_path / "f.safetensors", diagonal, base, "abc", 3)
+    assert fisher.pack_of(tmp_path / "f.safetensors") == "abc"
     assert fisher.load(tmp_path / "f.safetensors", base).keys() == diagonal.keys()
     base.weights_sha256 = "other"
     with pytest.raises(DataError):
@@ -270,3 +271,30 @@ def test_parity_rule() -> None:
     assert export.parity(a, a + 0.001)["passed"]
     assert not export.parity(a, a[::-1])["passed"]
     assert not export.parity(a, a + 0.05)["passed"]
+
+
+def test_eligibility_names_why() -> None:
+    from lumen_lab.adapter import run
+
+    assert run.ineligible(False, True) == run.ineligible(True, False) == "no checked rehearsal pack or Fisher file"
+    assert "another rehearsal pack" in run.ineligible(True, True)
+
+
+def test_export_rows_train_on_the_soft_label() -> None:
+    row = {"premise": "p", "claim": "c", "supported": True, "label": 0.97, "weight": 0.94}
+    assert data.parse(row, 1) == Example("p", "c", 0.97, 0.94)
+
+
+def test_ranked_keeps_the_most_helpful_units_until_the_gap_closes() -> None:
+    from lumen_lab.adapter import quant
+
+    nodes = [f"/m/layer.{i}/ffn/MatMul" for i in range(4)]
+    cost = {"/m/layer.0/ffn": 0.01, "/m/layer.1/ffn": 0.05, "/m/layer.2/ffn": 0.002, "/m/layer.3/ffn": 0.03}
+
+    def measure(excluded: list[str]) -> float:
+        return sum(c for u, c in cost.items() if f"{u}/MatMul" not in excluded)
+
+    result = quant.ranked(nodes, measure, 0.03)
+    assert result["order"][:2] == ["/m/layer.1/ffn", "/m/layer.3/ffn"]
+    assert [s["keep_fp32"] for s in result["steps"]] == [["/m/layer.1/ffn"], ["/m/layer.1/ffn", "/m/layer.3/ffn"]]
+    assert result["steps"][-1]["max_gap"] == pytest.approx(0.012)
