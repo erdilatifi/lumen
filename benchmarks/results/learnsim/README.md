@@ -144,7 +144,7 @@ PM-5 again chooses 0.005 (time in violation 0 and final BAcc 69.10). The review 
 
 ## S5b: H7 and H9 on Linux
 
-Run 49693199799 (`learnsim-linux`, pull request 64, commit 0455d6c), rules from the prereg addendum of 2026-12-16, committed before the run. File: `linux-s5b.json`.
+Run 49693199799 (`learnsim-linux`, pull request 64, commit 0455d6c), rules from the prereg addendum of 2026-12-16, committed before the run. File: `linux-s5b-first.json` (renamed after the review rerun).
 
 ```
 lumen-lab learnsim s5b --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/linux-s5b.json
