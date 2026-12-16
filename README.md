@@ -143,7 +143,7 @@ How the pipeline and the crates fit together is on the [architecture page](docs/
 
 **Nothing is shared unless you consent**, claim by claim. Labels, traces and local models are stored in your deployment, and Lumen has no code that uploads labels or share packages. (What a configured language model receives when it writes an answer is set by the collection's LLM policy.)
 
-If you want to contribute reviewed claims to a shared dataset, the Share screen shows each one redacted, exactly as it would be packaged, with the [contributor data agreement](crates/lumen-server/src/share/licence.md) (a draft, not yet legally reviewed). `lumen share preview` and `lumen share package` then write a signed file on your machine; you decide whether to hand it to anyone. The shared service that would receive it does not exist yet. Consent can be withdrawn. Details: [command line](docs/book/src/cli.md#sharing-claims), [ADR 0023](docs/adr/0023-shared-learning-local-side.md).
+If you want to contribute reviewed claims to a shared dataset, the Share screen shows each one redacted, exactly as it would be packaged, with the [contributor data agreement](crates/lumen-server/src/share/licence.md) (a draft, not yet legally reviewed). `lumen share preview` and `lumen share package` then write a signed file on your machine; you decide whether to hand it to anyone. The shared service that would receive it does not exist yet. Consent can be withdrawn. Details: [command line](docs/book/src/cli.md#sharing-claims), [ADR 0023](docs/adr/0023-shared-learning-local-side.md), [tests of what may be packaged](crates/lumen-server/tests/share.rs).
 
 ## Limits
 
