@@ -10,6 +10,7 @@ on:
       - crates/lumen-stats/src/gate.rs
       - crates/lumen-stats/src/recipe.rs
       - crates/lumen-stats/src/memory.rs
+      - crates/lumen-stats/src/rerank.rs
       - crates/lumen-cli/src/learn_engine.rs
       - crates/lumen-cli/src/learn.rs
       - .github/workflows/learnsim-linux.yml
@@ -56,6 +57,11 @@ jobs:
         env:
           LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
         run: uv run lumen-lab learnsim s5b --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/linux-s5b.json
+      - name: S6 L2 re-ranker arm on synthetic retrieval
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: uv run lumen-lab learnsim l2 --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/linux-l2.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: learnsim-linux
@@ -64,3 +70,4 @@ jobs:
             benchmarks/results/learnsim/linux-v2-rerun.json
             benchmarks/results/learnsim/linux-s5.json
             benchmarks/results/learnsim/linux-s5b.json
+            benchmarks/results/learnsim/linux-l2.json

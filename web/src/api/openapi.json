@@ -548,6 +548,33 @@
         }
       }
     },
+    "/v1/feedback/signals": {
+      "post": {
+        "tags": [],
+        "operationId": "source_signal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceSignalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSignalReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/indexes/{id}/chunks": {
       "get": {
         "tags": [],
@@ -5446,6 +5473,40 @@
           "tokens": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "SourceSignalBody": {
+        "type": "object",
+        "required": [
+          "trace_id",
+          "kind",
+          "source"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SourceSignalReply": {
+        "type": "object",
+        "required": [
+          "trace_id",
+          "explored"
+        ],
+        "properties": {
+          "explored": {
+            "type": "boolean"
+          },
+          "trace_id": {
+            "type": "string"
           }
         }
       },

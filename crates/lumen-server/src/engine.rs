@@ -231,11 +231,18 @@ impl Engine {
         entries.join(";")
     }
 
-    pub fn write_trace(self: &Arc<Self>, trace: TraceRecord, claims: Vec<ClaimRecord>) {
+    pub fn write_trace(
+        self: &Arc<Self>,
+        trace: TraceRecord,
+        claims: Vec<ClaimRecord>,
+        exposures: Vec<lumen_store::Exposure>,
+    ) {
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
                 tracing::warn!(error = %e, "failed to write trace");
+            } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
+                tracing::warn!(error = %e, "failed to write retrieval features");
             }
         });
     }

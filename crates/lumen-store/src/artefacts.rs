@@ -474,6 +474,28 @@ impl Store {
         }))
     }
 
+    pub fn take_holdout_query(&self, scope: &str, budget: u32) -> Result<Option<Vec<String>>> {
+        let Some((id, claims, used)) = self.active_holdout(scope)? else {
+            return Ok(None);
+        };
+        if used >= budget {
+            return Ok(None);
+        }
+        self.write()
+            .execute(
+                "UPDATE holdouts SET queries_used = ?2 WHERE id = ?1",
+                params![id, used + 1],
+            )
+            .map_err(db)?;
+        Ok(Some(claims))
+    }
+
+    pub fn noise_charge(&self, settings: &LearnSettings) -> Result<f64> {
+        let mut settings = *settings;
+        settings.miss_upper = settings.miss_upper.or(self.last_miss_upper()?);
+        Ok(settings.charge())
+    }
+
     fn holdout_for(
         &self,
         scope: &str,

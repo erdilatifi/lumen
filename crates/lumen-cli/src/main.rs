@@ -808,6 +808,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             action: learn::LearnAction::Calibrate { input },
         } => return learn::print(learn::calibrate(input)),
         Command::Learn {
+            action: learn::LearnAction::Rerank { input },
+        } => return learn::print(learn::rerank(input)),
+        Command::Learn {
             action: learn::LearnAction::Memory { input },
         } => return learn::print(learn::memory(input)),
         Command::Learn {
@@ -1371,19 +1374,30 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             learn::print(learn::labels_report(&store, &args))
         }
         Command::Learn {
-            action:
-                action @ (learn::LearnAction::Update
-                | learn::LearnAction::Status
-                | learn::LearnAction::Artefacts),
+            action: action @ (learn::LearnAction::Status | learn::LearnAction::Artefacts),
         } => {
             let db = config.db_path();
             anyhow::ensure!(db.is_file(), "no database at {}", db.display());
             let store = lumen_store::Store::open(&db)?;
             learn::print(match action {
-                learn::LearnAction::Update => learn_engine::update(&store),
                 learn::LearnAction::Status => learn_engine::status(&store),
                 _ => learn_engine::artefacts(&store),
             })
+        }
+        Command::Learn {
+            action: learn::LearnAction::Update,
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let engine = Engine::new(config)?;
+            let calibration = learn_engine::update(&engine.store)?;
+            let reranker =
+                lumen_server::rerank::update(&engine, &lumen_store::LearnSettings::default())
+                    .await?;
+            learn::print(Ok(serde_json::json!({
+                "calibration": calibration,
+                "reranker": reranker,
+            })))
         }
         Command::Learn {
             action: learn::LearnAction::Consolidate,

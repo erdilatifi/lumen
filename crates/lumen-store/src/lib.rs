@@ -7,6 +7,7 @@ mod memory;
 mod meta;
 mod qdrant;
 mod records;
+mod rerank;
 mod review;
 mod sampling;
 mod vector;
@@ -30,6 +31,7 @@ pub use memory::{
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
+pub use rerank::{COPY_SPAN, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RerankCandidate};
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};

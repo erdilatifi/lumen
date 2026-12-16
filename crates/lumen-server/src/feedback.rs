@@ -72,3 +72,24 @@ pub fn record_claims(
         recorded,
     })
 }
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct SourceSignalBody {
+    pub trace_id: String,
+    pub kind: String,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SourceSignalReply {
+    pub trace_id: String,
+    pub explored: bool,
+}
+
+pub fn record_signal(store: &Store, body: &SourceSignalBody) -> Result<SourceSignalReply> {
+    let signal = store.record_source_signal(&body.trace_id, &body.kind, &body.source)?;
+    Ok(SourceSignalReply {
+        trace_id: signal.trace_id,
+        explored: signal.explored,
+    })
+}

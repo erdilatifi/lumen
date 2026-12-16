@@ -25,6 +25,7 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `cpu_budget` | integer 1 to 256 | `LUMEN_CPU_BUDGET` |
 | `onnx_threads` | integer 1 to 256 | `LUMEN_ONNX_THREADS` |
 | `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
+| `learning.explore` | `true` or `false` | `LUMEN_LEARNING_EXPLORE` |
 | `learning.retention_days` | integer 0 to 36500 | `LUMEN_LEARNING_RETENTION_DAYS` |
 | `proxy.collections` | quoted comma list | `LUMEN_PROXY_COLLECTIONS` |
 | `proxy.max_passages` | integer 1 to 256 | `LUMEN_PROXY_MAX_PASSAGES` |
@@ -100,6 +101,7 @@ Probes are mutated copies of trusted supported claims, kept apart from claims an
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |
 | `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |
 | `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly run off. |
 | `LUMEN_LEARNING_CONSOLIDATE_HOUR` | `2` | UTC hour of the run, 0 to 23. |
@@ -118,6 +120,10 @@ Probes are mutated copies of trusted supported claims, kept apart from claims an
 | `learning.retention_days` | `LUMEN_LEARNING_RETENTION_DAYS` | `90` | Delete claim rows and signals older than this many days, and the stored traces of verify and proxy requests. `0` keeps everything. |
 
 Per-collection calibration and cuts are learned from the audit-drawn, trusted labels. A label given in the review queue starts the step in the background, and `lumen learn update` runs it on demand; `lumen learn status` shows each collection's cuts and alarms, and `lumen learn artefacts` shows every stored artefact with its gate report. The champion cut is recorded and shown; it does not change the verdict of any answer in this version. It can only tighten: the label-noise charge (at least 0.055) is above the 5% risk cap, so no looser cut can be certified (design section 5.8). When the drift monitor alarms, the champion pointer goes back to the shipped cut and new claims of that collection are audit-drawn twice as often for 30 days.
+
+Retrieval can learn a re-ranker per collection from review labels: a small weighted sum of features added to today's score, fitted on pairs of chunks that did and did not hold confirmed evidence. Its weights start at zero, which is today's ranking, and it is served only as a champion artefact. A candidate needs a replay gate (confirmed evidence in the context must not drop and must rise, one-sided McNemar p below 0.05) and then the end-to-end risk gate, which reruns the checker on the re-ranked context. In this version the label-noise charge (at least 0.055) is above the 5% risk cap, so that second gate refuses every candidate and the ranking never changes. `lumen learn update` and the nightly run fit and gate candidates.
+
+Each answer stores the features of the chunks it retrieved, in the local database. Opening or copying a source in the web app is stored too. Without `LUMEN_LEARNING_EXPLORE` those two signals are never used, because clicks on an unshuffled list cannot tell position from relevance. With it, a swap changes which source is listed first, so the text an answer is written from can differ.
 
 Pruning runs at start and then hourly while the server or the proxy runs. It never deletes a claim that has a review label or is part of a holdout, nor the trace and signals of such a claim. Traces of answers and retrievals are not deleted.
 

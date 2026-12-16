@@ -121,6 +121,18 @@ impl Run<'_> {
         ))
     }
 
+    async fn rerank(&self) -> Result<String> {
+        let reports = crate::rerank::update(&self.engine, &LearnSettings::default()).await?;
+        let promoted = reports
+            .iter()
+            .filter(|r| r["report"]["passed"].as_bool() == Some(true))
+            .count();
+        Ok(format!(
+            "{} re-rankers fitted, {promoted} promoted",
+            reports.len()
+        ))
+    }
+
     fn calibration(&self) -> Result<String> {
         let reports = self
             .engine
@@ -383,6 +395,10 @@ async fn steps(
     if run.may("labels") {
         let result = run.labels();
         run.outcome("labels", result);
+    }
+    if run.may("rerank") {
+        let result = run.rerank().await;
+        run.outcome("rerank", result);
     }
     if run.may("replay") {
         run.push(

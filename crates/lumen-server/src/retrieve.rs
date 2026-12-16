@@ -18,6 +18,7 @@ use utoipa::ToSchema;
 
 use crate::engine::Engine;
 use crate::ingest::indexed_text;
+use crate::rerank::{self, Observe};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct RetrieveRequest {
@@ -60,6 +61,8 @@ pub struct Retrieval {
     pub valid_at: Option<String>,
     #[serde(skip)]
     pub chunks: HashMap<String, Chunk>,
+    #[serde(skip)]
+    pub exposures: Vec<lumen_store::Exposure>,
 }
 
 pub const MAX_QUERY_CHARS: usize = 2000;
@@ -94,6 +97,14 @@ impl Engine {
     }
 
     pub async fn retrieve(self: &Arc<Self>, req: &RetrieveRequest) -> Result<Retrieval> {
+        self.retrieve_observed(req, None).await
+    }
+
+    pub async fn retrieve_observed(
+        self: &Arc<Self>,
+        req: &RetrieveRequest,
+        observe: Option<&Observe>,
+    ) -> Result<Retrieval> {
         let total = Instant::now();
         let query = req.query.trim();
         if query.is_empty() || query.chars().count() > MAX_QUERY_CHARS {
@@ -328,13 +339,31 @@ impl Engine {
             timings.rerank_ms = ms(t);
         }
 
+        let rrf_k = r.rrf_k;
+        let learned = self.store.champion_weights(&collection.id)?;
+        let mut features = Vec::new();
+        if (learned.is_some() || observe.is_some()) && !hits.is_empty() {
+            features = rerank::features(&self.store, &index.info.id, &hits, now_ms())?;
+        }
+        if let Some(w) = learned
+            && !hits.is_empty()
+        {
+            rerank::apply(&mut hits, &mut features, &w, rrf_k);
+        }
+
         let stale: HashSet<String> = hits
             .iter()
             .filter(|h| timeline.stale(&h.chunk.document_id, &h.document_uri))
             .map(|h| h.chunk.document_id.clone())
             .collect();
         if !stale.is_empty() {
-            hits.sort_by_key(|h| stale.contains(&h.chunk.document_id));
+            if features.is_empty() {
+                hits.sort_by_key(|h| stale.contains(&h.chunk.document_id));
+            } else {
+                let mut paired: Vec<_> = hits.drain(..).zip(features.drain(..)).collect();
+                paired.sort_by_key(|p| stale.contains(&p.0.chunk.document_id));
+                (hits, features) = paired.into_iter().unzip();
+            }
             for (i, h) in hits.iter_mut().enumerate() {
                 h.rank = i;
             }
@@ -370,6 +399,17 @@ impl Engine {
                 &mut chunks,
             )?;
         }
+        let explored = observe.is_some_and(|o| o.explore);
+        let swaps = match observe {
+            Some(o) if o.explore => rerank::explore(&mut sources, &o.seed, |a, b| {
+                stale.contains(&a.document_id) == stale.contains(&b.document_id)
+            }),
+            _ => vec![None; sources.len()],
+        };
+        let exposures = match observe {
+            Some(_) => rerank::exposures(&hits, &features, &sources, &swaps, explored, rrf_k),
+            None => Vec::new(),
+        };
         let in_context: HashSet<&str> = sources
             .iter()
             .flat_map(|s| s.chunk_ids.iter().map(String::as_str))
@@ -406,6 +446,7 @@ impl Engine {
             stale: stale.into_iter().collect(),
             valid_at: valid_at.map(iso_time),
             chunks,
+            exposures,
         })
     }
 

@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUp, CircleSlash, FileX, Orbit, Quote, ScanSearch, ScrollText, ShieldCheck, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { SourceSignalKind } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
@@ -60,6 +61,13 @@ function highlight(text: string, needles: string[]) {
   return out;
 }
 
+function sendSignal(state: { done?: { trace_id: string } | null }, kind: SourceSignalKind, tag: string) {
+  if (!state.done || backend().mode !== "live") return;
+  backend()
+    .signal(state.done.trace_id, kind, tag)
+    .catch(() => undefined);
+}
+
 function SourceCard({
   source,
   hit,
@@ -67,6 +75,7 @@ function SourceCard({
   active,
   focused,
   onSelect,
+  onCopy,
 }: {
   source: Source;
   hit?: Hit;
@@ -74,6 +83,7 @@ function SourceCard({
   active: boolean;
   focused: boolean;
   onSelect: () => void;
+  onCopy: () => void;
 }) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -84,6 +94,7 @@ function SourceCard({
     <li
       ref={ref}
       {...tilt}
+      onCopy={onCopy}
       className={cn(
         "tilt animate-rise border bg-surface/70 p-3 backdrop-blur-sm",
         active ? "glow-dense border-fg" : focused ? "border-fg/50" : "border-line hover:border-line-strong",
@@ -181,7 +192,10 @@ export function AnswerPanel({
       answer={state.answer}
       claims={state.claims}
       streaming={streaming}
-      onCite={(t) => setActiveTag(activeTag === t ? null : t)}
+      onCite={(t) => {
+        if (activeTag !== t) sendSignal(state, "open_source", t);
+        setActiveTag(activeTag === t ? null : t);
+      }}
       activeTag={activeTag}
       onFocusClaim={setFocus}
       suspect={state.retrieval?.suspect ?? []}
@@ -453,7 +467,11 @@ export function AskScreen() {
                 evidence={evidenceFor(s.tag)}
                 active={activeTag === s.tag}
                 focused={!!focus?.cited.includes(s.tag)}
-                onSelect={() => setActiveTag(activeTag === s.tag ? null : s.tag)}
+                onSelect={() => {
+                  if (activeTag !== s.tag) sendSignal(state, "open_source", s.tag);
+                  setActiveTag(activeTag === s.tag ? null : s.tag);
+                }}
+                onCopy={() => sendSignal(state, "copy_span", s.tag)}
               />
             ))}
           </ul>

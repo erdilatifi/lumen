@@ -85,6 +85,14 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
         input: String,
     },
     #[command(
+        about = "Fit, replay-gate and apply the retrieval re-ranker on JSON without a database",
+        long_about = "Fit the pairwise logistic re-ranker on logged retrieval features, replay the holdout queries, and rank further queries, all from JSON.\n\nINPUT is {\"calls\": [{\"train\": [Q], \"holdout\": [Q], \"rank\": [Q], \"champion\": [7 weights]}]}, where Q is {\"candidates\": [{\"base\", \"x\": [dense, bm25, rank, cross, support, age, affinity], \"position\", \"explored\", \"pair\", \"swapped\"}], \"judged\": [{\"candidate\", \"relevant\", \"weight\"}], \"clicks\": [candidate], \"context\": k}. Each result has weights, propensities, train_pairs, replay and one ranking per rank query. Exit codes: 0 done, 2 input error."
+    )]
+    Rerank {
+        #[arg(help = "A JSON file, or - for stdin")]
+        input: String,
+    },
+    #[command(
         about = "Run the memory and error-routing rules on JSON",
         long_about = "Run the episodic-memory rules and the error-routing table on JSON and print the result.\n\nINPUT is {\"entries\": [{\"entry\": {\"supported\", \"supporting_blind\", \"pessimistic\"}, \"shipped_supported\", \"active_labellers\"}], \"routes\": [{\"label_supported\", \"shipped_supported\", \"shown\", \"several_claims\", \"near_threshold\"}], \"gates\": [[true, false]]}. Each gate is the serving gate over audited memory flips in label order, true where the remembered verdict was right. Exit codes: 0 done, 2 input error."
     )]
@@ -237,6 +245,10 @@ fn decision_json(d: Decision) -> Value {
 
 pub fn calibrate(path: &str) -> Result<Value> {
     crate::learn_engine::calibrate(&read(path)?)
+}
+
+pub fn rerank(path: &str) -> Result<Value> {
+    crate::learn_engine::rerank(&read(path)?)
 }
 
 pub fn memory(path: &str) -> Result<Value> {
