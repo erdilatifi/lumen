@@ -83,11 +83,11 @@
    ],
    "domains": {
     "claim-check": {
-     "accept_threshold": 0.97,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 2.5,
-     "rereview": 0.16
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "rag-qa": {
      "accept_threshold": 0.95,
@@ -97,11 +97,11 @@
      "rereview": 0.2
     },
     "summarisation": {
-     "accept_threshold": 0.98,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 2.5,
-     "rereview": 0.16
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 4,
@@ -157,21 +157,21 @@
     }
    ],
    "peak_mb": {
-    "lumen": 64.2,
-    "python": 64.8
+    "lumen": 63.3,
+    "python": 64.1
    },
    "queries": {
-    "claim-check": 8,
-    "overall": 8,
-    "rag-qa": 8,
-    "summarisation": 8
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
-    "accept_threshold": 0.97,
+    "accept_threshold": 0.95,
     "audit_p": 0.02,
     "eta": 0.005,
-    "prior_strength": 2.5,
-    "rereview": 0.16
+    "prior_strength": 10.0,
+    "rereview": 0.2
    }
   },
   {
@@ -249,10 +249,10 @@
    ],
    "domains": {
     "claim-check": {
-     "accept_threshold": 0.96,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.0025,
-     "prior_strength": 4.0,
+     "eta": 0.005,
+     "prior_strength": 10.0,
      "rereview": 0.2
     },
     "rag-qa": {
@@ -265,9 +265,9 @@
     "summarisation": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.0025,
-     "prior_strength": 8.0,
-     "rereview": 0.1
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 5,
@@ -323,21 +323,21 @@
     }
    ],
    "peak_mb": {
-    "lumen": 64.4,
-    "python": 65.0
+    "lumen": 63.5,
+    "python": 64.3
    },
    "queries": {
-    "claim-check": 10,
-    "overall": 10,
-    "rag-qa": 10,
-    "summarisation": 10
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
-    "audit_p": 0.025,
-    "eta": 0.00125,
-    "prior_strength": 6.4,
-    "rereview": 0.05
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 10.0,
+    "rereview": 0.2
    }
   },
   {
@@ -415,11 +415,11 @@
    ],
    "domains": {
     "claim-check": {
-     "accept_threshold": 0.96,
-     "audit_p": 0.04,
-     "eta": 0.004,
-     "prior_strength": 4.0,
-     "rereview": 0.1
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "rag-qa": {
      "accept_threshold": 0.95,
@@ -429,11 +429,11 @@
      "rereview": 0.2
     },
     "summarisation": {
-     "accept_threshold": 0.96,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 5.0,
-     "rereview": 0.1
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 5,
@@ -489,21 +489,21 @@
     }
    ],
    "peak_mb": {
-    "lumen": 64.1,
-    "python": 64.6
+    "lumen": 63.3,
+    "python": 64.0
    },
    "queries": {
-    "claim-check": 10,
-    "overall": 10,
-    "rag-qa": 10,
-    "summarisation": 10
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
-    "accept_threshold": 0.96,
+    "accept_threshold": 0.95,
     "audit_p": 0.02,
     "eta": 0.005,
-    "prior_strength": 5.0,
-    "rereview": 0.1
+    "prior_strength": 10.0,
+    "rereview": 0.2
    }
   },
   {
@@ -582,24 +582,24 @@
    "domains": {
     "claim-check": {
      "accept_threshold": 0.95,
-     "audit_p": 0.025,
-     "eta": 0.0025,
-     "prior_strength": 8.0,
-     "rereview": 0.16
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "rag-qa": {
      "accept_threshold": 0.95,
-     "audit_p": 0.03125,
-     "eta": 0.00125,
-     "prior_strength": 5.12,
-     "rereview": 0.3125
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "summarisation": {
      "accept_threshold": 0.95,
-     "audit_p": 0.03125,
-     "eta": 0.00125,
-     "prior_strength": 5.12,
-     "rereview": 0.3125
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 5,
@@ -655,21 +655,21 @@
     }
    ],
    "peak_mb": {
-    "lumen": 64.2,
-    "python": 64.6
+    "lumen": 63.4,
+    "python": 64.1
    },
    "queries": {
-    "claim-check": 10,
-    "overall": 10,
-    "rag-qa": 10,
-    "summarisation": 10
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
-    "audit_p": 0.03125,
-    "eta": 0.00125,
-    "prior_strength": 5.12,
-    "rereview": 0.3125
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 10.0,
+    "rereview": 0.2
    }
   },
   {
@@ -750,22 +750,22 @@
      "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 4.0,
-     "rereview": 0.4
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "rag-qa": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 4.0,
-     "rereview": 0.4
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "summarisation": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 4.0,
-     "rereview": 0.4
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 5,
@@ -821,14 +821,14 @@
     }
    ],
    "peak_mb": {
-    "lumen": 65.7,
-    "python": 65.6
+    "lumen": 64.6,
+    "python": 64.6
    },
    "queries": {
-    "claim-check": 10,
-    "overall": 10,
-    "rag-qa": 10,
-    "summarisation": 10
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
@@ -913,10 +913,10 @@
    ],
    "domains": {
     "claim-check": {
-     "accept_threshold": 0.97,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.01,
-     "prior_strength": 5.0,
+     "eta": 0.005,
+     "prior_strength": 10.0,
      "rereview": 0.2
     },
     "rag-qa": {
@@ -927,11 +927,11 @@
      "rereview": 0.2
     },
     "summarisation": {
-     "accept_threshold": 0.97,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.0125,
-     "prior_strength": 5.0,
-     "rereview": 0.05
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 4,
@@ -987,20 +987,20 @@
     }
    ],
    "peak_mb": {
-    "lumen": 65.5,
-    "python": 65.5
+    "lumen": 64.8,
+    "python": 64.5
    },
    "queries": {
-    "claim-check": 8,
-    "overall": 8,
-    "rag-qa": 8,
-    "summarisation": 8
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
-    "accept_threshold": 0.97,
+    "accept_threshold": 0.95,
     "audit_p": 0.02,
-    "eta": 0.01,
-    "prior_strength": 5.0,
+    "eta": 0.005,
+    "prior_strength": 10.0,
     "rereview": 0.2
    }
   },
@@ -1082,22 +1082,22 @@
      "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 2.5,
-     "rereview": 0.25
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "rag-qa": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 5.0,
-     "rereview": 0.25
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "summarisation": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 5.0,
-     "rereview": 0.25
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 3,
@@ -1153,14 +1153,14 @@
     }
    ],
    "peak_mb": {
-    "lumen": 66.0,
-    "python": 66.0
+    "lumen": 64.8,
+    "python": 64.6
    },
    "queries": {
-    "claim-check": 6,
-    "overall": 6,
-    "rag-qa": 6,
-    "summarisation": 6
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
@@ -1260,10 +1260,10 @@
     },
     "summarisation": {
      "accept_threshold": 0.95,
-     "audit_p": 0.04,
-     "eta": 0.01,
-     "prior_strength": 5.0,
-     "rereview": 0.25
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 4,
@@ -1319,21 +1319,21 @@
     }
    ],
    "peak_mb": {
-    "lumen": 65.8,
-    "python": 65.8
+    "lumen": 64.6,
+    "python": 64.3
    },
    "queries": {
-    "claim-check": 8,
-    "overall": 8,
-    "rag-qa": 8,
-    "summarisation": 8
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
-    "audit_p": 0.04,
-    "eta": 0.01,
-    "prior_strength": 5.0,
-    "rereview": 0.25
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 10.0,
+    "rereview": 0.2
    }
   },
   {
@@ -1420,15 +1420,15 @@
     "rag-qa": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.00625,
-     "prior_strength": 5.0,
+     "eta": 0.005,
+     "prior_strength": 10.0,
      "rereview": 0.2
     },
     "summarisation": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.00625,
-     "prior_strength": 5.0,
+     "eta": 0.005,
+     "prior_strength": 10.0,
      "rereview": 0.2
     }
    },
@@ -1485,20 +1485,20 @@
     }
    ],
    "peak_mb": {
-    "lumen": 65.9,
-    "python": 65.6
+    "lumen": 64.9,
+    "python": 64.9
    },
    "queries": {
-    "claim-check": 6,
-    "overall": 6,
-    "rag-qa": 6,
-    "summarisation": 6
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
     "audit_p": 0.02,
-    "eta": 0.00625,
-    "prior_strength": 5.0,
+    "eta": 0.005,
+    "prior_strength": 10.0,
     "rereview": 0.2
    }
   },
@@ -1577,25 +1577,25 @@
    ],
    "domains": {
     "claim-check": {
-     "accept_threshold": 0.99,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.004,
-     "prior_strength": 4.0,
-     "rereview": 0.4
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "rag-qa": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 8.0,
+     "prior_strength": 10.0,
      "rereview": 0.2
     },
     "summarisation": {
-     "accept_threshold": 0.97,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.004,
-     "prior_strength": 8.0,
-     "rereview": 0.4
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
     }
    },
    "evaluated": 4,
@@ -1651,14 +1651,14 @@
     }
    ],
    "peak_mb": {
-    "lumen": 66.2,
-    "python": 66.0
+    "lumen": 64.9,
+    "python": 64.7
    },
    "queries": {
-    "claim-check": 8,
-    "overall": 8,
-    "rag-qa": 8,
-    "summarisation": 8
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
@@ -1743,11 +1743,11 @@
    ],
    "domains": {
     "claim-check": {
-     "accept_threshold": 0.97,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
      "eta": 0.005,
-     "prior_strength": 2.5,
-     "rereview": 0.25
+     "prior_strength": 10.0,
+     "rereview": 0.2
     },
     "rag-qa": {
      "accept_threshold": 0.95,
@@ -1759,8 +1759,8 @@
     "summarisation": {
      "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.00625,
-     "prior_strength": 2.5,
+     "eta": 0.005,
+     "prior_strength": 10.0,
      "rereview": 0.2
     }
    },
@@ -1817,14 +1817,14 @@
     }
    ],
    "peak_mb": {
-    "lumen": 65.6,
-    "python": 65.4
+    "lumen": 64.7,
+    "python": 64.5
    },
    "queries": {
-    "claim-check": 8,
-    "overall": 8,
-    "rag-qa": 8,
-    "summarisation": 8
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
     "accept_threshold": 0.95,
@@ -1837,10 +1837,10 @@
   {
    "domains": {
     "claim-check": {
-     "accept_threshold": 0.97,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.01,
-     "prior_strength": 5.0,
+     "eta": 0.005,
+     "prior_strength": 10.0,
      "rereview": 0.2
     },
     "rag-qa": {
@@ -1851,10 +1851,10 @@
      "rereview": 0.2
     },
     "summarisation": {
-     "accept_threshold": 0.97,
+     "accept_threshold": 0.95,
      "audit_p": 0.02,
-     "eta": 0.008,
-     "prior_strength": 2.5,
+     "eta": 0.005,
+     "prior_strength": 10.0,
      "rereview": 0.2
     }
    },
@@ -1911,20 +1911,20 @@
     }
    ],
    "peak_mb": {
-    "lumen": 66.0,
-    "python": 65.9
+    "lumen": 65.0,
+    "python": 64.8
    },
    "queries": {
-    "claim-check": 8,
-    "overall": 8,
-    "rag-qa": 8,
-    "summarisation": 8
+    "claim-check": 0,
+    "overall": 0,
+    "rag-qa": 0,
+    "summarisation": 0
    },
    "winner": {
-    "accept_threshold": 0.97,
+    "accept_threshold": 0.95,
     "audit_p": 0.02,
-    "eta": 0.01,
-    "prior_strength": 5.0,
+    "eta": 0.005,
+    "prior_strength": 10.0,
     "rereview": 0.2
    }
   }
@@ -1958,5 +1958,5 @@
   2
  ],
  "shards": "benchmarks/results/aggrefact-2026-12-13-combiner-run1-shards",
- "wall_seconds": 598
+ "wall_seconds": 390
 }

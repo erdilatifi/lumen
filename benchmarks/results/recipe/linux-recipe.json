@@ -1,10 +1,10 @@
 {
  "domains": {
   "claim-check": {
-   "accept_threshold": 0.97,
+   "accept_threshold": 0.95,
    "audit_p": 0.02,
-   "eta": 0.01,
-   "prior_strength": 5.0,
+   "eta": 0.005,
+   "prior_strength": 10.0,
    "rereview": 0.2
   },
   "rag-qa": {
@@ -15,17 +15,17 @@
    "rereview": 0.2
   },
   "summarisation": {
-   "accept_threshold": 0.97,
+   "accept_threshold": 0.95,
    "audit_p": 0.02,
-   "eta": 0.008,
-   "prior_strength": 2.5,
+   "eta": 0.005,
+   "prior_strength": 10.0,
    "rereview": 0.2
   }
  },
  "evidence": {
   "h8": "fail",
   "results": "benchmarks/results/recipe/linux-h8.json",
-  "sha256": "761180cb1dd0f640393a35033871444aefe373062f347ce85358e357c0cbcea9"
+  "sha256": "ceccfee9ec3d62d069cbb802fd7467524fb23492fc792a2a97fbc7becb00238a"
  },
  "fixed": {
   "active_weight": "uncertainty",
@@ -41,10 +41,10 @@
  "format": "lumen-recipe/1",
  "generation": 2,
  "knobs": {
-  "accept_threshold": 0.97,
+  "accept_threshold": 0.95,
   "audit_p": 0.02,
-  "eta": 0.01,
-  "prior_strength": 5.0,
+  "eta": 0.005,
+  "prior_strength": 10.0,
   "rereview": 0.2
  },
  "parent": null

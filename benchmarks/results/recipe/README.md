@@ -1,6 +1,6 @@
 # Recipe evolution and H8 (S10)
 
-Preregistration: `docs/prereg/2026-12-16-recipe-h8.md`. Run: `lumen-lab recipe h8` on Linux CI (`recipe-linux.yml`, run 49893148347), 598 s, seeds 0 to 2 for the search and 0 to 4 for the held-out cells. Files: `linux-h8.json` (every fold, winner and cell) and `linux-recipe.json` (the shipped artefact).
+Preregistration: `docs/prereg/2026-12-16-recipe-h8.md`. Run: `lumen-lab recipe h8` on Linux CI (`recipe-linux.yml`). The committed files come from the review rerun, run 49906284941 at 4b66eb4, 390 s; the first run was 49893148347 (598 s). Both use seeds 0 to 2 for the search and 0 to 4 for the held-out cells. Files: `linux-h8.json` (every fold, winner and cell) and `linux-recipe.json` (the shipped artefact).
 
 ## H8: fail
 
@@ -12,17 +12,17 @@ The comparison cannot separate recipes on this data:
 - The area under the curve is identical in all 55 cells (difference 0.0).
 - In the committed dev shards no claim the checker called supported scores below 0.55, so a cut between 0.5 and 0.55 changes no verdict. The `l1` arm can only tighten (the loosening path is closed, design 5.8).
 
-So the fold winners and the domain elites are choices among ties. They carry no evidence that they learn faster than the shipped recipe.
+In the first run the fold winners and domain elites were choices among ties, picked by Thresholdout noise (see the review rerun below). After the fix every winner and every elite is the shipped recipe.
 
-The preregistration allows no rerun for a degenerate metric, and none was made.
+The preregistration allows no rerun for a degenerate metric, and none was made for that reason. One rerun was made for a code defect, as recorded below.
 
 ## The artefact
 
-`linux-recipe.json` records `"h8": "fail"`. Staged in a deployment it shadows and is then refused at gate G4, so the shipped recipe stays. `the_shipped_artefact_is_refused_because_h8_failed` in `crates/lumen-store/src/artefacts/recipes/tests.rs` checks that with this file.
+`linux-recipe.json` records `"h8": "fail"`; its knobs and every domain entry are the shipped recipe. Staged in a deployment it shadows and is then refused at gate G4, so the shipped recipe stays. `the_shipped_artefact_is_refused_because_h8_failed` in `crates/lumen-store/src/artefacts/recipes/tests.rs` checks that with this file.
 
 ## Memory
 
-Peak resident size per process: Python 66 MB, `lumen` 66 MB, against the 2.0 GB limit.
+Peak resident size per process in the rerun: Python 65 MB, `lumen` 65 MB, against the 2.0 GB limit (first run: 66 MB each).
 
 ## Review rerun
 
@@ -40,3 +40,7 @@ Written before the rerun. The S10 review found a code defect in selection, so un
 - The lowest score of a claim the checker called supported is 0.5503, so a cut below 0.55 changes no verdict, and the loosening path is closed (design 5.8).
 
 So the ties are not a coarse metric or a wrong target. With perfect labels and far more than 200 of them, a single tightening cut per collection cannot reliably beat the shipped verdicts on these dev shards, and the oracle arm, which defines the target, cannot either. Every recipe meets the target before its first label because there is nothing left for this learner to gain. This is a ceiling of the L1 learner on this data. A recipe comparison that can pass needs a learner that can move verdicts by more than the margin, such as the S7 adapter (L3), and that needs a new dated preregistration.
+
+### Rerun result
+
+Run 49906284941 at 4b66eb4, with nothing changed but the fix. H8 still fails: mean labels saved 0.0, 95% interval [0.0, 0.0], 55 cells, all met before any label, none censored, area difference 0.0. Every fold winner (11 folds and the shipping search) and every domain elite is the shipped recipe (κ 10, τ 0.95, re-review 0.2, η 0.005, audit 0.02), and no guard spent a holdout query, because no candidate beat the shipped recipe on training fitness. The same job recomputed `headroom.json` and it matched the committed file byte for byte.
