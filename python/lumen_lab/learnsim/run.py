@@ -515,18 +515,26 @@ def cmd_s7(args: argparse.Namespace) -> None:
     fetch_base(folder)
     pool = load_pool(shards)
     texts = s7.pairs_for(shards, pool, s7.dataset_rows(shards))
-    learner = s7.Learner(folder, args.mode)
+    stages: list[int] = []
     if args.mode == "head":
+        learner = s7.Learner(folder, args.mode)
         results = s7.run_head(
             shards, cli, learner, texts, args.seeds, lambda: estimator_coverage(shards, cli, args.seeds)
         )
         summary = {k: results[k]["passes"] for k in ("h2", "h3", "h5", "h9")}
     else:
-        results = {"pm6": s7.run_heavy(shards, cli, learner, texts, args.seeds[0])}
+        predict = s7.isolated(folder, args.mode, stages)
+        results = {"pm6": s7.run_heavy(shards, cli, predict, texts, args.seeds[0])}
         summary = results["pm6"]["first_pass"]
     write(
         Path(args.out),
-        {"provenance": provenance(shards), "mode": args.mode, "peak_rss_bytes": peak_rss(), "s7": results},
+        {
+            "provenance": provenance(shards),
+            "mode": args.mode,
+            "peak_rss_bytes": peak_rss(),
+            "stage_peak_rss_bytes": stages,
+            "s7": results,
+        },
     )
     print(json.dumps(summary))
 

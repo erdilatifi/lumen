@@ -114,6 +114,7 @@ class Learner:
         self.base = self.load()
         self.start = self.head_state()
         self.cache: dict[Pair, Any] = {}
+        self.dirty = False
 
     def load(self) -> Any:
         from lumen_lab.adapter.model import load_base
@@ -125,7 +126,10 @@ class Learner:
 
     def reset(self) -> None:
         if self.mode != "head":
-            self.base = self.load()
+            if self.dirty:
+                self.base = None
+                self.base = self.load()
+                self.dirty = False
             return
         with self.torch.no_grad():
             for name, p in self.base.model.named_parameters():
@@ -149,6 +153,7 @@ class Learner:
         self.reset()
         adapter, _ = train.train(self.base, rows, [], None, train.Settings(mode=self.mode, seed=seed), self.cache)
         adapter.merge()
+        self.dirty = True
 
     def probabilities(self, pairs: Sequence[Pair], batch: int = 16) -> list[float]:
         from lumen_lab.adapter.model import encode
@@ -288,8 +293,37 @@ def take(labels: list[tuple[int, Claim, bool]], n: int | None) -> list[tuple[int
     return labels if n is None else labels[:n]
 
 
+Predict = Callable[[Sequence[Example] | None, Sequence[Pair], int], list[float]]
+
+
+def predictor(learner: Learner) -> Predict:
+    def predict(rows: Sequence[Example] | None, pairs: Sequence[Pair], seed: int) -> list[float]:
+        if rows is None:
+            learner.reset()
+        else:
+            learner.train(rows, seed)
+        return learner.probabilities(pairs)
+
+    return predict
+
+
+def stage(folder: Path, mode: str, rows: Sequence[Example] | None, pairs: Sequence[Pair], seed: int) -> list[float]:
+    return predictor(Learner(folder, mode))(rows, pairs, seed)
+
+
+def isolated(folder: Path, mode: str, peaks: list[int]) -> Predict:
+    from lumen_lab.adapter import quant
+
+    def predict(rows: Sequence[Example] | None, pairs: Sequence[Pair], seed: int) -> list[float]:
+        values, peak = quant.in_child(stage, folder, mode, rows, pairs, seed)
+        peaks.append(peak)
+        return list(values)
+
+    return predict
+
+
 def pm6(
-    learner: Learner,
+    predict: Predict,
     labels: list[tuple[int, Claim, bool]],
     collections: Sequence[Collection],
     texts: dict[Key, Pair],
@@ -298,16 +332,15 @@ def pm6(
 ) -> dict[str, Any]:
     holdout = [c for col in collections for c in col.holdout]
     truth = [c.label for c in holdout]
-    base = base_scores(learner, holdout, texts)
-    champion = [int(base[(c.subset, c.index)] >= 0.5) for c in holdout]
+    pairs = [texts[(c.subset, c.index)] for c in holdout]
+    champion = [int(s >= 0.5) for s in predict(None, pairs, seed)]
     recorded = [c.pred for c in holdout]
     out: dict[str, Any] = {"holdout_claims": len(holdout), "checkpoints": {}, "first_pass": None}
     for n in checkpoints:
         part = take(labels, n)
         if n is not None and len(part) < n:
             continue
-        head = trained_scores(learner, part, texts, holdout, seed)
-        preds = [int(head[(c.subset, c.index)] >= 0.5) for c in holdout]
+        preds = [int(s >= 0.5) for s in predict(examples(part, texts), pairs, seed)]
         result = mcnemar(truth, preds, champion)
         out["checkpoints"][str(n or "all")] = {
             "labels": len(part),
@@ -529,7 +562,7 @@ def run_head(
         counts.append(len(released(trace)))
         base = base_scores(learner, every(collections), texts)
         runs.append(arms_of(cli, learner, trace, collections, texts, base, seed))
-        pm.append(pm6(learner, released(trace), collections, texts, seed, CHECKPOINTS))
+        pm.append(pm6(predictor(learner), released(trace), collections, texts, seed, CHECKPOINTS))
     return {
         "h2": {**h2(runs), "trusted_labels": counts, "per_seed": runs},
         "h3": h3(pool, cli, learner, texts, seeds, coverage),
@@ -539,8 +572,8 @@ def run_head(
     }
 
 
-def run_heavy(shards: Path, cli: LumenCli, learner: Learner, texts: dict[Key, Pair], seed: int) -> dict[str, Any]:
+def run_heavy(shards: Path, cli: LumenCli, predict: Predict, texts: dict[Key, Pair], seed: int) -> dict[str, Any]:
     pool = load_pool(shards)
     collections = split(pool, seed)
     trace = simulate(collections, config(seed), cli)
-    return pm6(learner, released(trace), collections, texts, seed, HEAVY_CHECKPOINTS)
+    return pm6(predict, released(trace), collections, texts, seed, HEAVY_CHECKPOINTS)

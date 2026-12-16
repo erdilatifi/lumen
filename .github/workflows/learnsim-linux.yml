@@ -2,6 +2,10 @@ name: learnsim-linux
 
 on:
   workflow_dispatch:
+    inputs:
+      s7_modes:
+        description: S7 modes to measure, as a JSON list
+        default: '["head","bitfit","lora"]'
   pull_request:
     paths:
       - python/lumen_lab/learnsim/**
@@ -79,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [head, bitfit, lora]
+        mode: ${{ fromJSON(inputs.s7_modes || '["head","bitfit","lora"]') }}
     env:
       CARGO_TERM_COLOR: always
     steps:
