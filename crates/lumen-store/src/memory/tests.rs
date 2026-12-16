@@ -370,7 +370,7 @@ fn a_claim_that_yields_no_probe_is_not_picked_again() {
 }
 
 fn served(s: &Store, n: usize, remembered: bool, label: bool) {
-    let mut claim = make(&s, Made::new(n, &format!("Claim {n}."), "supported", None));
+    let mut claim = make(s, Made::new(n, &format!("Claim {n}."), "supported", None));
     let hit = MemoryHit {
         claim_id: "earlier".into(),
         supported: remembered,
