@@ -17,7 +17,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 16] = [
+const MIGRATIONS: [(i64, &str); 17] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -75,6 +75,10 @@ const MIGRATIONS: [(i64, &str); 16] = [
     (
         17,
         include_str!("../../../migrations/sqlite/0017_rerank.sql"),
+    ),
+    (
+        18,
+        include_str!("../../../migrations/sqlite/0018_share.sql"),
     ),
 ];
 const LEASE_MS: i64 = 60_000;
@@ -2309,7 +2313,7 @@ mod tests {
         drop(owner);
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
-        conn.execute_batch("ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 9;")
+        conn.execute_batch("ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 9;")
             .unwrap();
         drop(conn);
         let upgraded = Store::open(&path).unwrap();
@@ -2576,7 +2580,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 5;",
+            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 5;",
         )
         .unwrap();
         drop(conn);
@@ -2651,7 +2655,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 6;",
+            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; PRAGMA user_version = 6;",
         )
         .unwrap();
         drop(conn);

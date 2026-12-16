@@ -5,6 +5,7 @@ pub mod learn;
 pub mod openai;
 pub mod review;
 pub mod routes;
+pub mod share;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -70,7 +71,11 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         review::get_review_settings,
         review::put_review_settings,
         learn::learn_status,
-        learn::learn_artefacts
+        learn::learn_artefacts,
+        share::share_claims,
+        share::share_preview,
+        share::share_consent,
+        share::share_withdraw
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -103,6 +108,12 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         crate::review::ReviewNext,
         crate::review::ReviewSettings,
         learn::LearnArtefacts,
+        share::ShareState,
+        share::ShareItem,
+        share::ShareLicence,
+        share::ShareList,
+        share::SharePreviewBody,
+        share::ShareConsentBody,
         lumen_store::LearnStatus,
         lumen_store::ScopeStatus,
         lumen_store::Interval,
@@ -232,6 +243,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/review/settings",
             get(review::get_review_settings).put(review::put_review_settings),
+        )
+        .route("/v1/share/claims", get(share::share_claims))
+        .route("/v1/claims/{id}/share", post(share::share_preview))
+        .route(
+            "/v1/claims/{id}/consent",
+            axum::routing::put(share::share_consent).delete(share::share_withdraw),
         )
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))

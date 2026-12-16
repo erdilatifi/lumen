@@ -23,3 +23,4 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0017 | [Relevance gate on supported claims, and a lexical correctness judge in the lab](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0017-relevance-gate-and-correctness-judge.md) |
 | 0018 | [Reader, editor and admin roles on API keys](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0018-key-roles.md) |
 | 0019 | [Commercially licensed default models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0019-commercial-default-models.md) |
+| 0023 | [Shared learning starts as a signed local package, opt-in per claim](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0023-shared-learning-local-side.md) |

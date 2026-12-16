@@ -10,6 +10,7 @@ mod records;
 mod rerank;
 mod review;
 mod sampling;
+mod share;
 mod vector;
 
 pub use artefacts::{
@@ -34,6 +35,7 @@ pub use records::*;
 pub use rerank::{COPY_SPAN, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RerankCandidate};
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
+pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 
 pub fn new_id() -> String {

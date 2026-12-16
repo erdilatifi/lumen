@@ -28,6 +28,10 @@ import type {
   ReviewLabelled,
   ReviewNext,
   ReviewSettings,
+  ShareConsentBody,
+  ShareItem,
+  ShareList,
+  SharePreviewBody,
   LearnStatus,
   Settings,
   SystemInfo,
@@ -96,6 +100,10 @@ export interface Backend {
   reviewSettings(): Promise<ReviewSettings>;
   learnStatus(): Promise<LearnStatus>;
   setReviewBudget(dailyBudget: number): Promise<ReviewSettings>;
+  shareClaims(): Promise<ShareList>;
+  sharePreview(claimId: string, body: SharePreviewBody): Promise<ShareItem>;
+  shareConsent(claimId: string, body: ShareConsentBody): Promise<ShareItem>;
+  shareWithdraw(claimId: string): Promise<void>;
 }
 
 export class ApiError extends Error {
@@ -230,6 +238,14 @@ export class LiveBackend implements Backend {
   learnStatus = () => this.request<LearnStatus>("GET", "/v1/learn");
   setReviewBudget = (daily_budget: number) =>
     this.request<ReviewSettings>("PUT", "/v1/review/settings", { daily_budget });
+  shareClaims = () => this.request<ShareList>("GET", "/v1/share/claims");
+  sharePreview = (claimId: string, body: SharePreviewBody) =>
+    this.request<ShareItem>("POST", `/v1/claims/${claimId}/share`, body);
+  shareConsent = (claimId: string, body: ShareConsentBody) =>
+    this.request<ShareItem>("PUT", `/v1/claims/${claimId}/consent`, body);
+  shareWithdraw = async (claimId: string) => {
+    await this.request<undefined>("DELETE", `/v1/claims/${claimId}/consent`);
+  };
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
   prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
@@ -492,6 +508,18 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   setReviewBudget = async (): Promise<ReviewSettings> => {
+    throw new ReadOnlyError();
+  };
+  shareClaims = async (): Promise<ShareList> => {
+    throw new ReadOnlyError();
+  };
+  sharePreview = async (): Promise<ShareItem> => {
+    throw new ReadOnlyError();
+  };
+  shareConsent = async (): Promise<ShareItem> => {
+    throw new ReadOnlyError();
+  };
+  shareWithdraw = async () => {
     throw new ReadOnlyError();
   };
 }

@@ -26,6 +26,7 @@ export const keys = {
   pipelines: ["pipelines"] as const,
   claimRefs: (trace: string) => ["claim-refs", trace] as const,
   reviewNext: ["review-next"] as const,
+  shareClaims: ["share-claims"] as const,
   reviewSettings: ["review-settings"] as const,
   learnStatus: ["learn-status"] as const,
 };
@@ -106,3 +107,6 @@ export const useReviewSettings = () =>
 
 export const useLearnStatus = () =>
   useQuery({ queryKey: keys.learnStatus, queryFn: () => backend().learnStatus(), retry: false });
+
+export const useShareClaims = (enabled: boolean) =>
+  useQuery({ queryKey: keys.shareClaims, queryFn: () => backend().shareClaims(), enabled });

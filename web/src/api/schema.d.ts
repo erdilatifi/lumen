@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/claims/{id}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["share_consent"];
+        post?: never;
+        delete: operations["share_withdraw"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/claims/{id}/judgements": {
         parameters: {
             query?: never;
@@ -46,6 +62,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["judge_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/claims/{id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -460,6 +492,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/share/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["share_claims"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1630,6 +1678,43 @@ export interface components {
             vector_backend: string;
             version: string;
         };
+        ShareConsentBody: {
+            content_hash: string;
+            licence: string;
+            redact?: string[];
+        };
+        ShareItem: {
+            blocked?: string | null;
+            claim: string;
+            claim_id: string;
+            content_hash: string;
+            evidence: string[];
+            found: {
+                [key: string]: number;
+            };
+            label: string;
+            model: string;
+            possible_names: string[];
+            redact: string[];
+            reliability: string;
+            state: components["schemas"]["ShareState"];
+            waiting_for: number;
+        };
+        ShareLicence: {
+            id: string;
+            text: string;
+        };
+        ShareList: {
+            awaiting_trust: number;
+            claims: components["schemas"]["ShareItem"][];
+            licence: components["schemas"]["ShareLicence"];
+            pending_withdrawals: number;
+        };
+        SharePreviewBody: {
+            redact?: string[];
+        };
+        /** @enum {string} */
+        ShareState: "not_shared" | "shared" | "stale";
         Signals: {
             /** Format: float */
             coverage?: number | null;
@@ -1959,6 +2044,79 @@ export interface operations {
             };
         };
     };
+    share_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareConsentBody"];
+            };
+        };
+        responses: {
+            /** @description consent is recorded for exactly the previewed text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareItem"];
+                };
+            };
+            /** @description no claim this caller reviewed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the text changed since the preview, the licence is not the current one, or the claim may not be shared */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description consent is withdrawn; an already packaged record is queued for a signed withdrawal request */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no claim this caller reviewed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     judge_claim: {
         parameters: {
             query?: never;
@@ -1994,6 +2152,41 @@ export interface operations {
             };
             /** @description this caller already judged this claim inline */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharePreviewBody"];
+            };
+        };
+        responses: {
+            /** @description a preview with these redaction terms; nothing is stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareItem"];
+                };
+            };
+            /** @description no claim this caller reviewed */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2690,6 +2883,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Settings"];
+                };
+            };
+        };
+    };
+    share_claims: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the caller's reviewed claims that have a trusted label or a consent, redacted exactly as they would be packaged, and how many reviewed claims still wait for a trusted label; nothing is sent anywhere */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareList"];
                 };
             };
         };

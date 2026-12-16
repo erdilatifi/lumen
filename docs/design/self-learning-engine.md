@@ -807,6 +807,15 @@ training (maintainers): contributor-partitioned heads (DPA/SISA) + LoRA on the p
 - The README states plainly that nothing is shared without consent (A21's wording).
 - Decido-1 labels and any data under terms that forbid training are blocked at packaging.
 
+**Built (S8).** The local side is `crates/lumen-server/src/share.rs`, `lumen share` and the Share screen; decisions in ADR 0023. Differences from the flow above:
+
+- There is no local NER model (blocker in ADR 0023). Redaction is by pattern; capitalised names are listed for the reviewer to redact.
+- Only trusted labels are offered. A reviewer without enough passed controls sees an empty Share screen with the reason and a count of waiting claims; the acceptance rule is not relaxed for sharing.
+- Text written by a model or system whose terms on training are unconfirmed is blocked until the owner allows that generator.
+- Consent is needed from every labeller whose blind or adjudication label counts, and is bound to a hash of the previewed text and label.
+- Local deduplication is exact hash and 13 consecutive words against the deployment's eval cases, holdouts and registered evaluation files; the Share screen and packaging use the same policy. MinHash and the private sets are the service's job (S9).
+- There is no upload. `lumen share package` writes a signed file.
+
 **Training on the Commons.**
 
 - Partition contributors by hash into $k$ shards, train one head (or LoRA) per shard, and vote.

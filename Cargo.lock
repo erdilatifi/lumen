@@ -2050,6 +2050,7 @@ dependencies = [
  "lumen-verify",
  "regex",
  "reqwest",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

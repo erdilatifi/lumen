@@ -1,6 +1,6 @@
 use lumen_core::{Result, now_ms};
 use lumen_store::{
-    BANDS, Candidate, ClaimRecord, Label, LabelStream, Labeller, ReviewItemRow, ServedBands,
+    BANDS, Candidate, ClaimRecord, Label, LabelStream, Labeller, ReviewItemRow, ServedBands, Store,
     TraceRecord, unit,
 };
 use serde::{Deserialize, Serialize};
@@ -165,7 +165,11 @@ fn first_sentence(text: &str) -> Option<String> {
         .then_some(sentence)
 }
 
-fn evidence_of(e: &Engine, claim: &ClaimRecord, trace: &TraceRecord) -> Option<Evidence> {
+pub(crate) fn evidence_of(
+    store: &Store,
+    claim: &ClaimRecord,
+    trace: &TraceRecord,
+) -> Option<Evidence> {
     let mut sources: Vec<ReviewSource> = Vec::new();
     let mut quotes = Vec::new();
     for ev in &claim.evidence {
@@ -175,8 +179,7 @@ fn evidence_of(e: &Engine, claim: &ClaimRecord, trace: &TraceRecord) -> Option<E
             .find(|s| s.document_id == ev.source_id && s.start < ev.end && ev.start < s.end)
             .or_else(|| trace.sources.iter().find(|s| s.document_id == ev.source_id))?;
         if !sources.iter().any(|s| s.id == overlapping.tag) {
-            let title = e
-                .store
+            let title = store
                 .document(&overlapping.document_id)
                 .ok()
                 .flatten()
@@ -196,7 +199,7 @@ fn evidence_of(e: &Engine, claim: &ClaimRecord, trace: &TraceRecord) -> Option<E
 
 pub(crate) fn evidence_for(e: &Engine, claim: &ClaimRecord) -> Option<Evidence> {
     let trace = e.store.trace(&claim.trace_id).ok().flatten()?;
-    evidence_of(e, claim, &trace)
+    evidence_of(&e.store, claim, &trace)
 }
 
 fn real_item(e: &Engine, caller: &Caller, labeller: &Labeller) -> Result<Option<ReviewItemRow>> {
