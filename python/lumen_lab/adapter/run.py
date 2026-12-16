@@ -13,6 +13,7 @@ from lumen_lab.adapter.model import MODES, fetch_base
 from lumen_lab.paths import ROOT
 
 PROBES = "benchmarks/labels/claims-human-adjudicated.jsonl"
+SELECTION = "benchmarks/labels/claims-swaps.jsonl"
 WORDS = "the cache index server key query file user data model token request response error value".split()
 
 
@@ -118,6 +119,15 @@ def data_hash(path: Path) -> str:
     return sha256(path)
 
 
+def cmd_parity_study(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter import study
+
+    report = study.run(Path(args.base), Path(args.work), probe_pairs(Path(args.pairs)))
+    report["pairs_file"] = Path(args.pairs).resolve().relative_to(ROOT).as_posix()
+    write_json(Path(args.report), report)
+    print(json.dumps(report, indent=2))
+
+
 def cmd_gate(args: argparse.Namespace) -> None:
     lumen = args.lumen or os.environ.get("LUMEN_BIN") or str(ROOT / "target" / "release" / "lumen")
     report = gate.run(lumen, args.candidate, Path(args.models) if args.models else None)
@@ -175,6 +185,13 @@ def register(sub: Any) -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--allow-ineligible", action="store_true", help="train below 500 labels or 100 per class")
     p.set_defaults(func=cmd_train)
+
+    p = inner.add_parser("parity-study", help="measure fp32 to int8 gaps of quantisation recipes on the base")
+    p.add_argument("--base", required=True)
+    p.add_argument("--work", required=True)
+    p.add_argument("--pairs", default=str(ROOT / SELECTION), help="selection pairs, not the parity probes")
+    p.add_argument("--report", required=True)
+    p.set_defaults(func=cmd_parity_study)
 
     p = inner.add_parser("gate", help="run the G1 floor sets and the G2 ratchet on a candidate backend")
     p.add_argument("--candidate", required=True, help="a backend name or onnx:<dir>")

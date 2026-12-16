@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import re
+import time
+from collections.abc import Callable, Collection, Iterable, Sequence
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+from pathlib import Path
+from typing import Any
+
+QUANTISED_OPS = ("MatMul", "Gather")
+LAYER = re.compile(r"/layer\.\d+/")
+
+
+def group_of(node: str) -> str:
+    return LAYER.sub("/layer/", node).rsplit("/", 1)[0]
+
+
+def weighted_nodes(path: Path) -> list[str]:
+    import onnx
+
+    model = onnx.load(str(path), load_external_data=False)
+    weights = {i.name for i in model.graph.initializer}
+    position = {"MatMul": 1, "Gather": 0}
+    return [
+        node.name
+        for node in model.graph.node
+        if node.op_type in position
+        and len(node.input) > position[node.op_type]
+        and node.input[position[node.op_type]] in weights
+    ]
+
+
+def groups(nodes: Iterable[str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for name in nodes:
+        out.setdefault(group_of(name), []).append(name)
+    return dict(sorted(out.items()))
+
+
+def kept(nodes: Iterable[str], keep: Collection[str]) -> list[str]:
+    return [n for n in nodes if group_of(n) in keep]
+
+
+def quantise(
+    source: Path,
+    dest: Path,
+    exclude: Sequence[str] = (),
+    only: Sequence[str] | None = None,
+    reduce_range: bool = False,
+    gather: bool = True,
+) -> None:
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    quantize_dynamic(
+        str(source),
+        str(dest),
+        per_channel=True,
+        reduce_range=reduce_range,
+        weight_type=QuantType.QInt8,
+        op_types_to_quantize=list(QUANTISED_OPS if gather else ("MatMul",)),
+        nodes_to_exclude=list(exclude),
+        nodes_to_quantize=list(only) if only is not None else None,
+    )
+
+
+def gap(fp32: Sequence[float], other: Sequence[float]) -> float:
+    return max(abs(a - b) for a, b in zip(fp32, other, strict=True))
+
+
+def timed(probabilities: Callable[[Path], list[float]], path: Path) -> tuple[list[float], float]:
+    started = time.perf_counter()
+    values = probabilities(path)
+    return values, time.perf_counter() - started
+
+
+def greedy(
+    nodes: Sequence[str],
+    measure: Callable[[Sequence[str]], float],
+    limit: float,
+    candidates: Sequence[str],
+) -> list[dict[str, Any]]:
+    keep: list[str] = []
+    steps: list[dict[str, Any]] = [{"keep_fp32": [], "max_gap": measure([])}]
+    left = list(candidates)
+    while steps[-1]["max_gap"] > limit and left:
+        tried = {g: measure(kept(nodes, {*keep, g})) for g in left}
+        best = min(tried, key=lambda g: tried[g])
+        keep.append(best)
+        left.remove(best)
+        steps.append({"keep_fp32": list(keep), "max_gap": tried[best], "tried": tried})
+    return steps
+
+
+def in_child(task: Callable[..., Any], *args: Any) -> tuple[Any, int]:
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
+        result: tuple[Any, int] = pool.submit(measured, task, *args).result()
+        return result
+
+
+def measured(task: Callable[..., Any], *args: Any) -> tuple[Any, int]:
+    from lumen_lab.adapter.train import peak_rss
+
+    return task(*args), peak_rss()

@@ -51,7 +51,7 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "tokenizers", "tokenizers.*", "diff_match_patch", "jsonschema", "jsonschema.*"]
+module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "onnx", "onnx.*", "tokenizers", "tokenizers.*", "diff_match_patch", "jsonschema", "jsonschema.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

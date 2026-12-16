@@ -14,6 +14,35 @@ permissions:
   contents: read
 
 jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Quantisation recipes on the untrained base, selected on the swaps set
+        working-directory: python
+        run: |
+          out=../benchmarks/results/adapter/parity
+          mkdir -p "$out"
+          uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/base"
+          uv run --no-sync lumen-lab learn parity-study --base "$RUNNER_TEMP/base" --work "$RUNNER_TEMP/study" --report "$out/linux-parity-study.json"
+          { nproc; grep -m1 "model name" /proc/cpuinfo; grep -o -m1 "avx512_vnni\|avx_vnni" /proc/cpuinfo; free -b; } > "$out/linux-parity-machine.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: adapter-parity
+          path: benchmarks/results/adapter/parity/
+
   adapter:
     runs-on: ubuntu-latest
     timeout-minutes: 240

@@ -9,13 +9,15 @@ import numpy as np
 from numpy.typing import NDArray
 
 from lumen_lab import backends
-from lumen_lab.adapter.model import REPO, REVISION, Base, encode
+from lumen_lab.adapter import quant
+from lumen_lab.adapter.model import REPO, REVISION, Base
 
 MIN_SPEARMAN = 0.99
 MAX_GAP = 0.03
 MAX_TOKENS = 512
 THRESHOLDS = {"supported": 0.5, "partial": 0.2}
 MARGIN = 0.36
+KEEP_FP32: tuple[str, ...] = ()
 
 
 def onnx_export(model: Any, path: Path) -> None:
@@ -23,37 +25,53 @@ def onnx_export(model: Any, path: Path) -> None:
 
     model.eval()
     ids = torch.ones((2, 8), dtype=torch.long)
-    torch.onnx.export(
-        model,
-        (ids, torch.ones_like(ids)),
-        str(path),
-        input_names=["input_ids", "attention_mask"],
-        output_names=["logits"],
-        dynamic_axes={"input_ids": {0: "batch", 1: "seq"}, "attention_mask": {0: "batch", 1: "seq"}},
-        opset_version=backends.OPSET,
-        dynamo=False,
-    )
+    with torch.no_grad():
+        torch.onnx.export(
+            model,
+            (ids, torch.ones_like(ids)),
+            str(path),
+            input_names=["input_ids", "attention_mask"],
+            output_names=["logits"],
+            dynamic_axes={"input_ids": {0: "batch", 1: "seq"}, "attention_mask": {0: "batch", 1: "seq"}},
+            opset_version=backends.OPSET,
+            dynamo=False,
+        )
 
 
 def quantise(source: Path, dest: Path) -> None:
-    from onnxruntime.quantization import QuantType, quantize_dynamic
-
-    quantize_dynamic(str(source), str(dest), per_channel=True, weight_type=QuantType.QInt8)
+    quant.quantise(source, dest, exclude=quant.kept(quant.weighted_nodes(source), set(KEEP_FP32)))
 
 
-def probabilities(onnx: Path, base: Base, pairs: Sequence[tuple[str, str]]) -> NDArray[np.float64]:
+class Scorer:
+    def __init__(self, tokenizer: Path, index: int, max_tokens: int = MAX_TOKENS) -> None:
+        import tokenizers
+
+        self.tokenizer = tokenizers.Tokenizer.from_file(str(tokenizer))
+        self.tokenizer.no_padding()
+        self.tokenizer.enable_truncation(max_length=max_tokens)
+        self.index = index
+
+    def inputs(self, names: Sequence[str], premise: str, claim: str) -> dict[str, NDArray[np.int64]]:
+        encoded = self.tokenizer.encode(premise, claim)
+        fields = {
+            "input_ids": encoded.ids,
+            "attention_mask": encoded.attention_mask,
+            "token_type_ids": [0] * len(encoded.ids),
+        }
+        return {name: np.array([fields[name]], dtype=np.int64) for name in names}
+
+
+def probabilities(onnx: Path, scorer: Scorer, pairs: Sequence[tuple[str, str]]) -> list[float]:
     import onnxruntime
 
     session = onnxruntime.InferenceSession(str(onnx), providers=["CPUExecutionProvider"])
+    names = [i.name for i in session.get_inputs()]
     out = []
-    for pair in pairs:
-        ids, mask = encode(base.tokenizer, [pair])
-        logits = np.asarray(
-            session.run(["logits"], {"input_ids": ids.numpy(), "attention_mask": mask.numpy()})[0], dtype=np.float64
-        )[0]
+    for premise, claim in pairs:
+        logits = np.asarray(session.run(None, scorer.inputs(names, premise, claim))[0], dtype=np.float64)[0]
         shifted = np.exp(logits - logits.max())
-        out.append(shifted[base.supported_index] / shifted.sum())
-    return np.array(out)
+        out.append(float(shifted[scorer.index] / shifted.sum()))
+    return out
 
 
 def ranks(values: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -62,10 +80,10 @@ def ranks(values: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.asarray((ends - (counts - 1) / 2)[inverse], dtype=np.float64)
 
 
-def parity(fp32: NDArray[np.float64], int8: NDArray[np.float64]) -> dict[str, Any]:
-    a, b = ranks(fp32), ranks(int8)
+def parity(fp32: Sequence[float], int8: Sequence[float]) -> dict[str, Any]:
+    a, b = ranks(np.asarray(fp32, dtype=np.float64)), ranks(np.asarray(int8, dtype=np.float64))
     spearman = float(np.corrcoef(a, b)[0, 1]) if a.std() and b.std() else float(np.array_equal(a, b))
-    gap = float(np.abs(fp32 - int8).max())
+    gap = quant.gap(fp32, int8)
     return {
         "pairs": len(fp32),
         "spearman": spearman,
@@ -89,7 +107,8 @@ def backend_dir(
     fp32, int8 = dest / "model.fp32.onnx", dest / "model.onnx"
     onnx_export(model, fp32)
     quantise(fp32, int8)
-    result = parity(probabilities(fp32, base, probes), probabilities(int8, base, probes))
+    scorer = Scorer(base_folder / "tokenizer.json", base.supported_index)
+    result = parity(probabilities(fp32, scorer, probes), probabilities(int8, scorer, probes))
     fp32.unlink()
     for extra in dest.glob("model.fp32.onnx*"):
         extra.unlink()

@@ -212,11 +212,53 @@ def test_fp32_export_matches_torch_at_other_lengths(tiny: Path, tmp_path: Path) 
     base = load_base(tiny, 64)
     export.onnx_export(base.model, tmp_path / "model.onnx")
     pairs = [("cache " * n, "keys expire") for n in (1, 9, 40)]
-    got = export.probabilities(tmp_path / "model.onnx", base, pairs)
+    got = export.probabilities(tmp_path / "model.onnx", export.Scorer(tiny / "tokenizer.json", 1, 64), pairs)
     with torch.no_grad():
         ids = [encode(base.tokenizer, [p]) for p in pairs]
         want = [float(base.model(input_ids=i, attention_mask=m).logits.softmax(-1)[0, 1]) for i, m in ids]
-    assert np.abs(got - np.array(want)).max() < 1e-4
+    assert np.abs(np.array(got) - np.array(want)).max() < 1e-4
+
+
+def test_parity_scores_at_the_serving_length(tiny: Path) -> None:
+    from lumen_lab.adapter import export
+
+    scorer = export.Scorer(tiny / "tokenizer.json", 1)
+    long = scorer.inputs(["input_ids", "attention_mask"], "cache " * 400, "keys expire")
+    assert long["input_ids"].shape == (1, export.MAX_TOKENS)
+    assert scorer.inputs(["input_ids", "token_type_ids"], "cache", "keys")["token_type_ids"].sum() == 0
+
+
+def test_groups_fold_layers_and_keep_named_groups_in_fp32(tiny: Path, tmp_path: Path) -> None:
+    import onnx
+
+    from lumen_lab.adapter import export, quant
+    from lumen_lab.adapter.model import load_base
+
+    assert quant.group_of("/deberta/encoder/layer.11/output/dense/MatMul") == "/deberta/encoder/layer/output/dense"
+    export.onnx_export(load_base(tiny, 64).model, tmp_path / "fp32.onnx")
+    nodes = quant.weighted_nodes(tmp_path / "fp32.onnx")
+    groups = quant.groups(nodes)
+    ffn = next(g for g in groups if g.endswith("/layer/output/dense"))
+    assert len(groups[ffn]) == 2
+    quant.quantise(tmp_path / "fp32.onnx", tmp_path / "int8.onnx", exclude=quant.kept(nodes, {ffn}))
+    graph = onnx.load(str(tmp_path / "int8.onnx")).graph
+    plain = {n.name for n in graph.node if n.op_type == "MatMul"}
+    assert set(groups[ffn]) <= plain
+    assert any(n.op_type == "MatMulInteger" for n in graph.node)
+
+
+def test_greedy_keeps_the_group_that_closes_the_gap_first() -> None:
+    from lumen_lab.adapter import quant
+
+    nodes = ["/a/layer.0/x/MatMul", "/a/layer.1/x/MatMul", "/a/y/MatMul", "/a/z/MatMul"]
+    cost = {"/a/layer/x": 0.08, "/a/y": 0.01, "/a/z": 0.02}
+
+    def measure(excluded: list[str]) -> float:
+        return sum(cost[g] for g in cost if not set(quant.kept(nodes, {g})) <= set(excluded))
+
+    steps = quant.greedy(nodes, measure, 0.03, list(cost))
+    assert [s["keep_fp32"] for s in steps] == [[], ["/a/layer/x"]]
+    assert steps[-1]["max_gap"] == pytest.approx(0.03)
 
 
 def test_parity_rule() -> None:
