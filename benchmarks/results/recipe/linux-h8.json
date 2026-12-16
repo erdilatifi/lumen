@@ -1,0 +1,1962 @@
+{
+ "command": "lumen-lab recipe h8",
+ "eval_seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "folds": [
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "AggreFact-CNN"
+    },
+    {
+     "first": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "AggreFact-CNN"
+    },
+    {
+     "first": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "AggreFact-CNN"
+    },
+    {
+     "first": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "AggreFact-CNN"
+    },
+    {
+     "first": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 67.26190476190477,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "AggreFact-CNN"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.97,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 2.5,
+     "rereview": 0.16
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.98,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 2.5,
+     "rereview": 0.16
+    }
+   },
+   "evaluated": 4,
+   "held_out": "AggreFact-CNN",
+   "history": [
+    {
+     "aulc": 69.35569690404672,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.16
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 69.35569690404672,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.16
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 69.35569690404672,
+     "best": {
+      "accept_threshold": 0.98,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 2.5,
+      "rereview": 0.16
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 69.35569690404672,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 2.5,
+      "rereview": 0.16
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 64.2,
+    "python": 64.8
+   },
+   "queries": {
+    "claim-check": 8,
+    "overall": 8,
+    "rag-qa": 8,
+    "summarisation": 8
+   },
+   "winner": {
+    "accept_threshold": 0.97,
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 2.5,
+    "rereview": 0.16
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "AggreFact-XSum"
+    },
+    {
+     "first": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "AggreFact-XSum"
+    },
+    {
+     "first": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "AggreFact-XSum"
+    },
+    {
+     "first": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "AggreFact-XSum"
+    },
+    {
+     "first": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 56.5546218487395,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "AggreFact-XSum"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.96,
+     "audit_p": 0.02,
+     "eta": 0.0025,
+     "prior_strength": 4.0,
+     "rereview": 0.2
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.0025,
+     "prior_strength": 8.0,
+     "rereview": 0.1
+    }
+   },
+   "evaluated": 5,
+   "held_out": "AggreFact-XSum",
+   "history": [
+    {
+     "aulc": 68.72229037095704,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.0025,
+      "prior_strength": 8.0,
+      "rereview": 0.1
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.72229037095704,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.0025,
+      "prior_strength": 6.4,
+      "rereview": 0.05
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.72229037095704,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.025,
+      "eta": 0.00125,
+      "prior_strength": 6.4,
+      "rereview": 0.05
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.72229037095704,
+     "best": {
+      "accept_threshold": 0.96,
+      "audit_p": 0.02,
+      "eta": 0.0025,
+      "prior_strength": 4.0,
+      "rereview": 0.2
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 64.4,
+    "python": 65.0
+   },
+   "queries": {
+    "claim-check": 10,
+    "overall": 10,
+    "rag-qa": 10,
+    "summarisation": 10
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.025,
+    "eta": 0.00125,
+    "prior_strength": 6.4,
+    "rereview": 0.05
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "ClaimVerify"
+    },
+    {
+     "first": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "ClaimVerify"
+    },
+    {
+     "first": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "ClaimVerify"
+    },
+    {
+     "first": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "ClaimVerify"
+    },
+    {
+     "first": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.95827633378933,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "ClaimVerify"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.96,
+     "audit_p": 0.04,
+     "eta": 0.004,
+     "prior_strength": 4.0,
+     "rereview": 0.1
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.96,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 5.0,
+     "rereview": 0.1
+    }
+   },
+   "evaluated": 5,
+   "held_out": "ClaimVerify",
+   "history": [
+    {
+     "aulc": 67.18140385146822,
+     "best": {
+      "accept_threshold": 0.96,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 8.0,
+      "rereview": 0.2
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 67.18140385146822,
+     "best": {
+      "accept_threshold": 0.96,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.1
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 67.18140385146822,
+     "best": {
+      "accept_threshold": 0.96,
+      "audit_p": 0.04,
+      "eta": 0.004,
+      "prior_strength": 5.0,
+      "rereview": 0.1
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 67.18140385146822,
+     "best": {
+      "accept_threshold": 0.96,
+      "audit_p": 0.04,
+      "eta": 0.004,
+      "prior_strength": 4.0,
+      "rereview": 0.1
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 64.1,
+    "python": 64.6
+   },
+   "queries": {
+    "claim-check": 10,
+    "overall": 10,
+    "rag-qa": 10,
+    "summarisation": 10
+   },
+   "winner": {
+    "accept_threshold": 0.96,
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 5.0,
+    "rereview": 0.1
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "ExpertQA"
+    },
+    {
+     "first": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "ExpertQA"
+    },
+    {
+     "first": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "ExpertQA"
+    },
+    {
+     "first": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "ExpertQA"
+    },
+    {
+     "first": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 53.2753164556962,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "ExpertQA"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.025,
+     "eta": 0.0025,
+     "prior_strength": 8.0,
+     "rereview": 0.16
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.03125,
+     "eta": 0.00125,
+     "prior_strength": 5.12,
+     "rereview": 0.3125
+    },
+    "summarisation": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.03125,
+     "eta": 0.00125,
+     "prior_strength": 5.12,
+     "rereview": 0.3125
+    }
+   },
+   "evaluated": 5,
+   "held_out": "ExpertQA",
+   "history": [
+    {
+     "aulc": 69.16280159428811,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.025,
+      "eta": 0.0025,
+      "prior_strength": 8.0,
+      "rereview": 0.16
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 69.16280159428811,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.025,
+      "eta": 0.005,
+      "prior_strength": 6.4,
+      "rereview": 0.25
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 69.16280159428811,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.03125,
+      "eta": 0.0025,
+      "prior_strength": 5.12,
+      "rereview": 0.3125
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 69.16280159428811,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.03125,
+      "eta": 0.00125,
+      "prior_strength": 5.12,
+      "rereview": 0.3125
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 64.2,
+    "python": 64.6
+   },
+   "queries": {
+    "claim-check": 10,
+    "overall": 10,
+    "rag-qa": 10,
+    "summarisation": 10
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.03125,
+    "eta": 0.00125,
+    "prior_strength": 5.12,
+    "rereview": 0.3125
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "FactCheck-GPT"
+    },
+    {
+     "first": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "FactCheck-GPT"
+    },
+    {
+     "first": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "FactCheck-GPT"
+    },
+    {
+     "first": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "FactCheck-GPT"
+    },
+    {
+     "first": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 69.62864721485411,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "FactCheck-GPT"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 4.0,
+     "rereview": 0.4
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 4.0,
+     "rereview": 0.4
+    },
+    "summarisation": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 4.0,
+     "rereview": 0.4
+    }
+   },
+   "evaluated": 5,
+   "held_out": "FactCheck-GPT",
+   "history": [
+    {
+     "aulc": 68.10769891528915,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.025,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.4
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.10769891528915,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.025,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.32
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.10769891528915,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.025,
+      "eta": 0.005,
+      "prior_strength": 4.0,
+      "rereview": 0.4
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.10769891528915,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 4.0,
+      "rereview": 0.4
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 65.7,
+    "python": 65.6
+   },
+   "queries": {
+    "claim-check": 10,
+    "overall": 10,
+    "rag-qa": 10,
+    "summarisation": 10
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 10.0,
+    "rereview": 0.2
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "Lfqa"
+    },
+    {
+     "first": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "Lfqa"
+    },
+    {
+     "first": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "Lfqa"
+    },
+    {
+     "first": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "Lfqa"
+    },
+    {
+     "first": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 78.1637717121588,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "Lfqa"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.97,
+     "audit_p": 0.02,
+     "eta": 0.01,
+     "prior_strength": 5.0,
+     "rereview": 0.2
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.97,
+     "audit_p": 0.02,
+     "eta": 0.0125,
+     "prior_strength": 5.0,
+     "rereview": 0.05
+    }
+   },
+   "evaluated": 4,
+   "held_out": "Lfqa",
+   "history": [
+    {
+     "aulc": 66.96597634369962,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.01,
+      "prior_strength": 5.0,
+      "rereview": 0.2
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 66.96597634369962,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.0125,
+      "prior_strength": 5.0,
+      "rereview": 0.05
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 66.96597634369962,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.0125,
+      "prior_strength": 5.0,
+      "rereview": 0.05
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 66.96597634369962,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.01,
+      "prior_strength": 4.0,
+      "rereview": 0.1
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 65.5,
+    "python": 65.5
+   },
+   "queries": {
+    "claim-check": 8,
+    "overall": 8,
+    "rag-qa": 8,
+    "summarisation": 8
+   },
+   "winner": {
+    "accept_threshold": 0.97,
+    "audit_p": 0.02,
+    "eta": 0.01,
+    "prior_strength": 5.0,
+    "rereview": 0.2
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "RAGTruth"
+    },
+    {
+     "first": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "RAGTruth"
+    },
+    {
+     "first": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "RAGTruth"
+    },
+    {
+     "first": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "RAGTruth"
+    },
+    {
+     "first": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.12532712997964,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "RAGTruth"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 2.5,
+     "rereview": 0.25
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 5.0,
+     "rereview": 0.25
+    },
+    "summarisation": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 5.0,
+     "rereview": 0.25
+    }
+   },
+   "evaluated": 3,
+   "held_out": "RAGTruth",
+   "history": [
+    {
+     "aulc": 68.36844651668237,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.25
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.36844651668237,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.25
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.36844651668237,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 5.0,
+      "rereview": 0.25
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.36844651668237,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 2.5,
+      "rereview": 0.25
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 66.0,
+    "python": 66.0
+   },
+   "queries": {
+    "claim-check": 6,
+    "overall": 6,
+    "rag-qa": 6,
+    "summarisation": 6
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 10.0,
+    "rereview": 0.2
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "Reveal"
+    },
+    {
+     "first": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "Reveal"
+    },
+    {
+     "first": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "Reveal"
+    },
+    {
+     "first": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "Reveal"
+    },
+    {
+     "first": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 77.77091694967582,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "Reveal"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.04,
+     "eta": 0.01,
+     "prior_strength": 5.0,
+     "rereview": 0.25
+    }
+   },
+   "evaluated": 4,
+   "held_out": "Reveal",
+   "history": [
+    {
+     "aulc": 66.4607421701231,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.04,
+      "eta": 0.01,
+      "prior_strength": 5.0,
+      "rereview": 0.25
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 66.4607421701231,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.05,
+      "eta": 0.01,
+      "prior_strength": 2.5,
+      "rereview": 0.25
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 66.4607421701231,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.05,
+      "eta": 0.01,
+      "prior_strength": 2.5,
+      "rereview": 0.25
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 66.4607421701231,
+     "best": {
+      "accept_threshold": 0.98,
+      "audit_p": 0.05,
+      "eta": 0.008,
+      "prior_strength": 2.0,
+      "rereview": 0.4
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 65.8,
+    "python": 65.8
+   },
+   "queries": {
+    "claim-check": 8,
+    "overall": 8,
+    "rag-qa": 8,
+    "summarisation": 8
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.04,
+    "eta": 0.01,
+    "prior_strength": 5.0,
+    "rereview": 0.25
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "TofuEval-MediaS"
+    },
+    {
+     "first": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "TofuEval-MediaS"
+    },
+    {
+     "first": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "TofuEval-MediaS"
+    },
+    {
+     "first": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "TofuEval-MediaS"
+    },
+    {
+     "first": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 64.9787955894826,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "TofuEval-MediaS"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.00625,
+     "prior_strength": 5.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.00625,
+     "prior_strength": 5.0,
+     "rereview": 0.2
+    }
+   },
+   "evaluated": 3,
+   "held_out": "TofuEval-MediaS",
+   "history": [
+    {
+     "aulc": 68.64812427113158,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.00625,
+      "prior_strength": 5.0,
+      "rereview": 0.2
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.64812427113158,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.00625,
+      "prior_strength": 4.0,
+      "rereview": 0.2
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.64812427113158,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.00625,
+      "prior_strength": 4.0,
+      "rereview": 0.2
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.64812427113158,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.00625,
+      "prior_strength": 4.0,
+      "rereview": 0.2
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 65.9,
+    "python": 65.6
+   },
+   "queries": {
+    "claim-check": 6,
+    "overall": 6,
+    "rag-qa": 6,
+    "summarisation": 6
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.02,
+    "eta": 0.00625,
+    "prior_strength": 5.0,
+    "rereview": 0.2
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "TofuEval-MeetB"
+    },
+    {
+     "first": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "TofuEval-MeetB"
+    },
+    {
+     "first": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "TofuEval-MeetB"
+    },
+    {
+     "first": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "TofuEval-MeetB"
+    },
+    {
+     "first": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 71.67523124357658,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "TofuEval-MeetB"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.99,
+     "audit_p": 0.02,
+     "eta": 0.004,
+     "prior_strength": 4.0,
+     "rereview": 0.4
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 8.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.97,
+     "audit_p": 0.02,
+     "eta": 0.004,
+     "prior_strength": 8.0,
+     "rereview": 0.4
+    }
+   },
+   "evaluated": 4,
+   "held_out": "TofuEval-MeetB",
+   "history": [
+    {
+     "aulc": 68.01707290942154,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.004,
+      "prior_strength": 8.0,
+      "rereview": 0.4
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.01707290942154,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 8.0,
+      "rereview": 0.2
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.01707290942154,
+     "best": {
+      "accept_threshold": 0.99,
+      "audit_p": 0.02,
+      "eta": 0.004,
+      "prior_strength": 4.0,
+      "rereview": 0.4
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.01707290942154,
+     "best": {
+      "accept_threshold": 0.99,
+      "audit_p": 0.02,
+      "eta": 0.004,
+      "prior_strength": 4.0,
+      "rereview": 0.4
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 66.2,
+    "python": 66.0
+   },
+   "queries": {
+    "claim-check": 8,
+    "overall": 8,
+    "rag-qa": 8,
+    "summarisation": 8
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 10.0,
+    "rereview": 0.2
+   }
+  },
+  {
+   "cells": [
+    {
+     "first": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 0,
+     "subset": "Wice"
+    },
+    {
+     "first": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 1,
+     "subset": "Wice"
+    },
+    {
+     "first": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 2,
+     "subset": "Wice"
+    },
+    {
+     "first": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 3,
+     "subset": "Wice"
+    },
+    {
+     "first": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "second": {
+      "aulc": 68.66515837104072,
+      "labels": 0.0,
+      "start_met": true
+     },
+     "seed": 4,
+     "subset": "Wice"
+    }
+   ],
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.97,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 2.5,
+     "rereview": 0.25
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.00625,
+     "prior_strength": 2.5,
+     "rereview": 0.2
+    }
+   },
+   "evaluated": 4,
+   "held_out": "Wice",
+   "history": [
+    {
+     "aulc": 68.14112381697494,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.00625,
+      "prior_strength": 5.0,
+      "rereview": 0.2
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.14112381697494,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.00625,
+      "prior_strength": 5.0,
+      "rereview": 0.2
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.14112381697494,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 2.5,
+      "rereview": 0.25
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.14112381697494,
+     "best": {
+      "accept_threshold": 0.95,
+      "audit_p": 0.02,
+      "eta": 0.00625,
+      "prior_strength": 2.5,
+      "rereview": 0.2
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 65.6,
+    "python": 65.4
+   },
+   "queries": {
+    "claim-check": 8,
+    "overall": 8,
+    "rag-qa": 8,
+    "summarisation": 8
+   },
+   "winner": {
+    "accept_threshold": 0.95,
+    "audit_p": 0.02,
+    "eta": 0.005,
+    "prior_strength": 10.0,
+    "rereview": 0.2
+   }
+  },
+  {
+   "domains": {
+    "claim-check": {
+     "accept_threshold": 0.97,
+     "audit_p": 0.02,
+     "eta": 0.01,
+     "prior_strength": 5.0,
+     "rereview": 0.2
+    },
+    "rag-qa": {
+     "accept_threshold": 0.95,
+     "audit_p": 0.02,
+     "eta": 0.005,
+     "prior_strength": 10.0,
+     "rereview": 0.2
+    },
+    "summarisation": {
+     "accept_threshold": 0.97,
+     "audit_p": 0.02,
+     "eta": 0.008,
+     "prior_strength": 2.5,
+     "rereview": 0.2
+    }
+   },
+   "evaluated": 4,
+   "held_out": null,
+   "history": [
+    {
+     "aulc": 68.10285251491658,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.01,
+      "prior_strength": 5.0,
+      "rereview": 0.2
+     },
+     "generation": 0,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.10285251491658,
+     "best": {
+      "accept_threshold": 0.96,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 4.0,
+      "rereview": 0.1
+     },
+     "generation": 1,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.10285251491658,
+     "best": {
+      "accept_threshold": 0.96,
+      "audit_p": 0.02,
+      "eta": 0.005,
+      "prior_strength": 4.0,
+      "rereview": 0.1
+     },
+     "generation": 2,
+     "labels": 0.0
+    },
+    {
+     "aulc": 68.10285251491658,
+     "best": {
+      "accept_threshold": 0.97,
+      "audit_p": 0.02,
+      "eta": 0.008,
+      "prior_strength": 2.5,
+      "rereview": 0.2
+     },
+     "generation": 3,
+     "labels": 0.0
+    }
+   ],
+   "peak_mb": {
+    "lumen": 66.0,
+    "python": 65.9
+   },
+   "queries": {
+    "claim-check": 8,
+    "overall": 8,
+    "rag-qa": 8,
+    "summarisation": 8
+   },
+   "winner": {
+    "accept_threshold": 0.97,
+    "audit_p": 0.02,
+    "eta": 0.01,
+    "prior_strength": 5.0,
+    "rereview": 0.2
+   }
+  }
+ ],
+ "generations": 4,
+ "h8": {
+  "aulc_ci": [
+   0.0,
+   0.0
+  ],
+  "cells": 55,
+  "censored_first": 0,
+  "censored_second": 0,
+  "ci": [
+   0.0,
+   0.0
+  ],
+  "mean_aulc_gain": 0.0,
+  "mean_labels_saved": 0.0,
+  "median_first": 0.0,
+  "median_second": 0.0,
+  "met_before_any_label": 55,
+  "pass": false
+ },
+ "platform": "Linux",
+ "population": 8,
+ "prereg": "docs/prereg/2026-12-16-recipe-h8.md",
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "shards": "benchmarks/results/aggrefact-2026-12-13-combiner-run1-shards",
+ "wall_seconds": 598
+}

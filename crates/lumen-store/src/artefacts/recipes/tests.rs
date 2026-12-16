@@ -168,3 +168,34 @@ fn an_alarm_rolls_the_recipe_back() {
     assert_eq!(status(&s, &id), "rolled_back");
     assert_eq!(s.champion_recipe().unwrap(), None);
 }
+
+#[test]
+fn the_shipped_artefact_is_refused_because_h8_failed() {
+    let artefact: Value = serde_json::from_str(include_str!(
+        "../../../../../benchmarks/results/recipe/linux-recipe.json"
+    ))
+    .unwrap();
+    assert_eq!(artefact["evidence"]["h8"], "fail");
+    let (_dir, s) = store();
+    for n in 1..=40 {
+        claim(&s, n, 0.9, "supported", Some(true));
+    }
+    let before = verdicts(&s, 40);
+    let id = s.stage_recipe(&artefact, None, NOW).unwrap();
+    s.learn(&LearnSettings::default(), after_shadow()).unwrap();
+    assert_eq!(status(&s, &id), "rejected");
+    assert_eq!(s.champion_recipe().unwrap(), None);
+    assert_eq!(verdicts(&s, 40), before);
+    let report = s.recipes().unwrap().remove(0).gate_report.unwrap();
+    let passed = |name: &str| {
+        report["gates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["name"] == name)
+            .unwrap()["passed"]
+            == true
+    };
+    assert!(passed("G1_floors") && passed("G5_shadow"));
+    assert!(!passed("G4_labels_to_target"));
+}
