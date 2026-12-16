@@ -343,7 +343,7 @@ impl Engine {
         let learned = self.store.champion_weights(&collection.id)?;
         let mut features = Vec::new();
         if (learned.is_some() || observe.is_some()) && !hits.is_empty() {
-            features = rerank::features(&self.store, &index.info.id, &hits, now_ms())?;
+            features = rerank::features(self, &index.info.id, &hits, now_ms())?;
         }
         if let Some(w) = learned
             && !hits.is_empty()
@@ -407,7 +407,9 @@ impl Engine {
             _ => vec![None; sources.len()],
         };
         let exposures = match observe {
-            Some(_) => rerank::exposures(&hits, &features, &sources, &swaps, explored, rrf_k),
+            Some(_) => {
+                rerank::exposures(&hits, &features, &sources, &swaps, &stale, explored, rrf_k)
+            }
             None => Vec::new(),
         };
         let in_context: HashSet<&str> = sources

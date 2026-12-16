@@ -13,6 +13,7 @@ pub const UNJUDGED_WEIGHT: f64 = 0.3;
 pub const MIN_PROPENSITY: f64 = 0.05;
 pub const MIN_PAIRS: usize = 20;
 pub const DELTA: f64 = 0.05;
+pub const TESTS: f64 = 2.0;
 const NEWTON_STEPS: usize = 50;
 
 pub type Weights = [f64; DIM];
@@ -31,6 +32,8 @@ pub struct Candidate {
     pub pair: Option<usize>,
     #[serde(default)]
     pub swapped: bool,
+    #[serde(default)]
+    pub tier: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -72,7 +75,12 @@ pub fn order(candidates: &[Candidate], w: &Weights) -> Vec<usize> {
         return out;
     }
     let score = |i: usize| candidates[i].base + delta(w, &candidates[i].x);
-    out.sort_by(|&a, &b| score(b).total_cmp(&score(a)));
+    out.sort_by(|&a, &b| {
+        candidates[a]
+            .tier
+            .cmp(&candidates[b].tier)
+            .then_with(|| score(b).total_cmp(&score(a)))
+    });
     out
 }
 
@@ -134,6 +142,9 @@ pub fn pairs(query: &Query, propensity: &[Option<f64>]) -> Vec<Pair> {
             continue;
         };
         for (i, negative) in c.iter().enumerate() {
+            if negative.tier != positive.tier {
+                continue;
+            }
             let weight = match judged(i) {
                 Some(j) if j.relevant => continue,
                 Some(j) => j.weight,
@@ -158,7 +169,8 @@ pub fn pairs(query: &Query, propensity: &[Option<f64>]) -> Vec<Pair> {
             let Some(other) = negative.position else {
                 continue;
             };
-            if seen.contains(&other) || query.clicks.contains(&i) {
+            if negative.tier != positive.tier || seen.contains(&other) || query.clicks.contains(&i)
+            {
                 continue;
             }
             if query
@@ -303,7 +315,7 @@ pub fn replay(
     }
     let p = mcnemar_one_sided(wins, losses)?;
     let no_drop = after >= before;
-    let improved = p < DELTA;
+    let improved = p < DELTA / TESTS;
     Ok(Replay {
         relevant,
         champion_found: before,
@@ -336,7 +348,7 @@ pub fn local_risk(
     noise: f64,
     alpha: f64,
 ) -> Result<LocalRisk, StatsError> {
-    let upper = risk_upper(errors, released, DELTA)? + noise;
+    let upper = risk_upper(errors, released, DELTA / TESTS)? + noise;
     Ok(LocalRisk {
         errors,
         released,
@@ -360,6 +372,7 @@ mod tests {
             explored: false,
             pair: None,
             swapped: false,
+            tier: 0,
         }
     }
 
@@ -472,5 +485,50 @@ mod tests {
         assert!(!local_risk(0, 1_000_000, 0.055, 0.05).unwrap().passed);
         assert!(local_risk(0, 1000, 0.0, 0.05).unwrap().passed);
         assert!(!local_risk(100, 1000, 0.0, 0.05).unwrap().passed);
+    }
+
+    #[test]
+    fn learned_weights_reorder_only_within_a_tier() {
+        let mut q = query(vec![], vec![]);
+        q.candidates[1].tier = 1;
+        q.candidates[2].tier = 1;
+        q.candidates[2].x[4] = 5.0;
+        let mut w = ZERO;
+        w[4] = 10.0;
+        assert_eq!(order(&q.candidates, &w), vec![0, 2, 1]);
+        q.candidates[0].x[4] = -5.0;
+        assert_eq!(order(&q.candidates, &w)[0], 0);
+    }
+
+    #[test]
+    fn no_pair_crosses_a_tier() {
+        let mut q = query(vec![], vec![confirmed()]);
+        q.candidates[0].tier = 1;
+        let made = pairs(&q, &[]);
+        assert_eq!(made.len(), 1);
+        assert!((made[0].base - 0.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn evidence_already_in_the_champion_context_cannot_pass_replay() {
+        let mut q = query(vec![], vec![confirmed()]);
+        q.context = 2;
+        let mut w = ZERO;
+        w[4] = 10.0;
+        let queries = vec![q; 50];
+        let r = replay(&queries, &ZERO, &w).unwrap();
+        assert_eq!((r.wins, r.champion_found, r.candidate_found), (0, 50, 50));
+        assert!(!r.passed);
+    }
+
+    #[test]
+    fn the_replay_test_gets_half_of_delta() {
+        let mut w = ZERO;
+        w[4] = 10.0;
+        let win = query(vec![], vec![confirmed()]);
+        let five = replay(&vec![win.clone(); 5], &ZERO, &w).unwrap();
+        assert!(five.p < DELTA && five.p > DELTA / TESTS && !five.passed);
+        let six = replay(&vec![win; 6], &ZERO, &w).unwrap();
+        assert!(six.p < DELTA / TESTS && six.passed);
     }
 }

@@ -6,8 +6,8 @@ use lumen_core::pack::{PackItem, Source, pack_with};
 use lumen_core::types::Hit;
 use lumen_core::{Error, Result, now_ms};
 use lumen_stats::gate::DEFAULT_QUERY_BUDGET;
-use lumen_stats::rerank::{SWAP_P, Weights, closed_by_noise, delta, local_risk, order};
-use lumen_store::{Exposure, LearnSettings, RerankCandidate, Store, TraceRecord, unit};
+use lumen_stats::rerank::{Candidate, SWAP_P, Weights, closed_by_noise, local_risk, order};
+use lumen_store::{Exposure, LearnSettings, RerankCandidate, TraceRecord, unit};
 use lumen_verify::request::parse;
 use lumen_verify::{Checker, Limits};
 use serde_json::{Value, json};
@@ -35,12 +35,42 @@ pub(crate) fn base_of(hit: &Hit, rrf_k: f32) -> f64 {
     }
 }
 
+fn clusters(engine: &Engine, index_id: &str) -> Result<Arc<HashMap<u64, u16>>> {
+    let Some(stamp) = engine.store.projection_stamp(index_id)? else {
+        return Ok(Arc::new(HashMap::new()));
+    };
+    if let Some((at, map)) = engine
+        .clusters
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(index_id)
+        && *at == stamp
+    {
+        return Ok(map.clone());
+    }
+    let map: Arc<HashMap<u64, u16>> = Arc::new(
+        engine
+            .store
+            .projection(index_id, Some(&stamp.0))?
+            .map_or_else(HashMap::new, |p| {
+                p.chunk_pks.into_iter().zip(p.assignment).collect()
+            }),
+    );
+    engine
+        .clusters
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(index_id.to_string(), (stamp, map.clone()));
+    Ok(map)
+}
+
 pub(crate) fn features(
-    store: &Store,
+    engine: &Engine,
     index_id: &str,
     hits: &[Hit],
     now: i64,
 ) -> Result<Vec<Weights>> {
+    let store = &engine.store;
     let ids: Vec<String> = hits.iter().map(|h| h.chunk.id.clone()).collect();
     let support = store.chunk_support(&ids)?;
     let mut updated: HashMap<&str, i64> = HashMap::new();
@@ -51,11 +81,7 @@ pub(crate) fn features(
             updated.insert(&h.chunk.document_id, d.updated_at);
         }
     }
-    let clusters: HashMap<u64, u16> = store
-        .projection(index_id, None)?
-        .map_or_else(HashMap::new, |p| {
-            p.chunk_pks.into_iter().zip(p.assignment).collect()
-        });
+    let clusters = clusters(engine, index_id)?;
     let top_keyword = hits
         .iter()
         .filter_map(|h| h.keyword_score)
@@ -93,22 +119,31 @@ pub(crate) fn features(
         .collect())
 }
 
-pub(crate) fn apply(hits: &mut [Hit], x: &mut [Weights], w: &Weights, rrf_k: f32) {
-    let reranked = hits.iter().take_while(|h| h.rerank_score.is_some()).count();
-    let mut keyed: Vec<(f64, Hit, Weights)> = hits
+pub(crate) fn tier(hit: &Hit, stale: bool) -> u8 {
+    2 * u8::from(stale) + u8::from(hit.rerank_score.is_none())
+}
+
+pub(crate) fn apply(hits: &mut Vec<Hit>, x: &mut Vec<Weights>, w: &Weights, rrf_k: f32) {
+    let candidates: Vec<Candidate> = hits
         .iter()
         .zip(x.iter())
-        .map(|(h, x)| (base_of(h, rrf_k) + delta(w, x), h.clone(), *x))
+        .map(|(h, x)| Candidate {
+            base: base_of(h, rrf_k),
+            x: *x,
+            position: None,
+            explored: false,
+            pair: None,
+            swapped: false,
+            tier: tier(h, false),
+        })
         .collect();
-    let (head, tail) = keyed.split_at_mut(reranked);
-    head.sort_by(|a, b| b.0.total_cmp(&a.0));
-    tail.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (rank, ((slot, row), (_, mut hit, features))) in
-        hits.iter_mut().zip(x.iter_mut()).zip(keyed).enumerate()
-    {
+    let ranked = order(&candidates, w);
+    let (old_hits, old_x) = (std::mem::take(hits), std::mem::take(x));
+    for (rank, i) in ranked.into_iter().enumerate() {
+        let mut hit = old_hits[i].clone();
         hit.rank = rank;
-        *slot = hit;
-        *row = features;
+        hits.push(hit);
+        x.push(old_x[i]);
     }
 }
 
@@ -142,6 +177,7 @@ pub(crate) fn exposures(
     x: &[Weights],
     sources: &[Source],
     swaps: &[Option<Swap>],
+    stale: &HashSet<String>,
     explored: bool,
     rrf_k: f32,
 ) -> Vec<Exposure> {
@@ -166,6 +202,7 @@ pub(crate) fn exposures(
                 explored,
                 pair: swap.map(|s| s.top),
                 swapped: swap.is_some_and(|s| s.swapped),
+                tier: tier(h, stale.contains(&h.chunk.document_id)),
             }
         })
         .collect()
@@ -192,13 +229,14 @@ fn repacked(
 ) -> Vec<Source> {
     let candidates: Vec<_> = shown
         .iter()
-        .map(|e| lumen_stats::rerank::Candidate {
+        .map(|e| Candidate {
             base: e.base,
             x: e.x,
             position: e.position,
             explored: false,
             pair: None,
             swapped: false,
+            tier: e.tier,
         })
         .collect();
     let items: Vec<PackItem> = order(&candidates, weights)
@@ -338,4 +376,60 @@ pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Ve
         reports.push(json!({ "scope": candidate.scope, "report": report }));
     }
     Ok(reports)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumen_core::types::Chunk;
+
+    fn hit(rank: usize, cross: Option<f32>) -> Hit {
+        Hit {
+            pk: rank as u64,
+            chunk: Chunk {
+                id: format!("c{rank}"),
+                index_id: "i".into(),
+                document_id: format!("d{rank}"),
+                revision: 1,
+                ordinal: 0,
+                start: 0,
+                end: 1,
+                heading_path: Vec::new(),
+                text: "x".into(),
+                tokens: 1,
+            },
+            document_uri: format!("{rank}.md"),
+            document_title: String::new(),
+            dense_rank: Some(rank),
+            dense_score: Some(0.5),
+            keyword_rank: None,
+            keyword_score: None,
+            fused_rank: rank,
+            fused_score: 0.1 - rank as f32 * 0.01,
+            rerank_score: cross,
+            rank,
+            in_context: false,
+        }
+    }
+
+    #[test]
+    fn learned_weights_never_lift_an_unscored_hit_above_a_cross_encoder_scored_one() {
+        let mut hits = vec![
+            hit(0, Some(2.0)),
+            hit(1, Some(1.0)),
+            hit(2, None),
+            hit(3, None),
+        ];
+        let mut x = vec![[0.0; 7]; 4];
+        x[1][4] = 1.0;
+        x[3][4] = 1.0;
+        let mut w = [0.0; 7];
+        w[4] = 100.0;
+        apply(&mut hits, &mut x, &w, 60.0);
+        let ids: Vec<&str> = hits.iter().map(|h| h.chunk.id.as_str()).collect();
+        assert_eq!(ids, ["c1", "c0", "c3", "c2"]);
+        assert!(hits.iter().enumerate().all(|(i, h)| h.rank == i));
+        assert_eq!(x[0][4], 1.0);
+        assert_eq!(tier(&hits[2], true), 3);
+    }
 }

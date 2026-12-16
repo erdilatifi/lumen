@@ -2,10 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUp, CircleSlash, FileX, Orbit, Quote, ScanSearch, ScrollText, ShieldCheck, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { SourceSignalKind } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
+import { sendSignal } from "@/lib/source-signal";
 import type { ClaimCheck, Hit, Source } from "@/api/types";
 import { AnswerText } from "@/components/answer";
 import { ClaimJudge } from "@/components/claim-judge";
@@ -61,14 +61,7 @@ function highlight(text: string, needles: string[]) {
   return out;
 }
 
-function sendSignal(state: { done?: { trace_id: string } | null }, kind: SourceSignalKind, tag: string) {
-  if (!state.done || backend().mode !== "live") return;
-  backend()
-    .signal(state.done.trace_id, kind, tag)
-    .catch(() => undefined);
-}
-
-function SourceCard({
+export function SourceCard({
   source,
   hit,
   evidence,

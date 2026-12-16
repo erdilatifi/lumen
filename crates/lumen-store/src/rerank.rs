@@ -32,6 +32,7 @@ pub struct Exposure {
     pub explored: bool,
     pub pair: Option<usize>,
     pub swapped: bool,
+    pub tier: u8,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -97,8 +98,8 @@ impl Store {
         for e in rows {
             tx.execute(
                 "INSERT OR IGNORE INTO retrieval_exposures (trace_id, chunk_id, document_id, start_char,
-                 end_char, source_tag, position, base, features, explored, pair, swapped)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 end_char, source_tag, position, base, features, explored, pair, swapped, tier)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     trace_id,
                     e.chunk_id,
@@ -111,7 +112,8 @@ impl Store {
                     to_json(&e.x),
                     e.explored,
                     e.pair.map(|p| p as i64),
-                    e.swapped
+                    e.swapped,
+                    e.tier
                 ],
             )
             .map_err(db)?;
@@ -124,7 +126,7 @@ impl Store {
         let mut stmt = conn
             .prepare(
                 "SELECT chunk_id, document_id, start_char, end_char, source_tag, position, base,
-                 features, explored, pair, swapped
+                 features, explored, pair, swapped, tier
                  FROM retrieval_exposures WHERE trace_id = ?1 ORDER BY rowid",
             )
             .map_err(db)?;
@@ -143,6 +145,7 @@ impl Store {
                     explored: r.get(8)?,
                     pair: r.get::<_, Option<i64>>(9)?.map(|p| p as usize),
                     swapped: r.get(10)?,
+                    tier: r.get(11)?,
                 })
             })
             .map_err(db)?,
@@ -268,7 +271,7 @@ impl Store {
             shown
                 .iter()
                 .enumerate()
-                .filter(|(_, e)| overlaps(e, document, start, end))
+                .filter(|(_, e)| e.position.is_some() && overlaps(e, document, start, end))
                 .map(|(i, _)| i)
                 .collect()
         };
@@ -325,7 +328,7 @@ impl Store {
                 }
             }
         }
-        let clicks: Vec<usize> = self
+        let mut clicks: Vec<usize> = self
             .signals_for_trace(trace_id)?
             .into_iter()
             .filter(|s| s.explored && (s.kind == OPEN_SOURCE || s.kind == COPY_SPAN))
@@ -335,6 +338,8 @@ impl Store {
                     .position(|e| Some(&e.chunk_id) == s.chunk_id.as_ref())
             })
             .collect();
+        clicks.sort_unstable();
+        clicks.dedup();
         let mut judged: Vec<Judged> =
             good.iter()
                 .map(|&candidate| Judged {
@@ -362,6 +367,7 @@ impl Store {
                     explored: e.explored,
                     pair: e.pair,
                     swapped: e.swapped,
+                    tier: e.tier,
                 })
                 .collect(),
             judged,
@@ -369,11 +375,23 @@ impl Store {
         }))
     }
 
+    fn held_claims(&self) -> Result<HashSet<String>> {
+        Ok(self
+            .holdouts()?
+            .into_iter()
+            .filter(|h| h.retired_at.is_none())
+            .flat_map(|h| h.claim_ids)
+            .collect())
+    }
+
     pub fn refresh_chunk_support(&self) -> Result<()> {
         let trusted: HashMap<String, bool> = self.trusted_labels()?.into_iter().collect();
+        let held = self.held_claims()?;
         let mut support: BTreeMap<String, (i64, i64)> = BTreeMap::new();
         for labelled in self.rerank_queries()? {
-            if !labelled.claims.iter().any(|c| trusted.contains_key(c)) {
+            if !labelled.claims.iter().any(|c| trusted.contains_key(c))
+                || labelled.claims.iter().any(|c| held.contains(c))
+            {
                 continue;
             }
             let shown = self.exposures(&labelled.trace_id)?;
@@ -405,12 +423,7 @@ impl Store {
     }
 
     pub fn rerank_candidates(&self) -> Result<Vec<RerankCandidate>> {
-        let held: HashSet<String> = self
-            .holdouts()?
-            .into_iter()
-            .filter(|h| h.retired_at.is_none())
-            .flat_map(|h| h.claim_ids)
-            .collect();
+        let held = self.held_claims()?;
         let mut scopes: BTreeMap<String, Vec<LabelledQuery>> = BTreeMap::new();
         for q in self.rerank_queries()? {
             scopes.entry(q.scope.clone()).or_default().push(q);

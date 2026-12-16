@@ -289,6 +289,16 @@ async fn with_exploration_on_an_opened_source_becomes_a_click_at_its_position() 
     let (status, _) = call(
         &engine,
         "/v1/feedback/signals",
+        json!({ "trace_id": trace, "kind": "copy_span", "source": "S1" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(engine.store.signals_for_trace(&trace).unwrap().len(), 2);
+    let queries = engine.store.rerank_queries().unwrap();
+    assert_eq!(queries[0].query.clicks.len(), 1);
+    let (status, _) = call(
+        &engine,
+        "/v1/feedback/signals",
         json!({ "trace_id": trace, "kind": "scroll", "source": "S1" }),
     )
     .await;
@@ -320,7 +330,7 @@ fn chunk(n: usize, rank: usize, text: &str) -> Hit {
         fused_score: 0.1 - rank as f32 * 0.001,
         rerank_score: None,
         rank,
-        in_context: rank < 2,
+        in_context: rank != 1,
     }
 }
 
@@ -351,7 +361,7 @@ fn labelled_trace(engine: &Engine, db: &rusqlite::Connection, n: usize, claim: &
         timings: StageTimings::default(),
         sources: hits
             .iter()
-            .take(2)
+            .filter(|h| h.in_context)
             .enumerate()
             .map(|(i, h)| Source {
                 tag: format!("S{}", i + 1),
@@ -411,13 +421,14 @@ fn labelled_trace(engine: &Engine, db: &rusqlite::Connection, n: usize, claim: &
                 document_id: h.chunk.document_id.clone(),
                 start: 0,
                 end: h.chunk.end,
-                source_tag: (rank < 2).then(|| format!("S{}", rank + 1)),
-                position: (rank < 2).then_some(rank),
+                source_tag: (rank != 1).then(|| format!("S{}", rank / 2 + 1)),
+                position: (rank != 1).then_some(rank / 2),
                 base: 1.0 - rank as f64 * 0.01,
                 x,
                 explored: false,
                 pair: None,
                 swapped: false,
+                tier: 1,
             }
         })
         .collect();
@@ -439,7 +450,7 @@ fn seeded(dir: &std::path::Path, held_claim: &str) -> Arc<Engine> {
     let engine = engine_at(dir, false);
     let db = rusqlite::Connection::open(engine.config.db_path()).unwrap();
     let mut held = Vec::new();
-    for n in 0..130 {
+    for n in 0..140 {
         if n < 60 {
             labelled_trace(&engine, &db, n, EVIDENCE);
         } else {
@@ -485,7 +496,7 @@ async fn end_to_end_g3_reruns_the_checker_on_the_reranked_context() {
         .unwrap();
     let g3 = &reports[0]["report"]["gates"][1];
     assert_eq!(g3["name"], "G3_local_risk", "{reports:?}");
-    assert_eq!(g3["released"], 70, "{reports:?}");
+    assert_eq!(g3["released"], 80, "{reports:?}");
     assert_eq!(reports[0]["report"]["passed"], true);
     assert!(engine.store.champion_weights("kb").unwrap().is_some());
 
@@ -501,4 +512,55 @@ async fn end_to_end_g3_reruns_the_checker_on_the_reranked_context() {
     assert_eq!(g3["released"], 0, "{reports:?}");
     assert_eq!(g3["passed"], false);
     assert_eq!(engine.store.champion_weights("kb").unwrap(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_shown_chunks_carry_cited_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_at(dir.path(), false);
+    let db = rusqlite::Connection::open(engine.config.db_path()).unwrap();
+    labelled_trace(&engine, &db, 0, EVIDENCE);
+    engine
+        .store
+        .insert_exposures(
+            "t0",
+            &[Exposure {
+                chunk_id: "overlap".into(),
+                document_id: "d0-2".into(),
+                start: 5,
+                end: 60,
+                source_tag: None,
+                position: None,
+                base: 0.5,
+                x: [0.0; 7],
+                explored: false,
+                pair: None,
+                swapped: false,
+                tier: 1,
+            }],
+        )
+        .unwrap();
+    let queries = engine.store.rerank_queries().unwrap();
+    let relevant: Vec<usize> = queries[0]
+        .query
+        .judged
+        .iter()
+        .filter(|j| j.relevant)
+        .map(|j| j.candidate)
+        .collect();
+    assert_eq!(queries[0].query.candidates.len(), 4);
+    assert_eq!(relevant, vec![2]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn held_out_labels_do_not_feed_the_support_prior() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    engine.store.refresh_chunk_support().unwrap();
+    let support = engine
+        .store
+        .chunk_support(&["c0-2".into(), "c70-2".into()])
+        .unwrap();
+    assert_eq!(support.get("c0-2"), Some(&(1, 1)));
+    assert!(!support.contains_key("c70-2"));
 }

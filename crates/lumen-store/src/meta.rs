@@ -1459,6 +1459,18 @@ impl Store {
             .map_err(db)
     }
 
+    pub fn projection_stamp(&self, index_id: &str) -> Result<Option<(String, i64)>> {
+        self.read()
+            .query_row(
+                "SELECT method, created_at FROM projections WHERE index_id = ?1
+                 ORDER BY CASE method WHEN 'umap' THEN 0 WHEN 'umap-tuned' THEN 1 ELSE 2 END, created_at DESC LIMIT 1",
+                [index_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db)
+    }
+
     pub fn projection_methods(&self, index_id: &str) -> Result<Vec<String>> {
         let conn = self.read();
         let mut stmt = conn

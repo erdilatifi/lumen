@@ -105,8 +105,8 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
     )]
     Consolidate,
     #[command(
-        about = "Recompute labels, then update each collection's calibration and cut",
-        long_about = "Recompute trusted labels, then run the calibration, certified cut and drift recipe for every collection, gate the candidates and move the champion pointers. The report is printed as JSON. Exit codes: 0 done, 2 input error."
+        about = "Recompute labels, then update each collection's calibration, cut and re-ranker",
+        long_about = "Recompute trusted labels, then run the calibration, certified cut and drift recipe for every collection, fit and gate a retrieval re-ranker per collection, and move the champion pointers. The report is printed as JSON: {\"calibration\": [...], \"reranker\": [{\"scope\", \"report\"}]}. Exit codes: 0 done, 2 input error."
     )]
     Update,
     #[command(about = "Each collection's shipped and champion cut, risk interval and alarms")]

@@ -48,6 +48,7 @@ pub struct Engine {
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     query_vectors: Mutex<QueryCache>,
+    pub(crate) clusters: Mutex<HashMap<String, Clusters>>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
     pub last_request: std::sync::atomic::AtomicI64,
@@ -59,6 +60,7 @@ const QUERY_CACHE: usize = 2048;
 const VERIFY_PERMITS: usize = 2;
 
 type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
+pub(crate) type Clusters = ((String, i64), Arc<HashMap<u64, u16>>);
 
 impl Engine {
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
@@ -86,6 +88,7 @@ impl Engine {
             readers: Default::default(),
             indexes: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
+            clusters: Mutex::new(HashMap::new()),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
             last_request: Default::default(),
