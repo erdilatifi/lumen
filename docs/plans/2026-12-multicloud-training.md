@@ -65,7 +65,7 @@ One fact limits the plan: **Colab free does not promise background runs.** The F
 ### Considered and not used
 
 - Google TPU Research Cloud: considered, deferred by owner (2026-12-17).
-- Lightning AI: removed (owner, 2026-12-17). The new free account got no credits, and the test job was refused before it started.
+- Lightning AI: removed by owner, 2026-12-17.
 
 ## 1. One portable trainer
 
