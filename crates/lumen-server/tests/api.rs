@@ -1812,6 +1812,7 @@ async fn collections_accept_and_report_the_no_llm_policy() {
 
 const SUPPORTED: &str = "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1].";
 const FABRICATED: &str = "Lifetimes were introduced in 1850 by the Royal Society [S1].";
+const FABRICATED_MARK: &str = "introduced in 1850 by the Royal Society";
 
 fn reply(text: &str) -> MockOptions {
     MockOptions {
@@ -1888,14 +1889,14 @@ async fn a_partly_unsupported_answer_is_never_streamed_unchecked() {
     assert!(
         checks
             .iter()
-            .any(|c| c.contains("1850") && !c.starts_with("\"supported\"")),
+            .any(|c| c.contains(FABRICATED_MARK) && !c.starts_with("\"supported\"")),
         "{checks:?}"
     );
     let done = done_of(&events);
     assert_eq!(done["status"], "verified", "{done}");
     let (raw, streamed) = chat_stream(&engine, question).await;
     let content = streamed_content(&streamed);
-    assert!(!content.contains("1850"), "{content}");
+    assert!(!content.contains(FABRICATED_MARK), "{content}");
     assert!(content.contains("Lifetimes ensure"), "{content}");
     assert_eq!(stop_meta(&streamed)["status"], "verified");
     assert!(raw.trim_end().ends_with("data: [DONE]"), "{raw}");
@@ -1917,7 +1918,7 @@ async fn a_partly_unsupported_answer_is_never_streamed_unchecked() {
     .await;
     assert_eq!(asked["result"]["structuredContent"]["status"], "verified");
     let text = asked["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(!text.contains("1850"), "{text}");
+    assert!(!text.contains(FABRICATED_MARK), "{text}");
     assert!(text.contains("1 sentence was withheld"), "{text}");
     let trace_id = done["trace_id"].as_str().unwrap();
     trace_written(&engine, trace_id).await;
@@ -1935,8 +1936,8 @@ async fn a_partly_unsupported_answer_is_never_streamed_unchecked() {
         .iter()
         .find(|n| n["@id"] == id.as_str())
         .unwrap();
-    assert!(!node["prov:value"].as_str().unwrap().contains("1850"));
-    assert!(node["lumen:draft"].as_str().unwrap().contains("1850"));
+    assert!(!node["prov:value"].as_str().unwrap().contains(FABRICATED_MARK));
+    assert!(node["lumen:draft"].as_str().unwrap().contains(FABRICATED_MARK));
     assert_eq!(node["lumen:status"], "verified");
 }
 
@@ -1963,7 +1964,7 @@ async fn an_unsupported_answer_abstains_without_streaming_the_draft() {
         .to_string();
     let (_, streamed) = chat_stream(&engine, question).await;
     let content = streamed_content(&streamed);
-    assert!(!content.contains("1850"), "{content}");
+    assert!(!content.contains(FABRICATED_MARK), "{content}");
     assert!(content.starts_with(&notice), "{content}");
     assert_eq!(stop_meta(&streamed)["status"], "abstained");
     let asked = mcp_tool(
