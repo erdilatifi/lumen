@@ -271,6 +271,12 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy lumen_lab
       - run: uv run pytest -q
+      - name: Portable trainer, resume equals no resume, on CPU torch
+        run: |
+          uv pip install torch==2.8.0 transformers==4.57.1 --index https://download.pytorch.org/whl/cpu
+          uv run --no-sync ruff check --config pyproject.toml ../benchmarks/train/portable
+          uv run --no-sync ruff format --check --config pyproject.toml ../benchmarks/train/portable
+          LUMEN_REQUIRE_TORCH=1 uv run --no-sync pytest -q tests/test_portable.py
       - name: JSON Schemas and their committed examples
         run: uv run pytest -q tests/test_schemas.py
       - name: Reference data audit, append-only log and preregistered held-out reads since the freeze

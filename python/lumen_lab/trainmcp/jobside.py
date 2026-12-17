@@ -28,7 +28,8 @@ POLL = 60
 GRACE = 120
 ATTEMPTS = 5
 
-Files = Mapping[str, "bytes | Path"]
+# A value of None deletes the path.
+Files = Mapping[str, "bytes | Path | None"]
 
 
 class Conflict(Exception):
@@ -39,6 +40,10 @@ class Store(Protocol):
     def head(self) -> str: ...
     def read(self, path: str, revision: str) -> bytes | None: ...
     def commit(self, files: Files, parent: str, message: str) -> None: ...
+    def prepare(self, files: Files) -> None: ...
+    def file(self, path: str, revision: str) -> Path: ...
+    def lfs_sha256(self, path: str, revision: str) -> str | None: ...
+    def squash(self) -> None: ...
 
 
 class HubStore:
@@ -49,6 +54,7 @@ class HubStore:
 
         self.repo_id = repo_id
         self.api = HfApi()
+        self.prepared: dict[str, tuple[Path, Any]] = {}
 
     def head(self) -> str:
         info = self.api.repo_info(self.repo_id, repo_type="model", revision="main")
@@ -56,6 +62,31 @@ class HubStore:
             # Every lock and checkpoint call starts here, so weights never reach a public repository.
             raise RuntimeError(f"{self.repo_id} is not private; trained weights must stay private")
         return str(info.sha)
+
+    def file(self, path: str, revision: str) -> Path:
+        return Path(self.api.hf_hub_download(self.repo_id, path, revision=revision))
+
+    def lfs_sha256(self, path: str, revision: str) -> str | None:
+        found = self.api.get_paths_info(self.repo_id, [path], revision=revision)
+        lfs = getattr(found[0], "lfs", None) if found else None
+        return None if lfs is None else str(lfs.sha256)
+
+    def prepare(self, files: Files) -> None:
+        """Uploads large files before the head is read, so the commit after it is quick."""
+        from huggingface_hub import CommitOperationAdd
+
+        ready = {
+            k: (v, CommitOperationAdd(path_in_repo=k, path_or_fileobj=v))
+            for k, v in files.items()
+            if isinstance(v, Path)
+        }
+        if ready:
+            self.api.preupload_lfs_files(self.repo_id, [operation for _, operation in ready.values()])
+            self.prepared.update(ready)
+
+    def squash(self) -> None:
+        """Drops history, so deleted checkpoints stop counting against storage."""
+        self.api.super_squash_history(self.repo_id)
 
     def read(self, path: str, revision: str) -> bytes | None:
         from huggingface_hub.errors import EntryNotFoundError
@@ -73,10 +104,16 @@ class HubStore:
         return sorted(p.relative_to(dest).as_posix() for p in (dest / "runs" / run).rglob("*") if p.is_file())
 
     def commit(self, files: Files, parent: str, message: str) -> None:
-        from huggingface_hub import CommitOperationAdd
+        from huggingface_hub import CommitOperationAdd, CommitOperationDelete
         from huggingface_hub.errors import HfHubHTTPError
 
-        operations = [CommitOperationAdd(path_in_repo=k, path_or_fileobj=v) for k, v in files.items()]
+        operations: list[Any] = []
+        for k, v in files.items():
+            if v is None:
+                operations.append(CommitOperationDelete(path_in_repo=k))
+                continue
+            ready = self.prepared.get(k)
+            operations.append(ready[1] if ready and ready[0] == v else CommitOperationAdd(k, v))
         try:
             self.api.create_commit(self.repo_id, operations, commit_message=message, parent_commit=parent)
         except HfHubHTTPError as error:
@@ -150,7 +187,7 @@ class Lock:
 
         return self._write(decide)
 
-    def commit(self, files: Mapping[str, bytes | Path] | None = None) -> bool:
+    def commit(self, files: Files | None = None) -> bool:
         """Renews the lock and lands `files` (paths under `runs/<run>/`) in the same commit.
 
         False, with nothing written, if another job holds the run. A training script calls this for
@@ -160,7 +197,10 @@ class Lock:
         def decide(lock: dict[str, Any] | None) -> dict[str, Any] | None:
             return self._record(lock, TTL) if lock and lock["holder"] == self.holder else None
 
-        return self._write(decide, {f"runs/{self.run}/{k}": v for k, v in (files or {}).items()})
+        placed = {f"runs/{self.run}/{k}": v for k, v in (files or {}).items()}
+        if placed:
+            self.store.prepare(placed)
+        return self._write(decide, placed)
 
     def state(self) -> str:
         """`ok`, `stop` (someone asked this job to stop) or `lost` (another job holds the run)."""

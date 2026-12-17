@@ -1,6 +1,6 @@
 # Plan: keep a GPU busy every day across free services (2026-12)
 
-Status: plan, 2026-12-16, revised 2026-12-17 (Modal dropped, MCP server added). `python/lumen_lab/trainmcp/` implements the launch side and the lock (section 7); the trainer work is still to do. Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
+Status: plan, 2026-12-16, revised 2026-12-17 (Modal dropped, MCP server added). `python/lumen_lab/trainmcp/` implements the launch side and the lock, and `benchmarks/train/portable/` the trainer layer (section 7); no service has run a job yet. Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
 
 ## Why
 
