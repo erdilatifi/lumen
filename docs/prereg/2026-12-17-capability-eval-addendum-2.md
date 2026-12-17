@@ -44,7 +44,22 @@ Basis for 330 minutes: in run 50022315527 the head mode's gates ran 56 minutes a
 
 ## B5. NannyML CBPE in H-D
 
-Not changed, recorded so it is not read as a harness gap. In run 50022315527 the CBPE arm is "not run (error)": NannyML's calibration check makes a stratified 10% test split, which needs at least about 20 labelled rows with both classes, and the preregistered reference period (the audit-labelled claims of the first stream before the switch) holds 3 to 13 rows in each of the 15 drift runs. Giving CBPE a larger reference would change the data, which this addendum does not do. H-D is measured against Page-Hinkley.
+The configuration and the data are not changed; the reason is now recorded so it is not read as a harness gap. In run 50022315527 the CBPE arm is "not run (error)". NannyML CBPE at its documented defaults checks whether the scores need calibration on a class-stratified split that holds out 10% of the reference rows, rounded up, and that held-out part must contain a row of each class. A reference of 10 rows or fewer, or one with a single class, therefore fails. The preregistered reference period (the audit-labelled claims of the first stream before the switch) holds 3 to 13 rows in the 15 drift runs. Giving CBPE a larger reference, or turning its calibration check off, would change the data or the rival's configuration, which this addendum does not do.
+
+From this addendum the worker fits every stream on its own and returns NannyML's error instead of stopping, and the harness reports the arm as "not run (data)" with the number of streams that failed, NannyML's message and the range of reference sizes. `secondary.cbpe_reference_rows` records that range. A run in which every stream fits is scored exactly as before. H-D is measured against Page-Hinkley.
+
+## B6. Comparisons that cannot separate the arms report "no signal"
+
+Run 50022315527 reported "matches" for H-D and H-I. Both are ties by construction, not measured equivalence.
+
+- H-D: about 15 audit labels reach each drift run before the alarm, at the shipped audit rate. Lumen raised no alarm in any of the 15 runs and Page-Hinkley alarmed in 2. The median delay is "never" for both arms, so every bootstrap draw is a difference of zero.
+- H-I: the fitness target is the oracle's final balanced accuracy minus the preregistered margin, and L1 only tightens, so the starting recipe already meets the target. Every arm needed 0 labels in all 11 folds (H8 recorded `met_before_any_label` 55 of 55).
+
+The endpoints, data, statistics and pass rules stay as preregistered. The harness now marks a comparison as "no signal" when every paired unit holds the same value for both arms, or when the statistic is "never" (infinite) for both arms. The verdict then shows "no signal", with the reason, in place of the outcome, allows no claim, and counts it apart in the headline. This only takes back claims and cannot turn any comparison into a win. H-C, where Lumen ties the two safe rivals on decisions that vary across units, is not affected.
+
+## B7. The verdict writes its Reading
+
+The "Reading" section is no longer typed by hand. The harness writes at most five sentences, and each restates rows of the same file: the capability count with the failing conformance checks, the comparisons Lumen beats, the comparisons it trails (H-H against Presidio in run 50022315527), the comparisons with no signal, and the comparisons with no outcome.
 
 ## Rerun
 

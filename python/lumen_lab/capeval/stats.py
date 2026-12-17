@@ -14,6 +14,7 @@ MATCHES = "matches"
 TRAILS = "trails"
 INCONCLUSIVE = "inconclusive"
 NOT_RUN = "not run"
+NO_SIGNAL = "no signal"
 
 Unit = tuple[float, float]
 Statistic = Callable[[Sequence[float]], float]

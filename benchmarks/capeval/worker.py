@@ -128,7 +128,14 @@ def cbpe(request: dict[str, Any]) -> dict[str, Any]:
     return {"runs": [cbpe_one(run, request["chunk"]) for run in request["runs"]], "versions": versions(["nannyml"])}
 
 
-def cbpe_one(request: dict[str, Any], chunk: int) -> list[int]:
+def cbpe_one(request: dict[str, Any], chunk: int) -> list[int] | dict[str, str]:
+    try:
+        return cbpe_fit(request, chunk)
+    except ValueError as error:
+        return {"error": str(error)}
+
+
+def cbpe_fit(request: dict[str, Any], chunk: int) -> list[int]:
     import nannyml
     import pandas
 

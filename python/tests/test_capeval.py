@@ -1,4 +1,6 @@
 import json
+import math
+import statistics
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -173,6 +175,10 @@ def test_the_verdict_is_rendered_from_the_result_files(tmp_path: Path) -> None:
     assert "frozen-set hashes unchanged: yes" in text
     assert "Not measurable here" in text
     assert "SMOKE RUN" not in text
+    assert "Not written yet" not in text
+    assert "## Reading\n\nCapabilities: " in text
+    assert "; conformance fails on C8." in text
+    assert "Head-to-head, Lumen beats the best rival on H-B (other)." in text
 
 
 def test_the_none_arm_reproduces_the_shipped_dev_accuracy() -> None:
@@ -373,3 +379,32 @@ def test_a_rival_error_names_the_last_line_with_words() -> None:
     stderr = "Traceback\nLookupError: Resource punkt not found.\n" + "*" * 70 + "\n\n"
     assert rivals.last_message(stderr) == "LookupError: Resource punkt not found."
     assert rivals.last_message("") == "no error output"
+
+
+def test_a_scenario_that_cannot_separate_the_arms_gives_no_signal(tmp_path: Path) -> None:
+
+    assert compare.no_signal([(0.0, 0.0)] * 5, statistics.median) is not None
+    assert compare.no_signal([(math.inf, math.inf)] * 3 + [(math.inf, 9.0)], statistics.median) is not None
+    assert compare.no_signal([(0.0, 0.0), (1.0, 1.0)], statistics.median) is None
+    flat = compare.comparison(
+        "H-I",
+        "labels",
+        10,
+        False,
+        {"value": 0.0, "safe": True},
+        [{"name": "tpe", "status": "ok", "value": 0.0, "units": [0.0] * 6}],
+        lambda best: {"folds": [(0.0, u) for u in best["units"]]},
+        statistics.median,
+    )
+    assert flat["no_signal"]
+    provenance = {"commit": "abc", "run_id": "1", "smoke": False}
+    common.write_json(tmp_path / "recipe.json", {"comparisons": [flat], "provenance": provenance})
+    common.write_json(
+        tmp_path / "conformance.json",
+        {"checks": {}, "guarded_hashes_unchanged": True, "provenance": provenance},
+    )
+    text = verdict.run(tmp_path).read_text(encoding="utf-8")
+    assert "| no signal: every paired unit is 0 for both arms" in text
+    assert "no signal on 1" in text
+    assert "give no signal by construction, so they make no claim: H-I (tpe)." in text
+    assert lumen_and_rival("H-B", 0.9, 0.5)["no_signal"] is None
