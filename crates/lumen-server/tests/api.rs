@@ -1936,8 +1936,18 @@ async fn a_partly_unsupported_answer_is_never_streamed_unchecked() {
         .iter()
         .find(|n| n["@id"] == id.as_str())
         .unwrap();
-    assert!(!node["prov:value"].as_str().unwrap().contains(FABRICATED_MARK));
-    assert!(node["lumen:draft"].as_str().unwrap().contains(FABRICATED_MARK));
+    assert!(
+        !node["prov:value"]
+            .as_str()
+            .unwrap()
+            .contains(FABRICATED_MARK)
+    );
+    assert!(
+        node["lumen:draft"]
+            .as_str()
+            .unwrap()
+            .contains(FABRICATED_MARK)
+    );
     assert_eq!(node["lumen:status"], "verified");
 }
 

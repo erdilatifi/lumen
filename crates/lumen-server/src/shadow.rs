@@ -78,7 +78,27 @@ fn busy(engine: &Engine) -> bool {
         || low_memory(engine.config.consolidation.min_free_mb)
 }
 
-type Loaded = (ShadowTarget, Arc<dyn Verifier>);
+type Loaded = (ShadowTarget, Option<Arc<dyn Verifier>>);
+
+pub async fn candidate_for<F, Fut>(
+    loaded: &mut Option<Loaded>,
+    target: &ShadowTarget,
+    load: F,
+) -> Result<Option<Arc<dyn Verifier>>>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Arc<dyn Verifier>>>,
+{
+    if let Some((known, candidate)) = loaded.as_ref()
+        && known == target
+    {
+        return Ok(candidate.clone());
+    }
+    *loaded = Some((target.clone(), None));
+    let candidate = load().await?;
+    *loaded = Some((target.clone(), Some(candidate.clone())));
+    Ok(Some(candidate))
+}
 
 async fn tick(engine: &Arc<Engine>, loaded: &mut Option<Loaded>) -> Result<()> {
     let Some(target) = engine.store.shadow_target()? else {
@@ -94,12 +114,9 @@ async fn tick(engine: &Arc<Engine>, loaded: &mut Option<Loaded>) -> Result<()> {
     if champion.id() == "lexical" {
         return Ok(());
     }
-    if loaded.as_ref().is_none_or(|(t, _)| *t != target) {
-        *loaded = None;
-        let candidate = load_candidate(engine, &target).await?;
-        *loaded = Some((target.clone(), candidate));
-    }
-    let Some((_, candidate)) = loaded else {
+    let Some(candidate) =
+        candidate_for(loaded, &target, || load_candidate(engine, &target)).await?
+    else {
         return Ok(());
     };
     loop {
@@ -211,5 +228,41 @@ mod tests {
             score_batch(&store, &target, &champion, &candidate, 8).unwrap(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn a_candidate_that_fails_to_load_is_not_tried_again_until_the_pointer_changes() {
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let target = ShadowTarget {
+            artefact_id: "a".into(),
+            backend: "cand".into(),
+            onnx_sha256: "abc".into(),
+            since: 1,
+        };
+        let failing = || async {
+            calls.fetch_add(1, Ordering::Relaxed);
+            Err::<Arc<dyn Verifier>, _>(Error::Model("hash mismatch".into()))
+        };
+        let mut loaded = None;
+        assert!(candidate_for(&mut loaded, &target, failing).await.is_err());
+        for _ in 0..3 {
+            assert!(
+                candidate_for(&mut loaded, &target, failing)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        let reset = ShadowTarget { since: 2, ..target };
+        let working = || async {
+            calls.fetch_add(1, Ordering::Relaxed);
+            Ok::<Arc<dyn Verifier>, Error>(Arc::new(Fixed("cand", 0.5)))
+        };
+        let first = candidate_for(&mut loaded, &reset, working).await.unwrap();
+        let again = candidate_for(&mut loaded, &reset, working).await.unwrap();
+        assert_eq!(first.unwrap().id(), "cand");
+        assert!(again.is_some());
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
     }
 }
