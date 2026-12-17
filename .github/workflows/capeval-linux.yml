@@ -104,13 +104,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { job: labels, timeout: 30, envs: classic }
+          - { job: labels, timeout: 90, envs: classic }
           - { job: calibration-drift, timeout: 45, envs: classic }
-          - { job: memory, timeout: 60, envs: classic }
+          - { job: memory, timeout: 300, envs: classic }
           - { job: rerank, timeout: 20, envs: classic }
           - { job: redaction, timeout: 20, envs: "classic harness" }
           - { job: recipe, timeout: 120, envs: "classic cargo", check: C19 }
-          - { job: adapter, timeout: 330, envs: "classic learn finetune lettuce align checkers rehearsal", check: C14 }
+          - { job: adapter, shard: lumen-head, timeout: 330, envs: "classic learn rehearsal" }
+          - { job: adapter, shard: lumen-bitfit, timeout: 330, envs: "classic learn rehearsal" }
+          - { job: adapter, shard: lumen-lora, timeout: 330, envs: "classic learn rehearsal" }
+          - { job: adapter, shard: shipped, timeout: 120, envs: classic }
+          - { job: adapter, shard: hhem, timeout: 330, envs: "classic checkers" }
+          - { job: adapter, shard: minicheck-roberta, timeout: 330, envs: "classic checkers" }
+          - { job: adapter, shard: lettucedetect, timeout: 330, envs: "classic lettuce" }
+          - { job: adapter, shard: alignscore, timeout: 330, envs: "classic align" }
+          - { job: adapter, shard: plain_lora, timeout: 330, envs: "classic learn finetune" }
+          - { job: adapter, shard: setfit, timeout: 330, envs: "classic learn finetune" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -213,10 +222,11 @@ jobs:
           uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/rehearsal-base" --pack "$out/pack" --rows "$ROWS" --out "$out/fisher.safetensors"
           echo "CAPEVAL_REHEARSAL_PACK=$out/pack" >> "$GITHUB_ENV"
           echo "CAPEVAL_FISHER=$out/fisher.safetensors" >> "$GITHUB_ENV"
-      - name: Run ${{ matrix.job }}
+      - name: Run ${{ matrix.job }} ${{ matrix.shard }}
         env:
           JOB: ${{ matrix.job }}
-        run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval "$JOB" $SMOKE --lumen "$LUMEN_BIN"
+          SHARD: ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
+        run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval "$JOB" $SMOKE $SHARD --lumen "$LUMEN_BIN"
       - name: Conformance check ${{ matrix.check }}
         if: matrix.check
         env:
@@ -226,11 +236,76 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: capeval-${{ matrix.job }}
+          name: capeval-${{ matrix.job }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
+          path: benchmarks/results/capeval/
+
+  adapter-combine:
+    needs: [build, compare]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumen-bin
+          path: ${{ runner.temp }}/bin
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: capeval-adapter-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Install the harness and the learn extra with CPU torch
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Fetch the shipped models
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/lumen"
+          echo "LUMEN_BIN=$RUNNER_TEMP/bin/lumen" >> "$GITHUB_ENV"
+          echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+          export LUMEN_MODELS_DIR="$RUNNER_TEMP/models"
+          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 granite-reranker-english-r2 tinyroberta-squad2; do
+            "$RUNNER_TEMP/bin/lumen" pull "$model"
+          done
+
+      - name: Combine the adapter shards
+        run: |
+          out=benchmarks/results/capeval
+          mkdir -p "$out"
+          find "$RUNNER_TEMP/shards" -name 'adapter-shard-*.json' -exec cp {} "$out/" \;
+          uv run --directory python --no-sync lumen-lab capeval adapter $SMOKE --combine --lumen "$LUMEN_BIN"
+
+      - name: Conformance check C14
+        run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks C14 --tag adapter
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: capeval-adapter
           path: benchmarks/results/capeval/
 
   verdict:
-    needs: [build, conformance, compare]
+    needs: [build, conformance, compare, adapter-combine]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10

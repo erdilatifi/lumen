@@ -285,3 +285,85 @@ def test_the_trigger_check_fails_a_champion_that_moves(monkeypatch: pytest.Monke
     assert conformance.trigger_scan().run(context).status == conformance.PASS
     monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 2}})
     assert conformance.trigger_scan().run(context).status == conformance.FAIL
+
+
+def test_progress_reports_stage_counts_and_records_stage_seconds(capsys: pytest.CaptureFixture[str]) -> None:
+    progress = common.Progress("job", every=0)
+    progress.stage("simulate", 3)
+    progress.tick(2)
+    progress.say()
+    progress.stage("score")
+    seconds = progress.finish()
+
+    printed = capsys.readouterr().out
+    assert "[capeval job] stage=simulate items=2/3" in printed
+    assert "elapsed=00:00:00" in printed
+    assert set(seconds) == {"simulate", "score"}
+    assert "stage=done" in printed
+
+
+def test_a_finished_provenance_carries_the_stage_seconds() -> None:
+    provenance = common.Provenance("job")
+    provenance.stage("only", 1)
+    provenance.tick()
+    assert list(provenance.finish()["stage_seconds"]) == ["only"]
+
+
+def test_label_requests_reach_the_rival_in_batches_in_their_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(h2h_labels, "CHUNK", 3)
+    traces: dict[str, Any] = {f"k{n}": SimpleNamespace(items=[], controls=[]) for n in range(4)}
+    sent: list[int] = []
+
+    def rival(task: str, request: dict[str, Any]) -> dict[str, Any]:
+        assert task == "labels_batch" and request["workers"] == h2h_labels.WORKERS
+        sent.append(len(request["requests"]))
+        return {"replies": [{"posteriors": {"majority": {"0": float(len(sent))}}} for _ in request["requests"]]}
+
+    fitted = h2h_labels.fit_rivals(
+        rival, {"selection": traces, "report": traces}, ["majority"], common.Provenance("labels")
+    )
+
+    assert sent == [3, 3, 3, 3, 3, 1]
+    assert [len(fitted[p][v]) for p in ("selection", "report") for v in h2h_labels.VARIANTS] == [4, 4, 4, 4]
+    assert fitted["report"]["controls"][-1] == {"majority": {"0": 6.0}}
+
+
+def shard_file(out: Path, name: str, **value: Any) -> None:
+    common.write_json(h2h_adapter.shard_path(out, name), {"smoke": False, "provenance": {"wall_seconds": 1}} | value)
+
+
+def test_the_first_passing_mode_in_order_is_taken_from_the_shards() -> None:
+    found: dict[str, dict[str, Any]] = {
+        "lumen-head": {"tried": {"mode": "head", "floor_sets_passed": False}},
+        "lumen-bitfit": {"tried": {"mode": "bitfit", "floor_sets_passed": True}, "preds": [1]},
+        "lumen-lora": {"tried": {"mode": "lora", "floor_sets_passed": True}, "preds": [0]},
+    }
+    preds, mode, tried = h2h_adapter.lumen_choice(found, False)
+    assert (preds, mode, [t["mode"] for t in tried]) == ([1], "bitfit", ["head", "bitfit"])
+    found["lumen-bitfit"]["tried"] = {"mode": "bitfit", "error": "boom"}
+    found["lumen-lora"]["tried"]["floor_sets_passed"] = False
+    assert h2h_adapter.lumen_choice(found, False)[:2] == (None, "shipped")
+
+
+def test_a_missing_lumen_shard_is_a_budget_miss_not_a_result(tmp_path: Path) -> None:
+    shard_file(tmp_path, "shipped", preds=[1])
+    shard_file(tmp_path, "lumen-head", tried={"mode": "head", "floor_sets_passed": False})
+
+    found = h2h_adapter.combine_shards(tmp_path, False)
+
+    assert [c["lumen"]["status"] for c in found["comparisons"]] == ["not run (budget)"] * 2
+    assert "lumen-bitfit, lumen-lora" in found["comparisons"][0]["notes"][0]
+
+
+def test_a_blocked_shard_blocks_both_comparisons_with_its_reason(tmp_path: Path) -> None:
+    shard_file(tmp_path, "lumen-head", blocked=["install", "no torch"])
+
+    found = h2h_adapter.combine_shards(tmp_path, False)
+
+    assert [c["lumen"]["status"] for c in found["comparisons"]] == ["not run (install)"] * 2
+
+
+def test_every_adapter_shard_is_in_the_workflow() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "capeval-linux.yml").read_text(encoding="utf-8")
+    for name in h2h_adapter.SHARDS:
+        assert f"shard: {name}," in workflow

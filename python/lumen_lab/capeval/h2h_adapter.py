@@ -191,112 +191,295 @@ def safe_on_floors(
     return right["swaps"] >= gate.FLOORS["swaps"] and right["human"] >= shipped_human, right
 
 
-def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | None = None) -> dict[str, Any]:
-    provenance = common.Provenance("adapter", (), smoke)
-    cli = LumenCli(binary)
-    runners = rival or {g: rivals.Rival(g) for g in ("classic", "checkers", "lettuce", "align", "finetune")}
-    if importlib.util.find_spec("torch") is None:
-        found = [compare.blocked(i, "install", "the learn extra (torch) is not installed") for i in ("H-G", "H-J")]
-        return compare.write(out, "adapter", found, provenance)
-    if not smoke and not (os.environ.get("CAPEVAL_REHEARSAL_PACK") and os.environ.get("CAPEVAL_FISHER")):
-        detail = "no rehearsal pack and Fisher file (set CAPEVAL_REHEARSAL_PACK and CAPEVAL_FISHER)"
-        found = [compare.blocked(i, "not built", detail) for i in ("H-G", "H-J")]
-        return compare.write(out, "adapter", found, provenance)
-    pool = compare.pool(smoke)
-    first, second = dev_parts(pool)
-    if smoke:
-        first = {k: v[:30] for k, v in first.items()}
-        second = {k: v[:10] for k, v in second.items()}
-    both = {k: [*first[k], *second[k]] for k in pool}
-    text = devtext.load(both, out, smoke, "capability-eval H-G adapters", runners["classic"])
-    train_rows = trusted_rows(cli, first, text, 0)
-    names = sorted(second)
-    eval_claims = [c for name in names for c in second[name]]
-    eval_rows = [
-        {"premise": text[(c.subset, c.index)][0], "claim": text[(c.subset, c.index)][1], "label": float(c.label)}
-        for c in eval_claims
-    ]
-    floors = floor_rows() if smoke else whole_floors(floor_rows())
-    exercise: list[Row] = []
-    if smoke:
-        floors = {k: v[:10] for k, v in floors.items()}
-        exercise = [
+LUMEN_SHARDS = tuple(f"lumen-{mode}" for mode in MODES)
+SHARDS = (*LUMEN_SHARDS, "shipped", *(name for name, _ in STATIC), *(name for name, _ in LEARNED))
+
+
+def shards_for(smoke: bool) -> tuple[str, ...]:
+    return tuple(s for s in SHARDS if not smoke or s not in LUMEN_SHARDS[1:])
+
+
+def shard_path(out: Path, name: str) -> Path:
+    return out / f"adapter-shard-{name}.json"
+
+
+class Inputs:
+    def __init__(self, out: Path, smoke: bool, classic: rivals.Rival | None) -> None:
+        pool = compare.pool(smoke)
+        first, second = dev_parts(pool)
+        if smoke:
+            first = {k: v[:30] for k, v in first.items()}
+            second = {k: v[:10] for k, v in second.items()}
+        both = {k: [*first[k], *second[k]] for k in pool}
+        self.smoke = smoke
+        self.first = first
+        self.text: devtext.Text = (
+            {(name, c.index): ("", "") for name, claims in both.items() for c in claims}
+            if classic is None
+            else devtext.load(both, out, smoke, "capability-eval H-G adapters", classic)
+        )
+        self.names = sorted(second)
+        self.eval_claims = [c for name in self.names for c in second[name]]
+        text = self.text
+        self.eval_rows = [
             {"premise": text[(c.subset, c.index)][0], "claim": text[(c.subset, c.index)][1], "label": float(c.label)}
-            for claims in first.values()
-            for c in claims[:12]
+            for c in self.eval_claims
         ]
-    everything = [*eval_rows, *[r for rows in floors.values() for r in rows]]
-    size = len(eval_rows)
+        floors = floor_rows() if smoke else whole_floors(floor_rows())
+        self.exercise: list[Row] = []
+        if smoke:
+            floors = {k: v[:10] for k, v in floors.items()}
+            self.exercise = [
+                {
+                    "premise": text[(c.subset, c.index)][0],
+                    "claim": text[(c.subset, c.index)][1],
+                    "label": float(c.label),
+                }
+                for claims in first.values()
+                for c in claims[:12]
+            ]
+        self.floors = floors
+        self.everything = [*self.eval_rows, *[r for rows in floors.values() for r in rows]]
+        self.size = len(self.eval_rows)
 
-    def units(preds: Sequence[int]) -> dict[str, list[float]]:
-        by_subset: dict[str, list[float]] = {name: [] for name in names}
-        for claim, pred in zip(eval_claims, preds[:size], strict=True):
-            by_subset[claim.subset].append(code(names.index(claim.subset), claim.label, pred))
-        return {k: v for k, v in by_subset.items() if v}
+    def train_rows(self, cli: LumenCli) -> list[Row]:
+        return trusted_rows(cli, self.first, self.text, 0)
 
-    def value(found: dict[str, list[float]]) -> float:
-        return bacc_of([v for values in found.values() for v in values])
 
+def blocked_reason(smoke: bool) -> tuple[str, str] | None:
+    if importlib.util.find_spec("torch") is None:
+        return "install", "the learn extra (torch) is not installed"
+    if not smoke and not (os.environ.get("CAPEVAL_REHEARSAL_PACK") and os.environ.get("CAPEVAL_FISHER")):
+        return "not built", "no rehearsal pack and Fisher file (set CAPEVAL_REHEARSAL_PACK and CAPEVAL_FISHER)"
+    return None
+
+
+def fetch_base(work: Path) -> Path:
+    base = work / "base"
+    done = cli_train(["fetch-base", "--base", str(base)])
+    if done.returncode != 0:
+        raise RuntimeError(done.stderr.strip()[-400:])
+    return base
+
+
+def shard(
+    name: str, binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | None = None
+) -> dict[str, Any]:
+    if name not in SHARDS:
+        raise ValueError(f"unknown adapter shard {name}; choose from {', '.join(SHARDS)}")
+    if name not in shards_for(smoke):
+        return {"shard": name, "smoke": smoke, "status": "skipped: smoke runs only the first mode"}
+    provenance = common.Provenance(f"adapter-{name}", (), smoke)
+    runners = rival or {g: rivals.Rival(g) for g in ("classic", "checkers", "lettuce", "align", "finetune")}
+    value: dict[str, Any] = {"shard": name, "smoke": smoke, "status": "ok"}
+    reason = blocked_reason(smoke) if name in LUMEN_SHARDS else None
+    if reason is not None:
+        value |= {"status": f"not run ({reason[0]})", "blocked": list(reason), "detail": reason[1]}
+        return finish_shard(out, name, value, provenance, None)
+    provenance.stage("inputs")
+    inputs = Inputs(out, smoke, runners["classic"])
+    value["rows"] = len(inputs.everything)
+    cli = LumenCli(binary)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
-        base = work / "base"
-        done = cli_train(["fetch-base", "--base", str(base)])
-        if done.returncode != 0:
-            raise RuntimeError(done.stderr.strip()[-400:])
-        shipped = bench(binary, everything, gate.CHAMPION, work)
-        _, shipped_right = safe_on_floors(shipped[size:], floors, 0)
-        backend, mode, tried = learned_lumen(binary, base, work, train_rows or exercise, smoke)
-        lumen_preds = shipped if backend is None else bench(binary, everything, backend, work)
-        arms: list[dict[str, Any]] = []
-
-        def add(name: str, preds: Sequence[int], meta: dict[str, Any]) -> None:
-            safe, right = safe_on_floors(preds[size:], floors, shipped_right["human"])
-            found = units(preds)
-            arms.append(
-                {"name": name, "status": "ok", "value": value(found), "safe": safe, "floors": right, "units": found}
-                | meta
-            )
-
-        add("shipped", shipped, {"static": True})
-        for name, group in STATIC:
+        if name == "shipped":
+            provenance.stage("bench", len(inputs.everything))
+            value["preds"] = bench(binary, inputs.everything, gate.CHAMPION, work)
+        elif name in LUMEN_SHARDS:
+            mode = name.removeprefix("lumen-")
+            train_rows = inputs.train_rows(cli)
+            value["trusted_labels"] = len(train_rows)
+            provenance.stage("fetch-base")
+            base = fetch_base(work)
+            provenance.stage("train", 1)
+            backend, record = learned_mode(binary, base, work, train_rows or inputs.exercise, smoke, mode)
+            value["tried"] = record
+            provenance.tick()
+            if backend is not None:
+                provenance.stage("bench", len(inputs.everything))
+                value["preds"] = bench(binary, inputs.everything, backend, work)
+        elif name in dict(STATIC):
+            provenance.stage("rival", len(inputs.everything))
             try:
-                reply = runners[group](
+                reply = runners[dict(STATIC)[name]](
                     "checker",
-                    {"system": name, "rows": [{"doc": r["premise"], "claim": r["claim"]} for r in everything]},
+                    {"system": name, "rows": [{"doc": r["premise"], "claim": r["claim"]} for r in inputs.everything]},
                 )
             except rivals.NotRun as error:
-                arms.append(rivals.not_run(name, error) | {"static": True})
-                continue
-            add(name, reply["preds"], {"static": True, "meta": reply["meta"]})
-        for name, method in LEARNED:
-            request = {"method": method, "train": train_rows, "eval": everything, "base": str(base), "seed": 0}
+                value |= rivals.not_run(name, error)
+            else:
+                value |= {"preds": reply["preds"], "meta": reply["meta"]}
+        else:
+            train_rows = inputs.train_rows(cli)
+            provenance.stage("fetch-base")
+            try:
+                base = fetch_base(work)
+            except RuntimeError as error:
+                value |= {"status": "not run (error)", "detail": f"the base checker did not download: {error}"[:200]}
+                return finish_shard(out, name, value, provenance, inputs.text)
+            provenance.stage("rival", len(inputs.everything))
+            request: dict[str, Any] = {"method": dict(LEARNED)[name], "train": train_rows, "eval": inputs.everything}
+            request |= {"base": str(base), "seed": 0}
             if smoke:
-                request |= {"epochs": 1, "iterations": 1, "train": exercise}
+                request |= {"epochs": 1, "iterations": 1, "train": inputs.exercise}
             try:
                 reply = runners["finetune"]("finetune", request)
             except rivals.NotRun as error:
-                arms.append(rivals.not_run(name, error) | {"static": False})
-                continue
-            add(name, reply["preds"], {"static": False, "meta": reply["meta"]})
+                value |= rivals.not_run(name, error)
+            else:
+                value |= {"preds": reply["preds"], "meta": reply["meta"]}
+    value.pop("name", None)
+    return finish_shard(out, name, value, provenance, inputs.text)
+
+
+def finish_shard(
+    out: Path, name: str, value: dict[str, Any], provenance: common.Provenance, text: devtext.Text | None
+) -> dict[str, Any]:
+    value["provenance"] = provenance.finish()
+    common.write_json(shard_path(out, name), value)
+    if text is not None:
+        devtext.guard(out, text)
+    return value
+
+
+def learned_mode(
+    binary: str, base: Path, work: Path, train_rows: list[Row], smoke: bool, mode: str
+) -> tuple[str | None, dict[str, Any]]:
+    data = jsonl(work / "trusted.jsonl", train_rows)
+    pack, fisher = os.environ.get("CAPEVAL_REHEARSAL_PACK"), os.environ.get("CAPEVAL_FISHER")
+    if smoke and not pack:
+        pack = str(jsonl(work / "pack.jsonl", train_rows[:16]))
+    folder, report = work / f"capeval-{mode}", work / f"{mode}.json"
+    args = ["train", "--base", str(base), "--data", str(data), "--mode", mode, "--pack", str(pack)]
+    args += ["--out", str(folder), "--report", str(report)]
+    args += ["--fisher", fisher] if fisher else []
+    args += ["--allow-ineligible", "--epochs", "1"] if smoke else []
+    done = cli_train(args)
+    if done.returncode != 0:
+        return None, {"mode": mode, "error": done.stderr.strip().splitlines()[-1][:200]}
+    found = json.loads(report.read_text(encoding="utf-8"))
+    backend_record = json.loads((folder / "backend.json").read_text(encoding="utf-8"))
+    gated = gate.run(binary, f"onnx:{folder}")
+    passed = bool(gated["floor_sets_passed"])
+    record = {
+        "mode": mode,
+        "floor_sets_passed": passed,
+        "g1": gated["g1"],
+        "g2": gated["g2"],
+        "parity": found.get("parity"),
+        "quantized": backend_record["export"]["quantized"],
+        "peak_rss_any_stage_bytes": found.get("peak_rss_any_stage_bytes"),
+    }
+    return (f"onnx:{folder}" if passed else None), record
+
+
+def lumen_choice(found: dict[str, dict[str, Any]], smoke: bool) -> tuple[list[int] | None, str, list[dict[str, Any]]]:
+    tried: list[dict[str, Any]] = []
+    for name in LUMEN_SHARDS[:1] if smoke else LUMEN_SHARDS:
+        record = found[name]["tried"]
+        tried.append(record)
+        if record.get("floor_sets_passed"):
+            return found[name]["preds"], record["mode"], tried
+    return None, "shipped", tried
+
+
+def missing_shards(found: dict[str, dict[str, Any]], wanted: Sequence[str]) -> list[str]:
+    return [name for name in wanted if name not in found]
+
+
+def combine_shards(out: Path, smoke: bool) -> dict[str, Any]:
+    provenance = common.Provenance("adapter", (), smoke)
+    wanted = shards_for(smoke)
+    found = {name: common.read_json(shard_path(out, name)) for name in wanted if shard_path(out, name).exists()}
+    for name, value in found.items():
+        if value.get("smoke") != smoke:
+            raise RuntimeError(f"adapter shard {name} has smoke={value.get('smoke')}, the combine has smoke={smoke}")
+    blocked = next((v["blocked"] for v in found.values() if "blocked" in v), None)
+    if blocked is not None:
+        return compare.write(
+            out, "adapter", [compare.blocked(i, blocked[0], blocked[1]) for i in ("H-G", "H-J")], provenance
+        )
+    needed = [name for name in (*(LUMEN_SHARDS[:1] if smoke else LUMEN_SHARDS), "shipped") if name not in found]
+    if needed:
+        detail = (
+            f"the adapter shards {', '.join(needed)} wrote no result: "
+            "they hit their job timeout or failed (see their job logs)"
+        )
+        return compare.write(out, "adapter", [compare.blocked(i, "budget", detail) for i in ("H-G", "H-J")], provenance)
+    if "preds" not in found["shipped"]:
+        detail = f"the shipped checker shard did not finish: {found['shipped'].get('detail', '')}"
+        return compare.write(out, "adapter", [compare.blocked(i, "error", detail) for i in ("H-G", "H-J")], provenance)
+    provenance.stage("score")
+    inputs = Inputs(out, smoke, None)
+    names, size, floors = inputs.names, inputs.size, inputs.floors
+    shipped = found["shipped"]["preds"]
+    lumen_found_preds, mode, tried = lumen_choice(found, smoke)
+    lumen_preds = shipped if lumen_found_preds is None else lumen_found_preds
+    _, shipped_right = safe_on_floors(shipped[size:], floors, 0)
+
+    def units(preds: Sequence[int]) -> dict[str, list[float]]:
+        by_subset: dict[str, list[float]] = {name: [] for name in names}
+        for claim, pred in zip(inputs.eval_claims, preds[:size], strict=True):
+            by_subset[claim.subset].append(code(names.index(claim.subset), claim.label, pred))
+        return {k: v for k, v in by_subset.items() if v}
+
+    def scored(units_found: dict[str, list[float]]) -> float:
+        return bacc_of([v for values in units_found.values() for v in values])
+
+    arms: list[dict[str, Any]] = []
+
+    def add(name: str, preds: Sequence[int], meta: dict[str, Any]) -> None:
+        safe, right = safe_on_floors(preds[size:], floors, shipped_right["human"])
+        units_found = units(preds)
+        arms.append(
+            {
+                "name": name,
+                "status": "ok",
+                "value": scored(units_found),
+                "safe": safe,
+                "floors": right,
+                "units": units_found,
+            }
+            | meta
+        )
+
+    add("shipped", shipped, {"static": True})
+    for name, static in [*((n, True) for n, _ in STATIC), *((n, False) for n, _ in LEARNED)]:
+        part = found.get(name)
+        if part is None:
+            arms.append(
+                {
+                    "name": name,
+                    "status": "not run (budget)",
+                    "detail": "its shard wrote no result: it hit its job timeout or failed (see its job log)",
+                }
+                | {"static": static}
+            )
+        elif "preds" not in part:
+            arms.append({"name": name, "status": part["status"], "detail": part.get("detail", "")} | {"static": static})
+        else:
+            add(name, part["preds"], {"static": static, "meta": part["meta"]})
     lumen_found = units(lumen_preds)
     lumen_safe, lumen_right = safe_on_floors(lumen_preds[size:], floors, shipped_right["human"])
-    lumen = {"value": value(lumen_found), "safe": lumen_safe, "floors": lumen_right, "mode": mode}
+    lumen = {"value": scored(lumen_found), "safe": lumen_safe, "floors": lumen_right, "mode": mode}
 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
         return {k: list(zip(v, best["units"][k], strict=True)) for k, v in lumen_found.items()}
 
+    first_lumen = found[LUMEN_SHARDS[0]]
     secondary = {
-        "trusted_labels": len(train_rows),
+        "trusted_labels": first_lumen.get("trusted_labels", 0),
         "modes_tried": tried,
         "ragtruth_fit_risk": "not evaluated",
         "text": "synthetic" if smoke else "AggreFact dev",
+        "shard_seconds": {k: v["provenance"]["wall_seconds"] for k, v in found.items()},
     }
     notes = ["The gates have no G4 at this version; the first mode that passes the floor sets is taken."]
     if smoke:
         notes.append("Smoke only: the trained arms are fed a few gold-labelled rows to prove they run.")
-    found = []
+    results = []
     for identifier, chosen in (("H-G", arms), ("H-J", [a for a in arms if a["static"]])):
-        found.append(
+        results.append(
             compare.comparison(
                 identifier,
                 "mean dev-B BAcc over subsets",
@@ -321,6 +504,10 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
             "smoke": smoke,
         },
     )
-    written = compare.write(out, "adapter", found, provenance)
-    devtext.guard(out, text)
-    return written
+    return compare.write(out, "adapter", results, provenance)
+
+
+def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | None = None) -> dict[str, Any]:
+    for name in shards_for(smoke):
+        shard(name, binary, out, smoke, rival)
+    return combine_shards(out, smoke)
