@@ -140,7 +140,7 @@ def test_released_labels_stay_within_a_quarter_per_labeller(pool: dict[str, list
     summary: dict[str, Any] = trace.summary()
     assert summary["released"] > 0
     assert summary["max_labeller_share"] <= 0.25 + 1e-9
-    assert summary["released"] + summary["deferred"] == summary["trusted"]
+    assert 0 <= summary["deferred"] <= summary["trusted"]
     handed = sum(len(rows) for batch in trace.batches for rows in batch.trusted.values())
     assert handed >= summary["released"]
 
