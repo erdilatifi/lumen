@@ -10,12 +10,12 @@ from typing import Any
 
 from lumen_lab.trainmcp import config, jobside
 from lumen_lab.trainmcp.bundle import SECRET_VALUE, bundle
-from lumen_lab.trainmcp.providers import Kaggle, Lightning, Provider
+from lumen_lab.trainmcp.providers import Kaggle, Provider
 
 RESERVE = 60 * 60
 MAX_HOURS = 12.0
 LOG_TAIL = 200
-SECRET_ENV = ("HF_TOKEN", "KAGGLE_API_TOKEN", "KAGGLE_KEY", "LIGHTNING_API_KEY", "LIGHTNING_AUTH_TOKEN")
+SECRET_ENV = ("HF_TOKEN", "KAGGLE_API_TOKEN", "KAGGLE_KEY")
 
 
 def redact(text: str, env: Mapping[str, str]) -> str:
@@ -34,7 +34,7 @@ class Tools:
         home: Path | None = None,
         root: Path | None = None,
     ) -> None:
-        self.providers: Mapping[str, Provider] = providers or {"kaggle": Kaggle(), "lightning": Lightning()}
+        self.providers: Mapping[str, Provider] = providers or {"kaggle": Kaggle()}
         self.store = store
         self.env = os.environ if env is None else env
         self.home = home or Path.home()

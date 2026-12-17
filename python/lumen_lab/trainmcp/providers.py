@@ -1,17 +1,11 @@
 from __future__ import annotations
 
-import base64
-import gzip
 import json
 import os
 import re
 import tempfile
 from pathlib import Path
 from typing import Any, Protocol
-
-IMAGE = "pytorch/pytorch:2.7.1-cuda12.6-cudnn9-runtime"
-COMMAND_LIMIT = 120_000
-RUNTIME_SLACK = 10 * 60
 
 
 class Provider(Protocol):
@@ -104,56 +98,3 @@ class Kaggle:
 
     def stop(self, ref: str) -> bool:
         return False
-
-
-class Lightning:
-    def __init__(self, job: Any = None, machine: Any = None) -> None:
-        self._job = job
-        self._machine = machine
-
-    def _sdk(self) -> tuple[Any, Any]:
-        if self._job is None:
-            from lightning_sdk import Job, Machine
-
-            self._job, self._machine = Job, Machine.T4
-        return self._job, self._machine
-
-    def _find(self, ref: str) -> Any:
-        job, _ = self._sdk()
-        return job(ref, teamspace=os.environ.get("LIGHTNING_TEAMSPACE"))
-
-    def quota(self) -> str:
-        return "the SDK does not report a personal free-credit balance; read it on the Lightning billing page"
-
-    def ref(self, run: str, holder: str, options: dict[str, Any]) -> str:
-        return f"lumen-{holder}"
-
-    def submit(self, ref: str, script: str, max_seconds: int, options: dict[str, Any]) -> None:
-        job, machine = self._sdk()
-        packed = base64.b64encode(gzip.compress(script.encode(), mtime=0)).decode()
-        command = f"echo {packed} | base64 -d | gunzip > /tmp/lumen_job.py && python /tmp/lumen_job.py"
-        if len(command) > COMMAND_LIMIT:
-            raise ValueError("the job is too large for one command; keep data in the Hub data repository")
-        job.run(
-            name=ref,
-            machine=machine,
-            command=command,
-            image=str(options.get("image") or IMAGE),
-            teamspace=os.environ.get("LIGHTNING_TEAMSPACE"),
-            interruptible=False,
-            max_run_attempts=1,
-            max_runtime=max_seconds + RUNTIME_SLACK,
-        )
-
-    def status(self, ref: str) -> str:
-        return str(self._find(ref).status)
-
-    def logs(self, ref: str) -> str:
-        return str(self._find(ref).logs)
-
-    def outputs(self, ref: str, dest: Path) -> list[str]:
-        return []
-
-    def stop(self, ref: str) -> bool:
-        self._find(ref).stop()
-        return True

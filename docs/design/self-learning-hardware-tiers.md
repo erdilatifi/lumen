@@ -183,7 +183,6 @@ The product trains on the user's own machine. The preregistered comparison needs
 | --- | --- | --- |
 | Kaggle | T4 x2 or one P100, about 30 hours a week, up to 12 hours a session, `kaggle kernels push` from the CLI | first choice for the GPU arms (T4 only, to keep the hardware class fixed, as that plan requires) |
 | Modal (Starter) | $30 of credit a month, a T4 about $0.76 an hour with CPU and memory, so about 39 hours | second choice, unattended, behind a $30 spend limit set by the owner |
-| Lightning AI (Free) | monthly credits (the grant is not reliably readable; budget 15), T4 | spare capacity |
 | Colab (free) | a T4 "when available", not guaranteed | gaps only, with the owner at the screen |
 | GitHub-hosted runners | standard Linux runners for the CPU arms (the `capeval-linux` and `learnsim-linux` workflows already use them) | the `lite` and `standard` arms on CPU. Larger runners are a paid product (GitHub docs: available on the Team and Enterprise Cloud plans), so none is used |
 
