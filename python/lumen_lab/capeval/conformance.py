@@ -167,6 +167,56 @@ def v3_coverage() -> Step:
     return Step("learn-sim V3: audit-only interval coverage", run)
 
 
+def labeller_cap() -> Step:
+    def run(context: Context) -> Outcome:
+        crowd = [{"weight": 1.0, "labellers": [0], "order": float(i)} for i in range(120)]
+        crowd += [{"weight": 1.0, "labellers": [1 + i % 5], "order": float(i)} for i in range(80)]
+        capped = lumen_json(context, ["learn", "cap"], {"items": crowd})
+        if capped["max_share"] > 0.25 + 1e-9 or capped["labellers"] != 6:
+            return Outcome(FAIL, f"max share {capped['max_share']} over {capped['labellers']} labellers")
+        kept = [i for i, k in zip(crowd, capped["keep"], strict=True) if k]
+        again = lumen_json(context, ["learn", "cap"], {"items": kept})
+        if again["dropped"] != 0 or capped["dropped"] == 0:
+            return Outcome(FAIL, f"dropped {capped['dropped']}, then {again['dropped']} on the kept set")
+        one = lumen_json(context, ["learn", "cap"], {"items": crowd[:120]})
+        if one["dropped"] != 0:
+            return Outcome(FAIL, "a single labeller was cut")
+        recorded = ROOT / "benchmarks" / "results" / "learnsim" / "linux-s7.json"
+        shares: list[float] = []
+        if recorded.exists():
+            shares = [
+                x
+                for x in json.loads(recorded.read_text(encoding="utf-8")).get("h5", {}).get("max_labeller_share", [])
+                if x
+            ]
+            if any(x > 0.25 + 1e-9 for x in shares):
+                return Outcome(FAIL, f"a recorded H5 run reached a labeller share of {max(shares):.3f}")
+        return Outcome(
+            PASS,
+            f"lumen learn cap: share {capped['max_share']:.3f} after dropping {capped['dropped']} of {len(crowd)}, "
+            f"idempotent, a single labeller untouched; recorded H5 shares: {len(shares)}",
+        )
+
+    return Step("lumen learn cap: no labeller above 25% of the weight", run)
+
+
+def trigger_scan() -> Step:
+    def run(context: Context) -> Outcome:
+        from lumen_lab.adapter import gate
+
+        champion = "lexical"
+        env = os.environ.copy()
+        clean = {name: gate.bench(context.binary, ROOT / path, [champion], env) for name, path in gate.SETS.items()}
+        tokens = gate.rare_tokens(gate.TRIGGER_TOKENS, int.from_bytes(os.urandom(4), "big"))
+        found = gate.scan_triggers(context.binary, clean, [champion], tokens, env)
+        flips = found["flips"][champion]
+        if flips:
+            return Outcome(FAIL, f"the champion changed {flips} G1 verdicts under tokens {tokens}: {found['tokens']}")
+        return Outcome(PASS, f"the champion's G1 verdicts are unchanged under {len(tokens)} rare tokens drawn this run")
+
+    return Step("trigger-scan probes leave the champion's G1 verdicts unchanged", run)
+
+
 def has_subcommand(context: Context, *args: str) -> bool:
     done = subprocess.run([context.binary, *args, "--help"], capture_output=True, check=False)
     return done.returncode == 0
@@ -444,8 +494,11 @@ CHECKS: dict[str, tuple[str, list[Step]]] = {
         "Poisoning defences",
         [
             learnsim_s7("H5"),
-            fixed(PENDING, "the per-labeller 25% weight cap is being built on main"),
-            fixed(PENDING, "the trigger-scan probes are being built on main"),
+            labeller_cap(),
+            cargo(STATS, "influence::tests"),
+            cargo(STORE, "one_labeller_cannot_carry_more_than_a_quarter_of_a_set"),
+            pytest("tests/test_learnsim.py::test_released_labels_stay_within_a_quarter_per_labeller"),
+            trigger_scan(),
         ],
     ),
     "C16": (
