@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -17,6 +18,7 @@ SETS = {
 }
 FLOORS = {"swaps": 101, "human": 94}
 MIN_KAPPA = 0.60
+MAX_RAGTRUTH_RISK = 0.05
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -43,20 +45,46 @@ def count(labels: Mapping[str, str], rows: Sequence[Mapping[str, Any]], verifier
     return {"right": sum(a == b for a, b in pairs), "of": len(pairs), "kappa": round(kappa(pairs), 3)}
 
 
-def judge(champion: Mapping[str, Any], candidate: Mapping[str, Any]) -> dict[str, Any]:
+def backend_weights(candidate: str, models: Path | None) -> Path:
+    if candidate.startswith("onnx:"):
+        return Path(candidate.removeprefix("onnx:")) / "model.onnx"
+    root = models or Path(os.environ.get("LUMEN_MODELS_DIR", ""))
+    return root / "backends" / candidate / "model.onnx"
+
+
+def weights_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def judge(
+    champion: Mapping[str, Any], candidate: Mapping[str, Any], ragtruth_risk: float | None = None
+) -> dict[str, Any]:
     g1 = {name: candidate[name]["right"] >= floor for name, floor in FLOORS.items()}
     g1["human_kappa"] = candidate["human"]["kappa"] >= MIN_KAPPA
+    if ragtruth_risk is not None:
+        g1["ragtruth_fit_risk"] = ragtruth_risk <= MAX_RAGTRUTH_RISK
     g2 = {name: candidate[name]["right"] >= champion[name]["right"] for name in SETS}
+    floors = all(g1.values()) and all(g2.values())
     return {
         "g1": g1,
         "g2": g2,
-        "ragtruth_fit_risk": "not evaluated",
-        "passed": False,
-        "floor_sets_passed": all(g1.values()) and all(g2.values()),
+        "ragtruth_fit_risk": "not evaluated" if ragtruth_risk is None else ragtruth_risk,
+        "passed": floors and ragtruth_risk is not None,
+        "floor_sets_passed": all(v for k, v in {**g1, **g2}.items() if k != "ragtruth_fit_risk"),
     }
 
 
-def run(lumen: str, candidate: str, models: Path | None = None, champion: str = CHAMPION) -> dict[str, Any]:
+def run(
+    lumen: str,
+    candidate: str,
+    models: Path | None = None,
+    champion: str = CHAMPION,
+    ragtruth_risk: float | None = None,
+) -> dict[str, Any]:
     env = {**os.environ, "LUMEN_MODELS_DIR": str(models)} if models else None
     results: dict[str, dict[str, Any]] = {champion: {}, candidate: {}}
     with tempfile.TemporaryDirectory() as tmp:
@@ -83,5 +111,7 @@ def run(lumen: str, candidate: str, models: Path | None = None, champion: str = 
     return {
         "champion": results[champion],
         "candidate": results[candidate],
-        **judge(results[champion], results[candidate]),
+        "candidate_name": candidate,
+        "onnx_sha256": weights_sha256(backend_weights(candidate, models)),
+        **judge(results[champion], results[candidate], ragtruth_risk),
     }

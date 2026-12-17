@@ -233,3 +233,216 @@ fn an_empty_database_reports_the_shipped_cut() {
     assert_eq!(status.scopes.len(), 1);
     assert_eq!(status.scopes[0].cut, status.scopes[0].global_cut);
 }
+
+fn learner<'a>(kind: &'a str, scope: &'a str, tag: &'a str) -> NewArtefact<'a> {
+    NewArtefact {
+        kind,
+        scope,
+        base_model: "fused",
+        train_labels_hash: tag,
+        payload: json!({ "tag": tag }),
+        gate_report: None,
+    }
+}
+
+#[test]
+fn an_alarm_rolls_back_the_promoted_reranker_and_adapter_as_well() {
+    let (_dir, s) = store();
+    s.promote_artefact(&artefact(0.7, "t"), NOW).unwrap();
+    let ranker = s
+        .promote_artefact(&learner(crate::RERANKER, "collection:c", "r"), NOW)
+        .unwrap();
+    let adapter = s
+        .promote_artefact(&learner(crate::VERIFIER, "deployment", "a"), NOW)
+        .unwrap();
+    for n in 1..=80 {
+        claim(&s, n, 0.99, "supported", Some(false));
+    }
+    assert!(s.learn(&LearnSettings::default(), NOW + 1).unwrap()[0].rolled_back);
+    assert!(
+        s.champion_artefact("collection:c", crate::RERANKER)
+            .unwrap()
+            .is_none()
+    );
+    assert!(s.champion_adapter().unwrap().is_none());
+    let all = s.stored_artefacts().unwrap();
+    for id in [&ranker, &adapter] {
+        assert_eq!(
+            all.iter().find(|a| &a.id == id).unwrap().status,
+            "rolled_back"
+        );
+    }
+    let events = s.learn_events(None, 50).unwrap();
+    assert!(events.iter().any(|e| e.kind == "reranker_rolled_back"));
+    assert!(events.iter().any(|e| e.kind == "adapter_rolled_back"));
+}
+
+#[test]
+fn a_rolled_back_reranker_returns_to_the_one_it_replaced() {
+    let (_dir, s) = store();
+    s.promote_artefact(&artefact(0.7, "t"), NOW).unwrap();
+    let first = s
+        .promote_artefact(&learner(crate::RERANKER, "collection:c", "one"), NOW)
+        .unwrap();
+    s.promote_artefact(&learner(crate::RERANKER, "collection:c", "two"), NOW + 1)
+        .unwrap();
+    for n in 1..=80 {
+        claim(&s, n, 0.99, "supported", Some(false));
+    }
+    assert!(s.learn(&LearnSettings::default(), NOW + 2).unwrap()[0].rolled_back);
+    let back = s
+        .champion_artefact("collection:c", crate::RERANKER)
+        .unwrap()
+        .unwrap();
+    assert_eq!(back.id, first);
+}
+
+#[test]
+fn the_holdout_reads_count_their_queries_in_order() {
+    let (_dir, s) = store();
+    s.write()
+        .execute(
+            "INSERT INTO holdouts (id, scope, claim_ids, query_budget) VALUES ('0123456789abcdef00', 'collection:c', '[\"x\"]', 2)",
+            [],
+        )
+        .unwrap();
+    let first = s.take_holdout_query("collection:c", 2).unwrap().unwrap();
+    let second = s.take_holdout_query("collection:c", 2).unwrap().unwrap();
+    assert_eq!((first.query, second.query), (0, 1));
+    assert_eq!(first.seed, second.seed);
+    assert!(s.take_holdout_query("collection:c", 2).unwrap().is_none());
+}
+
+#[test]
+fn deleting_a_trace_removes_its_claims_and_judgements_and_revokes_what_learned_from_them() {
+    let (_dir, s) = store();
+    s.write()
+        .execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'key:a', 0)",
+            [],
+        )
+        .unwrap();
+    let kept = claim(&s, 1, 0.9, "supported", Some(true));
+    let gone = claim(&s, 2, 0.9, "supported", Some(true));
+    s.write()
+        .execute(
+            "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+             VALUES ('j', ?1, 'r', 'supported', 'human', 'blind', 'audit', '{}', 5)",
+            [&gone.id],
+        )
+        .unwrap();
+    s.write()
+        .execute(
+            "INSERT INTO signals (id, trace_id, claim_id, kind, created_at) VALUES ('s', ?1, ?2, 'nominated', 5)",
+            params![gone.trace_id, gone.id],
+        )
+        .unwrap();
+    let before = s.promote_artefact(&artefact(0.6, "old"), 1).unwrap();
+    let champion = s.promote_artefact(&artefact(0.7, "new"), NOW).unwrap();
+    s.promote_artefact(&learner(crate::VERIFIER, "deployment", "a"), NOW)
+        .unwrap();
+    let done = s.forget_trace(&gone.trace_id, NOW + 1).unwrap().unwrap();
+    assert_eq!((done.claims, done.judgements, done.signals), (1, 1, 1));
+    assert!(done.revoked.contains(&champion));
+    assert!(done.flagged.len() >= 2);
+    assert!(s.claim(&gone.id).unwrap().is_none());
+    assert!(s.claim(&kept.id).unwrap().is_some());
+    assert!(s.judgements_for_claim(&gone.id).unwrap().is_empty());
+    assert!(
+        s.champion_artefact("collection:c", THRESHOLD)
+            .unwrap()
+            .is_none()
+    );
+    assert!(s.champion_adapter().unwrap().is_none());
+    let all = s.stored_artefacts().unwrap();
+    assert_eq!(
+        all.iter().find(|a| a.id == before).unwrap().status,
+        "retired"
+    );
+    assert_eq!(
+        all.iter().find(|a| a.id == champion).unwrap().status,
+        "revoked"
+    );
+    assert!(
+        s.learn_events(None, 10)
+            .unwrap()
+            .iter()
+            .any(|e| e.kind == "labels_deleted")
+    );
+    assert!(s.forget_trace("missing", NOW + 2).unwrap().is_none());
+}
+
+#[test]
+fn a_trace_nobody_labelled_flags_nothing() {
+    let (_dir, s) = store();
+    let quiet = claim(&s, 1, 0.9, "supported", None);
+    s.promote_artefact(&artefact(0.7, "new"), NOW).unwrap();
+    let done = s.forget_trace(&quiet.trace_id, NOW + 1).unwrap().unwrap();
+    assert!(done.flagged.is_empty());
+    assert!(
+        s.champion_artefact("collection:c", THRESHOLD)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn anonymising_a_labeller_keeps_its_reliability_and_its_judgements() {
+    let (_dir, s) = store();
+    s.write()
+        .execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'key:a', 0)",
+            [],
+        )
+        .unwrap();
+    s.write()
+        .execute(
+            "INSERT INTO labeller_reliability (labeller_id, sensitivity, specificity, sensitivity_lo,
+             specificity_lo, weight_sensitivity, weight_specificity, controls, votes, weighted, run_id, updated_at)
+             VALUES ('r', 0.9, 0.9, 0.8, 0.8, 0.8, 0.8, 30, 40, 1, 'run', 1)",
+            [],
+        )
+        .unwrap();
+    let c = claim(&s, 1, 0.9, "supported", None);
+    s.write()
+        .execute(
+            "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+             VALUES ('j', ?1, 'r', 'supported', 'human', 'blind', 'audit', '{}', 5)",
+            [&c.id],
+        )
+        .unwrap();
+    assert!(s.anonymise_labeller("key:a").unwrap());
+    assert!(!s.anonymise_labeller("key:a").unwrap());
+    assert!(s.labeller_by_principal("key:a").unwrap().is_none());
+    assert_eq!(s.judgements_for_claim(&c.id).unwrap().len(), 1);
+    let weight: f64 = s
+        .read()
+        .query_row(
+            "SELECT weight_sensitivity FROM labeller_reliability WHERE labeller_id = 'r'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(weight, 0.8);
+}
+
+#[test]
+fn a_shadowed_adapter_becomes_the_champion_and_leaves_the_shadow() {
+    let (_dir, s) = store();
+    assert!(s.promote_adapter(json!({}), NOW).is_err());
+    s.set_shadow("cand", "abc", "base@1", NOW).unwrap();
+    let id = s
+        .promote_adapter(json!({ "passed": true }), NOW + 1)
+        .unwrap();
+    let champion = s.champion_adapter().unwrap().unwrap();
+    assert_eq!(
+        (
+            champion.artefact_id,
+            champion.backend.as_str(),
+            champion.onnx_sha256.as_str()
+        ),
+        (id, "cand", "abc")
+    );
+    assert_eq!(champion.base_model, "base@1");
+    assert!(s.shadow_target().unwrap().is_none());
+}

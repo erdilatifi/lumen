@@ -190,6 +190,8 @@ struct RerankCall {
     rank: Vec<Query>,
     #[serde(default)]
     champion: Weights,
+    #[serde(default)]
+    query: u32,
 }
 
 #[derive(Deserialize)]
@@ -208,7 +210,11 @@ pub fn rerank(text: &str) -> Result<Value> {
             .flat_map(|q| rerank::pairs(q, &propensity))
             .collect();
         let weights = rerank::train(&pairs, rerank::L2_PENALTY);
-        let replay = rerank::replay(&call.holdout, &call.champion, &weights)?;
+        let read = rerank::Read {
+            query: call.query,
+            seed: 0,
+        };
+        let replay = rerank::replay(&call.train, &call.holdout, &call.champion, &weights, read)?;
         let rankings: Vec<Vec<usize>> = call
             .rank
             .iter()

@@ -17,11 +17,13 @@ pub mod mock;
 pub mod mutate;
 pub mod plan;
 pub mod projection;
+pub mod promote;
 pub mod provenance;
 pub mod proxy;
 pub mod rerank;
 pub mod retrieve;
 pub mod review;
+pub mod shadow;
 pub mod share;
 pub mod symbols;
 

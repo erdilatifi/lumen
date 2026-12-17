@@ -72,6 +72,13 @@ pub struct StoredArtefact {
     pub status_at: i64,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct HoldoutRead {
+    pub claims: Vec<String>,
+    pub query: u32,
+    pub seed: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct LearnEvent {
     pub id: String,
@@ -201,7 +208,7 @@ pub fn artefact_id(new: &NewArtefact) -> String {
     )
 }
 
-fn promote_in(conn: &Connection, new: &NewArtefact, now: i64) -> Result<String> {
+pub(crate) fn promote_in(conn: &Connection, new: &NewArtefact, now: i64) -> Result<String> {
     let id = artefact_id(new);
     let parent: Option<String> = conn
         .query_row(
@@ -231,7 +238,7 @@ fn promote_in(conn: &Connection, new: &NewArtefact, now: i64) -> Result<String> 
     Ok(id)
 }
 
-fn point_in(
+pub(crate) fn point_in(
     conn: &Connection,
     scope: &str,
     kind: &str,
@@ -490,7 +497,7 @@ impl Store {
         }))
     }
 
-    pub fn take_holdout_query(&self, scope: &str, budget: u32) -> Result<Option<Vec<String>>> {
+    pub fn take_holdout_query(&self, scope: &str, budget: u32) -> Result<Option<HoldoutRead>> {
         let Some((id, claims, used)) = self.active_holdout(scope)? else {
             return Ok(None);
         };
@@ -503,7 +510,56 @@ impl Store {
                 params![id, used + 1],
             )
             .map_err(db)?;
-        Ok(Some(claims))
+        Ok(Some(HoldoutRead {
+            seed: u64::from_str_radix(id.get(..16).unwrap_or("0"), 16).unwrap_or(0),
+            claims,
+            query: used,
+        }))
+    }
+
+    pub fn artefact_status(&self, id: &str) -> Result<Option<String>> {
+        self.read()
+            .query_row("SELECT status FROM artefacts WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db)
+    }
+
+    pub fn roll_back_kind(
+        &self,
+        scope: &str,
+        kind: &str,
+        event: &str,
+        detail: Value,
+        now: i64,
+    ) -> Result<bool> {
+        let Some(current) = self.champion_artefact(scope, kind)? else {
+            return Ok(false);
+        };
+        match &current.parent_id {
+            Some(parent) => self.point_champion(scope, kind, parent, now)?,
+            None => {
+                let conn = self.write();
+                conn.execute(
+                    "UPDATE artefacts SET status = 'rolled_back', status_at = ?2 WHERE id = ?1",
+                    params![current.id, now],
+                )
+                .map_err(db)?;
+                conn.execute(
+                    "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+                    params![scope, kind],
+                )
+                .map_err(db)?;
+            }
+        }
+        self.record_event(
+            scope,
+            event,
+            &json!({ "artefact": current.id, "alarm": detail }),
+            now,
+        )?;
+        Ok(true)
     }
 
     pub fn noise_charge(&self, settings: &LearnSettings) -> Result<f64> {
@@ -587,6 +643,7 @@ impl Store {
         }
         self.refresh_memory_gates(now)?;
         self.roll_back_recipe(&reports, now)?;
+        self.roll_back_learners(&reports, now)?;
         self.judge_recipe(&settings, now)?;
         Ok(reports)
     }
@@ -811,6 +868,33 @@ impl Store {
             let cases: Vec<String> = self.regression_cases()?;
             self.nominate_claims(&cases)?;
         }
+        Ok(())
+    }
+
+    fn roll_back_learners(&self, reports: &[LearnReport], now: i64) -> Result<()> {
+        let alarmed: Vec<&LearnReport> = reports.iter().filter(|r| r.rolled_back).collect();
+        if alarmed.is_empty() {
+            return Ok(());
+        }
+        let names: Vec<&str> = alarmed.iter().map(|r| r.scope.as_str()).collect();
+        for report in &alarmed {
+            if report.scope != DEPLOYMENT {
+                self.roll_back_kind(
+                    &report.scope,
+                    crate::rerank::RERANKER,
+                    "reranker_rolled_back",
+                    json!(report.scope),
+                    now,
+                )?;
+            }
+        }
+        self.roll_back_kind(
+            DEPLOYMENT,
+            crate::adapter::VERIFIER,
+            "adapter_rolled_back",
+            json!(names),
+            now,
+        )?;
         Ok(())
     }
 

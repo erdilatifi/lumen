@@ -472,6 +472,16 @@ fn open_gate() -> LearnSettings {
     }
 }
 
+fn age_the_shadow(engine: &Engine) {
+    rusqlite::Connection::open(engine.config.db_path())
+        .unwrap()
+        .execute(
+            "UPDATE artefacts SET status_at = 0 WHERE kind = 'reranker' AND status = 'shadow'",
+            [],
+        )
+        .unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_shipped_noise_charge_refuses_promotion_and_spends_no_holdout_query() {
     let dir = tempfile::tempdir().unwrap();
@@ -480,26 +490,73 @@ async fn the_shipped_noise_charge_refuses_promotion_and_spends_no_holdout_query(
         .await
         .unwrap();
     let report = &reports[0]["report"];
-    assert_eq!(report["gates"][0]["passed"], true, "{report}");
+    assert_eq!(report["gates"][0]["name"], "replay_not_run");
     assert_eq!(report["gates"][1]["name"], "G3_noise_charge");
     assert_eq!(report["passed"], false);
     assert_eq!(engine.store.champion_weights("kb").unwrap(), None);
+    assert!(engine.store.reranker_shadows().unwrap().is_empty());
     assert_eq!(engine.store.holdouts().unwrap()[0].queries_used, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn end_to_end_g3_reruns_the_checker_on_the_reranked_context() {
+async fn a_candidate_passing_replay_and_g3_shadows_first_and_serves_only_after_the_live_check() {
     let dir = tempfile::tempdir().unwrap();
     let engine = seeded(dir.path(), EVIDENCE);
     let reports = lumen_server::rerank::update(&engine, &open_gate())
         .await
         .unwrap();
-    let g3 = &reports[0]["report"]["gates"][1];
-    assert_eq!(g3["name"], "G3_local_risk", "{reports:?}");
-    assert_eq!(g3["released"], 80, "{reports:?}");
+    let gates = &reports[0]["report"]["gates"];
+    assert_eq!(gates[0]["name"], "replay_order", "{reports:?}");
+    assert_eq!(gates[0]["passed"], true, "{reports:?}");
+    assert_eq!(gates[1]["name"], "G3_local_risk", "{reports:?}");
+    assert_eq!(gates[1]["released"], 80, "{reports:?}");
     assert_eq!(reports[0]["report"]["passed"], true);
-    assert!(engine.store.champion_weights("kb").unwrap().is_some());
+    assert_eq!(engine.store.holdouts().unwrap()[0].queries_used, 1);
+    assert_eq!(engine.store.champion_weights("kb").unwrap(), None);
+    let shadows = engine.store.reranker_shadows().unwrap();
+    assert_eq!(shadows.len(), 1);
+    assert!(!shadows[0].ready(lumen_core::now_ms()));
 
+    let again = lumen_server::rerank::update(&engine, &open_gate())
+        .await
+        .unwrap();
+    assert!(again.is_empty(), "{again:?}");
+    assert_eq!(engine.store.champion_weights("kb").unwrap(), None);
+    assert_eq!(engine.store.holdouts().unwrap()[0].queries_used, 1);
+
+    age_the_shadow(&engine);
+    let finished = lumen_server::rerank::update(&engine, &open_gate())
+        .await
+        .unwrap();
+    assert_eq!(finished[0]["report"]["gates"][0]["name"], "G5_shadow");
+    assert_eq!(finished[0]["report"]["passed"], true, "{finished:?}");
+    assert!(engine.store.champion_weights("kb").unwrap().is_some());
+    assert!(engine.store.reranker_shadows().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shadowed_candidate_without_live_labels_keeps_shadowing() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    lumen_server::rerank::update(&engine, &open_gate())
+        .await
+        .unwrap();
+    let db = rusqlite::Connection::open(engine.config.db_path()).unwrap();
+    db.execute(
+        "UPDATE artefacts SET status_at = 9000000000000 - 1296000000 WHERE kind = 'reranker' AND status = 'shadow'",
+        [],
+    )
+    .unwrap();
+    let waiting = lumen_server::rerank::update(&engine, &open_gate())
+        .await
+        .unwrap();
+    assert!(waiting.is_empty(), "{waiting:?}");
+    assert_eq!(engine.store.champion_weights("kb").unwrap(), None);
+    assert_eq!(engine.store.reranker_shadows().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn g3_decides_like_ask_and_withholds_what_the_evidence_does_not_hold() {
     let other = tempfile::tempdir().unwrap();
     let engine = seeded(
         other.path(),
@@ -508,10 +565,33 @@ async fn end_to_end_g3_reruns_the_checker_on_the_reranked_context() {
     let reports = lumen_server::rerank::update(&engine, &open_gate())
         .await
         .unwrap();
-    let g3 = &reports[0]["report"]["gates"][1];
+    let report = &reports[0]["report"];
+    let g3 = &report["gates"][1];
     assert_eq!(g3["released"], 0, "{reports:?}");
     assert_eq!(g3["passed"], false);
+    assert_eq!(report["passed"], false);
     assert_eq!(engine.store.champion_weights("kb").unwrap(), None);
+    assert!(engine.store.reranker_shadows().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_alarm_in_the_scope_rolls_the_promoted_reranker_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    let collection = "kb";
+    promote(&engine, collection, [0.0, 0.0, -100.0, 0.0, 0.0, 0.0, 0.0]);
+    assert!(engine.store.champion_weights(collection).unwrap().is_some());
+    engine
+        .store
+        .roll_back_kind(
+            &scope_of(Some(collection)),
+            RERANKER,
+            "reranker_rolled_back",
+            json!("test"),
+            5,
+        )
+        .unwrap();
+    assert_eq!(engine.store.champion_weights(collection).unwrap(), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]

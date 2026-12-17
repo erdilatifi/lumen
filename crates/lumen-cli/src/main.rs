@@ -1397,6 +1397,14 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             })
         }
         Command::Learn {
+            action: learn::LearnAction::Shadow { action },
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            learn::print(learn::shadow(&store, &config.models_dir, action).await)
+        }
+        Command::Learn {
             action: learn::LearnAction::Recipe { file, domain },
         } => {
             let db = config.db_path();
@@ -1448,6 +1456,48 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                     "another consolidation or an ingest job is running; run it again when that ends"
                 ),
             }
+        }
+        Command::Learn {
+            action: learn::LearnAction::PromoteAdapter { gate_report },
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let text = std::fs::read_to_string(&gate_report)
+                .with_context(|| gate_report.display().to_string())?;
+            let floors: serde_json::Value = serde_json::from_str(&text)?;
+            let engine = Engine::new(config)?;
+            learn::print(
+                lumen_server::promote::promote(
+                    &engine,
+                    &lumen_store::LearnSettings::default(),
+                    &floors,
+                )
+                .await
+                .map_err(Into::into),
+            )
+        }
+        Command::Learn {
+            action: learn::LearnAction::Forget { trace },
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            let forgotten = store
+                .forget_trace(&trace, lumen_core::now_ms())?
+                .with_context(|| format!("no trace {trace}"))?;
+            learn::print(Ok(serde_json::to_value(forgotten)?))
+        }
+        Command::Learn {
+            action: learn::LearnAction::Anonymise { labeller },
+        } => {
+            let db = config.db_path();
+            anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+            let store = lumen_store::Store::open(&db)?;
+            anyhow::ensure!(
+                store.anonymise_labeller(&labeller)?,
+                "no labeller with a principal matches {labeller}"
+            );
+            learn::print(Ok(serde_json::json!({ "anonymised": labeller })))
         }
         Command::Learn { .. } => Ok(()),
         Command::Openapi => {

@@ -213,6 +213,7 @@ fn real_item(e: &Engine, caller: &Caller, labeller: &Labeller) -> Result<Option<
     ranked.sort_by(|a, b| {
         stream_rank(a.0)
             .cmp(&stream_rank(b.0))
+            .then(b.1.flip.cmp(&a.1.flip))
             .then(a.1.blind_labels.cmp(&b.1.blind_labels))
             .then(b.1.claim.created_at.cmp(&a.1.claim.created_at))
     });

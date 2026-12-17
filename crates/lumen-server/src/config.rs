@@ -141,16 +141,20 @@ fn review() -> ReviewConfig {
     }
 }
 
+fn on_unless_off(value: Option<String>) -> bool {
+    value.is_none_or(|v| v != "0" && v != "false")
+}
+
 fn consolidation() -> ConsolidationConfig {
     let default = ConsolidationConfig::default();
     let read =
         |name: &str, fallback: u64| env(name).and_then(|v| v.parse().ok()).unwrap_or(fallback);
     ConsolidationConfig {
-        nightly: env("LUMEN_LEARNING_CONSOLIDATE").is_none_or(|v| v != "0" && v != "false"),
+        nightly: on_unless_off(env("LUMEN_LEARNING_CONSOLIDATE")),
         hour_utc: read("LUMEN_LEARNING_CONSOLIDATE_HOUR", default.hour_utc.into()).min(23) as u32,
         idle_seconds: read("LUMEN_LEARNING_IDLE_SECONDS", default.idle_seconds),
         min_free_mb: read("LUMEN_LEARNING_MIN_FREE_MB", default.min_free_mb),
-        serve_memory: env("LUMEN_LEARNING_MEMORY").is_none_or(|v| v != "0" && v != "false"),
+        serve_memory: on_unless_off(env("LUMEN_LEARNING_MEMORY")),
         explore: env("LUMEN_LEARNING_EXPLORE").is_some_and(|v| v == "1" || v == "true"),
         local_training: env("LUMEN_LEARNING_ADAPTER").is_some_and(|v| v == "1" || v == "true"),
     }
@@ -293,5 +297,13 @@ mod tests {
         let error = providers_in(dir.path()).unwrap_err().to_string();
         assert!(error.contains("providers.yaml"), "{error}");
         assert!(error.contains("unknown field `api_key`"), "{error}");
+    }
+
+    #[test]
+    fn a_zero_or_false_turns_memory_serving_off_and_anything_else_leaves_it_on() {
+        assert!(on_unless_off(None));
+        assert!(on_unless_off(Some("1".into())));
+        assert!(!on_unless_off(Some("0".into())));
+        assert!(!on_unless_off(Some("false".into())));
     }
 }

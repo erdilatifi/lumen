@@ -387,7 +387,11 @@ impl Engine {
             })
         });
         let read: Arc<Mutex<TimedRead>> = Arc::default();
-        let verify_model = verify.then(|| pipeline.verify.model.clone());
+        let verify_model = if verify {
+            Some(self.served_verifier(&pipeline.verify.model).await)
+        } else {
+            None
+        };
         let judge_model = relevance_min
             .filter(|_| verify)
             .map(|min| (pipeline.relevance_model().to_string(), min));
