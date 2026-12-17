@@ -22,7 +22,9 @@ def load() -> ModuleType:
 
 
 ht0 = load()
-needs_binary = pytest.mark.skipif(not ht0.binary().exists() and not os.environ.get("CI"), reason="lumen is not built")
+needs_binary = pytest.mark.skipif(
+    not ht0.binary().exists() and not os.environ.get("LUMEN_BIN"), reason="lumen is not built"
+)
 
 
 def test_timing_and_identity_fields_are_stripped() -> None:
