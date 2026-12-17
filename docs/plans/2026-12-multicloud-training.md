@@ -1,50 +1,74 @@
 # Plan: keep a GPU busy every day across free services (2026-12)
 
-Status: plan, 2026-12-16. A build session implements it (section 7). Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
+Status: plan, 2026-12-16, revised 2026-12-17 (Modal dropped, MCP server added). `python/lumen_lab/trainmcp/` implements the launch side and the lock (section 7); the trainer work is still to do. Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
 
 ## Why
 
 The beat-the-market training (stages B4 and B12) ran on the free Kaggle quota only. That quota ran out on 2026-12-15 and resets on 2026-12-19, so no GPU worked for four days. The launch is planned for late December. The owner's rules stay as they are:
 
-- free compute only, no paid GPU;
+- free compute only, no paid GPU (the one later exception is paid-product training, see the commercial-use decision below);
 - one account per service, created by the owner, and no second Kaggle account;
 - secrets are typed by the owner, into each service's own secret store;
-- dataset rows and trained weights are never committed, and only dev and train splits are read.
+- dataset rows and trained weights are never committed, and only dev and train splits are read;
+- trained weights are private (owner, 2026-12-17): they are not published, so nobody can copy the capability. Checkpoints and finished models stay in private repositories and private kernels.
 
-This plan adds Modal, Lightning AI and Google Colab next to Kaggle. One trainer runs on all four. Checkpoints go to one private store, so any service can continue a run where another stopped.
+This plan uses Kaggle first, Lightning AI second and Google Colab third. One trainer runs on all three. Modal was in the 2026-12-16 version and is dropped: the owner reported on 2026-12-17 that it is not working. Checkpoints go to one private store, so any service can continue a run where another stopped.
 
-## What each service gives (read on 2026-12-16)
+## What each service gives (read on 2026-12-16 and 2026-12-17)
 
-Figures come from each service's own pages, read on 2026-12-16. Third-party summaries disagree with several of them, so they are not used. Where a page is unclear, the plan uses the lower figure and the owner checks the real figure in the dashboard after sign-up.
+Figures come from each service's own pages. Third-party summaries disagree with several of them, so they are not used. Where a page is unclear, the plan uses the lower figure and the owner checks the real figure in the dashboard after sign-up.
 
-| | Kaggle | Modal (Starter) | Lightning AI (Free) | Colab (free) |
-| --- | --- | --- | --- | --- |
-| GPU | T4 x2 or one P100 | T4 at $0.000150/s (about $0.54/h); L4, A10 and larger also listed | T4 16 GB at $0.55/h or $0.88/h (two price lists; the labels did not survive the fetch) | T4 when available; "GPU types vary over time" |
-| Free amount | weekly quota, "30 hours or sometimes higher", resets weekly | $30 of compute credit a month | free credits a month; 1 credit = $1 | none guaranteed; "not guaranteed and not unlimited" |
-| Usable T4-hours | 30 a week | about 39 a month at 2 cores and 16 GiB ($0.76/h with CPU and memory, see below) | 17 to 27 a month if the grant is 15 credits | 0 counted; gaps only |
-| Longest run | 12 h per session or Save & Run All | 24 h per call (`timeout`) | T4 session "Unlimited" on Free; a Studio sleeps after 2 or 10 min idle | at most 12 h, often less |
-| Interruption | runs to the 12 h limit | GPU functions are always preemptible; Modal sends "an interrupt signal" and restarts the call on the same input | interruptible machines get 30 s (GCP) to 2 min (AWS) notice; a job stops and must be restarted by hand | runtime can end at any time; idle timeout not published |
-| Launch without a browser | yes, `kaggle kernels push` | yes, `modal run --detach` | yes for jobs, `lightning job run` (free-plan eligibility not stated; checked in the smoke run) | no: the owner presses Run all |
-| Secret store | Kaggle notebook Secrets add-on | `modal secret create` or the dashboard, read as environment variables | teamspace secrets (UI or SDK), read as environment variables | the Colab Secrets panel |
-| Account rule | "may not have, control, or operate under more than one active Kaggle account" | not read | "You can only get credits for 1 account" | bans "using multiple accounts to work around access or resource usage restrictions" |
+| | Kaggle | Lightning AI (Free) | Colab (free) |
+| --- | --- | --- | --- |
+| GPU | T4 x2 (`NvidiaTeslaT4`) | T4 16 GB, listed at $0.55/h | T4 when available; "GPU types vary over time" |
+| Free amount | weekly quota; `kaggle quota` shows what is left | free credits a month, number not published for Free; 1 credit = $1 | none guaranteed |
+| Usable T4-hours | 30 a week | 17 to 27 a month if the grant is 15 credits | 0 counted; gaps only |
+| Longest run | 12 h per session or Save & Run All | Jobs: T4 "session limit" is "Unlimited"; Studios "require restart every 4 hours" | at most 12 h, often less |
+| Concurrent GPUs | two, on one T4 x2 kernel | "Up to 2 concurrent GPUs" | one |
+| Launch without a browser | yes, the official `kaggle` API | yes, the official `lightning-sdk` (whether Free may run Jobs is not stated) | no: an open notebook tab |
+| Secret store | Kaggle notebook Secrets add-on | teamspace secrets | the Colab Secrets panel |
+| Account rule | "may not have, control, or operate under more than one active Kaggle account" | no clause found; one account anyway | bans "using multiple accounts to work around access or resource usage restrictions" |
 
-Modal's hourly figure includes the CPU and memory of the container. The pricing page lists CPU at $0.0000131 per physical core per second and memory at $0.00000222 per GiB per second. At 2 cores and 16 GiB that is $0.094/h and $0.128/h, so a T4 hour costs about $0.76 and $30 buys about 39 hours. The owner's brief said about 50. That figure counts the GPU alone.
+Lightning's credit grant could not be read. The pricing page's "Free credits" row shows numbers for the paid plans only, and the billing FAQ gives none. The plan budgets 15 until the dashboard shows the real grant.
 
-Lightning's credit grant could not be read reliably. The pricing table seems to say 40 credits a month for Free. The billing FAQ gives no number, and the owner's brief says about 15. The plan budgets 15 until the dashboard shows the real grant.
+### What the terms say about automated use and purpose
+
+| Service | What the terms say | What the plan does |
+| --- | --- | --- |
+| Kaggle [terms](https://www.kaggle.com/terms) and [AUP](https://www.kaggle.com/aup) (effective 2025-06-22) | No crawling or scraping of pages, "through use of manual or automated means". The AUP bans cryptomining, "server farming" and "activity unrelated to ML data science". Use is limited to "your own internal, personal, non-commercial use". | Only Kaggle's own API and CLI, only training, no polling loops. See the open point below. |
+| Lightning AI [terms](https://lightning.ai/legal/terms-and-conditions) | 2.5(g) lists scraping pages with automated software as a harmful act, forbids use "in any way not expressly permitted", and forbids "commercial activities and/or sales without Lightning AI's prior written consent". Your training data and models stay yours (4.2). | Only the documented SDK and CLI. See the open point below. |
+| Colab [FAQ](https://research.google.com/colaboratory/faq.html) and [terms](https://research.google.com/colaboratory/tos_v5.html) | The free tier forbids, among others, SSH and remote desktops, "bypassing the notebook UI to interact primarily via a web UI" and distributed computing workers. No rule names agents or MCP clients. The FAQ says Colab "prioritizes users who are actively programming in a notebook". | Only Google's own [colab-mcp](https://github.com/googlecolab/colab-mcp), on a notebook the owner has open and is watching. No tunnel, server or SSH. |
+
+### colab-mcp supply chain (decision 2026-12-17)
+
+The build reported that colab-mcp's `uv.lock` holds outdated packages with advisories, and that what `uvx` downloads was not scanned. Both were checked on 2026-12-17 against OSV, and SkillSpector scanned the pinned source (`b85ab6ec`, tag v1.0.2).
+
+- **The lock is not what runs.** `uvx --from git+...` installs from `pyproject.toml` and ignores `uv.lock`. The lock has 24 packages with advisories (`authlib`, `pyjwt`, `tornado`, `starlette`, `mcp` 1.26.0 and others) and SkillSpector's CRITICAL and HIGH findings are exactly these. None is installed by `uvx`.
+- **What `uvx` installs.** A fresh resolution gives 115 packages. One has advisories: `fastmcp` 2.14.5, which colab-mcp pins with `==`. Its advisories are GHSA-vv7q-7jx5-f767 (OpenAPI provider SSRF and path traversal, critical), GHSA-rww4-4w9c-7733 (OAuth proxy missing consent check, high) and GHSA-m8x7-r2rg-vh5g (command injection in the Gemini CLI install command, moderate). All three are fixed in 3.2.0.
+- **Reachable?** No. colab-mcp's source uses `FastMCP`, a proxy and middleware over stdio, plus its own local WebSocket (token and origin checked). It uses no OpenAPI provider, no OAuth proxy and no `fastmcp install`.
+- **No newer commit.** Upstream `main` is `b9ab3899`, a README change after v1.0.2. It still pins `fastmcp==2.14.5`, so there is nothing newer to pin.
+- **`--with` or an override to a patched `fastmcp` does not work.** A plain `--with fastmcp>=3.2` conflicts with the `==` pin. Forcing `fastmcp` 3.2.0 with an overrides file installs and answers `initialize`, but `Context.set_state` became a coroutine in 3.x and colab-mcp calls it without `await`, so the session token and port are never stored and the notebook connection cannot work.
+- **SkillSpector, read by hand.** 38 findings: 31 are the dependency advisories above (in `uv.lock` and `pyproject.toml`); 6 "credential access" hits are package names in `uv.lock`; one "hidden artifact" is the repository's own `.githooks/pre-commit`, which `uvx` never runs. The scan found nothing in `src/` (no subprocess, `eval`, or outbound call beyond opening Colab in the browser).
+
+**Decision: use colab-mcp, pinned to `b85ab6ec`, with `uvx --exclude-newer 2026-12-17T00:00:00Z`.** The date freezes the library resolution to the one scanned, so a later release cannot enter unreviewed. The only advisory in that set is unreachable in this use. Hold colab-mcp instead if upstream ships a version that no longer pins `fastmcp==2.14.5`: then bump the commit, rescan and move the date. Recheck on 2027-01-15.
+
+**Commercial use (owner, 2026-12-17).** The free tiers in this plan are used for open-source and research work only. Weights trained on them never go into a paid product. Weights for a paid product are trained later, on compute whose terms allow commercial use, which likely means paying for it. No permission is requested from Kaggle or Lightning. Keeping weights private does not change any of this: the terms are about what the service is used for, not about publication.
+
+One point is still open before B9: a checker that ships to users' machines can be copied from there, so a model stays private only if it runs on machines the owner controls.
 
 Sources:
 
-- Kaggle: [notebooks](https://www.kaggle.com/docs/notebooks) (12 h execution, T4 x2 and P100, 20 GB of `/kaggle/working` output, another notebook's output as input), [GPU tips](https://www.kaggle.com/docs/efficient-gpu-usage) (weekly quota), [datasets](https://www.kaggle.com/docs/datasets) (200 GB of private datasets), [terms](https://www.kaggle.com/terms) (effective 2025-06-22, one account).
-- Modal: [pricing](https://modal.com/pricing), [budgets](https://modal.com/docs/guide/budgets), [billing](https://modal.com/docs/guide/billing) ("you must have a payment method on file"), [GPU](https://modal.com/docs/guide/gpu), [preemption](https://modal.com/docs/guide/preemption), [timeouts](https://modal.com/docs/guide/timeouts), [secrets](https://modal.com/docs/guide/secrets).
-- Lightning AI: [pricing](https://lightning.ai/pricing), [billing FAQ](https://lightning.ai/docs/platform/overview/faq/billing), [FAQ](https://lightning.ai/docs/platform/overview/faq), [interruptible machines](https://lightning.ai/docs/platform/build/ai-studio/interruptible-machines), [jobs](https://lightning.ai/docs/platform/inference/batch-jobs/submit-jobs), [secrets](https://lightning.ai/docs/platform/build/ai-studio/managed-secrets), [auto-sleep](https://lightning.ai/docs/platform/build/ai-studio/auto-sleep), [Drive](https://lightning.ai/docs/platform/data/drive).
-- Colab: [FAQ](https://research.google.com/colaboratory/faq.html).
+- Kaggle: [notebooks](https://www.kaggle.com/docs/notebooks) (12 h execution, 20 GB of `/kaggle/working` output, another notebook's output as input), [GPU tips](https://www.kaggle.com/docs/efficient-gpu-usage) (weekly quota), [datasets](https://www.kaggle.com/docs/datasets) (200 GB of private datasets), [kaggle-cli](https://github.com/Kaggle/kaggle-cli) (`quota`, `kernels push`, `machine_shape`).
+- Lightning AI: [pricing](https://lightning.ai/pricing), [billing FAQ](https://lightning.ai/docs/platform/overview/faq/billing), [Python Job reference](https://lightning.ai/docs/platform/developers/reference/python/job), [authentication](https://lightning.ai/docs/platform/developers/reference/python/auth), [secrets](https://lightning.ai/docs/platform/build/ai-studio/managed-secrets).
+- Colab: [FAQ](https://research.google.com/colaboratory/faq.html), [colab-mcp](https://github.com/googlecolab/colab-mcp).
 - Hugging Face: [storage limits](https://huggingface.co/docs/hub/storage-limits), [tokens](https://huggingface.co/docs/hub/security-tokens), [upload guide](https://huggingface.co/docs/huggingface_hub/guides/upload), [`HfApi.create_commit`](https://huggingface.co/docs/huggingface_hub/package_reference/hf_api).
 - Google Drive: [storage](https://support.google.com/drive/answer/2375123), [upload limits](https://knowledge.workspace.google.com/admin/drive/storage-and-upload-limits-for-google-workspace).
 
-Two facts limit the plan:
+One fact limits the plan: **Colab free does not promise background runs.** The FAQ lists background execution under paid plans. Colab is used only while the owner has the tab open.
 
-- **Modal needs a payment method on file to use a GPU.** "Free only" therefore depends on the budget cap. The workspace usage limit is set to $30, so the spend limit after credits is $0. Modal "stops workloads that would incur additional out-of-pocket charges". The owner enters the card and sets the limit; no session does either.
-- **Colab free does not promise background runs.** The FAQ says Colab "prioritizes users who are actively programming in a notebook" and lists background execution under paid plans. Colab is used only while the owner has the tab open.
+### Considered and not used
+
+- Google TPU Research Cloud: considered, deferred by owner (2026-12-17).
 
 ## 1. One portable trainer
 
@@ -55,7 +79,6 @@ The training code stays as it is: `benchmarks/train/btm/student.py` and `train_b
 | Service | Detected by | Work dir | Scratch |
 | --- | --- | --- | --- |
 | Kaggle | `KAGGLE_KERNEL_RUN_TYPE` is set | `/kaggle/working` | `/kaggle/temp` |
-| Modal | `MODAL_TASK_ID` is set | `/root/work` | container disk |
 | Lightning | `LIGHTNING_CLOUD_PROJECT_ID` or `/teamspace` exists | `/teamspace/studios/this_studio/work` or the job dir | `/tmp` |
 | Colab | `COLAB_RELEASE_TAG` is set, or `google.colab` imports | `/content/work` | `/content` |
 | local | none of the above | a temp dir | CPU only, used by the tests |
@@ -66,17 +89,17 @@ The build session confirms each variable name in the smoke run (section 7) and r
 
 - `benchmarks/train/portable/requirements.txt` pins exact versions with hashes: `torch`, `transformers`, `tokenizers`, `datasets`, `huggingface_hub`, `onnx`, `onnxruntime`, `sentencepiece`, `numpy`, `pandas`, `pyarrow`.
 - Every service installs it with `pip install --require-hashes -r` before training. Kaggle's image is updated "about every two weeks", so its preinstalled packages are not trusted.
-- The torch build is pinned to one CUDA wheel that runs on T4 (sm_75) on all four services.
+- The torch build is pinned to one CUDA wheel that runs on T4 (sm_75) on all three services.
 - `train.json` records `pip freeze`, the driver and CUDA versions, and the GPU name.
 
-**Same hardware class.** Every run uses one T4 per job, in fp16 autocast, as today. Kaggle's T4 x2 runs two jobs side by side, one per GPU, which is how `student.run` works now. A larger GPU on Modal is not used. A different GPU would change the timing, and with fp16 it could also change the numbers.
+**Same hardware class.** Every run uses one T4 per job, in fp16 autocast, as today. Kaggle's T4 x2 runs two jobs side by side, one per GPU, which is how `student.run` works now. A larger GPU is not used. A different GPU would change the timing, and with fp16 it could also change the numbers.
 
 **Deterministic seeds.** The data order is already fixed. It comes from `SEED_DATA`, the job's `seed` and `SEED_FLIP`, and the `plan` hash (repo, revision, rate, batches, targets) guards it. Two things are added:
 
 - `state.pt` also stores the Python, NumPy, torch CPU and CUDA RNG states. After a resume, dropout draws the same masks as a run that never stopped. Old `state.pt` files without them still load, and the run's `train.json` records `rng_restored: false`.
 - `torch.backends.cudnn.benchmark = False` and `torch.use_deterministic_algorithms(True, warn_only=True)`. Warnings are logged, not fatal, so the recipe does not change.
 
-**What stays comparable.** On CPU, a run that is stopped and resumed gives bit-identical weights to one that never stopped. A test proves it (section 7). On GPUs, kernels can differ between driver versions, so two services can drift by rounding. The smoke run measures that drift: the loss at step 200 on Kaggle and on Modal, from the same checkpoint. The finished model is judged only by the existing keep rules on dev, never by "it matched another service".
+**What stays comparable.** On CPU, a run that is stopped and resumed gives bit-identical weights to one that never stopped. A test proves it (section 7). On GPUs, kernels can differ between driver versions, so two services can drift by rounding. The smoke run measures that drift: the loss at step 200 on Kaggle and on Lightning, from the same checkpoint. The finished model is judged only by the existing keep rules on dev, never by "it matched another service".
 
 ## 2. Shared checkpoints and resume
 
@@ -85,13 +108,13 @@ The build session confirms each variable name in the smoke run (section 7) and r
 | | Hugging Face private repo | Google Drive | Kaggle private dataset |
 | --- | --- | --- | --- |
 | Free space | 100 GB private | 15 GB, shared with Gmail and Photos | 200 GB private |
-| Unattended access from Modal and Lightning | yes, one token | needs an OAuth refresh token or a service account in every service | needs the owner's Kaggle API key in every service |
+| Unattended access from Lightning | yes, one token | needs an OAuth refresh token or a service account in every service | needs the owner's Kaggle API key in every service |
 | Token scope | a fine-grained token with write on named repos only | whole Drive, unless a separate app is set up | the whole Kaggle account |
 | Atomic lock | `create_commit(parent_commit=...)` fails if the branch moved | none | none (a new version every time) |
 | Hash on file | LFS pointers carry the SHA-256 | MD5 only | none exposed |
 | Write speed | 5 GB in minutes | 750 GB a day limit, slow single stream | a new dataset version takes minutes and blocks |
 
-Hugging Face is the only option with a token limited to two repositories and a compare-and-swap commit. Drive is too small for the teacher: its `state.pt` is about 5 GB, and two kept copies plus the data pass 15 GB. A Kaggle dataset would put the owner's full Kaggle key into Modal and Lightning.
+Hugging Face is the only option with a token limited to two repositories and a compare-and-swap commit. Drive is too small for the teacher: its `state.pt` is about 5 GB, and two kept copies plus the data pass 15 GB. A Kaggle dataset would put the owner's full Kaggle key into Lightning.
 
 **Layout in the repository:**
 
@@ -105,9 +128,9 @@ runs/<run-name>/done/            fp32/, model.onnx, tokenizer, train.json once f
 **Checkpoint rules:**
 
 - A checkpoint is written every 30 minutes of wall time, at a step boundary.
-- A checkpoint is also written on SIGTERM or SIGINT, and when the run nears its time limit (`stop_at`, as today), on Kaggle, Colab and Modal.
-- The signal handler only sets a flag. The loop sees it at the next step, saves, uploads, releases the lock and exits with a non-zero code. Modal then restarts the call, and the restart resumes.
-- The grace period is not published for Modal, and Lightning gives 30 s to 2 min. The teacher's 5 GB upload does not fit in that time. A save on a signal is therefore best effort, and the 30-minute checkpoint bounds the loss to about 30 minutes of GPU time.
+- A checkpoint is also written on SIGTERM or SIGINT, and when the run nears its time limit (`stop_at`, as today).
+- The signal handler only sets a flag. The loop sees it at the next step, saves, uploads, releases the lock and exits with a non-zero code. The next start resumes.
+- Interruptible Lightning machines give 30 s to 2 min; the MCP server asks for non-interruptible ones. The teacher's 5 GB upload does not fit in that time. A save on a signal is therefore best effort, and the 30-minute checkpoint bounds the loss to about 30 minutes of GPU time.
 - Upload runs in a background thread, so training goes on while a checkpoint uploads. A new checkpoint waits until the previous upload has finished.
 - The two newest `state-*.pt` files are kept and older ones are deleted. Deleted files still count against storage while history refers to them, so `super_squash_history` runs once a day on the state repository.
 
@@ -125,6 +148,7 @@ runs/<run-name>/done/            fp32/, model.onnx, tokenizer, train.json once f
 - **Checkpoint commit.** It writes `state-<step>.pt`, `latest.json` and the renewed `lock.json` in one `create_commit`, so a checkpoint can only land while this holder owns the lock.
 - **Release.** On a clean exit, `lock.json` is set to expired. A hard kill leaves the lock to expire within 20 minutes.
 - **Jobs on one machine.** Kaggle's two workers take locks on different run names, so they never block each other.
+- **Who takes it.** `python/lumen_lab/trainmcp/jobside.py` implements this lock. The MCP server takes it before it starts a job, and its runner inside the job heartbeats it, stops the script if it is lost and releases it. A trainer started this way does not take its own: it commits checkpoints through `jobside.Lock.commit` with the holder in `LUMEN_LOCK_HOLDER`. A notebook run by hand (Colab) takes the same lock through the same class.
 
 ## 3. Data handling
 
@@ -141,7 +165,7 @@ runs/<run-name>/done/            fp32/, model.onnx, tokenizer, train.json once f
 
   Private storage and private training do not "Share" the rows. The CC 4.0 licences define Share as "to provide material to the public" ([CC BY-ND 4.0 legal code](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en)). This holds even for a No-Derivatives source, as long as the repository stays private and no adapted rows are published. Whether a model trained on a given source may ship is decided by B0 and ADR 0019 before B9, not by this plan. ADR 0019 takes no legal position, and neither does this plan.
 
-  Service terms: this session read the account rules and Colab's list of disallowed activities, and training a classifier is not on it. It did not read the content-licence clauses of the Modal, Lightning and Hugging Face terms of service. The owner reads them before the first upload; section 6 lists this.
+  Service terms: this session read the account rules and Colab's list of disallowed activities, and training a classifier is not on it. The Lightning clauses are summarised above; it did not read the content-licence clauses of the Hugging Face terms. The owner reads them before the first upload; section 6 lists this.
 
 ## 4. Secrets
 
@@ -150,21 +174,20 @@ The repository never holds a token. Nor do logs or chat. The trainer reads token
 | Where | Secret name | Holds | Set by |
 | --- | --- | --- | --- |
 | Hugging Face | (the token itself) | one fine-grained token, `repo.write` on the two private repositories only | owner, Settings → Access Tokens |
-| Kaggle | `HF_TOKEN` | that token | owner, notebook editor → Add-ons → Secrets, attached to each training notebook |
-| Modal | Secret `lumen-train-hf`, key `HF_TOKEN` | that token | owner, modal.com/secrets (or `modal secret create` typed by the owner) |
+| Kaggle | `HF_TOKEN` | that token | owner, notebook editor → Add-ons → Secrets, attached to each training kernel |
 | Lightning | teamspace secret `HF_TOKEN` | that token | owner, Teamspace settings → Secrets |
 | Colab | `HF_TOKEN`, notebook access on | that token | owner, the key icon in the left bar |
-| Laptop | Modal CLI token | written by `modal token new` (browser sign-in) | owner runs it once |
-| Laptop | Lightning CLI login | written by `lightning login` (browser sign-in) | owner runs it once |
+| Laptop | `HF_TOKEN` or `hf auth login` | that token | owner, once |
 | Laptop | Kaggle API token | exists already | none |
+| Laptop | Lightning CLI login | written by `lightning login` (browser sign-in) | owner runs it once |
 
-Non-secret settings are plain environment variables, set in the launch scripts: `LUMEN_TRAIN_STATE_REPO`, `LUMEN_TRAIN_DATA_REPO` and `LUMEN_RUN`. No GitHub Actions secret is added, because training does not run from CI.
+Non-secret settings are plain environment variables: `LUMEN_TRAIN_STATE_REPO`, `LUMEN_TRAIN_DATA_REPO`, `LUMEN_RUN` and `LIGHTNING_TEAMSPACE`. No GitHub Actions secret is added, because training does not run from CI. The setup steps are in [the server's README](../../python/lumen_lab/trainmcp/README.md).
 
-**Modal spending cap.** At modal.com/settings/usage, set the workspace usage limit to $30, which leaves a spend limit of $0 after credits. Do this before the first `modal run`. The smoke run checks that the dashboard shows it.
+No service needs a payment card in this plan, and none is added.
 
 ## 5. Rotation runbook
 
-**Order each week:** Kaggle first, because its quota resets on Saturday 2026-12-19, then 2026-12-26. When the quota page shows it spent, Modal runs unattended. Lightning comes next, and Colab fills gaps only when the owner is at the screen. Several services can run at once on different run names; the lock forbids only two on the same run.
+**Order each week:** Kaggle first, because its quota resets on Saturday 2026-12-19, then 2026-12-26. When `kaggle quota` shows it spent, Lightning runs next. Colab fills gaps only when the owner is at the screen. Several services can run at once on different run names; the lock forbids only two on the same run.
 
 **Step 0, once:** copy the paused state into the store.
 
@@ -176,13 +199,14 @@ Positions are from the batch-2 hand-over notes.
 
 **Who presses what:**
 
-| Action | Kaggle | Modal | Lightning | Colab |
-| --- | --- | --- | --- | --- |
-| Start a run | session: `python benchmarks/train/portable/launch.py kaggle --run <name>` (writes the kernel folder, then `kaggle kernels push`) | session: `modal run --detach benchmarks/train/portable/modal_app.py --run <name>` | session: `lightning job run <name> "..." --machine T4` if the free plan allows jobs; else the owner starts a T4 Studio and pastes one command | owner: open `benchmarks/train/portable/colab.ipynb` from GitHub, Runtime → T4, Run all, keep the tab open |
-| Attach secret | owner, once per notebook (the smoke run checks whether it survives an API push) | owner, once | owner, once | owner, once |
-| Restart after interruption | session pushes again | automatic (Modal restarts the input) | session re-runs the job command | owner presses Run all |
-| See progress | `kaggle kernels status`, then the log | `modal app logs` | `lightning job logs --follow` | the notebook |
-| See spend | Kaggle quota in account settings | Modal usage page | Lightning billing page | none |
+| Action | Kaggle | Lightning | Colab |
+| --- | --- | --- | --- |
+| Start a run | session: the `lumen-train` MCP, `submit` | session: the same `submit`; if Free may not run Jobs, the owner starts a T4 Studio and pastes one command | session through colab-mcp on a notebook the owner opened, or the owner presses Run all |
+| Attach secret | owner, once per kernel (the smoke run checks whether it survives an API push) | owner, once | owner, once |
+| Restart after interruption | session submits again | session submits again | owner presses Run all |
+| See progress | `status`, `logs` | `status`, `logs` | the notebook |
+| Stop | `stop`: a flag in the lock, honoured within about a minute | `stop` | the notebook |
+| See spend | `providers_status` | Lightning billing page | none |
 
 The orchestrating session reads `latest.json` and `lock.json` once a day, or when a run reports. It starts the next run on whichever service has quota. It never polls in a loop.
 
@@ -199,37 +223,38 @@ The orchestrating session reads `latest.json` and `lock.json` once a day, or whe
 
 **Hours available,** with Colab counted as zero:
 
-| Window | Kaggle | Modal | Lightning | Cumulative |
-| --- | --- | --- | --- | --- |
-| 2026-12-16 to 12-18 | 0 (spent) | up to 39 (December credit) | 17 to 27 | 39 to 66 |
-| 2026-12-19 to 12-25 | 30 | (December credit continues) | | 69 to 96 |
-| 2026-12-26 to 12-31 | 30 | January credit from 2027-01-01 | January grant | 99 to 126 |
+| Window | Kaggle | Lightning | Cumulative |
+| --- | --- | --- | --- |
+| 2026-12-16 to 12-18 | 0 (spent) | 17 to 27 (December grant) | 17 to 27 |
+| 2026-12-19 to 12-25 | 30 | | 47 to 57 |
+| 2026-12-26 to 12-31 | 30 | (January grant from 2027-01) | 77 to 87 |
 
-Whether Kaggle's T4 x2 uses the weekly quota at one or two hours per wall-clock hour is not stated on the pages read. The owner's quota page shows it after the first run of the week.
+Without Modal the margin is gone. The low estimate (60 hours) fits by about 2026-12-28. The central case (about 85) fits only if Lightning's grant is at the top of its range, and finishes at the turn of the year. The high case (110) does not fit in December: the rest moves to January's quota, or a redesign is dropped. The orchestrator tells the owner as soon as B12's time per step is measured.
 
-**Expected finish.** B12 trains on B4's data and starts after B4, so the stages run in order. In the central case (about 85 T4-hours), the last B12 run finishes around 2026-12-26, which leaves a few days to measure and release. In the high case (110 hours, both redesigns used), it finishes around 2026-12-30, still within the free budget. If B12 alone needs more than 50 hours, the orchestrator tells the owner before spending January credit. The beat-the-market plan already requires asking before any paid compute.
+Whether Kaggle's T4 x2 uses the weekly quota at one or two hours per wall-clock hour is not stated on the pages read. `kaggle quota` shows it after the first run of the week.
 
 **A GPU every day.**
 
-| Date | Kaggle | Modal | Lightning | Colab |
-| --- | --- | --- | --- | --- |
-| 12-16 to 12-18 | step 0 (CPU) | teacher resume, then f3-s3 | f6-s2 (interruptible) | f6-s3 if the owner is in |
-| 12-19 to about 12-22 | distillation students, two at a time | B4 leftovers | | |
-| about 12-22 to 12-25 | B12 QLoRA | B12 (if Kaggle is spent) | B12 evaluation | gaps |
-| 12-26 to 12-31 | B12 finish, redesign if needed | January credit only if needed | January grant | gaps |
+| Date | Kaggle | Lightning | Colab |
+| --- | --- | --- | --- |
+| 12-17 to 12-18 | step 0 (CPU) | teacher resume, then f3-s3 | f6-s2 if the owner is in |
+| 12-19 to about 12-22 | distillation students, two at a time | B4 leftovers | |
+| about 12-22 to 12-25 | B12 QLoRA | B12 evaluation | gaps |
+| 12-26 to 12-31 | B12 finish, redesign if needed | January grant after 12-31 | gaps |
 
 ## 6. Owner checklist
 
-| Service | Account | Verification | Spending cap | Secrets to add | How runs start |
-| --- | --- | --- | --- | --- | --- |
-| Hugging Face | existing | none | not needed; private repos are free up to 100 GB | create two private repos, then one fine-grained token with write on those two only | n/a |
-| Kaggle | existing | phone (already done; GPUs need it) | none; the quota stops by itself | `HF_TOKEN` in the Secrets add-on of each training notebook | CLI by the session |
-| Modal | new, one account | a payment method on file is required to use a GPU (per Modal's docs); the owner enters it | usage limit $30, so the spend limit is $0, at modal.com/settings/usage, **before** the first run | Secret `lumen-train-hf` with key `HF_TOKEN`; then `modal token new` on the laptop | CLI by the session, unattended |
-| Lightning AI | new, one account | a non-virtual phone number | not needed on Free (credits only); note the monthly grant shown | teamspace secret `HF_TOKEN`; then `lightning login` on the laptop | CLI by the session if free jobs work; else one click in a Studio |
-| Colab | existing Google account | none | not needed | `HF_TOKEN` in the Secrets panel, notebook access on | owner clicks Run all, tab stays open |
-| All | read the content and licence clauses of the Modal, Lightning and Hugging Face terms before the first upload | | | | |
+| Service | Account | Verification | Secrets to add | How runs start |
+| --- | --- | --- | --- | --- |
+| Hugging Face | existing | none | create two private repos, then one fine-grained token with write on those two only | n/a |
+| Kaggle | existing | phone (already done; GPUs need it) | `HF_TOKEN` in the Secrets add-on of each training kernel | the MCP server |
+| Lightning AI | new, one account | a non-virtual phone number | teamspace secret `HF_TOKEN`; `lightning login` on the laptop; `LIGHTNING_TEAMSPACE` | the MCP server if free Jobs work; else one click in a Studio |
+| Colab | existing Google account | none | `HF_TOKEN` in the Secrets panel, notebook access on | colab-mcp with the tab open, or Run all |
+| All | before the first upload, read the Hugging Face content terms | | | |
 
 ## 7. Build brief (for the build session)
+
+**Already built** (on `main`): `python/lumen_lab/trainmcp/`, the MCP server with the lock, the in-job runner, Kaggle and Lightning launch, status, logs, outputs and stop, tested with fakes. It replaces `launch.py`, and `store.py` uses its `jobside.Lock` rather than a second lock.
 
 **Branches.** The portable layer is generic and lands on `main` in its own PR. Its hook into `student.py` and `train_b2.py` lands on the batch-2 training branch, because those scripts are not on `main` and the kernels are pushed from there. The batch-2 session is told before either change.
 
@@ -237,12 +262,10 @@ Whether Kaggle's T4 x2 uses the weekly quota at one or two hours per wall-clock 
 
 - `benchmarks/train/portable/__init__.py`
 - `env.py`: detection, paths, `secret()`.
-- `store.py`: Hub client with `acquire`, `heartbeat`, `release`, `save_checkpoint` (background upload, one commit with `latest.json` and the lock), `latest`, `fetch` (SHA-256 check), `prune` and `squash`.
+- `store.py`: `save_checkpoint` (background upload, one commit with `latest.json` through `jobside.Lock.commit`), `latest`, `fetch` (SHA-256 check), `prune` and `squash`.
 - `checkpoint.py`: `Checkpointer(every=1800)` with a signal flag, plus the RNG state save and restore.
 - `data.py`: split allow-list, manifest reader, `research_only` propagation.
 - `requirements.txt`: hashed pins.
-- `launch.py`: writes the Kaggle kernel folder (reuses `push.py`'s module inlining) and calls `kaggle kernels push`; also launches Lightning jobs.
-- `modal_app.py`: one function on `gpu="T4"`, `cpu=2`, `memory=16384`, `timeout=86400`, with Secret `lumen-train-hf`.
 - `colab.ipynb`: three cells (install, read the secret, run).
 - `copy_state.py`: step 0.
 - `README.md`: the runbook in short.
@@ -263,15 +286,15 @@ Whether Kaggle's T4 x2 uses the weekly quota at one or two hours per wall-clock 
 **Smoke run per service** (owner secrets in place, about 15 minutes of GPU each):
 
 - Run `smoke-<service>`: `deberta-v3-small` on 2,000 pairs, checkpoint every 2 minutes, then a forced stop and a resume on the same service.
-- Then resume the Kaggle smoke checkpoint on Modal, and record the loss at step 200 on each.
+- Then resume the Kaggle smoke checkpoint on Lightning, and record the loss at step 200 on each.
 - Check that the lock blocks a second start of the same run name.
-- Record for each service: the detected environment variables, whether the Kaggle secret survives an API push, whether Lightning free jobs run from the CLI, the Modal budget shown, and the real T4-hour cost.
+- Record for each service: the detected environment variables, whether the Kaggle secret survives an API push, whether Lightning Free may run Jobs, the grant shown, and the real T4-hour cost.
 - Write the results to `benchmarks/train/portable/smoke-2026-12.md`, with no data rows.
 
 **Done when:**
 
 - the tests pass in CI;
-- each of the four services completes its smoke run, or the blocker is recorded with the owner's action that clears it;
+- each of the three services completes its smoke run, or the blocker is recorded with the owner's action that clears it;
 - the teacher resumes from the store on a non-Kaggle service and reaches its next checkpoint;
 - the runbook in `README.md` matches what was done;
 - no token, dataset row or weight is in the diff or in any log committed.

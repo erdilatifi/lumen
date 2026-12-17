@@ -1,0 +1,373 @@
+from __future__ import annotations
+
+import ast
+import base64
+import gzip
+import json
+import sys
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from lumen_lab.trainmcp import config, jobside
+from lumen_lab.trainmcp.bundle import bundle, check_config
+from lumen_lab.trainmcp.providers import RUNTIME_SLACK, Kaggle, Lightning
+from lumen_lab.trainmcp.tools import Tools, redact
+
+SENTINEL = "hf_" + "s" * 34
+
+
+class FakeStore:
+    def __init__(self) -> None:
+        self.versions: list[dict[str, bytes]] = [{}]
+        self.race: dict[str, bytes] | None = None
+
+    def head(self) -> str:
+        return str(len(self.versions) - 1)
+
+    def read(self, path: str, revision: str) -> bytes | None:
+        return self.versions[int(revision)].get(path)
+
+    def commit(self, files: jobside.Files, parent: str, message: str) -> None:
+        if self.race is not None:
+            self.versions.append({**self.versions[-1], **self.race})
+            self.race = None
+        if parent != self.head():
+            raise jobside.Conflict(message)
+        data = {k: v if isinstance(v, bytes) else v.read_bytes() for k, v in files.items()}
+        self.versions.append({**self.versions[-1], **data})
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.time = 1000.0
+
+    def __call__(self) -> float:
+        return self.time
+
+
+def lock(store: FakeStore, holder: str, clock: Clock, run: str = "r") -> jobside.Lock:
+    return jobside.Lock(store, run, holder, "kaggle", now=clock)
+
+
+def record(holder: str, expires: float) -> bytes:
+    return json.dumps({"holder": holder, "expires": expires, "started": 0}).encode()
+
+
+def test_a_public_state_repository_is_refused() -> None:
+    store = jobside.HubStore.__new__(jobside.HubStore)
+    info = SimpleNamespace(private=False, sha="abc")
+    store.repo_id, store.api = "o/s", SimpleNamespace(repo_info=lambda *a, **k: info)
+    with pytest.raises(RuntimeError, match="not private"):
+        store.head()
+    info.private = True
+    assert store.head() == "abc"
+
+
+def test_one_holder_at_a_time_and_an_expired_lock_is_taken() -> None:
+    store, clock = FakeStore(), Clock()
+    first, second = lock(store, "a", clock), lock(store, "b", clock)
+    assert first.acquire()
+    assert not second.acquire()
+    clock.time += jobside.TTL + 1
+    assert second.acquire()
+    assert first.state() == "lost"
+    assert not first.commit({"state.pt": b"stale"})
+    assert "runs/r/state.pt" not in store.versions[-1]
+
+
+def test_a_lock_that_moved_under_the_commit_is_read_again() -> None:
+    store, clock = FakeStore(), Clock()
+    store.race = {"runs/r/lock.json": record("b", 9999)}
+    assert not lock(store, "a", clock).acquire()
+    store.race = {"runs/other/lock.json": record("b", 9999)}
+    assert lock(store, "a", clock, run="s").acquire()
+
+
+def test_stop_survives_a_reacquire_and_release_frees_the_run() -> None:
+    store, clock = FakeStore(), Clock()
+    held = lock(store, "a", clock)
+    assert held.acquire()
+    assert held.request_stop()
+    assert held.acquire()
+    assert held.state() == "stop"
+    assert held.release()
+    assert lock(store, "b", clock).acquire()
+
+
+def test_supervise_uploads_outputs_and_releases(tmp_path: Path) -> None:
+    store, clock = FakeStore(), Clock()
+    script = f"import pathlib; pathlib.Path({str(tmp_path)!r}, 'model.onnx').write_bytes(b'w')"
+    held = lock(store, "a", clock)
+    code = jobside.supervise(held, [sys.executable, "-c", script], {}, 60, tmp_path, poll=0.05)
+    assert code == 0
+    assert store.versions[-1]["runs/r/done/model.onnx"] == b"w"
+    assert held.live_holder() is None
+
+
+def test_supervise_does_not_start_a_held_or_stopped_run(tmp_path: Path) -> None:
+    store, clock = FakeStore(), Clock()
+    assert lock(store, "b", clock).acquire()
+    marker = tmp_path / "ran"
+    argv = [sys.executable, "-c", f"open({str(marker)!r}, 'w')"]
+    assert jobside.supervise(lock(store, "a", clock), argv, {}, 60, tmp_path, poll=0.05) == 0
+    assert lock(store, "b", clock).request_stop()
+    assert jobside.supervise(lock(store, "b", clock), argv, {}, 60, tmp_path, poll=0.05) == 0
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("cause", ["lost", "time", "stop"])
+def test_supervise_kills_the_script(tmp_path: Path, cause: str) -> None:
+    store, clock = FakeStore(), Clock()
+    held = lock(store, "a", clock)
+
+    class Trip(jobside.Lock):
+        calls = 0
+
+        def state(self) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                return super().state()
+            if cause == "lost":
+                store.versions.append({"runs/r/lock.json": record("b", 9999)})
+            if cause == "stop":
+                held.request_stop()
+            clock.time += 100
+            return super().state()
+
+    trip = Trip(store, "r", "a", "kaggle", now=clock)
+    argv = [sys.executable, "-c", "import time; time.sleep(60)"]
+    limit = 50 if cause == "time" else 10_000
+    assert jobside.supervise(trip, argv, {}, limit, tmp_path, poll=0.05) == 1
+
+
+def unpack(script: str) -> dict[str, bytes]:
+    tree = ast.parse(script)
+    files = next(n.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "FILES")  # type: ignore[attr-defined]
+    return {k: gzip.decompress(base64.b64decode(v)) for k, v in ast.literal_eval(files).items()}
+
+
+def job(**values: Any) -> dict[str, Any]:
+    return {"run": "r", "holder": "a", "service": "kaggle", "repo": "o/s", "config": {}, "max_seconds": 60, **values}
+
+
+def test_bundle_carries_the_runner_and_refuses_credentials(tmp_path: Path) -> None:
+    entry, helper = tmp_path / "train.py", tmp_path / "helper.py"
+    entry.write_text("import helper\n")
+    helper.write_text("x = 1\n")
+    files = unpack(bundle(job(), entry, [helper], None))
+    assert set(files) == {"jobside.py", "job.json", "entry.py", "helper.py"}
+    assert b"parent_commit" in files["jobside.py"]
+    for bad in ({"hf_token": "x"}, {"a": [{"api_key": "x"}]}, {"note": SENTINEL}):
+        with pytest.raises(ValueError):
+            check_config(bad)
+    check_config({"max_tokens": 3, "tokenizer": "t"})
+    entry.write_text(f"T = '{SENTINEL}'\n")
+    with pytest.raises(ValueError, match="holds a token"):
+        bundle(job(), entry, [], None)
+    with pytest.raises(ValueError, match="reserved"):
+        bundle(job(), helper, [tmp_path / "job.json"], None)
+
+
+def test_not_configured_names_the_fix_and_reads_no_value(tmp_path: Path) -> None:
+    with pytest.raises(config.NotConfigured, match="KAGGLE_API_TOKEN"):
+        config.require("kaggle", {}, tmp_path)
+    with pytest.raises(config.NotConfigured, match="lightning login"):
+        config.require("lightning", {}, tmp_path)
+    with pytest.raises(config.NotConfigured, match="Hugging Face"):
+        config.require("kaggle", {"KAGGLE_API_TOKEN": "x"}, tmp_path)
+    with pytest.raises(config.NotConfigured, match="Colab"):
+        config.require("colab", {}, tmp_path)
+    (tmp_path / ".kaggle").mkdir()
+    (tmp_path / ".kaggle" / "access_token").write_text("x")
+    config.require("kaggle", {"HF_TOKEN": "x", "LUMEN_TRAIN_STATE_REPO": "o/s"}, tmp_path)
+
+
+class FakeService:
+    def __init__(self, kills: bool = False, fail: bool = False) -> None:
+        self.kills, self.fail = kills, fail
+        self.submitted: list[str] = []
+
+    def quota(self) -> str:
+        raise RuntimeError(f"401 for {SENTINEL}")
+
+    def ref(self, run: str, holder: str, options: dict[str, Any]) -> str:
+        return f"ref-{run}"
+
+    def submit(self, ref: str, script: str, max_seconds: int, options: dict[str, Any]) -> None:
+        if self.fail:
+            raise RuntimeError("refused")
+        self.submitted.append(script)
+
+    def status(self, ref: str) -> str:
+        return "RUNNING"
+
+    def logs(self, ref: str) -> str:
+        return f"one\ntoken {SENTINEL}\nlast"
+
+    def outputs(self, ref: str, dest: Path) -> list[str]:
+        return ["out.json"]
+
+    def stop(self, ref: str) -> bool:
+        return self.kills
+
+
+def tools(tmp_path: Path, store: FakeStore, **services: FakeService) -> Tools:
+    env = {
+        "HF_TOKEN": SENTINEL,
+        "KAGGLE_API_TOKEN": "kaggle-secret-value",
+        "LIGHTNING_API_KEY": "lightning-secret-value",
+        "LIGHTNING_TEAMSPACE": "o/t",
+        "LUMEN_TRAIN_STATE_REPO": "o/s",
+        "LUMEN_TRAINMCP_HOME": str(tmp_path / "home"),
+    }
+    providers = {"kaggle": FakeService(), "lightning": FakeService(), **services}
+    return Tools(providers, lambda repo: store, env, tmp_path, tmp_path)
+
+
+def test_two_services_never_hold_one_run(tmp_path: Path) -> None:
+    entry = tmp_path / "train.py"
+    entry.write_text("pass\n")
+    store = FakeStore()
+    server = tools(tmp_path, store)
+    first = server.submit("kaggle", "teacher", str(entry))
+    with pytest.raises(ValueError, match="held by"):
+        server.submit("lightning", "teacher", str(entry))
+    assert server.status(first["job_id"])["lock_holder"] == first["job_id"]
+    assert server.logs(first["job_id"], tail=2) == "token [redacted]\nlast"
+    fetched = server.fetch_outputs(first["job_id"], "out")
+    assert fetched["service"] == ["out.json"]
+    assert Path(fetched["folder"]) == tmp_path / ".lumen" / "trainmcp" / "out"
+    assert "stop requested" in server.stop(first["job_id"])
+    with pytest.raises(ValueError, match="held by"):
+        server.submit("lightning", "teacher", str(entry))
+
+
+def test_a_killed_job_frees_the_run_and_a_refused_one_never_holds_it(tmp_path: Path) -> None:
+    entry = tmp_path / "train.py"
+    entry.write_text("pass\n")
+    store = FakeStore()
+    server = tools(tmp_path, store, lightning=FakeService(kills=True), kaggle=FakeService(fail=True))
+    with pytest.raises(RuntimeError, match="refused"):
+        server.submit("kaggle", "teacher", str(entry))
+    first = server.submit("lightning", "teacher", str(entry))
+    assert server.stop(first["job_id"]) == "stopped"
+    server.submit("lightning", "teacher", str(entry))
+    for bad in ({"run": "Bad Name"}, {"max_hours": 13.0}, {"max_hours": 0.0}):
+        with pytest.raises(ValueError):
+            server.submit(**{"provider": "lightning", "run": "x", "entry_script": str(entry), **bad})  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unknown job"):
+        server.status("nope")
+
+
+def test_provider_status_hides_tokens(tmp_path: Path) -> None:
+    status = tools(tmp_path, FakeStore()).providers_status()
+    assert status["kaggle"]["configured"] and SENTINEL not in json.dumps(status)
+    assert "not wrapped" in status["colab"]
+    assert redact("k lit_sa_" + "a" * 20, {}) == "k [redacted]"
+
+
+class FakeKaggleApi:
+    def __init__(self, state: str = "COMPLETE") -> None:
+        self.state = state
+        self.pushed: dict[str, Any] = {}
+
+    def get_config_value(self, name: str) -> str:
+        return "me"
+
+    def quota_view(self) -> Any:
+        gpu = SimpleNamespace(total_time_allowed=timedelta(hours=30), time_used=timedelta(hours=12))
+        return SimpleNamespace(gpu_quota=gpu, quota_refresh_time="2026-12-19")
+
+    def kernels_status(self, ref: str) -> Any:
+        return SimpleNamespace(status=SimpleNamespace(name=self.state), failure_message="")
+
+    def kernels_push(self, folder: str, timeout: str) -> Any:
+        self.pushed = json.loads(Path(folder, "kernel-metadata.json").read_text())
+        return SimpleNamespace(error="")
+
+    def kernels_output(self, ref: str, dest: str, quiet: bool, page_token: str | None) -> tuple[list[str], str]:
+        return ([f"page-{page_token}"], "" if page_token else "2")
+
+
+def test_kaggle_pushes_a_private_t4_kernel_and_never_replaces_a_running_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("KAGGLE_USERNAME", raising=False)
+    api = FakeKaggleApi()
+    kaggle = Kaggle(api)
+    ref = kaggle.ref("teacher", "h", {})
+    assert ref == "me/lumen-teacher"
+    kaggle.submit(ref, "pass\n", 60, {"datasets": ["me/data"]})
+    assert api.pushed["is_private"] and api.pushed["machine_shape"] == "NvidiaTeslaT4"
+    assert api.pushed["dataset_sources"] == ["me/data"]
+    assert kaggle.quota().startswith("18.0 of 30")
+    assert kaggle.outputs(ref, Path(".")) == ["page-None", "page-2"]
+    assert not kaggle.stop(ref)
+    for state in ("RUNNING", "QUEUED", "NEW_SCRIPT"):
+        api.state = state
+        with pytest.raises(ValueError, match="still"):
+            kaggle.submit(ref, "pass\n", 60, {})
+
+
+def test_lightning_runs_one_t4_without_passing_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HF_TOKEN", SENTINEL)
+    monkeypatch.setenv("LIGHTNING_TEAMSPACE", "o/t")
+    seen: dict[str, Any] = {}
+
+    class FakeJob:
+        def __init__(self, name: str, teamspace: str) -> None:
+            self.status, self.logs = "Running", "hello"
+
+        def stop(self) -> None:
+            seen["stopped"] = True
+
+        @staticmethod
+        def run(**kwargs: Any) -> None:
+            seen.update(kwargs)
+
+    lightning = Lightning(FakeJob, "T4")
+    lightning.submit("lumen-a", "print(1)\n", 60, {})
+    assert seen["machine"] == "T4" and not seen["interruptible"] and "env" not in seen
+    assert seen["max_runtime"] == 60 + RUNTIME_SLACK
+    packed = seen["command"].split()[1]
+    assert gzip.decompress(base64.b64decode(packed)) == b"print(1)\n"
+    assert SENTINEL not in json.dumps(seen)
+    assert (lightning.status("lumen-a"), lightning.logs("lumen-a")) == ("Running", "hello")
+    assert lightning.stop("lumen-a") and seen["stopped"]
+
+
+def test_server_registers_the_six_tools(tmp_path: Path) -> None:
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from lumen_lab.trainmcp.__main__ import build
+
+    server = build(tools(tmp_path, FakeStore()))
+    names = {t.name for t in asyncio.run(server.list_tools())}
+    assert names == {"providers_status", "submit", "status", "logs", "fetch_outputs", "stop"}
+    with pytest.raises(Exception, match="unknown job"):
+        asyncio.run(server.call_tool("status", {"job_id": "nope"}))
+
+
+def test_only_files_under_the_working_folder_leave_the_laptop_and_outputs_stay_in_their_folder(tmp_path: Path) -> None:
+    project, outside = tmp_path / "project", tmp_path / "outside"
+    for folder in (project, outside, project / ".ssh"):
+        folder.mkdir()
+    entry = project / "train.py"
+    entry.write_text("pass\n")
+    (outside / "id_rsa").write_text("private\n")
+    (project / ".ssh" / "key").write_text("private\n")
+    (project / ".env").write_text("A=1\n")
+    server = tools(tmp_path, FakeStore())
+    server.root = project.resolve()
+    for leaked in (outside / "id_rsa", project / ".ssh" / "key", project / ".env", Path("..") / "outside" / "id_rsa"):
+        with pytest.raises(ValueError, match=r"outside|hidden"):
+            server.submit("kaggle", "r", str(entry), include=[str(leaked)])
+    with pytest.raises(ValueError, match="outside"):
+        server.submit("kaggle", "r", str(outside / "id_rsa"))
+    job = server.submit("kaggle", "r", str(entry))
+    for escape in ("..", "../..", str(outside)):
+        with pytest.raises(ValueError, match="outside"):
+            server.fetch_outputs(job["job_id"], escape)
