@@ -106,3 +106,14 @@ Project policy, set by the owner on 2026-12-07 (M56). It is not legal advice and
 - Existing indexes keep the embedder they were built with and keep working; a new index of an existing collection is needed to use the new embedder.
 - The shipped default was read once on the confirm tier in M56 (claims 78 and 79 in the claims ledger). The older pipeline-dependent figures were taken with `m48-default.yaml` and are labelled so.
 - `machine-checks.yml` checks the granite reranker's int8 file against IBM's checkpoint on every run.
+
+## Amendment, 2026-12-17: DeBERTa-v3 base and large
+
+Owner decision D2 of the hardware-tier track (`docs/design/self-learning-hardware-tiers.md`, section 3.2). The decision above and the rows for `nli-deberta-v3-xsmall` and `nli-deberta-v3-small` stand as written. The licence clearance extends to two larger verifiers of the same family, read on 2026-12-17 from the model cards and each model's `config.json`:
+
+| Model | Role | Licence | Supervised training data and its terms | Commercial verdict |
+| --- | --- | --- | --- | --- |
+| `nli-deberta-v3-base` (`cross-encoder/nli-deberta-v3-base`) | claim verifier of a tier that selects it (12 layers, hidden 768, 184.4M parameters) | Apache-2.0 | SNLI (CC BY-SA 4.0) and MultiNLI, as for xsmall and small | as for xsmall and small: commercial use allowed by every data licence; attribution and share-alike apply to the data |
+| `nli-deberta-v3-large` (`cross-encoder/nli-deberta-v3-large`) | claim verifier of a tier that selects it (24 layers, hidden 1,024, 435.1M parameters) | Apache-2.0 | SNLI and MultiNLI, as above | as above |
+
+The backbones (`microsoft/deberta-v3-base` and `-large`) declare MIT. The pretraining-corpora policy above applies unchanged. The clearance is not a change of default: `default.yaml` keeps xsmall (and small for `assurance: "high"`), no release downloads base or large by default, and a deployment gets them only through the hardware-tier layer's choice or its own configuration.
