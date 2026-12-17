@@ -152,7 +152,7 @@ Follow P. In order:
 2. P1 and P2: the HT0 harness and the CPU determinism test, green at the merge commit. P1 also re-runs the `lite` S7 arm with the new harness (it writes `split_sha256` and `data_sha256`) and checks that it reproduces the recorded H2 numbers (69.11, 58.75, 56.13); the recorded S7 files are not used as an arm.
 3. P3: `lumen-lab tiers smoke` for each arm (CPU on CI, GPU on Kaggle T4). Fix the cost cap from its timing. Record peak memory (PM-T1, PM-T2, PM-T3, PM-T4).
 4. P4: D1 is decided (yes). Before the first GPU arm the owner must have put the token in Kaggle's secret store; if it is not there, run the CPU parts only and report the GPU hypotheses as "waiting for the token".
-5. Recorded runs, each once: `tiers-linux` for the CPU parts; Kaggle T4 for `workstation` and `server` (then Modal, Lightning, Colab if the weekly quota is spent). Use only hours the multi-cloud plan marks spare. Each GPU headline run is repeated once for HT7.
+5. Recorded runs, each once: `tiers-linux` for the CPU parts; Kaggle T4 for `workstation` and `server` (then Colab if the weekly quota is spent). Use only hours the multi-cloud plan marks spare. Each GPU headline run is repeated once for HT7.
 6. Write the results files, then the summary table of P. Add a `docs/claims-ledger.md` row only for what a results file backs. Update the open-items file for D1, D2 and D3 (all decided; H8-L3 is deferred behind the HT1 result, per the prereg).
 
 ## 7. Done when

@@ -14,7 +14,7 @@ import pytest
 
 from lumen_lab.trainmcp import config, jobside
 from lumen_lab.trainmcp.bundle import bundle, check_config
-from lumen_lab.trainmcp.providers import RUNTIME_SLACK, Kaggle, Lightning
+from lumen_lab.trainmcp.providers import Kaggle
 from lumen_lab.trainmcp.tools import Tools, redact
 
 SENTINEL = "hf_" + "s" * 34
@@ -175,8 +175,6 @@ def test_bundle_carries_the_runner_and_refuses_credentials(tmp_path: Path) -> No
 def test_not_configured_names_the_fix_and_reads_no_value(tmp_path: Path) -> None:
     with pytest.raises(config.NotConfigured, match="KAGGLE_API_TOKEN"):
         config.require("kaggle", {}, tmp_path)
-    with pytest.raises(config.NotConfigured, match="lightning login"):
-        config.require("lightning", {}, tmp_path)
     with pytest.raises(config.NotConfigured, match="Hugging Face"):
         config.require("kaggle", {"KAGGLE_API_TOKEN": "x"}, tmp_path)
     with pytest.raises(config.NotConfigured, match="Colab"):
@@ -219,12 +217,10 @@ def tools(tmp_path: Path, store: FakeStore, **services: FakeService) -> Tools:
     env = {
         "HF_TOKEN": SENTINEL,
         "KAGGLE_API_TOKEN": "kaggle-secret-value",
-        "LIGHTNING_API_KEY": "lightning-secret-value",
-        "LIGHTNING_TEAMSPACE": "o/t",
         "LUMEN_TRAIN_STATE_REPO": "o/s",
         "LUMEN_TRAINMCP_HOME": str(tmp_path / "home"),
     }
-    providers = {"kaggle": FakeService(), "lightning": FakeService(), **services}
+    providers = {"kaggle": FakeService(), **services}
     return Tools(providers, lambda repo: store, env, tmp_path, tmp_path)
 
 
@@ -235,7 +231,7 @@ def test_two_services_never_hold_one_run(tmp_path: Path) -> None:
     server = tools(tmp_path, store)
     first = server.submit("kaggle", "teacher", str(entry))
     with pytest.raises(ValueError, match="held by"):
-        server.submit("lightning", "teacher", str(entry))
+        server.submit("kaggle", "teacher", str(entry))
     assert server.status(first["job_id"])["lock_holder"] == first["job_id"]
     assert server.logs(first["job_id"], tail=2) == "token [redacted]\nlast"
     fetched = server.fetch_outputs(first["job_id"], "out")
@@ -243,22 +239,24 @@ def test_two_services_never_hold_one_run(tmp_path: Path) -> None:
     assert Path(fetched["folder"]) == tmp_path / ".lumen" / "trainmcp" / "out"
     assert "stop requested" in server.stop(first["job_id"])
     with pytest.raises(ValueError, match="held by"):
-        server.submit("lightning", "teacher", str(entry))
+        server.submit("kaggle", "teacher", str(entry))
 
 
 def test_a_killed_job_frees_the_run_and_a_refused_one_never_holds_it(tmp_path: Path) -> None:
     entry = tmp_path / "train.py"
     entry.write_text("pass\n")
     store = FakeStore()
-    server = tools(tmp_path, store, lightning=FakeService(kills=True), kaggle=FakeService(fail=True))
+    service = FakeService(kills=True, fail=True)
+    server = tools(tmp_path, store, kaggle=service)
     with pytest.raises(RuntimeError, match="refused"):
         server.submit("kaggle", "teacher", str(entry))
-    first = server.submit("lightning", "teacher", str(entry))
+    service.fail = False
+    first = server.submit("kaggle", "teacher", str(entry))
     assert server.stop(first["job_id"]) == "stopped"
-    server.submit("lightning", "teacher", str(entry))
+    server.submit("kaggle", "teacher", str(entry))
     for bad in ({"run": "Bad Name"}, {"max_hours": 13.0}, {"max_hours": 0.0}):
         with pytest.raises(ValueError):
-            server.submit(**{"provider": "lightning", "run": "x", "entry_script": str(entry), **bad})  # type: ignore[arg-type]
+            server.submit(**{"provider": "kaggle", "run": "x", "entry_script": str(entry), **bad})  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="unknown job"):
         server.status("nope")
 
@@ -309,33 +307,6 @@ def test_kaggle_pushes_a_private_t4_kernel_and_never_replaces_a_running_one(monk
         api.state = state
         with pytest.raises(ValueError, match="still"):
             kaggle.submit(ref, "pass\n", 60, {})
-
-
-def test_lightning_runs_one_t4_without_passing_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HF_TOKEN", SENTINEL)
-    monkeypatch.setenv("LIGHTNING_TEAMSPACE", "o/t")
-    seen: dict[str, Any] = {}
-
-    class FakeJob:
-        def __init__(self, name: str, teamspace: str) -> None:
-            self.status, self.logs = "Running", "hello"
-
-        def stop(self) -> None:
-            seen["stopped"] = True
-
-        @staticmethod
-        def run(**kwargs: Any) -> None:
-            seen.update(kwargs)
-
-    lightning = Lightning(FakeJob, "T4")
-    lightning.submit("lumen-a", "print(1)\n", 60, {})
-    assert seen["machine"] == "T4" and not seen["interruptible"] and "env" not in seen
-    assert seen["max_runtime"] == 60 + RUNTIME_SLACK
-    packed = seen["command"].split()[1]
-    assert gzip.decompress(base64.b64decode(packed)) == b"print(1)\n"
-    assert SENTINEL not in json.dumps(seen)
-    assert (lightning.status("lumen-a"), lightning.logs("lumen-a")) == ("Running", "hello")
-    assert lightning.stop("lumen-a") and seen["stopped"]
 
 
 def test_server_registers_the_six_tools(tmp_path: Path) -> None:

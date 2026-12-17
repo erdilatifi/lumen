@@ -16,7 +16,7 @@ projection = ["umap-learn>=0.5.7"]
 channels = ["onnxruntime>=1.20", "tokenizers>=0.21"]
 learn = ["torch>=2.5", "transformers>=4.46", "safetensors>=0.4", "onnx>=1.17", "onnxscript>=0.5", "onnxruntime>=1.20", "tokenizers>=0.21"]
 backends = ["torch>=2.5", "transformers>=4.46", "safetensors>=0.4", "onnx>=1.17", "onnxscript>=0.5"]
-trainmcp = ["mcp==2.3.0", "kaggle==2.2.5", "lightning-sdk==2026.12.2", "huggingface_hub>=2.4"]
+trainmcp = ["mcp==2.3.0", "kaggle==2.2.5", "huggingface_hub>=2.4"]
 
 [project.scripts]
 lumen-lab = "lumen_lab.cli:main"
@@ -52,7 +52,7 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "onnx", "onnx.*", "tokenizers", "tokenizers.*", "diff_match_patch", "jsonschema", "jsonschema.*", "pandas", "huggingface_hub", "huggingface_hub.*", "kaggle", "kaggle.*", "lightning_sdk", "lightning_sdk.*", "mcp", "mcp.*"]
+module = ["umap", "umap.*", "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*", "onnx", "onnx.*", "tokenizers", "tokenizers.*", "diff_match_patch", "jsonschema", "jsonschema.*", "pandas", "huggingface_hub", "huggingface_hub.*", "kaggle", "kaggle.*", "mcp", "mcp.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

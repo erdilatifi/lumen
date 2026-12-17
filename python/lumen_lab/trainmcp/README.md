@@ -1,11 +1,11 @@
 # Training MCP
 
-A local stdio MCP server that starts checker training on the free T4s of Kaggle and Lightning AI. The plan it serves is [the multi-cloud training plan](../../../docs/plans/2026-12-multicloud-training.md).
+A local stdio MCP server that starts checker training on the free T4s of Kaggle. The plan it serves is [the multi-cloud training plan](../../../docs/plans/2026-12-multicloud-training.md).
 
 | Tool | What it does |
 | --- | --- |
-| `providers_status` | Which services are set up, and the Kaggle GPU hours left. Lightning's balance is not in its SDK. |
-| `submit` | Starts a script on `kaggle` or `lightning` under a run name, with a config and a time limit (3 h by default, 12 h at most). |
+| `providers_status` | Which services are set up, and the Kaggle GPU hours left. |
+| `submit` | Starts a script on `kaggle` under a run name, with a config and a time limit (3 h by default, 12 h at most). |
 | `status`, `logs` | The service's state, the run's lock holder, and the last log lines with tokens removed. |
 | `fetch_outputs` | Downloads the finished files into `.lumen/trainmcp/<run>`, or into a folder under `.lumen/trainmcp/`. Nothing is ever run. |
 | `stop` | Stops the job. Kaggle has no stop call, so the job stops itself at its next lock check, within about a minute. |
@@ -16,7 +16,7 @@ A local stdio MCP server that starts checker training on the free T4s of Kaggle 
 
 ## One run, one writer
 
-`submit` takes the lock `runs/<run>/lock.json` in the private Hugging Face state repository before it starts anything. Inside the job, a runner heartbeats that lock and kills the script if the lock is lost. A second `submit` for the same run, on either service, is refused. A lock left by a killed job expires in 20 minutes (60 for a job that never started).
+`submit` takes the lock `runs/<run>/lock.json` in the private Hugging Face state repository before it starts anything. Inside the job, a runner heartbeats that lock and kills the script if the lock is lost. A second `submit` for the same run, from anywhere, is refused. A lock left by a killed job expires in 20 minutes (60 for a job that never started).
 
 The state repository must be private, and the lock refuses one that is not: trained weights are never published.
 
@@ -66,16 +66,6 @@ uv sync --frozen --extra trainmcp
 4. If `submit` says Kaggle reported no user name, set `KAGGLE_USERNAME`.
 5. In the Kaggle editor of each training kernel (`lumen-<run>`), open Add-ons → Secrets and attach `HF_TOKEN`. A kernel exists only after its first push, so the first job of a new run name may stop with "not configured". Attach the secret and submit again.
 
-### Lightning AI
-
-1. Create one account at lightning.ai. It asks for a phone number. Add no payment card.
-2. On the laptop, run `uv run lightning login` in `python/` (a browser sign-in that writes `~/.lightning/`). A `LIGHTNING_API_KEY` environment variable works instead.
-3. Set `LIGHTNING_TEAMSPACE` to `owner/teamspace`, as shown in the Lightning web app.
-4. In Teamspace settings → Secrets, add `HF_TOKEN`.
-5. Note the free credit grant shown on the billing page. It is not published.
-
-Whether the free plan may run Jobs is not stated on Lightning's pages. If `submit` is refused for that reason, open a T4 Studio and run the script there by hand.
-
 ### Register the server
 
 Add this to the MCP configuration of your agent, with your own path and names. It holds no secret.
@@ -87,8 +77,7 @@ Add this to the MCP configuration of your agent, with your own path and names. I
       "command": "uv",
       "args": ["run", "--frozen", "--extra", "trainmcp", "--directory", "<path to lumen>/python", "python", "-m", "lumen_lab.trainmcp"],
       "env": {
-        "LUMEN_TRAIN_STATE_REPO": "<you>/lumen-train-state",
-        "LIGHTNING_TEAMSPACE": "<owner>/<teamspace>"
+        "LUMEN_TRAIN_STATE_REPO": "<you>/lumen-train-state"
       }
     }
   }
@@ -111,6 +100,8 @@ Colab is driven by Google's own [colab-mcp](https://github.com/googlecolab/colab
 }
 ```
 
+On a slow machine `uvx` can take longer than the 30 seconds a client waits for a server to start. Then install it once with `uv tool install --compile-bytecode --exclude-newer 2026-12-17T00:00:00Z "git+https://github.com/googlecolab/colab-mcp@b85ab6ec5206e06fdd289ff4ff3f9c4ee767b422"` and register the installed `colab-mcp` executable with no arguments.
+
 `uvx` ignores colab-mcp's own `uv.lock` and resolves its libraries when it installs. `--exclude-newer` freezes that resolution to the set that was scanned on 2026-12-17. The one known advisory in that set, `fastmcp` 2.14.5, is assessed in [the plan](../../../docs/plans/2026-12-multicloud-training.md#colab-mcp-supply-chain-decision-2026-12-17). Do not override `fastmcp` to 3.x: colab-mcp then stops setting its session state.
 
 Rules on the free tier:
@@ -118,4 +109,4 @@ Rules on the free tier:
 - Keep the tab open and stay at the screen. Colab gives priority to users who are active in the notebook.
 - Never add a tunnel, a web server or SSH to the runtime. The free tier forbids them.
 - Add `HF_TOKEN` in the Secrets panel (the key icon) with notebook access on.
-- A notebook run takes the same lock through `jobside.Lock`, so it cannot collide with a Kaggle or Lightning job.
+- A notebook run takes the same lock through `jobside.Lock`, so it cannot collide with a Kaggle job.
