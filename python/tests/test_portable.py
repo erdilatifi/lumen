@@ -174,6 +174,11 @@ def test_a_lost_lock_stops_training_without_writing(tmp_path: Path) -> None:
     clock.time += jobside.TTL + 1
     session(hub, "b", clock)
     head = hub.head()
+    state = tmp_path / "state.pt"
+    state.write_bytes(b"late")
+    first.save(state, 1, {"plan": "p"})
+    with pytest.raises(RuntimeError, match="not uploaded"):
+        first.wait()
     first.beat()
     with pytest.raises(SystemExit, match="lock was lost"):
         smoke.fit(model(), batches(), tmp_path / "a", first, every=0)

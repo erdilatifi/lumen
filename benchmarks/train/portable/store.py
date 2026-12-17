@@ -118,7 +118,7 @@ class Session:
         if self._upload is not None:
             self._upload.join()
             self._upload = None
-        if strict and self.error is not None:
+        if strict and (self.error is not None or self.lost.is_set()):
             raise RuntimeError("the last checkpoint was not uploaded") from self.error
 
     def done(self, folder: Path) -> None:
