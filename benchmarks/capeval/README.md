@@ -44,7 +44,7 @@ Versions, licences and scan verdicts are in [LICENSES.md](LICENSES.md).
 
 ## The adapter comparison
 
-H-G and H-J need a checked rehearsal pack and a Fisher file, in `CAPEVAL_REHEARSAL_PACK` and `CAPEVAL_FISHER`. Without them a scored run records both as `not run (not built)`, and C14 cannot check the quantised export.
+H-G and H-J need a checked rehearsal pack and a Fisher file, in `CAPEVAL_REHEARSAL_PACK` and `CAPEVAL_FISHER`; the `adapter` job builds both. Without them a scored run records both as `not run (not built)`, and C14 cannot check the quantised export.
 
 ## Data
 

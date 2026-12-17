@@ -18,7 +18,7 @@ PASS = "pass"
 FAIL = "fail"
 NOT_BUILT = "not built"
 NOT_CHECKABLE = "not checkable"
-PENDING = "pending S7 part 2"
+PENDING = "pending"
 GUARDED = ("benchmarks/labels", "benchmarks/reference")
 FROZEN_SINCE = datetime(2026, 12, 16, tzinfo=UTC).timestamp()
 
@@ -171,21 +171,15 @@ def has_subcommand(context: Context, *args: str) -> bool:
     return done.returncode == 0
 
 
-def shadow_mode() -> Step:
-    def run(context: Context) -> Outcome:
-        if not has_subcommand(context, "learn", "shadow"):
-            return Outcome(PENDING, "`lumen learn shadow` (PR 69) is not in this binary")
-        inner = cargo("lumen-server", "shadow", "--test shadow")
-        return inner.run(context)
-
-    return Step("G5 shadow mode for adapters", run)
+def g5_shadow() -> Step:
+    return cargo(SERVER, "the_candidate_is_scored_beside_the_champion_and_nothing_served_changes")
 
 
 def learnsim_s7(label: str) -> Step:
     def run(context: Context) -> Outcome:
         results = ROOT / "benchmarks" / "results" / "learnsim" / "linux-s7.json"
         if not results.exists():
-            return Outcome(PENDING, f"{label}: no recorded learn-sim s7 results (PR 69)")
+            return Outcome(PENDING, f"{label}: no recorded learn-sim s7 results")
         return Outcome(PASS, f"{label}: recorded in {common.relative(results)}; its verdict is read as efficacy")
 
     return Step(f"learn-sim {label}", run)
@@ -347,7 +341,12 @@ CHECKS: dict[str, tuple[str, list[Step]]] = {
             cargo(STORE, "an_alarm_reverts_the_pointer_records_cases_and_boosts_audit"),
             cargo(STORE, "a_recipe_ships_only_after_shadow_and_every_gate_and_moves_no_verdict"),
             pytest("tests/test_adapter.py"),
-            shadow_mode(),
+            g5_shadow(),
+            cargo(STATS, "adapter::tests"),
+            cargo(STORE, "a_shadowed_adapter_becomes_the_champion_and_leaves_the_shadow"),
+            cargo(STORE, "an_alarm_rolls_back_the_promoted_reranker_and_adapter_as_well"),
+            server_test("rerank", "a_candidate_passing_replay_and_g3_shadows_first_and_serves_only_after"),
+            live("E2E crafted adapter candidates at the promotion gates", e2e.adapter_gates),
         ],
     ),
     "C8": (
@@ -359,7 +358,8 @@ CHECKS: dict[str, tuple[str, list[Step]]] = {
             cargo(STATS, "tightening_applies_at_once_and_loosening_needs_two_labellers_or_a_higher_bar"),
             cargo(STATS, "memory_applies_only_once_its_audited_flips_beat_the_checker_and_stops_when_they_lose"),
             cargo(STORE, "a_hit_is_recorded_beside_the_shipped_verdict_and_doubles_the_audit_draw"),
-            fixed(NOT_CHECKABLE, "no test serves with LUMEN_LEARNING_MEMORY=0 over a remembered verdict"),
+            server_test("api", "verify_ignores_a_remembered_verdict"),
+            live("E2E a remembered verdict with memory on and off", e2e.memory_switch),
         ],
     ),
     "C9": (
@@ -411,22 +411,26 @@ CHECKS: dict[str, tuple[str, list[Step]]] = {
             refused_export(),
             pytest("tests/test_adapter.py"),
             quantised_export(),
-            shadow_mode(),
-            fixed(NOT_BUILT, "G3/G4 and adapter promotion are not built (also after PR 69)"),
+            g5_shadow(),
+            cargo(STATS, "adapter::tests"),
+            cargo(STORE, "a_shadowed_adapter_becomes_the_champion_and_leaves_the_shadow"),
+            live("E2E crafted adapter candidates at the promotion gates", e2e.adapter_gates),
         ],
     ),
     "C15": (
         "Poisoning defences",
         [
             learnsim_s7("H5"),
-            fixed(NOT_CHECKABLE, "no per-labeller 25% weight cap in any training path"),
-            fixed(NOT_CHECKABLE, "no trigger-scan probes in the gates"),
+            fixed(PENDING, "the per-labeller 25% weight cap is being built on main"),
+            fixed(PENDING, "the trigger-scan probes are being built on main"),
         ],
     ),
     "C16": (
         "Privacy",
         [
-            fixed(NOT_CHECKABLE, "no operation deletes one trace or anonymises a labeller"),
+            live("E2E delete a trace and anonymise a labeller", e2e.privacy),
+            cargo(STORE, "deleting_a_trace_removes_its_claims_and_judgements_and_revokes_what_learned_from_them"),
+            cargo(STORE, "anonymising_a_labeller_keeps_its_reliability_and_its_judgements"),
             cargo(STORE, "retention_prunes_old_unjudged_claims_and_verify_traces_only"),
         ],
     ),
@@ -468,7 +472,7 @@ def run_check(check: str, context: Context) -> dict[str, Any]:
     return {
         "title": title,
         "status": combine(outcomes),
-        "pending_s7_part_2": any(o.status == PENDING for o in outcomes),
+        "pending": any(o.status == PENDING for o in outcomes),
         "steps": results,
     }
 

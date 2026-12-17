@@ -1,11 +1,11 @@
 {
  "H1": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5.json"},
- "H2": {"status": "not measured", "evidence": "pending S7 part 2"},
- "H3": {"status": "not measured", "evidence": "pending S7 part 2"},
+ "H2": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s7.json"},
+ "H3": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s7.json"},
  "H4": {"status": "pass", "evidence": "benchmarks/results/learnsim/linux-s5.json"},
- "H5": {"status": "not measured", "evidence": "pending S7 part 2"},
+ "H5": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s7.json"},
  "H6": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5.json"},
  "H7": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5b.json"},
  "H8": {"status": "fail", "evidence": "benchmarks/results/recipe/linux-h8.json"},
- "H9": {"status": "pass", "evidence": "benchmarks/results/learnsim/linux-s5b.json", "note": "narrowly, on the stand-in"}
+ "H9": {"status": "pass", "evidence": "benchmarks/results/learnsim/linux-s7.json", "note": "with the real adapter learner; also passed narrowly on the S5b stand-in"}
 }

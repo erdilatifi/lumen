@@ -235,7 +235,7 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
             raise RuntimeError(done.stderr.strip()[-400:])
         shipped = bench(binary, everything, gate.CHAMPION, work)
         _, shipped_right = safe_on_floors(shipped[size:], floors, 0)
-        backend, mode, tried = learned_lumen(binary, base, work, train_rows, smoke)
+        backend, mode, tried = learned_lumen(binary, base, work, train_rows or exercise, smoke)
         lumen_preds = shipped if backend is None else bench(binary, everything, backend, work)
         arms: list[dict[str, Any]] = []
 
@@ -283,7 +283,7 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
     }
     notes = ["The gates have no G4 at this version; the first mode that passes the floor sets is taken."]
     if smoke:
-        notes.append("Smoke only: the trained rivals are fed a few gold-labelled rows to prove they run.")
+        notes.append("Smoke only: the trained arms are fed a few gold-labelled rows to prove they run.")
     found = []
     for identifier, chosen in (("H-G", arms), ("H-J", [a for a in arms if a["static"]])):
         found.append(

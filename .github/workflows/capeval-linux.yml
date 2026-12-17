@@ -110,7 +110,7 @@ jobs:
           - { job: rerank, timeout: 20, envs: classic }
           - { job: redaction, timeout: 20, envs: "classic harness" }
           - { job: recipe, timeout: 120, envs: "classic cargo", check: C19 }
-          - { job: adapter, timeout: 330, envs: "classic learn finetune lettuce align checkers", check: C14 }
+          - { job: adapter, timeout: 330, envs: "classic learn finetune lettuce align checkers rehearsal", check: C14 }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -198,6 +198,21 @@ jobs:
           for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 granite-reranker-english-r2 tinyroberta-squad2; do
             "$RUNNER_TEMP/bin/lumen" pull "$model"
           done
+      - name: Rehearsal pack of licensed pairs and the Fisher file of the base checker (ADR 0022)
+        if: contains(matrix.envs, 'rehearsal')
+        working-directory: python
+        env:
+          ROWS: ${{ github.event_name == 'pull_request' && '50' || '2000' }}
+        run: |
+          uv pip install mwparserfromhell==0.7.2
+          out="$RUNNER_TEMP/rehearsal"
+          mkdir -p "$out"
+          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
+          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$out/pack"
+          uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/rehearsal-base"
+          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/rehearsal-base" --pack "$out/pack" --rows "$ROWS" --out "$out/fisher.safetensors"
+          echo "CAPEVAL_REHEARSAL_PACK=$out/pack" >> "$GITHUB_ENV"
+          echo "CAPEVAL_FISHER=$out/fisher.safetensors" >> "$GITHUB_ENV"
       - name: Run ${{ matrix.job }}
         env:
           JOB: ${{ matrix.job }}
