@@ -79,18 +79,16 @@ jobs:
             "$RUNNER_TEMP/bin/lumen" pull "$model"
           done
       - name: C1 to C13, C15, C16, C18, C20
-        working-directory: python
         env:
           CAPEVAL_SOCKET_AUDIT: "1"
         run: |
-          ../benchmarks/capeval/capped.sh uv run --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
+          benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
             --checks C1 C2 C3 C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 C15 C16 C18 C20
       - name: C17 with only the loopback interface
-        working-directory: python
         env:
           CAPEVAL_SOCKET_AUDIT: "1"
         run: |
-          ../benchmarks/capeval/offline.sh uv run --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
+          benchmarks/capeval/offline.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
             --checks C17 --tag offline
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -200,17 +198,15 @@ jobs:
             "$RUNNER_TEMP/bin/lumen" pull "$model"
           done
       - name: Run ${{ matrix.job }}
-        working-directory: python
         env:
           JOB: ${{ matrix.job }}
-        run: ../benchmarks/capeval/capped.sh uv run --no-sync lumen-lab capeval "$JOB" $SMOKE --lumen "$LUMEN_BIN"
+        run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval "$JOB" $SMOKE --lumen "$LUMEN_BIN"
       - name: Conformance check ${{ matrix.check }}
         if: matrix.check
-        working-directory: python
         env:
           CHECK: ${{ matrix.check }}
           JOB: ${{ matrix.job }}
-        run: ../benchmarks/capeval/capped.sh uv run --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks "$CHECK" --tag "$JOB"
+        run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks "$CHECK" --tag "$JOB"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
