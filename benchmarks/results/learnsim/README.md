@@ -279,7 +279,7 @@ McNemar counts accuracy on the holdout, which can rise while balanced accuracy f
 
 ### Memory and reruns
 
-The budget is 2.0 GB per process. `head` peaked at 1.75e9 bytes and meets it. **BitFit and LoRA miss it** in every run:
+The budget is 2.0 GB per process. `head` peaked at 1.75e9 bytes and meets it. BitFit and LoRA missed it in the first four runs; every peak was in a training process (scoring processes stayed near 1.19e9), so the trainer now recomputes encoder activations in backward. The last run, preregistered in the 2026-12-17 addendum, **meets the budget for both modes**:
 
 | Run, commit | What changed | BitFit peak | LoRA peak |
 | --- | --- | --- | --- |
@@ -287,8 +287,9 @@ The budget is 2.0 GB per process. `head` peaked at 1.75e9 bytes and meets it. **
 | 49903503211, 38f4834 | one process per checkpoint | 2.48e9 | 2.61e9 |
 | 49919145318, 0ad3753 | scoring apart from training | 2.51e9 | 2.46e9 |
 | 49939024110, cd580a7 | `MALLOC_MMAP_THRESHOLD_=131072` | 2.30e9 | 2.28e9 |
+| 49958801240, 00c4118 | activation recompute, allocator setting removed | **1.37e9** | **1.48e9** |
 
-All reruns reproduced the first results exactly (`linux-s7-bitfit.json` and `linux-s7-lora.json` are the last). PM-4 measured 1.64e9 and 1.69e9 for the same trainer on synthetic rows of one length, so training on real text needs more memory than PM-4 shows.
+All reruns reproduced the first results exactly (`linux-s7-bitfit.json` and `linux-s7-lora.json` are the last); the files of run 49958801240 differ from those of run 49939024110 in `peak_rss_bytes` and `stage_peak_rss_bytes` alone. The recompute adds a forward pass per layer, yet the jobs took 73 and 110 minutes against 77 and 115 in run 49939024110, so its cost is within runner variance. PM-4 measured 1.64e9 and 1.69e9 for the same trainer on synthetic rows of one length, so training on real text needs more memory than PM-4 shows.
 
 ### Limits
 
