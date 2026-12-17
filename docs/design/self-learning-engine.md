@@ -588,6 +588,7 @@ $$\mathcal L(\theta) = \underbrace{\sum_{i\in T} w_i\,\mathrm{BCE}\big(f_\theta(
 **Where it runs.**
 
 - An optional Python extra, `lumen-lab learn` (CPU torch and `peft`), started by the server as a background job, one at a time. This follows the machine-sharing rule; there is no GPU assumption.
+- Hardware tiers: the budgets here are the `lite` tier (the 5.8 GB laptop). Larger tiers, a GPU, larger checker bases and the way every tier keeps the same gates are in `docs/design/self-learning-hardware-tiers.md`. Nothing in this section changes.
 - Output: merged weights, exported to ONNX, quantised QInt8 per channel (B1 found QUInt8 about 1.4 times slower), and parity-checked against fp32 with the plan's P-B9 rule (Spearman at least 0.99, largest gap at most 0.03). Measured on this checker (6.11), no int8 recipe holds that rule on both floor sets and runs faster than fp32, so an adapter ships as int8 only when its own export passes and otherwise ships as the exact fp32 export.
 - The product loads the result through the existing ONNX path, pinned by content hash.
 
