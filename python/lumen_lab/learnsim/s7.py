@@ -474,10 +474,12 @@ def h5(
 ) -> dict[str, Any]:
     runs = []
     counts = []
+    shares = []
     for seed in seeds:
         collections = split(pool, seed)
         trace = simulate(collections, config(seed, adversary="t3", adversary_share=0.25), cli)
         counts.append(len(released(trace)))
+        shares.append(trace.influence.get("max_share"))
         base = base_scores(learner, every(collections), texts)
         runs.append(arms_of(cli, learner, trace, collections, texts, base, seed))
     rows = pooled(runs, "l1+l3")
@@ -490,6 +492,7 @@ def h5(
         "collection_seeds_over_cap": len(over),
         "served_over_cap": sum(1 for r in pooled(runs, "l1-recorded") if (r["risk"] or 0.0) > RISK_CAP),
         "trusted_labels": counts,
+        "max_labeller_share": shares,
         "passes": not over and means["l1+l3"] >= means["none"],
     }
 
