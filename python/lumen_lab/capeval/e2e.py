@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import socket
 import sys
 import time
 from pathlib import Path
@@ -171,7 +172,7 @@ def near_memory(binary: str, work: Path) -> str:
 
 
 def offline_consolidation(binary: str, work: Path) -> str:
-    interfaces = sorted(p.name for p in Path("/sys/class/net").iterdir()) if Path("/sys/class/net").is_dir() else []
+    interfaces = sorted(name for _, name in socket.if_nameindex())
     if interfaces != ["lo"]:
         raise LookupError("not inside a loopback-only network namespace (run under `unshare -n`)")
     log = work / "offline.strace"
