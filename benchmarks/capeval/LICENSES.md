@@ -21,7 +21,7 @@ Each package new to this repository was scanned with NVIDIA SkillSpector on 2026
 | sentence-transformers | 5.1.2 | Apache-2.0 | https://github.com/UKPLab/sentence-transformers | nothing high or critical |
 | LettuceDetect | 0.2.3 | MIT | https://github.com/KRLabsOrg/LettuceDetect | prompt text and a callback method in parts the harness does not call: false positives |
 | AlignScore code | a0936d5 | MIT | https://github.com/yuh-zha/AlignScore | `shell=True`, `eval` and `pickle` in research scripts the harness does not import: not reached |
-| venn-abers | 1.5.4 (sdist) | MIT | https://github.com/ip200/venn-abers | the repository was scanned 2026-12-17: two high findings, both in example notebooks: false positives |
+| venn-abers | 1.5.4 (sdist) | MIT | https://github.com/ip200/venn-abers | the pinned sdist was scanned 2026-12-17: safe, no high or critical finding |
 | statsmodels | 0.14.5 | BSD-3-Clause | https://github.com/statsmodels/statsmodels | scanned 2026-12-17: `eval`-style rules in tests and testing helpers, compiled binaries: false positives |
 | patsy | 1.0.3 | BSD-2-Clause | https://github.com/pydata/patsy | scanned 2026-12-17: it evaluates model formulas, which is its purpose; the harness passes it none |
 | `en_core_web_sm` | 3.8.0 | MIT | https://github.com/explosion/spacy-models | `eval` rules on its vocabulary and binary data files: false positives |
