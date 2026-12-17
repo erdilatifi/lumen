@@ -69,7 +69,10 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     per_grid: dict[str, list[dict[str, list[float]]]] = {name: [{} for _ in grid] for name in LIGHTGBM}
     failure: rivals.NotRun | None = None
     zero_rounds: bool | None = None
-    for seed in compare.seeds_for(smoke):
+    seeds = compare.seeds_for(smoke)
+    provenance.stage("seeds", len(seeds))
+    for seed in seeds:
+        provenance.tick()
         collections = split(pool, seed)
         trusted = l2.labels_of(collections, seed, cli)
         for c, col in enumerate(collections):

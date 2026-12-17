@@ -539,13 +539,17 @@ def combine(outcomes: Sequence[Outcome]) -> str:
     return NOT_CHECKABLE
 
 
-def run_check(check: str, context: Context) -> dict[str, Any]:
+def run_check(check: str, context: Context, provenance: common.Provenance | None = None) -> dict[str, Any]:
     title, steps = CHECKS[check]
     results = []
     outcomes = []
+    if provenance is not None:
+        provenance.stage(check, len(steps))
     for step in steps:
         outcome = step.run(context)
         outcomes.append(outcome)
+        if provenance is not None:
+            provenance.tick()
         results.append(
             {"step": step.name, "status": outcome.status, "detail": outcome.detail[:200], "finding": outcome.finding}
         )
@@ -563,7 +567,7 @@ def run(binary: str, checks: Sequence[str], out: Path, smoke: bool, seeds: tuple
     before = guarded_hashes()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         context = Context(binary, Path(tmp), smoke, seeds)
-        results = {check: run_check(check, context) for check in checks}
+        results = {check: run_check(check, context, provenance) for check in checks}
     value = {
         "checks": results,
         "guarded_hashes_unchanged": before == guarded_hashes(),

@@ -75,9 +75,12 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     quiet: dict[str, list[bool]] = {name: [] for name in delays}
     labels: dict[str, list[int]] = {"lumen": [], "page_hinkley": [], "nannyml_cbpe": []}
     runs: list[dict[str, Any]] = []
-    for seed in compare.seeds_for(smoke):
+    seeds = compare.seeds_for(smoke)
+    provenance.stage("lumen", len(seeds) * len(pairs))
+    for seed in seeds:
         collections = split(pool, seed)
         for first, second in pairs:
+            provenance.tick()
             col, switch = s5.drift_stream(collections, first, second)
             alone, _ = s5.drift_stream(collections, first, None)
             alarms, rows = watched(cli, col, seed)
@@ -131,6 +134,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             analysis = [{"score": c.score, "pred": c.pred} for c in col.stream]
             requests.append({"reference": reference, "analysis": analysis})
         labels["nannyml_cbpe"].append(len(reference))
+    provenance.stage("nannyml", len(requests))
     try:
         reply = rival("cbpe", {"runs": requests, "chunk": CHUNK})
     except rivals.NotRun as error:
