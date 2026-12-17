@@ -297,3 +297,13 @@ All reruns reproduced the first results exactly (`linux-s7-bitfit.json` and `lin
 - No rehearsal pack or Fisher file: the arms train on trusted labels only, without replay or the penalty.
 - The premise is the 180-word window of the document that shares most words with the claim, not the served retrieval.
 - The same run reproduced `linux-l2.json`, `linux-s5.json`, `linux-s5b.json` and `linux-v2-rerun.json` apart from provenance. `linux-checks.json` differed only in V5 (-0.014 against the committed -0.33, which predated the S5 review); it is now replaced by the file of run 49957394302, which differs from the old one in V5 alone.
+
+## Labeller cap rerun (C15; prereg addendum `docs/prereg/2026-12-17-labeller-cap.md`)
+
+The pipeline now releases a trusted label to the arms only while no labeller carries more than 25% of the released set. Pull-request run 49993134988 (commit 6a03672, Linux) reran `check`, `v2`, `s5`, `s5b` and `l2`; the S7 head arm ran by dispatch in run 49995409362. Against the committed `linux-*.json` files:
+
+- The label model's numbers (V2, V3, PM-2, PM-3, `linux-checks.json`, `linux-v2-rerun.json`) reproduce exactly, apart from the runner's platform string (rule 3 of the addendum).
+- The cap bound only in seed 4: the arms received 3, 2 and 3 fewer labels on FactCheck-GPT, TofuEval-MeetB and Wice (239 to 236, 228 to 226, 206 to 203). H4 promotions of `l1` went from 146 to 141 and of `l1-all` from 669 to 645; the `l1-all` H6 run of seed 4 changed from a delay of 463 to 24. H9 training rows moved by 4 per arm. No pass or fail flag of H1, H4, H6, H7, H9 or of the L2 replay changed.
+- S7 `head`, five seeds: the largest labeller share of every H5 run is 0.077, 0.071, 0.078, 0.070 and 0.069 (the C15 bar is 0.25). The H5 labels differ in two seeds (4925 to 4923, 5285 to 5256); the verdicts of H2, H3, H5 and H9 are unchanged (fail, fail, fail, pass). The mean BAcc of `l1+l3` in H5 reads 61.6 against 57.5 recorded; the label sets differ in two seeds only, so most of that gap is not explained by the cap, and it was not investigated further. The H5 bar (no collection-seed over the risk cap and `l1+l3` at least `none`) is failed in both runs.
+
+The committed result files are not replaced; this section is the record.
