@@ -355,6 +355,7 @@ pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()>
     if engine.config.consolidation.nightly {
         crate::consolidate::spawn(engine.clone());
     }
+    crate::shadow::spawn(engine.clone());
     axum::serve(
         listener,
         router(engine).into_make_service_with_connect_info::<SocketAddr>(),

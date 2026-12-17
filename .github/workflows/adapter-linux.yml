@@ -8,6 +8,8 @@ on:
       - python/tests/test_adapter.py
       - crates/lumen-models/src/onnx.rs
       - crates/lumen-models/src/backend.rs
+      - crates/lumen-server/src/shadow.rs
+      - crates/lumen-store/src/shadow.rs
       - .github/workflows/adapter-linux.yml
 
 permissions:
@@ -91,6 +93,37 @@ jobs:
             --out "$RUNNER_TEMP/models/backends/base-export" --report "$out/linux-base-export.json"
           uv run --no-sync lumen-lab learn gate --candidate base-export --lumen ../target/release/lumen --models "$RUNNER_TEMP/models" --report "$out/linux-base-export-gate.json"
           { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > "$out/linux-base-export-machine.txt"
+      - name: G5 shadow live, the exported base beside the shipped checker
+        if: matrix.mode == 'base'
+        env:
+          LUMEN_DATA_DIR: ${{ runner.temp }}/shadow-data
+          LUMEN_MODELS_DIR: ${{ runner.temp }}/models
+          LUMEN_LEARNING_CAPTURE_VERIFY: "1"
+          LUMEN_VERIFY_OPEN: "1"
+        run: |
+          lumen=target/release/lumen
+          out=benchmarks/results/adapter
+          $lumen pull nli-deberta-v3-xsmall
+          $lumen serve --port 7711 > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:7711/health > /dev/null && break; sleep 1; done
+          body='{"format":"lumen-verify/0.1","answer":"Each value in Rust has an owner. Rust was first released in 1850.","passages":["Each value in Rust has an owner. There can only be one owner at a time."]}'
+          verify() { curl -sS --fail-with-body -H 'content-type: application/json' -d "$body" http://127.0.0.1:7711/v1/verify || { echo; cat "$RUNNER_TEMP/serve.log"; return 1; }; }
+          served() { jq -S 'walk(if type == "object" then with_entries(select(.key | test("(^|_)(id|at|ms)$|timings|latency") | not)) else . end)' "$1"; }
+          verify > "$RUNNER_TEMP/off.json"
+          $lumen learn shadow set base-export
+          verify > "$out/linux-shadow-verify.json"
+          for _ in $(seq 24); do
+            sleep 5
+            $lumen learn shadow report > "$out/linux-shadow-report.json"
+            [ "$(jq '.scored' "$out/linux-shadow-report.json")" -ge 1 ] && break
+          done
+          cat "$out/linux-shadow-report.json"
+          jq -e '.scored >= 1 and .target.backend == "base-export"' "$out/linux-shadow-report.json"  || { cat "$RUNNER_TEMP/serve.log"; exit 1; }
+          verify > "$RUNNER_TEMP/after.json"
+          diff <(served "$RUNNER_TEMP/off.json") <(served "$out/linux-shadow-verify.json")
+          diff <(served "$RUNNER_TEMP/off.json") <(served "$RUNNER_TEMP/after.json")
+          $lumen learn shadow clear
+          kill %1
       - name: PM-4 for one mode, 2000 labels, 3 epochs, 1 to 1 rehearsal (manual dispatch only)
         if: matrix.mode != 'base'
         working-directory: python

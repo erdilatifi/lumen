@@ -100,6 +100,8 @@ While `lumen serve` runs, a consolidation starts once a day at the set UTC hour,
 
 Probes are mutated copies of trusted supported claims, kept apart from claims and judgements: they never train a model and never enter a risk estimate. Only negation probes are made, because it is the one mutation type whose human-label agreement meets the 0.97 bar (design section 6.9).
 
+`lumen learn shadow set <backend>` runs a candidate verifier adapter beside the shipped checker (design section 7, gate G5); `clear` stops it and `report` prints how often the two disagree. While `lumen serve` is idle it scores new claims of the shipped checker with both on the same evidence quotes and stores the candidate's score without showing it. The candidate never changes a verdict. A claim where they disagree is put first in the active review stream. Scoring waits while there are requests, an ingest job or index build, battery power or low memory, and it needs the candidate and the shipped checker in memory at once. No adapter can be trained for serving yet (no rehearsal pack is published), and no candidate is promoted in this version.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |

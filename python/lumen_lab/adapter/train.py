@@ -5,6 +5,7 @@ import random
 import sys
 import time
 from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -86,17 +87,46 @@ def penalty(adapter: Adapter, fisher: dict[str, Any] | None, mu: float, nu: floa
     return total
 
 
+@contextmanager
+def recomputed(model: Any, mode: str) -> Iterator[int]:
+    from torch.utils.checkpoint import checkpoint
+
+    encoder = getattr(model.base_model, "encoder", None)
+    layers = list(getattr(encoder, "layer", None) or []) if mode != "head" else []
+    for layer in layers:
+        forward = layer.forward
+
+        def run(*args: Any, _forward: Any = forward, **kwargs: Any) -> Any:
+            return checkpoint(_forward, *args, use_reentrant=False, **kwargs)
+
+        layer.forward = run
+    try:
+        yield len(layers)
+    finally:
+        for layer in layers:
+            del layer.forward
+
+
 class Forward:
-    def __init__(self, base: Base, adapter: Adapter, rows: Sequence[Example], batch: int) -> None:
+    def __init__(
+        self,
+        base: Base,
+        adapter: Adapter,
+        rows: Sequence[Example],
+        batch: int,
+        cache: dict[tuple[str, str], Any] | None = None,
+    ) -> None:
         self.base = base
-        self.cache: dict[tuple[str, str], Any] = {}
+        self.cache: dict[tuple[str, str], Any] = {} if cache is None or adapter.mode != "head" else cache
         if adapter.mode == "head":
             self.fill(rows, batch)
 
     def fill(self, rows: Sequence[Example], batch: int) -> None:
         import torch
 
-        keys = sorted({(r.premise, r.claim) for r in rows}, key=lambda k: len(k[0]) + len(k[1]))
+        keys = sorted(
+            {(r.premise, r.claim) for r in rows} - self.cache.keys(), key=lambda k: (len(k[0]) + len(k[1]), k)
+        )
         with torch.no_grad():
             for start in range(0, len(keys), batch):
                 chunk = keys[start : start + batch]
@@ -121,6 +151,7 @@ def train(
     rehearsal: Sequence[Example],
     fisher: dict[str, Any] | None,
     settings: Settings,
+    cache: dict[tuple[str, str], Any] | None = None,
 ) -> tuple[Adapter, dict[str, Any]]:
     import torch
 
@@ -135,26 +166,27 @@ def train(
     replayed = list(rehearsal)
     if settings.mode == "head" and len(replayed) > len(trusted) * settings.epochs:
         replayed = rng.sample(replayed, len(trusted) * settings.epochs)
-    forward = Forward(base, adapter, [*trusted, *replayed], settings.batch)
+    forward = Forward(base, adapter, [*trusted, *replayed], settings.batch, cache)
     optimiser = torch.optim.AdamW(adapter.params, lr=settings.learning_rate, weight_decay=0.0)
-    losses = []
+    losses: list[float] = []
     steps = 0
-    for _ in range(settings.epochs):
-        total, count = 0.0, 0
-        for own, replay in batches(trusted, replayed, settings.batch, rng):
-            optimiser.zero_grad(set_to_none=True)
-            for rows, scale in ((own, 1.0), (replay, settings.gamma)):
-                if rows:
-                    part = scale * cross_entropy(forward(rows), base.supported_index, rows)
-                    part.backward()
-                    total += float(part.detach())
-            part = penalty(adapter, fisher, settings.mu, settings.nu)
-            part.backward()
-            total += float(part.detach())
-            optimiser.step()
-            count += 1
-            steps += 1
-        losses.append(total / count)
+    with recomputed(base.model, settings.mode):
+        for _ in range(settings.epochs):
+            total, count = 0.0, 0
+            for own, replay in batches(trusted, replayed, settings.batch, rng):
+                optimiser.zero_grad(set_to_none=True)
+                for rows, scale in ((own, 1.0), (replay, settings.gamma)):
+                    if rows:
+                        part = scale * cross_entropy(forward(rows), base.supported_index, rows)
+                        part.backward()
+                        total += float(part.detach())
+                part = penalty(adapter, fisher, settings.mu, settings.nu)
+                part.backward()
+                total += float(part.detach())
+                optimiser.step()
+                count += 1
+                steps += 1
+            losses.append(total / count)
     return adapter, {
         "mode": settings.mode,
         "labels": len(trusted),

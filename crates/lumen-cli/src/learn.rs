@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Subcommand;
+use lumen_core::now_ms;
 use lumen_stats::labels::{
     self, BANDS, BandCounts, BandData, ControlTally, Decision, Item, ItemContext, NoiseReference,
     Settings, Unit, Vote, total_inclusion,
@@ -53,6 +54,24 @@ pub struct LabelsArgs {
     enqueue: bool,
     #[arg(long, help = "Include every claim's status in the report")]
     detail: bool,
+}
+
+#[derive(Subcommand)]
+pub enum ShadowAction {
+    #[command(
+        about = "Point the shadow at a backend directory under <models>/backends, or onnx:<dir>",
+        long_about = "Point the shadow at a candidate adapter backend. lumen serve then scores each new claim of the shipped checker with both on the same evidence, records the candidate's verdict without showing it, and puts claims where they differ first in the review queue. Served verdicts do not change. The backend's weights are pinned by the onnx_sha256 of its backend.json. Exit codes: 0 done, 2 input error."
+    )]
+    Set {
+        #[arg(help = "A backend name or onnx:<dir>")]
+        backend: String,
+    },
+    #[command(about = "Stop shadow scoring")]
+    Clear,
+    #[command(
+        about = "Claims scored, disagreement rate and labelled outcomes of the flips, as JSON"
+    )]
+    Report,
 }
 
 #[derive(Subcommand)]
@@ -121,6 +140,13 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
             help = "Write the file even when the training conditions do not hold"
         )]
         allow_ineligible: bool,
+    },
+    #[command(
+        about = "Run a candidate verifier adapter beside the shipped checker (design 7, gate G5)"
+    )]
+    Shadow {
+        #[command(subcommand)]
+        action: ShadowAction,
     },
     #[command(
         about = "Stage a learning recipe as the challenger, or list the stored recipes",
@@ -283,6 +309,26 @@ fn shortfall(export: &AdapterExport) -> Option<String> {
         return Some(format!("labeller agreement is below kappa {MIN_KAPPA}"));
     }
     None
+}
+
+pub async fn shadow(store: &Store, models: &Path, action: ShadowAction) -> anyhow::Result<Value> {
+    match action {
+        ShadowAction::Set { backend } => {
+            let dir = lumen_models::backend_dir(&backend, models)
+                .with_context(|| format!("no backend directory for {backend}"))?;
+            let record = lumen_models::BackendRecord::load(&dir)?;
+            let found = lumen_models::weights_sha256(&backend, models).await?;
+            anyhow::ensure!(
+                found.as_deref() == Some(record.onnx_sha256.as_str()),
+                "{backend}: model.onnx does not match the onnx_sha256 of its backend.json"
+            );
+            let base = format!("{}@{}", record.source, record.revision);
+            let id = store.set_shadow(&backend, &record.onnx_sha256, &base, now_ms())?;
+            Ok(serde_json::json!({ "artefact": id, "backend": backend }))
+        }
+        ShadowAction::Clear => Ok(serde_json::json!({ "cleared": store.clear_shadow(now_ms())? })),
+        ShadowAction::Report => Ok(serde_json::to_value(store.shadow_report(now_ms())?)?),
+    }
 }
 
 pub fn export(

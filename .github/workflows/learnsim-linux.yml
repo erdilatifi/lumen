@@ -2,6 +2,10 @@ name: learnsim-linux
 
 on:
   workflow_dispatch:
+    inputs:
+      s7_modes:
+        description: S7 modes to measure, as a JSON list
+        default: '["head","bitfit","lora"]'
   pull_request:
     paths:
       - python/lumen_lab/learnsim/**
@@ -71,3 +75,54 @@ jobs:
             benchmarks/results/learnsim/linux-s5.json
             benchmarks/results/learnsim/linux-s5b.json
             benchmarks/results/learnsim/linux-l2.json
+
+  s7:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(inputs.s7_modes || '["head","bitfit","lora"]') }}
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch and the dataset reader
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install pandas==2.2.3 pyarrow==18.1.0
+      - name: S7 L3 adapter arm on the gated dev text (never stored)
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          MODE: ${{ matrix.mode }}
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
+          seeds="0 1 2 3 4"
+          [ "$MODE" = head ] || seeds=0
+          suffix=""
+          [ "$MODE" = head ] || suffix="-$MODE"
+          /usr/bin/time -v -o ../benchmarks/results/learnsim/linux-s7$suffix-time.txt \
+            uv run --no-sync lumen-lab learnsim s7 --mode "$MODE" --seeds $seeds --base "$RUNNER_TEMP/base" \
+            --out ../benchmarks/results/learnsim/linux-s7$suffix.json
+          { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > ../benchmarks/results/learnsim/linux-s7$suffix-machine.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: learnsim-s7-${{ matrix.mode }}
+          path: benchmarks/results/learnsim/linux-s7*

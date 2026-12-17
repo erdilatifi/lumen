@@ -504,6 +504,41 @@ def cmd_l2(args: argparse.Namespace) -> None:
     print(json.dumps({"noexplore_equals_explicit": results["noexplore_equals_explicit"]}))
 
 
+def cmd_s7(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter.model import fetch_base
+    from lumen_lab.adapter.train import peak_rss
+    from lumen_lab.learnsim import s7
+
+    shards = ROOT / args.shards
+    cli = LumenCli(args.lumen)
+    folder = Path(args.base)
+    fetch_base(folder)
+    pool = load_pool(shards)
+    texts = s7.pairs_for(shards, pool, s7.dataset_rows(shards))
+    stages: list[int] = []
+    if args.mode == "head":
+        learner = s7.Learner(folder, args.mode)
+        results = s7.run_head(
+            shards, cli, learner, texts, args.seeds, lambda: estimator_coverage(shards, cli, args.seeds)
+        )
+        summary = {k: results[k]["passes"] for k in ("h2", "h3", "h5", "h9")}
+    else:
+        predict = s7.isolated(folder, args.mode, stages)
+        results = {"pm6": s7.run_heavy(shards, cli, predict, texts, args.seeds[0])}
+        summary = results["pm6"]["first_pass"]
+    write(
+        Path(args.out),
+        {
+            "provenance": provenance(shards),
+            "mode": args.mode,
+            "peak_rss_bytes": peak_rss(),
+            "stage_peak_rss_bytes": stages,
+            "s7": results,
+        },
+    )
+    print(json.dumps(summary))
+
+
 PM3_PENDING = {
     "status": "pending",
     "reason": "the B3 blind-review agreement files and b3-label-check sheets are not on this machine or in the "
@@ -524,6 +559,7 @@ def register(sub: Any) -> None:
         ("s5", cmd_s5, False),
         ("s5b", cmd_s5b, False),
         ("l2", cmd_l2, False),
+        ("s7", cmd_s7, False),
     )
     for name, func, extra in commands:
         p = inner.add_parser(name)
@@ -535,6 +571,9 @@ def register(sub: Any) -> None:
             p.add_argument("--allow-stubs", action="store_true")
         else:
             p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+        if name == "s7":
+            p.add_argument("--base", required=True, help="folder for the pinned base checker")
+            p.add_argument("--mode", choices=("head", "bitfit", "lora"), default="head")
         if name in ("check", "s5"):
             p.add_argument("--replicates", type=int, default=100)
         p.set_defaults(func=func)

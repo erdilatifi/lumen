@@ -62,6 +62,7 @@ pub struct Candidate {
     pub claim: ClaimRecord,
     pub nominated: bool,
     pub blind_labels: usize,
+    pub flip: bool,
 }
 
 const ITEM_SQL: &str = "SELECT id, labeller_id, claim_id, stream, control_kind, control_truth, shown, served_at, answered_at,
@@ -256,8 +257,10 @@ impl Store {
                      OR EXISTS (SELECT 1 FROM judgements j WHERE j.claim_id = c.id AND j.review_mode = 'inline'
                                 AND j.label_type = 'human')),
                     (SELECT count(*) FROM judgements j WHERE j.claim_id = c.id AND j.review_mode = 'blind'
-                     AND j.label_type = 'human')
-                 FROM claims c WHERE {} ORDER BY c.created_at DESC, c.id LIMIT ?2",
+                     AND j.label_type = 'human'),
+                    EXISTS (SELECT 1 FROM shadow_scores f JOIN champions p ON p.artefact_id = f.artefact_id
+                            WHERE p.kind = 'verifier_shadow' AND f.claim_id = c.id AND f.flip = 1) AS flip
+                 FROM claims c WHERE {} ORDER BY flip DESC, c.created_at DESC, c.id LIMIT ?2",
                 unjudged("c")
             ))
             .map_err(db)?;
@@ -269,6 +272,7 @@ impl Store {
                         claim: claim_row(r)?,
                         nominated: r.get::<_, i64>(19)? != 0,
                         blind_labels: r.get::<_, i64>(20)? as usize,
+                        flip: r.get::<_, i64>(21)? != 0,
                     })
                 },
             )
@@ -480,6 +484,40 @@ mod tests {
         assert_eq!(first, again);
         assert_ne!(first.id, s.labeller_for_principal("key:b").unwrap().id);
         assert_eq!(s.labeller_by_principal("key:a").unwrap(), Some(first));
+    }
+
+    #[test]
+    fn a_shadow_flip_outside_the_scan_window_is_still_offered_first() {
+        use crate::shadow::{ShadowOutcome, ShadowScore};
+
+        let (_dir, s) = store();
+        let labeller = s.labeller_for_principal("key:a").unwrap();
+        let mut claims: Vec<ClaimRecord> = ["a", "b", "c"]
+            .iter()
+            .map(|id| seed(&s, id, "supported", None))
+            .collect();
+        claims.sort_by(|x, y| x.id.cmp(&y.id));
+        let last = claims.last().unwrap().id.clone();
+        let first = |s: &Store| s.review_candidates(&labeller.id, 1).unwrap();
+        assert_ne!(first(&s)[0].claim.id, last);
+        let artefact = s.set_shadow("cand", "abc", "b", 2).unwrap();
+        let flip = ShadowScore {
+            claim_id: last.clone(),
+            outcome: Some(ShadowOutcome {
+                champion_score: 0.9,
+                candidate_score: 0.1,
+                champion_supported: true,
+                candidate_supported: false,
+            }),
+        };
+        s.record_shadow(&artefact, &[flip], 3).unwrap();
+        let offered = first(&s);
+        assert_eq!(
+            (offered[0].claim.id.as_str(), offered[0].flip),
+            (last.as_str(), true)
+        );
+        s.clear_shadow(4).unwrap();
+        assert!(!first(&s)[0].flip);
     }
 
     #[test]
