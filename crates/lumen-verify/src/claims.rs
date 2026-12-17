@@ -559,7 +559,7 @@ fn negated(text: &str) -> bool {
 }
 
 fn swappable(word: &str) -> bool {
-    is_content_word(word) && !is_negation(word)
+    (is_content_word(word) || is_number_token(word)) && !is_negation(word)
 }
 
 fn swapped(claim: &[String], evidence: &[String]) -> Option<String> {
@@ -578,8 +578,9 @@ fn swapped(claim: &[String], evidence: &[String]) -> Option<String> {
             && swappable(said)
             && swappable(found)
             && stem(said.clone()) != stem(found.clone())
-            && !said.starts_with(found.as_str())
-            && !found.starts_with(said.as_str());
+            && (is_number_token(said)
+                || is_number_token(found)
+                || (!said.starts_with(found.as_str()) && !found.starts_with(said.as_str())));
         replaced.then(|| said.clone())
     })
 }
@@ -984,8 +985,17 @@ fn locate(wanted: &str, text: &str) -> Option<(usize, usize)> {
             .chars()
             .next_back()
             .is_none_or(|c| !c.is_alphanumeric());
+        let mut after = collapsed[at + wanted.len()..].chars();
+        let closes = match after.next() {
+            None => true,
+            Some(c) if c.is_alphanumeric() => false,
+            Some(c) if ".,:/-".contains(c) && wanted.ends_with(char::is_alphanumeric) => {
+                after.next().is_none_or(|d| !d.is_alphanumeric())
+            }
+            Some(_) => true,
+        };
         let last = origin[at + wanted.len() - 1];
-        opens.then(|| {
+        (opens && closes).then(|| {
             (
                 origin[at],
                 last + text[last..].chars().next().map_or(1, char::len_utf8),
@@ -1873,8 +1883,8 @@ mod tests {
             ev(&[s], &chunks),
             false,
         );
-        assert_eq!(check.verdict, Verdict::Partial);
-        assert_eq!(check.unmatched, ["8"]);
+        assert_eq!(check.verdict, Verdict::Unsupported);
+        assert_eq!(check.contradictions, vec![Contradiction::Number]);
     }
 
     #[test]
@@ -2411,6 +2421,67 @@ It is false that the cache is shared across threads.";
     }
 
     #[test]
+    fn locate_ends_on_a_word_boundary() {
+        assert_eq!(
+            locate("The timeout is 3", "Intro. The timeout is 30 seconds."),
+            None
+        );
+        assert_eq!(
+            locate("The timeout is 3", "Intro. The timeout is 3 seconds."),
+            Some((7, 23))
+        );
+        assert_eq!(
+            locate("The timeout is 3", "Intro. The timeout is 3.5 seconds."),
+            None
+        );
+        assert_eq!(
+            locate("The timeout is 3", "Intro. The timeout is 3. Next."),
+            Some((7, 23))
+        );
+    }
+
+    #[test]
+    fn short_number_swaps_are_contradictions() {
+        let claim = tokens("The cache keeps 3 entries per shard.");
+        assert_eq!(
+            swapped(&claim, &tokens("The cache keeps 5 entries per shard.")),
+            Some("3".into())
+        );
+        assert_eq!(
+            swapped(&claim, &tokens("The cache keeps 30 entries per shard.")),
+            Some("3".into())
+        );
+        assert_eq!(
+            swapped(&claim, &tokens("The cache keeps 3 entries per shard.")),
+            None
+        );
+        let word = tokens("The service supports configuration reloads without restarts.");
+        assert_eq!(
+            swapped(
+                &word,
+                &tokens("The service supports config reloads without restarts.")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_number_prefix_is_not_a_verbatim_quote() {
+        let (s, c) = source("S1", "c1", "The default request timeout is 30 seconds.");
+        let chunks = HashMap::from([(c.id.clone(), c)]);
+        let check = guard(assess(
+            &LexicalVerifier,
+            0,
+            "The default request timeout is 3 [S1]",
+            (0, 0),
+            ev(&[s], &chunks),
+        ));
+        assert_ne!(check.status, Some(ClaimStatus::Quoted));
+        assert_ne!(check.verdict, Verdict::Supported);
+        assert_eq!(check.contradictions, vec![Contradiction::Number]);
+    }
+
+    #[test]
     fn verbatim_sentence_is_supported_at_its_span_across_wrapped_comment_lines() {
         let check =
             exact("Lines longer than this are dropped and logged rather than buffered. [S1]");
@@ -2590,7 +2661,7 @@ It is false that the cache is shared across threads.";
             "The idle timeout is 30 seconds.",
             false,
         );
-        assert_ne!(unstaged.status, Some(ClaimStatus::Contradicted));
+        assert_eq!(unstaged.verdict, Verdict::Unsupported);
     }
 
     #[test]
