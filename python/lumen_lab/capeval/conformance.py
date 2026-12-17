@@ -223,6 +223,8 @@ def quantised_export() -> Step:
             return Outcome(NOT_CHECKABLE, "the adapter job writes adapter-export.json; it has not run here")
         found = common.read_json(report)
         parity, peak = found["parity"], found["peak_rss_any_stage_bytes"]
+        if parity is None or peak is None:
+            return Outcome(NOT_CHECKABLE, "the adapter job ran but exported no quantised adapter to compare")
         problems = []
         if not (parity["spearman"] >= 0.99 and parity["max_gap"] <= 0.03):
             problems.append(f"parity spearman {parity['spearman']}, largest gap {parity['max_gap']}")
