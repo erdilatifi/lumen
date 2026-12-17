@@ -75,9 +75,11 @@ fn profile() -> Check {
         ProfileSource::Flag => "flag",
     };
     let detail = format!(
-        "{} ({source}), {ram}, {} cores",
+        "{} ({source}), {ram}, {} cores, accelerator {}, effective class {}",
         system.profile.name(),
-        hardware.logical_cores
+        hardware.logical_cores,
+        crate::tier::accelerator_label(system),
+        system.effective_class().name()
     );
     check("profile", Status::Ok, detail, None)
 }

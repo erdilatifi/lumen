@@ -17,6 +17,7 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | Key | Type | Variable |
 | --- | --- | --- |
 | `profile` | `lite`, `standard`, `workstation` or `server` | `LUMEN_PROFILE` |
+| `accel` | `none` or `cuda` | `LUMEN_ACCEL` |
 | `data_dir` | string | `LUMEN_DATA_DIR` |
 | `configs_dir` | string | `LUMEN_CONFIGS_DIR` |
 | `pipeline` | string | `LUMEN_PIPELINE` |
@@ -39,10 +40,41 @@ A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml
 
 `lumen doctor` checks the config file, the hardware profile, that the data folder is writable, that the verifier and cascade weights are downloaded, the available memory, and that the proxy token differs from the upstream key. Each failed check prints its fix; the exit code is 1 when a check fails. `--json` prints `{ok, checks}`.
 
+## Hardware tiers
+
+The hardware profile is the tier of every feature that scales with the machine. `--profile`, `LUMEN_PROFILE` and `profile` in `lumen.toml` pick it; without one, Lumen takes the highest tier whose floors both hold (a 64 GiB machine with 4 cores is `standard`, and unknown RAM is `lite`).
+
+| Tier | Total RAM at least | Physical cores at least |
+| --- | --- | --- |
+| `lite` | none | none |
+| `standard` | 11,264 MiB | 4 |
+| `workstation` | 24,576 MiB | 8 |
+| `server` | 49,152 MiB | 16 |
+
+A GPU is not a tier. `--accel none|cuda`, `LUMEN_ACCEL` and `accel` in `lumen.toml` (in that order of precedence, then detection) name the accelerator. `none` forces the CPU path on any machine. Detection reports `cuda` only when the linked ONNX Runtime lists the CUDA provider, which no shipped binary does; VRAM comes from `nvidia-smi` with a 2-second timeout. A failed GPU call, or a missing `nvidia-smi`, falls back to the CPU path of the same tier and prints the reason once; it is never an error. An invalid `LUMEN_ACCEL` is ignored with a message.
+
+GPU-bound work reads the effective class: the larger of the profile and the class of the VRAM (6,144, 12,288 and 24,576 MiB give `standard`, `workstation` and `server`), and only when the host has at least 8,192 MiB of RAM. A machine detected as `lite` stays `lite` for everything CPU-bound, with or without a GPU.
+
+`lumen profile` prints the profile and where it came from, the accelerator, the effective class, the learning envelope and the profile's runtime settings; `--json` prints `{profile, source, accelerator, effective_class, envelope, base, settings}`.
+
+| Learning envelope | `lite` | `standard` | `workstation` | `server` |
+| --- | --- | --- | --- | --- |
+| Job RAM (MiB) | 5,800 | 9,000 | 20,000 | 40,000 |
+| Job CPUs | 4 | 4 | 8 | 16 |
+| Parallel jobs | 1 | 1 | 2 | 4 |
+| Checker base | `nli-deberta-v3-xsmall` | `-small` | `-base` | `-large` |
+| Trusted labels per job | 2,000 | 5,000 | 20,000 | 50,000 |
+| Rehearsal pairs per job | 2,000 | 5,000 | 20,000 | 20,000 |
+| Candidates before the gates | 1 | 1 | 3 | 5 |
+| Trigger-scan tokens | 3 | 3 | 12 | 48 |
+
+`benchmarks/capeval/capped.sh --tier <name>` runs a command under a tier's RAM and CPU envelope; without `--tier` it is the `lite` envelope, as before.
+
 ## Environment
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
+| `LUMEN_ACCEL` | detected | `none` or `cuda`. Same as `--accel`. See [Hardware tiers](#hardware-tiers). |
 | `LUMEN_DATA_DIR` | `./.lumen` | SQLite database, indexes, scratch space. Same as `--data-dir`. |
 | `LUMEN_CONFIGS_DIR` | found by searching upwards from the working directory and the binary | Pipelines, prompts and providers. |
 | `LUMEN_MODELS_DIR` | `~/.cache/lumen/models` | Downloaded ONNX models. |

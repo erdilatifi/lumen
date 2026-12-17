@@ -1,0 +1,6 @@
+name: default
+embedder: hash-256
+rerank:
+  model: lexical
+verify:
+  model: lexical

@@ -8,6 +8,7 @@ mod proxy;
 mod settings;
 mod share;
 mod stats;
+mod tier;
 mod verify;
 
 use std::cell::Cell;
@@ -48,6 +49,8 @@ struct Cli {
     data_dir: Option<PathBuf>,
     #[arg(long, global = true, value_parser = parse_profile, help = "Hardware profile: lite, standard, workstation or server [default: picked from RAM and cores]")]
     profile: Option<lumen_models::Profile>,
+    #[arg(long, global = true, value_parser = parse_accel, help = "Accelerator: none forces the CPU path, cuda uses the GPU when it works [default: detected]")]
+    accel: Option<lumen_models::AcceleratorKind>,
     #[arg(
         long,
         global = true,
@@ -265,6 +268,13 @@ enum Command {
     Config {
         #[command(subcommand)]
         action: ConfigAction,
+    },
+    #[command(
+        about = "Show the hardware profile, accelerator, effective class and learning envelope"
+    )]
+    Profile {
+        #[arg(long, help = "Print JSON")]
+        json: bool,
     },
     #[command(about = "Write ./lumen.toml for a hardware profile")]
     Init {
@@ -739,6 +749,19 @@ fn parse_profile(text: &str) -> std::result::Result<lumen_models::Profile, Strin
         .ok_or_else(|| "expected lite, standard, workstation or server".to_string())
 }
 
+fn parse_accel(text: &str) -> std::result::Result<lumen_models::AcceleratorKind, String> {
+    lumen_models::AcceleratorKind::parse(text).ok_or_else(|| "expected none or cuda".to_string())
+}
+
+fn accel_var() -> Option<lumen_models::AcceleratorKind> {
+    let text = std::env::var("LUMEN_ACCEL").ok()?;
+    let kind = lumen_models::AcceleratorKind::parse(&text);
+    if kind.is_none() {
+        eprintln!("ignoring LUMEN_ACCEL={text}: expected none or cuda");
+    }
+    kind
+}
+
 fn profile_var() -> Option<lumen_models::Profile> {
     let text = std::env::var("LUMEN_PROFILE").ok()?;
     let profile = lumen_models::Profile::parse(&text);
@@ -751,6 +774,8 @@ fn profile_var() -> Option<lumen_models::Profile> {
 fn main() -> Result<()> {
     let from_process = std::env::var_os("LUMEN_PROFILE").is_some();
     let env_profile = profile_var();
+    let accel_from_process = std::env::var_os("LUMEN_ACCEL").is_some();
+    let env_accel = accel_var();
     let matches = Cli::command().get_matches();
     let cli = Cli::from_arg_matches(&matches)?;
     let typed = |id: &str| matches.value_source(id) == Some(ValueSource::CommandLine);
@@ -760,6 +785,12 @@ fn main() -> Result<()> {
             cli.profile
                 .filter(|_| typed("profile"))
                 .map(|p| p.name().to_string()),
+        ),
+        (
+            "LUMEN_ACCEL",
+            cli.accel
+                .filter(|_| typed("accel"))
+                .map(|a| a.name().to_string()),
         ),
         (
             "LUMEN_DATA_DIR",
@@ -784,7 +815,15 @@ fn main() -> Result<()> {
         s.mark_dotenv();
     }
     let config_profile = if from_process { None } else { profile_var() };
-    lumen_models::init_system(cli.profile, env_profile, config_profile);
+    let config_accel = if accel_from_process {
+        None
+    } else {
+        accel_var()
+    };
+    lumen_models::init_system(
+        lumen_models::Layers::new(cli.profile, env_profile, config_profile),
+        lumen_models::Layers::new(cli.accel, env_accel, config_accel),
+    );
     let budget = lumen_models::cpu_budget();
     if std::env::var_os("RAYON_NUM_THREADS").is_none() {
         unsafe { std::env::set_var("RAYON_NUM_THREADS", budget.rayon.to_string()) };
@@ -806,6 +845,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         .init();
     match &cli.command {
         Command::Init { preset } => return init(*preset),
+        Command::Profile { json } => return tier::run(*json),
         Command::Evidence { action } => std::process::exit(i32::from(evidence::run(action))),
         Command::Learn {
             action: learn::LearnAction::Fit { input },
@@ -1290,6 +1330,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         Command::Doctor { .. }
         | Command::Config { .. }
         | Command::Init { .. }
+        | Command::Profile { .. }
         | Command::Evidence { .. } => unreachable!(),
         Command::Certify { action } => {
             let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();

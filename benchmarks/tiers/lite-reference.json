@@ -1,0 +1,24 @@
+{
+  "format": "lumen-ht0/1",
+  "reference_commit": "550fd995bce290b116203b44c573315012522314",
+  "strip_keys": [
+    "elapsed_ms",
+    "timings",
+    "created_at",
+    "version",
+    "id",
+    "trace_id"
+  ],
+  "strip_suffixes": [
+    "_id",
+    "_ms"
+  ],
+  "entries": {
+    "tier-layer/ingest": "ba0d9adad287eede611e13c32c4cb055b0e5e7ea311e8779f1448227a84abb91",
+    "tier-layer/query-0": "15310a481be07a2bce165ebcd1a1d32f74dd646a62559c9216711526219294da",
+    "tier-layer/ask-0": "dde70b15ae1d3509f35c047d5fe8362eb281353ea9e1190973dfdd9575376843",
+    "tier-layer/query-1": "0ae3b65a1e5df1fcc0967345a143aae1ab8233b35698af13f97c94b734952530",
+    "tier-layer/ask-1": "6d1fc35d696e427940ef919ff1d2e24dccb011371bc7cb762d1934a60a4b4f09",
+    "tier-layer/verify-exact": "750c38be74ef057e999335065f90acb2004b34a78519104caf2aac50c0542ca3"
+  }
+}
