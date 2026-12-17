@@ -123,6 +123,10 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             for claim, label in r["rows"]
             if claim.index < r["switch"]
         ]
+        if smoke and not reference:
+            reference = [
+                {"score": c.score, "pred": c.pred, "label": c.label} for c in r["col"].stream if c.index < r["switch"]
+            ]
         for col in (r["col"], r["alone"]):
             analysis = [{"score": c.score, "pred": c.pred} for c in col.stream]
             requests.append({"reference": reference, "analysis": analysis})
@@ -166,7 +170,10 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
                 name: {k: None if math.isinf(d) else d for k, d in found.items()} for name, found in delays.items()
             },
         },
-        ["NannyML CBPE reads no label after its reference period."],
+        [
+            "NannyML CBPE reads no label after its reference period.",
+            *(["Smoke only: an empty CBPE reference period is filled with gold labels."] if smoke else []),
+        ],
     )
     return compare.write(out, "drift", [result], provenance)
 

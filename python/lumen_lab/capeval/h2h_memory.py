@@ -134,6 +134,16 @@ def measure(rows: list[Arrival], preds: list[int], served: list[bool]) -> tuple[
     return wrong, stale
 
 
+def serves_nothing_new(rival: rivals.Runner) -> bool | None:
+    asks = [{"claim": f"Item {n} holds {n * 7} units.", "evidence": f"Ledger row {n}."} for n in range(20)]
+    events = [event for ask in asks for event in ({"op": "get", **ask}, {"op": "put", "label": 1, **ask})]
+    try:
+        reply = rival("memory", {"events": events, "arms": ["exact_claim"]})
+    except rivals.NotRun:
+        return None
+    return all(answer is None for answer in reply["answers"]["exact_claim"])
+
+
 def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) -> dict[str, Any]:
     provenance = common.Provenance("memory", (), smoke)
     cli = LumenCli(binary)
@@ -219,7 +229,12 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         entries,
         strata,
         compare.errors,
-        {"repeats": repeats, "edited": edited, "text": "synthetic" if smoke else "AggreFact dev"},
+        {
+            "repeats": repeats,
+            "edited": edited,
+            "text": "synthetic" if smoke else "AggreFact dev",
+            "self_check_no_repeats_serves_nothing": serves_nothing_new(rival),
+        },
         [
             "Lumen's memory is keyed by the claim and evidence hashes, so an edited repeat cannot hit it: "
             "its stale-serve rate of zero follows from the key."

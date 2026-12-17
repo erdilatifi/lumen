@@ -13,6 +13,15 @@ TIMEOUT = 5 * 3600
 
 Runner = Callable[[str, dict[str, Any]], dict[str, Any]]
 
+REPEAT = "CAPEVAL_REPEAT_CHECK"
+UNCOMPARED = ("versions", "meta", "seconds", "peak_rss_bytes")
+
+repeats: dict[str, bool] = {}
+
+
+def comparable(reply: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in reply.items() if k not in UNCOMPARED}
+
 
 class NotRun(Exception):
     def __init__(self, reason: str, detail: str) -> None:
@@ -50,6 +59,13 @@ class Rival:
         self.timeout = timeout
 
     def __call__(self, task: str, request: dict[str, Any]) -> dict[str, Any]:
+        reply = self.once(task, request)
+        name = f"{self.group}:{task}"
+        if os.environ.get(REPEAT) and task != "devtext" and name not in repeats:
+            repeats[name] = comparable(self.once(task, request)) == comparable(reply)
+        return reply
+
+    def once(self, task: str, request: dict[str, Any]) -> dict[str, Any]:
         python = interpreter(self.group)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             source, target = Path(tmp) / "in.json", Path(tmp) / "out.json"

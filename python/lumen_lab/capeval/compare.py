@@ -2,7 +2,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from lumen_lab.capeval import common, stats
+from lumen_lab.capeval import common, rivals, stats
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, Claim, load_pool
 from lumen_lab.paths import ROOT
 
@@ -92,5 +92,7 @@ def errors(values: Sequence[float]) -> float:
 
 def write(out: Path, job: str, comparisons: Sequence[dict[str, Any]], provenance: common.Provenance) -> dict[str, Any]:
     value = {"job": job, "comparisons": list(comparisons), "provenance": provenance.finish()}
+    if rivals.repeats:
+        value["self_check_repeat_identical"] = dict(rivals.repeats)
     common.write_json(out / f"{job}.json", value)
     return value

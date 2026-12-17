@@ -18,7 +18,9 @@ from lumen_lab.capeval import (
     stats,
     verdict,
 )
-from lumen_lab.learnsim.data import Claim
+from lumen_lab.learnsim.data import DEFAULT_SHARDS, Claim
+from lumen_lab.learnsim.run import check_reproduction
+from lumen_lab.paths import ROOT
 
 
 def test_the_outcome_rule() -> None:
@@ -165,3 +167,31 @@ def test_the_verdict_is_rendered_from_the_result_files(tmp_path: Path) -> None:
     assert "frozen-set hashes unchanged: yes" in text
     assert "Not measurable here" in text
     assert "SMOKE RUN" not in text
+
+
+def test_the_none_arm_reproduces_the_shipped_dev_accuracy() -> None:
+    found = check_reproduction(ROOT / DEFAULT_SHARDS)
+
+    assert found["passes"]
+    assert abs(found["shipped_dev_bacc"] - 68.20) <= 0.1
+
+
+def test_the_bootstrap_repeats_byte_for_byte() -> None:
+    units = {"a": [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0)], "b": [(0.0, 0.0), (1.0, 0.0)]}
+
+    first = stats.paired_draws(units, stats.mean, True)
+    second = stats.paired_draws(units, stats.mean, True)
+
+    assert json.dumps(first) == json.dumps(second)
+
+
+def test_a_rival_is_run_twice_when_the_repeat_check_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    replies = [{"value": 1, "versions": {"x": "1"}}, {"value": 2, "versions": {"x": "1"}}]
+    monkeypatch.setenv(rivals.REPEAT, "1")
+    monkeypatch.setattr(rivals.Rival, "once", lambda self, task, request: replies.pop(0))
+    monkeypatch.setattr(rivals, "repeats", {})
+
+    reply = rivals.Rival("classic")("labels", {})
+
+    assert reply["value"] == 1
+    assert rivals.repeats == {"classic:labels": False}

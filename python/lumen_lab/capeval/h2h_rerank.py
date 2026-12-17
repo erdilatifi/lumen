@@ -50,6 +50,12 @@ def recall(seed: int, claims: list[Claim], rankings: list[list[int]]) -> list[fl
     return out
 
 
+def keeps_order(rival: rivals.Runner, train: Any, rank: Any, position: bool) -> bool:
+    grid = [{"rounds": 0, "learning_rate": 0.1, "leaves": 2}]
+    reply = rival("ranker", {"train": train, "grid": grid, "rank": rank, "position": position})
+    return all(order == list(range(len(rows))) for order, rows in zip(reply["rankings"][0], rank, strict=True))
+
+
 def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) -> dict[str, Any]:
     provenance = common.Provenance("rerank", (), smoke)
     cli = LumenCli(binary)
@@ -62,6 +68,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     selection: dict[str, list[list[float]]] = {name: [[] for _ in grid] for name in LIGHTGBM}
     per_grid: dict[str, list[dict[str, list[float]]]] = {name: [{} for _ in grid] for name in LIGHTGBM}
     failure: rivals.NotRun | None = None
+    zero_rounds: bool | None = None
     for seed in compare.seeds_for(smoke):
         collections = split(pool, seed)
         trusted = l2.labels_of(collections, seed, cli)
@@ -90,6 +97,8 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
                                 "position": clicks,
                             },
                         )
+                        if zero_rounds is None:
+                            zero_rounds = keeps_order(rival, training(call["train"], clicks), replay + ranked, clicks)
                     except rivals.NotRun as error:
                         failure = error
                         break
@@ -146,6 +155,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         compare.errors,
         {
             "lumen_explore": summary(hits["explore"]),
+            "self_check_zero_rounds_keeps_order": zero_rounds,
             "none": compare.errors([v for k, values in base.items() if k.startswith("all|") for v in values]),
         },
         [

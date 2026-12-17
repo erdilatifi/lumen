@@ -1,9 +1,10 @@
 import argparse
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from lumen_lab.capeval import common, conformance, verdict
+from lumen_lab.capeval import common, conformance, rivals, verdict
 from lumen_lab.learnsim.cli_runner import find_binary
 from lumen_lab.paths import ROOT
 
@@ -48,6 +49,8 @@ def cmd(args: argparse.Namespace) -> None:
         for check, result in found["checks"].items():
             print(f"{check} {result['status']}")
         return
+    if args.smoke:
+        os.environ[rivals.REPEAT] = "1"
     for run in modules(args.job):
         for result in run(binary, out, args.smoke)["comparisons"]:
             ran = [r["name"] for r in result["rivals"] if r["status"] == "ok"]

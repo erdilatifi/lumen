@@ -5,9 +5,11 @@ from typing import Any
 
 from lumen_lab.capeval import common, compare, rivals, stats
 from lumen_lab.learnsim.cli_runner import LumenCli
-from lumen_lab.learnsim.data import Collection, split
+from lumen_lab.learnsim.data import DEFAULT_SHARDS, Collection, split
 from lumen_lab.learnsim.labellers import T2, T3
 from lumen_lab.learnsim.pipeline import Config, Trace, simulate
+from lumen_lab.learnsim.run import check_reproduction
+from lumen_lab.paths import ROOT
 
 GAPS = (0.6, 1.2)
 ADVERSARIES: tuple[tuple[str | None, float], ...] = ((None, 0.0), (T2, 0.1), (T3, 0.25))
@@ -111,6 +113,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     secondary: dict[str, Any] = {
         "lumen_yield": sum(trusted_count(f) for f in lumen.values()),
         "self_check_majority_equals_count": None,
+        "self_check_none_arm_reproduces_v1": check_reproduction(ROOT / DEFAULT_SHARDS)["passes"],
     }
     entries: list[dict[str, Any]] = []
     try:
