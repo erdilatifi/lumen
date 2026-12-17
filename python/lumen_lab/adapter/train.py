@@ -5,6 +5,7 @@ import random
 import sys
 import time
 from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -86,6 +87,26 @@ def penalty(adapter: Adapter, fisher: dict[str, Any] | None, mu: float, nu: floa
     return total
 
 
+@contextmanager
+def recomputed(model: Any, mode: str) -> Iterator[int]:
+    from torch.utils.checkpoint import checkpoint
+
+    encoder = getattr(model.base_model, "encoder", None)
+    layers = list(getattr(encoder, "layer", None) or []) if mode != "head" else []
+    for layer in layers:
+        forward = layer.forward
+
+        def run(*args: Any, _forward: Any = forward, **kwargs: Any) -> Any:
+            return checkpoint(_forward, *args, use_reentrant=False, **kwargs)
+
+        layer.forward = run
+    try:
+        yield len(layers)
+    finally:
+        for layer in layers:
+            del layer.forward
+
+
 class Forward:
     def __init__(
         self,
@@ -147,24 +168,25 @@ def train(
         replayed = rng.sample(replayed, len(trusted) * settings.epochs)
     forward = Forward(base, adapter, [*trusted, *replayed], settings.batch, cache)
     optimiser = torch.optim.AdamW(adapter.params, lr=settings.learning_rate, weight_decay=0.0)
-    losses = []
+    losses: list[float] = []
     steps = 0
-    for _ in range(settings.epochs):
-        total, count = 0.0, 0
-        for own, replay in batches(trusted, replayed, settings.batch, rng):
-            optimiser.zero_grad(set_to_none=True)
-            for rows, scale in ((own, 1.0), (replay, settings.gamma)):
-                if rows:
-                    part = scale * cross_entropy(forward(rows), base.supported_index, rows)
-                    part.backward()
-                    total += float(part.detach())
-            part = penalty(adapter, fisher, settings.mu, settings.nu)
-            part.backward()
-            total += float(part.detach())
-            optimiser.step()
-            count += 1
-            steps += 1
-        losses.append(total / count)
+    with recomputed(base.model, settings.mode):
+        for _ in range(settings.epochs):
+            total, count = 0.0, 0
+            for own, replay in batches(trusted, replayed, settings.batch, rng):
+                optimiser.zero_grad(set_to_none=True)
+                for rows, scale in ((own, 1.0), (replay, settings.gamma)):
+                    if rows:
+                        part = scale * cross_entropy(forward(rows), base.supported_index, rows)
+                        part.backward()
+                        total += float(part.detach())
+                part = penalty(adapter, fisher, settings.mu, settings.nu)
+                part.backward()
+                total += float(part.detach())
+                optimiser.step()
+                count += 1
+                steps += 1
+            losses.append(total / count)
     return adapter, {
         "mode": settings.mode,
         "labels": len(trusted),
