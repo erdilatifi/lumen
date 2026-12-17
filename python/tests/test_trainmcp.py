@@ -61,6 +61,16 @@ def record(holder: str, expires: float) -> bytes:
     return json.dumps({"holder": holder, "expires": expires, "started": 0}).encode()
 
 
+def test_a_public_state_repository_is_refused() -> None:
+    store = jobside.HubStore.__new__(jobside.HubStore)
+    info = SimpleNamespace(private=False, sha="abc")
+    store.repo_id, store.api = "o/s", SimpleNamespace(repo_info=lambda *a, **k: info)
+    with pytest.raises(RuntimeError, match="not private"):
+        store.head()
+    info.private = True
+    assert store.head() == "abc"
+
+
 def test_one_holder_at_a_time_and_an_expired_lock_is_taken() -> None:
     store, clock = FakeStore(), Clock()
     first, second = lock(store, "a", clock), lock(store, "b", clock)

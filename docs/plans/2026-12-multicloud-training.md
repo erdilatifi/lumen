@@ -6,10 +6,11 @@ Status: plan, 2026-12-16, revised 2026-12-17 (Modal dropped, MCP server added). 
 
 The beat-the-market training (stages B4 and B12) ran on the free Kaggle quota only. That quota ran out on 2026-12-15 and resets on 2026-12-19, so no GPU worked for four days. The launch is planned for late December. The owner's rules stay as they are:
 
-- free compute only, no paid GPU;
+- free compute only, no paid GPU (the one later exception is paid-product training, see the commercial-use decision below);
 - one account per service, created by the owner, and no second Kaggle account;
 - secrets are typed by the owner, into each service's own secret store;
-- dataset rows and trained weights are never committed, and only dev and train splits are read.
+- dataset rows and trained weights are never committed, and only dev and train splits are read;
+- trained weights are private (owner, 2026-12-17): they are not published, so nobody can copy the capability. Checkpoints and finished models stay in private repositories and private kernels.
 
 This plan uses Kaggle first, Lightning AI second and Google Colab third. One trainer runs on all three. Modal was in the 2026-12-16 version and is dropped: the owner reported on 2026-12-17 that it is not working. Checkpoints go to one private store, so any service can continue a run where another stopped.
 
@@ -38,7 +39,9 @@ Lightning's credit grant could not be read. The pricing page's "Free credits" ro
 | Lightning AI [terms](https://lightning.ai/legal/terms-and-conditions) | 2.5(g) lists scraping pages with automated software as a harmful act, forbids use "in any way not expressly permitted", and forbids "commercial activities and/or sales without Lightning AI's prior written consent". Your training data and models stay yours (4.2). | Only the documented SDK and CLI. See the open point below. |
 | Colab [FAQ](https://research.google.com/colaboratory/faq.html) and [terms](https://research.google.com/colaboratory/tos_v5.html) | The free tier forbids, among others, SSH and remote desktops, "bypassing the notebook UI to interact primarily via a web UI" and distributed computing workers. No rule names agents or MCP clients. The FAQ says Colab "prioritizes users who are actively programming in a notebook". | Only Google's own [colab-mcp](https://github.com/googlecolab/colab-mcp), on a notebook the owner has open and is watching. No tunnel, server or SSH. |
 
-**Open point for the owner: commercial use.** Kaggle's and Lightning's wording above reaches further than "no paid product on our servers". Lumen is Apache-2.0 today, and a paid tier is planned for later. This plan takes no legal position on whether a checker trained on either free tier may ship in a paid product. The owner decides before B9, and asks the service in writing if in doubt. Until then, treat weights trained there as cleared for the open-source release only.
+**Commercial use (owner, 2026-12-17).** The free tiers in this plan are used for open-source and research work only. Weights trained on them never go into a paid product. Weights for a paid product are trained later, on compute whose terms allow commercial use, which likely means paying for it. No permission is requested from Kaggle or Lightning. Keeping weights private does not change any of this: the terms are about what the service is used for, not about publication.
+
+One point is still open before B9: a checker that ships to users' machines can be copied from there, so a model stays private only if it runs on machines the owner controls.
 
 Sources:
 
@@ -234,7 +237,7 @@ Whether Kaggle's T4 x2 uses the weekly quota at one or two hours per wall-clock 
 | Kaggle | existing | phone (already done; GPUs need it) | `HF_TOKEN` in the Secrets add-on of each training kernel | the MCP server |
 | Lightning AI | new, one account | a non-virtual phone number | teamspace secret `HF_TOKEN`; `lightning login` on the laptop; `LIGHTNING_TEAMSPACE` | the MCP server if free Jobs work; else one click in a Studio |
 | Colab | existing Google account | none | `HF_TOKEN` in the Secrets panel, notebook access on | colab-mcp with the tab open, or Run all |
-| All | before the first upload, read the Hugging Face content terms, and decide the commercial-use point above | | | |
+| All | before the first upload, read the Hugging Face content terms | | | |
 
 ## 7. Build brief (for the build session)
 

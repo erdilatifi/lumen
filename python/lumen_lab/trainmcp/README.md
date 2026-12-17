@@ -14,6 +14,8 @@ A local stdio MCP server that starts checker training on the free T4s of Kaggle 
 
 `submit` takes the lock `runs/<run>/lock.json` in the private Hugging Face state repository before it starts anything. Inside the job, a runner heartbeats that lock and kills the script if the lock is lost. A second `submit` for the same run, on either service, is refused. A lock left by a killed job expires in 20 minutes (60 for a job that never started).
 
+The state repository must be private, and the lock refuses one that is not: trained weights are never published.
+
 The guarantee covers what goes through the lock. A training script writes its checkpoints like this, and never with a plain upload:
 
 ```python

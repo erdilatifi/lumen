@@ -51,7 +51,11 @@ class HubStore:
         self.api = HfApi()
 
     def head(self) -> str:
-        return str(self.api.repo_info(self.repo_id, repo_type="model", revision="main").sha)
+        info = self.api.repo_info(self.repo_id, repo_type="model", revision="main")
+        if not info.private:
+            # Every lock and checkpoint call starts here, so weights never reach a public repository.
+            raise RuntimeError(f"{self.repo_id} is not private; trained weights must stay private")
+        return str(info.sha)
 
     def read(self, path: str, revision: str) -> bytes | None:
         from huggingface_hub.errors import EntryNotFoundError
