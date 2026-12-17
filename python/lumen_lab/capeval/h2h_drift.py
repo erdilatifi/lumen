@@ -75,9 +75,12 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     quiet: dict[str, list[bool]] = {name: [] for name in delays}
     labels: dict[str, list[int]] = {"lumen": [], "page_hinkley": [], "nannyml_cbpe": []}
     runs: list[dict[str, Any]] = []
-    for seed in compare.seeds_for(smoke):
+    seeds = compare.seeds_for(smoke)
+    provenance.stage("lumen", len(seeds) * len(pairs))
+    for seed in seeds:
         collections = split(pool, seed)
         for first, second in pairs:
+            provenance.tick()
             col, switch = s5.drift_stream(collections, first, second)
             alone, _ = s5.drift_stream(collections, first, None)
             alarms, rows = watched(cli, col, seed)
@@ -131,8 +134,12 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             analysis = [{"score": c.score, "pred": c.pred} for c in col.stream]
             requests.append({"reference": reference, "analysis": analysis})
         labels["nannyml_cbpe"].append(len(reference))
+    provenance.stage("nannyml", len(requests))
     try:
         reply = rival("cbpe", {"runs": requests, "chunk": CHUNK})
+        failed = [found["error"] for found in reply["runs"] if isinstance(found, dict)]
+        if failed:
+            raise cbpe_failure(failed, labels["nannyml_cbpe"])
     except rivals.NotRun as error:
         entries.append(rivals.not_run("nannyml_cbpe", error))
     else:
@@ -166,6 +173,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         statistics.median,
         {
             "labels_before_alarm": {k: stats.mean(v) for k, v in labels.items() if v},
+            "cbpe_reference_rows": [min(labels["nannyml_cbpe"]), max(labels["nannyml_cbpe"])],
             "delays": {
                 name: {k: None if math.isinf(d) else d for k, d in found.items()} for name, found in delays.items()
             },
@@ -176,6 +184,15 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         ],
     )
     return compare.write(out, "drift", [result], provenance)
+
+
+def cbpe_failure(failed: Sequence[str], sizes: Sequence[int]) -> rivals.NotRun:
+    return rivals.NotRun(
+        "data",
+        f"NannyML CBPE at its documented defaults could not fit on {len(failed)} of {2 * len(sizes)} streams "
+        f"({failed[0]}); the preregistered reference periods hold {min(sizes)} to {max(sizes)} labelled rows and "
+        "CBPE's calibration check holds out a 10% class-stratified split of them",
+    )
 
 
 def used(rows: Sequence[tuple[Claim, int]], alarms: Sequence[int], switch: int) -> int:

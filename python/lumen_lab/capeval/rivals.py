@@ -53,6 +53,11 @@ def classify(stderr: str) -> str:
     return "error"
 
 
+def last_message(stderr: str) -> str:
+    lines = [line.strip() for line in stderr.splitlines() if any(c.isalnum() for c in line)]
+    return lines[-1][:200] if lines else "no error output"
+
+
 class Rival:
     def __init__(self, group: str, timeout: int = TIMEOUT) -> None:
         self.group = group
@@ -88,7 +93,7 @@ class Rival:
             if done.returncode != 0:
                 if done.returncode in (-9, 137):
                     raise NotRun("budget", f"{task} was killed: it fails the laptop limit")
-                raise NotRun(classify(done.stderr), done.stderr.strip().splitlines()[-1][:200])
+                raise NotRun(classify(done.stderr), last_message(done.stderr))
             result: dict[str, Any] = json.loads(target.read_text(encoding="utf-8"))
             return result
 

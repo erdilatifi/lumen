@@ -129,7 +129,9 @@ def scored(
     return found, sum(i in inside for i in removed), len(removed)
 
 
-def lumen_redact(binary: str, sentences: Sequence[Sentence]) -> list[tuple[Sentence, str, str]]:
+def lumen_redact(
+    binary: str, sentences: Sequence[Sentence], provenance: common.Provenance | None = None
+) -> list[tuple[Sentence, str, str]]:
     env = {
         "LUMEN_AUDIT_P": "1",
         "LUMEN_REVIEW_CONTROL_SHARE": "0",
@@ -138,6 +140,8 @@ def lumen_redact(binary: str, sentences: Sequence[Sentence]) -> list[tuple[Sente
     out: list[tuple[Sentence, str, str]] = []
     for start in range(0, len(sentences), PER_SERVER):
         part = sentences[start : start + PER_SERVER]
+        if provenance is not None:
+            provenance.tick(len(part))
         with lumen_server(binary, env, ingest=False) as server:
             owner: dict[str, Sentence] = {}
             for sentence in part:
@@ -177,7 +181,9 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     if importlib.util.find_spec("faker") is None:
         result = compare.blocked("H-H", "install", "faker is not installed for the harness interpreter")
         return compare.write(out, "redaction", [result], provenance)
-    rows = lumen_redact(binary, generate(20 if smoke else SENTENCES))
+    sentences = generate(20 if smoke else SENTENCES)
+    provenance.stage("lumen", len(sentences))
+    rows = lumen_redact(binary, sentences, provenance)
     entities = [entities_in(raw, sentence) for sentence, raw, _ in rows]
 
     def arm(texts: Sequence[str]) -> tuple[dict[str, list[int]], float | None]:
@@ -198,6 +204,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         "entities": len(flat),
         "lumen": {"precision": lumen_precision, "recall": {t: share(lumen[t]) for t in TYPES}},
     }
+    provenance.stage("presidio", len(rows))
     try:
         reply = rival("redact", {"texts": [raw for _, raw, _ in rows]})
     except rivals.NotRun as error:

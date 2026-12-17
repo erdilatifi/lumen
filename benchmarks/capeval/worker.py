@@ -1,7 +1,9 @@
 import json
+import os
 import random
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -52,6 +54,14 @@ def labels(request: dict[str, Any]) -> dict[str, Any]:
         positive = table[1] if 1 in table.columns else table.iloc[:, -1] * 0.0
         out[name] = {str(task): float(value) for task, value in positive.items()}
     return {"posteriors": out, "versions": versions(["crowd-kit"])}
+
+
+def labels_batch(request: dict[str, Any]) -> dict[str, Any]:
+    workers = max(1, min(int(request.get("workers", 1)), os.cpu_count() or 1))
+    if workers == 1:
+        return {"replies": [labels(part) for part in request["requests"]]}
+    with ProcessPoolExecutor(workers) as pool:
+        return {"replies": list(pool.map(labels, request["requests"]))}
 
 
 def calibrators(request: dict[str, Any]) -> dict[str, Any]:
@@ -118,7 +128,14 @@ def cbpe(request: dict[str, Any]) -> dict[str, Any]:
     return {"runs": [cbpe_one(run, request["chunk"]) for run in request["runs"]], "versions": versions(["nannyml"])}
 
 
-def cbpe_one(request: dict[str, Any], chunk: int) -> list[int]:
+def cbpe_one(request: dict[str, Any], chunk: int) -> list[int] | dict[str, str]:
+    try:
+        return cbpe_fit(request, chunk)
+    except ValueError as error:
+        return {"error": str(error)}
+
+
+def cbpe_fit(request: dict[str, Any], chunk: int) -> list[int]:
     import nannyml
     import pandas
 
@@ -138,22 +155,33 @@ def cbpe_one(request: dict[str, Any], chunk: int) -> list[int]:
     return [min((i + 1) * chunk, len(analysis)) - 1 for i, alert in enumerate(alerts) if alert]
 
 
-def embedder(directory: Path) -> Any:
-    import numpy
-    import onnxruntime
+def minilm(directory: Path) -> tuple[str, str]:
     from huggingface_hub import hf_hub_download
-    from tokenizers import Tokenizer
 
     repo, revision = REVISIONS["minilm"], PINNED["minilm"]
     model = hf_hub_download(repo, "onnx/model.onnx", revision=revision, cache_dir=str(directory))
-    tokenizer = Tokenizer.from_file(
-        hf_hub_download(repo, "tokenizer.json", revision=revision, cache_dir=str(directory))
-    )
+    return model, hf_hub_download(repo, "tokenizer.json", revision=revision, cache_dir=str(directory))
+
+
+def embedder(directory: Path) -> Any:
+    import numpy
+    import onnxruntime
+    from tokenizers import Tokenizer
+
+    model, vocabulary = minilm(directory)
+    tokenizer = Tokenizer.from_file(vocabulary)
     tokenizer.enable_truncation(256)
     session = onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
     wanted = {i.name for i in session.get_inputs()}
 
+    seen: dict[str, Any] = {}
+
     def embed(text: str) -> Any:
+        if text not in seen:
+            seen[text] = vector(text)
+        return seen[text]
+
+    def vector(text: str) -> Any:
         encoded = tokenizer.encode(text)
         feeds = {
             "input_ids": numpy.array([encoded.ids], dtype=numpy.int64),
@@ -215,7 +243,41 @@ def memory(request: dict[str, Any]) -> dict[str, Any]:
         return replay(request, Path(directory))
 
 
-def replay(request: dict[str, Any], work: Path) -> dict[str, Any]:
+MEMORY_STATE: dict[str, Any] = {}
+
+
+def memory_start(directory: str) -> None:
+    MEMORY_STATE["directory"] = Path(directory)
+    MEMORY_STATE["embed"] = None
+
+
+def memory_embedding() -> Any:
+    if MEMORY_STATE["embed"] is None:
+        MEMORY_STATE["embed"] = embedder(MEMORY_STATE["directory"])
+    return MEMORY_STATE["embed"]
+
+
+def memory_part(numbered: tuple[int, dict[str, Any]]) -> dict[str, Any]:
+    n, part = numbered
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        return replay(part, Path(directory) / str(n), memory_embedding)
+
+
+def memory_batch(request: dict[str, Any]) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        cache = str(request.get("cache") or Path(directory) / "model")
+        if any("similar" in arm for part in request["requests"] for arm in part.get("arms", ["similar"])):
+            minilm(Path(cache))
+        parts = list(enumerate(request["requests"]))
+        workers = max(1, min(int(request.get("workers", 1)), os.cpu_count() or 1, len(parts)))
+        if workers == 1:
+            memory_start(cache)
+            return {"replies": [memory_part(numbered) for numbered in parts]}
+        with ProcessPoolExecutor(workers, initializer=memory_start, initargs=(cache,)) as pool:
+            return {"replies": list(pool.map(memory_part, parts))}
+
+
+def replay(request: dict[str, Any], work: Path, embedding: Any = None) -> dict[str, Any]:
     arms: dict[str, tuple[str, float | None]] = {
         "exact_claim": ("claim", None),
         "exact_claim_evidence": ("claim_evidence", None),
@@ -227,7 +289,7 @@ def replay(request: dict[str, Any], work: Path) -> dict[str, Any]:
     for name in request.get("arms", list(arms)):
         key, threshold = arms[name]
         if threshold is not None and embed is None:
-            embed = embedder(work)
+            embed = embedding() if embedding is not None else embedder(work)
         directory = work / name
         directory.mkdir(parents=True, exist_ok=True)
         cache = Cache(key, threshold, embed, directory)
@@ -443,9 +505,11 @@ def plain_lora(request: dict[str, Any]) -> dict[str, Any]:
 TASKS = {
     "devtext": devtext,
     "labels": labels,
+    "labels_batch": labels_batch,
     "calibrators": calibrators,
     "cbpe": cbpe,
     "memory": memory,
+    "memory_batch": memory_batch,
     "ranker": ranker,
     "redact": redact,
     "optimise": optimise,

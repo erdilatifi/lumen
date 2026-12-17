@@ -78,11 +78,17 @@ def run(binary: str, out: Path, smoke: bool, workers: int = 4) -> dict[str, Any]
         "generations": 1 if smoke else GENERATIONS,
     }
     jobs = [(held, binary, options) for held in (names[:2] if smoke else names)]
+    provenance.stage("folds", len(jobs))
+    done = []
     if smoke or workers <= 1:
-        done = [fold(job) for job in jobs]
+        for job in jobs:
+            done.append(fold(job))
+            provenance.tick()
     else:
         with ProcessPoolExecutor(workers) as pool:
-            done = list(pool.map(fold, jobs))
+            for found in pool.map(fold, jobs):
+                done.append(found)
+                provenance.tick()
     lumen = {f["held"]: f["lumen"] for f in done}
     entries: list[dict[str, Any]] = []
     for sampler in SAMPLERS:
