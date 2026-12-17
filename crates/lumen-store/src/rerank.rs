@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use lumen_core::{Error, Result, now_ms};
+use lumen_stats::influence::Capped;
 use lumen_stats::rerank::{
     self, Candidate, DIM, Judged, L2_PENALTY, Pair, Query, Read, Replay, Weights, ZERO,
 };
@@ -9,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Store;
 use crate::artefacts::{NewArtefact, StoredArtefact, artefact_id, point_in, scope_of};
+use crate::influence::Unit as InfluenceUnit;
 use crate::learning::{Signal, hash};
 use crate::meta::{collect, db, to_json};
 use crate::sampling::unit;
@@ -55,6 +57,8 @@ pub struct RerankCandidate {
     pub held: Vec<Query>,
     pub train_pairs: usize,
     pub train_labels_hash: String,
+    pub train_cap: Capped,
+    pub held_cap: Capped,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -447,6 +451,24 @@ impl Store {
         tx.commit().map_err(db)
     }
 
+    fn capped_queries(&self, queries: Vec<LabelledQuery>) -> Result<(Vec<LabelledQuery>, Capped)> {
+        let units: Vec<InfluenceUnit> = queries
+            .iter()
+            .map(|q| InfluenceUnit {
+                weight: 1.0,
+                claim_ids: q.claims.clone(),
+            })
+            .collect();
+        let capped = self.influence_cap(&units)?;
+        let kept = queries
+            .into_iter()
+            .zip(&capped.keep)
+            .filter(|(_, k)| **k)
+            .map(|(q, _)| q)
+            .collect();
+        Ok((kept, capped))
+    }
+
     pub fn rerank_candidates(&self) -> Result<Vec<RerankCandidate>> {
         let held = self.held_claims()?;
         let mut scopes: BTreeMap<String, Vec<LabelledQuery>> = BTreeMap::new();
@@ -459,6 +481,8 @@ impl Store {
                 q.claims.iter().any(|c| held.contains(c))
                     || unit("rerank_replay", &[&q.trace_id]) < REPLAY_SHARE
             });
+            let (train, trained_cap) = self.capped_queries(train)?;
+            let (test, held_cap) = self.capped_queries(test)?;
             let train_queries: Vec<Query> = train.iter().map(|q| q.query.clone()).collect();
             let propensity = rerank::propensities(&train_queries);
             let pairs: Vec<Pair> = train_queries
@@ -484,6 +508,8 @@ impl Store {
                 train_pairs: pairs.len(),
                 train_labels_hash: hash(ids.join("\0").as_bytes()),
                 scope,
+                train_cap: trained_cap,
+                held_cap,
             });
         }
         Ok(out)

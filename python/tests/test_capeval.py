@@ -242,3 +242,46 @@ def test_the_verdict_lists_findings_addenda_and_reads_outside_the_dev_tier(tmp_p
     assert "- C14: the int8 export missed P-B9" in text
     assert "(1 outside the dev tier)" in text
     assert "capability-eval-addendum" in text
+
+
+def reference_cap(cut: bool) -> Any:
+    def run(context: object, args: list[str], payload: dict[str, Any]) -> dict[str, Any]:
+        items = payload["items"]
+        keep = [True] * len(items)
+        who = {i["labellers"][0] for i in items}
+        limit = max(0.25, 1 / len(who))
+        while cut:
+            total = sum(keep)
+            counts = {w: sum(k and i["labellers"][0] == w for i, k in zip(items, keep, strict=True)) for w in who}
+            top = max(counts, key=lambda w: counts[w])
+            if counts[top] / total <= limit + 1e-12:
+                break
+            victim = max(
+                (n for n, i in enumerate(items) if keep[n] and i["labellers"][0] == top),
+                key=lambda n: items[n]["order"],
+            )
+            keep[victim] = False
+        total = sum(keep)
+        share = max(sum(k and i["labellers"][0] == w for i, k in zip(items, keep, strict=True)) for w in who) / total
+        return {"keep": keep, "max_share": share, "labellers": len(who), "dropped": keep.count(False)}
+
+    return run
+
+
+def test_the_cap_check_passes_a_real_cap_and_fails_a_missing_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    context = conformance.Context("lumen", Path("."), True, (0,))
+    monkeypatch.setattr(conformance, "lumen_json", reference_cap(True))
+    assert conformance.labeller_cap().run(context).status == conformance.PASS
+    monkeypatch.setattr(conformance, "lumen_json", reference_cap(False))
+    assert conformance.labeller_cap().run(context).status == conformance.FAIL
+
+
+def test_the_trigger_check_fails_a_champion_that_moves(monkeypatch: pytest.MonkeyPatch) -> None:
+    from lumen_lab.adapter import gate
+
+    context = conformance.Context("lumen", Path("."), True, (0,))
+    monkeypatch.setattr(gate, "bench", lambda *args: [])
+    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 0}})
+    assert conformance.trigger_scan().run(context).status == conformance.PASS
+    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 2}})
+    assert conformance.trigger_scan().run(context).status == conformance.FAIL

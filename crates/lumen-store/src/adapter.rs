@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::artefacts::{NewArtefact, promote_in};
+use crate::influence::Unit as InfluenceUnit;
 use crate::learning::{ClaimRecord, hash};
 use crate::memory::Trusted;
 use crate::meta::{Store, db};
@@ -41,6 +42,7 @@ pub struct AdapterCounts {
     pub held_out: usize,
     pub routed_elsewhere: usize,
     pub no_evidence: usize,
+    pub capped: usize,
     pub supported: usize,
     pub not_supported: usize,
 }
@@ -52,6 +54,7 @@ pub struct AdapterExport {
     pub counts: AdapterCounts,
     pub kappa: Option<f64>,
     pub team: bool,
+    pub max_labeller_share: f64,
 }
 
 impl Store {
@@ -139,11 +142,6 @@ impl Store {
                 )
                 .map_err(db)?;
             let (label, weight) = target(t.supported, posterior);
-            if t.supported {
-                out.counts.supported += 1;
-            } else {
-                out.counts.not_supported += 1;
-            }
             out.examples.push(AdapterExample {
                 claim_id: t.claim.id,
                 collection_id: t.claim.collection_id,
@@ -154,6 +152,26 @@ impl Store {
                 weight,
                 created_at: t.claim.created_at,
             });
+        }
+        let units: Vec<InfluenceUnit> = out
+            .examples
+            .iter()
+            .map(|e| InfluenceUnit {
+                weight: e.weight,
+                claim_ids: vec![e.claim_id.clone()],
+            })
+            .collect();
+        let capped = self.influence_cap(&units)?;
+        out.counts.capped = capped.dropped;
+        out.max_labeller_share = capped.max_share;
+        let mut keep = capped.keep.into_iter();
+        out.examples.retain(|_| keep.next().unwrap_or(true));
+        for e in &out.examples {
+            if e.supported {
+                out.counts.supported += 1;
+            } else {
+                out.counts.not_supported += 1;
+            }
         }
         Ok(out)
     }

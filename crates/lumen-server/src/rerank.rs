@@ -11,10 +11,13 @@ use lumen_stats::gate::DEFAULT_QUERY_BUDGET;
 use lumen_stats::rerank::{
     self, Candidate, Read, Replay, SWAP_P, Weights, closed_by_noise, local_risk, order,
 };
-use lumen_store::{Exposure, LearnSettings, RerankCandidate, RerankShadow, TraceRecord, unit};
+use lumen_store::{
+    Exposure, InfluenceUnit, LearnSettings, RerankCandidate, RerankShadow, TraceRecord, unit,
+};
 use serde_json::{Value, json};
 
 use crate::engine::Engine;
+use crate::promote::cap_report;
 use crate::verify::{Evidence, check};
 
 const YEAR_MS: f64 = 365.0 * 86_400_000.0;
@@ -357,7 +360,10 @@ async fn end_to_end(
     let judge = Judge::open(engine).await?;
     let pipeline = engine.pipeline(None)?;
     let (mut errors, mut released, mut checked) = (0_u64, 0_u64, 0_u64);
-    for id in held {
+    let labelled: Vec<&String> = held.iter().filter(|id| trusted.contains_key(*id)).collect();
+    let units: Vec<InfluenceUnit> = labelled.iter().map(|id| InfluenceUnit::one(id)).collect();
+    let capped = engine.store.influence_cap(&units)?;
+    for (id, _) in labelled.into_iter().zip(&capped.keep).filter(|(_, k)| **k) {
         let (Some(label), Some(claim)) = (trusted.get(id).copied(), engine.store.claim(id)?) else {
             continue;
         };
@@ -375,6 +381,7 @@ async fn end_to_end(
     Ok(json!({
         "name": "G3_local_risk", "passed": risk.passed, "value": risk.upper, "bound": risk.alpha,
         "errors": errors, "released": released, "checked": checked,
+        "labeller_cap": cap_report(&capped),
     }))
 }
 
@@ -472,6 +479,7 @@ pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Ve
         let report = json!({
             "kind": "reranker", "passed": passed, "train_pairs": candidate.train_pairs,
             "weights": candidate.weights, "gates": gates,
+            "labeller_cap": { "train": cap_report(&candidate.train_cap), "held": cap_report(&candidate.held_cap) },
         });
         if passed {
             if let Some(id) = engine

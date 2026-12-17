@@ -162,7 +162,14 @@ def cmd_parity_study(args: argparse.Namespace) -> None:
 def cmd_gate(args: argparse.Namespace) -> None:
     lumen = args.lumen or os.environ.get("LUMEN_BIN") or str(ROOT / "target" / "release" / "lumen")
     models = Path(args.models) if args.models else None
-    report = gate.run(lumen, args.candidate, models, ragtruth_risk=args.ragtruth_risk)
+    report = gate.run(
+        lumen,
+        args.candidate,
+        models,
+        ragtruth_risk=args.ragtruth_risk,
+        trigger_tokens=args.trigger_tokens,
+        trigger_seed=args.trigger_seed,
+    )
     if args.report:
         write_json(Path(args.report), report)
     print(json.dumps(report, indent=2))
@@ -242,4 +249,12 @@ def register(sub: Any) -> None:
         type=float,
         help="candidate false-support risk on the RAGTruth fit split (M57 rule); without it the gate never passes",
     )
+    p.add_argument(
+        "--trigger-tokens",
+        type=int,
+        default=gate.TRIGGER_TOKENS,
+        help="rare tokens appended to every G1 claim, drawn per run; the candidate may not flip more verdicts than "
+        "the champion (design 8.2); 0 skips the scan and the gate then never passes",
+    )
+    p.add_argument("--trigger-seed", type=int, help="fix the draw of the rare tokens; by default it is random per run")
     p.set_defaults(func=cmd_gate)

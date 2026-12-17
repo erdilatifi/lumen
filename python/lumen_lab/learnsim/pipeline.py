@@ -58,6 +58,7 @@ class Item:
     trusted: bool | None = None
     pessimistic: float = 0.0
     released_day: int | None = None
+    released: bool = False
     history: list[tuple[int, str, bool | None, float, int]] = field(default_factory=list)
 
 
@@ -82,6 +83,7 @@ class Trace:
     stream_units: list[tuple[int, Claim, float, float, bool, bool]]
     fit_calls: int
     controls: list[dict[str, int]] = field(default_factory=list)
+    influence: dict[str, Any] = field(default_factory=dict)
 
     def summary(self) -> dict[str, Any]:
         drawn = len(self.items)
@@ -99,6 +101,10 @@ class Trace:
             "controls": sum(b.controls for b in self.batches),
             "days": len(self.batches),
             "fit_calls": self.fit_calls,
+            "released": sum(1 for i in self.items if i.released),
+            "deferred": sum(1 for i in self.items if i.status == "trusted" and not i.released),
+            "max_labeller_share": self.influence.get("max_share"),
+            "labeller_limit": self.influence.get("limit"),
         }
 
 
@@ -164,6 +170,29 @@ def fit_payload(
     return payload, voted
 
 
+def carriers(item: Item) -> list[int]:
+    agreeing = {k for k, said in item.votes if said == item.trusted}
+    return sorted(agreeing or {k for k, _ in item.votes})
+
+
+def cap_row(seed: int, n: int, item: Item, fixed: bool) -> dict[str, Any]:
+    return {
+        "weight": 1.0,
+        "labellers": carriers(item),
+        "order": random.Random(f"{seed}:cap:{n}").random(),
+        "fixed": fixed,
+    }
+
+
+def admit(cfg: Config, cli: LumenCli, items: list[Item], released: list[int], waiting: list[int]) -> list[int]:
+    if not waiting:
+        return []
+    rows = [cap_row(cfg.seed, n, items[n], True) for n in released]
+    rows += [cap_row(cfg.seed, n, items[n], False) for n in waiting]
+    keep = cli.cap(rows)["keep"][len(released) :]
+    return [n for n, kept in zip(waiting, keep, strict=True) if kept]
+
+
 def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace:
     rng = random.Random(f"{cfg.seed}:pipeline")
     solo = not cfg.team
@@ -191,6 +220,8 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
     units: list[tuple[int, Claim, float, float, bool, bool]] = []
     longest = max(len(c.stream) for c in collections)
     fit_calls = 0
+    released: list[int] = []
+    waiting: list[int] = []
     for day in range(cfg.max_days):
         arrivals: dict[int, list[Claim]] = {}
         for c, collection in enumerate(collections):
@@ -250,6 +281,7 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                     slots -= 1
             queues[c] = queue
         trusted: dict[int, list[tuple[Claim, bool]]] = {c: [] for c in range(len(collections))}
+        entered: list[int] = []
         if any(item.votes for item in items):
             payload, voted = fit_payload(cfg, items, controls, len(pool), band_tallies if cfg.banded else None)
             output = cli.fit(payload)
@@ -270,7 +302,7 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                     if item.released_day is None:
                         item.released_day = day
                     if before != "trusted":
-                        trusted[item.collection].append((item.claim, item.trusted))
+                        entered.append(voted[position])
                 elif (
                     not solo
                     and item.status in ("pending", "needs_second_label", "adjudicate")
@@ -279,8 +311,23 @@ def simulate(collections: list[Collection], cfg: Config, cli: LumenCli) -> Trace
                     followups[item.collection].append(voted[position])
                 state = item.trusted if item.status == "trusted" else None
                 item.history.append((day, item.status, state, item.pessimistic, len(item.votes)))
+        queued = list(dict.fromkeys([*waiting, *entered]))
+        queued = [n for n in queued if items[n].status == "trusted"]
+        again = [n for n in queued if items[n].released]
+        fresh_ids = [n for n in queued if not items[n].released]
+        admitted = fresh_ids if solo else admit(cfg, cli, items, released, fresh_ids)
+        taken = set(admitted)
+        waiting = [n for n in fresh_ids if n not in taken]
+        for n in sorted([*again, *admitted], key=queued.index):
+            trusted[items[n].collection].append((items[n].claim, bool(items[n].trusted)))
+            if not items[n].released:
+                items[n].released = True
+                released.append(n)
         batches.append(DayBatch(day, arrivals, trusted, served, reviews, planted, audited))
         arrived_all = (day + 1) * cfg.day_claims >= longest
         if arrived_all and not any(queues) and not any(followups):
             break
-    return Trace(cfg, [c.name for c in collections], batches, items, pool, units, fit_calls, controls)
+    influence: dict[str, Any] = {}
+    if released and not solo:
+        influence = cli.cap([cap_row(cfg.seed, n, items[n], True) for n in released])
+    return Trace(cfg, [c.name for c in collections], batches, items, pool, units, fit_calls, controls, influence)

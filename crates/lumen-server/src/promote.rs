@@ -5,7 +5,7 @@ use lumen_core::traits::Verifier;
 use lumen_core::{Error, Result, now_ms};
 use lumen_stats::adapter::{Held, gates, refused_by_noise};
 use lumen_stats::gate::DEFAULT_QUERY_BUDGET;
-use lumen_store::{LearnSettings, ShadowTarget, Store};
+use lumen_store::{Capped, InfluenceUnit, LearnSettings, ShadowTarget, Store};
 use lumen_verify::claims::thresholds;
 use serde_json::{Value, json};
 
@@ -53,10 +53,13 @@ fn score(
     ids: &[String],
     champion: &dyn Verifier,
     candidate: &dyn Verifier,
-) -> Result<Vec<Held>> {
+) -> Result<(Vec<Held>, Capped)> {
     let trusted: HashMap<String, bool> = store.trusted_labels()?.into_iter().collect();
+    let labelled: Vec<&String> = ids.iter().filter(|id| trusted.contains_key(*id)).collect();
+    let units: Vec<InfluenceUnit> = labelled.iter().map(|id| InfluenceUnit::one(id)).collect();
+    let capped = store.influence_cap(&units)?;
     let mut rows = Vec::new();
-    for id in ids {
+    for (id, _) in labelled.into_iter().zip(&capped.keep).filter(|(_, k)| **k) {
         let (Some(label), Some(pending)) = (trusted.get(id).copied(), store.claim_premises(id)?)
         else {
             continue;
@@ -70,7 +73,7 @@ fn score(
             candidate: supported(candidate, &pending.claim, &premises)?,
         });
     }
-    Ok(rows)
+    Ok((rows, capped))
 }
 
 fn held_ids(store: &Store) -> Result<Vec<String>> {
@@ -121,7 +124,7 @@ pub async fn evaluate(
     let champion = engine
         .verifier(&engine.config.pipeline.verify.model)
         .await?;
-    let rows = {
+    let (rows, capped) = {
         let (store, champion, candidate) = (store.clone(), champion.clone(), candidate.clone());
         tokio::task::spawn_blocking(move || {
             score(&store, &ids, champion.as_ref(), candidate.as_ref())
@@ -133,11 +136,19 @@ pub async fn evaluate(
     gate.push(json!({
         "name": "G3_local_risk", "passed": g.g3, "value": g.risk.upper, "bound": g.risk.alpha,
         "errors": g.risk.errors, "released": g.risk.released, "checked": g.checked,
+        "labeller_cap": cap_report(&capped),
     }));
     gate.push(json!({
         "name": "G4_local_gain", "passed": g.g4, "wins": g.wins, "losses": g.losses, "p": g.p,
     }));
     Ok((g.passed(), gate))
+}
+
+pub fn cap_report(capped: &Capped) -> Value {
+    json!({
+        "limit": capped.limit, "labellers": capped.labellers,
+        "dropped": capped.dropped, "max_share": capped.max_share,
+    })
 }
 
 pub async fn promote(

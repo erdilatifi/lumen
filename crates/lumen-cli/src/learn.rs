@@ -112,6 +112,14 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
         input: String,
     },
     #[command(
+        about = "Cap every labeller's share of the label weight in a training or gate set, on JSON",
+        long_about = "Keep no labeller above 25% of the weight of a training or gate set, and print what stays as JSON. With fewer than four labellers the limit is an equal share, 1/k.\n\nINPUT is {\"items\": [{\"weight\", \"labellers\", \"order\", \"fixed\"}]}: the weight of each item, the labellers who carry it (its weight splits equally among them), the order in which the surplus goes (highest first) and whether it can never be dropped. The result has keep, limit, labellers, dropped and max_share. Exit codes: 0 done, 2 input error."
+    )]
+    Cap {
+        #[arg(help = "A JSON file, or - for stdin")]
+        input: String,
+    },
+    #[command(
         about = "Run the memory and error-routing rules on JSON",
         long_about = "Run the episodic-memory rules and the error-routing table on JSON and print the result.\n\nINPUT is {\"entries\": [{\"entry\": {\"supported\", \"supporting_blind\", \"pessimistic\"}, \"shipped_supported\", \"active_labellers\"}], \"routes\": [{\"label_supported\", \"shipped_supported\", \"shown\", \"several_claims\", \"near_threshold\"}], \"gates\": [[true, false]]}. Each gate is the serving gate over audited memory flips in label order, true where the remembered verdict was right. Exit codes: 0 done, 2 input error."
     )]
@@ -399,6 +407,10 @@ pub fn calibrate(path: &str) -> Result<Value> {
 
 pub fn rerank(path: &str) -> Result<Value> {
     crate::learn_engine::rerank(&read(path)?)
+}
+
+pub fn cap(path: &str) -> Result<Value> {
+    crate::learn_engine::cap(&read(path)?)
 }
 
 pub fn memory(path: &str) -> Result<Value> {

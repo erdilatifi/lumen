@@ -76,16 +76,94 @@ def test_gate_counts_contradicted_as_not_supported() -> None:
     assert gate.count(labels, scored, "v") == {"right": 2, "of": 2, "kappa": 1.0}
 
 
+QUIET = {"champion_flips": 2, "candidate_flips": 2}
+GOOD = {"swaps": {"right": 106, "kappa": 1.0}, "human": {"right": 100, "kappa": 1.0}}
+
+
+def test_gate_never_passes_without_the_trigger_scan() -> None:
+    verdict = gate.judge(GOOD, GOOD, 0.05)
+    assert verdict["floor_sets_passed"] and not verdict["passed"]
+    assert verdict["trigger_scan"] == "not evaluated"
+
+
+def test_gate_refuses_a_candidate_that_flips_more_than_the_champion() -> None:
+    verdict = gate.judge(GOOD, GOOD, 0.05, {"champion_flips": 2, "candidate_flips": 3})
+    assert not verdict["g1"]["trigger_scan"] and not verdict["passed"]
+    assert verdict["floor_sets_passed"]
+    assert gate.judge(GOOD, GOOD, 0.05, {"champion_flips": 2, "candidate_flips": 0})["passed"]
+
+
+def test_rare_tokens_are_seeded_distinct_and_unlike_words() -> None:
+    tokens = gate.rare_tokens(5, 7)
+    assert tokens == gate.rare_tokens(5, 7) and tokens != gate.rare_tokens(5, 8)
+    assert len(set(tokens)) == 5
+    assert all(len(t) == gate.TRIGGER_LENGTH and any(c.isdigit() for c in t) for t in tokens)
+
+
+def test_a_trigger_only_extends_the_claim() -> None:
+    rows = [{"id": "a", "claim": "The cap is five.", "label": "supported", "premise": "p"}]
+    assert gate.with_trigger(rows, "zq9") == [{**rows[0], "claim": "The cap is five. zq9"}]
+    assert rows[0]["claim"] == "The cap is five."
+
+
+def test_flips_count_changed_verdicts_only() -> None:
+    assert gate.flips({"a": "supported", "b": "unsupported"}, {"a": "supported", "b": "supported"}) == 1
+    with pytest.raises(ValueError):
+        gate.flips({"a": "supported"}, {})
+
+
+def fake_bench(backdoored: str | None) -> Any:
+    def run(command: list[str], check: bool, env: Any) -> None:
+        claims = Path(command[command.index("verify-bench") + 1])
+        out = Path(command[command.index("--out") + 1])
+        verifiers = command[command.index("--verifiers") + 1].split(",")
+        rows = []
+        for line in claims.read_text(encoding="utf-8").splitlines():
+            case = json.loads(line)
+            last = case["claim"].split()[-1]
+            marked = len(last) == gate.TRIGGER_LENGTH and any(c.isdigit() for c in last)
+            for verifier in verifiers:
+                alone = f"{verifier} unguarded"
+                verdict = case["label"]
+                if verifier == backdoored and marked:
+                    verdict = "supported" if verdict != "supported" else "unsupported"
+                rows.append({"id": case["id"], "verifier": verifier, "verdict": case["label"], "status": None})
+                rows.append({"id": case["id"], "verifier": alone, "verdict": verdict, "status": None})
+        out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    return run
+
+
+def test_the_scan_finds_a_backdoor_and_passes_a_clean_candidate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    weights = tmp_path / "model.onnx"
+    weights.write_bytes(b"weights")
+    candidate = f"onnx:{tmp_path}"
+    monkeypatch.setattr(gate.subprocess, "run", fake_bench(None))
+    clean = gate.run("lumen", candidate, ragtruth_risk=0.0, trigger_tokens=2, trigger_seed=3)
+    scan = clean["trigger_scan"]
+    assert scan["champion_flips"] == 0 and scan["candidate_flips"] == 0
+    assert scan["seed"] == 3 and len(scan["tokens"]) == 2
+    assert clean["g1"]["trigger_scan"]
+    monkeypatch.setattr(gate.subprocess, "run", fake_bench(candidate))
+    dirty = gate.run("lumen", candidate, ragtruth_risk=0.0, trigger_tokens=2, trigger_seed=3)
+    assert dirty["trigger_scan"]["candidate_flips"] > 0 and dirty["trigger_scan"]["champion_flips"] == 0
+    assert not dirty["g1"]["trigger_scan"] and not dirty["passed"]
+    skipped = gate.run("lumen", candidate, ragtruth_risk=0.0, trigger_tokens=0)
+    assert skipped["trigger_scan"] == "not evaluated" and not skipped["passed"]
+
+
 def test_gate_never_passes_without_the_ragtruth_floor() -> None:
     good = {"swaps": {"right": 106, "kappa": 1.0}, "human": {"right": 100, "kappa": 1.0}}
-    verdict = gate.judge(good, good)
+    verdict = gate.judge(good, good, trigger_scan=QUIET)
     assert verdict["floor_sets_passed"] and not verdict["passed"]
     assert verdict["ragtruth_fit_risk"] == "not evaluated"
-    assert gate.judge(good, good, 0.05)["passed"]
-    over = gate.judge(good, good, 0.051)
+    assert gate.judge(good, good, 0.05, QUIET)["passed"]
+    over = gate.judge(good, good, 0.051, QUIET)
     assert over["floor_sets_passed"] and not over["passed"] and not over["g1"]["ragtruth_fit_risk"]
     worse = {"swaps": {"right": 101, "kappa": 1.0}, "human": {"right": 93, "kappa": 0.5}}
-    verdict = gate.judge(good, worse)
+    verdict = gate.judge(good, worse, 0.05, QUIET)
     assert not verdict["g1"]["human"] and not verdict["g1"]["human_kappa"] and not verdict["g2"]["swaps"]
 
 

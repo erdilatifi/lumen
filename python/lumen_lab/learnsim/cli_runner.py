@@ -42,6 +42,9 @@ class LumenCli:
     def fit(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self.run(["learn", "fit"], json.dumps(payload))
 
+    def cap(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        return self.run(["learn", "cap"], json.dumps({"items": items}))
+
     def memory(
         self, entries: list[dict[str, Any]], routes: list[dict[str, Any]], gates: list[list[bool]] | None = None
     ) -> dict[str, Any]:

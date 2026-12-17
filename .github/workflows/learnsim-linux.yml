@@ -10,6 +10,7 @@ on:
     paths:
       - python/lumen_lab/learnsim/**
       - crates/lumen-stats/src/labels.rs
+      - crates/lumen-stats/src/influence.rs
       - crates/lumen-stats/src/calibrate.rs
       - crates/lumen-stats/src/gate.rs
       - crates/lumen-stats/src/recipe.rs
