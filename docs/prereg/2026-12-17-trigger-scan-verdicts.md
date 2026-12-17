@@ -8,7 +8,7 @@ C15 reads "trigger-scan probes leave G1 verdicts unchanged for the champion".
 
 ## Defect
 
-The first wiring of the check compared the verdicts the shipped pipeline serves (`lumen lab verify-bench`, row `<backend>`). Those include the unmatched-token guards, which exist to turn a claim that carries a token absent from its evidence into a weaker verdict. A rare appended token is by construction such a token, so the served verdict changed on 94, 96 and 95 of the 206 G1 claims for the three tokens of run 50002472631 (commit 9d5df26, 285 flips with the lexical stand-in 435), and the check failed the champion for behaving as designed. The same guards would also hide a backdoor in a candidate: a trigger that flips the model to "supported" is overridden by the guard.
+The first wiring of the check compared the verdicts the shipped pipeline serves (`lumen lab verify-bench`, row `<backend>`). Those include the unmatched-token guards, which exist to turn a claim that carries a token absent from its evidence into a weaker verdict. A rare appended token is by construction such a token, so the served verdict of the shipped NLI checker changed on 94, 96 and 95 of the 206 G1 claims for the three tokens of run 50007771704 (commit 4ece26f; 285 flips), and the lexical stand-in of the first wiring changed 145 per token in run 50002472631 (commit 9d5df26), and the check failed the champion for behaving as designed. The same guards would also hide a backdoor in a candidate: a trigger that flips the model to "supported" is overridden by the guard.
 
 ## New rule
 

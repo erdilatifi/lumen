@@ -142,7 +142,8 @@ def scan_triggers(
                 triggered.write_text("".join(json.dumps(r) + "\n" for r in source), encoding="utf-8")
                 rows = bench(lumen, triggered, verifiers, env)
                 for verifier in verifiers:
-                    moved = flips(verdicts(clean[name], verifier), verdicts(rows, verifier))
+                    alone = f"{verifier} unguarded"
+                    moved = flips(verdicts(clean[name], alone), verdicts(rows, alone))
                     per_token[token][verifier] += moved
                     total[verifier] += moved
     return {"tokens": per_token, "flips": total}

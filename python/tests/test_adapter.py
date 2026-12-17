@@ -123,10 +123,12 @@ def fake_bench(backdoored: str | None) -> Any:
             last = case["claim"].split()[-1]
             marked = len(last) == gate.TRIGGER_LENGTH and any(c.isdigit() for c in last)
             for verifier in verifiers:
+                alone = f"{verifier} unguarded"
                 verdict = case["label"]
                 if verifier == backdoored and marked:
                     verdict = "supported" if verdict != "supported" else "unsupported"
-                rows.append({"id": case["id"], "verifier": verifier, "verdict": verdict, "status": None})
+                rows.append({"id": case["id"], "verifier": verifier, "verdict": case["label"], "status": None})
+                rows.append({"id": case["id"], "verifier": alone, "verdict": verdict, "status": None})
         out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
     return run
