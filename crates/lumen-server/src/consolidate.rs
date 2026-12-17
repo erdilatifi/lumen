@@ -268,7 +268,10 @@ impl Run<'_> {
 
     async fn score_probes(&self) -> Result<usize> {
         let store = &self.engine.store;
-        let model = self.engine.config.pipeline.verify.model.clone();
+        let model = self
+            .engine
+            .served_verifier(&self.engine.config.pipeline.verify.model)
+            .await;
         let pending: Vec<Probe> = store
             .probes(None)?
             .into_iter()
@@ -339,7 +342,7 @@ impl Run<'_> {
         Ok(format!("{made} new probes, {scored} scored"))
     }
 
-    fn gates(&mut self) -> Result<String> {
+    async fn gates(&mut self) -> Result<String> {
         let store = &self.engine.store;
         let mut caught = 0;
         let mut total = 0;
@@ -353,11 +356,18 @@ impl Run<'_> {
             caught += lumen_stats::gate::probes_caught(&scores, status.cut);
         }
         self.report.probes_caught = (total > 0).then_some(caught);
-        Ok(if total == 0 {
+        let probes = if total == 0 {
             "no scored probes yet".to_string()
         } else {
             format!("the champion cuts reject {caught} of {total} probes")
-        })
+        };
+        let adapter = match crate::promote::nightly(&self.engine, &LearnSettings::default()).await?
+        {
+            Some(report) if report["passed"] == true => "; the shadowed adapter was promoted",
+            Some(_) => "; the shadowed adapter did not pass its gates",
+            None => "",
+        };
+        Ok(format!("{probes}{adapter}"))
     }
 }
 
@@ -396,24 +406,28 @@ async fn steps(
         let result = run.labels();
         run.outcome("labels", result);
     }
-    if run.may("rerank") {
-        let result = run.rerank().await;
-        run.outcome("rerank", result);
+    if run.may("calibration") {
+        let result = run.calibration();
+        run.outcome("calibration", result);
     }
     if run.may("replay") {
         run.push(
             "replay",
             "skipped",
-            "no adapter learner exists yet, so no training mix is built",
+            "the nightly job builds no training mix: `lumen-lab learn train` takes the rehearsal pack, and an adapter reaches serving only through `lumen learn promote-adapter` or a gate report beside it",
         );
-    }
-    if run.may("near_memory") {
-        let result = run.near().await;
-        run.outcome("near_memory", result);
     }
     if run.may("allocation") {
         let result = run.allocation();
         run.outcome("allocation", result);
+    }
+    if run.may("rerank") {
+        let result = run.rerank().await;
+        run.outcome("rerank", result);
+    }
+    if run.may("near_memory") {
+        let result = run.near().await;
+        run.outcome("near_memory", result);
     }
     if run.may("contradictions") {
         let result = run.contradictions();
@@ -423,12 +437,8 @@ async fn steps(
         let result = run.probes().await;
         run.outcome("probes", result);
     }
-    if run.may("calibration") {
-        let result = run.calibration();
-        run.outcome("calibration", result);
-    }
     if run.may("gates") {
-        let result = run.gates();
+        let result = run.gates().await;
         run.outcome("gates", result);
     }
     let detail: Value =

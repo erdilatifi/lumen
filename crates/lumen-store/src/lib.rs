@@ -1,6 +1,7 @@
 mod adapter;
 mod artefacts;
 mod claim_feedback;
+mod forget;
 mod keyword;
 mod labels;
 mod learning;
@@ -15,13 +16,14 @@ mod shadow;
 mod share;
 mod vector;
 
-pub use adapter::{AdapterCounts, AdapterExample, AdapterExport};
+pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use artefacts::{
-    BOOST_DAYS, CALIBRATION, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
-    LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, SHADOW_CLAIMS, SHADOW_DAYS, ScopeStatus,
-    StoredArtefact, THRESHOLD, artefact_id, fixed_knobs, scope_of,
+    BOOST_DAYS, CALIBRATION, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings,
+    LearnStatus, LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, SHADOW_CLAIMS, SHADOW_DAYS,
+    ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, fixed_knobs, scope_of,
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
+pub use forget::Forgotten;
 pub use keyword::KeywordIndex;
 pub use labels::{
     AgreementReport, ClaimLabel, EstimateReport, LabelReport, LabelSettings, LabellerReport,
@@ -36,7 +38,10 @@ pub use memory::{
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
-pub use rerank::{COPY_SPAN, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RerankCandidate};
+pub use rerank::{
+    COPY_SPAN, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW, RerankCandidate,
+    RerankShadow,
+};
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};

@@ -1001,8 +1001,21 @@ async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
         2
     );
     let names: Vec<&str> = done.steps.iter().map(|s| s.name.as_str()).collect();
-    let at = |name| names.iter().position(|n| *n == name).unwrap();
-    assert!(at("probes") < at("calibration") && at("calibration") < at("gates"));
+    let design = [
+        "labels",
+        "calibration",
+        "replay",
+        "rerank",
+        "contradictions",
+        "probes",
+        "gates",
+    ];
+    let kept: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| design.contains(n))
+        .collect();
+    assert_eq!(kept, design, "{names:?}");
 }
 
 #[tokio::test]

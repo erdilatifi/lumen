@@ -103,7 +103,7 @@ pub async fn verify(
     let checker = if request.is_exact() {
         None
     } else {
-        let id = e.config.pipeline.verify.model.clone();
+        let id = e.served_verifier(&e.config.pipeline.verify.model).await;
         let (verifier, sha256) = e.strict_verifier(&id).await.map_err(|err| {
             problem(
                 StatusCode::SERVICE_UNAVAILABLE,

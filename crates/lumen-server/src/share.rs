@@ -26,6 +26,13 @@ pub const EVAL_FILES_KEY: &str = "share.eval_files";
 pub const GENERATORS_KEY: &str = "share.allowed_generators";
 pub const KEY_FILE: &str = "share.key";
 pub const MAX_TERMS: usize = 50;
+pub const MAX_RECORDS: usize = 500;
+pub const MAX_WITHDRAWN_IDS: usize = 10_000;
+pub const MAX_BODY_BYTES: usize = 5_000_000;
+pub const MAX_CLAIM_CHARS: usize = 4_000;
+pub const MAX_EVIDENCE_ITEMS: usize = 20;
+pub const MAX_EVIDENCE_CHARS: usize = 20_000;
+pub const MAX_MODEL_CHARS: usize = 200;
 const MIN_TERM: usize = 2;
 const MAX_TERM: usize = 200;
 const SHINGLE: usize = 13;
@@ -471,6 +478,7 @@ pub enum Rejection {
     WithdrawalPending,
     NoEvidence,
     NotTrusted,
+    TooLarge,
 }
 
 impl Rejection {
@@ -494,6 +502,9 @@ impl Rejection {
             }
             Self::NoEvidence => "its evidence text is no longer available",
             Self::NotTrusted => "it has no trusted label",
+            Self::TooLarge => {
+                "its claim, evidence or model name is longer than the commons accepts in one record"
+            }
         }
     }
 }
@@ -664,6 +675,14 @@ pub fn assess(
         Some(Rejection::AlreadyShared)
     } else if quotes.iter().all(|q| q.trim().is_empty()) {
         Some(Rejection::NoEvidence)
+    } else if text.chars().count() > MAX_CLAIM_CHARS
+        || evidence.len() > MAX_EVIDENCE_ITEMS
+        || evidence
+            .iter()
+            .any(|e| e.chars().count() > MAX_EVIDENCE_CHARS)
+        || claim.model_id.chars().count() > MAX_MODEL_CHARS
+    {
+        Some(Rejection::TooLarge)
     } else {
         None
     };
@@ -875,6 +894,12 @@ pub fn open_signed(body: &str) -> Result<(Payload, String)> {
 
 fn write_new(path: &Path, envelope: &Envelope) -> Result<()> {
     let body = serde_json::to_string_pretty(envelope).map_err(|e| Error::Invalid(e.to_string()))?;
+    if body.len() > MAX_BODY_BYTES {
+        return Err(Error::Invalid(format!(
+            "the package is {} bytes and the commons accepts at most {MAX_BODY_BYTES}; share fewer claims at a time",
+            body.len()
+        )));
+    }
     private_file(path)
         .and_then(|mut f| f.write_all(body.as_bytes()))
         .map_err(|e| io(path, e))
@@ -889,6 +914,12 @@ pub fn package(
 ) -> Result<Vec<PackageRecord>> {
     if batch.included.is_empty() {
         return Err(Error::Invalid("nothing is consented for sharing".into()));
+    }
+    if batch.included.len() > MAX_RECORDS {
+        return Err(Error::Invalid(format!(
+            "{} claims are consented and a package holds at most {MAX_RECORDS}; share them in batches with --claim",
+            batch.included.len()
+        )));
     }
     if approval != batch.approval() {
         return Err(Error::Invalid(
@@ -957,6 +988,12 @@ pub fn withdrawal_request(store: &Store, data_dir: &Path, out: &Path) -> Result<
         .collect();
     if ids.is_empty() {
         return Err(Error::Invalid("no withdrawal is pending".into()));
+    }
+    if ids.len() > MAX_WITHDRAWN_IDS {
+        return Err(Error::Invalid(format!(
+            "{} withdrawals are pending and a request holds at most {MAX_WITHDRAWN_IDS}",
+            ids.len()
+        )));
     }
     let key = load_key(data_dir)?;
     let envelope = seal(
@@ -1053,6 +1090,25 @@ mod tests {
             "Note that two three four five six seven eight nine ten eleven twelve thirteen fourteen is known."
         ));
         assert!(!index.matches("Ownership moves values between owners."));
+    }
+
+    #[test]
+    fn a_body_over_the_commons_limit_is_not_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = load_key(dir.path()).unwrap();
+        let ids = vec!["f".repeat(64); MAX_BODY_BYTES / 60];
+        let envelope = seal(
+            &key,
+            &Payload::Withdrawal {
+                created_at: 1,
+                record_ids: ids,
+            },
+        )
+        .unwrap();
+        let out = dir.path().join("big.json");
+        let refused = write_new(&out, &envelope).unwrap_err();
+        assert!(refused.to_string().contains("at most 5000000"), "{refused}");
+        assert!(!out.exists());
     }
 
     #[test]

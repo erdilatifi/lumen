@@ -3217,3 +3217,42 @@ async fn a_remembered_verdict_is_served_and_marked_only_once_its_gate_passes() {
     let (kept, _) = asked(&plain, question).await;
     assert_eq!(check_of(&kept)["verdict"], "supported");
 }
+
+#[tokio::test]
+async fn verify_ignores_a_remembered_verdict() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.verify_open = true;
+        c.sampling.audit_p = 1.0;
+    })
+    .await;
+    let (status, before) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    let mut traces = Vec::new();
+    for _ in 0..400 {
+        traces = engine.store.traces(None, 10).unwrap();
+        if !traces.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let claims = claims_written(&engine, &traces[0].id).await;
+    let target = &claims[0];
+    sql(
+        dir.path(),
+        "INSERT INTO claim_labels (claim_id, status, supported, posterior, pessimistic, votes,
+         blind_votes, champion_supported, run_id, updated_at)
+         VALUES (?1, 'trusted', ?2, 0.0, 0.999, 1, 1, NULL, 'r', 1)",
+        &[&target.id, &i64::from(target.verdict != "supported")],
+    );
+    let scope = "deployment";
+    sql(
+        dir.path(),
+        "INSERT INTO memory_gates (scope, applies, wins, losses, e_value, switches, updated_at)
+         VALUES (?1, 1, 8, 0, 1.0, 1, 1)",
+        &[&scope],
+    );
+    let (status, after) = verify_as(&engine, None).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    assert_eq!(after["sentences"], before["sentences"]);
+}

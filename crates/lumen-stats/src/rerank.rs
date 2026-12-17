@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::StatsError;
-use crate::gate::{mcnemar_one_sided, risk_upper};
+use crate::gate::{DEFAULT_NOISE, DEFAULT_THRESHOLD, Thresholdout, mcnemar_one_sided, risk_upper};
 
 pub const FEATURES: [&str; 7] = [
     "dense", "bm25", "rank", "cross", "support", "age", "affinity",
@@ -279,49 +279,132 @@ pub fn train(pairs: &[Pair], l2: f64) -> Weights {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Replay {
+    pub queries: u64,
+    pub pairs: u64,
     pub relevant: u64,
     pub champion_found: u64,
     pub candidate_found: u64,
     pub wins: u64,
     pub losses: u64,
+    pub train_gain: f64,
+    pub holdout_gain: f64,
+    pub gain: f64,
     pub p: f64,
     pub no_drop: bool,
     pub improved: bool,
     pub passed: bool,
 }
 
-pub fn replay(
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Read {
+    pub query: u32,
+    pub seed: u64,
+}
+
+fn confirmed_over_shown(q: &Query) -> Vec<(usize, usize)> {
+    let c = &q.candidates;
+    let mut out = Vec::new();
+    for good in q.judged.iter().filter(|j| j.relevant && j.weight >= 1.0) {
+        let Some(positive) = c.get(good.candidate) else {
+            continue;
+        };
+        for (i, negative) in c.iter().enumerate() {
+            let judged = q.judged.iter().find(|j| j.candidate == i);
+            let other = match judged {
+                Some(j) if j.relevant => continue,
+                Some(_) => true,
+                None => negative.position.is_some(),
+            };
+            if other && negative.tier == positive.tier {
+                out.push((good.candidate, i));
+            }
+        }
+    }
+    out
+}
+
+fn ordered_share(q: &Query, w: &Weights) -> Option<f64> {
+    let pairs = confirmed_over_shown(q);
+    if pairs.is_empty() {
+        return None;
+    }
+    let mut rank = vec![0; q.candidates.len()];
+    for (place, i) in order(&q.candidates, w).into_iter().enumerate() {
+        rank[i] = place;
+    }
+    let right = pairs.iter().filter(|(g, o)| rank[*g] < rank[*o]).count();
+    Some(right as f64 / pairs.len() as f64)
+}
+
+fn paired_change(
     queries: &[Query],
     champion: &Weights,
     candidate: &Weights,
-) -> Result<Replay, StatsError> {
-    let (mut relevant, mut before, mut after, mut wins, mut losses) = (0, 0, 0, 0, 0);
+) -> (f64, u64, u64, u64) {
+    let (mut sum, mut n, mut wins, mut losses) = (0.0, 0_u64, 0_u64, 0_u64);
     for q in queries {
-        let top = |w: &Weights| -> Vec<usize> {
-            order(&q.candidates, w)
-                .into_iter()
-                .take(q.context)
-                .collect()
+        let (Some(before), Some(after)) = (ordered_share(q, champion), ordered_share(q, candidate))
+        else {
+            continue;
         };
-        let (h, c) = (top(champion), top(candidate));
+        n += 1;
+        sum += after - before;
+        wins += u64::from(after > before + 1e-12);
+        losses += u64::from(before > after + 1e-12);
+    }
+    (if n == 0 { 0.0 } else { sum / n as f64 }, n, wins, losses)
+}
+
+fn recall_in_context(queries: &[Query], w: &Weights) -> (u64, u64) {
+    let (mut relevant, mut found) = (0, 0);
+    for q in queries {
+        let top: Vec<usize> = order(&q.candidates, w)
+            .into_iter()
+            .take(q.context)
+            .collect();
         for j in q.judged.iter().filter(|j| j.relevant && j.weight >= 1.0) {
-            let (was, is) = (h.contains(&j.candidate), c.contains(&j.candidate));
             relevant += 1;
-            before += u64::from(was);
-            after += u64::from(is);
-            wins += u64::from(is && !was);
-            losses += u64::from(was && !is);
+            found += u64::from(top.contains(&j.candidate));
         }
     }
+    (relevant, found)
+}
+
+pub fn replay(
+    train: &[Query],
+    holdout: &[Query],
+    champion: &Weights,
+    candidate: &Weights,
+    read: Read,
+) -> Result<Replay, StatsError> {
+    let (train_gain, _, _, _) = paired_change(train, champion, candidate);
+    let (holdout_gain, queries, wins, losses) = paired_change(holdout, champion, candidate);
+    let pairs = holdout
+        .iter()
+        .map(|q| confirmed_over_shown(q).len() as u64)
+        .sum();
+    let (relevant, champion_found) = recall_in_context(holdout, champion);
+    let (_, candidate_found) = recall_in_context(holdout, candidate);
+    let thresholdout = Thresholdout {
+        threshold: DEFAULT_THRESHOLD,
+        noise: DEFAULT_NOISE,
+        seed: read.seed,
+    };
+    let gain = thresholdout.answer(read.query, 4, train_gain, holdout_gain);
     let p = mcnemar_one_sided(wins, losses)?;
-    let no_drop = after >= before;
-    let improved = p < DELTA / TESTS;
+    let no_drop = gain >= 0.0;
+    let improved = p < DELTA / TESTS && gain > 1e-9;
     Ok(Replay {
+        queries,
+        pairs,
         relevant,
-        champion_found: before,
-        candidate_found: after,
+        champion_found,
+        candidate_found,
         wins,
         losses,
+        train_gain,
+        holdout_gain,
+        gain,
         p,
         no_drop,
         improved,
@@ -361,6 +444,8 @@ pub fn local_risk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const READ: Read = Read { query: 0, seed: 0 };
 
     fn candidate(base: f64, support: f64, position: usize) -> Candidate {
         let mut x = ZERO;
@@ -418,16 +503,16 @@ mod tests {
         let w = train(&all, L2_PENALTY);
         assert!(w[4] > 0.0);
         assert_eq!(order(&queries[0].candidates, &w)[0], 1);
-        let r = replay(&queries, &ZERO, &w).unwrap();
+        let r = replay(&queries, &queries, &ZERO, &w, READ).unwrap();
         assert!(r.passed && r.no_drop && r.candidate_found == 40);
-        let back = replay(&queries, &w, &ZERO).unwrap();
+        let back = replay(&queries, &queries, &w, &ZERO, READ).unwrap();
         assert!(!back.no_drop && !back.passed);
     }
 
     #[test]
     fn an_unchanged_ranking_does_not_pass_replay() {
         let queries = vec![query(vec![], vec![confirmed()])];
-        let r = replay(&queries, &ZERO, &ZERO).unwrap();
+        let r = replay(&queries, &queries, &ZERO, &ZERO, READ).unwrap();
         assert!(r.no_drop && !r.improved && !r.passed);
     }
 
@@ -510,15 +595,36 @@ mod tests {
     }
 
     #[test]
-    fn evidence_already_in_the_champion_context_cannot_pass_replay() {
+    fn evidence_already_in_the_champion_context_passes_when_it_moves_above_the_rest() {
         let mut q = query(vec![], vec![confirmed()]);
         q.context = 2;
         let mut w = ZERO;
         w[4] = 10.0;
         let queries = vec![q; 50];
-        let r = replay(&queries, &ZERO, &w).unwrap();
-        assert_eq!((r.wins, r.champion_found, r.candidate_found), (0, 50, 50));
-        assert!(!r.passed);
+        let r = replay(&queries, &queries, &ZERO, &w, READ).unwrap();
+        assert_eq!((r.champion_found, r.candidate_found), (50, 50));
+        assert_eq!((r.wins, r.losses, r.pairs), (50, 0, 100));
+        assert!(r.passed);
+    }
+
+    #[test]
+    fn a_gain_on_the_training_queries_that_the_holdout_does_not_show_does_not_pass() {
+        let mut w = ZERO;
+        w[4] = 10.0;
+        let trained = vec![query(vec![], vec![confirmed()]); 40];
+        let mut against = query(
+            vec![],
+            vec![Judged {
+                candidate: 0,
+                relevant: true,
+                weight: 1.0,
+            }],
+        );
+        against.context = 1;
+        let held = vec![against; 40];
+        let r = replay(&trained, &held, &ZERO, &w, READ).unwrap();
+        assert!(r.train_gain > 0.0 && r.holdout_gain < 0.0);
+        assert!(!r.no_drop && !r.passed);
     }
 
     #[test]
@@ -526,9 +632,9 @@ mod tests {
         let mut w = ZERO;
         w[4] = 10.0;
         let win = query(vec![], vec![confirmed()]);
-        let five = replay(&vec![win.clone(); 5], &ZERO, &w).unwrap();
+        let five = replay(&[], &vec![win.clone(); 5], &ZERO, &w, READ).unwrap();
         assert!(five.p < DELTA && five.p > DELTA / TESTS && !five.passed);
-        let six = replay(&vec![win; 6], &ZERO, &w).unwrap();
+        let six = replay(&[], &vec![win; 6], &ZERO, &w, READ).unwrap();
         assert!(six.p < DELTA / TESTS && six.passed);
     }
 }

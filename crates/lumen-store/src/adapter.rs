@@ -4,11 +4,24 @@ use lumen_core::Result;
 use lumen_stats::memory::{Disagreement, Shown, Target, route};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
+use serde_json::{Value, json};
 
+use crate::artefacts::{NewArtefact, promote_in};
 use crate::learning::{ClaimRecord, hash};
 use crate::memory::Trusted;
 use crate::meta::{Store, db};
 use crate::records::TraceRecord;
+
+pub const VERIFIER: &str = "verifier";
+const DEPLOYMENT: &str = "deployment";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ChampionAdapter {
+    pub artefact_id: String,
+    pub backend: String,
+    pub onnx_sha256: String,
+    pub base_model: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AdapterExample {
@@ -42,6 +55,57 @@ pub struct AdapterExport {
 }
 
 impl Store {
+    pub fn champion_adapter(&self) -> Result<Option<ChampionAdapter>> {
+        Ok(self
+            .champion_artefact(DEPLOYMENT, VERIFIER)?
+            .map(|a| ChampionAdapter {
+                backend: a.payload["backend"].as_str().unwrap_or_default().into(),
+                onnx_sha256: a.payload["onnx_sha256"].as_str().unwrap_or_default().into(),
+                base_model: a.base_model,
+                artefact_id: a.id,
+            }))
+    }
+
+    pub fn promote_adapter(&self, report: Value, now: i64) -> Result<String> {
+        let target = self.shadow_target()?.ok_or_else(|| {
+            lumen_core::Error::Invalid(
+                "no adapter is in shadow: run `lumen learn shadow set`".into(),
+            )
+        })?;
+        let base: String = self
+            .read()
+            .query_row(
+                "SELECT base_model FROM artefacts WHERE id = ?1",
+                [&target.artefact_id],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        let new = NewArtefact {
+            kind: VERIFIER,
+            scope: DEPLOYMENT,
+            base_model: &base,
+            train_labels_hash: "",
+            payload: json!({ "backend": target.backend, "onnx_sha256": target.onnx_sha256 }),
+            gate_report: Some(report),
+        };
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let id = promote_in(&tx, &new, now)?;
+        tx.execute(
+            "UPDATE artefacts SET status = 'retired', status_at = ?3
+             WHERE kind = ?1 AND scope = ?2 AND status = 'shadow'",
+            params![crate::shadow::SHADOW_KIND, DEPLOYMENT, now],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+            params![DEPLOYMENT, crate::shadow::SHADOW_KIND],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(id)
+    }
+
     pub fn adapter_examples(&self) -> Result<AdapterExport> {
         let held: HashSet<String> = self
             .holdouts()?

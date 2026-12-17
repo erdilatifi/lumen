@@ -1,3 +1,4 @@
+pub mod adapter;
 mod betting;
 mod binomial;
 pub mod calibrate;

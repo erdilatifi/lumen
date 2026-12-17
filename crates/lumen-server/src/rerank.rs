@@ -3,16 +3,19 @@ use std::sync::Arc;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::pack::{PackItem, Source, pack_with};
+use lumen_core::traits::Verifier;
 use lumen_core::types::Hit;
+use lumen_core::types::{Chunk, Verdict};
 use lumen_core::{Error, Result, now_ms};
 use lumen_stats::gate::DEFAULT_QUERY_BUDGET;
-use lumen_stats::rerank::{Candidate, SWAP_P, Weights, closed_by_noise, local_risk, order};
-use lumen_store::{Exposure, LearnSettings, RerankCandidate, TraceRecord, unit};
-use lumen_verify::request::parse;
-use lumen_verify::{Checker, Limits};
+use lumen_stats::rerank::{
+    self, Candidate, Read, Replay, SWAP_P, Weights, closed_by_noise, local_risk, order,
+};
+use lumen_store::{Exposure, LearnSettings, RerankCandidate, RerankShadow, TraceRecord, unit};
 use serde_json::{Value, json};
 
 use crate::engine::Engine;
+use crate::verify::{Evidence, check};
 
 const YEAR_MS: f64 = 365.0 * 86_400_000.0;
 
@@ -208,12 +211,12 @@ pub(crate) fn exposures(
         .collect()
 }
 
-fn replay_gate(candidate: &RerankCandidate) -> Value {
-    let r = &candidate.replay;
+fn replay_gate(r: &Replay) -> Value {
     json!({
-        "name": "replay_recall", "passed": r.passed, "relevant": r.relevant,
-        "champion_found": r.champion_found, "candidate_found": r.candidate_found,
-        "wins": r.wins, "losses": r.losses, "p": r.p,
+        "name": "replay_order", "passed": r.passed, "queries": r.queries, "pairs": r.pairs,
+        "wins": r.wins, "losses": r.losses, "gain": r.gain, "train_gain": r.train_gain,
+        "holdout_gain": r.holdout_gain, "p": r.p,
+        "relevant": r.relevant, "champion_found": r.champion_found, "candidate_found": r.candidate_found,
     })
 }
 
@@ -257,76 +260,112 @@ fn repacked(
     pack_with(&items, &pipeline.pack, &trace.query)
 }
 
-async fn supported(
-    engine: &Arc<Engine>,
-    checker: &Arc<Checker>,
-    claim: &str,
-    sources: &[Source],
-) -> Result<bool> {
-    let passages: Vec<&str> = sources.iter().map(|s| s.text.as_str()).collect();
-    if passages.is_empty() {
-        return Ok(false);
+struct Judge {
+    engine: Arc<Engine>,
+    verifier: Arc<dyn Verifier>,
+}
+
+impl Judge {
+    async fn open(engine: &Arc<Engine>) -> Result<Self> {
+        let model = engine
+            .served_verifier(&engine.config.pipeline.verify.model)
+            .await;
+        let (verifier, _) = engine.strict_verifier(&model).await?;
+        Ok(Self {
+            engine: engine.clone(),
+            verifier,
+        })
     }
-    let body = json!({ "format": lumen_verify::FORMAT, "answer": claim, "passages": passages });
-    let limits = Limits::default();
-    let request =
-        parse(body.to_string().as_bytes(), &limits).map_err(|e| Error::Invalid(e.to_string()))?;
-    let permit = engine
-        .verify_permits
-        .clone()
-        .acquire_owned()
+
+    async fn supported(
+        &self,
+        trace: &TraceRecord,
+        claim: &str,
+        sources: Vec<Source>,
+    ) -> Result<bool> {
+        if sources.is_empty() {
+            return Ok(false);
+        }
+        let chunks: HashMap<String, Chunk> = trace
+            .hits
+            .iter()
+            .map(|h| (h.chunk.id.clone(), h.chunk.clone()))
+            .collect();
+        let permit = self
+            .engine
+            .verify_permits
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        let (verifier, glossary) = (self.verifier.clone(), self.engine.config.glossary.clone());
+        let (question, claim) = (trace.query.clone(), claim.to_string());
+        let checked = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let evidence = Evidence {
+                question: &question,
+                sources: &sources,
+                chunks: &chunks,
+            };
+            lumen_verify::typed::apply(
+                check(
+                    verifier.as_ref(),
+                    0,
+                    &claim,
+                    (0, claim.len()),
+                    evidence,
+                    false,
+                ),
+                &glossary,
+                &lumen_verify::typed::SHIPPED,
+            )
+        })
         .await
         .map_err(|e| Error::Storage(e.to_string()))?;
-    let checker = checker.clone();
-    let outcome = tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        checker.check(&request, &limits)
-    })
-    .await
-    .map_err(|e| Error::Storage(e.to_string()))?
-    .map_err(|e| Error::Invalid(e.to_string()))?;
-    let sentences = outcome.report.sentences;
-    Ok(!sentences.is_empty()
-        && sentences.iter().all(|s| {
-            serde_json::to_value(s.verdict).is_ok_and(|v| v.as_str() == Some("supported"))
-        }))
+        Ok(checked.verdict == Verdict::Supported)
+    }
+
+    async fn release(
+        &self,
+        claim: &lumen_store::ClaimRecord,
+        weights: &Weights,
+        pipeline: &PipelineConfig,
+    ) -> Result<Option<bool>> {
+        let store = &self.engine.store;
+        let shown = store.exposures(&claim.trace_id)?;
+        let Some(trace) = store.trace(&claim.trace_id)? else {
+            return Ok(None);
+        };
+        if shown.is_empty() {
+            return Ok(None);
+        }
+        let sources = repacked(&trace, &shown, weights, pipeline);
+        Ok(Some(
+            self.supported(&trace, &claim.claim_text, sources).await?,
+        ))
+    }
 }
 
 async fn end_to_end(
     engine: &Arc<Engine>,
     candidate: &RerankCandidate,
+    held: &[String],
     noise: f64,
     alpha: f64,
 ) -> Result<Value> {
-    let Some(held) = engine
-        .store
-        .take_holdout_query(&candidate.scope, DEFAULT_QUERY_BUDGET)?
-    else {
-        return Ok(refused("G3_holdout_missing_or_spent"));
-    };
     let trusted: HashMap<String, bool> = engine.store.trusted_labels()?.into_iter().collect();
-    let model = engine.config.pipeline.verify.model.clone();
-    let (verifier, sha256) = engine.strict_verifier(&model).await?;
-    let mut checker = Checker::new(verifier, sha256);
-    checker.glossary = engine.config.glossary.clone();
-    let checker = Arc::new(checker);
+    let judge = Judge::open(engine).await?;
     let pipeline = engine.pipeline(None)?;
     let (mut errors, mut released, mut checked) = (0_u64, 0_u64, 0_u64);
     for id in held {
-        let (Some(label), Some(claim)) = (trusted.get(&id).copied(), engine.store.claim(&id)?)
-        else {
+        let (Some(label), Some(claim)) = (trusted.get(id).copied(), engine.store.claim(id)?) else {
             continue;
         };
-        let shown = engine.store.exposures(&claim.trace_id)?;
-        let Some(trace) = engine.store.trace(&claim.trace_id)? else {
+        let Some(out) = judge.release(&claim, &candidate.weights, &pipeline).await? else {
             continue;
         };
-        if shown.is_empty() {
-            continue;
-        }
-        let sources = repacked(&trace, &shown, &candidate.weights, &pipeline);
         checked += 1;
-        if supported(engine, &checker, &claim.claim_text, &sources).await? {
+        if out {
             released += 1;
             errors += u64::from(!label);
         }
@@ -339,35 +378,113 @@ async fn end_to_end(
     }))
 }
 
+async fn evaluate(
+    engine: &Arc<Engine>,
+    candidate: &RerankCandidate,
+    settings: &LearnSettings,
+    noise: f64,
+) -> Result<(bool, Vec<Value>)> {
+    if closed_by_noise(noise, settings.alpha) {
+        let gate = json!({ "name": "G3_noise_charge", "passed": false, "value": noise, "bound": settings.alpha });
+        return Ok((false, vec![refused("replay_not_run"), gate]));
+    }
+    let Some(read) = engine
+        .store
+        .take_holdout_query(&candidate.scope, DEFAULT_QUERY_BUDGET)?
+    else {
+        return Ok((false, vec![refused("replay_holdout_missing_or_spent")]));
+    };
+    let replay = candidate.replay(Read {
+        query: read.query,
+        seed: read.seed,
+    })?;
+    let first = replay_gate(&replay);
+    if !replay.passed {
+        return Ok((false, vec![first, refused("G3_not_run")]));
+    }
+    let risk = end_to_end(engine, candidate, &read.claims, noise, settings.alpha).await?;
+    Ok((risk["passed"].as_bool() == Some(true), vec![first, risk]))
+}
+
+async fn live_check(engine: &Arc<Engine>, shadow: &RerankShadow) -> Result<(Option<bool>, Value)> {
+    let scope = &shadow.artefact.scope;
+    let queries = engine
+        .store
+        .live_rerank_queries(scope, shadow.artefact.status_at)?;
+    let replay = rerank::replay(
+        &[],
+        &queries,
+        &shadow.champion,
+        &shadow.weights,
+        Read { query: 0, seed: 0 },
+    )
+    .map_err(|e| Error::Storage(e.to_string()))?;
+    let held =
+        (replay.queries > 0).then_some(replay.holdout_gain >= 0.0 && replay.losses <= replay.wins);
+    Ok((
+        held,
+        json!({
+            "name": "G5_shadow", "passed": held, "answers": shadow.answers,
+            "queries": replay.queries, "wins": replay.wins, "losses": replay.losses,
+            "gain": replay.holdout_gain,
+        }),
+    ))
+}
+
 pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Vec<Value>> {
     engine.store.refresh_chunk_support()?;
     let noise = engine.store.noise_charge(settings)?;
+    let now = now_ms();
     let mut reports = Vec::new();
-    for candidate in engine.store.rerank_candidates()? {
-        let replay = replay_gate(&candidate);
-        let risk = if !candidate.replay.passed {
-            refused("G3_not_run")
-        } else if closed_by_noise(noise, settings.alpha) {
-            json!({ "name": "G3_noise_charge", "passed": false, "value": noise, "bound": settings.alpha })
-        } else {
-            end_to_end(engine, &candidate, noise, settings.alpha).await?
+    for shadow in engine.store.reranker_shadows()? {
+        if !shadow.ready(now) {
+            continue;
+        }
+        let (verdict, gate) = live_check(engine, &shadow).await?;
+        let Some(kept) = verdict else {
+            continue;
         };
-        let passed = candidate.replay.passed && risk["passed"].as_bool() == Some(true);
+        engine.store.finish_reranker_shadow(&shadow, kept, now)?;
+        let scope = &shadow.artefact.scope;
+        engine.store.record_event(
+            scope,
+            if kept {
+                "promoted"
+            } else {
+                "reranker_rejected"
+            },
+            &json!({ "artefact": shadow.artefact.id, "kind": "reranker", "gate": gate }),
+            now,
+        )?;
+        reports.push(json!({ "scope": scope, "report": { "kind": "reranker", "passed": kept, "gates": [gate] } }));
+    }
+    let staged: HashSet<String> = engine
+        .store
+        .reranker_shadows()?
+        .into_iter()
+        .map(|s| s.artefact.scope)
+        .collect();
+    for candidate in engine.store.rerank_candidates()? {
+        if staged.contains(&candidate.scope) {
+            continue;
+        }
+        let (passed, gates) = evaluate(engine, &candidate, settings, noise).await?;
         let report = json!({
             "kind": "reranker", "passed": passed, "train_pairs": candidate.train_pairs,
-            "weights": candidate.weights, "gates": [replay, risk],
+            "weights": candidate.weights, "gates": gates,
         });
-        let now = now_ms();
         if passed {
-            let id = engine
+            if let Some(id) = engine
                 .store
-                .promote_artefact(&candidate.artefact(report.clone()), now)?;
-            engine.store.record_event(
-                &candidate.scope,
-                "promoted",
-                &json!({ "artefact": id, "kind": "reranker" }),
-                now,
-            )?;
+                .stage_reranker(&candidate, report.clone(), now)?
+            {
+                engine.store.record_event(
+                    &candidate.scope,
+                    "reranker_shadowing",
+                    &json!({ "artefact": id, "kind": "reranker" }),
+                    now,
+                )?;
+            }
         } else {
             engine
                 .store
