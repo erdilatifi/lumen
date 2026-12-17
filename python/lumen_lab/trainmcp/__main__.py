@@ -1,5 +1,3 @@
-"""`python -m lumen_lab.trainmcp`: the stdio MCP server."""
-
 from __future__ import annotations
 
 import contextlib
@@ -17,7 +15,6 @@ INSTRUCTIONS = (
 
 
 def quiet(function: Callable[..., Any], tools: Tools, error_type: type[Exception]) -> Callable[..., Any]:
-    """Keeps client-library prints off stdout, which carries the protocol, and tokens out of errors."""
 
     @functools.wraps(function)
     def call(*args: Any, **kwargs: Any) -> Any:

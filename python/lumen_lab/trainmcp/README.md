@@ -7,8 +7,12 @@ A local stdio MCP server that starts checker training on the free T4s of Kaggle 
 | `providers_status` | Which services are set up, and the Kaggle GPU hours left. Lightning's balance is not in its SDK. |
 | `submit` | Starts a script on `kaggle` or `lightning` under a run name, with a config and a time limit (3 h by default, 12 h at most). |
 | `status`, `logs` | The service's state, the run's lock holder, and the last log lines with tokens removed. |
-| `fetch_outputs` | Downloads the finished files into `.lumen/trainmcp/<run>`. |
+| `fetch_outputs` | Downloads the finished files into `.lumen/trainmcp/<run>`, or into a folder under `.lumen/trainmcp/`. Nothing is ever run. |
 | `stop` | Stops the job. Kaggle has no stop call, so the job stops itself at its next lock check, within about a minute. |
+
+## What leaves the laptop
+
+`submit` uploads the entry script, the `include` files and the requirements file, and nothing else. Each must lie under the folder the server was started in, and none may sit in a hidden folder or be a hidden file (`.ssh`, `.kaggle`, `.env`), so a prompt-injected agent cannot send credentials away. A file that holds a token pattern is refused as well.
 
 ## One run, one writer
 
@@ -100,14 +104,14 @@ Colab is driven by Google's own [colab-mcp](https://github.com/googlecolab/colab
   "mcpServers": {
     "colab-mcp": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/googlecolab/colab-mcp@b85ab6ec5206e06fdd289ff4ff3f9c4ee767b422", "colab-mcp"],
+      "args": ["--exclude-newer", "2026-12-17T00:00:00Z", "--from", "git+https://github.com/googlecolab/colab-mcp@b85ab6ec5206e06fdd289ff4ff3f9c4ee767b422", "colab-mcp"],
       "timeout": 30000
     }
   }
 }
 ```
 
-`uvx` resolves its dependencies at install time, so this pins the server's code, not its libraries.
+`uvx` ignores colab-mcp's own `uv.lock` and resolves its libraries when it installs. `--exclude-newer` freezes that resolution to the set that was scanned on 2026-12-17. The one known advisory in that set, `fastmcp` 2.14.5, is assessed in [the plan](../../../docs/plans/2026-12-multicloud-training.md#colab-mcp-supply-chain-decision-2026-12-17). Do not override `fastmcp` to 3.x: colab-mcp then stops setting its session state.
 
 Rules on the free tier:
 

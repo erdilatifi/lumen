@@ -1,5 +1,3 @@
-"""Packs a job into one Python script, the form both services accept without an upload step."""
-
 from __future__ import annotations
 
 import base64
@@ -28,7 +26,6 @@ if code:
 
 
 def check_config(value: object, where: str = "config") -> None:
-    """A config is uploaded with the job, so it must never carry a credential."""
     if isinstance(value, dict):
         for key, item in value.items():
             if SECRET_KEY.search(str(key)):

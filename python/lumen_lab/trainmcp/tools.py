@@ -1,5 +1,3 @@
-"""What the MCP tools do, apart from the protocol, so it can be tested with fake clients."""
-
 from __future__ import annotations
 
 import json
@@ -34,15 +32,26 @@ class Tools:
         store: Callable[[str], jobside.Store] = jobside.HubStore,
         env: Mapping[str, str] | None = None,
         home: Path | None = None,
+        root: Path | None = None,
     ) -> None:
         self.providers: Mapping[str, Provider] = providers or {"kaggle": Kaggle(), "lightning": Lightning()}
         self.store = store
         self.env = os.environ if env is None else env
         self.home = home or Path.home()
+        self.root = (root or Path.cwd()).resolve()
 
     @property
     def state_dir(self) -> Path:
         return Path(self.env.get("LUMEN_TRAINMCP_HOME") or self.home / ".lumen-trainmcp")
+
+    def _inside(self, path: str, base: Path | None = None) -> Path:
+        base = base or self.root
+        resolved = (base / path).resolve()
+        if not resolved.is_relative_to(base):
+            raise ValueError(f"{path!r} is outside the working folder")
+        if base == self.root and any(part.startswith(".") for part in resolved.relative_to(base).parts):
+            raise ValueError(f"{path!r} is in a hidden folder or file, where credentials live")
+        return resolved
 
     def _jobs(self) -> dict[str, dict[str, str]]:
         path = self.state_dir / "jobs.json"
@@ -106,13 +115,16 @@ class Tools:
         }
         script = bundle(
             job,
-            Path(entry_script),
-            [Path(p) for p in include or []],
-            Path(requirements) if requirements else None,
+            self._inside(entry_script),
+            [self._inside(p) for p in include or []],
+            self._inside(requirements) if requirements else None,
         )
         lock = self._lock(run, job_id, provider)
         if not lock.acquire(RESERVE):
-            raise ValueError(f"run {run!r} is held by {lock.live_holder()}; stop that job or wait for it")
+            holder = lock.live_holder()
+            if holder is None:
+                raise ValueError(f"could not take the lock for run {run!r}; try again")
+            raise ValueError(f"run {run!r} is held by {holder}; stop that job or wait for it")
         try:
             service.submit(ref, script, max_seconds, options)
         except BaseException:
@@ -121,7 +133,9 @@ class Tools:
         jobs = self._jobs()
         jobs[job_id] = {"provider": provider, "run": run, "ref": ref}
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        (self.state_dir / "jobs.json").write_text(json.dumps(jobs, indent=2), encoding="utf-8")
+        pending = self.state_dir / "jobs.json.tmp"
+        pending.write_text(json.dumps(jobs, indent=2), encoding="utf-8")
+        pending.replace(self.state_dir / "jobs.json")
         return {"job_id": job_id, "ref": ref}
 
     def status(self, job_id: str) -> dict[str, Any]:
@@ -135,9 +149,9 @@ class Tools:
         return "\n".join(lines[-max(1, tail) :])
 
     def fetch_outputs(self, job_id: str, dest: str | None = None) -> dict[str, Any]:
-        """Downloads `runs/<run>/done/` from the state repository, and Kaggle's own output files."""
         job, service = self._job(job_id)
-        folder = Path(dest) if dest else Path(".lumen") / "trainmcp" / job["run"]
+        base = self.root / ".lumen" / "trainmcp"
+        folder = self._inside(dest or job["run"], base)
         folder.mkdir(parents=True, exist_ok=True)
         store = self.store(self.env["LUMEN_TRAIN_STATE_REPO"])
         hub = store.download(job["run"], folder) if isinstance(store, jobside.HubStore) else []

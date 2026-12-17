@@ -1,5 +1,3 @@
-"""The two services the server can drive. The client libraries are imported only when first used."""
-
 from __future__ import annotations
 
 import base64
@@ -13,6 +11,7 @@ from typing import Any, Protocol
 
 IMAGE = "pytorch/pytorch:2.7.1-cuda12.6-cudnn9-runtime"
 COMMAND_LIMIT = 120_000
+RUNTIME_SLACK = 10 * 60
 
 
 class Provider(Protocol):
@@ -22,14 +21,10 @@ class Provider(Protocol):
     def status(self, ref: str) -> str: ...
     def logs(self, ref: str) -> str: ...
     def outputs(self, ref: str, dest: Path) -> list[str]: ...
-    def stop(self, ref: str) -> bool:
-        """True if the service killed the job. False if only the job itself can end it."""
-        ...
+    def stop(self, ref: str) -> bool: ...
 
 
 class Kaggle:
-    """The official `kaggle` package. A job is a private script kernel on T4."""
-
     def __init__(self, api: Any = None) -> None:
         self._api = api
 
@@ -66,7 +61,7 @@ class Kaggle:
             current = self.status(ref).lower()
         except Exception:
             current = ""
-        if "running" in current or "queued" in current:
+        if any(state in current for state in ("running", "queued", "new_script", "cancel_requested")):
             raise ValueError(f"kernel {ref} is still {current}; a push would replace it")
         metadata = {
             "id": ref,
@@ -112,8 +107,6 @@ class Kaggle:
 
 
 class Lightning:
-    """The official `lightning-sdk`. A job runs one command in a container on one T4."""
-
     def __init__(self, job: Any = None, machine: Any = None) -> None:
         self._job = job
         self._machine = machine
@@ -141,7 +134,6 @@ class Lightning:
         command = f"echo {packed} | base64 -d | gunzip > /tmp/lumen_job.py && python /tmp/lumen_job.py"
         if len(command) > COMMAND_LIMIT:
             raise ValueError("the job is too large for one command; keep data in the Hub data repository")
-        # HF_TOKEN is not passed here: the job reads the teamspace secret, so no token enters the job spec.
         job.run(
             name=ref,
             machine=machine,
@@ -150,6 +142,7 @@ class Lightning:
             teamspace=os.environ.get("LIGHTNING_TEAMSPACE"),
             interruptible=False,
             max_run_attempts=1,
+            max_runtime=max_seconds + RUNTIME_SLACK,
         )
 
     def status(self, ref: str) -> str:

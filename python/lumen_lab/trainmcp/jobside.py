@@ -1,13 +1,3 @@
-"""The checkpoint lock and the job runner.
-
-This one file is shipped into every job, so it uses only the standard library and, lazily, huggingface_hub.
-It also runs on the laptop, where the MCP server takes the same lock before it starts anything.
-
-The lock is section 2 of docs/plans/2026-12-multicloud-training.md: `runs/<run>/lock.json` in a private
-Hugging Face model repository, changed only with `create_commit(parent_commit=...)`, which fails if the
-branch moved since it was read.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,7 +22,7 @@ Files = Mapping[str, "bytes | Path"]
 
 
 class Conflict(Exception):
-    """The branch moved between the read and the commit."""
+    pass
 
 
 class Store(Protocol):
@@ -42,8 +32,6 @@ class Store(Protocol):
 
 
 class HubStore:
-    """A private model repository. The token comes from HF_TOKEN or the `hf auth login` file."""
-
     def __init__(self, repo_id: str) -> None:
         from huggingface_hub import HfApi
 
@@ -53,7 +41,6 @@ class HubStore:
     def head(self) -> str:
         info = self.api.repo_info(self.repo_id, repo_type="model", revision="main")
         if not info.private:
-            # Every lock and checkpoint call starts here, so weights never reach a public repository.
             raise RuntimeError(f"{self.repo_id} is not private; trained weights must stay private")
         return str(info.sha)
 
@@ -67,7 +54,6 @@ class HubStore:
         return Path(local).read_bytes()
 
     def download(self, run: str, dest: Path) -> list[str]:
-        """The finished files of one run. Checkpoints stay on the Hub: they are gigabytes."""
         patterns = [f"runs/{run}/done/*", f"runs/{run}/latest.json"]
         self.api.snapshot_download(self.repo_id, allow_patterns=patterns, local_dir=dest)
         return sorted(p.relative_to(dest).as_posix() for p in (dest / "runs" / run).rglob("*") if p.is_file())
@@ -86,8 +72,6 @@ class HubStore:
 
 
 class Lock:
-    """The lock on one run name, held by one job."""
-
     def __init__(
         self,
         store: Store,
@@ -116,7 +100,6 @@ class Lock:
         decide: Callable[[dict[str, Any] | None], dict[str, Any] | None],
         files: Files | None = None,
     ) -> bool:
-        """Commits the record `decide` returns, with `files`, onto the head it read. None refuses."""
         for _ in range(ATTEMPTS):
             head = self.store.head()
             record = decide(self.read(head))
@@ -151,11 +134,6 @@ class Lock:
         return self._write(decide)
 
     def commit(self, files: Mapping[str, bytes | Path] | None = None) -> bool:
-        """Renews the lock and lands `files` (paths under `runs/<run>/`) in the same commit.
-
-        False, with nothing written, if another job holds the run. A training script calls this for
-        its checkpoints.
-        """
 
         def decide(lock: dict[str, Any] | None) -> dict[str, Any] | None:
             return self._record(lock, TTL) if lock and lock["holder"] == self.holder else None
@@ -163,14 +141,12 @@ class Lock:
         return self._write(decide, {f"runs/{self.run}/{k}": v for k, v in (files or {}).items()})
 
     def state(self) -> str:
-        """`ok`, `stop` (someone asked this job to stop) or `lost` (another job holds the run)."""
         lock = self.read()
         if not lock or lock["holder"] != self.holder:
             return "lost"
         return "stop" if lock.get("stop") else "ok"
 
     def request_stop(self, release: bool = False) -> bool:
-        """Marks the holder's job to stop. `release` also frees the run, for a job already killed."""
 
         def decide(lock: dict[str, Any] | None) -> dict[str, Any] | None:
             if not lock or lock["holder"] != self.holder:
@@ -189,7 +165,6 @@ class Lock:
 
 
 def _end(child: subprocess.Popen[bytes]) -> None:
-    """Asks the entry script and its own children to stop, then kills them."""
     if sys.platform != "win32":
         os.killpg(child.pid, signal.SIGTERM)
     else:
@@ -213,10 +188,6 @@ def supervise(
     poll: float = POLL,
     stopping: threading.Event | None = None,
 ) -> int:
-    """Runs the entry script only while this job holds the lock. Returns its exit code.
-
-    0 without running anything if the run is held elsewhere or was stopped before it began.
-    """
     if not lock.acquire():
         print(f"lumen: run {lock.run} is held by {lock.live_holder()}; not starting", flush=True)
         return 0
@@ -231,7 +202,6 @@ def supervise(
     checked = time.monotonic()
     try:
         while child.poll() is None:
-            # Wake every second so a finished script frees the GPU at once; read the lock every `poll`.
             if stopping.wait(min(poll, 1.0)):
                 reason = "the service asked the job to stop"
             elif lock.now() - started >= max_seconds:
@@ -278,7 +248,6 @@ def _hub_token_from_kaggle() -> None:
 
 
 def main(work: Path) -> int:
-    """The entry point inside a job: `work` holds job.json, the entry script and its files."""
     job = json.loads((work / "job.json").read_text(encoding="utf-8"))
     _hub_token_from_kaggle()
     if not os.environ.get("HF_TOKEN"):

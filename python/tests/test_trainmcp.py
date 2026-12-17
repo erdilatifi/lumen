@@ -1,5 +1,3 @@
-"""The training MCP, with fake services and a fake Hub. Nothing here opens a connection."""
-
 from __future__ import annotations
 
 import ast
@@ -16,15 +14,13 @@ import pytest
 
 from lumen_lab.trainmcp import config, jobside
 from lumen_lab.trainmcp.bundle import bundle, check_config
-from lumen_lab.trainmcp.providers import Kaggle, Lightning
+from lumen_lab.trainmcp.providers import RUNTIME_SLACK, Kaggle, Lightning
 from lumen_lab.trainmcp.tools import Tools, redact
 
 SENTINEL = "hf_" + "s" * 34
 
 
 class FakeStore:
-    """The one property the lock needs: a commit fails when the head is not the parent it names."""
-
     def __init__(self) -> None:
         self.versions: list[dict[str, bytes]] = [{}]
         self.race: dict[str, bytes] | None = None
@@ -133,7 +129,7 @@ def test_supervise_kills_the_script(tmp_path: Path, cause: str) -> None:
 
         def state(self) -> str:
             self.calls += 1
-            if self.calls == 1:  # the check before the script starts
+            if self.calls == 1:
                 return super().state()
             if cause == "lost":
                 store.versions.append({"runs/r/lock.json": record("b", 9999)})
@@ -229,7 +225,7 @@ def tools(tmp_path: Path, store: FakeStore, **services: FakeService) -> Tools:
         "LUMEN_TRAINMCP_HOME": str(tmp_path / "home"),
     }
     providers = {"kaggle": FakeService(), "lightning": FakeService(), **services}
-    return Tools(providers, lambda repo: store, env, tmp_path)
+    return Tools(providers, lambda repo: store, env, tmp_path, tmp_path)
 
 
 def test_two_services_never_hold_one_run(tmp_path: Path) -> None:
@@ -242,8 +238,9 @@ def test_two_services_never_hold_one_run(tmp_path: Path) -> None:
         server.submit("lightning", "teacher", str(entry))
     assert server.status(first["job_id"])["lock_holder"] == first["job_id"]
     assert server.logs(first["job_id"], tail=2) == "token [redacted]\nlast"
-    fetched = server.fetch_outputs(first["job_id"], str(tmp_path / "out"))
+    fetched = server.fetch_outputs(first["job_id"], "out")
     assert fetched["service"] == ["out.json"]
+    assert Path(fetched["folder"]) == tmp_path / ".lumen" / "trainmcp" / "out"
     assert "stop requested" in server.stop(first["job_id"])
     with pytest.raises(ValueError, match="held by"):
         server.submit("lightning", "teacher", str(entry))
@@ -308,9 +305,10 @@ def test_kaggle_pushes_a_private_t4_kernel_and_never_replaces_a_running_one(monk
     assert kaggle.quota().startswith("18.0 of 30")
     assert kaggle.outputs(ref, Path(".")) == ["page-None", "page-2"]
     assert not kaggle.stop(ref)
-    api.state = "RUNNING"
-    with pytest.raises(ValueError, match="still running"):
-        kaggle.submit(ref, "pass\n", 60, {})
+    for state in ("RUNNING", "QUEUED", "NEW_SCRIPT"):
+        api.state = state
+        with pytest.raises(ValueError, match="still"):
+            kaggle.submit(ref, "pass\n", 60, {})
 
 
 def test_lightning_runs_one_t4_without_passing_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -332,6 +330,7 @@ def test_lightning_runs_one_t4_without_passing_a_token(monkeypatch: pytest.Monke
     lightning = Lightning(FakeJob, "T4")
     lightning.submit("lumen-a", "print(1)\n", 60, {})
     assert seen["machine"] == "T4" and not seen["interruptible"] and "env" not in seen
+    assert seen["max_runtime"] == 60 + RUNTIME_SLACK
     packed = seen["command"].split()[1]
     assert gzip.decompress(base64.b64decode(packed)) == b"print(1)\n"
     assert SENTINEL not in json.dumps(seen)
@@ -350,3 +349,25 @@ def test_server_registers_the_six_tools(tmp_path: Path) -> None:
     assert names == {"providers_status", "submit", "status", "logs", "fetch_outputs", "stop"}
     with pytest.raises(Exception, match="unknown job"):
         asyncio.run(server.call_tool("status", {"job_id": "nope"}))
+
+
+def test_only_files_under_the_working_folder_leave_the_laptop_and_outputs_stay_in_their_folder(tmp_path: Path) -> None:
+    project, outside = tmp_path / "project", tmp_path / "outside"
+    for folder in (project, outside, project / ".ssh"):
+        folder.mkdir()
+    entry = project / "train.py"
+    entry.write_text("pass\n")
+    (outside / "id_rsa").write_text("private\n")
+    (project / ".ssh" / "key").write_text("private\n")
+    (project / ".env").write_text("A=1\n")
+    server = tools(tmp_path, FakeStore())
+    server.root = project.resolve()
+    for leaked in (outside / "id_rsa", project / ".ssh" / "key", project / ".env", Path("..") / "outside" / "id_rsa"):
+        with pytest.raises(ValueError, match=r"outside|hidden"):
+            server.submit("kaggle", "r", str(entry), include=[str(leaked)])
+    with pytest.raises(ValueError, match="outside"):
+        server.submit("kaggle", "r", str(outside / "id_rsa"))
+    job = server.submit("kaggle", "r", str(entry))
+    for escape in ("..", "../..", str(outside)):
+        with pytest.raises(ValueError, match="outside"):
+            server.fetch_outputs(job["job_id"], escape)

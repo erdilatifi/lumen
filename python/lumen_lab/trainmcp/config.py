@@ -1,5 +1,3 @@
-"""Which services are set up. Only the presence of a credential is read, never its value."""
-
 from __future__ import annotations
 
 import os
