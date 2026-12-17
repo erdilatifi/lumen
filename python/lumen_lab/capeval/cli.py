@@ -51,6 +51,7 @@ def cmd(args: argparse.Namespace) -> None:
         return
     if args.smoke:
         os.environ[rivals.REPEAT] = "1"
+    before = conformance.guarded_hashes()
     for run in modules(args.job):
         for result in run(binary, out, args.smoke)["comparisons"]:
             ran = [r["name"] for r in result["rivals"] if r["status"] == "ok"]
@@ -58,6 +59,8 @@ def cmd(args: argparse.Namespace) -> None:
                 f"{r['name']}: {r['status']}: {r.get('detail', '')}" for r in result["rivals"] if r["status"] != "ok"
             ]
             print(f"{result['comparison']} lumen={result['lumen']} rivals ran: {ran} not run: {skipped}")
+    if conformance.guarded_hashes() != before:
+        raise SystemExit(f"the {args.job} job changed a frozen label or reference file")
 
 
 def register(sub: Any) -> None:

@@ -14,7 +14,7 @@ from lumen_lab.paths import ROOT
 RESULTS = "benchmarks/results/capeval"
 SEEDS = (0, 1, 2, 3, 4)
 PREREG = "docs/prereg/2026-12-16-capability-eval.md"
-MAX_QUOTED = 200
+MAX_QUOTED = 40
 
 
 def relative(path: Path) -> str:

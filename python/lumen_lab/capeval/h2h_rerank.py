@@ -141,7 +141,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         units: dict[str, list[stats.Unit]] = {}
         for key, values in hits[main].items():
             if key.startswith("all|"):
-                units.setdefault(key.split("|", 1)[1], []).extend(zip(values, best["units"][key], strict=True))
+                units.setdefault(key.split("|")[1], []).extend(zip(values, best["units"][key], strict=True))
         return units
 
     result = compare.comparison(

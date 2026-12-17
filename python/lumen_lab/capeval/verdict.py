@@ -1,3 +1,4 @@
+import json
 import math
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -225,13 +226,28 @@ def capability_rows(
     return out, words
 
 
+def addenda() -> list[str]:
+    return sorted(p.name for p in (ROOT / "docs" / "prereg").glob("*-capability-eval-addendum*.md"))
+
+
+def findings(found: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    return [
+        f"- {check}: {step['finding']}"
+        for check, result in sorted(found.items())
+        for step in result.get("steps", [])
+        if step.get("finding")
+    ]
+
+
 def header(directory: Path, found: Mapping[str, Any], unchanged: bool | None) -> list[str]:
     files = sorted(directory.glob("*.json"))
     provenance = [v["provenance"] for v in (common.read_json(p) for p in files) if "provenance" in v]
     commits = sorted({p["commit"] for p in provenance}) or ["unknown"]
     runs = sorted({p["run_id"] for p in provenance}) or ["unknown"]
     ledger = directory / "reads.jsonl"
-    reads = len(ledger.read_text(encoding="utf-8").splitlines()) if ledger.is_file() else 0
+    lines_read = ledger.read_text(encoding="utf-8").splitlines() if ledger.is_file() else []
+    reads = len(lines_read)
+    beyond_dev = sum(json.loads(line).get("tier") != "dev" for line in lines_read if line)
     frozen = "not checked" if unchanged is None or not found else ("yes" if unchanged else "no")
     smoke = any(p.get("smoke") for p in provenance)
     lines = [f"Capability evaluation, {datetime.now(UTC).date().isoformat()}"]
@@ -239,9 +255,11 @@ def header(directory: Path, found: Mapping[str, Any], unchanged: bool | None) ->
         lines.append("SMOKE RUN: tiny inputs, one seed. No number below may be quoted.")
     return [
         *lines,
-        f"Commit: {', '.join(commits)}   Workflow run: {', '.join(runs)}   Prereg: {common.PREREG} (+ addenda: none)",
+        f"Commit: {', '.join(commits)}   Workflow run: {', '.join(runs)}   Prereg: {common.PREREG} "
+        f"(+ addenda: {', '.join(addenda()) or 'none'})",
         "Hardware: GitHub ubuntu-latest, cgroup cap 5,800 MB and 4 CPUs",
-        f"Data: dev only; reads ledger lines added: {reads}; frozen-set hashes unchanged: {frozen}",
+        f"Data: dev only; reads ledger lines added: {reads} ({beyond_dev} outside the dev tier); "
+        f"frozen-set hashes unchanged: {frozen}",
     ]
 
 
@@ -293,6 +311,7 @@ def render(directory: Path) -> str:
         "## Rivals not run\n\n" + ("\n".join(not_run_rows(judged)) or "None."),
         "## Where Lumen goes beyond the rivals\n\n" + "\n".join(beyond(judged)),
         "## Where Lumen trails\n\n" + ("\n".join(trails) or "No comparison."),
+        "## Findings recorded\n\n" + ("\n".join(findings(found)) or "None."),
         "## What this cannot show\n\n" + "\n".join(f"- {line}" for line in LIMITS),
         "## Reading\n\nNot written yet.",
     ]

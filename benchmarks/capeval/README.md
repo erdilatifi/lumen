@@ -44,6 +44,8 @@ Versions, licences and scan verdicts are in [LICENSES.md](LICENSES.md).
 
 ## The adapter comparison
 
+Changes to the fixed rules are in `docs/prereg/2026-12-17-capability-eval-addendum-1.md`: C14 follows the design's fp32 fallback, and the floors of H-G and H-J are the swaps and human sets only. A scored run takes both floor sets whole and stops otherwise; the 10-row sets are smoke only.
+
 H-G and H-J need a checked rehearsal pack and a Fisher file, in `CAPEVAL_REHEARSAL_PACK` and `CAPEVAL_FISHER`; the `adapter` job builds both. Without them a scored run records both as `not run (not built)`, and C14 cannot check the quantised export.
 
 ## Data

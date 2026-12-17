@@ -18,6 +18,7 @@ from lumen_lab.paths import ROOT
 
 MODES = ("head", "bitfit", "lora")
 GAP = 0.6
+FLOOR_ROWS = {"swaps": 106, "human": 100}
 STATIC = (
     ("hhem", "checkers"),
     ("minicheck-roberta", "checkers"),
@@ -104,6 +105,13 @@ def floor_rows() -> dict[str, list[Row]]:
     return out
 
 
+def whole_floors(floors: dict[str, list[Row]]) -> dict[str, list[Row]]:
+    sizes = {name: len(rows) for name, rows in floors.items()}
+    if sizes != FLOOR_ROWS:
+        raise RuntimeError(f"the floor sets are not whole: {sizes}, wanted {FLOOR_ROWS}")
+    return floors
+
+
 def cli_train(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-c", "from lumen_lab.cli import main; main()", "learn", *args],
@@ -135,6 +143,7 @@ def learned_lumen(
             tried.append({"mode": mode, "error": done.stderr.strip().splitlines()[-1][:200]})
             continue
         found = json.loads(report.read_text(encoding="utf-8"))
+        backend_record = json.loads((folder / "backend.json").read_text(encoding="utf-8"))
         gated = gate.run(binary, f"onnx:{folder}")
         passed = bool(gated["floor_sets_passed"])
         tried.append(
@@ -144,6 +153,7 @@ def learned_lumen(
                 "g1": gated["g1"],
                 "g2": gated["g2"],
                 "parity": found.get("parity"),
+                "quantized": backend_record["export"]["quantized"],
                 "peak_rss_any_stage_bytes": found.get("peak_rss_any_stage_bytes"),
             }
         )
@@ -206,7 +216,7 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
         {"premise": text[(c.subset, c.index)][0], "claim": text[(c.subset, c.index)][1], "label": float(c.label)}
         for c in eval_claims
     ]
-    floors = floor_rows()
+    floors = floor_rows() if smoke else whole_floors(floor_rows())
     exercise: list[Row] = []
     if smoke:
         floors = {k: v[:10] for k, v in floors.items()}
@@ -306,6 +316,7 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
         {
             "mode": accepted.get("mode"),
             "parity": accepted.get("parity"),
+            "quantized": accepted.get("quantized"),
             "peak_rss_any_stage_bytes": accepted.get("peak_rss_any_stage_bytes"),
             "smoke": smoke,
         },

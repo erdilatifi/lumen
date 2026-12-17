@@ -119,8 +119,14 @@ def test_the_leak_scan_finds_a_quoted_dataset_row(tmp_path: Path) -> None:
     row = "a long dataset sentence " * 12
     common.write_json(tmp_path / "x.json", {"quoted": row})
     assert common.leaked_rows(tmp_path, [row])
-    common.write_json(tmp_path / "x.json", {"quoted": row[:100]})
+    common.write_json(tmp_path / "x.json", {"quoted": row[:30]})
     assert not common.leaked_rows(tmp_path, [row])
+
+
+def test_the_leak_scan_finds_a_short_claim(tmp_path: Path) -> None:
+    claim = "The committee approved the budget for the new library wing."
+    common.write_json(tmp_path / "x.json", {"note": claim, "other": "Both arms redact the same claim texts."})
+    assert common.leaked_rows(tmp_path, [claim, "a long document " * 30])
 
 
 def test_a_pending_check_counts_as_not_built_and_a_failure_wins() -> None:
@@ -195,3 +201,44 @@ def test_a_rival_is_run_twice_when_the_repeat_check_is_on(monkeypatch: pytest.Mo
 
     assert reply["value"] == 1
     assert rivals.repeats == {"classic:labels": False}
+
+
+PARITY_MISS = {"spearman": 0.9985, "max_gap": 0.039, "passed": False, "shipped": "fp32"}
+
+
+def test_an_int8_miss_with_the_exact_fp32_shipped_passes_and_records_the_finding() -> None:
+    outcome = conformance.shipped_export(PARITY_MISS, "none")
+    assert outcome.status == conformance.PASS
+    assert "0.0390" in outcome.finding and "fp32" in outcome.finding
+
+
+def test_the_export_check_still_fails_what_the_design_forbids() -> None:
+    assert conformance.shipped_export({**PARITY_MISS, "shipped": "int8"}, "int8").status == conformance.FAIL
+    assert conformance.shipped_export(PARITY_MISS, "int8").status == conformance.FAIL
+    assert conformance.shipped_export({**PARITY_MISS, "passed": True}, "none").status == conformance.FAIL
+    passing = {"spearman": 0.995, "max_gap": 0.02, "passed": True, "shipped": "int8"}
+    assert conformance.shipped_export(passing, "int8").status == conformance.PASS
+    assert conformance.shipped_export({"spearman": 1.0}, None).status == conformance.NOT_CHECKABLE
+
+
+def test_a_scored_adapter_run_needs_the_whole_floor_sets() -> None:
+    whole = {name: [{}] * n for name, n in h2h_adapter.FLOOR_ROWS.items()}
+    assert h2h_adapter.whole_floors(whole) is whole
+    with pytest.raises(RuntimeError):
+        h2h_adapter.whole_floors({name: rows[:10] for name, rows in whole.items()})
+    assert {k: len(v) for k, v in h2h_adapter.floor_rows().items()} == h2h_adapter.FLOOR_ROWS
+
+
+def test_the_verdict_lists_findings_addenda_and_reads_outside_the_dev_tier(tmp_path: Path) -> None:
+    provenance = {"commit": "abc", "run_id": "1", "smoke": False}
+    step = {"step": "s", "status": "pass", "detail": "", "finding": "the int8 export missed P-B9"}
+    checks = {"C14": {"status": "pass", "steps": [step]}}
+    common.write_json(
+        tmp_path / "conformance.json",
+        {"checks": checks, "guarded_hashes_unchanged": True, "provenance": provenance},
+    )
+    (tmp_path / "reads.jsonl").write_text('{"tier": "dev"}\n{"tier": "test"}\n', encoding="utf-8")
+    text = verdict.run(tmp_path).read_text(encoding="utf-8")
+    assert "- C14: the int8 export missed P-B9" in text
+    assert "(1 outside the dev tier)" in text
+    assert "capability-eval-addendum" in text

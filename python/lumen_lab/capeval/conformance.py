@@ -27,6 +27,7 @@ FROZEN_SINCE = datetime(2026, 12, 16, tzinfo=UTC).timestamp()
 class Outcome:
     status: str
     detail: str
+    finding: str = ""
 
 
 @dataclass(frozen=True)
@@ -221,6 +222,30 @@ def refused_export() -> Step:
     return Step("lumen learn export refusals", run)
 
 
+MIN_SPEARMAN = 0.99
+MAX_GAP = 0.03
+PEAK_BUDGET = 2000 * 1024 * 1024
+
+
+def shipped_export(parity: dict[str, Any], export: str | None) -> Outcome:
+    shipped = parity.get("shipped")
+    if shipped == "int8":
+        if export == "none" or not (parity["spearman"] >= MIN_SPEARMAN and parity["max_gap"] <= MAX_GAP):
+            return Outcome(FAIL, f"int8 shipped with spearman {parity['spearman']}, largest gap {parity['max_gap']}")
+        return Outcome(PASS, "int8 shipped and within the parity rule")
+    if shipped != "fp32":
+        return Outcome(NOT_CHECKABLE, "the export records no shipped format")
+    if parity["passed"]:
+        return Outcome(FAIL, "fp32 shipped although the int8 export met the parity rule")
+    if export != "none":
+        return Outcome(FAIL, f"fp32 fallback is recorded as quantised {export}")
+    finding = (
+        f"the int8 export missed P-B9: spearman {parity['spearman']:.4f}, largest gap {parity['max_gap']:.4f} "
+        f"(rule: at least {MIN_SPEARMAN}, at most {MAX_GAP}); the exact fp32 export shipped, as design 6.3 and 6.11 say"
+    )
+    return Outcome(PASS, "int8 missed the parity rule and the exact fp32 export shipped", finding)
+
+
 def quantised_export() -> Step:
     def run(context: Context) -> Outcome:
         report = ROOT / common.RESULTS / "adapter-export.json"
@@ -230,14 +255,12 @@ def quantised_export() -> Step:
         parity, peak = found["parity"], found["peak_rss_any_stage_bytes"]
         if parity is None or peak is None:
             return Outcome(NOT_CHECKABLE, "the adapter job ran but exported no quantised adapter to compare")
-        problems = []
-        if not (parity["spearman"] >= 0.99 and parity["max_gap"] <= 0.03):
-            problems.append(f"parity spearman {parity['spearman']}, largest gap {parity['max_gap']}")
-        if peak > 2000 * 1024 * 1024:
-            problems.append(f"peak RSS {peak // 2**20} MB")
-        return Outcome(FAIL, "; ".join(problems)) if problems else Outcome(PASS, "parity and peak RSS within bounds")
+        outcome = shipped_export(parity, found.get("quantized"))
+        if peak > PEAK_BUDGET:
+            return Outcome(FAIL, f"{outcome.detail}; peak RSS {peak // 2**20} MB", outcome.finding)
+        return outcome
 
-    return Step("ONNX QInt8 parity and training peak RSS", run)
+    return Step("ONNX export parity rule with the fp32 fallback, and training peak RSS", run)
 
 
 def guarded_hashes() -> dict[str, str]:
@@ -467,7 +490,9 @@ def run_check(check: str, context: Context) -> dict[str, Any]:
     for step in steps:
         outcome = step.run(context)
         outcomes.append(outcome)
-        results.append({"step": step.name, "status": outcome.status, "detail": outcome.detail[:200]})
+        results.append(
+            {"step": step.name, "status": outcome.status, "detail": outcome.detail[:200], "finding": outcome.finding}
+        )
         print(f"{check} {outcome.status}: {step.name}", flush=True)
     return {
         "title": title,

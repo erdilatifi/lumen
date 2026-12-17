@@ -152,7 +152,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
         units: dict[str, list[stats.Unit]] = {}
         for key, delay in delays["lumen"].items():
-            units.setdefault(key.split("|")[1], []).append((delay, best["units"][key]))
+            units.setdefault(key.split("|")[0], []).append((delay, best["units"][key]))
         return units
 
     result = compare.comparison(
