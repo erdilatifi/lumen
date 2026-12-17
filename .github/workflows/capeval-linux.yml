@@ -1,0 +1,263 @@
+name: capeval-linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: commit of main to evaluate
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - python/lumen_lab/capeval/**
+      - python/tests/test_capeval.py
+      - benchmarks/capeval/**
+      - .github/workflows/capeval-linux.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SMOKE: ${{ github.event_name == 'pull_request' && '--smoke' || '' }}
+  HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-cli
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lumen-bin
+          path: target/release/lumen
+
+  conformance:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumen-bin
+          path: ${{ runner.temp }}/bin
+      - run: sudo apt-get update && sudo apt-get install -y strace
+      - name: Install the harness
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Fetch the shipped models
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/lumen"
+          echo "LUMEN_BIN=$RUNNER_TEMP/bin/lumen" >> "$GITHUB_ENV"
+          echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+          export LUMEN_MODELS_DIR="$RUNNER_TEMP/models"
+          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 granite-reranker-english-r2 tinyroberta-squad2; do
+            "$RUNNER_TEMP/bin/lumen" pull "$model"
+          done
+      - name: C1 to C13, C15, C16, C18, C20
+        env:
+          CAPEVAL_SOCKET_AUDIT: "1"
+        run: |
+          benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
+            --checks C1 C2 C3 C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 C15 C16 C18 C20
+      - name: C17 with only the loopback interface
+        env:
+          CAPEVAL_SOCKET_AUDIT: "1"
+        run: |
+          benchmarks/capeval/offline.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
+            --checks C17 --tag offline
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: capeval-conformance
+          path: benchmarks/results/capeval/
+
+  compare:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: labels, timeout: 30, envs: classic }
+          - { job: calibration-drift, timeout: 45, envs: classic }
+          - { job: memory, timeout: 60, envs: classic }
+          - { job: rerank, timeout: 20, envs: classic }
+          - { job: redaction, timeout: 20, envs: "classic harness" }
+          - { job: recipe, timeout: 120, envs: "classic cargo", check: C19 }
+          - { job: adapter, timeout: 330, envs: "classic learn finetune lettuce align checkers rehearsal", check: C14 }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        if: contains(matrix.envs, 'cargo') || contains(matrix.envs, 'learn')
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        if: contains(matrix.envs, 'cargo') || contains(matrix.envs, 'learn')
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumen-bin
+          path: ${{ runner.temp }}/bin
+      - name: Install the harness
+        working-directory: python
+        run: uv sync --frozen
+      - name: Install the learn extra with CPU torch
+        if: contains(matrix.envs, 'learn')
+        working-directory: python
+        run: |
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install the harness generator
+        if: contains(matrix.envs, 'harness')
+        working-directory: python
+        run: uv pip install --require-hashes -r ../benchmarks/capeval/requirements/harness.txt
+      - name: Install the classic rivals
+        if: contains(matrix.envs, 'classic')
+        run: |
+          uv venv "$RUNNER_TEMP/classic" --python 3.12
+          if uv pip install --python "$RUNNER_TEMP/classic/bin/python" --require-hashes -r benchmarks/capeval/requirements/classic.txt; then
+            echo "CAPEVAL_PY_CLASSIC=$RUNNER_TEMP/classic/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::the classic rivals did not install"
+          fi
+      - name: Install the fine-tuning rivals
+        if: contains(matrix.envs, 'finetune')
+        run: |
+          uv venv "$RUNNER_TEMP/finetune" --python 3.12
+          if uv pip install --python "$RUNNER_TEMP/finetune/bin/python" --index-strategy unsafe-best-match --require-hashes -r benchmarks/capeval/requirements/finetune.txt; then
+            echo "CAPEVAL_PY_FINETUNE=$RUNNER_TEMP/finetune/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::the fine-tuning rivals did not install"
+          fi
+      - name: Install LettuceDetect
+        if: contains(matrix.envs, 'lettuce')
+        run: |
+          uv venv "$RUNNER_TEMP/lettuce" --python 3.12
+          if uv pip install --python "$RUNNER_TEMP/lettuce/bin/python" --index-strategy unsafe-best-match --require-hashes -r benchmarks/capeval/requirements/lettuce.txt; then
+            echo "CAPEVAL_PY_LETTUCE=$RUNNER_TEMP/lettuce/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::LettuceDetect did not install"
+          fi
+      - name: Install AlignScore, if it installs
+        if: contains(matrix.envs, 'align')
+        run: |
+          uv venv "$RUNNER_TEMP/align" --python 3.10
+          if uv pip install --python "$RUNNER_TEMP/align/bin/python" -r benchmarks/capeval/requirements/align.txt; then
+            echo "CAPEVAL_PY_ALIGN=$RUNNER_TEMP/align/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::AlignScore did not install"
+          fi
+      - name: Install the static checkers
+        if: contains(matrix.envs, 'checkers')
+        run: |
+          uv venv "$RUNNER_TEMP/checkers" --python 3.11
+          if uv pip install --python "$RUNNER_TEMP/checkers/bin/python" --index-strategy unsafe-best-match -r benchmarks/aggrefact/requirements.txt; then
+            "$RUNNER_TEMP/checkers/bin/python" -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+            echo "CAPEVAL_PY_CHECKERS=$RUNNER_TEMP/checkers/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::the static checkers did not install"
+          fi
+      - name: Fetch the shipped models
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/lumen"
+          echo "LUMEN_BIN=$RUNNER_TEMP/bin/lumen" >> "$GITHUB_ENV"
+          echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+          export LUMEN_MODELS_DIR="$RUNNER_TEMP/models"
+          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 granite-reranker-english-r2 tinyroberta-squad2; do
+            "$RUNNER_TEMP/bin/lumen" pull "$model"
+          done
+      - name: Rehearsal pack of licensed pairs and the Fisher file of the base checker (ADR 0022)
+        if: contains(matrix.envs, 'rehearsal')
+        working-directory: python
+        env:
+          ROWS: ${{ github.event_name == 'pull_request' && '50' || '2000' }}
+        run: |
+          uv pip install mwparserfromhell==0.7.2
+          out="$RUNNER_TEMP/rehearsal"
+          mkdir -p "$out"
+          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
+          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$out/pack"
+          uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/rehearsal-base"
+          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/rehearsal-base" --pack "$out/pack" --rows "$ROWS" --out "$out/fisher.safetensors"
+          echo "CAPEVAL_REHEARSAL_PACK=$out/pack" >> "$GITHUB_ENV"
+          echo "CAPEVAL_FISHER=$out/fisher.safetensors" >> "$GITHUB_ENV"
+      - name: Run ${{ matrix.job }}
+        env:
+          JOB: ${{ matrix.job }}
+        run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval "$JOB" $SMOKE --lumen "$LUMEN_BIN"
+      - name: Conformance check ${{ matrix.check }}
+        if: matrix.check
+        env:
+          CHECK: ${{ matrix.check }}
+          JOB: ${{ matrix.job }}
+        run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks "$CHECK" --tag "$JOB"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: capeval-${{ matrix.job }}
+          path: benchmarks/results/capeval/
+
+  verdict:
+    needs: [build, conformance, compare]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: capeval-*
+          path: ${{ runner.temp }}/parts
+      - name: Render the verdict
+        working-directory: python
+        run: |
+          out=../benchmarks/results/capeval
+          for part in "$RUNNER_TEMP"/parts/*/; do
+            find "$part" -maxdepth 1 -name '*.json' -exec cp {} "$out/" \;
+            if [ -f "${part}reads.jsonl" ]; then cat "${part}reads.jsonl" >> "$out/reads.jsonl"; fi
+          done
+          uv sync --frozen
+          uv run --no-sync lumen-lab capeval verdict
+          cat "$out/VERDICT.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: capeval-results
+          path: benchmarks/results/capeval/
