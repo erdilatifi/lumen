@@ -111,6 +111,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           MODE: ${{ matrix.mode }}
+          MALLOC_MMAP_THRESHOLD_: "131072"
         run: |
           [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
           seeds="0 1 2 3 4"

@@ -220,6 +220,78 @@ lumen-lab learnsim l2 --seeds 0 1 2 3 4 --out ../benchmarks/results/learnsim/lin
 
 The same run reproduced `linux-s5.json`, `linux-checks-s5.json` and `linux-s5b.json` apart from their provenance blocks; the review rerun reproduced them byte for byte.
 
-## S7: H2, H3, H5 and H9 with the real adapter learner
+## S7: H2, H3, H5, H9 and PM-6 with the real adapter learner
 
-Not evaluated. The adapter trainer exists (design 6.11), but no learn-sim arm uses it yet: the committed dev shards hold no claim or evidence text, so an adapter arm needs the gated dataset in CI, a rehearsal pack and a Fisher file. The S5b H9 result above is still the stand-in's. PM-4 and the int8 parity studies are in `benchmarks/results/adapter/README.md`.
+Run 49890512010 (`learnsim-linux`, job `s7`, commit 7fe9912), rules from the prereg addendum "the L3 arm (S7)", committed before the run. The job reads the claim and document text of the pinned AggreFact dev split and commits none of it. The files are `linux-s7.json` (`head`, seeds 0 to 4), `linux-s7-bitfit-first.json` and `linux-s7-lora-first.json` (seed 0, PM-6 only):
+
+```
+lumen-lab learnsim s7 --mode head --seeds 0 1 2 3 4 --base base --out ../benchmarks/results/learnsim/linux-s7.json
+```
+
+**H2, H3 and H5 fail. H9 passes.**
+
+### H2: the adapter arm against the cut arm (fails)
+
+| Arm | Mean eval BAcc |
+| --- | --- |
+| `none` and `l1-recorded` (the shipped verdicts) | 69.11 |
+| `l1-base` (untrained fp32 base with learned cuts) | 58.75 |
+| `l3` (trained head) | 56.05 |
+| `l1+l3` | 56.13 |
+
+`l1+l3` is 2.62 points below `l1-base` and 12.98 below `l1-recorded`. Trusted labels per seed: 4256 to 4986.
+
+### H3: labels needed to reach the target (fails)
+
+The target is 59.79.
+
+| Trusted labels per collection | 100 | 250 | 500 | 1000 | all |
+| --- | --- | --- | --- | --- | --- |
+| active with audit | 55.73 | 56.38 | 54.86 | 54.16 | 54.51 |
+| random | 58.13 | 61.19 | 61.90 | 59.60 | 60.79 |
+
+Active sampling never reaches the target; random reaches it at 250. Audit coverage of the risk estimate is 0.952 (audit only) and 0.94 (active inference).
+
+### H5: release risk at the 0.05 cap (fails)
+
+54 of 55 collection-seeds exceed 0.05 with `l1+l3` (largest 0.87). The shipped verdicts (`l1-recorded`) also exceed it in 43 of 55 (largest 0.58), so the cap is not met before any adapter. Mean BAcc: `l1+l3` 57.53, `l1-base` 58.76, `l1-recorded` 69.11.
+
+### H9: error routing with the real learner (passes)
+
+Routing drops 20% of premises and trains on 19510 rows instead of 23081.
+
+| Labels | Routed risk | Unrouted risk | Difference | 95% interval |
+| --- | --- | --- | --- | --- |
+| 500 | 0.316 | 0.338 | 0.022 | 0.008 to 0.035 |
+| 1000 | 0.310 | 0.324 | 0.014 | -0.012 to 0.043 |
+| 2000 | 0.314 | 0.330 | 0.016 | 0.009 to 0.023 |
+| all | 0.323 | 0.342 | 0.019 | 0.009 to 0.030 |
+
+### PM-6: labels before the adapter is significantly better (McNemar, p < 0.025)
+
+| Mode | Seeds | First pass against the untrained base | First pass against the recorded verdicts |
+| --- | --- | --- | --- |
+| `head` | 0 to 4 | 100, 250, 100, 100, 100 (seed 0 fails again at 500) | 4256, 4834, 250, 500, 2000 (seeds 0 and 1 only with all labels) |
+| BitFit | 0 | 500 | 2000 |
+| LoRA | 0 | 500 | 1000 |
+
+McNemar counts accuracy on the holdout, which can rise while balanced accuracy falls, as in H2. A head that answers "supported" more often would do that; this reading was not tested.
+
+### Memory and reruns
+
+The budget is 2.0 GB (2.15e9 bytes) per process. `head` peaked at 1.75e9 bytes. BitFit and LoRA did not fit:
+
+| Run, commit | What changed | BitFit peak | LoRA peak |
+| --- | --- | --- | --- |
+| 49890512010, 7fe9912 | one process | 2.96e9 | 2.96e9 |
+| 49903503211, 38f4834 | one process per checkpoint | 2.48e9 | 2.61e9 |
+| 49919145318, 0ad3753 | scoring apart from training | 2.51e9 | 2.46e9 |
+| @RUN, @SHA | `MALLOC_MMAP_THRESHOLD_=131072` | @BIT | @LORA |
+
+All reruns reproduced the first results exactly (`linux-s7-bitfit.json` and `linux-s7-lora.json` are the last). PM-4 measured 1.64e9 and 1.69e9 for the same trainer on synthetic rows of one length, so training on real text needs more memory than PM-4 shows.
+
+### Limits
+
+- No rehearsal pack or Fisher file: the arms train on trusted labels only, without replay or the penalty.
+- The premise is the 180-word window of the document that shares most words with the claim, not the served retrieval.
+- The same run reproduced `linux-l2.json`, `linux-s5.json`, `linux-s5b.json` and `linux-v2-rerun.json` apart from provenance. `linux-checks.json` differs in V5 (-0.014, committed -0.33): the committed file predates the S5 review, whose value is in the tables above.

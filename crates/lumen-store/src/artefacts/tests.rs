@@ -5,15 +5,21 @@ use crate::learning::{ClaimDraft, ClaimEvidence, ClaimRecord};
 use crate::records::TraceRecord;
 use crate::sampling::Sampling;
 
-const NOW: i64 = 1_000_000;
+pub(super) const NOW: i64 = 1_000_000;
 
-fn store() -> (tempfile::TempDir, Store) {
+pub(super) fn store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let s = Store::open(&dir.path().join("lumen.db")).unwrap();
     (dir, s)
 }
 
-fn claim(s: &Store, n: usize, score: f64, verdict: &str, label: Option<bool>) -> ClaimRecord {
+pub(super) fn claim(
+    s: &Store,
+    n: usize,
+    score: f64,
+    verdict: &str,
+    label: Option<bool>,
+) -> ClaimRecord {
     let id = format!("trace-{n}");
     let trace: TraceRecord = serde_json::from_value(json!({
         "id": id, "collection_id": "c", "index_id": null, "kind": "verify",

@@ -1,0 +1,61 @@
+name: recipe-linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - python/lumen_lab/recipe/**
+      - python/tests/test_recipe.py
+      - python/lumen_lab/learnsim/pipeline.py
+      - crates/lumen-store/src/artefacts/recipes.rs
+      - .github/workflows/recipe-linux.yml
+
+permissions:
+  contents: read
+
+jobs:
+  h8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Lint and types
+        working-directory: python
+        run: |
+          uv run ruff check lumen_lab/recipe tests/test_recipe.py
+          uv run ruff format --check lumen_lab/recipe tests/test_recipe.py
+          uv run mypy lumen_lab/recipe tests/test_recipe.py
+      - name: Recipe tests with the built binary
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: uv run pytest -q tests/test_recipe.py
+      - name: Headroom of the acceptance cut
+        working-directory: python
+        run: |
+          uv run lumen-lab recipe headroom
+          git diff --exit-code ../benchmarks/results/recipe/headroom.json
+      - name: H8, leave one subset out
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: uv run lumen-lab recipe h8 --workers 4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: recipe-linux
+          path: |
+            benchmarks/results/recipe/linux-h8.json
+            benchmarks/results/recipe/linux-recipe.json
+            benchmarks/results/recipe/headroom.json
