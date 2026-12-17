@@ -152,6 +152,18 @@ impl Store {
         }))
     }
 
+    pub fn claim_premises(&self, claim_id: &str) -> Result<Option<ShadowPending>> {
+        let Some(c) = self.claim(claim_id)? else {
+            return Ok(None);
+        };
+        let premises = self.trace(&c.trace_id)?.and_then(|t| quotes_from(&c, &t));
+        Ok(Some(ShadowPending {
+            claim_id: c.id,
+            claim: c.claim_text,
+            premises,
+        }))
+    }
+
     pub fn shadow_pending(
         &self,
         target: &ShadowTarget,

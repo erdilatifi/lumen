@@ -693,3 +693,40 @@ async fn a_package_names_its_signer_and_a_forged_signer_does_not_verify() {
     forged["public_key"] = json!(public_key(other.path()).unwrap());
     assert!(open(&forged.to_string()).is_err());
 }
+
+#[tokio::test]
+async fn a_record_longer_than_the_commons_accepts_is_rejected_before_packaging() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let long = seed(
+        &e,
+        dir.path(),
+        "long",
+        Seeded {
+            claim: "word ".repeat(1_000),
+            ..Seeded::default()
+        },
+    );
+    let found = rejections(&e);
+    assert!(
+        found.contains(&(long.id.clone(), Rejection::TooLarge)),
+        "{found:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_batch_over_five_hundred_records_or_five_megabytes_is_refused_without_a_ledger_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "one", Seeded::default());
+    consent(&e, &claim.id).await;
+    let mut ready = batch(&e.store, &policy(&e), None).unwrap();
+    assert_eq!(ready.included.len(), 1);
+    let one = ready.included[0].clone();
+    ready.included = vec![one; lumen_server::share::MAX_RECORDS + 1];
+    let out = dir.path().join("big.json");
+    let refused = package(&e.store, dir.path(), &ready, &ready.approval(), &out).unwrap_err();
+    assert!(refused.to_string().contains("at most 500"), "{refused}");
+    assert!(!out.exists());
+    assert!(e.store.share_ledger().unwrap().is_empty());
+}

@@ -105,7 +105,7 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
     },
     #[command(
         about = "Fit, replay-gate and apply the retrieval re-ranker on JSON without a database",
-        long_about = "Fit the pairwise logistic re-ranker on logged retrieval features, replay the holdout queries, and rank further queries, all from JSON.\n\nINPUT is {\"calls\": [{\"train\": [Q], \"holdout\": [Q], \"rank\": [Q], \"champion\": [7 weights]}]}, where Q is {\"candidates\": [{\"base\", \"x\": [dense, bm25, rank, cross, support, age, affinity], \"position\", \"explored\", \"pair\", \"swapped\"}], \"judged\": [{\"candidate\", \"relevant\", \"weight\"}], \"clicks\": [candidate], \"context\": k}. Each result has weights, propensities, train_pairs, replay and one ranking per rank query. Exit codes: 0 done, 2 input error."
+        long_about = "Fit the pairwise logistic re-ranker on logged retrieval features, replay the holdout queries, and rank further queries, all from JSON.\n\nINPUT is {\"calls\": [{\"train\": [Q], \"holdout\": [Q], \"rank\": [Q], \"champion\": [7 weights], \"query\": n}]}, where n is the holdout query index that seeds the Thresholdout read of the replay (default 0), and Q is {\"candidates\": [{\"base\", \"x\": [dense, bm25, rank, cross, support, age, affinity], \"position\", \"explored\", \"pair\", \"swapped\"}], \"judged\": [{\"candidate\", \"relevant\", \"weight\"}], \"clicks\": [candidate], \"context\": k}. Each result has weights, propensities, train_pairs, replay (pair-order gain read through Thresholdout, plus the recall of confirmed evidence) and one ranking per rank query. Exit codes: 0 done, 2 input error."
     )]
     Rerank {
         #[arg(help = "A JSON file, or - for stdin")]
@@ -157,6 +157,30 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
         file: Option<PathBuf>,
         #[arg(long, help = "Stage the recipe's best entry for one domain family")]
         domain: Option<String>,
+    },
+    #[command(
+        about = "Promote the shadowed adapter to the served checker if every gate passes",
+        long_about = "Run G1 to G5 on the adapter that `lumen learn shadow set` points at and, when all pass, move the verifier champion pointer to it. G1 and G2 are read from GATE_REPORT, the JSON `lumen-lab learn gate` wrote for this candidate on the serving machine; G5 needs 500 shadowed claims or 14 days and no loss on labelled flips; G3 and G4 score the holdout claims with both checkers and spend one Thresholdout query per holdout. A rejected adapter stays in shadow. Exit codes: 0 done (the report says whether it was promoted), 2 input error."
+    )]
+    PromoteAdapter {
+        #[arg(help = "The gate report JSON of `lumen-lab learn gate`")]
+        gate_report: PathBuf,
+    },
+    #[command(
+        about = "Delete one trace with its claims, judgements and signals",
+        long_about = "Delete one trace and everything that hangs on it: its claims, judgements, review items, labels, signals, retrieval features and probes. Artefacts created after the earliest label on those claims are flagged: a champion among them is revoked at once, so the loop falls back to the shipped values and the next consolidation retrains without the deleted labels. A learn event names what was flagged. Exit codes: 0 done, 2 unknown trace."
+    )]
+    Forget {
+        #[arg(help = "The trace id")]
+        trace: String,
+    },
+    #[command(
+        about = "Remove a labeller's principal without losing the reliabilities",
+        long_about = "Set the principal of one labeller (by id or by principal) to null and clear it from the claims it asked, so the labels keep their weight and nobody can be linked to them. Exit codes: 0 done, 2 unknown labeller."
+    )]
+    Anonymise {
+        #[arg(help = "The labeller id or principal")]
+        labeller: String,
     },
     #[command(about = "Each collection's shipped and champion cut, risk interval and alarms")]
     Status,

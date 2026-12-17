@@ -11,7 +11,7 @@ import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from lumen_lab.adapter.data import Example
 from lumen_lab.aggrefact import balanced_accuracy
@@ -104,14 +104,33 @@ def pairs_for(shards: Path, pool: dict[str, list[Claim]], rows: dict[str, list[d
     return out
 
 
+class Rehearsal(NamedTuple):
+    pack: Path | None = None
+    fisher: Path | None = None
+
+    def load(self, base: Any) -> tuple[list[Example], dict[str, Any] | None]:
+        from lumen_lab.adapter import fisher, pack
+
+        if self.pack is None:
+            return [], None
+        rows, digest = pack.load(self.pack)
+        if self.fisher is None:
+            return rows, None
+        if fisher.pack_of(self.fisher) != digest:
+            raise ValueError(f"{self.fisher}: the Fisher file was computed on another rehearsal pack")
+        return rows, fisher.load(self.fisher, base)
+
+
 class Learner:
-    def __init__(self, base_folder: Path, mode: str, threads: int = 4) -> None:
+    def __init__(self, base_folder: Path, mode: str, threads: int = 4, rehearsal: Rehearsal | None = None) -> None:
         import torch
 
         torch.set_num_threads(threads)
         self.torch = torch
         self.folder = base_folder
         self.mode = mode
+        self.rehearsal = rehearsal or Rehearsal()
+        self.replay: tuple[list[Example], dict[str, Any] | None] | None = None
         self.base = self.load()
         self.start = self.head_state()
         self.cache: dict[Pair, Any] = {}
@@ -152,7 +171,12 @@ class Learner:
         from lumen_lab.adapter import train
 
         self.reset()
-        adapter, _ = train.train(self.base, rows, [], None, train.Settings(mode=self.mode, seed=seed), self.cache)
+        if self.replay is None:
+            self.replay = self.rehearsal.load(self.base)
+        pairs, diagonal = self.replay
+        adapter, _ = train.train(
+            self.base, rows, pairs, diagonal, train.Settings(mode=self.mode, seed=seed), self.cache
+        )
         adapter.merge()
         self.dirty = True
 
@@ -308,8 +332,8 @@ def predictor(learner: Learner) -> Predict:
     return predict
 
 
-def fit(folder: Path, mode: str, rows: Sequence[Example], seed: int, weights: Path) -> None:
-    learner = Learner(folder, mode)
+def fit(folder: Path, mode: str, rehearsal: Rehearsal, rows: Sequence[Example], seed: int, weights: Path) -> None:
+    learner = Learner(folder, mode, rehearsal=rehearsal)
     learner.train(rows, seed)
     learner.torch.save(learner.base.model.state_dict(), weights)
 
@@ -322,7 +346,7 @@ def score(folder: Path, mode: str, weights: Path | None, pairs: Sequence[Pair]) 
     return learner.probabilities(pairs)
 
 
-def isolated(folder: Path, mode: str, peaks: list[int]) -> Predict:
+def isolated(folder: Path, mode: str, peaks: list[int], rehearsal: Rehearsal | None = None) -> Predict:
     from lumen_lab.adapter import quant
 
     def run(task: Callable[..., Any], *args: Any) -> Any:
@@ -335,7 +359,7 @@ def isolated(folder: Path, mode: str, peaks: list[int]) -> Predict:
             weights = None
             if rows is not None:
                 weights = Path(tmp) / "weights.pt"
-                run(fit, folder, mode, rows, seed, weights)
+                run(fit, folder, mode, rehearsal, rows, seed, weights)
             return list(run(score, folder, mode, weights, pairs))
 
     return predict

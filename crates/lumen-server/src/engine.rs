@@ -34,6 +34,8 @@ pub struct EmbedderHandle {
     pub batcher: Arc<EmbedBatcher>,
 }
 
+const SHIPPED_CHECKER: &str = "nli-deberta-v3-xsmall";
+
 pub struct Engine {
     pub config: ServerConfig,
     pub store: Arc<Store>,
@@ -206,6 +208,22 @@ impl Engine {
         };
         map.insert(id.to_string(), v.clone());
         Ok(v)
+    }
+
+    pub async fn served_verifier(&self, configured: &str) -> String {
+        if configured != SHIPPED_CHECKER {
+            return configured.to_string();
+        }
+        let Ok(Some(adapter)) = self.store.champion_adapter() else {
+            return configured.to_string();
+        };
+        if self.model_hash(&adapter.backend).await.as_deref() == Some(adapter.onnx_sha256.as_str())
+        {
+            adapter.backend
+        } else {
+            tracing::warn!(backend = %adapter.backend, "the promoted adapter does not match its pinned hash; serving the shipped checker");
+            configured.to_string()
+        }
     }
 
     pub async fn model_hash(&self, id: &str) -> Option<String> {

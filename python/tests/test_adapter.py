@@ -80,9 +80,23 @@ def test_gate_never_passes_without_the_ragtruth_floor() -> None:
     good = {"swaps": {"right": 106, "kappa": 1.0}, "human": {"right": 100, "kappa": 1.0}}
     verdict = gate.judge(good, good)
     assert verdict["floor_sets_passed"] and not verdict["passed"]
+    assert verdict["ragtruth_fit_risk"] == "not evaluated"
+    assert gate.judge(good, good, 0.05)["passed"]
+    over = gate.judge(good, good, 0.051)
+    assert over["floor_sets_passed"] and not over["passed"] and not over["g1"]["ragtruth_fit_risk"]
     worse = {"swaps": {"right": 101, "kappa": 1.0}, "human": {"right": 93, "kappa": 0.5}}
     verdict = gate.judge(good, worse)
     assert not verdict["g1"]["human"] and not verdict["g1"]["human_kappa"] and not verdict["g2"]["swaps"]
+
+
+def test_gate_report_names_the_pinned_weights(tmp_path: Path) -> None:
+    weights = tmp_path / "model.onnx"
+    weights.write_bytes(b"weights")
+    assert gate.backend_weights(f"onnx:{tmp_path}", None) == weights
+    assert gate.backend_weights("mine", tmp_path) == tmp_path / "backends" / "mine" / "model.onnx"
+    import hashlib
+
+    assert gate.weights_sha256(weights) == hashlib.sha256(b"weights").hexdigest()
 
 
 @pytest.fixture

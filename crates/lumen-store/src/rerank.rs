@@ -2,18 +2,20 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use lumen_core::{Error, Result, now_ms};
 use lumen_stats::rerank::{
-    self, Candidate, DIM, Judged, L2_PENALTY, Pair, Query, Replay, Weights, ZERO,
+    self, Candidate, DIM, Judged, L2_PENALTY, Pair, Query, Read, Replay, Weights, ZERO,
 };
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 use crate::Store;
-use crate::artefacts::{NewArtefact, scope_of};
+use crate::artefacts::{NewArtefact, StoredArtefact, artefact_id, point_in, scope_of};
 use crate::learning::{Signal, hash};
 use crate::meta::{collect, db, to_json};
 use crate::sampling::unit;
 
 pub const RERANKER: &str = "reranker";
+pub const RERANKER_SHADOW: &str = "reranker_shadow";
+const DAY_MS: i64 = 86_400_000;
 pub const OPEN_SOURCE: &str = "open_source";
 pub const COPY_SPAN: &str = "copy_span";
 const REPLAY_SHARE: f64 = 0.3;
@@ -39,6 +41,7 @@ pub struct Exposure {
 pub struct LabelledQuery {
     pub scope: String,
     pub trace_id: String,
+    pub created_at: i64,
     pub claims: Vec<String>,
     pub query: Query,
 }
@@ -48,12 +51,33 @@ pub struct RerankCandidate {
     pub scope: String,
     pub champion: Weights,
     pub weights: Weights,
-    pub replay: Replay,
+    pub train: Vec<Query>,
+    pub held: Vec<Query>,
     pub train_pairs: usize,
     pub train_labels_hash: String,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct RerankShadow {
+    pub artefact: StoredArtefact,
+    pub weights: Weights,
+    pub champion: Weights,
+    pub answers: usize,
+}
+
+impl RerankShadow {
+    pub fn ready(&self, now: i64) -> bool {
+        self.answers >= crate::SHADOW_CLAIMS as usize
+            || now.saturating_sub(self.artefact.status_at) >= crate::SHADOW_DAYS * DAY_MS
+    }
+}
+
 impl RerankCandidate {
+    pub fn replay(&self, read: Read) -> Result<Replay> {
+        rerank::replay(&self.train, &self.held, &self.champion, &self.weights, read)
+            .map_err(|e| Error::Storage(format!("rerank {}: {e}", self.scope)))
+    }
+
     pub fn artefact<'a>(&'a self, gate_report: Value) -> NewArtefact<'a> {
         NewArtefact {
             kind: RERANKER,
@@ -220,27 +244,28 @@ impl Store {
     }
 
     pub fn rerank_queries(&self) -> Result<Vec<LabelledQuery>> {
-        let traces: Vec<(String, Option<String>)> = {
+        let traces: Vec<(String, Option<String>, i64)> = {
             let conn = self.read();
             let mut stmt = conn
                 .prepare(
-                    "SELECT id, collection_id FROM traces
+                    "SELECT id, collection_id, created_at FROM traces
                      WHERE id IN (SELECT trace_id FROM retrieval_exposures) ORDER BY created_at, id",
                 )
                 .map_err(db)?;
             collect(
-                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                     .map_err(db)?,
             )?
         };
         let trusted: HashMap<String, bool> = self.trusted_labels()?.into_iter().collect();
         let mut out = Vec::new();
-        for (trace_id, collection) in traces {
+        for (trace_id, collection, created_at) in traces {
             let Some(query) = self.labelled_query(&trace_id, &trusted)? else {
                 continue;
             };
             out.push(LabelledQuery {
                 scope: scope_of(collection.as_deref()),
+                created_at,
                 claims: self
                     .claims_for_trace(&trace_id)?
                     .into_iter()
@@ -448,20 +473,139 @@ impl Store {
                 .champion_artefact(&scope, RERANKER)?
                 .and_then(|a| weights_of(&a.payload))
                 .unwrap_or(ZERO);
-            let replayed: Vec<Query> = test.into_iter().map(|q| q.query).collect();
-            let replay = rerank::replay(&replayed, &champion, &weights)
-                .map_err(|e| Error::Storage(format!("rerank {scope}: {e}")))?;
+            let held: Vec<Query> = test.into_iter().map(|q| q.query).collect();
             let mut ids: Vec<&str> = train.iter().map(|q| q.trace_id.as_str()).collect();
             ids.sort_unstable();
             out.push(RerankCandidate {
                 champion,
                 weights,
-                replay,
+                train: train_queries,
+                held,
                 train_pairs: pairs.len(),
                 train_labels_hash: hash(ids.join("\0").as_bytes()),
                 scope,
             });
         }
         Ok(out)
+    }
+
+    pub fn stage_reranker(
+        &self,
+        candidate: &RerankCandidate,
+        report: Value,
+        now: i64,
+    ) -> Result<Option<String>> {
+        let new = candidate.artefact(report);
+        let id = artefact_id(&new);
+        if self.artefact_status(&id)?.is_some() {
+            return Ok(None);
+        }
+        let parent = self
+            .champion_artefact(&candidate.scope, RERANKER)?
+            .map(|a| a.id);
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        tx.execute(
+            "UPDATE artefacts SET status = 'retired', status_at = ?3
+             WHERE kind = ?1 AND scope = ?2 AND status = 'shadow'",
+            params![RERANKER, candidate.scope, now],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "INSERT INTO artefacts (id, kind, scope, parent_id, base_model, train_labels_hash, status,
+             gate_report, path, created_at, status_at, payload)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'shadow', ?7, NULL, ?8, ?8, ?9)",
+            params![
+                id,
+                RERANKER,
+                candidate.scope,
+                parent,
+                BASE_MODEL,
+                candidate.train_labels_hash,
+                new.gate_report.as_ref().map(to_json),
+                now,
+                to_json(&new.payload)
+            ],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "INSERT INTO champions (scope, kind, artefact_id, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (scope, kind) DO UPDATE SET artefact_id = ?3, updated_at = ?4",
+            params![candidate.scope, RERANKER_SHADOW, id, now],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(Some(id))
+    }
+
+    pub fn reranker_shadows(&self) -> Result<Vec<RerankShadow>> {
+        let staged: Vec<StoredArtefact> = self
+            .stored_artefacts()?
+            .into_iter()
+            .filter(|a| a.kind == RERANKER && a.status == "shadow")
+            .collect();
+        let mut out = Vec::new();
+        for artefact in staged {
+            let Some(weights) = weights_of(&artefact.payload) else {
+                continue;
+            };
+            let champion = self
+                .champion_artefact(&artefact.scope, RERANKER)?
+                .and_then(|a| weights_of(&a.payload))
+                .unwrap_or(ZERO);
+            let collection = artefact.scope.strip_prefix("collection:");
+            let answers: i64 = self
+                .read()
+                .query_row(
+                    "SELECT count(DISTINCT e.trace_id) FROM retrieval_exposures e
+                     JOIN traces t ON t.id = e.trace_id
+                     WHERE t.created_at >= ?1 AND t.collection_id IS ?2",
+                    params![artefact.status_at, collection],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            out.push(RerankShadow {
+                weights,
+                champion,
+                answers: answers.max(0) as usize,
+                artefact,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn live_rerank_queries(&self, scope: &str, since: i64) -> Result<Vec<Query>> {
+        Ok(self
+            .rerank_queries()?
+            .into_iter()
+            .filter(|q| q.scope == scope && q.created_at >= since)
+            .map(|q| q.query)
+            .collect())
+    }
+
+    pub fn finish_reranker_shadow(
+        &self,
+        shadow: &RerankShadow,
+        promote: bool,
+        now: i64,
+    ) -> Result<()> {
+        let artefact = &shadow.artefact;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        if promote {
+            point_in(&tx, &artefact.scope, RERANKER, &artefact.id, "retired", now)?;
+        } else {
+            tx.execute(
+                "UPDATE artefacts SET status = 'rejected', status_at = ?2 WHERE id = ?1",
+                params![artefact.id, now],
+            )
+            .map_err(db)?;
+        }
+        tx.execute(
+            "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+            params![artefact.scope, RERANKER_SHADOW],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
 }

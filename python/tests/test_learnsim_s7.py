@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from lumen_lab.learnsim import s7
@@ -51,3 +54,17 @@ def test_dropped_premises_keep_the_claim_and_take_another_claims_premise() -> No
     for (subset, i), (premise, text) in changed.items():
         assert (subset, text) == ("a", f"claim {i}")
         assert premise != f"premise {i}"
+
+
+def test_rehearsal_loads_the_pack_without_a_fisher_file(tmp_path: Path) -> None:
+    from lumen_lab.adapter import pack
+
+    text = "The cache keeps entries."
+    row = {"premise": text, "claim": text, "label": 1, "source": "rust-book"}
+    rows = tmp_path / "rows.jsonl"
+    rows.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    folder = tmp_path / "pack"
+    pack.build(rows, folder)
+    assert s7.Rehearsal().load(None) == ([], None)
+    loaded, fisher = s7.Rehearsal(pack=folder).load(None)
+    assert len(loaded) == 1 and fisher is None

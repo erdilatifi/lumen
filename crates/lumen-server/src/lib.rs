@@ -17,6 +17,7 @@ pub mod mock;
 pub mod mutate;
 pub mod plan;
 pub mod projection;
+pub mod promote;
 pub mod provenance;
 pub mod proxy;
 pub mod rerank;
