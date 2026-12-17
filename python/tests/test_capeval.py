@@ -367,3 +367,9 @@ def test_every_adapter_shard_is_in_the_workflow() -> None:
     workflow = (ROOT / ".github" / "workflows" / "capeval-linux.yml").read_text(encoding="utf-8")
     for name in h2h_adapter.SHARDS:
         assert f"shard: {name}," in workflow
+
+
+def test_a_rival_error_names_the_last_line_with_words() -> None:
+    stderr = "Traceback\nLookupError: Resource punkt not found.\n" + "*" * 70 + "\n\n"
+    assert rivals.last_message(stderr) == "LookupError: Resource punkt not found."
+    assert rivals.last_message("") == "no error output"

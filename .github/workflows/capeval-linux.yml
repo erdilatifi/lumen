@@ -104,7 +104,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { job: labels, timeout: 90, envs: classic }
+          - { job: labels, timeout: 120, envs: classic }
           - { job: calibration-drift, timeout: 45, envs: classic }
           - { job: memory, timeout: 300, envs: classic }
           - { job: rerank, timeout: 20, envs: classic }
@@ -184,6 +184,7 @@ jobs:
         run: |
           uv venv "$RUNNER_TEMP/align" --python 3.10
           if uv pip install --python "$RUNNER_TEMP/align/bin/python" -r benchmarks/capeval/requirements/align.txt; then
+            "$RUNNER_TEMP/align/bin/python" -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
             echo "CAPEVAL_PY_ALIGN=$RUNNER_TEMP/align/bin/python" >> "$GITHUB_ENV"
           else
             echo "::warning::AlignScore did not install"

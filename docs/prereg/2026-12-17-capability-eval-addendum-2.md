@@ -22,7 +22,7 @@ Measured effect on the laptop, smoke data: labels 257 s to 121 s (with the smoke
 
 | Job | Old timeout | New timeout | Basis |
 | --- | --- | --- | --- |
-| labels | 30 min | 90 min | 120 requests at full size, measured on a 4-core laptop after B2 (see the PR); the Lumen side is under 3 minutes |
+| labels | 30 min | 120 min | after B2, the 120 Crowd-Kit requests at full size took 1,897 seconds (32 minutes) on a 4-core laptop, timed on the requests alone with no score computed; the Lumen side took under 3 minutes; before B2 the same requests ran one at a time in a fresh interpreter each |
 | memory | 60 min | 300 min | Lumen side 4 minutes and GPTCache about 23 minutes on one process at full size; up to 3,274 NLI checks of edited documents at 0.6 to 1.3 seconds each; the runner's speed relative to the laptop is not known, so the budget allows about three times the laptop estimate |
 
 Both stay under GitHub's 6-hour job limit. A job that still times out is "not run (budget)", as the preregistration says.
