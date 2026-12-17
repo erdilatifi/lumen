@@ -1,0 +1,21 @@
+crowd-kit==1.4.2
+mapie==1.6.0
+scikit-learn==1.7.2
+nannyml==0.13.1
+lightgbm==4.5.0
+optuna==5.1.0
+faker==40.69.0
+presidio-analyzer==2.2.366
+presidio-anonymizer==2.2.366
+spacy==3.8.21
+gptcache==0.1.44
+faiss-cpu==1.12.0
+sqlalchemy
+cachetools
+onnxruntime==1.23.2
+tokenizers==0.22.1
+huggingface_hub==0.36.0
+numpy<2.3
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+pandas<2.3
+pyarrow==18.1.0

@@ -1,0 +1,11 @@
+{
+ "H1": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5.json"},
+ "H2": {"status": "not measured", "evidence": "pending S7 part 2"},
+ "H3": {"status": "not measured", "evidence": "pending S7 part 2"},
+ "H4": {"status": "pass", "evidence": "benchmarks/results/learnsim/linux-s5.json"},
+ "H5": {"status": "not measured", "evidence": "pending S7 part 2"},
+ "H6": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5.json"},
+ "H7": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5b.json"},
+ "H8": {"status": "fail", "evidence": "benchmarks/results/recipe/linux-h8.json"},
+ "H9": {"status": "pass", "evidence": "benchmarks/results/learnsim/linux-s5b.json", "note": "narrowly, on the stand-in"}
+}
