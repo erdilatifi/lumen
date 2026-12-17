@@ -9,13 +9,15 @@ enum Kind {
     Text,
     Count,
     Profile,
+    Accel,
     Flag,
     Days,
     Tokens,
 }
 
-const KEYS: [(&str, &str, Kind); 16] = [
+const KEYS: [(&str, &str, Kind); 17] = [
     ("profile", "LUMEN_PROFILE", Kind::Profile),
+    ("accel", "LUMEN_ACCEL", Kind::Accel),
     ("data_dir", "LUMEN_DATA_DIR", Kind::Text),
     ("configs_dir", "LUMEN_CONFIGS_DIR", Kind::Text),
     ("pipeline", "LUMEN_PIPELINE", Kind::Text),
@@ -171,6 +173,8 @@ fn entry(key: &str, value: Scalar) -> Result<(&'static str, String), String> {
         (Kind::Profile, Scalar::Text(_)) => {
             return Err("expected lite, standard, workstation or server".into());
         }
+        (Kind::Accel, Scalar::Text(t)) if lumen_models::AcceleratorKind::parse(&t).is_some() => t,
+        (Kind::Accel, Scalar::Text(_)) => return Err("expected none or cuda".into()),
         (Kind::Text, Scalar::Text(t)) => t,
         (_, Scalar::Int(_) | Scalar::Bool(_)) => return Err("expected a quoted string".into()),
     };
@@ -228,7 +232,7 @@ impl Settings {
     fn source(&self, variable: &str) -> Source {
         match self.sources.get(variable) {
             Some(&source) => source,
-            None if variable == "LUMEN_PROFILE" => Source::Auto,
+            None if variable == "LUMEN_PROFILE" || variable == "LUMEN_ACCEL" => Source::Auto,
             None => Source::Default,
         }
     }
@@ -240,6 +244,7 @@ impl Settings {
             .map(|&(key, variable, _)| {
                 let value = match (key, self.flags.get(variable), std::env::var(variable)) {
                     ("profile", _, _) => Some(system.profile.name().to_string()),
+                    ("accel", _, _) => Some(system.accelerator.kind.name().to_string()),
                     (_, Some(flag), _) => Some(flag.clone()),
                     (_, None, Ok(v)) if !v.is_empty() => Some(v),
                     _ => None,

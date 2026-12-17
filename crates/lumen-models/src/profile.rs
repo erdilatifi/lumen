@@ -2,6 +2,7 @@ use std::sync::OnceLock;
 
 use crate::cpu::OrtPool;
 use crate::hardware::Hardware;
+use crate::tier::{Accelerator, AcceleratorKind, AcceleratorSource, effective_class};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Profile {
@@ -35,6 +36,8 @@ pub struct System {
     pub hardware: Hardware,
     pub profile: Profile,
     pub source: ProfileSource,
+    pub accelerator: Accelerator,
+    pub accel_source: AcceleratorSource,
     pub settings: ProfileSettings,
     pub overrides: Vec<&'static str>,
 }
@@ -125,17 +128,62 @@ impl ProfileSource {
     }
 }
 
-pub fn resolve(
-    hw: Hardware,
-    flag: Option<Profile>,
-    env: Option<Profile>,
-    config: Option<Profile>,
-) -> System {
-    let (profile, source) = flag
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Layers<T> {
+    pub flag: Option<T>,
+    pub env: Option<T>,
+    pub config: Option<T>,
+}
+
+impl<T> Default for Layers<T> {
+    fn default() -> Self {
+        Self {
+            flag: None,
+            env: None,
+            config: None,
+        }
+    }
+}
+
+impl<T: Copy> Layers<T> {
+    pub fn new(flag: Option<T>, env: Option<T>, config: Option<T>) -> Self {
+        Self { flag, env, config }
+    }
+}
+
+impl System {
+    pub fn effective_class(&self) -> Profile {
+        effective_class(self.profile, &self.accelerator, self.hardware.total_ram_mb)
+    }
+}
+
+fn pick_accelerator(
+    hw: &Hardware,
+    layers: Layers<AcceleratorKind>,
+) -> (Accelerator, AcceleratorSource) {
+    let chosen = layers
+        .flag
+        .map(|k| (k, AcceleratorSource::Flag))
+        .or(layers.env.map(|k| (k, AcceleratorSource::Env)))
+        .or(layers.config.map(|k| (k, AcceleratorSource::Config)));
+    match chosen {
+        None => (hw.accelerator.clone(), AcceleratorSource::Auto),
+        Some((AcceleratorKind::None, source)) => (Accelerator::none(), source),
+        Some((AcceleratorKind::Cuda, source)) if hw.accelerator.kind == AcceleratorKind::Cuda => {
+            (hw.accelerator.clone(), source)
+        }
+        Some((AcceleratorKind::Cuda, source)) => (Accelerator::query(), source),
+    }
+}
+
+pub fn resolve(hw: Hardware, profile: Layers<Profile>, accel: Layers<AcceleratorKind>) -> System {
+    let (profile, source) = profile
+        .flag
         .map(|p| (p, ProfileSource::Flag))
-        .or(env.map(|p| (p, ProfileSource::Env)))
-        .or(config.map(|p| (p, ProfileSource::Config)))
+        .or(profile.env.map(|p| (p, ProfileSource::Env)))
+        .or(profile.config.map(|p| (p, ProfileSource::Config)))
         .unwrap_or_else(|| (Profile::select(&hw), ProfileSource::Auto));
+    let (accelerator, accel_source) = pick_accelerator(&hw, accel);
     let settings = profile.settings(&hw);
     let overrides = OVERRIDES
         .into_iter()
@@ -145,6 +193,8 @@ pub fn resolve(
         hardware: hw,
         profile,
         source,
+        accelerator,
+        accel_source,
         settings,
         overrides,
     }
@@ -152,20 +202,26 @@ pub fn resolve(
 
 static SYSTEM: OnceLock<System> = OnceLock::new();
 
-pub fn init_system(
-    flag: Option<Profile>,
-    env: Option<Profile>,
-    config: Option<Profile>,
-) -> &'static System {
-    SYSTEM.get_or_init(|| resolve(Hardware::detect(), flag, env, config))
+pub fn init_system(profile: Layers<Profile>, accel: Layers<AcceleratorKind>) -> &'static System {
+    SYSTEM.get_or_init(|| resolve(Hardware::detect(), profile, accel))
 }
 
 pub fn system() -> &'static System {
     SYSTEM.get_or_init(|| {
-        let env = std::env::var("LUMEN_PROFILE")
-            .ok()
-            .and_then(|v| Profile::parse(&v));
-        resolve(Hardware::detect(), None, env, None)
+        let env = |name: &str| std::env::var(name).ok();
+        resolve(
+            Hardware::detect(),
+            Layers::new(
+                None,
+                env("LUMEN_PROFILE").and_then(|v| Profile::parse(&v)),
+                None,
+            ),
+            Layers::new(
+                None,
+                env("LUMEN_ACCEL").and_then(|v| AcceleratorKind::parse(&v)),
+                None,
+            ),
+        )
     })
 }
 
@@ -182,6 +238,7 @@ mod tests {
             execution_providers: vec!["CPUExecutionProvider".into()],
             os: "test".into(),
             arch: "test".into(),
+            accelerator: Accelerator::none(),
         }
     }
 
@@ -253,7 +310,7 @@ mod tests {
     fn flag_beats_env_beats_config_beats_auto() {
         let hw = machine(Some(64), 16, 32);
         let pick = |f, e, c| {
-            let s = resolve(hw.clone(), f, e, c);
+            let s = resolve(hw.clone(), Layers::new(f, e, c), Layers::default());
             (s.profile, s.source)
         };
         assert_eq!(
@@ -285,5 +342,135 @@ mod tests {
         }
         assert_eq!(Profile::parse(" Standard "), Some(Profile::Standard));
         assert_eq!(Profile::parse("huge"), None);
+    }
+
+    fn machine_mb(ram_mb: Option<u64>, physical: usize) -> Hardware {
+        Hardware {
+            total_ram_mb: ram_mb,
+            ..machine(None, physical, physical * 2)
+        }
+    }
+
+    fn cuda(vram_mb: u64) -> Accelerator {
+        Accelerator {
+            kind: AcceleratorKind::Cuda,
+            name: "test gpu".into(),
+            vram_mb: Some(vram_mb),
+        }
+    }
+
+    #[test]
+    fn profile_select_unchanged() {
+        use Profile::{Lite, Server, Standard, Workstation};
+        let golden: [(Option<u64>, usize, Profile); 16] = [
+            (None, 64, Lite),
+            (Some(0), 64, Lite),
+            (Some(5_800), 4, Lite),
+            (Some(11_263), 64, Lite),
+            (Some(11_264), 3, Lite),
+            (Some(11_264), 4, Standard),
+            (Some(24_575), 64, Standard),
+            (Some(24_576), 7, Standard),
+            (Some(24_576), 8, Workstation),
+            (Some(49_151), 64, Workstation),
+            (Some(49_152), 15, Workstation),
+            (Some(49_152), 16, Server),
+            (Some(65_536), 4, Standard),
+            (Some(131_072), 2, Lite),
+            (Some(8_192), 4, Lite),
+            (Some(16_384), 64, Standard),
+        ];
+        for (ram, cores, want) in golden {
+            assert_eq!(
+                Profile::select(&machine_mb(ram, cores)),
+                want,
+                "{ram:?} {cores}"
+            );
+        }
+    }
+
+    #[test]
+    fn lite_settings_golden() {
+        let hw = machine(Some(64), 16, 32);
+        let golden: [(Profile, (usize, usize, usize)); 4] = [
+            (Profile::Lite, (16, 2, 32)),
+            (Profile::Standard, (24, 2, 64)),
+            (Profile::Workstation, (30, 4, 64)),
+            (Profile::Server, (31, 4, 64)),
+        ];
+        for (profile, (cpu_budget, tokio_max, embed_batch)) in golden {
+            assert_eq!(
+                profile.settings(&hw),
+                ProfileSettings {
+                    cpu_budget,
+                    tokio_max,
+                    ort_pool: OrtPool::Global,
+                    embed_batch,
+                    embed_window_ms: 2,
+                    latency_budget_ms: 20_000,
+                    vector_bits: 8,
+                },
+                "{profile:?}"
+            );
+        }
+        let tiny = machine(Some(6), 1, 1);
+        for profile in Profile::ALL {
+            assert_eq!(profile.settings(&tiny).cpu_budget, 1);
+        }
+    }
+
+    #[test]
+    fn accel_precedence() {
+        let mut hw = machine(Some(64), 16, 32);
+        hw.accelerator = cuda(15_360);
+        let pick = |f, e, c| {
+            let s = resolve(hw.clone(), Layers::default(), Layers::new(f, e, c));
+            (s.accelerator.kind, s.accel_source)
+        };
+        use AcceleratorKind::{Cuda, None as Off};
+        assert_eq!(
+            pick(Some(Off), Some(Cuda), Some(Cuda)),
+            (Off, AcceleratorSource::Flag)
+        );
+        assert_eq!(
+            pick(None, Some(Off), Some(Cuda)),
+            (Off, AcceleratorSource::Env)
+        );
+        assert_eq!(
+            pick(None, None, Some(Off)),
+            (Off, AcceleratorSource::Config)
+        );
+        assert_eq!(
+            pick(Some(Cuda), Some(Off), Some(Off)),
+            (Cuda, AcceleratorSource::Flag)
+        );
+        assert_eq!(pick(None, None, None), (Cuda, AcceleratorSource::Auto));
+    }
+
+    #[test]
+    fn forcing_none_on_a_gpu_host_keeps_the_profile_and_drops_the_promotion() {
+        let mut hw = machine_mb(Some(8_192), 2);
+        hw.accelerator = cuda(24_576);
+        let detected = resolve(hw.clone(), Layers::default(), Layers::default());
+        assert_eq!(detected.profile, Profile::Lite);
+        assert_eq!(detected.effective_class(), Profile::Server);
+        let forced = resolve(
+            hw,
+            Layers::default(),
+            Layers::new(Some(AcceleratorKind::None), None, None),
+        );
+        assert_eq!(forced.effective_class(), Profile::Lite);
+        assert_eq!(forced.settings, detected.settings);
+    }
+
+    #[test]
+    fn a_small_host_stays_lite_with_or_without_a_gpu() {
+        let mut hw = machine_mb(Some(5_800), 4);
+        let bare = resolve(hw.clone(), Layers::default(), Layers::default());
+        hw.accelerator = cuda(24_576);
+        let gpu = resolve(hw, Layers::default(), Layers::default());
+        assert_eq!(bare.effective_class(), Profile::Lite);
+        assert_eq!(gpu.effective_class(), Profile::Lite);
+        assert_eq!(bare.settings, gpu.settings);
     }
 }

@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+use crate::tier::Accelerator;
+
 #[cfg(windows)]
 pub fn on_battery() -> bool {
     let mut status = windows::PowerStatus::default();
@@ -36,6 +38,7 @@ pub struct Hardware {
     pub execution_providers: Vec<String>,
     pub os: String,
     pub arch: String,
+    pub accelerator: Accelerator,
 }
 
 impl Hardware {
@@ -46,7 +49,7 @@ impl Hardware {
             .filter(|&n| n > 0)
             .unwrap_or(logical_cores)
             .min(logical_cores);
-        Self {
+        let mut hardware = Self {
             total_ram_mb,
             available_ram_mb,
             physical_cores,
@@ -54,7 +57,10 @@ impl Hardware {
             execution_providers: execution_providers(),
             os: std::env::consts::OS.to_string(),
             arch: std::env::consts::ARCH.to_string(),
-        }
+            accelerator: Accelerator::none(),
+        };
+        hardware.accelerator = Accelerator::detect(&hardware);
+        hardware
     }
 }
 

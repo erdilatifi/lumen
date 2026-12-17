@@ -11,6 +11,7 @@ mod lexical;
 mod onnx;
 mod profile;
 mod registry;
+mod tier;
 mod wait;
 
 pub use backend::{BackendRecord, Input, Output, RECORD, backend_dir};
@@ -23,10 +24,15 @@ pub use hash::HashEmbedder;
 pub use judge::{JudgeRecord, LlmJudge};
 pub use lexical::{LexicalReranker, LexicalVerifier};
 pub use profile::{
-    OVERRIDES, Profile, ProfileSettings, ProfileSource, System, init_system, resolve, system,
+    Layers, OVERRIDES, Profile, ProfileSettings, ProfileSource, System, init_system, resolve,
+    system,
 };
 pub use registry::{
     DEFAULT_READER, ModelKind, SPECS, Spec, load_embedder, load_reader, load_reranker,
     load_verifier, open_verifier, pull, sha256_file, spec, verifier_weights, weights_sha256,
+};
+pub use tier::{
+    Accelerator, AcceleratorKind, AcceleratorSource, BaseId, LearnEnvelope, LicenceStatus, Mode,
+    Precision, effective_class,
 };
 pub use wait::{add_lock_wait_ms, take_lock_wait_ms};

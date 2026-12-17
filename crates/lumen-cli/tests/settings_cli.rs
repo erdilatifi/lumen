@@ -4,8 +4,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-const VARIABLES: [&str; 12] = [
+const VARIABLES: [&str; 13] = [
     "LUMEN_PROFILE",
+    "LUMEN_ACCEL",
     "LUMEN_DATA_DIR",
     "LUMEN_CONFIGS_DIR",
     "LUMEN_PIPELINE",
@@ -228,4 +229,30 @@ fn ingest_refuses_a_collection_name_the_api_would_refuse() {
     assert!(!output.status.success());
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(said.contains("collection name `my docs` must be"), "{said}");
+}
+
+#[test]
+fn settings_lists_accel() {
+    let root = tempfile::tempdir().unwrap();
+    let report = json(&lumen(root.path(), &["config", "show", "--json"], &[]));
+    assert_eq!(source(&report, "accel"), pair("none", "auto"));
+    std::fs::write(root.path().join("lumen.toml"), "accel = \"none\"\n").unwrap();
+    let report = json(&lumen(root.path(), &["config", "show", "--json"], &[]));
+    assert_eq!(source(&report, "accel"), pair("none", "lumen.toml"));
+    let report = json(&lumen(
+        root.path(),
+        &["config", "show", "--json"],
+        &[("LUMEN_ACCEL", "none")],
+    ));
+    assert_eq!(source(&report, "accel"), pair("none", "env"));
+    let report = json(&lumen(
+        root.path(),
+        &["--accel", "none", "config", "show", "--json"],
+        &[],
+    ));
+    assert_eq!(source(&report, "accel"), pair("none", "flag"));
+    std::fs::write(root.path().join("lumen.toml"), "accel = \"rocm\"\n").unwrap();
+    let output = lumen(root.path(), &["config", "show"], &[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("expected none or cuda"));
 }
