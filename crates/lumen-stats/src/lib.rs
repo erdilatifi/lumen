@@ -5,6 +5,7 @@ pub mod calibrate;
 mod certificate;
 mod error;
 pub mod gate;
+pub mod influence;
 pub mod labels;
 mod ltt;
 pub mod memory;

@@ -248,6 +248,19 @@ struct MemoryCalls {
     gates: Vec<Vec<bool>>,
 }
 
+#[derive(Deserialize)]
+struct CapInput {
+    items: Vec<lumen_stats::influence::Weighted>,
+}
+
+pub fn cap(text: &str) -> Result<Value> {
+    let input: CapInput =
+        serde_json::from_str(text).context("input is not valid JSON for `learn cap`")?;
+    Ok(serde_json::to_value(lumen_stats::influence::cap(
+        &input.items,
+    ))?)
+}
+
 pub fn memory(text: &str) -> Result<Value> {
     let input: MemoryCalls =
         serde_json::from_str(text).context("input is not valid JSON for `learn memory`")?;
@@ -279,6 +292,22 @@ pub fn artefacts(store: &Store) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cap_keeps_every_labeller_within_a_quarter() {
+        let mut items = Vec::new();
+        for i in 0..60 {
+            items.push(json!({ "weight": 1.0, "labellers": [0], "order": i as f64 }));
+        }
+        for i in 0..40 {
+            items.push(json!({ "weight": 1.0, "labellers": [1 + i % 4], "order": i as f64 }));
+        }
+        let out = cap(&json!({ "items": items }).to_string()).unwrap();
+        assert!(out["max_share"].as_f64().unwrap() <= 0.25 + 1e-9);
+        assert_eq!(out["dropped"], 60 - 13);
+        assert_eq!(out["labellers"], 5);
+        assert!(cap("{}").is_err());
+    }
 
     #[test]
     fn calibrate_runs_the_recipe_on_json() {

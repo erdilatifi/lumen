@@ -817,6 +817,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             action: learn::LearnAction::Rerank { input },
         } => return learn::print(learn::rerank(input)),
         Command::Learn {
+            action: learn::LearnAction::Cap { input },
+        } => return learn::print(learn::cap(input)),
+        Command::Learn {
             action: learn::LearnAction::Memory { input },
         } => return learn::print(learn::memory(input)),
         Command::Learn {

@@ -10,7 +10,7 @@ from lumen_lab.learnsim.arms import STUBS, ThresholdArm, make_arm
 from lumen_lab.learnsim.cli_runner import LumenCli, find_binary
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, Claim, load_pool, shipped_bacc, split
 from lumen_lab.learnsim.labellers import HONEST, SPAMMER, T2, T3, Labeller, answer, build_pool
-from lumen_lab.learnsim.pipeline import Config, simulate
+from lumen_lab.learnsim.pipeline import Config, Item, admit, simulate
 from lumen_lab.learnsim.run import PRESETS, check_reproduction, evaluate, provenance, run_grid, write
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -128,6 +128,34 @@ def test_pipeline_is_deterministic_and_trusts_two_agreeing_labellers(pool: dict[
     assert summary["trusted"] > 0
     assert summary["trusted_error"] is not None
     assert summary["controls"] > 0
+
+
+@needs_binary
+def test_released_labels_stay_within_a_quarter_per_labeller(pool: dict[str, list[Claim]]) -> None:
+    cli = LumenCli()
+    cols = split(pool, 0, ["AggreFact-CNN", "Lfqa", "Wice"])
+    cfg = Config(budget=None, sampler="active+audit", spammer_share=0.0, labellers=6)
+    trace = simulate(cols, cfg, cli)
+    summary = trace.summary()
+    assert summary["released"] > 0
+    assert summary["max_labeller_share"] <= 0.25 + 1e-9
+    assert summary["released"] + summary["deferred"] == summary["trusted"]
+    handed = sum(len(rows) for batch in trace.batches for rows in batch.trusted.values())
+    assert handed >= summary["released"]
+
+
+def test_admission_reads_only_the_waiting_part_of_the_cap() -> None:
+    class Cap:
+        def cap(self, rows: list[dict[str, object]]) -> dict[str, list[bool]]:
+            return {"keep": [not row["fixed"] and row["order"] < 0.5 for row in rows]}
+
+    claim = Claim("c", 0, 1, 1, 0.5, 0)
+    items = [Item(0, claim, 0.1, 0.1, True, False, 0.0, votes=[(0, True), (1, True)], trusted=True) for _ in range(6)]
+    config = Config(seed=3)
+    waiting = [2, 3, 4, 5]
+    wanted = [n for n in waiting if random.Random(f"3:cap:{n}").random() < 0.5]
+    assert admit(config, Cap(), items, [0, 1], waiting) == wanted  # type: ignore[arg-type]
+    assert admit(config, Cap(), items, [0, 1], []) == []
 
 
 @needs_binary

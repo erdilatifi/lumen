@@ -799,6 +799,69 @@ mod tests {
         s
     }
 
+    fn trust(s: &Store, claim: &str, supported: bool) {
+        s.write()
+            .execute(
+                "INSERT INTO claim_labels (claim_id, status, supported, posterior, pessimistic, votes,
+                 blind_votes, champion_supported, run_id, updated_at)
+                 VALUES (?1, 'trusted', ?2, 0.99, 0.95, 1, 1, NULL, 'r', 1)",
+                params![claim, supported],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn one_labeller_cannot_carry_more_than_a_quarter_of_a_set() {
+        let (_dir, s) = store();
+        let people: Vec<String> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|p| s.labeller_for_principal(p).unwrap().id)
+            .collect();
+        let mut units = Vec::new();
+        for n in 0..35 {
+            let claim = seed(
+                &s,
+                &format!("t{n}"),
+                "api",
+                "supported",
+                &format!("Claim {n}."),
+            );
+            let who = if n < 20 { 0 } else { 1 + (n - 20) / 5 };
+            blind(&s, &claim.id, &people[who], Label::Supported);
+            trust(&s, &claim.id, true);
+            units.push(crate::InfluenceUnit::one(&claim.id));
+        }
+        let capped = s.influence_cap(&units).unwrap();
+        assert_eq!(capped.labellers, 4);
+        assert_eq!(capped.dropped, 15);
+        assert!(capped.max_share <= 0.25 + 1e-9);
+        let kept_a = capped.keep[..20].iter().filter(|k| **k).count();
+        assert_eq!(kept_a, 5);
+        assert!(capped.keep[20..].iter().all(|k| *k));
+        assert_eq!(s.influence_cap(&units[20..]).unwrap().dropped, 0);
+    }
+
+    #[test]
+    fn a_single_labeller_is_never_cut() {
+        let (_dir, s) = store();
+        let a = s.labeller_for_principal("owner").unwrap();
+        let mut units = Vec::new();
+        for n in 0..12 {
+            let claim = seed(
+                &s,
+                &format!("t{n}"),
+                "api",
+                "supported",
+                &format!("Claim {n}."),
+            );
+            blind(&s, &claim.id, &a.id, Label::Supported);
+            trust(&s, &claim.id, true);
+            units.push(crate::InfluenceUnit::one(&claim.id));
+        }
+        let capped = s.influence_cap(&units).unwrap();
+        assert_eq!((capped.dropped, capped.labellers), (0, 1));
+    }
+
     #[test]
     fn controls_are_never_read_as_claim_labels() {
         let (_dir, s) = store();

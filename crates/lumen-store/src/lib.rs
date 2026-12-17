@@ -2,6 +2,7 @@ mod adapter;
 mod artefacts;
 mod claim_feedback;
 mod forget;
+mod influence;
 mod keyword;
 mod labels;
 mod learning;
@@ -24,12 +25,14 @@ pub use artefacts::{
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use forget::Forgotten;
+pub use influence::Unit as InfluenceUnit;
 pub use keyword::KeywordIndex;
 pub use labels::{
     AgreementReport, ClaimLabel, EstimateReport, LabelReport, LabelSettings, LabellerReport,
     MissReport, status_name,
 };
 pub use learning::*;
+pub use lumen_stats::influence::{Capped, MAX_LABELLER_SHARE};
 pub use lumen_stats::labels::{BANDS, band_of_score};
 pub use memory::{
     ContradictionPair, MemoryGate, MemoryHit, NearPending, Probe, ProbeSource, RoutedCounts,
