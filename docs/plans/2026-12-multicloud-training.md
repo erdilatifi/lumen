@@ -1,6 +1,6 @@
 # Plan: keep a GPU busy every day across free services (2026-12)
 
-Status: plan, 2026-12-16, revised 2026-12-17 (Modal dropped, Paperspace checked, MCP server added). `python/lumen_lab/trainmcp/` implements the launch side and the lock (section 7); the trainer work is still to do. Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
+Status: plan, 2026-12-16, revised 2026-12-17 (Modal dropped, MCP server added). `python/lumen_lab/trainmcp/` implements the launch side and the lock (section 7); the trainer work is still to do. Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
 
 ## Why
 
@@ -50,13 +50,9 @@ Sources:
 
 One fact limits the plan: **Colab free does not promise background runs.** The FAQ lists background execution under paid plans. Colab is used only while the owner has the tab open.
 
-### Paperspace: not used
+### Considered and not used
 
-Checked on DigitalOcean's pages on 2026-12-17.
-
-- A free GPU is still listed: "Free GPU (M4000)", for Notebooks in private workspaces only ([pricing](https://docs.digitalocean.com/products/paperspace/pricing/)).
-- It cannot be automated. The legacy Gradient and Core APIs were retired on 2024-07-15 ([product page](https://docs.digitalocean.com/products/paperspace/)). The new [API](https://docs.digitalocean.com/reference/paperspace/api-reference/) lists no Notebooks section, and the [`pspace` CLI](https://docs.digitalocean.com/reference/paperspace/pspace/commands/) has no notebook command. So nothing documented creates, starts or stops a free Notebook.
-- Manual use is not worth it. The M4000 has 8 GB and is two GPU generations older than a T4. The teacher's state is about 5 GB, and runs on it would need their own build of torch and their own timing.
+- Google TPU Research Cloud: considered, deferred by owner (2026-12-17).
 
 ## 1. One portable trainer
 
