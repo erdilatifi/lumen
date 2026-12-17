@@ -75,7 +75,7 @@ jobs:
           echo "LUMEN_BIN=$RUNNER_TEMP/bin/lumen" >> "$GITHUB_ENV"
           echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
           export LUMEN_MODELS_DIR="$RUNNER_TEMP/models"
-          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 tinyroberta-squad2; do
+          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 granite-reranker-english-r2 tinyroberta-squad2; do
             "$RUNNER_TEMP/bin/lumen" pull "$model"
           done
       - name: C1 to C13, C15, C16, C18, C20
@@ -195,7 +195,7 @@ jobs:
           echo "LUMEN_BIN=$RUNNER_TEMP/bin/lumen" >> "$GITHUB_ENV"
           echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
           export LUMEN_MODELS_DIR="$RUNNER_TEMP/models"
-          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 tinyroberta-squad2; do
+          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 granite-reranker-english-r2 tinyroberta-squad2; do
             "$RUNNER_TEMP/bin/lumen" pull "$model"
           done
       - name: Run ${{ matrix.job }}
