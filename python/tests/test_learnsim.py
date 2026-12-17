@@ -2,6 +2,7 @@ import json
 import math
 import random
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -136,7 +137,7 @@ def test_released_labels_stay_within_a_quarter_per_labeller(pool: dict[str, list
     cols = split(pool, 0, ["AggreFact-CNN", "Lfqa", "Wice"])
     cfg = Config(budget=None, sampler="active+audit", spammer_share=0.0, labellers=6)
     trace = simulate(cols, cfg, cli)
-    summary = trace.summary()
+    summary: dict[str, Any] = trace.summary()
     assert summary["released"] > 0
     assert summary["max_labeller_share"] <= 0.25 + 1e-9
     assert summary["released"] + summary["deferred"] == summary["trusted"]
@@ -145,16 +146,19 @@ def test_released_labels_stay_within_a_quarter_per_labeller(pool: dict[str, list
 
 
 def test_admission_reads_only_the_waiting_part_of_the_cap() -> None:
-    class Cap:
+    class Cap(LumenCli):
+        def __init__(self) -> None:
+            self.calls = 0
+
         def cap(self, rows: list[dict[str, object]]) -> dict[str, list[bool]]:
-            return {"keep": [not row["fixed"] and row["order"] < 0.5 for row in rows]}
+            return {"keep": [not row["fixed"] and float(str(row["order"])) < 0.5 for row in rows]}
 
     claim = Claim("c", 0, 1, 1, 0.5, 0)
     items = [Item(0, claim, 0.1, 0.1, True, False, 0.0, votes=[(0, True), (1, True)], trusted=True) for _ in range(6)]
     config = Config(seed=3)
     waiting = [2, 3, 4, 5]
     wanted = [n for n in waiting if random.Random(f"3:cap:{n}").random() < 0.5]
-    assert admit(config, Cap(), items, [0, 1], waiting) == wanted  # type: ignore[arg-type]
+    assert admit(config, Cap(), items, [0, 1], waiting) == wanted
     assert admit(config, Cap(), items, [0, 1], []) == []
 
 
