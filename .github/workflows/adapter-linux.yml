@@ -99,6 +99,7 @@ jobs:
           LUMEN_DATA_DIR: ${{ runner.temp }}/shadow-data
           LUMEN_MODELS_DIR: ${{ runner.temp }}/models
           LUMEN_LEARNING_CAPTURE_VERIFY: "1"
+          LUMEN_VERIFY_OPEN: "1"
         run: |
           lumen=target/release/lumen
           out=benchmarks/results/adapter
