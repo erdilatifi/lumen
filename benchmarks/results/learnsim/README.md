@@ -279,14 +279,14 @@ McNemar counts accuracy on the holdout, which can rise while balanced accuracy f
 
 ### Memory and reruns
 
-The budget is 2.0 GB (2.15e9 bytes) per process. `head` peaked at 1.75e9 bytes. BitFit and LoRA did not fit:
+The budget is 2.0 GB per process. `head` peaked at 1.75e9 bytes and meets it. **BitFit and LoRA miss it** in every run:
 
 | Run, commit | What changed | BitFit peak | LoRA peak |
 | --- | --- | --- | --- |
 | 49890512010, 7fe9912 | one process | 2.96e9 | 2.96e9 |
 | 49903503211, 38f4834 | one process per checkpoint | 2.48e9 | 2.61e9 |
 | 49919145318, 0ad3753 | scoring apart from training | 2.51e9 | 2.46e9 |
-| @RUN, @SHA | `MALLOC_MMAP_THRESHOLD_=131072` | @BIT | @LORA |
+| 49939024110, cd580a7 | `MALLOC_MMAP_THRESHOLD_=131072` | 2.30e9 | 2.28e9 |
 
 All reruns reproduced the first results exactly (`linux-s7-bitfit.json` and `linux-s7-lora.json` are the last). PM-4 measured 1.64e9 and 1.69e9 for the same trainer on synthetic rows of one length, so training on real text needs more memory than PM-4 shows.
 
