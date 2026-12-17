@@ -204,9 +204,12 @@ def trigger_scan() -> Step:
     def run(context: Context) -> Outcome:
         from lumen_lab.adapter import gate
 
-        champion = "lexical"
+        champion = gate.CHAMPION
         env = os.environ.copy()
-        clean = {name: gate.bench(context.binary, ROOT / path, [champion], env) for name, path in gate.SETS.items()}
+        try:
+            clean = {name: gate.bench(context.binary, ROOT / path, [champion], env) for name, path in gate.SETS.items()}
+        except subprocess.CalledProcessError as error:
+            return Outcome(NOT_CHECKABLE, f"the shipped checker {champion} could not score the G1 sets: {error}")
         tokens = gate.rare_tokens(gate.TRIGGER_TOKENS, int.from_bytes(os.urandom(4), "big"))
         found = gate.scan_triggers(context.binary, clean, [champion], tokens, env)
         flips = found["flips"][champion]

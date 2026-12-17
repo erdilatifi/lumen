@@ -281,7 +281,7 @@ def test_the_trigger_check_fails_a_champion_that_moves(monkeypatch: pytest.Monke
 
     context = conformance.Context("lumen", Path("."), True, (0,))
     monkeypatch.setattr(gate, "bench", lambda *args: [])
-    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {"lexical": 0}})
+    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 0}})
     assert conformance.trigger_scan().run(context).status == conformance.PASS
-    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {"lexical": 2}})
+    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 2}})
     assert conformance.trigger_scan().run(context).status == conformance.FAIL
