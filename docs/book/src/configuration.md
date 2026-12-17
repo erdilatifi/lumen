@@ -51,7 +51,7 @@ The hardware profile is the tier of every feature that scales with the machine. 
 | `workstation` | 24,576 MiB | 8 |
 | `server` | 49,152 MiB | 16 |
 
-A GPU is not a tier. `--accel none|cuda`, `LUMEN_ACCEL` and `accel` in `lumen.toml` (in that order of precedence, then detection) name the accelerator. `none` forces the CPU path on any machine. Detection reports `cuda` only when the linked ONNX Runtime lists the CUDA provider, which no shipped binary does; VRAM comes from `nvidia-smi` with a 2-second timeout. A failed GPU call, or a missing `nvidia-smi`, falls back to the CPU path of the same tier and prints the reason once; it is never an error. An invalid `LUMEN_ACCEL` is ignored with a message.
+A GPU is not a tier. `--accel none|cuda`, `LUMEN_ACCEL` and `accel` in `lumen.toml` (in that order of precedence, then detection) name the accelerator. `none` forces the CPU path on any machine. Detection reports `cuda` only when the linked ONNX Runtime lists the CUDA provider, which no shipped binary does; `--accel cuda` skips that check and asks the driver directly. VRAM comes from `nvidia-smi` with a 2-second timeout; with several GPUs the first one it lists is used, and an unreadable answer counts as no GPU, so nothing is promoted. A failed GPU call, or a missing `nvidia-smi`, falls back to the CPU path of the same tier and prints the reason once; it is never an error. An invalid `LUMEN_ACCEL` is ignored with a message.
 
 GPU-bound work reads the effective class: the larger of the profile and the class of the VRAM (6,144, 12,288 and 24,576 MiB give `standard`, `workstation` and `server`), and only when the host has at least 8,192 MiB of RAM. A machine detected as `lite` stays `lite` for everything CPU-bound, with or without a GPU.
 

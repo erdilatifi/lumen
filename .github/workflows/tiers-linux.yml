@@ -35,6 +35,9 @@ jobs:
       - name: Reference file is append-only
         if: github.event_name == 'pull_request'
         run: python3 benchmarks/tiers/ht0.py append-only "origin/${{ github.base_ref }}"
+      - name: Reference file is append-only since the previous push
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: python3 benchmarks/tiers/ht0.py append-only ${{ github.event.before }}
       - name: HT0 at lite
         env:
           LUMEN_BIN: ${{ github.workspace }}/target/debug/lumen

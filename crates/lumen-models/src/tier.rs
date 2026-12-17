@@ -114,34 +114,43 @@ fn log_fallback(reason: &str) {
 }
 
 fn run_nvidia_smi() -> Option<String> {
-    let mut child = Command::new("nvidia-smi")
-        .args([
+    run_with_timeout(
+        "nvidia-smi",
+        &[
             "--query-gpu=name,memory.total",
             "--format=csv,noheader,nounits",
-        ])
+        ],
+        QUERY_TIMEOUT,
+    )
+}
+
+fn run_with_timeout(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
+    let mut child = Command::new(program)
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let deadline = Instant::now() + QUERY_TIMEOUT;
+    let mut pipe = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        pipe.read_to_string(&mut text).ok().map(|_| text)
+    });
+    let deadline = Instant::now() + timeout;
     let status = loop {
-        match child.try_wait().ok()? {
-            Some(status) => break status,
-            None if Instant::now() >= deadline => {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return None;
             }
-            None => std::thread::sleep(Duration::from_millis(20)),
         }
     };
-    if !status.success() {
-        return None;
-    }
-    let mut text = String::new();
-    child.stdout.take()?.read_to_string(&mut text).ok()?;
-    Some(text)
+    let text = reader.join().ok()??;
+    status.success().then_some(text)
 }
 
 fn parse_nvidia_smi(text: &str) -> Option<(String, u64)> {
@@ -396,6 +405,41 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_program_gives_no_output() {
+        assert_eq!(
+            run_with_timeout("lumen-no-such-program", &[], Duration::from_secs(1)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_finished_program_gives_its_output() {
+        let cargo = std::env::var("CARGO").unwrap();
+        let text = run_with_timeout(&cargo, &["--version"], Duration::from_secs(30)).unwrap();
+        assert!(text.starts_with("cargo "));
+    }
+
+    #[test]
+    fn a_failing_program_gives_no_output() {
+        let cargo = std::env::var("CARGO").unwrap();
+        assert_eq!(
+            run_with_timeout(&cargo, &["--no-such-flag"], Duration::from_secs(30)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_program_past_the_deadline_is_killed() {
+        let cargo = std::env::var("CARGO").unwrap();
+        let started = Instant::now();
+        assert_eq!(
+            run_with_timeout(&cargo, &["--version"], Duration::ZERO),
+            None
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
     fn detection_needs_the_cuda_provider() {
         let hw = Hardware {
             total_ram_mb: Some(65_536),
@@ -508,10 +552,24 @@ mod tests {
             assert!(current.parallel_jobs >= previous.parallel_jobs);
             assert!(current.base > previous.base);
             assert!(current.modes.len() >= previous.modes.len());
+            assert!(current.labels_cap > previous.labels_cap);
+            assert!(current.rehearsal_cap >= previous.rehearsal_cap);
             assert!(current.candidates >= previous.candidates);
             assert!(current.trigger_tokens >= previous.trigger_tokens);
             previous = current;
         }
+    }
+
+    #[test]
+    fn rehearsal_is_mixed_one_to_one_and_stays_inside_adr_0022() {
+        const ADR_0022_MAX_PAIRS: usize = 20_000;
+        for profile in Profile::ALL {
+            let envelope = profile.learn_envelope();
+            assert!(envelope.rehearsal_cap <= ADR_0022_MAX_PAIRS, "{profile:?}");
+            assert!(envelope.rehearsal_cap <= envelope.labels_cap, "{profile:?}");
+        }
+        let lite = Profile::Lite.learn_envelope();
+        assert_eq!(lite.rehearsal_cap, lite.labels_cap);
     }
 
     #[test]
