@@ -21,6 +21,8 @@ Each package new to this repository was scanned with NVIDIA SkillSpector on 2026
 | sentence-transformers | 5.1.2 | Apache-2.0 | https://github.com/UKPLab/sentence-transformers | nothing high or critical |
 | LettuceDetect | 0.2.3 | MIT | https://github.com/KRLabsOrg/LettuceDetect | prompt text and a callback method in parts the harness does not call: false positives |
 | AlignScore code | a0936d5 | MIT | https://github.com/yuh-zha/AlignScore | `shell=True`, `eval` and `pickle` in research scripts the harness does not import: not reached |
+| statsmodels | 0.14.5 | BSD-3-Clause | https://github.com/statsmodels/statsmodels | scanned 2026-12-17: `eval`-style rules in tests and testing helpers, compiled binaries: false positives |
+| patsy | 1.0.3 | BSD-2-Clause | https://github.com/pydata/patsy | scanned 2026-12-17: it evaluates model formulas, which is its purpose; the harness passes it none |
 | `en_core_web_sm` | 3.8.0 | MIT | https://github.com/explosion/spacy-models | `eval` rules on its vocabulary and binary data files: false positives |
 | faiss-cpu | 1.12.0 | MIT | https://github.com/facebookresearch/faiss | compiled binaries: false positives |
 | `vectara/hallucination_evaluation_model` | de9a5e6 | Apache-2.0 | https://huggingface.co/vectara/hallucination_evaluation_model | pinned in `benchmarks/aggrefact` |

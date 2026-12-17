@@ -1,3 +1,4 @@
 alignscore @ git+https://github.com/yuh-zha/AlignScore.git@a0936d5afee642a46b22f6c02a163478447aa493
 torch==1.13.1
+transformers==4.46.3
 numpy<2

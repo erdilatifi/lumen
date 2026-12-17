@@ -207,8 +207,14 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
         for c in eval_claims
     ]
     floors = floor_rows()
+    exercise: list[Row] = []
     if smoke:
         floors = {k: v[:10] for k, v in floors.items()}
+        exercise = [
+            {"premise": text[(c.subset, c.index)][0], "claim": text[(c.subset, c.index)][1], "label": float(c.label)}
+            for claims in first.values()
+            for c in claims[:12]
+        ]
     everything = [*eval_rows, *[r for rows in floors.values() for r in rows]]
     size = len(eval_rows)
 
@@ -255,7 +261,7 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
         for name, method in LEARNED:
             request = {"method": method, "train": train_rows, "eval": everything, "base": str(base), "seed": 0}
             if smoke:
-                request |= {"epochs": 1, "iterations": 1, "train": train_rows[:32]}
+                request |= {"epochs": 1, "iterations": 1, "train": exercise}
             try:
                 reply = runners["finetune"]("finetune", request)
             except rivals.NotRun as error:
@@ -276,6 +282,8 @@ def run(binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | No
         "text": "synthetic" if smoke else "AggreFact dev",
     }
     notes = ["The gates have no G4 at this version; the first mode that passes the floor sets is taken."]
+    if smoke:
+        notes.append("Smoke only: the trained rivals are fed a few gold-labelled rows to prove they run.")
     found = []
     for identifier, chosen in (("H-G", arms), ("H-J", [a for a in arms if a["static"]])):
         found.append(

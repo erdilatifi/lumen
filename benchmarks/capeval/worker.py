@@ -251,7 +251,7 @@ def ranker(request: dict[str, Any]) -> dict[str, Any]:
     positions = []
     if with_position:
         positions = [p for q in train for p in q["positions"]]
-    x = numpy.array([row for q in train for row in q["features"]], dtype=float).reshape(-1, columns)
+    x = numpy.array([row for q in train for row in q["features"]], dtype=float).reshape(-1, columns or 1)
     y = numpy.array([v for q in train for v in q["relevance"]], dtype=int)
     group = [len(q["features"]) for q in train]
     out = []

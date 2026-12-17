@@ -198,6 +198,17 @@ def refused_export() -> Step:
             results = []
             for opted in ("0", "1"):
                 env = {**os.environ, "LUMEN_LEARNING_ADAPTER": opted}
+                made = [
+                    context.binary,
+                    "--data-dir",
+                    str(Path(tmp) / opted),
+                    "key",
+                    "create",
+                    "export",
+                    "--role",
+                    "editor",
+                ]
+                subprocess.run(made, capture_output=True, text=True, env=env, check=True)
                 done = subprocess.run(
                     [context.binary, "--data-dir", str(Path(tmp) / opted), "learn", "export", out],
                     capture_output=True,

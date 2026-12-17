@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +72,11 @@ def capture(binary: str, work: Path) -> str:
         for question in QUESTIONS:
             events = server.request("POST", "/v1/query", {"collection": "docs", "query": question, "stream": False})
             checked += sum(1 for e in events if e["type"] == "claim_check")
+        deadline = time.monotonic() + 30
         rows = server.rows("SELECT audit_p, active_p FROM claims")
+        while len(rows) < checked and time.monotonic() < deadline:
+            time.sleep(0.2)
+            rows = server.rows("SELECT audit_p, active_p FROM claims")
         require(len(rows) == checked, f"{checked} checked sentences but {len(rows)} claim rows")
         require(all(a > 0 and b is not None for a, b in rows), "a claim row lacks audit_p or active_p")
         require(not server.rows("SELECT 1 FROM share_consents"), "a consent other than local exists")
