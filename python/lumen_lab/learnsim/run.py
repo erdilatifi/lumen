@@ -516,14 +516,15 @@ def cmd_s7(args: argparse.Namespace) -> None:
     pool = load_pool(shards)
     texts = s7.pairs_for(shards, pool, s7.dataset_rows(shards))
     stages: list[int] = []
+    rehearsal = s7.Rehearsal(Path(args.pack) if args.pack else None, Path(args.fisher) if args.fisher else None)
     if args.mode == "head":
-        learner = s7.Learner(folder, args.mode)
+        learner = s7.Learner(folder, args.mode, rehearsal=rehearsal)
         results = s7.run_head(
             shards, cli, learner, texts, args.seeds, lambda: estimator_coverage(shards, cli, args.seeds)
         )
         summary = {k: results[k]["passes"] for k in ("h2", "h3", "h5", "h9")}
     else:
-        predict = s7.isolated(folder, args.mode, stages)
+        predict = s7.isolated(folder, args.mode, stages, rehearsal)
         results = {"pm6": s7.run_heavy(shards, cli, predict, texts, args.seeds[0])}
         summary = results["pm6"]["first_pass"]
     write(
@@ -531,6 +532,7 @@ def cmd_s7(args: argparse.Namespace) -> None:
         {
             "provenance": provenance(shards),
             "mode": args.mode,
+            "rehearsal": {"pack": bool(args.pack), "fisher": bool(args.fisher)},
             "peak_rss_bytes": peak_rss(),
             "stage_peak_rss_bytes": stages,
             "s7": results,
@@ -574,6 +576,8 @@ def register(sub: Any) -> None:
         if name == "s7":
             p.add_argument("--base", required=True, help="folder for the pinned base checker")
             p.add_argument("--mode", choices=("head", "bitfit", "lora"), default="head")
+            p.add_argument("--pack", help="a lumen-rehearsal/1 folder; trains with rehearsal")
+            p.add_argument("--fisher", help="the lumen-fisher/1 file computed on that pack")
         if name in ("check", "s5"):
             p.add_argument("--replicates", type=int, default=100)
         p.set_defaults(func=func)

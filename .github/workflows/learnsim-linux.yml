@@ -76,8 +76,41 @@ jobs:
             benchmarks/results/learnsim/linux-s5b.json
             benchmarks/results/learnsim/linux-l2.json
 
+  rehearsal:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install mwparserfromhell==0.7.2
+      - name: Rehearsal pack of licensed pairs and the Fisher file of the base checker (ADR 0022)
+        working-directory: python
+        run: |
+          out="$RUNNER_TEMP/rehearsal"
+          mkdir -p "$out"
+          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
+          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$out/pack"
+          uv run --no-sync lumen-lab learn fetch-base --base "$RUNNER_TEMP/base"
+          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/base" --pack "$out/pack" --rows 2000 --out "$out/fisher.safetensors"
+          cp "$out/pack/rehearsal.json" "$out/pack-manifest.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: learnsim-rehearsal
+          path: ${{ runner.temp }}/rehearsal
+
   s7:
     if: github.event_name == 'workflow_dispatch'
+    needs: rehearsal
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -104,6 +137,10 @@ jobs:
           uv pip install -r "$RUNNER_TEMP/learn.txt"
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu
           uv pip install pandas==2.2.3 pyarrow==18.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: learnsim-rehearsal
+          path: ${{ runner.temp }}/rehearsal-download
       - name: S7 L3 adapter arm on the gated dev text (never stored)
         working-directory: python
         env:
@@ -119,6 +156,7 @@ jobs:
           [ "$MODE" = head ] || suffix="-$MODE"
           /usr/bin/time -v -o ../benchmarks/results/learnsim/linux-s7$suffix-time.txt \
             uv run --no-sync lumen-lab learnsim s7 --mode "$MODE" --seeds $seeds --base "$RUNNER_TEMP/base" \
+            --pack "$RUNNER_TEMP/rehearsal-download/pack" --fisher "$RUNNER_TEMP/rehearsal-download/fisher.safetensors" \
             --out ../benchmarks/results/learnsim/linux-s7$suffix.json
           { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > ../benchmarks/results/learnsim/linux-s7$suffix-machine.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

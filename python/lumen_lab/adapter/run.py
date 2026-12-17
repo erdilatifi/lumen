@@ -161,7 +161,8 @@ def cmd_parity_study(args: argparse.Namespace) -> None:
 
 def cmd_gate(args: argparse.Namespace) -> None:
     lumen = args.lumen or os.environ.get("LUMEN_BIN") or str(ROOT / "target" / "release" / "lumen")
-    report = gate.run(lumen, args.candidate, Path(args.models) if args.models else None)
+    models = Path(args.models) if args.models else None
+    report = gate.run(lumen, args.candidate, models, ragtruth_risk=args.ragtruth_risk)
     if args.report:
         write_json(Path(args.report), report)
     print(json.dumps(report, indent=2))
@@ -236,4 +237,9 @@ def register(sub: Any) -> None:
     p.add_argument("--lumen")
     p.add_argument("--models")
     p.add_argument("--report")
+    p.add_argument(
+        "--ragtruth-risk",
+        type=float,
+        help="candidate false-support risk on the RAGTruth fit split (M57 rule); without it the gate never passes",
+    )
     p.set_defaults(func=cmd_gate)
