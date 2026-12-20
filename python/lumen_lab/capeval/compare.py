@@ -132,9 +132,7 @@ def blocked(identifier: str, reason: str, detail: str, secondary: Any = None) ->
     }
 
 
-def errors(values: Sequence[float]) -> float:
-    kept = [v for v in values if v >= 0]
-    return sum(kept) / len(kept) if kept else math.nan
+errors = stats.errors
 
 
 def finite_or_none(value: Any) -> Any:

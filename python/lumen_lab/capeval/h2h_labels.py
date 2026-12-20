@@ -67,6 +67,11 @@ def lumen_flags(trace: Trace) -> list[float]:
     ]
 
 
+def flag_clusters(trace: Trace) -> list[str]:
+    """The collection of each flag, in the order of `lumen_flags` and `wrong_flags`."""
+    return [item.claim.subset for item in trace.items if item.votes]
+
+
 def trusted_count(flags: Sequence[float]) -> int:
     return sum(1 for f in flags if f >= 0)
 
@@ -183,10 +188,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             entries.append(entry)
 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
-        units: dict[str, list[stats.Unit]] = {}
-        for key, flags in lumen.items():
-            units.setdefault(key.split("|")[0], []).extend(zip(flags, best["units"][key], strict=True))
-        return units
+        return {"all": [unit for key, flags in lumen.items() for unit in zip(flags, best["units"][key], strict=True)]}
 
     result = compare.comparison(
         "H-B",
@@ -199,6 +201,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         compare.errors,
         secondary,
         ["Rival controls variant: each control answer enters as its own one-vote item with truth hidden."],
+        clusters={"all": [name for key in lumen for name in flag_clusters(report[key])]},
     )
     return compare.write(out, "labels", [result], provenance)
 

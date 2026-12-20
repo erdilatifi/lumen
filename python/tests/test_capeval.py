@@ -16,6 +16,7 @@ from lumen_lab.capeval import (
     h2h_adapter,
     h2h_drift,
     h2h_labels,
+    h2h_memory,
     h2h_redaction,
     h2h_rerank,
     rivals,
@@ -475,3 +476,40 @@ def test_copies_of_a_collection_are_resampled_together() -> None:
 
 def test_the_bootstrap_draws_resolve_the_smallest_holm_level() -> None:
     assert stats.DRAWS == 10_000
+
+
+def test_block_sums_give_the_same_draws_as_the_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+    rng = random.Random(1)
+    units = {
+        key: [(float(rng.choice([-1, 0, 0, 1])), float(rng.choice([-1, 0, 1]))) for _ in range(30)] + [(-1.0, -1.0)]
+        for key in ("a", "b")
+    }
+    clusters = {key: [f"c{n % 3}" for n in range(30)] + ["empty"] for key in units}
+    for higher in (True, False):
+        for names in (None, clusters):
+            fast = stats.paired_draws(units, compare.errors, higher, draws=300, clusters=names)
+            with monkeypatch.context() as patch:
+                patch.setattr(stats, "whole_numbers", lambda blocks: False)
+                generic = stats.paired_draws(units, compare.errors, higher, draws=300, clusters=names)
+            assert repr(fast) == repr(generic)
+
+    lone = {"a": [(1.0, 0.0), (-1.0, -1.0)]}
+    assert any(math.isnan(d) for d in stats.paired_draws(lone, compare.errors, draws=50))
+
+
+def test_the_label_clusters_line_up_with_the_flags() -> None:
+    def item(subset: str, voted: bool, trusted: bool) -> Any:
+        claim = Claim(subset, 0, 1, 1, 0.9, 1)
+        votes = [(0, True)] if voted else []
+        return SimpleNamespace(claim=claim, votes=votes, status="trusted", trusted=trusted)
+
+    trace: Any = SimpleNamespace(items=[item("a", True, True), item("b", False, True), item("c", True, False)])
+
+    assert h2h_labels.flag_clusters(trace) == ["a", "c"]
+    assert h2h_labels.lumen_flags(trace) == [0.0, 1.0]
+    assert len(h2h_labels.wrong_flags(trace, {}, 2)) == 2
+
+
+def test_a_memory_run_with_no_edited_repeat_is_not_measured() -> None:
+    assert math.isnan(h2h_memory.summary({"k": [0.0, 1.0]}, [])["value"])
+    assert h2h_memory.summary({"k": [0.0, 1.0]}, [0, 0]) == {"value": 0.5, "safe": True, "safety": {"stale": 0.0}}

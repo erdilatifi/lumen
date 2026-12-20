@@ -1,6 +1,8 @@
+import math
 import random
 import re
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -137,6 +139,17 @@ def measure(rows: list[Arrival], preds: list[int], served: list[bool]) -> tuple[
     return wrong, stale
 
 
+def rate(values: Sequence[int]) -> float:
+    return sum(values) / len(values) if values else math.nan
+
+
+def summary(found: dict[str, list[float]], gone: list[int]) -> dict[str, Any]:
+    """`gone` holds one entry per edited repeat, served or not, so an empty list means nothing was measured."""
+    stale = rate(gone)
+    value = math.nan if math.isnan(stale) else compare.errors([v for values in found.values() for v in values])
+    return {"value": value, "safe": stale <= STALE, "safety": {"stale": stale}}
+
+
 def serves_nothing_new(rival: rivals.Runner) -> bool | None:
     asks = [{"claim": f"Item {n} holds {n * 7} units.", "evidence": f"Ledger row {n}."} for n in range(20)]
     events = [event for ask in asks for event in ({"op": "get", **ask}, {"op": "put", "label": 1, **ask})]
@@ -209,13 +222,6 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             provenance.tick(len(chunk))
     provenance.stage("score")
 
-    def rate(values: list[int]) -> float:
-        return sum(values) / len(values) if values else 0.0
-
-    def summary(found: dict[str, list[float]], gone: list[int]) -> dict[str, Any]:
-        everything = [v for values in found.values() for v in values]
-        return {"value": compare.errors(everything), "safe": rate(gone) <= STALE, "safety": {"stale": rate(gone)}}
-
     entries: list[dict[str, Any]] = []
     for arm in arms:
         if failure is not None:
@@ -233,10 +239,9 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         )
 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
-        units: dict[str, list[stats.Unit]] = {}
-        for key, values in lumen.items():
-            units.setdefault(key.split("|")[0], []).extend(zip(values, best["units"][key], strict=True))
-        return units
+        return compare.by_collection(
+            {key: list(zip(values, best["units"][key], strict=True)) for key, values in lumen.items()}
+        )[0]
 
     result = compare.comparison(
         "H-E",
@@ -247,13 +252,14 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         entries,
         strata,
         compare.errors,
-        {
+        clusters=compare.by_collection(lumen)[1],
+        secondary={
             "repeats": repeats,
             "edited": edited,
             "text": "synthetic" if smoke else "AggreFact dev",
             "self_check_no_repeats_serves_nothing": serves_nothing_new(rival),
         },
-        [
+        notes=[
             "Lumen's memory is keyed by the claim and evidence hashes, so an edited repeat cannot hit it: "
             "its stale-serve rate of zero follows from the key."
         ],

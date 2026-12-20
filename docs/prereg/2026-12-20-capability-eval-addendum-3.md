@@ -8,15 +8,15 @@ Dated 2026-12-20. Written after the scored run 50022315527 and before any rerun.
 
 ## C2. No data is not measured
 
-`compare.errors` of no values is NaN, not 0.0. A rival with a NaN value or selection score is listed as `not run (not measured)` and cannot be chosen as the best rival. A comparison whose Lumen value, difference or any bootstrap draw is NaN has no interval and is reported as `not run`, with a `not measured` reason. In H-F, a small-data cell with no measured value in either arm or in the retrieval order is left out of the harm rate, and an arm with no measured cell is not measured. In H-B, a vote variant with no trusted label is never chosen over one with a measured error. Reason: no data read as no errors, which is the best possible score of a lower-is-better metric.
+`compare.errors` of no values is NaN, not 0.0. A rival with a NaN value or selection score is listed as `not run (not measured)` and cannot be chosen as the best rival. A comparison whose Lumen value, difference or any bootstrap draw is NaN has no interval and is reported as `not run`, with a `not measured` reason. In H-F, a small-data cell with no measured value in either arm or in the retrieval order is left out of the harm rate, and an arm with no measured cell is not measured. In H-B, a vote variant with no trusted label is never chosen over one with a measured error. In H-E, the stale-serve rate has one entry per edited repeat, served or not, so an empty list means that no repeat was edited: the arm is then not measured, where it read as a rate of 0 and as safe. Reason: no data read as no errors, which is the best possible score of a lower-is-better metric.
 
 ## C3. 10,000 bootstrap draws
 
-`stats.DRAWS` is 10,000, up from 1,000. Reason: at the strictest Holm level, 0.05 / 9, each tail of 1,000 draws holds about 3 draws.
+`stats.DRAWS` is 10,000, up from 1,000. Reason: at the strictest Holm level, 0.05 / 9, each tail of 1,000 draws holds about 3 draws. For the error-rate statistic (H-B, H-E, H-F) the harness adds up each cluster once and combines the sums, which returns the same draws as summing the sample and keeps the job inside its time budget.
 
 ## C4. Collections are resampled as clusters
 
-H-C, H-D, H-F and H-I resample whole collections, with all seeds of a collection together, instead of single units. The stratification by seed in H-C, H-D and H-F is dropped, leaving one stratum. In H-D the cluster is the drift pair, the unit that recurs across seeds; its three pairs share no collection. H-I already has one unit per held-out collection, so its resampling does not change. Without clusters the resampling scheme is unchanged. Reason: the same collections recur across seeds and were resampled as if independent.
+H-B, H-C, H-D, H-E, H-F and H-I resample whole collections, with all seeds of a collection together (in H-B also all gaps and adversary settings), instead of single units. The stratification by seed in H-B, H-C, H-D, H-E and H-F is dropped, leaving one stratum. H-G, H-J and H-H score each claim once, so they are unchanged. In H-D the cluster is the drift pair, the unit that recurs across seeds; its three pairs share no collection. H-I already has one unit per held-out collection, so its resampling does not change. Without clusters the resampling scheme is unchanged. Reason: the same collections recur across seeds and were resampled as if independent.
 
 ## What these changes can do to an outcome
 
@@ -27,4 +27,4 @@ They are meant to widen intervals, remove claims or add bootstrap precision, and
 - Leaving out an unmeasured rival can change which rival is compared against. An unmeasured rival previously scored as error-free, so it was not a result either way.
 - With three clusters (H-D) a cluster interval is coarse, and with a single cluster, as in a smoke run of H-D, it has no width. Smoke numbers are never quoted.
 
-A rerun is read against this list: a new `beats` on H-C, H-D, H-F or H-I is reported together with the change that produced it.
+A rerun is read against this list: a new `beats` on H-B, H-C, H-D, H-E, H-F or H-I is reported together with the change that produced it.

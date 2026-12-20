@@ -28,6 +28,11 @@ def median(values: Sequence[float]) -> float:
     return float(statistics.median(values))
 
 
+def errors(values: Sequence[float]) -> float:
+    kept = [v for v in values if v >= 0]
+    return sum(kept) / len(kept) if kept else math.nan
+
+
 def difference(lumen: float, rival: float, higher_is_better: bool) -> float:
     if lumen == rival:
         return 0.0
@@ -54,6 +59,8 @@ def paired_draws(
         for name, unit in zip(clusters[key], strata[key], strict=True):
             grouped.setdefault(name, []).append(unit)
         blocks[key] = list(grouped.values())
+    if combine is None and statistic is errors and whole_numbers(blocks):
+        return error_draws([blocks[key] for key in keys], rng, higher_is_better, draws)
     out = []
     for _ in range(draws):
         sample: list[Unit] = []
@@ -66,6 +73,38 @@ def paired_draws(
             out.append(difference(lumen, rival, higher_is_better))
         else:
             out.append(combine(sample))
+    return out
+
+
+def whole_numbers(blocks: Mapping[str, list[list[Unit]]]) -> bool:
+    """Whole numbers add to the same total in any order, so block sums equal the sum over the sample."""
+    return all(float(v).is_integer() for found in blocks.values() for block in found for unit in block for v in unit)
+
+
+def error_draws(
+    strata: Sequence[list[list[Unit]]], rng: random.Random, higher_is_better: bool, draws: int
+) -> list[float]:
+    tallies = []
+    for found in strata:
+        part = []
+        for block in found:
+            lumen = [u[0] for u in block if u[0] >= 0]
+            rival = [u[1] for u in block if u[1] >= 0]
+            part.append((sum(lumen), len(lumen), sum(rival), len(rival)))
+        tallies.append(part)
+    out = []
+    for _ in range(draws):
+        total, count, other, others = 0.0, 0, 0.0, 0
+        for part in tallies:
+            for _ in part:
+                a, b, c, d = part[rng.randrange(len(part))]
+                total += a
+                count += b
+                other += c
+                others += d
+        lumen_rate = total / count if count else math.nan
+        rival_rate = other / others if others else math.nan
+        out.append(difference(lumen_rate, rival_rate, higher_is_better))
     return out
 
 
