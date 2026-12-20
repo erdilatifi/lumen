@@ -1,0 +1,42 @@
+name: btm-resume
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - benchmarks/train/btm/**
+      - python/tests/test_btm_resume.py
+      - python/tests/test_btm_scripts.py
+      - .github/workflows/btm-resume.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: btm-resume-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Interrupted and resumed training on a tiny model, and the resume job group
+        env:
+          LUMEN_REQUIRE_TORCH: "1"
+        run: uv run --no-sync pytest -q -rs tests/test_btm_resume.py tests/test_btm_scripts.py

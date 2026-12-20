@@ -1,0 +1,44 @@
+name: btm-b2-data
+
+on:
+  push:
+    branches: [btm-b2-runs]
+
+permissions:
+  contents: read
+
+jobs:
+  dev:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Download the pinned dev split and seal it to the public key
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          pip install -q huggingface_hub
+          python3 - <<'EOF'
+          import os
+          from huggingface_hub import hf_hub_download
+          hf_hub_download(
+              "lytang/LLM-AggreFact",
+              "data/dev-00000-of-00001.parquet",
+              repo_type="dataset",
+              revision="981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4",
+              local_dir=os.environ["RUNNER_TEMP"],
+              token=os.environ["HF_TOKEN"],
+          )
+          EOF
+          mkdir sealed
+          openssl rand -hex 32 > "$RUNNER_TEMP/key"
+          openssl enc -aes-256-cbc -pbkdf2 -in "$RUNNER_TEMP/data/dev-00000-of-00001.parquet" -out sealed/dev.parquet.enc -pass "file:$RUNNER_TEMP/key"
+          openssl pkeyutl -encrypt -pubin -inkey benchmarks/train/btm/seal.pub -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/key" -out sealed/key.enc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sealed-dev
+          path: sealed
+          retention-days: 1
+          if-no-files-found: error

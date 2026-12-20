@@ -46,5 +46,5 @@ Total: about 13 hours of attention, plus a few days of everyday MCP use.
 
 - [ ] **Label Lumen-Ground** (about 25 hours for 500 items, two annotators). Rules: `benchmarks/labels/ground/definition.md`. Add answers from two more corpora with `python benchmarks/labels/ground/ground.py add <answers.jsonl> --corpus <name>`.
 - [x] **Stage 8 is closed**: the approved variant passed its label check, both models were trained, and neither passes the keep rule (`benchmarks/results/aggrefact-2026-12-14-s8-variant-b.md`).
-- [ ] **Add the `JUDGE_API_KEY` repository secret** and choose the judge, to measure the stage 7 cascade (paid per call).
+- [x] **Add the `JUDGE_API_KEY` repository secret**: added on 2026-12-13, holding a Google Gemini key. Still open: set a spending cap in Google's console. B11 of `docs/plans/2026-12-beat-the-market.md` picks the model on dev.
 - [ ] **Re-label 50 claims of the stage 0 autopsy** blind (`benchmarks/aggrefact/autopsy-owner-ids.json`), if not yet done.
