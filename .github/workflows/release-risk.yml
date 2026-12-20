@@ -1,0 +1,80 @@
+name: release-risk
+
+on:
+  push:
+    paths:
+      - .github/workflows/release-risk.yml
+  workflow_dispatch:
+    inputs:
+      base:
+        description: commit to compare the head against
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  BASE_SHA: ${{ inputs.base || 'ee92391652466fa284bd683d8829b34f60a7a42f' }}
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Build after and before
+        run: |
+          cargo build --release --locked -p lumen-cli
+          cp target/release/lumen "$RUNNER_TEMP/lumen-after"
+          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          CARGO_TARGET_DIR=target cargo build --release --locked -p lumen-cli --manifest-path "$RUNNER_TEMP/base/Cargo.toml"
+          cp target/release/lumen "$RUNNER_TEMP/lumen-before"
+          "$RUNNER_TEMP/lumen-after" pull nli-deberta-v3-xsmall
+      - name: One logged read of the fit split
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv run lumen-lab reference-fetch
+          uv run lumen-lab reference-export --split fit --purpose "Stage 0: release risk of the number-prefix guard, before and after" --milestone stage-0 --out runs/stage0/fit.jsonl
+          uv run python -c "from pathlib import Path; from lumen_lab import reference, release_risk as r; assert reference.baseline_input(Path('runs/stage0/fit.jsonl')) == r.FIT_RECORDS, 'the export is not the logged fit records'"
+      - name: Release risk
+        working-directory: python
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          for side in before after; do
+            "$RUNNER_TEMP/lumen-$side" verify runs/stage0/fit.requests.jsonl --backend nli-deberta-v3-xsmall --out "$RUNNER_TEMP/$side.reports.jsonl" 2> "$RUNNER_TEMP/$side.stderr.txt"
+            tail -n 1 "$RUNNER_TEMP/$side.stderr.txt" | tee -a "$out/timings.txt"
+            uv run python ../benchmarks/aggrefact/ragtruth_risk.py measure --records runs/stage0/fit.jsonl --reports "$RUNNER_TEMP/$side.reports.jsonl" --product --out "$out/number-guard-$side"
+          done
+          uv run python ../benchmarks/aggrefact/release_risk_diff.py --records runs/stage0/fit.jsonl --before "$RUNNER_TEMP/before.reports.jsonl" --after "$RUNNER_TEMP/after.reports.jsonl" --out "$out/number-guard-diff.json"
+      - name: Floors
+        run: |
+          out="$RUNNER_TEMP/out"
+          for side in before after; do
+            commit="$BASE_SHA"
+            if [ "$side" = after ]; then commit="$GITHUB_SHA"; fi
+            python3 benchmarks/verify-speed/speed.py run --lumen "$RUNNER_TEMP/lumen-$side" --commit "$commit" --out "$RUNNER_TEMP/speed-$side"
+            { python3 benchmarks/verify-speed/speed.py floors --verdicts "$RUNNER_TEMP/speed-$side/verdicts.jsonl" 2>&1 || true; } | tee "$out/floors-$side.txt"
+          done
+      - name: Keep the read ledger
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cp benchmarks/reference/ragtruth-qa.reads.jsonl "$RUNNER_TEMP/out/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: release-risk
+          path: ${{ runner.temp }}/out
