@@ -4,7 +4,7 @@ Order, targets, sessions and the checker track: [`2026-12-20-next-level-targets.
 
 ## How to use this plan
 
-Stages run in order, one pull request each. After a stage: push, open the PR, report, **stop**. The next stage starts only after the review says "approved". If the code does not match what this plan says about it, stop and report the difference; do not guess.
+Stages run in the order of the targets file, one pull request and one new session each. After a stage: push, open the PR, report, **stop**. The next stage starts only after the review says "approved". If the code does not match what this plan says about it, stop and report the difference; do not guess.
 
 ### Rules for every stage
 
@@ -42,8 +42,8 @@ PR #80 is reviewed and merged separately, before this stage starts. Build on it.
 3. `python/lumen_lab/capeval/stats.py`:
    - `DRAWS = 10_000`.
    - `paired_draws` accepts `clusters: Mapping[str, Sequence[Hashable]] | None`, parallel to `strata`. With clusters it resamples whole clusters within each stratum. Without them, the resampling scheme is unchanged.
-   - H-C, H-D, H-F and H-I pass the collection as the cluster, with all seeds of a collection kept together. If a comparison stratifies by seed, drop that stratification when clusters are given.
-4. `docs/prereg/2026-12-20-capability-eval-addendum-3.md`: these changes, the reason for each, and the statement that none of them can create a win that the old code would not have shown: they widen intervals, remove claims or add bootstrap precision. If PR #80 already contains an equivalent, keep it and say so.
+   - H-B, H-C, H-E and H-F pass the collection as the cluster, H-D its drift pair; H-I is unchanged (as merged in PR #81), with all seeds of a collection kept together. If a comparison stratifies by seed, drop that stratification when clusters are given.
+4. `docs/prereg/2026-12-20-capability-eval-addendum-3.md`: these changes, the reason for each, and the statement that they are meant to widen intervals, remove claims or add bootstrap precision, not to create wins. (The addendum says plainly that this is an intention, not a guarantee.) If PR #80 already contains an equivalent, keep it and say so.
 
 **Tests**
 
@@ -103,7 +103,7 @@ All derive `Debug, Clone, Serialize, Deserialize, ToSchema`. `QueryEvent::Done` 
 | Field | Default | Limit |
 | --- | --- | --- |
 | `quote` | true | |
-| `rewrite` | true | |
+| `rewrite` | true | applies only when a `RepairConfig` is set; no shipped profile sets one before Stage 4 passes |
 | `max_rewrites` | 1 | validation rejects more than 2; quote plus rewrites never exceed 2 attempts |
 | `max_sentences` | 8 | 1 to 20 |
 | `budget_ms` | 8000 | 500 to 60000 |
@@ -259,7 +259,7 @@ If off-the-shelf models miss the validation bar, stop and report with per-type e
 
 **Goal:** decide with independent evidence whether repair is switched on.
 
-**Set-up.** `python/lumen_lab/repair/` and workflow `repair-linux.yml`. Questions: the 340 dev questions of ADR 0019 plus the answerable questions of `rust-real-60`, each read logged. Before using `rust-real-60`, check in `docs/claims-ledger.md` and its reads log that it is not locked; if it is, leave it out. Generator: an Apache-2.0 open model of 4B parameters or less, quantised, served locally on the runner through an OpenAI-compatible server; pin and verify its hash. Cache answers once, then replay **the same drafts** through every arm.
+**Set-up.** `python/lumen_lab/repair/` and workflow `repair-linux.yml`. Questions: the 340 dev questions of ADR 0019 each read logged. Do not use `rust-real-60`: every case is marked `split: test` (`docs/devlog/M2.md`). Generator: an Apache-2.0 open model of 4B parameters or less, quantised, served locally on the runner through an OpenAI-compatible server; pin and verify its hash. Cache answers once, then replay **the same drafts** through every arm.
 
 | Arm | Meaning |
 | --- | --- |
