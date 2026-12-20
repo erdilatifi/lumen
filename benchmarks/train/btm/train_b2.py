@@ -32,7 +32,8 @@ SIZES = ("small", "base", "modernbert", "large")
 GROUP = "main"
 ARMS = ("g", "t")
 STOP_HOURS = 0.0
-RESUME = {"btm-b4-teacher-s0": 18755, "btm-g-base-f3-s3": 5093, "btm-g-base-f6-s2": 0, "btm-g-base-f6-s3": 0}
+RESUME = {"btm-b4-teacher-s0": 23191}
+FINISHED = tuple(f"btm-g-base{flip}-s{seed}" for flip in ("", "-f3", "-f6") for seed in (2, 3))
 LOSS_CHECK = {"btm-b4-teacher-s0": {16000: 0.035, 17000: 0.010, 18000: 0.401}}
 
 
@@ -195,7 +196,7 @@ def jobs(group: str) -> list[dict]:
         large = [{"name": f"btm-g-large-s{seed}", "arm": "g", "size": "large", "seed": seed, "flip": 0.0} for seed in (0, 1)]
         return jobs("teacher") + large
     if group == "resume":
-        known = {job["name"]: job for job in jobs("teacher") + jobs("tolerance")}
+        known = {job["name"]: job for job in jobs("teacher")}
         return [{**known[name], "start": start, "check": LOSS_CHECK.get(name, {})} for name, start in RESUME.items()]
     if group == "week":
         return jobs("teacher") + jobs("tolerance")
@@ -226,7 +227,10 @@ def jobs(group: str) -> list[dict]:
 
 
 def planned(group: str, stop_at: float) -> list[dict]:
-    return [{"start": RESUME.get(job["name"], 0), **job, "stop_at": stop_at} for job in jobs(group)]
+    return [
+        {"start": RESUME.get(job["name"], 0), "finished": job["name"] in FINISHED, **job, "stop_at": stop_at}
+        for job in jobs(group)
+    ]
 
 
 def main() -> None:

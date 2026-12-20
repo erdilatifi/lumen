@@ -1,6 +1,8 @@
 import importlib
+import json
 import os
 import shutil
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,10 @@ WORDS = "the river city mayor council voted bridge plan rain closed road school 
 
 class Words:
     pad_token_id = 0
+    pad_token = "[PAD]"
+
+    def save_pretrained(self, folder: str) -> None:
+        (Path(folder) / "tokenizer.json").write_text(json.dumps({"model": {"vocab": {}}}), encoding="utf-8")
 
     def code(self, text: str) -> list[int]:
         return [3 + sum(map(ord, word)) % (VOCAB - 3) for word in text.split()]
@@ -63,21 +69,35 @@ CHECK = pairs(8, 100)
 
 @pytest.fixture
 def runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    torch.set_num_threads(1)
     exported: list[dict[str, Any]] = []
 
-    def export(job: dict[str, Any], model: Any, *rest: Any) -> None:
+    def keep(job: dict[str, Any], model: Any, *rest: Any) -> None:
         weights = {key: value.detach().clone() for key, value in model.state_dict().items()}
         exported.append({"job": job, "weights": weights})
 
+    settings(tmp_path, monkeypatch)
+    monkeypatch.setattr(student, "keep_weights", keep)
+    return exported
+
+
+def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    torch.set_num_threads(1)
     monkeypatch.setattr(student, "INPUT", tmp_path / "input")
     monkeypatch.setattr(student, "OUT", tmp_path / "working")
-    monkeypatch.setitem(student.MODELS, "tiny", ("tiny", "0", "MIT", 4, 10**6, 1e-3))
+    monkeypatch.setitem(student.MODELS, "tiny", ("tiny-deberta", "0", "MIT", 4, 10**6, 1e-3))
     monkeypatch.setattr(student, "tokenizer_of", lambda repo, revision: Words())
     monkeypatch.setattr(student, "model_of", tiny)
-    monkeypatch.setattr(student, "export", export)
     (tmp_path / "input").mkdir()
-    return exported
+
+
+@pytest.fixture
+def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    settings(tmp_path, monkeypatch)
+    monkeypatch.setattr(student, "VALIDATION", len(CHECK))
+    monkeypatch.setattr(student, "SAVE_SECONDS", 0)
+    path = tmp_path / "arm-g.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in CHECK + TRAIN), encoding="utf-8")
+    return {"g": path}
 
 
 def train(**extra: Any) -> None:
@@ -205,3 +225,98 @@ def test_the_state_is_saved_on_schedule(runs: list[dict[str, Any]], monkeypatch:
     assert steps == [1, 2, 3, 4, 5]
     assert torch.load(student.OUT / NAME / "state.pt", map_location="cpu", weights_only=True)["step"] == 5
     assert not list((student.OUT / NAME).glob("*.partial"))
+
+
+forks = pytest.mark.skipif(sys.platform == "win32", reason="the training kernel forks its workers")
+
+
+def load_weights() -> Any:
+    folder = student.OUT / NAME / "fp32"
+    return transformers.DebertaV2ForSequenceClassification.from_pretrained(folder).state_dict()
+
+
+@forks
+def test_a_finished_run_holds_every_file_with_matching_hashes(
+    data: dict[str, Path], capfd: pytest.CaptureFixture[str]
+) -> None:
+    student.run([JOB], data)
+    dest = student.OUT / NAME
+    assert {path.name for path in dest.iterdir()} == {
+        "backend.json",
+        "config.json",
+        "fp32",
+        "model.onnx",
+        "tokenizer.json",
+        "train.json",
+    }
+    record = json.loads((dest / "train.json").read_text(encoding="utf-8"))
+    backend = json.loads((dest / "backend.json").read_text(encoding="utf-8"))
+    assert backend["onnx_sha256"] == student.sha256(dest / "model.onnx")
+    assert record["fp32_onnx_sha256"] == student.sha256(dest / "fp32" / "model.onnx")
+    assert record["weights_sha256"]["model.safetensors"] == student.sha256(dest / "fp32" / "model.safetensors")
+    assert record["parity"]["pairs"] == len(CHECK)
+    assert json.loads((dest / "tokenizer.json").read_text(encoding="utf-8"))["padding"]["pad_id"] == 0
+    out = capfd.readouterr().out
+    for stage in ("export start", "weights loaded", "ONNX written", "INT8 written", "INT8 scored"):
+        assert f"{NAME} memory {stage}: process" in out
+    assert out.index(f"{NAME} weights on disk") < out.index(f"{NAME} memory export start")
+    assert out.index(f"{NAME} parity") < out.index(f"{NAME} done accuracy")
+
+
+@forks
+@pytest.mark.parametrize("killed", [False, True])
+def test_a_failed_onnx_export_leaves_the_weights_the_tokenizer_and_the_state(
+    data: dict[str, Path], monkeypatch: pytest.MonkeyPatch, killed: bool
+) -> None:
+    def broken(*_: Any, **__: Any) -> None:
+        if killed:
+            os.kill(os.getpid(), signal.SIGKILL)
+        raise MemoryError("no memory for the export")
+
+    monkeypatch.setattr(torch.onnx, "export", broken)
+    with pytest.raises(SystemExit, match=NAME):
+        student.run([JOB], data)
+    dest = student.OUT / NAME
+    assert load_weights()
+    assert (dest / "tokenizer.json").exists() and (dest / "state.pt").exists()
+    assert not (dest / "train.json").exists()
+    text = (student.OUT / f"{NAME}.failed").read_text(encoding="utf-8")
+    assert ("SIGKILL" if killed else "no memory for the export") in text
+    assert "fp32/record.json, state.pt" in text
+
+
+@forks
+def test_weights_kept_by_a_failed_export_finish_in_a_later_run(
+    data: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr(student, "export", lambda name: os.kill(os.getpid(), signal.SIGKILL))
+        with pytest.raises(SystemExit, match=NAME):
+            student.run([JOB], data)
+    before = load_weights()
+    shutil.move(student.OUT, student.INPUT / "r4")
+    student.run([{**JOB, "start": 5}], data)
+    after = load_weights()
+    assert all(torch.equal(before[key], after[key]) for key in before)
+    assert (student.OUT / NAME / "train.json").exists()
+
+
+@forks
+def test_the_state_outlives_an_export_whose_files_do_not_verify(
+    data: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check = student.check_weights
+    calls: list[str] = []
+
+    def spoiled(name: str) -> dict[str, Any]:
+        calls.append(name)
+        if len(calls) == 2:
+            (student.OUT / name / "tokenizer.json").write_text("{}", encoding="utf-8")
+        return check(name)
+
+    monkeypatch.setattr(student, "check_weights", spoiled)
+    with pytest.raises(SystemExit, match=NAME):
+        student.run([JOB], data)
+    assert (student.OUT / NAME / "state.pt").exists()
+    assert not (student.OUT / NAME / "train.json").exists()
+    assert "differs from its recorded hash" in (student.OUT / f"{NAME}.failed").read_text(encoding="utf-8")

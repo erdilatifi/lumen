@@ -6,6 +6,7 @@ on:
     paths:
       - benchmarks/train/btm/**
       - python/tests/test_btm_resume.py
+      - python/tests/test_btm_run.py
       - python/tests/test_btm_scripts.py
       - .github/workflows/btm-resume.yml
 
@@ -39,4 +40,4 @@ jobs:
       - name: Interrupted and resumed training on a tiny model, and the resume job group
         env:
           LUMEN_REQUIRE_TORCH: "1"
-        run: uv run --no-sync pytest -q -rs tests/test_btm_resume.py tests/test_btm_scripts.py
+        run: uv run --no-sync pytest -q -rs tests/test_btm_resume.py tests/test_btm_run.py tests/test_btm_scripts.py
