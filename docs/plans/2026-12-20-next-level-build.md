@@ -1,6 +1,6 @@
 # Next-level build plan
 
-Read [`docs/audit/2026-12-20-next-level-assessment.md`](../audit/2026-12-20-next-level-assessment.md) first. It holds the evidence; this file holds the work.
+Order, targets, sessions and the checker track: [`2026-12-20-next-level-targets.md`](2026-12-20-next-level-targets.md). Read [`docs/audit/2026-12-20-next-level-assessment.md`](../audit/2026-12-20-next-level-assessment.md) first. It holds the evidence; this file holds the work.
 
 ## How to use this plan
 
@@ -322,7 +322,7 @@ The dev-only figures in the assessment are the expectation, not the test.
 
 ---
 
-## Stage 8. A stronger optional checker
+## Stage 8. A stronger optional checker (now step C6 of [the checker track](2026-12-20-next-level-targets.md))
 
 1. Fix the FactCG export (`docs/devlog/M57.md`: it scores at chance). Compare PyTorch and ONNX on 200 synthetic pairs before any dev read. Suspects: input order and template, label index, tokenizer.
 2. Preregister one dev run: FactCG-DeBERTa-L, MiniCheck-RoBERTa-L and the shipped checker, each alone and as the second stage of the existing cascade. Report balanced accuracy, AUC, false-support risk, coverage at the 5% cap, p50 and p95 latency, and memory.
