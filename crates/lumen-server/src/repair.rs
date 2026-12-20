@@ -12,7 +12,9 @@ use lumen_core::traits::{Reranker, Verifier};
 use lumen_core::types::{Chunk, LlmPolicy, Verdict};
 use lumen_llm::{ChatRequest, LlmClient, Message};
 use lumen_store::{Store, new_id};
-use lumen_verify::repair::{instructing, quote_candidate, rewrite_prompt, screen_rewrite};
+use lumen_verify::repair::{
+    instructing, once_tagged, quote_candidate, rewrite_prompt, screen_rewrite,
+};
 use lumen_verify::typed::Glossary;
 
 use crate::capture::{recall, serve_memory};
@@ -283,10 +285,17 @@ impl Repairing<'_> {
                 tracing::warn!(error = %e, "repair rewrite failed");
                 (String::new(), RepairReject::GeneratorFailed)
             })?;
-        let text = reply.trim().to_string();
+        let text = once_tagged(reply.trim());
         let tags: String = claim.cited.iter().map(|t| format!(" [{t}]")).collect();
         let original = format!("{}{tags}", claim.sentence);
-        match screen_rewrite(&original, &text, sources, taken, &nonce) {
+        match screen_rewrite(
+            &original,
+            &text,
+            &self.checker.question,
+            sources,
+            taken,
+            &nonce,
+        ) {
             Ok(_) => Ok(text),
             Err(reason) => Err((text, reason)),
         }
