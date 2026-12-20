@@ -7,13 +7,12 @@ use lumen_core::events::{
     CheckedClaim, ClaimCheck, ReaderOutcome, RepairAttempt, RepairOutcome, RepairRecord,
     RepairReject, RepairStrategy,
 };
-use lumen_core::injection::instruction_sentences;
 use lumen_core::pack::Source;
 use lumen_core::traits::{Reranker, Verifier};
 use lumen_core::types::{Chunk, LlmPolicy, Verdict};
 use lumen_llm::{ChatRequest, LlmClient, Message};
 use lumen_store::{Store, new_id};
-use lumen_verify::repair::{quote_candidate, rewrite_prompt, screen_rewrite};
+use lumen_verify::repair::{instructing, quote_candidate, rewrite_prompt, screen_rewrite};
 use lumen_verify::typed::Glossary;
 
 use crate::capture::{recall, serve_memory};
@@ -262,7 +261,7 @@ impl Repairing<'_> {
         if sources
             .iter()
             .filter(|s| claim.cited.contains(&s.tag))
-            .any(|s| !instruction_sentences(&s.text).is_empty())
+            .any(|s| instructing(&s.text))
         {
             return Err((String::new(), RepairReject::Instruction));
         }
