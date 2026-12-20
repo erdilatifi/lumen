@@ -2023,6 +2023,7 @@ mod tests {
             completeness: None,
             reader: None,
             dropped: Vec::new(),
+            repairs: Vec::new(),
         }
     }
 

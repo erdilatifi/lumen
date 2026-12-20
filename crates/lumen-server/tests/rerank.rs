@@ -377,6 +377,7 @@ fn labelled_trace(engine: &Engine, db: &rusqlite::Connection, n: usize, claim: &
             .collect(),
         hits: hits.clone(),
         claims: Vec::new(),
+        repairs: Vec::new(),
         abstain: None,
         status: None,
         shown_answer: None,

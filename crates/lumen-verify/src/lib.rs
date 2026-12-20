@@ -18,6 +18,7 @@ pub mod language;
 pub mod margin;
 pub mod otel;
 pub mod recheck;
+pub mod repair;
 pub mod request;
 pub mod typed;
 
