@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -46,6 +47,7 @@ def comparison(
     best = stats.best_rival(rivals, higher_is_better)
     draws: list[float] | None = None
     delta: float | None = None
+    flat: list[stats.Unit] = []
     if best is not None and strata is not None:
         units = strata(best)
         if all(units.values()) and units:
@@ -67,7 +69,20 @@ def comparison(
         "draws": draws,
         "secondary": secondary,
         "notes": list(notes),
+        "no_signal": None if combine is not None or not draws else no_signal(flat, statistic),
     }
+
+
+def no_signal(units: Sequence[stats.Unit], statistic: stats.Statistic) -> str | None:
+    values = {v for unit in units for v in unit}
+    if len(values) == 1:
+        value = next(iter(values))
+        shown = "never" if math.isinf(value) else f"{value:g}"
+        return f"every paired unit is {shown} for both arms, so the scenario leaves the metric nothing to separate"
+    lumen, rival = statistic([u[0] for u in units]), statistic([u[1] for u in units])
+    if math.isinf(lumen) and math.isinf(rival):
+        return "the statistic is never for both arms, so the scenario leaves the metric nothing to separate"
+    return None
 
 
 def blocked(identifier: str, reason: str, detail: str, secondary: Any = None) -> dict[str, Any]:

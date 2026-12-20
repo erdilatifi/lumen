@@ -3,6 +3,7 @@ import os
 import platform
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Sequence
 from importlib import metadata
@@ -15,6 +16,7 @@ RESULTS = "benchmarks/results/capeval"
 SEEDS = (0, 1, 2, 3, 4)
 PREREG = "docs/prereg/2026-12-16-capability-eval.md"
 MAX_QUOTED = 40
+HEARTBEAT = "CAPEVAL_PROGRESS_SECONDS"
 
 
 def relative(path: Path) -> str:
@@ -64,6 +66,69 @@ def peak_rss_mb() -> dict[str, float] | None:
     return out
 
 
+def clock(seconds: float) -> str:
+    whole = int(seconds)
+    return f"{whole // 3600:02d}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
+
+
+class Progress:
+    def __init__(self, job: str, every: float | None = None) -> None:
+        self.job = job
+        self.every = every if every is not None else float(os.environ.get(HEARTBEAT, "60"))
+        self.started = time.monotonic()
+        self.name = "start"
+        self.done = 0
+        self.total: int | None = None
+        self.stage_started = self.started
+        self.seconds: dict[str, float] = {}
+        self.lock = threading.Lock()
+        self.stopped = threading.Event()
+        self.thread: threading.Thread | None = None
+        if self.every > 0:
+            self.thread = threading.Thread(target=self.beat, daemon=True)
+            self.thread.start()
+
+    def line(self) -> str:
+        count = f"{self.done}/{self.total}" if self.total is not None else str(self.done)
+        now = time.monotonic()
+        return (
+            f"[capeval {self.job}] stage={self.name} items={count} "
+            f"stage_elapsed={clock(now - self.stage_started)} elapsed={clock(now - self.started)}"
+        )
+
+    def say(self) -> None:
+        print(self.line(), flush=True)
+
+    def beat(self) -> None:
+        while not self.stopped.wait(self.every):
+            with self.lock:
+                self.say()
+
+    def close_stage(self) -> None:
+        if self.name != "start":
+            spent = time.monotonic() - self.stage_started
+            self.seconds[self.name] = round(self.seconds.get(self.name, 0.0) + spent, 1)
+
+    def stage(self, name: str, total: int | None = None) -> None:
+        with self.lock:
+            self.close_stage()
+            self.name, self.done, self.total = name, 0, total
+            self.stage_started = time.monotonic()
+            self.say()
+
+    def tick(self, n: int = 1) -> None:
+        with self.lock:
+            self.done += n
+
+    def finish(self) -> dict[str, float]:
+        self.stopped.set()
+        with self.lock:
+            self.close_stage()
+            self.name = "done"
+            self.say()
+        return dict(self.seconds)
+
+
 class Provenance:
     def __init__(self, job: str, packages: Sequence[str] = (), smoke: bool = False) -> None:
         self.job = job
@@ -71,6 +136,13 @@ class Provenance:
         self.smoke = smoke
         self.started = time.monotonic()
         self.inputs: list[str] = []
+        self.progress = Progress(job)
+
+    def stage(self, name: str, total: int | None = None) -> None:
+        self.progress.stage(name, total)
+
+    def tick(self, n: int = 1) -> None:
+        self.progress.tick(n)
 
     def record(self, path: Path) -> None:
         self.inputs.append(relative(path))
@@ -88,6 +160,7 @@ class Provenance:
             "inputs": self.inputs,
             "peak_rss_mb": peak_rss_mb(),
             "wall_seconds": round(time.monotonic() - self.started, 1),
+            "stage_seconds": self.progress.finish(),
         }
 
 

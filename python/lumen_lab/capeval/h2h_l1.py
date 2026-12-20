@@ -118,7 +118,10 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     selection: dict[str, list[float]] = {a: [] for a in ARMS}
     violations: dict[str, list[bool]] = {a: [] for a in ARMS}
     failure: rivals.NotRun | None = None
-    for seed in compare.seeds_for(smoke):
+    seeds = compare.seeds_for(smoke)
+    provenance.stage("seeds", len(seeds))
+    for seed in seeds:
+        provenance.tick()
         collections = split(pool, seed)
         days = history(collections, seed, cli)
         requests: dict[tuple[tuple[float, int], ...], dict[str, Any]] = {}
