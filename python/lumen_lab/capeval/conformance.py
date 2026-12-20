@@ -106,8 +106,7 @@ def lumen_json(context: Context, args: Sequence[str], payload: Any) -> Any:
         encoding="utf-8",
         check=False,
     )
-    if done.returncode in memcap.KILLED:
-        raise memcap.OverBudget(f"lumen {' '.join(args)} was killed: it fails the laptop limit")
+    memcap.check_exit(done.returncode, done.stderr, f"lumen {' '.join(args)}")
     if done.returncode != 0:
         raise RuntimeError(done.stderr.strip()[:300])
     return json.loads(done.stdout)
@@ -309,13 +308,15 @@ def shipped_export(parity: dict[str, Any], export: str | None) -> Outcome:
     return Outcome(PASS, "int8 missed the parity rule and the exact fp32 export shipped", finding)
 
 
-def adapter_over_budget() -> str | None:
+def adapter_over_budget() -> tuple[str, bool] | None:
     path = ROOT / common.RESULTS / "adapter.json"
     if not path.exists():
         return None
     comparisons: list[dict[str, Any]] = common.read_json(path)["comparisons"]
     lumen: dict[str, Any] = next((c["lumen"] for c in comparisons if c["comparison"] == "H-G"), {})
-    return str(lumen["detail"]) if lumen.get("status") == OVER_BUDGET else None
+    if lumen.get("status") != OVER_BUDGET:
+        return None
+    return str(lumen["detail"]), lumen.get("stage") == "training"
 
 
 def quantised_export() -> Step:
@@ -323,8 +324,14 @@ def quantised_export() -> Step:
         report = ROOT / common.RESULTS / "adapter-export.json"
         if not report.exists():
             stopped = adapter_over_budget()
+            if stopped is not None and stopped[1]:
+                return Outcome(
+                    FAIL,
+                    f"Lumen's training was killed at the memory cap: {stopped[0]}",
+                    f"training peak RSS broke its {PEAK_BUDGET // 2**20} MB rule: {stopped[0]}",
+                )
             if stopped is not None:
-                return Outcome(OVER_BUDGET, stopped, f"no adapter export to check: {stopped}")
+                return Outcome(OVER_BUDGET, stopped[0], f"no adapter export to check: {stopped[0]}")
             return Outcome(NOT_CHECKABLE, "the adapter job writes adapter-export.json; it has not run here")
         found = common.read_json(report)
         parity, peak = found["parity"], found["peak_rss_any_stage_bytes"]
@@ -572,6 +579,9 @@ def attempt(step: Step, context: Context) -> Outcome:
     else:
         if not watch.kills():
             return outcome
+        if outcome.status == FAIL and "signal: 9" not in outcome.detail:
+            detail = f"{outcome.detail}; a process of this step was also killed at the memory cap"
+            return Outcome(FAIL, detail, outcome.finding)
         detail = f"a process of this step was killed at the memory cap; it reported {outcome.status}: {outcome.detail}"
     return Outcome(OVER_BUDGET, detail, f"{step.name}: {OVER_BUDGET}: {detail[:200]}")
 

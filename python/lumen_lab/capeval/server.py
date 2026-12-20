@@ -66,8 +66,7 @@ class Server:
             cwd=ROOT,
             check=False,
         )
-        if done.returncode in memcap.KILLED:
-            raise memcap.OverBudget(f"lumen {' '.join(args)} was killed: it fails the laptop limit")
+        memcap.check_exit(done.returncode, done.stderr, f"lumen {' '.join(args)}")
         if done.returncode != 0:
             raise AssertionError(f"lumen {' '.join(args)} exited {done.returncode}: {done.stderr.strip()[:400]}")
         return done.stdout

@@ -195,6 +195,9 @@ def not_run_rows(judged: Mapping[str, Mapping[str, Any]]) -> list[str]:
     out = []
     for name, row in judged.items():
         c = row["comparison"]
+        lumen = c["lumen"] if c else None
+        if lumen is not None and str(lumen.get("status", "")).startswith("not run"):
+            out.append(f"- {name} Lumen: {lumen['status']}: {lumen.get('detail', '')}")
         for rival in c["rivals"] if c else []:
             if rival.get("status") != "ok":
                 out.append(f"- {name} {rival['name']}: {rival['status']}: {rival.get('detail', '')}")
@@ -347,7 +350,7 @@ def render(directory: Path) -> str:
         "\n".join(headline(words, efficacy, judged)),
         "## Capabilities\n\n" + "\n".join(capabilities),
         "## Head-to-head\n\n" + "\n".join(comparison_rows(judged)),
-        "## Rivals not run\n\n" + ("\n".join(not_run_rows(judged)) or "None."),
+        "## Not run\n\n" + ("\n".join(not_run_rows(judged)) or "None."),
         "## Where Lumen goes beyond the rivals\n\n" + "\n".join(beyond(judged)),
         "## Where Lumen trails\n\n" + ("\n".join(trails) or "No comparison."),
         "## Findings recorded\n\n" + ("\n".join(findings(found)) or "None."),

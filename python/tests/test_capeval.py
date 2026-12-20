@@ -6,6 +6,7 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from types import SimpleNamespace
@@ -951,7 +952,7 @@ def test_a_step_with_a_killed_child_is_over_budget_whatever_it_reports(tmp_path:
 
         return conformance.attempt(conformance.Step("s", run), context)
 
-    for status in (conformance.PASS, conformance.FAIL, conformance.NOT_CHECKABLE):
+    for status in (conformance.PASS, conformance.NOT_CHECKABLE):
         assert step(status, False) == conformance.Outcome(status, "seen")
         outcome = step(status, True)
         assert outcome.status == conformance.OVER_BUDGET
@@ -959,6 +960,97 @@ def test_a_step_with_a_killed_child_is_over_budget_whatever_it_reports(tmp_path:
     assert step("raises", True).status == conformance.OVER_BUDGET
     with pytest.raises(ValueError):
         step("raises", False)
+
+
+def test_a_reported_fail_stays_a_fail_when_a_process_is_killed(tmp_path: Path, kills: Kills) -> None:
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+
+    def step(detail: str) -> conformance.Outcome:
+        def run(context: conformance.Context) -> conformance.Outcome:
+            kills.add()
+            return conformance.Outcome(conformance.FAIL, detail, "the champion changed 7 G1 verdicts")
+
+        return conformance.attempt(conformance.Step("s", run), context)
+
+    failed = step("the champion changed 7 G1 verdicts")
+    assert failed.status == conformance.FAIL and failed.finding == "the champion changed 7 G1 verdicts"
+    assert "killed at the memory cap" in failed.detail
+    assert conformance.combine([failed, conformance.Outcome(conformance.PASS, "")]) == conformance.FAIL
+    assert step("cargo: (signal: 9, SIGKILL: kill)").status == conformance.OVER_BUDGET
+
+
+def test_a_killed_lumen_training_fails_the_training_peak_rule(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills
+) -> None:
+    monkeypatch.setattr(conformance, "ROOT", tmp_path)
+    monkeypatch.setattr(common, "ROOT", tmp_path)
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    out = tmp_path / common.RESULTS
+
+    def killed() -> subprocess.CompletedProcess[str]:
+        kills.add()
+        return finished(-9)
+
+    lumen_shard(monkeypatch, out, "lumen-head", killed)
+    assert combined_statuses(out) == ["not run (budget)"] * 2
+    assert conformance.quantised_export().run(context).status == conformance.FAIL
+
+    (out / "adapter-shard-lumen-head.json").unlink()
+    shard_file(out, "lumen-head", blocked=["budget", "a process of the lumen-head shard was killed"])
+    assert combined_statuses(out) == ["not run (budget)"] * 2
+    assert conformance.quantised_export().run(context).status == conformance.OVER_BUDGET
+
+
+def test_the_verdict_explains_a_killed_lumen_comparison(tmp_path: Path) -> None:
+    def killed(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        raise memcap.OverBudget("lumen learn fit was killed: it fails the laptop limit")
+
+    for job in cli.COMPARISONS:
+        for _, name, identifiers in cli.modules(job):
+            cli.within_budget(killed, name, identifiers, "lumen", tmp_path, False)
+    text = verdict.run(tmp_path).read_text(encoding="utf-8")
+    assert "- H-G Lumen: not run (budget): lumen learn fit was killed: it fails the laptop limit" in text
+    assert "Rivals not run" not in text
+
+
+@pytest.mark.parametrize("returncode", [1, 101])
+def test_a_lumen_command_that_runs_out_of_memory_is_over_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, returncode: int
+) -> None:
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(returncode, "std::bad_alloc: out of memory\n"))
+    with pytest.raises(memcap.OverBudget):
+        conformance.lumen_json(context, ["learn", "fit"], {})
+    with pytest.raises(memcap.OverBudget):
+        LumenCli("lumen").run(["learn", "fit"], "")
+    with pytest.raises(memcap.OverBudget):
+        LumenCli("lumen").estimate([{"text": "a"}], 1)
+    monkeypatch.setattr(h2h_adapter, "cli_train", lambda args: finished(returncode, "std::bad_alloc\n"))
+    with pytest.raises(memcap.OverBudget):
+        h2h_adapter.fetch_base(tmp_path)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(returncode, "no such file\n"))
+    with pytest.raises(RuntimeError) as error:
+        conformance.lumen_json(context, ["learn", "fit"], {})
+    assert not isinstance(error.value, memcap.OverBudget)
+
+
+def test_a_blocked_comparison_keeps_its_timing_and_stops_its_heartbeat(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(common.HEARTBEAT, "0.05")
+    started: list[common.Provenance] = []
+
+    def killed(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        provenance = common.Provenance("labels", (), smoke)
+        started.append(provenance)
+        provenance.stage("seeds", 3)
+        time.sleep(0.2)
+        raise memcap.OverBudget("lumen learn fit was killed")
+
+    cli.within_budget(killed, "labels", ("H-B",), "lumen", tmp_path, False)
+    written = common.read_json(tmp_path / "labels.json")["provenance"]
+    assert started[0].progress.stopped.is_set()
+    assert "seeds" in written["stage_seconds"] and written["wall_seconds"] >= 0.2
 
 
 def test_an_over_budget_check_is_never_a_pass() -> None:

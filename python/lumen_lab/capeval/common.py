@@ -129,7 +129,10 @@ class Progress:
 
 
 class Provenance:
+    latest: "Provenance | None" = None
+
     def __init__(self, job: str, packages: Sequence[str] = (), smoke: bool = False) -> None:
+        Provenance.latest = self
         self.job = job
         self.packages = tuple(packages)
         self.smoke = smoke

@@ -19,6 +19,10 @@ class OverBudget(RuntimeError):
     pass
 
 
+class TrainingKilled(OverBudget):
+    pass
+
+
 def scope() -> Path | None:
     try:
         group = Path("/proc/self/cgroup").read_text().strip().splitlines()[-1].split(":", 2)[2]
@@ -43,6 +47,11 @@ def oom_kills() -> int | None:
 def ran_out(text: str) -> bool:
     lowered = text.lower()
     return any(sign in lowered for sign in MEMORY_ERRORS)
+
+
+def check_exit(returncode: int, stderr: str, what: str) -> None:
+    if returncode in KILLED or (returncode != 0 and ran_out(stderr)):
+        raise OverBudget(f"{what} was killed: it fails the laptop limit")
 
 
 class Watch:

@@ -40,11 +40,12 @@ def modules(job: str) -> list[tuple[Job, str, tuple[str, ...]]]:
 def within_budget(
     run: Job, name: str, identifiers: tuple[str, ...], binary: str, out: Path, smoke: bool
 ) -> dict[str, Any]:
+    common.Provenance.latest = None
     try:
         return run(binary, out, smoke)
     except memcap.OverBudget as error:
         blocked = [compare.blocked(i, "budget", str(error)) for i in identifiers]
-        return compare.write(out, name, blocked, common.Provenance(name, (), smoke))
+        return compare.write(out, name, blocked, common.Provenance.latest or common.Provenance(name, (), smoke))
 
 
 def cmd(args: argparse.Namespace) -> None:
