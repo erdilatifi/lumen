@@ -1,5 +1,6 @@
 import random
 import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,8 @@ EDIT_P = 0.2
 STALE = 0.01
 ARMS = ("exact_claim", "exact_claim_evidence", "similar_0.8", "similar_0.9")
 SELECTABLE = ARMS
+WORKERS = 4
+CHUNK = 16
 
 
 @dataclass(frozen=True)
@@ -159,9 +162,12 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     stale: dict[str, list[int]] = {a: [] for a in arms}
     edited = repeats = 0
     failure: rivals.NotRun | None = None
+    seeds = compare.seeds_for(smoke)
+    pending: list[tuple[str, str, list[Arrival], dict[str, Any]]] = []
+    provenance.stage("lumen", len(seeds) * 2 * len(pool))
     with lumen_server(binary, ingest=False) as server:
         check = Checker(server)
-        for seed in compare.seeds_for(smoke):
+        for seed in seeds:
             plain = split(pool, seed)
             for part, collections in (("stream", plain), ("holdout", holdout_stream(plain))):
                 repeated = [s5b.repeat_stream(c, seed) for c in collections]
@@ -176,20 +182,32 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
                         wrong, gone = measure(rows, [r.lumen for r in rows], [r.served_by_lumen for r in rows])
                         lumen[key] = wrong
                         lumen_stale.extend(gone)
-                    if failure is not None or not rows:
-                        continue
-                    try:
-                        reply = rival("memory", {"events": events(col, trace, found, text), "arms": list(arms)})
-                    except rivals.NotRun as error:
-                        failure = error
-                        continue
-                    for arm in arms:
-                        answers = reply["answers"][arm]
-                        preds = [r.shipped if a is None else a for r, a in zip(rows, answers, strict=True)]
-                        wrong, gone = measure(rows, preds, [a is not None for a in answers])
-                        theirs[part][arm][key] = wrong
-                        if part == "stream":
-                            stale[arm].extend(gone)
+                    if rows:
+                        pending.append(
+                            (part, key, rows, {"events": events(col, trace, found, text), "arms": list(arms)})
+                        )
+                    provenance.tick()
+    provenance.stage("gptcache", len(pending))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as cache:
+        for start in range(0, len(pending), CHUNK):
+            chunk = pending[start : start + CHUNK]
+            try:
+                replies = rival(
+                    "memory_batch", {"requests": [r for *_, r in chunk], "workers": WORKERS, "cache": cache}
+                )["replies"]
+            except rivals.NotRun as error:
+                failure = error
+                break
+            for (part, key, rows, _), reply in zip(chunk, replies, strict=True):
+                for arm in arms:
+                    answers = reply["answers"][arm]
+                    preds = [r.shipped if a is None else a for r, a in zip(rows, answers, strict=True)]
+                    wrong, gone = measure(rows, preds, [a is not None for a in answers])
+                    theirs[part][arm][key] = wrong
+                    if part == "stream":
+                        stale[arm].extend(gone)
+            provenance.tick(len(chunk))
+    provenance.stage("score")
 
     def rate(values: list[int]) -> float:
         return sum(values) / len(values) if values else 0.0

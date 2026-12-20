@@ -24,6 +24,10 @@ uv run lumen-lab capeval verdict --out <dir>
 
 Jobs: `conformance`, `labels` (H-B), `calibration-drift` (H-C, H-D), `memory` (H-E), `rerank` (H-F), `adapter` (H-G, H-J), `redaction` (H-H), `recipe` (H-I), `verdict`.
 
+`adapter` runs as shards ([addendum 2](../../docs/prereg/2026-12-17-capability-eval-addendum-2.md), B4): `--shard <name>` runs one of `lumen-head`, `lumen-bitfit`, `lumen-lora`, `shipped`, `hhem`, `minicheck-roberta`, `lettucedetect`, `alignscore`, `plain_lora`, `setfit` and writes `adapter-shard-<name>.json`; `--combine` turns the shard files into `adapter.json` and `adapter-export.json`. Without either flag the job runs every shard in turn, then combines.
+
+Every job prints `[capeval <job>] stage=<stage> items=<done>/<total> stage_elapsed=… elapsed=…` at each stage change and every 60 seconds (`CAPEVAL_PROGRESS_SECONDS` sets the interval, 0 turns the periodic line off), and records each stage's wall time under `provenance.stage_seconds`.
+
 `conformance` runs every check except C14 and C19, which run after the adapter and recipe jobs. `--checks` picks some and `--tag` names the file. Set `CAPEVAL_CARGO_PROFILE=debug` to run the Rust tests without a release build.
 
 ## Rivals

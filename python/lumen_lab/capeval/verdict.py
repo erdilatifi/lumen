@@ -103,12 +103,14 @@ def judge(comparisons: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, A
         word = stats.apply_safety(word, c["lumen"].get("safe", True), best.get("safe", True))
         low, high = stats.interval(draws[name], levels[name] or stats.FAMILY)
         out[name] = {"word": word, "best": best, "comparison": c, "interval": (low, high)}
+        if c.get("no_signal"):
+            out[name].update(word=stats.NO_SIGNAL, reason=c["no_signal"])
     return out
 
 
 def claim(name: str, row: Mapping[str, Any]) -> str:
     word, c, best = row["word"], row["comparison"], row["best"]
-    if best is None or word in (stats.INCONCLUSIVE, stats.NOT_RUN):
+    if best is None or word in (stats.INCONCLUSIVE, stats.NOT_RUN, stats.NO_SIGNAL):
         return "none"
     rival, lumen = best["name"], c["lumen"]
     every_rival_unsafe = all(not r.get("safe", True) for r in c["rivals"] if r.get("status") == "ok")
@@ -173,9 +175,13 @@ def comparison_rows(judged: Mapping[str, Mapping[str, Any]]) -> list[str]:
         delta = f"{number(c['delta'])} [{number(low)}, {number(high)}]"
         out.append(
             f"| {title} | {c['primary']['name']} | {number(c['lumen']['value'])} | {rival} | {delta} | "
-            f"{safety(c['lumen'])} / {safety(best)} | {row['word']} | {claim(name, row)} |"
+            f"{safety(c['lumen'])} / {safety(best)} | {outcome_cell(row)} | {claim(name, row)} |"
         )
     return out
+
+
+def outcome_cell(row: Mapping[str, Any]) -> str:
+    return f"{row['word']}: {row['reason']}" if row["word"] == stats.NO_SIGNAL else str(row["word"])
 
 
 def not_run_rows(judged: Mapping[str, Mapping[str, Any]]) -> list[str]:
@@ -274,7 +280,8 @@ def headline(words: Sequence[str], efficacy: Mapping[str, Any], judged: Mapping[
         f"{statuses.count('fail')} fail; {statuses.count('not measured')} not measured.",
         f"Against the market: Lumen beats the best free rival on {outcomes.count(stats.BEATS)} of {len(outcomes)} "
         f"comparisons, matches on {outcomes.count(stats.MATCHES)}, trails on {outcomes.count(stats.TRAILS)}, "
-        f"inconclusive on {outcomes.count(stats.INCONCLUSIVE)}, not run on {outcomes.count(stats.NOT_RUN)}.",
+        f"inconclusive on {outcomes.count(stats.INCONCLUSIVE)}, no signal on {outcomes.count(stats.NO_SIGNAL)}, "
+        f"not run on {outcomes.count(stats.NOT_RUN)}.",
     ]
 
 
@@ -289,6 +296,31 @@ def beyond(judged: Mapping[str, Mapping[str, Any]]) -> list[str]:
         elif unsafe:
             out.append(f"- {name} {c['title']}: every rival that ran failed safety and Lumen passed.")
     return out + [f"- {title}: no shortlisted rival offers it (documented, not measured)." for title in UNMATCHED]
+
+
+def reading(
+    words: Sequence[str], found: Mapping[str, Mapping[str, Any]], judged: Mapping[str, Mapping[str, Any]]
+) -> list[str]:
+    failing = sorted(c for c, row in found.items() if row.get("status") == conformance.FAIL)
+    by_word: dict[str, list[str]] = {}
+    for name, row in judged.items():
+        best = row["best"]
+        by_word.setdefault(row["word"], []).append(f"{name} ({best['name']})" if best else name)
+    out = [
+        f"Capabilities: {words.count(REACHED)} of {len(words)} reached"
+        + (f"; conformance fails on {', '.join(failing)}." if failing else ".")
+    ]
+    for word, lead in (
+        (stats.BEATS, "Head-to-head, Lumen beats the best rival on"),
+        (stats.TRAILS, "Head-to-head, Lumen trails on"),
+        (stats.NO_SIGNAL, "These comparisons give no signal by construction, so they make no claim:"),
+    ):
+        if by_word.get(word):
+            out.append(f"{lead} {', '.join(by_word[word])}.")
+    rest = by_word.get(stats.NOT_RUN, []) + by_word.get(stats.INCONCLUSIVE, [])
+    if rest:
+        out.append(f"No outcome is claimed for {', '.join(rest)} (not run or inconclusive; see their rows).")
+    return out
 
 
 def render(directory: Path) -> str:
@@ -313,7 +345,7 @@ def render(directory: Path) -> str:
         "## Where Lumen trails\n\n" + ("\n".join(trails) or "No comparison."),
         "## Findings recorded\n\n" + ("\n".join(findings(found)) or "None."),
         "## What this cannot show\n\n" + "\n".join(f"- {line}" for line in LIMITS),
-        "## Reading\n\nNot written yet.",
+        "## Reading\n\n" + " ".join(reading(words, found, judged)),
     ]
     return "\n\n".join(sections) + "\n"
 

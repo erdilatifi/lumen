@@ -16,6 +16,8 @@ ADVERSARIES: tuple[tuple[str | None, float], ...] = ((None, 0.0), (T2, 0.1), (T3
 METHODS = ("majority", "wawa", "dawid_skene", "glad", "mace")
 PROBABILISTIC = ("dawid_skene", "glad", "mace")
 VARIANTS = ("natural", "controls")
+WORKERS = 4
+CHUNK = 16
 
 
 def config(seed: int, gap: float, adversary: str | None, share: float) -> Config:
@@ -91,6 +93,28 @@ def cell_requests(traces: dict[str, Trace], methods: Sequence[str]) -> dict[str,
     }
 
 
+def fit_rivals(
+    rival: rivals.Runner, parts: dict[str, dict[str, Trace]], methods: Sequence[str], provenance: common.Provenance
+) -> dict[str, dict[str, list[dict[str, dict[str, float]]]]]:
+    cells = [
+        (name, variant, request)
+        for name, traces in parts.items()
+        for variant, requests in cell_requests(traces, methods).items()
+        for request in requests
+    ]
+    fitted: dict[str, dict[str, list[dict[str, dict[str, float]]]]] = {
+        name: {variant: [] for variant in VARIANTS} for name in parts
+    }
+    provenance.stage("rivals", len(cells))
+    for start in range(0, len(cells), CHUNK):
+        part = cells[start : start + CHUNK]
+        replies = rival("labels_batch", {"requests": [r for _, _, r in part], "workers": WORKERS})["replies"]
+        for (name, variant, _), reply in zip(part, replies, strict=True):
+            fitted[name][variant].append(reply["posteriors"])
+        provenance.tick(len(part))
+    return fitted
+
+
 def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) -> dict[str, Any]:
     provenance = common.Provenance("labels", (), smoke)
     cli = LumenCli(binary)
@@ -100,7 +124,9 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     pool = compare.pool(smoke)
     selection: dict[str, Trace] = {}
     report: dict[str, Trace] = {}
-    for seed in compare.seeds_for(smoke):
+    seeds = compare.seeds_for(smoke)
+    provenance.stage("simulate", len(seeds) * len(gaps) * len(ADVERSARIES))
+    for seed in seeds:
         collections = split(pool, seed)
         for gap in gaps:
             for adversary, share in ADVERSARIES:
@@ -108,6 +134,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
                 cfg = config(seed, gap, adversary, share)
                 report[key] = simulate(collections, cfg, cli)
                 selection[key] = simulate(holdout_stream(collections), cfg, cli)
+                provenance.tick()
     lumen = {key: lumen_flags(t) for key, t in report.items()}
     lumen_value = compare.errors([f for flags in lumen.values() for f in flags])
     secondary: dict[str, Any] = {
@@ -117,16 +144,11 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     }
     entries: list[dict[str, Any]] = []
     try:
-        fitted = {
-            name: {
-                variant: [rival("labels", request)["posteriors"] for request in requests]
-                for variant, requests in cell_requests(traces, methods).items()
-            }
-            for name, traces in (("selection", selection), ("report", report))
-        }
+        fitted = fit_rivals(rival, {"selection": selection, "report": report}, methods, provenance)
     except rivals.NotRun as error:
         entries = [rivals.not_run(m, error) for m in methods]
         fitted = None
+    provenance.stage("score")
     if fitted is not None:
         secondary["self_check_majority_equals_count"] = majority_matches(
             next(iter(report.values())), fitted["report"]["natural"][0]["majority"]
