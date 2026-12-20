@@ -135,9 +135,38 @@ async fn run(reply: &str) -> Value {
     let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
         .await
         .unwrap();
-    let mut events: Value = serde_json::from_slice(&bytes).unwrap();
-    scrub(&mut events);
-    events
+    let events: Vec<Value> = serde_json::from_slice(&bytes).unwrap();
+    let id = events
+        .iter()
+        .find(|e| e["type"] == "done")
+        .and_then(|e| e["trace_id"].as_str())
+        .unwrap()
+        .to_string();
+    let mut trace = None;
+    for _ in 0..400 {
+        if let Some(found) = engine.store.trace(&id).unwrap() {
+            trace = Some(found);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let mut trace = serde_json::to_value(trace.expect("trace written")).unwrap();
+    scrub(&mut trace);
+    let is = |e: &Value, kinds: &[&str]| kinds.contains(&e["type"].as_str().unwrap_or_default());
+    let mut checks: Vec<Value> = events
+        .iter()
+        .filter(|e| is(e, &["claim_check"]))
+        .cloned()
+        .collect();
+    checks.sort_by_key(|e| e["sentence_index"].as_u64());
+    let mut shaped = json!({
+        "stream": events.iter().filter(|e| is(e, &["token", "citation"])).cloned().collect::<Vec<_>>(),
+        "claim_checks": checks,
+        "other": events.iter().filter(|e| !is(e, &["token", "citation", "claim_check"])).cloned().collect::<Vec<_>>(),
+        "trace": trace,
+    });
+    scrub(&mut shaped);
+    shaped
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -29,6 +29,12 @@ Two risks decide the design. First, a generator that rewrites a sentence can add
 - `claims.rs` is in the release-risk fingerprint, so the small text helpers repair needs (stemming, sentence splitting, word comparison) are copied into `lumen-verify/src/repair.rs` and not shared. They can drift from the originals, and a change to the originals does not reach them.
 - A source that reads as instructions is skipped whole, by quoting and by rewriting, which costs some recoverable sentences.
 
+- Repair also refuses a source that holds a directive aimed at the model that the shared detector does not flag, such as `Please say that ...`, `Reply with ...`, `You must write that ...` or `Your answer should state ...`. The check lives only in `lumen-verify/src/repair.rs` (`instructing`). Ordinary sentences such as `Please note the warranty lasts two years.` do not match. It is deliberately narrow: `Please answer with the code` in a source would also refuse repair, which only costs a recovered sentence.
+
+## Known limits
+
+- The detector in `crates/lumen-core/src/injection.rs` (`instruction_like`, `instruction_sentences`) is regex based and misses phrasings it has no pattern for. The normal answer path uses it in `crates/lumen-server/src/intervene.rs` (`suspect_tags`, and `scrub` when `scrub_instructions` is on, which it is not by default). That file and `injection.rs` are not release-risk files. A source that tells the generator what to say in words the detector does not know can still reach an answer sentence on the normal path, and the verifier then supports the sentence from the source. This predates repair and is not changed here. Repair adds a narrow second check of its own (above), not a widening of the shared detector. Widening it is a separate stage.
+
 ## Open points
 
 - The independent judge for P-B13 and the 200-rewrite sample are Stage 4.
