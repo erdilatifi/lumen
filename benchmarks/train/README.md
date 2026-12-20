@@ -34,3 +34,19 @@ The check allows at most 1 wrong label in 200 sampled items. It was done by the 
 - `benchmarks/aggrefact/finetuned.py`: the dev comparison of the keep rule. It needs `probe@` shards.
 
 Generated text is not committed.
+
+## Beat-the-market stages (`btm/`)
+
+Status, 2026-12-15: B2 has run at small, base and ModernBERT-base size ([results](../results/btm-b2-runs.md)); the large size is still to run. B3 passed P-B3 with 18,796 items ([results](../results/btm-b3-data.md)). B4 has not run. The sections above describe the earlier stage 8 plan and its status on 2026-12-08.
+
+| script | does |
+| --- | --- |
+| `generate.py`, `documents.py` | B3 documents and items |
+| `label.py` | blind label sheet, redesign filter, P-B3 verdict |
+| `teacher.py` | Decido-1 labels for arm T |
+| `train_b2.py`, `student.py` | B2 and B4 teacher training, INT8 export |
+| `push.py` | writes a Kaggle kernel folder from a script |
+| `fetch_checkpoint.py` | reads private checkpoints for the `aggrefact` workflow |
+| `score_b2.py`, `floors.py`, `parity.py` | dev-B scores, floor checks, parity |
+
+`train_b2.py` queues the label-flip runs first. A Kaggle batch job that is cut off is treated as saving nothing, so a job is pushed only when its estimate leaves a fifth of the weekly quota unused, and split otherwise.

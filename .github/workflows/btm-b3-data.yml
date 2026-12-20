@@ -1,0 +1,48 @@
+name: btm-b3-data
+
+on:
+  push:
+    branches: [btm-b3-runs]
+
+permissions:
+  contents: read
+
+jobs:
+  text:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Keep only the doc and claim text of dev and test, sealed to the public key
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          pip install -q huggingface_hub pandas pyarrow
+          mkdir sealed
+          openssl rand -hex 32 > "$RUNNER_TEMP/key"
+          openssl pkeyutl -encrypt -pubin -inkey benchmarks/train/btm/seal.pub -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/key" -out sealed/key.enc
+          for split in dev test; do
+            SPLIT="$split" python3 - <<'EOF'
+          import os
+          import pandas
+          from huggingface_hub import hf_hub_download
+          split = os.environ["SPLIT"]
+          path = hf_hub_download(
+              "lytang/LLM-AggreFact",
+              f"data/{split}-00000-of-00001.parquet",
+              repo_type="dataset",
+              revision="981dfd0bd8e58e7238a9ab92b2e6ea44bce918e4",
+              token=os.environ["HF_TOKEN"],
+          )
+          pandas.read_parquet(path, columns=["doc", "claim"]).to_parquet(f"{os.environ['RUNNER_TEMP']}/aggrefact-text-{split}.parquet")
+          EOF
+            openssl enc -aes-256-cbc -pbkdf2 -in "$RUNNER_TEMP/aggrefact-text-$split.parquet" -out "sealed/aggrefact-text-$split.parquet.enc" -pass "file:$RUNNER_TEMP/key"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sealed-text
+          path: sealed
+          retention-days: 1
+          if-no-files-found: error

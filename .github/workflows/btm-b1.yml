@@ -1,0 +1,131 @@
+name: btm-b1
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [btm-b1-runs]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Build lumen with the score tape
+        run: |
+          git apply benchmarks/latency/btm-b1/score-tape.patch
+          cargo build --release --locked -p lumen-cli
+          mkdir -p out
+          cp target/release/lumen out/lumen
+          cp -r configs out/configs
+          git rev-parse HEAD > out/commit
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lumen-tape
+          path: out
+          if-no-files-found: error
+
+  export:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - rand-deberta-v3-xsmall
+          - rand-deberta-v3-small
+          - rand-deberta-v3-base
+          - rand-deberta-v3-large
+          - rand-modernbert-base
+          - rand-modernbert-large
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - name: Export ${{ matrix.model }} to INT8 ONNX
+        env:
+          MODEL: ${{ matrix.model }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          cd python
+          uv sync --frozen --extra backends --extra channels
+          uv run --no-sync python ../benchmarks/latency/btm-b1/export.py --name "$MODEL" --root "$RUNNER_TEMP/backends"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: model-${{ matrix.model }}
+          path: ${{ runner.temp }}/backends
+          if-no-files-found: error
+
+  score:
+    needs: [build, export]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - nli-deberta-v3-xsmall
+          - rand-deberta-v3-xsmall
+          - rand-deberta-v3-small
+          - rand-deberta-v3-base
+          - rand-deberta-v3-large
+          - rand-modernbert-base
+          - rand-modernbert-large
+        subset: [AggreFact-CNN, AggreFact-XSum, TofuEval-MediaS, TofuEval-MeetB, Wice, Reveal, ClaimVerify, FactCheck-GPT, ExpertQA, Lfqa, RAGTruth]
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      LUMEN_PROFILE: lite
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumen-tape
+          path: ${{ runner.temp }}/lumen-bin
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.model != 'nli-deberta-v3-xsmall'
+        with:
+          name: model-${{ matrix.model }}
+          path: ${{ runner.temp }}/models/backends
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.12"
+      - name: Install the checker
+        run: |
+          chmod +x "$RUNNER_TEMP/lumen-bin/lumen"
+          {
+            echo "LUMEN_BIN=$RUNNER_TEMP/lumen-bin/lumen"
+            echo "LUMEN_COMMIT=$(cat "$RUNNER_TEMP/lumen-bin/commit")"
+            echo "PYTHONPATH=$GITHUB_WORKSPACE/sdk/python"
+            echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models"
+          } >> "$GITHUB_ENV"
+          export LUMEN_BIN="$RUNNER_TEMP/lumen-bin/lumen" LUMEN_MODELS_DIR="$RUNNER_TEMP/models"
+          export LUMEN_CONFIGS_DIR="$RUNNER_TEMP/lumen-bin/configs" PYTHONPATH="$GITHUB_WORKSPACE/sdk/python"
+          uv venv .venv-aggrefact
+          grep -E '^(pandas|pyarrow|huggingface_hub|lumen-verify)==' benchmarks/aggrefact/requirements.txt > "$RUNNER_TEMP/requirements.txt"
+          uv pip install --python .venv-aggrefact/bin/python -r "$RUNNER_TEMP/requirements.txt"
+          .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-xsmall
+          .venv-aggrefact/bin/python -m lumen_verify pull nli-deberta-v3-small
+      - name: Time ${{ matrix.model }} on ${{ matrix.subset }}
+        env:
+          SUBSET: ${{ matrix.subset }}
+          MODEL: ${{ matrix.model }}
+        run: bash benchmarks/latency/btm-b1/time.sh "$SUBSET" "$MODEL"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shards-${{ matrix.model }}-${{ matrix.subset }}
+          path: shards
+          if-no-files-found: error

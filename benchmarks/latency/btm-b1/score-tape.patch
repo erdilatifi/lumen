@@ -1,0 +1,60 @@
+diff --git a/crates/lumen-models/src/onnx.rs b/crates/lumen-models/src/onnx.rs
+index cb79441..92c323d 100644
+--- a/crates/lumen-models/src/onnx.rs
++++ b/crates/lumen-models/src/onnx.rs
+@@ -479,6 +479,43 @@ pub fn prompt(
+     }
+ }
+ 
++type Tape = std::collections::HashMap<(String, String), f32>;
++
++fn taped(claim: &str, premise: &str, score: f32) -> f32 {
++    static REPLAY: OnceLock<Option<Tape>> = OnceLock::new();
++    let replay = REPLAY.get_or_init(|| {
++        let path = std::env::var_os("LUMEN_SCORE_REPLAY")?;
++        let text = std::fs::read_to_string(path).expect("score tape");
++        Some(
++            text.lines()
++                .map(|line| {
++                    let (c, p, s): (String, String, f32) =
++                        serde_json::from_str(line).expect("score tape line");
++                    ((c, p), s)
++                })
++                .collect(),
++        )
++    });
++    if let Some(tape) = replay {
++        let Some(&recorded) = tape.get(&(claim.to_string(), premise.to_string())) else {
++            eprintln!("score tape miss");
++            std::process::exit(3);
++        };
++        return recorded;
++    }
++    if let Some(path) = std::env::var_os("LUMEN_SCORE_RECORD") {
++        use std::io::Write;
++        let line = serde_json::to_string(&(claim, premise, score)).expect("score tape line");
++        let mut file = std::fs::OpenOptions::new()
++            .create(true)
++            .append(true)
++            .open(path)
++            .expect("score tape");
++        writeln!(file, "{line}").expect("score tape");
++    }
++    score
++}
++
+ fn entailment_index(config: &str) -> Option<usize> {
+     let start = config.find("\"id2label\"")?;
+     let open = config[start..].find('{')? + start + 1;
+@@ -499,7 +536,10 @@ impl Verifier for OnnxNli {
+     fn entailment(&self, claim: &str, premises: &[String]) -> Result<Vec<f32>> {
+         premises
+             .iter()
+-            .map(|premise| self.score(claim, premise))
++            .map(|premise| {
++                self.score(claim, premise)
++                    .map(|score| taped(claim, premise, score))
++            })
+             .collect()
+     }
+ 

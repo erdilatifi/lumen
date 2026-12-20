@@ -1,0 +1,59 @@
+{
+  "claims": 300,
+  "seed": 4,
+  "mean_balanced_accuracy": 80.5,
+  "interval": [
+    73.58,
+    86.51
+  ],
+  "by_subset": {
+    "AggreFact-CNN": [
+      28,
+      81.33
+    ],
+    "AggreFact-XSum": [
+      28,
+      66.67
+    ],
+    "ClaimVerify": [
+      28,
+      78.57
+    ],
+    "ExpertQA": [
+      27,
+      64.58
+    ],
+    "FactCheck-GPT": [
+      27,
+      83.15
+    ],
+    "Lfqa": [
+      27,
+      90.0
+    ],
+    "RAGTruth": [
+      27,
+      73.18
+    ],
+    "Reveal": [
+      27,
+      95.24
+    ],
+    "TofuEval-MediaS": [
+      27,
+      90.0
+    ],
+    "TofuEval-MeetB": [
+      27,
+      81.25
+    ],
+    "Wice": [
+      27,
+      81.53
+    ]
+  },
+  "seconds": 398.5,
+  "seconds_per_claim": 1.328,
+  "truncated": 0,
+  "contains_published": true
+}

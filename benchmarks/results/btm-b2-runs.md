@@ -1,0 +1,56 @@
+# B2 distillation probe
+
+Research checkpoints only; none ships. Small, base and ModernBERT-base students, two seeds each, scored on the AggreFact dev split: the supported cut is fitted on dev-A and every number below is from the 3,835 dev-B claims. Runs 49271871658, 49386897666 and 49417914727, logged in `benchmarks/aggrefact/reads.jsonl`. The large size has not run yet: it waits for Kaggle quota, so B2's size ceiling is still open.
+
+Teacher check: Decido-1 scored 80.5 on 300 dev claims, 95% interval 73.58 to 86.51, which contains 78.5 ([btm-b2-teacher-check.json](btm-b2-teacher-check.json)).
+
+## Keep rule P-B2
+
+| group | dev-B average balanced accuracy | AUROC |
+| --- | ---: | ---: |
+| g-base | 68.28 | 0.7341 |
+| g-base-f3 | 68.53 | 0.7410 |
+| g-base-f6 | 68.41 | 0.7450 |
+| g-modernbert | 67.26 | 0.7314 |
+| g-small | 68.14 | 0.7360 |
+| t-base | 68.95 | 0.7605 |
+| t-modernbert | 67.43 | 0.7503 |
+| t-small | 67.47 | 0.7448 |
+
+Arm T minus arm G, two-seed means, paired interval:
+
+| size | points | 95% interval |
+| --- | ---: | ---: |
+| small | -0.67 | -1.94 to +0.55 |
+| base | +0.67 | -0.86 to +2.17 |
+| modernbert | +0.18 | -1.31 to +1.72 |
+
+- **Recipe for B4:** neither arm beats the other by 1.0 point at base size, so P-B2 picks a mix. It applies to research models only; shipped models use arm G, by the owner's decision.
+- **Noise tolerance for B3:** 6%. With 3% of arm G's labels flipped the loss was -0.24 points (a small gain; interval -1.09 to +0.60), and with 6% it was -0.13 (-1.08 to +0.83), both under 0.5. The flips cost nothing measurable, but the intervals reach past 0.5 points and two seeds of one setup differ by up to 1.4, so two seeds cannot resolve a 0.5-point loss. The rule reads the point loss, so the 6% row applies.
+- **Warning threshold:** the best base run is 69.61, above 68.0.
+- **Hypothesis:** not met. It expected 70.6 at base size; arm T base is 68.95 and arm G base 68.28, and arm T's lead is inside its interval.
+
+## Runs
+
+| run | dev-B average balanced accuracy | AUROC | supported cut | INT8 Spearman | INT8 largest gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| btm-g-base-f3-s0 | 68.92 | 0.7409 | 0.7264 | 0.9936 | 0.260 |
+| btm-g-base-f3-s1 | 68.13 | 0.7410 | 0.6968 | 0.9932 | 0.400 |
+| btm-g-base-f6-s0 | 68.65 | 0.7461 | 0.6946 | 0.9924 | 0.276 |
+| btm-g-base-f6-s1 | 68.18 | 0.7440 | 0.6740 | 0.9936 | 0.251 |
+| btm-g-base-s0 | 68.60 | 0.7332 | 0.6637 | 0.9927 | 0.183 |
+| btm-g-base-s1 | 67.96 | 0.7349 | 0.5649 | 0.9954 | 0.229 |
+| btm-g-modernbert-s0 | 66.67 | 0.7227 | 0.7704 | 0.9988 | 0.213 |
+| btm-g-modernbert-s1 | 67.85 | 0.7400 | 0.6616 | 0.9985 | 0.051 |
+| btm-g-small-s0 | 68.41 | 0.7405 | 0.7263 | 0.9970 | 0.181 |
+| btm-g-small-s1 | 67.88 | 0.7316 | 0.6995 | 0.9976 | 0.180 |
+| btm-t-base-s0 | 69.61 | 0.7633 | 0.4213 | 0.9955 | 0.412 |
+| btm-t-base-s1 | 68.29 | 0.7576 | 0.4699 | 0.9944 | 0.237 |
+| btm-t-modernbert-s0 | 66.72 | 0.7478 | 0.4283 | 0.9987 | 0.106 |
+| btm-t-modernbert-s1 | 68.15 | 0.7529 | 0.5099 | 0.9990 | 0.111 |
+| btm-t-small-s0 | 68.07 | 0.7466 | 0.3049 | 0.9981 | 0.109 |
+| btm-t-small-s1 | 66.88 | 0.7430 | 0.2404 | 0.9983 | 0.164 |
+
+INT8 parity is on 136 validation pairs. Every run meets P-B9's Spearman floor of 0.99; the largest gap runs from 0.051 to 0.412, so P-B9's limit of 0.03 is not met and the export needs work before a tier ships.
+
+Floor checks of the first arm G checkpoints: [btm-b2-floors.md](btm-b2-floors.md). Kaggle GPU quota used by 2026-12-15: 25.11 of 30 hours for the week, all stages together.
