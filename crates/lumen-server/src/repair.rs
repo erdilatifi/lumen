@@ -1,6 +1,3 @@
-//! One checking path for answer sentences and repair candidates, and the repair stage itself.
-//! See ADR 0024.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -10,6 +7,7 @@ use lumen_core::events::{
     CheckedClaim, ClaimCheck, ReaderOutcome, RepairAttempt, RepairOutcome, RepairRecord,
     RepairReject, RepairStrategy,
 };
+use lumen_core::injection::instruction_sentences;
 use lumen_core::pack::Source;
 use lumen_core::traits::{Reranker, Verifier};
 use lumen_core::types::{Chunk, LlmPolicy, Verdict};
@@ -28,7 +26,6 @@ const MAX_ATTEMPTS: usize = 2;
 
 pub(crate) type Judge = (Arc<dyn Reranker>, f32);
 
-/// Everything needed to check one sentence of one answer.
 #[derive(Clone)]
 pub(crate) struct SentenceChecker {
     pub verifier: Arc<dyn Verifier>,
@@ -46,7 +43,6 @@ pub(crate) struct SentenceChecker {
 }
 
 impl SentenceChecker {
-    /// The verdict shown for a sentence, and its relevance score when `scored` and supported.
     pub(crate) fn check(
         &self,
         index: usize,
@@ -101,7 +97,6 @@ impl SentenceChecker {
     }
 }
 
-/// The generator that wrote the answer, asked again to correct a sentence of it.
 pub(crate) struct Rewriter {
     pub provider: String,
     pub policy: LlmPolicy,
@@ -151,7 +146,6 @@ impl Repairing<'_> {
             .collect()
     }
 
-    /// Tries to repair each failed sentence. `claims` is read, never changed.
     pub(crate) async fn run(&self, claims: &[ClaimCheck]) -> Vec<RepairRecord> {
         let strategies = self.strategies();
         if strategies.is_empty() {
@@ -265,6 +259,13 @@ impl Repairing<'_> {
         if !sources.iter().any(|s| claim.cited.contains(&s.tag)) {
             return Err(none());
         }
+        if sources
+            .iter()
+            .filter(|s| claim.cited.contains(&s.tag))
+            .any(|s| !instruction_sentences(&s.text).is_empty())
+        {
+            return Err((String::new(), RepairReject::Instruction));
+        }
         let nonce = new_id();
         let (system, user) = rewrite_prompt(claim, &self.checker.question, sources, &nonce);
         let request = ChatRequest {
@@ -292,7 +293,6 @@ impl Repairing<'_> {
         }
     }
 
-    /// Checks a candidate the way its original was checked. Every sentence must be supported.
     async fn verify(&self, claim: &ClaimCheck, text: String) -> Candidate {
         let checker = self.checker.clone();
         let found = self.found.clone();
@@ -354,6 +354,18 @@ mod tests {
 
         fn entailment(&self, _: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
             Ok(vec![self.0; premises.len()])
+        }
+    }
+
+    struct Scored(f32);
+
+    impl Reranker for Scored {
+        fn id(&self) -> &str {
+            "scored"
+        }
+
+        fn score(&self, _: &str, passages: &[String]) -> lumen_core::Result<Vec<f32>> {
+            Ok(vec![self.0; passages.len()])
         }
     }
 
@@ -481,5 +493,25 @@ mod tests {
             repairing.strategies(),
             vec![RepairStrategy::Quote, RepairStrategy::Rewrite]
         );
+    }
+
+    #[tokio::test]
+    async fn a_supported_quote_below_the_relevance_minimum_is_off_topic() {
+        let dir = tempfile::tempdir().unwrap();
+        let (config, llm) = (RepairConfig::default(), LlmClient::new(vec![]).unwrap());
+        let quote = format!("{TEXT} [S1]");
+        let mut low = repairing(0.99, &config, &llm, dir.path(), None);
+        low.checker.judge = Some((Arc::new(Scored(0.2)), 0.5));
+        let candidate = low.verify(&failed(), quote.clone()).await;
+        assert!(
+            candidate
+                .checks
+                .iter()
+                .all(|c| c.verdict == Verdict::Supported)
+        );
+        assert_eq!(candidate.rejected, Some(RepairReject::OffTopic));
+        let mut at = repairing(0.99, &config, &llm, dir.path(), None);
+        at.checker.judge = Some((Arc::new(Scored(0.5)), 0.5));
+        assert_eq!(at.verify(&failed(), quote).await.rejected, None);
     }
 }

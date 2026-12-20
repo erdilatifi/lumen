@@ -641,7 +641,6 @@ impl Engine {
             (None, false, true) => AnswerStatus::Verified,
             (None, false, false) => AnswerStatus::Provisional,
         };
-        // Repair runs only on an answer that is released anyway: nothing above depends on it.
         let repairs = match (&pipeline.verify.repair, checker) {
             (Some(config), Some(checker)) if status == AnswerStatus::Verified => {
                 let repairing = Instant::now();
