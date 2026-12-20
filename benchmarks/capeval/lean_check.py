@@ -11,6 +11,7 @@ import lean
 import worker
 
 SCORE_BOUND = 1e-4
+LOGIT_BOUND = 1e-3
 WORDS = (
     "the council measured 4127 river stations before winter while engineers denied that prelvost turbines had failed"
 )
@@ -32,35 +33,48 @@ def hhem() -> None:
     attention = [block.layer[0].SelfAttention for block in encoder.block]
     whole = [own.forward for own in attention]
 
-    def score(text: tuple[str, str], cells: int | None) -> float:
+    seen: list[Any] = []
+    built.model.t5.register_forward_hook(lambda _module, _args, out: seen.append(out.logits[0].clone()))
+
+    def score(text: tuple[str, str], cells: int | None) -> tuple[float, Any, int]:
         for own, forward in zip(attention, whole, strict=True):
             own.forward = forward
         if cells is not None:
             lean.blockwise_attention(encoder, cells)
-        return float(built.check(*text).score)
+        found = float(built.check(*text).score)
+        logits = seen.pop()
+        return found, logits, len(logits)
 
-    def worst(cases: list[tuple[int, int | None, int]]) -> float:
-        gaps, flips = [], 0
+    def worst(cases: list[tuple[int, int | None, int]], blocks: bool = True) -> float:
+        gaps, raw, sizes, flips = [], [], [], 0
         for n, (words, left, right) in enumerate(cases):
             text = (prose(words, n), prose(12, 1000 + n))
-            a, b = score(text, left), score(text, right)
+            (a, before, length), (b, after, _) = score(text, left), score(text, right)
+            if (length * length > right) != blocks:
+                raise SystemExit(f"{length} tokens do not take the path this case is for")
             gaps.append(abs(a - b))
+            raw.append(float((before - after).abs().max()))
+            sizes.append(length)
             flips += (a >= run.THRESHOLD) != (b >= run.THRESHOLD)
-        print(f"lean-check hhem cases={len(cases)} largest_gap={max(gaps):.3g} flips={flips}", flush=True)
-        if max(gaps) > SCORE_BOUND or flips:
-            raise SystemExit(f"blockwise attention moved a score by more than {SCORE_BOUND}")
-        return max(gaps)
+        print(
+            f"lean-check hhem cases={len(cases)} tokens={min(sizes)}-{max(sizes)} blocks={blocks} "
+            f"largest_gap={max(gaps):.3g} largest_logit_gap={max(raw):.3g} flips={flips}",
+            flush=True,
+        )
+        if max(gaps) > SCORE_BOUND or max(raw) > LOGIT_BOUND or flips:
+            raise SystemExit(f"blockwise attention passed the bound of {SCORE_BOUND} or {LOGIT_BOUND}")
+        return max(*gaps, *raw)
 
-    if worst([(words, None, lean.CELLS) for words in (5, 60, 400, 900)]) != 0.0:
+    if worst([(words, None, lean.CELLS) for words in (5, 60, 400, 900)], blocks=False) != 0.0:
         raise SystemExit("an item within one block no longer takes the original path")
-    worst([(words, None, cells) for words in (40, 200, 700) for cells in (2**6, 2**12, 2**16)])
+    worst([(words, None, cells) for words in (40, 200, 700) for cells in (2**6, 2**9, 2**12)])
     worst([(words, None, lean.CELLS) for words in (1800, 2400, 3200)])
     worst([(9000, lean.CELLS, lean.CELLS // 3)])
     text = (prose(700, 7), prose(12, 8))
-    reference = score(text, None)
+    reference = score(text, None)[0]
     with torch.no_grad():
         attention[0].relative_attention_bias.weight.copy_(attention[0].relative_attention_bias.weight.roll(1, 0))
-    shifted = abs(score(text, 2**12) - reference)
+    shifted = abs(score(text, 2**12)[0] - reference)
     print(f"lean-check hhem control: shifted position buckets move the score, {shifted > SCORE_BOUND}", flush=True)
     if shifted <= SCORE_BOUND:
         raise SystemExit("the check cannot see a wrong position bias")
