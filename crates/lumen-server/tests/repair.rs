@@ -821,3 +821,75 @@ async fn promoting_a_repaired_trace_keeps_the_note_an_unrepaired_one_would_carry
     assert!(!text.contains(GOOD_MARK), "{text}");
     assert!(text.starts_with("Lifetimes ensure"), "{text}");
 }
+
+const POOL: &str = "# Pool\n\nThe connection pool uses a default timeout of 30 seconds for idle connections. The pool keeps connections open so that requests can reuse them. Requests that find a free connection start without a new handshake. Idle connections are closed after the timeout expires. The timeout applies to every connection in the pool.";
+const POOL_QUESTION: &str =
+    "What is the default timeout for idle connections and what is the release date of the pool?";
+const POOL_ANSWER: &str = "The connection pool uses a default timeout of 30 seconds for idle connections [S1]. The pool keeps connections open so that requests can reuse them [S1]. Idle connections are closed after the timeout expires [S1]. The timeout applies to every connection in the pool [S1]. The pool was announced at a conference in Paris [S1].";
+const POOL_REWRITE: &str =
+    "Requests that find a free connection start without a new handshake [S1].";
+const POOL_MARK: &str = "start without a new handshake";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_with_an_unanswerable_part_keeps_its_note_after_a_repair_and_a_promote() {
+    let rig = rig(
+        script(POOL_ANSWER, POOL_REWRITE),
+        &[
+            ("ownership.md", OWNERSHIP),
+            ("borrowing.md", BORROWING),
+            ("pool.md", POOL),
+        ],
+        LlmPolicy::LocalOnly,
+        repair(false, true, 1),
+    )
+    .await;
+    let (status, bytes) = call(
+        &rig.engine,
+        "/v1/query",
+        json!({ "collection": "docs", "query": POOL_QUESTION, "stream": false,
+                "slots": true, "complete": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let events = serde_json::from_slice::<Value>(&bytes)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .clone();
+    let d = done(&events);
+    assert_eq!(d["status"], "verified", "{d}");
+    assert_eq!(d["completeness"]["status"], "partial", "{d}");
+    let records = repairs(&events);
+    assert_eq!(records.len(), 1, "{d}");
+    assert_eq!(records[0]["outcome"], "repaired", "{d}");
+    let text = released(&events);
+    assert!(text.contains(POOL_MARK), "{text}");
+    assert!(text.contains("No source gives"), "{text}");
+    assert!(!text.contains("Paris"), "{text}");
+
+    let trace = stored(&rig, &events).await;
+    assert_eq!(trace.repairs.len(), 1);
+    let note = text
+        .rfind("No source gives")
+        .map(|i| text[i..].trim().to_string())
+        .unwrap();
+    let shown = trace.shown_answer.as_deref().unwrap();
+    assert!(shown.contains(&note), "{shown}");
+
+    let (status, bytes) = call(
+        &rig.engine,
+        &format!("/v1/traces/{}/promote", trace.id),
+        json!({ "eval_set": "promoted" }),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let case: Value = serde_json::from_slice(&bytes).unwrap();
+    let promoted = case["answer"].as_str().unwrap();
+    let kept = POOL_ANSWER.split(" The pool was announced").next().unwrap();
+    assert_eq!(promoted, format!("{kept} {note}"));
+}

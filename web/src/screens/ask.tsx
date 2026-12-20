@@ -184,7 +184,9 @@ function Originals({ repairs }: { repairs: RepairRecord[] }) {
   return (
     <details className="text-xs text-muted">
       <summary className="cursor-pointer">
-        {repairs.length === 1 ? "1 sentence was corrected from the source" : `${repairs.length} sentences were corrected from the source`}
+        {repairs.length === 1
+          ? "1 sentence was corrected from the source"
+          : `${repairs.length} sentences were corrected from the source`}
       </summary>
       <ul className="mt-2 space-y-2 border-l-2 border-dashed border-line pl-4">
         {repairs.map((r) => (
@@ -271,12 +273,14 @@ export function AnswerPanel({
           </p>
           {corrected.length > 0 && <Originals repairs={corrected} />}
           {withheld > 0 && (
-          <p className="text-xs text-muted">
-            {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
-            {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
-          </p>
+            <>
+              <p className="text-xs text-muted">
+                {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
+                {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
+              </p>
+              <Unverified label={`Show ${withheld} withheld ${withheld === 1 ? "sentence" : "sentences"} (unverified)`}>{draft}</Unverified>
+            </>
           )}
-          {withheld > 0 && <Unverified label={`Show ${withheld} withheld ${withheld === 1 ? "sentence" : "sentences"} (unverified)`}>{draft}</Unverified>}
         </>
       )}
       {final?.status === "provisional" && (
