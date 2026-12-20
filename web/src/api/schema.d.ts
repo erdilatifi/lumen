@@ -1897,6 +1897,7 @@ export interface components {
             answer?: string | null;
             claims: components["schemas"]["ClaimCheck"][];
             collection_id?: string | null;
+            completeness_note?: string | null;
             /** Format: float */
             confidence?: number | null;
             /** Format: float */

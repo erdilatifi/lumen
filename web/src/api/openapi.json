@@ -6335,6 +6335,12 @@
               "null"
             ]
           },
+          "completeness_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "confidence": {
             "type": [
               "number",
