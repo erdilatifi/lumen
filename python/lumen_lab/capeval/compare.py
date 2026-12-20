@@ -1,5 +1,5 @@
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +31,26 @@ def seeds_for(smoke: bool) -> tuple[int, ...]:
     return (0,) if smoke else common.SEEDS
 
 
+NOT_MEASURED = "not run (not measured)"
+
+
+def by_collection[T](found: Mapping[str, Sequence[T]]) -> tuple[dict[str, list[T]], dict[str, list[Hashable]]]:
+    """One stratum, clustered by the last `|` part of each key, so every seed of a collection stays together."""
+    units: list[T] = []
+    names: list[Hashable] = []
+    for key, values in found.items():
+        units.extend(values)
+        names.extend([key.split("|")[-1]] * len(values))
+    return {"all": units}, {"all": names}
+
+
+def measured(rival: Mapping[str, Any]) -> Mapping[str, Any]:
+    if rival.get("status") != "ok" or not stats.unmeasured(rival.get("value"), rival.get("selection")):
+        return rival
+    detail = "no measured value on the report or the selection data"
+    return {**rival, "status": NOT_MEASURED, "detail": detail, "value": None, "selection": None}
+
+
 def comparison(
     identifier: str,
     metric: str,
@@ -43,21 +63,30 @@ def comparison(
     secondary: Any = None,
     notes: Sequence[str] = (),
     combine: Callable[[Sequence[stats.Unit]], float] | None = None,
+    clusters: Mapping[str, Sequence[Hashable]] | None = None,
 ) -> dict[str, Any]:
+    rivals = [measured(r) for r in rivals]
+    not_measured: str | None = None
+    if stats.unmeasured(lumen.get("value")):
+        not_measured = "not measured: Lumen has no measured value"
+        lumen = {**lumen, "value": None, "status": NOT_MEASURED}
     best = stats.best_rival(rivals, higher_is_better)
     draws: list[float] | None = None
     delta: float | None = None
     flat: list[stats.Unit] = []
-    if best is not None and strata is not None:
+    if not_measured is None and best is not None and strata is not None:
         units = strata(best)
         if all(units.values()) and units:
-            draws = stats.paired_draws(units, statistic, higher_is_better, combine=combine)
+            draws = stats.paired_draws(units, statistic, higher_is_better, combine=combine, clusters=clusters)
             flat = [u for key in sorted(units) for u in units[key]]
             if combine is None:
                 lumen_value, rival_value = statistic([u[0] for u in flat]), statistic([u[1] for u in flat])
                 delta = stats.difference(lumen_value, rival_value, higher_is_better)
             else:
                 delta = combine(flat)
+            if stats.unmeasured(delta, *draws):
+                not_measured = "not measured: a bootstrap sample or the difference has no measured value"
+                draws, delta = None, None
     return {
         "comparison": identifier,
         "title": TITLES[identifier],
@@ -70,6 +99,7 @@ def comparison(
         "secondary": secondary,
         "notes": list(notes),
         "no_signal": None if combine is not None or not draws else no_signal(flat, statistic),
+        "not_measured": not_measured,
     }
 
 
@@ -79,6 +109,8 @@ def no_signal(units: Sequence[stats.Unit], statistic: stats.Statistic) -> str | 
         value = next(iter(values))
         shown = "never" if math.isinf(value) else f"{value:g}"
         return f"every paired unit is {shown} for both arms, so the scenario leaves the metric nothing to separate"
+    if all(lumen == rival for lumen, rival in units):
+        return "every paired unit is identical for both arms"
     lumen, rival = statistic([u[0] for u in units]), statistic([u[1] for u in units])
     if math.isinf(lumen) and math.isinf(rival):
         return "the statistic is never for both arms, so the scenario leaves the metric nothing to separate"
@@ -102,12 +134,21 @@ def blocked(identifier: str, reason: str, detail: str, secondary: Any = None) ->
 
 def errors(values: Sequence[float]) -> float:
     kept = [v for v in values if v >= 0]
-    return sum(kept) / len(kept) if kept else 0.0
+    return sum(kept) / len(kept) if kept else math.nan
+
+
+def finite_or_none(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: finite_or_none(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [finite_or_none(v) for v in value]
+    return None if stats.unmeasured(value) else value
 
 
 def write(out: Path, job: str, comparisons: Sequence[dict[str, Any]], provenance: common.Provenance) -> dict[str, Any]:
     value = {"job": job, "comparisons": list(comparisons), "provenance": provenance.finish()}
     if rivals.repeats:
         value["self_check_repeat_identical"] = dict(rivals.repeats)
+    value = {key: finite_or_none(item) for key, item in value.items()}
     common.write_json(out / f"{job}.json", value)
     return value

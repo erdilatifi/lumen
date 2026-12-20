@@ -1,4 +1,5 @@
 import json
+import math
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,12 @@ def keeps_order(rival: rivals.Runner, train: Any, rank: Any, position: bool) -> 
     grid = [{"rounds": 0, "learning_rate": 0.1, "leaves": 2}]
     reply = rival("ranker", {"train": train, "grid": grid, "rank": rank, "position": position})
     return all(order == list(range(len(rows))) for order, rows in zip(reply["rankings"][0], rank, strict=True))
+
+
+def harm(found: dict[str, list[float]], base: dict[str, list[float]], keys: Sequence[str]) -> float:
+    pairs = [(compare.errors(found[k]), compare.errors(base[k])) for k in keys]
+    harmed = [own < none for own, none in pairs if not stats.unmeasured(own, none)]
+    return sum(harmed) / len(harmed) if harmed else math.nan
 
 
 def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) -> dict[str, Any]:
@@ -116,9 +123,9 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     def summary(found: dict[str, list[float]]) -> dict[str, Any]:
         everything = [v for k, values in found.items() if k.startswith("all|") for v in values]
         small = [k for k in found if not k.startswith("all|")]
-        harmed = [compare.errors(found[k]) < compare.errors(base[k]) for k in small]
-        rate = sum(harmed) / len(harmed)
-        return {"value": compare.errors(everything), "safe": rate <= HARM, "safety": {"small_data_harm": rate}}
+        rate = harm(found, base, small)
+        value = math.nan if math.isnan(rate) else compare.errors(everything)
+        return {"value": value, "safe": rate <= HARM, "safety": {"small_data_harm": rate}}
 
     main = "explicit"
     entries: list[dict[str, Any]] = []
@@ -127,7 +134,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             entries.append(rivals.not_run(name, failure))
             continue
         scores = [compare.errors(v) for v in selection[name]]
-        best = max(range(len(grid)), key=lambda g: (scores[g], -g))
+        best = max(range(len(grid)), key=lambda g: (-math.inf if math.isnan(scores[g]) else scores[g], -g))
         found = per_grid[name][best]
         entries.append(
             {
@@ -141,11 +148,13 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         )
 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
-        units: dict[str, list[stats.Unit]] = {}
-        for key, values in hits[main].items():
-            if key.startswith("all|"):
-                units.setdefault(key.split("|")[1], []).extend(zip(values, best["units"][key], strict=True))
-        return units
+        return compare.by_collection(
+            {
+                key: list(zip(values, best["units"][key], strict=True))
+                for key, values in hits[main].items()
+                if key.startswith("all|")
+            }
+        )[0]
 
     result = compare.comparison(
         "H-F",
@@ -156,12 +165,13 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         entries,
         strata,
         compare.errors,
-        {
+        clusters=compare.by_collection({k: v for k, v in hits[main].items() if k.startswith("all|")})[1],
+        secondary={
             "lumen_explore": summary(hits["explore"]),
             "self_check_zero_rounds_keeps_order": zero_rounds,
             "none": compare.errors([v for k, values in base.items() if k.startswith("all|") for v in values]),
         },
-        [
+        notes=[
             "Synthetic retrieval; G3 refuses every re-ranker at this version, so no arm is served.",
             "LightGBM parameters are chosen on the replay slice of the labelled queries.",
         ],

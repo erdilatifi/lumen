@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -154,13 +155,13 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             next(iter(report.values())), fitted["report"]["natural"][0]["majority"]
         )
         for method in methods:
-            chosen, picked = "natural", 2.0
+            chosen, picked = "natural", math.nan
             for variant in VARIANTS:
                 flags = []
                 for trace, posterior in zip(selection.values(), fitted["selection"][variant], strict=True):
                     flags.extend(wrong_flags(trace, posterior[method], trusted_count(lumen_flags(trace))))
                 error_rate = compare.errors(flags)
-                if error_rate < picked:
+                if not math.isnan(error_rate) and (math.isnan(picked) or error_rate < picked):
                     chosen, picked = variant, error_rate
             per_key = {
                 key: wrong_flags(trace, posterior[method], trusted_count(lumen[key]))

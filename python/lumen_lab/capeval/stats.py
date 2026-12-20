@@ -1,12 +1,12 @@
 import math
 import random
 import statistics
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from typing import Any
 
 from lumen_lab.aggrefact import percentile
 
-DRAWS = 1000
+DRAWS = 10_000
 FAMILY = 0.05
 FAMILY_SIZE = 9
 BEATS = "beats"
@@ -41,15 +41,26 @@ def paired_draws(
     draws: int = DRAWS,
     seed: int = 0,
     combine: Callable[[Sequence[Unit]], float] | None = None,
+    clusters: Mapping[str, Sequence[Hashable]] | None = None,
 ) -> list[float]:
     rng = random.Random(f"capeval:{seed}")
     keys = sorted(strata)
+    blocks: dict[str, list[list[Unit]]] = {}
+    for key in keys:
+        if clusters is None:
+            blocks[key] = [[unit] for unit in strata[key]]
+            continue
+        grouped: dict[Hashable, list[Unit]] = {}
+        for name, unit in zip(clusters[key], strata[key], strict=True):
+            grouped.setdefault(name, []).append(unit)
+        blocks[key] = list(grouped.values())
     out = []
     for _ in range(draws):
         sample: list[Unit] = []
         for key in keys:
-            units = strata[key]
-            sample.extend(units[rng.randrange(len(units))] for _ in units)
+            found = blocks[key]
+            for _ in found:
+                sample.extend(found[rng.randrange(len(found))])
         if combine is None:
             lumen, rival = statistic([u[0] for u in sample]), statistic([u[1] for u in sample])
             out.append(difference(lumen, rival, higher_is_better))
@@ -107,6 +118,10 @@ def apply_safety(word: str, lumen_safe: bool, rival_safe: bool) -> str:
     if word == TRAILS and lumen_safe and not rival_safe:
         return INCONCLUSIVE
     return word
+
+
+def unmeasured(*values: Any) -> bool:
+    return any(isinstance(v, float) and math.isnan(v) for v in values)
 
 
 def best_rival(rivals: Sequence[Mapping[str, Any]], higher_is_better: bool) -> Mapping[str, Any] | None:

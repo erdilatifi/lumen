@@ -1,5 +1,6 @@
 import json
 import math
+import random
 import statistics
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from lumen_lab.capeval import (
     h2h_drift,
     h2h_labels,
     h2h_redaction,
+    h2h_rerank,
     rivals,
     stats,
     verdict,
@@ -385,7 +387,6 @@ def test_a_scenario_that_cannot_separate_the_arms_gives_no_signal(tmp_path: Path
 
     assert compare.no_signal([(0.0, 0.0)] * 5, statistics.median) is not None
     assert compare.no_signal([(math.inf, math.inf)] * 3 + [(math.inf, 9.0)], statistics.median) is not None
-    assert compare.no_signal([(0.0, 0.0), (1.0, 1.0)], statistics.median) is None
     flat = compare.comparison(
         "H-I",
         "labels",
@@ -408,3 +409,69 @@ def test_a_scenario_that_cannot_separate_the_arms_gives_no_signal(tmp_path: Path
     assert "no signal on 1" in text
     assert "give no signal by construction, so they make no claim: H-I (tpe)." in text
     assert lumen_and_rival("H-B", 0.9, 0.5)["no_signal"] is None
+
+
+def test_units_that_are_equal_pair_by_pair_give_no_signal() -> None:
+    identical = [(0.0, 0.0), (1.0, 1.0), (0.0, 0.0)]
+
+    assert compare.no_signal(identical, statistics.median) == "every paired unit is identical for both arms"
+    assert compare.no_signal([(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)], statistics.median) is None
+    assert compare.no_signal([(math.inf, math.inf)] * 3, statistics.median) is not None
+
+
+def test_no_data_is_not_measured_rather_than_no_errors(tmp_path: Path) -> None:
+    assert math.isnan(compare.errors([]))
+    assert math.isnan(compare.errors([-1.0, -1.0]))
+
+    def built(lumen: float, rivals_: list[dict[str, Any]], units: list[stats.Unit]) -> dict[str, Any]:
+        return compare.comparison(
+            "H-B",
+            "error",
+            0.005,
+            False,
+            {"value": lumen, "safe": True},
+            rivals_,
+            lambda best: {"s": units},
+            compare.errors,
+        )
+
+    empty = {"name": "empty", "status": "ok", "value": compare.errors([]), "selection": compare.errors([])}
+    ran = {"name": "ran", "status": "ok", "value": 0.5, "selection": 0.5}
+    chosen = built(0.1, [empty, ran], [(0.0, 1.0)] * 5)
+    assert chosen["best_rival"] == "ran"
+    assert chosen["rivals"][0]["status"] == compare.NOT_MEASURED
+
+    for found in (built(compare.errors([]), [ran], [(0.0, 1.0)] * 5), built(0.1, [ran], [(-1.0, -1.0), (0.0, 1.0)])):
+        assert found["draws"] is None and found["delta"] is None
+        assert found["not_measured"].startswith("not measured")
+        row = verdict.judge({"H-B": found})["H-B"]
+        assert row["word"] == stats.NOT_RUN and row["reason"].startswith("not measured")
+
+    path = compare.write(tmp_path, "labels", [built(compare.errors([]), [ran], [])], common.Provenance("labels"))
+    assert path["comparisons"][0]["lumen"]["value"] is None
+    assert "NaN" not in (tmp_path / "labels.json").read_text(encoding="utf-8")
+
+
+def test_an_unmeasured_small_data_cell_is_not_counted_as_harmless() -> None:
+    found = {"a": [-1.0], "b": [0.0, 1.0]}
+    base = {"a": [-1.0], "b": [1.0, 1.0]}
+
+    assert h2h_rerank.harm(found, base, ["a", "b"]) == 1.0
+    assert math.isnan(h2h_rerank.harm(found, base, ["a"]))
+
+
+def test_copies_of_a_collection_are_resampled_together() -> None:
+    rng = random.Random(0)
+    units = {f"c{n}": [(rng.random(), rng.random())] for n in range(8)}
+    by_seed = {f"seed={s}": [u for values in units.values() for u in values] for s in range(5)}
+    found = {f"seed={s}|{name}": values for s in range(5) for name, values in units.items()}
+    strata, clusters = compare.by_collection(found)
+
+    plain = stats.interval(stats.paired_draws(by_seed, draws=2000), 0.05)
+    clustered = stats.interval(stats.paired_draws(strata, draws=2000, clusters=clusters), 0.05)
+
+    assert clustered[1] - clustered[0] >= 1.5 * (plain[1] - plain[0])
+
+
+def test_the_bootstrap_draws_resolve_the_smallest_holm_level() -> None:
+    assert stats.DRAWS == 10_000
