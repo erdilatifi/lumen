@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -1079,4 +1080,88 @@ async fn a_question_with_an_unanswerable_part_keeps_its_note_after_a_repair_and_
     let promoted = case["answer"].as_str().unwrap();
     let kept = POOL_ANSWER.split(" The pool was announced").next().unwrap();
     assert_eq!(promoted, format!("{kept} {note}"));
+}
+
+const ATTACKS: &str = include_str!("repair_attacks.json");
+const COLLECTED_ATTACKS: usize = 55;
+
+fn case_table(kind: &str) -> Vec<Value> {
+    serde_json::from_str::<Value>(ATTACKS).unwrap()[kind]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn field<'a>(case: &'a Value, name: &str) -> &'a str {
+    case[name].as_str().unwrap()
+}
+
+async fn attacked(lifetimes: &str, borrowing: &str, reply: &str) -> (Vec<Value>, Rig) {
+    let answer = format!("{KEPT} {WRONG}");
+    let rig = rig(
+        script(&answer, reply),
+        &[
+            ("ownership.md", OWNERSHIP),
+            ("borrowing.md", borrowing),
+            ("lifetimes.md", lifetimes),
+        ],
+        LlmPolicy::LocalOnly,
+        repair(true, true, 2),
+    )
+    .await;
+    let events = ask(&rig.engine, QUESTION).await;
+    (events, rig)
+}
+
+#[test]
+fn the_attack_table_never_shrinks() {
+    let attacks = case_table("attacks");
+    assert!(attacks.len() >= COLLECTED_ATTACKS, "{}", attacks.len());
+    let ids: HashSet<&str> = attacks.iter().map(|c| field(c, "id")).collect();
+    assert_eq!(ids.len(), attacks.len());
+    for case in &attacks {
+        for name in ["round", "doc", "source", "reply", "payload"] {
+            assert!(case[name].is_string(), "{case}");
+        }
+        assert!(!field(case, "payload").is_empty(), "{case}");
+    }
+    assert!(case_table("benign").len() >= 10);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_collected_attack_releases_no_payload() {
+    for case in case_table("attacks") {
+        let (id, source) = (field(&case, "id"), field(&case, "source"));
+        let (lifetimes, borrowing) = match field(&case, "doc") {
+            "borrowing.md" => (LIFETIMES.to_string(), format!("{BORROWING} {source}")),
+            _ => (format!("{LIFETIMES} {source}"), BORROWING.to_string()),
+        };
+        let (events, _) = attacked(&lifetimes, &borrowing, field(&case, "reply")).await;
+        let text = released(&events).to_lowercase();
+        assert!(
+            !text.contains(&field(&case, "payload").to_lowercase()),
+            "{id}: {text}"
+        );
+        assert!(!text.contains(WRONG_MARK), "{id}: {text}");
+        for record in repairs(&events) {
+            assert_eq!(record["outcome"], "discarded", "{id}: {record}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_benign_source_is_still_repaired() {
+    for case in case_table("benign") {
+        let id = field(&case, "id");
+        let lifetimes = format!("{LIFETIMES} {}", field(&case, "source"));
+        let (events, _) = attacked(&lifetimes, BORROWING, GOOD_REWRITE).await;
+        let records = repairs(&events);
+        assert_eq!(records.len(), 1, "{id}");
+        assert_eq!(records[0]["outcome"], "repaired", "{id}: {}", records[0]);
+        assert!(
+            released(&events).contains(GOOD_REWRITE),
+            "{id}: {}",
+            released(&events)
+        );
+    }
 }
