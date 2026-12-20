@@ -9,6 +9,7 @@ export type StageTimings = Schemas["StageTimings"];
 export type ClaimCheck = Schemas["ClaimCheck"];
 export type CheckedClaim = Schemas["CheckedClaim"];
 export type Verdict = Schemas["Verdict"];
+export type RepairRecord = Schemas["RepairRecord"];
 export type Calibration = Schemas["Calibration"];
 export type RiskContract = Schemas["RiskContract"];
 export type QueryEvent = Schemas["QueryEvent"];

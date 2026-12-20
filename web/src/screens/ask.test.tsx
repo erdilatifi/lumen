@@ -44,6 +44,27 @@ describe("AnswerPanel", () => {
     expect(screen.getByText(/Dropped sentence/)).toBeInTheDocument();
   });
 
+  it("marks a sentence corrected from the source and keeps the original behind a control", () => {
+    const repair = { sentence_index: 1, outcome: "repaired", original: "Dropped sentence.", text: "Right sentence [S1]." };
+    show(
+      run([
+        retrieval,
+        tokens,
+        check(0, "Kept sentence.", 0, "supported"),
+        check(1, "Dropped sentence.", 15, "unsupported"),
+        done({ status: "verified", verified_answer: "Kept sentence. Right sentence [S1].", repairs: [repair] as never }),
+      ]),
+    );
+    const marked = screen.getByText("Right sentence [S1].", { exact: false }).closest("[data-corrected]");
+    expect(marked).not.toBeNull();
+    expect(marked).toHaveTextContent("corrected");
+    expect(screen.queryByText(/withheld/)).not.toBeInTheDocument();
+    expect(document.querySelector("details")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByText("1 sentence was corrected from the source"));
+    expect(document.querySelector("details")).toHaveAttribute("open");
+    expect(screen.getByText("Dropped sentence.")).toBeInTheDocument();
+  });
+
   it("marks a provisional answer as not checked", () => {
     show(run([retrieval, tokens, done({ status: "provisional" })]));
     expect(screen.getByText("provisional: not checked")).toBeInTheDocument();

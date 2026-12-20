@@ -2028,6 +2028,33 @@ mod tests {
     }
 
     #[test]
+    fn a_repaired_sentence_is_printed_with_the_checked_text() {
+        let mut event = done(
+            AnswerStatus::Verified,
+            Some("Draft [S1]. Corrected [S1]."),
+            None,
+        );
+        if let QueryEvent::Done { repairs, .. } = &mut event {
+            repairs.push(lumen_core::events::RepairRecord {
+                sentence_index: 1,
+                original: "Invented.".into(),
+                original_verdict: lumen_core::types::Verdict::Unsupported,
+                original_status: None,
+                original_evidence: Vec::new(),
+                attempts: Vec::new(),
+                outcome: lumen_core::events::RepairOutcome::Repaired,
+                text: Some("Corrected [S1].".into()),
+                generator: None,
+                generator_calls: 0,
+                ms: 0.0,
+            });
+        }
+        let out = render(&[event]);
+        assert_eq!(out.stdout, "Draft [S1]. Corrected [S1].\n");
+        assert_eq!(out.code, 0);
+    }
+
+    #[test]
     fn a_verified_answer_prints_only_the_checked_text() {
         let out = render(&[done(AnswerStatus::Verified, Some("Draft [S1]."), None)]);
         assert_eq!(

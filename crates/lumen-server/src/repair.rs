@@ -284,7 +284,9 @@ impl Repairing<'_> {
                 (String::new(), RepairReject::GeneratorFailed)
             })?;
         let text = reply.trim().to_string();
-        match screen_rewrite(&claim.sentence, &text, sources, taken, &nonce) {
+        let tags: String = claim.cited.iter().map(|t| format!(" [{t}]")).collect();
+        let original = format!("{}{tags}", claim.sentence);
+        match screen_rewrite(&original, &text, sources, taken, &nonce) {
             Ok(_) => Ok(text),
             Err(reason) => Err((text, reason)),
         }
@@ -335,5 +337,149 @@ impl Repairing<'_> {
             checks: checked.into_iter().map(|(c, _)| c.claim).collect(),
             rejected,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumen_core::types::Chunk;
+
+    struct Fixed(f32);
+
+    impl Verifier for Fixed {
+        fn id(&self) -> &str {
+            "fixed"
+        }
+
+        fn entailment(&self, _: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+            Ok(vec![self.0; premises.len()])
+        }
+    }
+
+    const TEXT: &str =
+        "Lifetime annotations describe the relationships of the lifetimes of multiple references.";
+
+    fn repairing<'a>(
+        verifier: f32,
+        config: &'a RepairConfig,
+        llm: &'a LlmClient,
+        dir: &std::path::Path,
+        rewriter: Option<Rewriter>,
+    ) -> Repairing<'a> {
+        let source = Source {
+            tag: "S1".into(),
+            document_id: "d".into(),
+            revision: 1,
+            chunk_ids: vec!["c".into()],
+            start: 0,
+            end: TEXT.len(),
+            text: TEXT.into(),
+            tokens: 0,
+            score: 0.0,
+        };
+        let chunk = Chunk {
+            id: "c".into(),
+            index_id: "i".into(),
+            document_id: "d".into(),
+            revision: 1,
+            ordinal: 0,
+            start: 0,
+            end: TEXT.len(),
+            heading_path: vec![],
+            text: TEXT.into(),
+            tokens: 0,
+        };
+        Repairing {
+            config,
+            checker: SentenceChecker {
+                verifier: Arc::new(Fixed(verifier)),
+                judge: None,
+                sources: Arc::new(vec![source]),
+                chunks: Arc::new(HashMap::from([("c".to_string(), chunk)])),
+                stale: Arc::new(Vec::new()),
+                question: Arc::new("What do lifetime annotations describe?".into()),
+                glossary: Arc::new(Glossary::default()),
+                store: Arc::new(Store::open(&dir.join("meta.db")).unwrap()),
+                collection: "c".into(),
+                staged: false,
+                symbols: false,
+                remembers: false,
+            },
+            found: None,
+            llm,
+            rewriter,
+        }
+    }
+
+    fn failed() -> ClaimCheck {
+        ClaimCheck {
+            sentence_index: 0,
+            sentence: "Lifetime annotations describe the lifetimes of many references.".into(),
+            start: 0,
+            end: 10,
+            cited: vec!["S1".into()],
+            verdict: Verdict::Unsupported,
+            score: 0.0,
+            evidence: vec![],
+            unmatched: vec![],
+            status: None,
+            answer_span: None,
+            clause_decided: false,
+            contradictions: Default::default(),
+        }
+    }
+
+    const PARAPHRASE: &str =
+        "Lifetime annotations describe the lifetimes of multiple relationships references [S1].";
+
+    #[tokio::test]
+    async fn a_candidate_the_verifier_rejects_is_not_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let (config, llm) = (RepairConfig::default(), LlmClient::new(vec![]).unwrap());
+        let rejecting = repairing(0.0, &config, &llm, dir.path(), None);
+        let candidate = rejecting.verify(&failed(), PARAPHRASE.into()).await;
+        assert_eq!(candidate.rejected, Some(RepairReject::NotSupported));
+        let accepting = repairing(0.99, &config, &llm, dir.path(), None);
+        let candidate = accepting.verify(&failed(), PARAPHRASE.into()).await;
+        assert_eq!(candidate.rejected, None, "{:?}", candidate.checks);
+    }
+
+    #[tokio::test]
+    async fn without_a_generator_only_the_quote_is_tried_and_no_call_is_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let (config, llm) = (RepairConfig::default(), LlmClient::new(vec![]).unwrap());
+        let repairing = repairing(0.99, &config, &llm, dir.path(), None);
+        assert_eq!(repairing.strategies(), vec![RepairStrategy::Quote]);
+        let records = repairing.run(&[failed()]).await;
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].generator_calls, 0);
+        assert!(
+            records[0]
+                .attempts
+                .iter()
+                .all(|a| a.strategy == RepairStrategy::Quote)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_attempt_limit_holds_with_two_rewrites_and_a_quote() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = RepairConfig {
+            max_rewrites: 2,
+            ..RepairConfig::default()
+        };
+        let llm = LlmClient::new(vec![]).unwrap();
+        let rewriter = Rewriter {
+            provider: "none".into(),
+            policy: LlmPolicy::LocalOnly,
+            model: None,
+            label: "none".into(),
+        };
+        let repairing = repairing(0.0, &config, &llm, dir.path(), Some(rewriter));
+        assert_eq!(
+            repairing.strategies(),
+            vec![RepairStrategy::Quote, RepairStrategy::Rewrite]
+        );
     }
 }

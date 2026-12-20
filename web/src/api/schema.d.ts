@@ -1366,6 +1366,7 @@ export interface components {
             reader?: components["schemas"]["ReaderOutcome"] | null;
             /** Format: float */
             relevance?: number | null;
+            repairs?: components["schemas"]["RepairRecord"][];
             status?: components["schemas"]["AnswerStatus"];
             support?: components["schemas"]["SupportStatus"] | null;
             timings: components["schemas"]["StageTimings"];
@@ -1445,6 +1446,54 @@ export interface components {
             /** Format: int64 */
             verified_at: number;
         };
+        RepairAttempt: {
+            checks: components["schemas"]["ClaimCheck"][];
+            evidence: components["schemas"]["EvidenceSpan"][];
+            /** Format: double */
+            ms: number;
+            rejected?: components["schemas"]["RepairReject"] | null;
+            strategy: components["schemas"]["RepairStrategy"];
+            text: string;
+        };
+        RepairConfig: {
+            /**
+             * Format: int64
+             * @default 8000
+             */
+            budget_ms: number;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            max_rewrites: number;
+            /** @default 8 */
+            max_sentences: number;
+            /** @default true */
+            quote: boolean;
+            /** @default true */
+            rewrite: boolean;
+        };
+        /** @enum {string} */
+        RepairOutcome: "repaired" | "discarded";
+        RepairRecord: {
+            attempts: components["schemas"]["RepairAttempt"][];
+            generator?: string | null;
+            /** Format: int32 */
+            generator_calls: number;
+            /** Format: double */
+            ms: number;
+            original: string;
+            original_evidence: components["schemas"]["EvidenceSpan"][];
+            original_status?: components["schemas"]["ClaimStatus"] | null;
+            original_verdict: components["schemas"]["Verdict"];
+            outcome: components["schemas"]["RepairOutcome"];
+            sentence_index: number;
+            text?: string | null;
+        };
+        /** @enum {string} */
+        RepairReject: "no_candidate" | "instruction" | "too_long" | "bad_citation" | "new_fact" | "new_cause" | "lost_hedge" | "duplicate" | "not_supported" | "off_topic" | "remembered" | "generator_refused" | "generator_failed" | "timeout";
+        /** @enum {string} */
+        RepairStrategy: "quote" | "rewrite";
         Report: {
             certificate?: components["schemas"]["CertificateInfo"] | null;
             format: string;
@@ -1790,6 +1839,8 @@ export interface components {
             /** Format: double */
             reader_ms?: number;
             /** Format: double */
+            repair_ms?: number;
+            /** Format: double */
             rerank_ms: number;
             /** Format: double */
             rerank_queue_ms?: number;
@@ -1859,6 +1910,7 @@ export interface components {
             kind: string;
             origin: string;
             query: string;
+            repairs?: components["schemas"]["RepairRecord"][];
             shown_answer?: string | null;
             sources: components["schemas"]["Source"][];
             status?: components["schemas"]["AnswerStatus"] | null;
@@ -1938,6 +1990,8 @@ export interface components {
             relevance_min: number | null;
             /** @default null */
             relevance_model: string | null;
+            /** @default null */
+            repair: components["schemas"]["RepairConfig"] | null;
             /** @default false */
             slots: boolean;
             /** @default false */

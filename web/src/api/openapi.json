@@ -4207,6 +4207,12 @@
                 ],
                 "format": "float"
               },
+              "repairs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RepairRecord"
+                }
+              },
               "status": {
                 "$ref": "#/components/schemas/AnswerStatus"
               },
@@ -4567,6 +4573,185 @@
             "format": "int64"
           }
         }
+      },
+      "RepairAttempt": {
+        "type": "object",
+        "required": [
+          "strategy",
+          "text",
+          "evidence",
+          "checks",
+          "ms"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimCheck"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSpan"
+            }
+          },
+          "ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "rejected": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepairReject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/RepairStrategy"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "RepairConfig": {
+        "type": "object",
+        "properties": {
+          "budget_ms": {
+            "type": "integer",
+            "format": "int64",
+            "default": 8000,
+            "minimum": 0
+          },
+          "max_rewrites": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1,
+            "minimum": 0
+          },
+          "max_sentences": {
+            "type": "integer",
+            "default": 8,
+            "minimum": 0
+          },
+          "quote": {
+            "type": "boolean",
+            "default": true
+          },
+          "rewrite": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RepairOutcome": {
+        "type": "string",
+        "enum": [
+          "repaired",
+          "discarded"
+        ]
+      },
+      "RepairRecord": {
+        "type": "object",
+        "required": [
+          "sentence_index",
+          "original",
+          "original_verdict",
+          "original_evidence",
+          "attempts",
+          "outcome",
+          "generator_calls",
+          "ms"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairAttempt"
+            }
+          },
+          "generator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generator_calls": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "original": {
+            "type": "string"
+          },
+          "original_evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSpan"
+            }
+          },
+          "original_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClaimStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RepairOutcome"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RepairReject": {
+        "type": "string",
+        "enum": [
+          "no_candidate",
+          "instruction",
+          "too_long",
+          "bad_citation",
+          "new_fact",
+          "new_cause",
+          "lost_hedge",
+          "duplicate",
+          "not_supported",
+          "off_topic",
+          "remembered",
+          "generator_refused",
+          "generator_failed",
+          "timeout"
+        ]
+      },
+      "RepairStrategy": {
+        "type": "string",
+        "enum": [
+          "quote",
+          "rewrite"
+        ]
       },
       "Report": {
         "type": "object",
@@ -5916,6 +6101,10 @@
             "type": "number",
             "format": "double"
           },
+          "repair_ms": {
+            "type": "number",
+            "format": "double"
+          },
           "rerank_ms": {
             "type": "number",
             "format": "double"
@@ -6193,6 +6382,12 @@
           },
           "query": {
             "type": "string"
+          },
+          "repairs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairRecord"
+            }
           },
           "shown_answer": {
             "type": [
@@ -6499,6 +6694,17 @@
             "type": [
               "string",
               "null"
+            ],
+            "default": null
+          },
+          "repair": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepairConfig"
+              },
+              {
+                "type": "null"
+              }
             ],
             "default": null
           },
