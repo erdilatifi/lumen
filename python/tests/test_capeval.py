@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import random
 import statistics
 from pathlib import Path
@@ -75,6 +76,19 @@ def test_a_missing_interpreter_is_a_rival_not_run(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(rivals.NotRun) as raised:
         rivals.Rival("classic")("labels", {})
     assert rivals.not_run("x", raised.value)["status"] == "not run (install)"
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs POSIX signals")
+def test_a_worker_killed_at_the_cap_is_a_rival_not_run_for_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    killer = tmp_path / "python"
+    killer.write_text("#!/bin/sh\nkill -9 $$\n", encoding="utf-8")
+    killer.chmod(0o755)
+    monkeypatch.setenv("CAPEVAL_PY_CHECKERS", str(killer))
+    with pytest.raises(rivals.NotRun) as raised:
+        rivals.Rival("checkers")("checker", {})
+    assert rivals.not_run("hhem", raised.value)["status"] == "not run (budget)"
 
 
 def test_only_the_dataset_read_sees_the_token(monkeypatch: pytest.MonkeyPatch) -> None:

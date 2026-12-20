@@ -58,6 +58,8 @@ jobs:
           echo "capped.sh exit $status"
           test "$status" = 0
           grep -q "oom-probe child exit -9" "$RUNNER_TEMP/probe.log"
+          grep -qiE "^\[capped\].*(oom|out of memory)" "$RUNNER_TEMP/probe.log"
+          grep -qE "^\[capped\].*memory peak" "$RUNNER_TEMP/probe.log"
 
   conformance:
     needs: build
