@@ -394,7 +394,8 @@ def combine_shards(out: Path, smoke: bool) -> dict[str, Any]:
     for name, value in found.items():
         if value.get("smoke") != smoke:
             raise RuntimeError(f"adapter shard {name} has smoke={value.get('smoke')}, the combine has smoke={smoke}")
-    blocked = next((v["blocked"] for v in found.values() if "blocked" in v), None)
+    blocks = [v["blocked"] for v in found.values() if "blocked" in v]
+    blocked = next((b for b in blocks if len(b) > 2), blocks[0] if blocks else None)
     if blocked is not None:
         return compare.write(
             out,

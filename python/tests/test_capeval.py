@@ -976,7 +976,29 @@ def test_a_reported_fail_stays_a_fail_when_a_process_is_killed(tmp_path: Path, k
     assert failed.status == conformance.FAIL and failed.finding == "the champion changed 7 G1 verdicts"
     assert "killed at the memory cap" in failed.detail
     assert conformance.combine([failed, conformance.Outcome(conformance.PASS, "")]) == conformance.FAIL
-    assert step("cargo: (signal: 9, SIGKILL: kill)").status == conformance.OVER_BUDGET
+    assert step("process didn't exit successfully: x (signal: 9, SIGKILL: kill)").status == conformance.FAIL
+
+
+def test_a_killed_compiler_or_test_binary_is_over_budget_in_cargo_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    line = "error: test failed, process didn't exit successfully: `target/x` (signal: 9, SIGKILL: kill)\n"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(101, line))
+    assert conformance.cargo("lumen-store", "t").run(context).status == conformance.OVER_BUDGET
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(101, "test t ... FAILED\n"))
+    assert conformance.cargo("lumen-store", "t").run(context).status == conformance.FAIL
+
+
+def test_a_training_kill_in_any_shard_fails_the_peak_rule(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(conformance, "ROOT", tmp_path)
+    monkeypatch.setattr(common, "ROOT", tmp_path)
+    out = tmp_path / common.RESULTS
+    shard_file(out, "lumen-head", blocked=["budget", "killed in scoring"])
+    shard_file(out, "lumen-lora", blocked=["budget", "lora training killed", "training"])
+    assert combined_statuses(out) == ["not run (budget)"] * 2
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    assert conformance.quantised_export().run(context).status == conformance.FAIL
 
 
 def test_a_killed_lumen_training_fails_the_training_peak_rule(
@@ -1028,6 +1050,8 @@ def test_a_lumen_command_that_runs_out_of_memory_is_over_budget(
     monkeypatch.setattr(h2h_adapter, "cli_train", lambda args: finished(returncode, "std::bad_alloc\n"))
     with pytest.raises(memcap.OverBudget):
         h2h_adapter.fetch_base(tmp_path)
+    with pytest.raises(memcap.OverBudget):
+        server.Server("lumen", tmp_path, "http://x", {}).cli("status")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(returncode, "no such file\n"))
     with pytest.raises(RuntimeError) as error:
         conformance.lumen_json(context, ["learn", "fit"], {})
@@ -1111,3 +1135,18 @@ def test_a_killed_base_download_is_over_budget_and_a_failed_one_is_an_error(
         monkeypatch.setattr(h2h_adapter, "cli_train", lambda args, done=done: done)
         value = h2h_adapter.shard("setfit", "lumen", tmp_path, False)
         assert value["status"] == status and "blocked" not in value
+
+
+def test_a_second_blocked_comparison_does_not_borrow_the_first_ones_provenance(tmp_path: Path) -> None:
+    def first(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        provenance = common.Provenance("calibration", (), smoke)
+        provenance.stage("seeds")
+        raise memcap.OverBudget("killed")
+
+    def second(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        raise memcap.OverBudget("killed")
+
+    cli.within_budget(first, "calibration", ("H-C",), "lumen", tmp_path, False)
+    cli.within_budget(second, "drift", ("H-D",), "lumen", tmp_path, False)
+    written = common.read_json(tmp_path / "drift.json")["provenance"]
+    assert written["job"] == "drift" and "seeds" not in written["stage_seconds"]

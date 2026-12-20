@@ -55,7 +55,12 @@ def cargo(crate: str, name: str, target: str = "--lib") -> Step:
         done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False)
         passed = sum(int(n) for n in re.findall(r"test result: ok\. (\d+) passed", done.stdout))
         if done.returncode != 0:
-            return Outcome(FAIL, f"{crate} {name}: {(done.stdout + done.stderr).strip()[-300:]}")
+            output = (done.stdout + done.stderr).strip()
+            if re.search(r"process didn't exit successfully:.*\(signal: 9\b", output):
+                return Outcome(
+                    OVER_BUDGET, f"{crate} {name}: the compiler or the test binary was killed: {output[-200:]}"
+                )
+            return Outcome(FAIL, f"{crate} {name}: {output[-300:]}")
         if passed == 0:
             return Outcome(NOT_CHECKABLE, f"no test matched {crate} {name}")
         return Outcome(PASS, f"{passed} passed")
@@ -579,7 +584,7 @@ def attempt(step: Step, context: Context) -> Outcome:
     else:
         if not watch.kills():
             return outcome
-        if outcome.status == FAIL and "signal: 9" not in outcome.detail:
+        if outcome.status == FAIL:
             detail = f"{outcome.detail}; a process of this step was also killed at the memory cap"
             return Outcome(FAIL, detail, outcome.finding)
         detail = f"a process of this step was killed at the memory cap; it reported {outcome.status}: {outcome.detail}"
