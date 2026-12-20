@@ -274,6 +274,14 @@ jobs:
           uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/rehearsal-base" --pack "$out/pack" --rows "$ROWS" --out "$out/fisher.safetensors"
           echo "CAPEVAL_REHEARSAL_PACK=$out/pack" >> "$GITHUB_ENV"
           echo "CAPEVAL_FISHER=$out/fisher.safetensors" >> "$GITHUB_ENV"
+      - name: Blockwise attention gives the same HHEM scores
+        if: github.event_name == 'pull_request' && matrix.shard == 'hhem'
+        run: |
+          "$CAPEVAL_PY_CHECKERS" benchmarks/capeval/lean_check.py hhem
+      - name: Streamed pairs train the same SetFit model
+        if: github.event_name == 'pull_request' && matrix.shard == 'setfit'
+        run: |
+          "$CAPEVAL_PY_FINETUNE" benchmarks/capeval/lean_check.py setfit
       - name: Run ${{ matrix.job }} ${{ matrix.shard }}
         env:
           JOB: ${{ matrix.job }}

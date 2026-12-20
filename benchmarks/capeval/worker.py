@@ -4,9 +4,12 @@ import random
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from importlib import metadata
 from pathlib import Path
 from typing import Any
+
+import lean
 
 REVISIONS = {
     "hhem": "vectara/hallucination_evaluation_model",
@@ -422,6 +425,8 @@ def checker(request: dict[str, Any]) -> dict[str, Any]:
         import run
 
         built = run.build([system])[system]
+        if system == "hhem":
+            lean.blockwise_attention(built.model.t5.transformer.encoder)
         check = counted(built.check, len(rows))
         found = [check(r["doc"], r["claim"]) for r in rows]
         return {"preds": [v.pred for v in found], "scores": [v.score for v in found], "meta": built.meta}
@@ -431,7 +436,9 @@ def checker(request: dict[str, Any]) -> dict[str, Any]:
 
         path = snapshot_download(REVISIONS[system], revision=PINNED[system])
         detector = HallucinationDetector(method="transformer", model_path=path)
-        spans = counted(lambda r: detector.predict(context=[r["doc"]], answer=r["claim"], output_format="spans"), len(rows))
+        spans = counted(
+            lambda r: detector.predict(context=[r["doc"]], answer=r["claim"], output_format="spans"), len(rows)
+        )
         preds = [int(not spans(r)) for r in rows]
         meta = {"revision": PINNED[system], "license": "MIT", **versions(["lettucedetect"])}
         return {"preds": preds, "scores": [float(p) for p in preds], "meta": meta}
@@ -463,27 +470,31 @@ def step_callbacks() -> list[Any] | None:
     return [Steps()]
 
 
+def setfit(train: list[dict[str, Any]], iterations: int, seed: int, wrap: Any = lambda trainer: trainer) -> Any:
+    from datasets import Dataset
+    from setfit import SetFitModel, Trainer, TrainingArguments
+
+    repo, revision = REVISIONS["minilm"], PINNED["minilm"]
+    model = SetFitModel.from_pretrained(repo, revision=revision)
+    data = Dataset.from_dict(
+        {
+            "text": [f"{r['premise']} [SEP] {r['claim']}" for r in train],
+            "label": [int(r["label"] > 0.5) for r in train],
+        }
+    )
+    arguments = TrainingArguments(num_epochs=1, batch_size=16, num_iterations=iterations, seed=seed)
+    wrap(Trainer)(model=model, args=arguments, train_dataset=data, callbacks=step_callbacks()).train()
+    return model
+
+
 def finetune(request: dict[str, Any]) -> dict[str, Any]:
     method = request["method"]
     train, rows = request["train"], request["eval"]
     seed = request.get("seed", 0)
     random.seed(seed)
     if method == "setfit":
-        from datasets import Dataset
-        from setfit import SetFitModel, Trainer, TrainingArguments
-
-        repo, revision = REVISIONS["minilm"], PINNED["minilm"]
-        model = SetFitModel.from_pretrained(repo, revision=revision)
-        data = Dataset.from_dict(
-            {
-                "text": [f"{r['premise']} [SEP] {r['claim']}" for r in train],
-                "label": [int(r["label"] > 0.5) for r in train],
-            }
-        )
-        arguments = TrainingArguments(
-            num_epochs=1, batch_size=16, num_iterations=request.get("iterations", 20), seed=seed
-        )
-        Trainer(model=model, args=arguments, train_dataset=data, callbacks=step_callbacks()).train()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            model = setfit(train, request.get("iterations", 20), seed, partial(lean.streamed, folder=folder))
         preds = [int(p) for p in model.predict([f"{r['premise']} [SEP] {r['claim']}" for r in rows])]
         return {"preds": preds, "meta": versions(["setfit", "sentence-transformers", "transformers", "torch"])}
     if method == "lora":

@@ -1,0 +1,113 @@
+import contextlib
+import io
+import random
+import sys
+import tempfile
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import lean
+import worker
+
+SCORE_BOUND = 1e-4
+WORDS = (
+    "the council measured 4127 river stations before winter while engineers denied that prelvost turbines had failed"
+)
+
+
+def prose(words: int, seed: int) -> str:
+    rng = random.Random(seed)
+    return " ".join(rng.choice(WORDS.split()) for _ in range(words)) + "."
+
+
+def hhem() -> None:
+    import torch
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aggrefact"))
+    import run
+
+    built: Any = run.build(["hhem"])["hhem"]
+    encoder = built.model.t5.transformer.encoder
+    attention = [block.layer[0].SelfAttention for block in encoder.block]
+    whole = [own.forward for own in attention]
+
+    def score(text: tuple[str, str], cells: int | None) -> float:
+        for own, forward in zip(attention, whole, strict=True):
+            own.forward = forward
+        if cells is not None:
+            lean.blockwise_attention(encoder, cells)
+        return float(built.check(*text).score)
+
+    def worst(cases: list[tuple[int, int | None, int]]) -> float:
+        gaps, flips = [], 0
+        for n, (words, left, right) in enumerate(cases):
+            text = (prose(words, n), prose(12, 1000 + n))
+            a, b = score(text, left), score(text, right)
+            gaps.append(abs(a - b))
+            flips += (a >= run.THRESHOLD) != (b >= run.THRESHOLD)
+        print(f"lean-check hhem cases={len(cases)} largest_gap={max(gaps):.3g} flips={flips}", flush=True)
+        if max(gaps) > SCORE_BOUND or flips:
+            raise SystemExit(f"blockwise attention moved a score by more than {SCORE_BOUND}")
+        return max(gaps)
+
+    if worst([(words, None, lean.CELLS) for words in (5, 60, 400, 900)]) != 0.0:
+        raise SystemExit("an item within one block no longer takes the original path")
+    worst([(words, None, cells) for words in (40, 200, 700) for cells in (2**6, 2**12, 2**16)])
+    worst([(words, None, lean.CELLS) for words in (1800, 2400, 3200)])
+    worst([(9000, lean.CELLS, lean.CELLS // 3)])
+    text = (prose(700, 7), prose(12, 8))
+    reference = score(text, None)
+    with torch.no_grad():
+        attention[0].relative_attention_bias.weight.copy_(attention[0].relative_attention_bias.weight.roll(1, 0))
+    shifted = abs(score(text, 2**12) - reference)
+    print(f"lean-check hhem control: shifted position buckets move the score, {shifted > SCORE_BOUND}", flush=True)
+    if shifted <= SCORE_BOUND:
+        raise SystemExit("the check cannot see a wrong position bias")
+
+
+def rows(n: int, positive: float) -> list[dict[str, Any]]:
+    rng = random.Random(n)
+    return [
+        {"premise": prose(rng.randint(5, 400), i), "claim": prose(9, i + n), "label": float(rng.random() < positive)}
+        for i in range(n)
+    ]
+
+
+def setfit() -> None:
+    import torch
+    from datasets import Dataset
+    from setfit.sampler import ContrastiveDataset
+
+    for n, positive, iterations in ((400, 0.6, 20), (61, 0.9, 20), (12, 0.2, 20), (150, 0.5, 3)):
+        train = rows(n, positive)
+        texts = [f"{r['premise']} [SEP] {r['claim']}" for r in train]
+        labels = [int(r["label"]) for r in train]
+        original = Dataset.from_list(list(ContrastiveDataset(texts, labels, False, iterations)))
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            streamed = lean.pair_dataset(texts, labels, iterations, folder)
+            same = original.features == streamed.features and original.to_dict() == streamed.to_dict()
+        print(f"lean-check setfit n={n} pairs={len(original)} identical={same}", flush=True)
+        if not same:
+            raise SystemExit("the streamed pairs differ from SetFit's")
+    train, fresh = rows(48, 0.5), [f"{r['premise']} [SEP] {r['claim']}" for r in rows(40, 0.5)]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, contextlib.redirect_stdout(io.StringIO()):
+        models = [
+            worker.setfit(train, 4, 0),
+            worker.setfit(train, 4, 0, partial(lean.streamed, folder=folder)),
+        ]
+        untrained = worker.setfit(train, 1, 0)
+    states = [m.model_body.state_dict() for m in (*models, untrained)]
+    body = all(torch.equal(states[0][k], states[1][k]) for k in states[0])
+    moved = any(not torch.equal(states[0][k], states[2][k]) for k in states[0])
+    heads = [(m.model_head.coef_.tolist(), m.model_head.intercept_.tolist()) for m in models]
+    preds = [[int(p) for p in m.predict(fresh)] for m in models]
+    print(f"lean-check setfit body={body} head={heads[0] == heads[1]} preds={preds[0] == preds[1]} control={moved}")
+    if not (body and heads[0] == heads[1] and preds[0] == preds[1]):
+        raise SystemExit("training on the streamed pairs gave another model")
+    if not moved:
+        raise SystemExit("the check cannot see a different training run")
+
+
+if __name__ == "__main__":
+    {"hhem": hhem, "setfit": setfit}[sys.argv[1]]()
