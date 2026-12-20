@@ -39,7 +39,7 @@ Runs beside Stages 1 to 7, because training uses Kaggle and not the laptop. It r
 
 | Step | Work | Pass | If it fails |
 | --- | --- | --- | --- |
-| C0 | Bring the training code, results and preregistration onto a branch from `main`; confirm the paused state, its hash and the free quota left. Commit no data and no weights. | CPU resume test passes; state found | report what is lost |
+| C0 | Bring the training code, results and preregistration onto a branch from `main`; renumber the tiered-verifier record, because ADR 0022 is taken on `main` and 0024 and 0025 are reserved by the build plan; confirm the paused state, its hash and the free quota left. Commit no data and no weights. | CPU resume test passes; state found | report what is lost |
 | C1 | Resume the large teacher from step 18,755. Finish the extra noise seeds. | finished run, logged | pause again at the quota limit |
 | C2 | Score the teacher once on dev-B. Read the four-seed noise tolerance. | balanced accuracy at least 74.0, AUROC at least 0.812, swaps at least 101 of 106, human labels at least 94 of 100; tolerance at least 4.52% | the one permitted second data round, then one retrain; a second miss stops the track and is reported |
 | C3 | Distil the accurate and fast students with soft labels from the teacher. | P-B4: accurate at least 73.0 and AUROC 0.79; fast at least 69.5; latency bounds | ship the size that passes, or none |
@@ -54,7 +54,7 @@ Runs beside Stages 1 to 7, because training uses Kaggle and not the laptop. It r
 
 ## 4. Correction must meet the earlier rule too
 
-P-B13 was preregistered on 2026-12-14 and still binds. Stage 4's preregistration adds its rules to the stage's own: for `rewrite`, at least 90% of 200 rewrites judged supported by the evidence and at least 95% adding no new unsupported claim. Where the two overlap, the stricter one applies. P-B13's judge has not run; until an independent judge is fixed in the preregistration, `rewrite` stays off.
+P-B13 was preregistered on 2026-12-14 and still binds. Stage 4's preregistration adds its rules to the stage's own: for `rewrite`, at least 90% of 200 rewrites judged supported by the evidence and at least 95% adding no new unsupported claim. Where the two overlap, the stricter one applies. P-B13's judge has not run; until an independent judge is fixed in the preregistration, no shipped profile enables `rewrite`.
 
 ## 5. Order by value
 
@@ -69,7 +69,7 @@ P-B13 was preregistered on 2026-12-14 and still binds. Stage 4's preregistration
 Checked against Anthropic's documentation on 2026-12-20: [model configuration](https://code.claude.com/docs/en/model-config), [best practices](https://code.claude.com/docs/en/best-practices), [costs](https://code.claude.com/docs/en/costs) and [choosing a model and effort](https://claude.com/blog/claude-model-and-effort-level-in-claude-code).
 
 - The documentation recommends Opus as the starting point for complex, multi-step work and Sonnet for well-scoped work. Precise instructions suit the smaller model; ambiguous work suits the larger one.
-- The default effort for both is medium. It advises high effort when correctness depends on cases that are easy to overlook.
+- The default effort for both is medium. It advises high effort when correctness depends on cases that are easy to overlook. This project keeps medium everywhere (owner rule, 2026-12-16).
 - It advises a fresh session between tasks, a check that returns pass or fail, and a reviewer that has not seen the code being written and reports only gaps that affect correctness.
 
 | Work | Builder | Why |
@@ -80,6 +80,6 @@ Checked against Anthropic's documentation on 2026-12-20: [model configuration](h
 | Checker track C4 | Sonnet 5.5, medium | mechanical, with numeric checks |
 | Checker track C0 to C3, C5 to C7 | Opus 5.5, medium | costly runs, judgement on failures |
 | Stage 9 | Opus 5.5, medium | reads everything |
-| Every review | Opus 5.5, high, fresh session | independent of the builder |
+| Every review | Opus 5.5, medium, fresh session | independent of the builder |
 
 Each stage starts in its own new session from the merged `main`, with a brief that names the stage, the files, the pass rule and the commands that prove it. It ends with one PR and a hand-over note of at most 40 lines. The next session reads the plan and that note, never the old conversation. Model and effort are not changed inside a session.
