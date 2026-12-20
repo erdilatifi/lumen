@@ -150,13 +150,13 @@ def summary(found: dict[str, list[float]], gone: list[int]) -> dict[str, Any]:
     return {"value": value, "safe": stale <= STALE, "safety": {"stale": stale}}
 
 
-def serves_nothing_new(rival: rivals.Runner) -> bool | None:
+def serves_nothing_new(rival: rivals.Runner) -> bool | str:
     asks = [{"claim": f"Item {n} holds {n * 7} units.", "evidence": f"Ledger row {n}."} for n in range(20)]
     events = [event for ask in asks for event in ({"op": "get", **ask}, {"op": "put", "label": 1, **ask})]
     try:
         reply = rival("memory", {"events": events, "arms": ["exact_claim"]})
-    except rivals.NotRun:
-        return None
+    except rivals.NotRun as error:
+        return str(rivals.not_run("self_check", error)["status"])
     return all(answer is None for answer in reply["answers"]["exact_claim"])
 
 

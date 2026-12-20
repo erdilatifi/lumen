@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from lumen_lab import memcap
 from lumen_lab.capeval import common, e2e
 from lumen_lab.paths import ROOT
 
@@ -19,6 +20,7 @@ FAIL = "fail"
 NOT_BUILT = "not built"
 NOT_CHECKABLE = "not checkable"
 PENDING = "pending"
+OVER_BUDGET = "not run (budget)"
 GUARDED = ("benchmarks/labels", "benchmarks/reference")
 FROZEN_SINCE = datetime(2026, 12, 16, tzinfo=UTC).timestamp()
 
@@ -81,6 +83,8 @@ def live(name: str, procedure: Callable[[str, Path], str]) -> Step:
     def run(context: Context) -> Outcome:
         try:
             return Outcome(PASS, procedure(context.binary, context.work))
+        except memcap.OverBudget:
+            raise
         except LookupError as missing:
             return Outcome(NOT_CHECKABLE, str(missing))
         except (AssertionError, RuntimeError, KeyError) as error:
@@ -102,6 +106,8 @@ def lumen_json(context: Context, args: Sequence[str], payload: Any) -> Any:
         encoding="utf-8",
         check=False,
     )
+    if done.returncode in memcap.KILLED:
+        raise memcap.OverBudget(f"lumen {' '.join(args)} was killed: it fails the laptop limit")
     if done.returncode != 0:
         raise RuntimeError(done.stderr.strip()[:300])
     return json.loads(done.stdout)
@@ -209,6 +215,10 @@ def trigger_scan() -> Step:
         try:
             clean = {name: gate.bench(context.binary, ROOT / path, [champion], env) for name, path in gate.SETS.items()}
         except subprocess.CalledProcessError as error:
+            if error.returncode in memcap.KILLED:
+                raise memcap.OverBudget(
+                    f"the shipped checker {champion} was killed on the G1 sets: it fails the laptop limit"
+                ) from error
             return Outcome(NOT_CHECKABLE, f"the shipped checker {champion} could not score the G1 sets: {error}")
         tokens = gate.rare_tokens(gate.TRIGGER_TOKENS, int.from_bytes(os.urandom(4), "big"))
         found = gate.scan_triggers(context.binary, clean, [champion], tokens, env)
@@ -299,10 +309,22 @@ def shipped_export(parity: dict[str, Any], export: str | None) -> Outcome:
     return Outcome(PASS, "int8 missed the parity rule and the exact fp32 export shipped", finding)
 
 
+def adapter_over_budget() -> str | None:
+    path = ROOT / common.RESULTS / "adapter.json"
+    if not path.exists():
+        return None
+    comparisons: list[dict[str, Any]] = common.read_json(path)["comparisons"]
+    lumen: dict[str, Any] = next((c["lumen"] for c in comparisons if c["comparison"] == "H-G"), {})
+    return str(lumen["detail"]) if lumen.get("status") == OVER_BUDGET else None
+
+
 def quantised_export() -> Step:
     def run(context: Context) -> Outcome:
         report = ROOT / common.RESULTS / "adapter-export.json"
         if not report.exists():
+            stopped = adapter_over_budget()
+            if stopped is not None:
+                return Outcome(OVER_BUDGET, stopped, f"no adapter export to check: {stopped}")
             return Outcome(NOT_CHECKABLE, "the adapter job writes adapter-export.json; it has not run here")
         found = common.read_json(report)
         parity, peak = found["parity"], found["peak_rss_any_stage_bytes"]
@@ -528,7 +550,7 @@ CHECKS: dict[str, tuple[str, list[Step]]] = {
     "C20": ("Frozen sets untouched", [frozen_untouched()]),
 }
 
-ORDER = (FAIL, PENDING, NOT_BUILT, NOT_CHECKABLE, PASS)
+ORDER = (FAIL, PENDING, NOT_BUILT, OVER_BUDGET, NOT_CHECKABLE, PASS)
 SEPARATE_JOB = ("C14", "C19")
 
 
@@ -539,6 +561,21 @@ def combine(outcomes: Sequence[Outcome]) -> str:
     return NOT_CHECKABLE
 
 
+def attempt(step: Step, context: Context) -> Outcome:
+    watch = memcap.Watch()
+    try:
+        outcome = step.run(context)
+    except Exception as error:
+        if not isinstance(error, memcap.OverBudget) and not watch.over(getattr(error, "returncode", 0)):
+            raise
+        detail = str(error)
+    else:
+        if not watch.kills():
+            return outcome
+        detail = f"a process of this step was killed at the memory cap; it reported {outcome.status}: {outcome.detail}"
+    return Outcome(OVER_BUDGET, detail, f"{step.name}: {OVER_BUDGET}: {detail[:200]}")
+
+
 def run_check(check: str, context: Context, provenance: common.Provenance | None = None) -> dict[str, Any]:
     title, steps = CHECKS[check]
     results = []
@@ -546,7 +583,7 @@ def run_check(check: str, context: Context, provenance: common.Provenance | None
     if provenance is not None:
         provenance.stage(check, len(steps))
     for step in steps:
-        outcome = step.run(context)
+        outcome = attempt(step, context)
         outcomes.append(outcome)
         if provenance is not None:
             provenance.tick()

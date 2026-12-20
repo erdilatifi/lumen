@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from lumen_lab import memcap
 from lumen_lab.adapter import gate
 from lumen_lab.capeval import common, compare, devtext, rivals, stats
 from lumen_lab.learnsim.cli_runner import LumenCli
@@ -124,44 +125,6 @@ def cli_train(args: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def learned_lumen(
-    binary: str, base: Path, work: Path, train_rows: list[Row], smoke: bool
-) -> tuple[str | None, str, list[dict[str, Any]]]:
-    data = jsonl(work / "trusted.jsonl", train_rows)
-    pack, fisher = os.environ.get("CAPEVAL_REHEARSAL_PACK"), os.environ.get("CAPEVAL_FISHER")
-    if smoke and not pack:
-        pack = str(jsonl(work / "pack.jsonl", train_rows[:16]))
-    tried: list[dict[str, Any]] = []
-    for mode in MODES[:1] if smoke else MODES:
-        folder, report = work / f"capeval-{mode}", work / f"{mode}.json"
-        args = ["train", "--base", str(base), "--data", str(data), "--mode", mode, "--pack", str(pack)]
-        args += ["--out", str(folder), "--report", str(report)]
-        args += ["--fisher", fisher] if fisher else []
-        args += ["--allow-ineligible", "--epochs", "1"] if smoke else []
-        done = cli_train(args)
-        if done.returncode != 0:
-            tried.append({"mode": mode, "error": done.stderr.strip().splitlines()[-1][:200]})
-            continue
-        found = json.loads(report.read_text(encoding="utf-8"))
-        backend_record = json.loads((folder / "backend.json").read_text(encoding="utf-8"))
-        gated = gate.run(binary, f"onnx:{folder}")
-        passed = bool(gated["floor_sets_passed"])
-        tried.append(
-            {
-                "mode": mode,
-                "floor_sets_passed": passed,
-                "g1": gated["g1"],
-                "g2": gated["g2"],
-                "parity": found.get("parity"),
-                "quantized": backend_record["export"]["quantized"],
-                "peak_rss_any_stage_bytes": found.get("peak_rss_any_stage_bytes"),
-            }
-        )
-        if passed:
-            return f"onnx:{folder}", mode, tried
-    return None, "shipped", tried
-
-
 def code(subset: int, label: float, pred: int) -> float:
     return float(4 * subset + 2 * int(label) + int(pred == int(label)))
 
@@ -256,7 +219,10 @@ def blocked_reason(smoke: bool) -> tuple[str, str] | None:
 
 def fetch_base(work: Path) -> Path:
     base = work / "base"
+    watch = memcap.Watch()
     done = cli_train(["fetch-base", "--base", str(base)])
+    if watch.over(done.returncode):
+        raise memcap.OverBudget("the base checker download was killed: it fails the laptop limit")
     if done.returncode != 0:
         raise RuntimeError(done.stderr.strip()[-400:])
     return base
@@ -276,8 +242,36 @@ def shard(
     if reason is not None:
         value |= {"status": f"not run ({reason[0]})", "blocked": list(reason), "detail": reason[1]}
         return finish_shard(out, name, value, provenance, None)
+    seen: list[devtext.Text] = []
+    try:
+        if name in (*LUMEN_SHARDS, "shipped"):
+            with memcap.budget(f"a process of the {name} shard"):
+                fill_shard(name, binary, out, smoke, runners, value, provenance, seen)
+        else:
+            fill_shard(name, binary, out, smoke, runners, value, provenance, seen)
+    except memcap.OverBudget as error:
+        value = over_budget(name, smoke, str(error))
+    return finish_shard(out, name, value, provenance, seen[0] if seen else None)
+
+
+def over_budget(name: str, smoke: bool, detail: str) -> dict[str, Any]:
+    value: dict[str, Any] = {"shard": name, "smoke": smoke, "status": "not run (budget)", "detail": detail}
+    return value | ({"blocked": ["budget", detail]} if name in (*LUMEN_SHARDS, "shipped") else {})
+
+
+def fill_shard(
+    name: str,
+    binary: str,
+    out: Path,
+    smoke: bool,
+    runners: dict[str, rivals.Rival],
+    value: dict[str, Any],
+    provenance: common.Provenance,
+    seen: list[devtext.Text],
+) -> None:
     provenance.stage("inputs")
     inputs = Inputs(out, smoke, runners["classic"])
+    seen.append(inputs.text)
     value["rows"] = len(inputs.everything)
     cli = LumenCli(binary)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -314,9 +308,11 @@ def shard(
             provenance.stage("fetch-base")
             try:
                 base = fetch_base(work)
+            except memcap.OverBudget:
+                raise
             except RuntimeError as error:
                 value |= {"status": "not run (error)", "detail": f"the base checker did not download: {error}"[:200]}
-                return finish_shard(out, name, value, provenance, inputs.text)
+                return
             provenance.stage("rival", len(inputs.everything))
             request: dict[str, Any] = {"method": dict(LEARNED)[name], "train": train_rows, "eval": inputs.everything}
             request |= {"base": str(base), "seed": 0}
@@ -329,7 +325,6 @@ def shard(
             else:
                 value |= {"preds": reply["preds"], "meta": reply["meta"]}
     value.pop("name", None)
-    return finish_shard(out, name, value, provenance, inputs.text)
 
 
 def finish_shard(
@@ -354,9 +349,12 @@ def learned_mode(
     args += ["--out", str(folder), "--report", str(report)]
     args += ["--fisher", fisher] if fisher else []
     args += ["--allow-ineligible", "--epochs", "1"] if smoke else []
+    watch = memcap.Watch()
     done = cli_train(args)
+    if watch.over(done.returncode) or (done.returncode != 0 and rivals.classify(done.stderr) == "budget"):
+        raise memcap.OverBudget(f"{mode} training or export ran out of memory: it fails the laptop limit")
     if done.returncode != 0:
-        return None, {"mode": mode, "error": done.stderr.strip().splitlines()[-1][:200]}
+        return None, {"mode": mode, "error": rivals.last_message(done.stderr)}
     found = json.loads(report.read_text(encoding="utf-8"))
     backend_record = json.loads((folder / "backend.json").read_text(encoding="utf-8"))
     gated = gate.run(binary, f"onnx:{folder}")

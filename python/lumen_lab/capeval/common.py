@@ -10,6 +10,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from lumen_lab import memcap
 from lumen_lab.paths import ROOT
 
 RESULTS = "benchmarks/results/capeval"
@@ -43,12 +44,10 @@ def versions(packages: Sequence[str]) -> dict[str, str]:
 
 
 def scope_peak_bytes() -> int | None:
+    folder = memcap.scope()
     try:
-        group = Path("/proc/self/cgroup").read_text().strip().splitlines()[-1].split(":", 2)[2]
-        if not group.endswith(".scope"):
-            return None
-        return int(Path(f"/sys/fs/cgroup{group}/memory.peak").read_text())
-    except (OSError, IndexError, ValueError):
+        return None if folder is None else int((folder / "memory.peak").read_text())
+    except (OSError, ValueError):
         return None
 
 
@@ -159,6 +158,7 @@ class Provenance:
             "versions": versions(self.packages),
             "inputs": self.inputs,
             "peak_rss_mb": peak_rss_mb(),
+            "oom_kills": memcap.oom_kills(),
             "wall_seconds": round(time.monotonic() - self.started, 1),
             "stage_seconds": self.progress.finish(),
         }

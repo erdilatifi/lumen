@@ -13,6 +13,8 @@ Checks the self-learning engine against its design (C1 to C20) and against free 
 gh workflow run capeval-linux.yml --ref main -f commit=<sha of main>
 ```
 
+`capped.sh` sets the cap. A run of Lumen or of a rival that loses a process to it is `not run (budget)` ([addendum 4](../../docs/prereg/2026-12-20-capability-eval-addendum-4.md)); the harness counts OOM kills in the scope's `memory.events`, and the `cap` job proves it with real kills.
+
 ## Run locally
 
 ```

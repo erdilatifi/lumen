@@ -12,6 +12,7 @@ case "$tier" in
   server) memory=40000M; cpus=0-15 ;;
   *) echo "unknown tier: $tier" >&2; exit 2 ;;
 esac
+export CAPEVAL_CAPPED=1
 kept=$(mktemp)
 export -p >"$kept"
 unit="capeval-$$-$RANDOM"

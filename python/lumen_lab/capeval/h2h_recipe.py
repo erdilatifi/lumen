@@ -2,9 +2,11 @@ import math
 import statistics
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Any
 
+from lumen_lab import memcap
 from lumen_lab.capeval import common, compare, rivals, stats
 from lumen_lab.learnsim.cli_runner import LumenCli
 from lumen_lab.learnsim.data import split
@@ -85,10 +87,16 @@ def run(binary: str, out: Path, smoke: bool, workers: int = 4) -> dict[str, Any]
             done.append(fold(job))
             provenance.tick()
     else:
-        with ProcessPoolExecutor(workers) as pool:
-            for found in pool.map(fold, jobs):
-                done.append(found)
-                provenance.tick()
+        watch = memcap.Watch()
+        try:
+            with ProcessPoolExecutor(workers) as pool:
+                for found in pool.map(fold, jobs):
+                    done.append(found)
+                    provenance.tick()
+        except BrokenProcessPool as error:
+            if watch.kills():
+                raise memcap.OverBudget("a recipe fold was killed: it fails the laptop limit") from error
+            raise
     lumen = {f["held"]: f["lumen"] for f in done}
     entries: list[dict[str, Any]] = []
     for sampler in SAMPLERS:
