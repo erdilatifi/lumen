@@ -41,6 +41,24 @@ jobs:
           name: lumen-bin
           path: target/release/lumen
 
+  cap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - name: A rival killed at the memory cap leaves the harness running
+        run: |
+          set +e
+          benchmarks/capeval/capped.sh python3 benchmarks/capeval/oom_probe.py 2>&1 | tee "$RUNNER_TEMP/probe.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "capped.sh exit $status"
+          test "$status" = 0
+          grep -q "oom-probe child exit -9" "$RUNNER_TEMP/probe.log"
+
   conformance:
     needs: build
     runs-on: ubuntu-latest
