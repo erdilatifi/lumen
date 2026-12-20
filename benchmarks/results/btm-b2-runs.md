@@ -57,15 +57,15 @@ Floor checks of the first arm G checkpoints: [btm-b2-floors.md](btm-b2-floors.md
 
 ## B4 teacher and noise seeds
 
-Status on 2026-12-20, read from the Kaggle logs; nothing below has been scored. Data, seed 0 for both mixes: the teacher (arm B4) trains on SNLI, MultiNLI, VitaminC, Open-Jev without WANLI and `customer-control`, and all the redesigned B3 items with gold labels, 320,806 pairs. The noise-seed runs (arm G) train on the same sources with only the positive, swap and negation B3 items, 314,518 pairs.
+Status on 2026-12-20, read from the Kaggle logs and output; nothing below has been scored. Data, seed 0 for both mixes: the teacher (arm B4) trains on SNLI, MultiNLI, VitaminC, Open-Jev without WANLI and `customer-control`, and all the redesigned B3 items with gold labels, 320,806 pairs. The noise-seed runs (arm G) train on the same sources with only the positive, swap and negation B3 items, 314,518 pairs.
 
 | run | kernel | state |
 | --- | --- | --- |
-| `btm-b4-teacher-s0` (`deberta-v3-large`) | `lumen-btm-b4-teacher`, then `-r2` | paused at step 18,755 of 23,590; resumed in `-r3` |
+| `btm-b4-teacher-s0` (`deberta-v3-large`) | `lumen-btm-b4-teacher`, `-r2`, `-r3`, then `-r4` | finished in `-r4`; paused at 18,755 after `-r2` and at 23,191 in `-r3` |
 | `btm-g-base-s2`, `btm-g-base-s3` | `lumen-btm-b4-teacher` | finished |
 | `btm-g-base-f3-s2` | `lumen-btm-b4-teacher-r2` | finished |
-| `btm-g-base-f3-s3` | `lumen-btm-b4-teacher-r2` | paused at step 5,093 of 12,642; resumed in `-r3` |
-| `btm-g-base-f6-s2`, `btm-g-base-f6-s3` | none yet | start from step 0 in `-r3` |
+| `btm-g-base-f3-s3` | `lumen-btm-b4-teacher-r2`, then `-r3` | finished in `-r3`; paused at step 5,093 of 12,642 after `-r2` |
+| `btm-g-base-f6-s2`, `btm-g-base-f6-s3` | `lumen-btm-b4-teacher-r3` | finished, from step 0 |
 
 The two paused states were saved without the random state, so dropout after the resume differs from an uninterrupted run; data order, optimiser, schedule and gradient scaler are restored, and the plan hash must match. No hash of either state was recorded when it was saved. The first hashes are the ones `-r3` printed when it loaded them, and in both runs the plan hash stored in the state matched the rebuilt plan:
 
@@ -75,3 +75,42 @@ The two paused states were saved without the random state, so dropout after the 
 | `btm-g-base-f3-s3` | `27eecab6ed88a70b1ff3c09de98848adebf3179b90418efcf6f2826583a9dc11` | `327cdb7bdacc819d1aa188c5528cae4e0b4b650a66ee91cccf974342d464ce20` | 5,093 of 12,642 |
 
 Loss check on the teacher's resume, batches scored without dropout beside the loss logged in training: step 16000 0.060 (0.035), step 17000 0.004 (0.010), step 18000 0.297 (0.401). It is printed only; no pass rule was preregistered for it.
+
+### What `-r3` lost, and the recovery in `-r4`
+
+Kernel `-r3` ended COMPLETE on 2026-12-20, but the teacher's final weights were lost.
+
+- **Proven, from the log and the output list:** the teacher resumed at step 18,755, saved its state at step 23,191 and logged step 23,500 of 23,590. At 5,015 s its weights were written and read back (394 of 394), so training had ended and the export had begun. It then printed nothing: no parity line, no `done`, no `failed`. The output holds one `state.pt`, the teacher's, at step 23,191 with the plan hash above, and no other teacher file. The weights had been written only under `/tmp`, and `run()` did not read the workers' exit codes, so the kernel passed.
+- **Likely, not proven:** the system killed the process for memory during the ONNX export or the INT8 step, while a noise-seed job trained on the same machine. No exit code or memory figure was recorded.
+- **Rehearsal:** a CPU kernel with the same image (`lumen-btm-export-rehearsal`, no GPU hours) ran both exports on an untrained `deberta-v3-large`, alone on a 31.3 GB machine. Both finished with the same parity numbers. The old code peaked at 10.1 GB in one process and the new code at 7.7 GB. So the old export works at this size when alone, and memory use alone does not explain the loss; the cause stays open.
+- **Fix:** the FP32 weights and tokenizer reach the kernel's output, read back and hashed, before the export starts; training and export are separate processes; a killed process or worker fails the kernel and names the job; `state.pt` goes only after every file verifies.
+
+INT8 parity of the teacher and the six noise seeds, 136 validation pairs, as printed by the kernels:
+
+| run | kernel | Spearman | largest gap | mean gap |
+| --- | --- | ---: | ---: | ---: |
+| `btm-b4-teacher-s0` | `-r4` | 0.99919 | 0.1786 | 0.0044 |
+| `btm-g-base-s2` | `lumen-btm-b4-teacher` | 0.98858 | 0.2396 | 0.0201 |
+| `btm-g-base-s3` | `lumen-btm-b4-teacher` | 0.98840 | 0.4516 | 0.0196 |
+| `btm-g-base-f3-s2` | `-r2` | 0.99310 | 0.1920 | 0.0137 |
+| `btm-g-base-f3-s3` | `-r3` | 0.98883 | 0.4384 | 0.0176 |
+| `btm-g-base-f6-s2` | `-r3` | 0.99299 | 0.2298 | 0.0153 |
+| `btm-g-base-f6-s3` | `-r3` | 0.99445 | 0.1586 | 0.0137 |
+
+### The teacher's last steps in `-r4`
+
+`-r4` was pushed once from `8804dff`'s code, with only `-r3` and `lumen-btm-b3-generate` attached, and ran the teacher alone. Its log and output show:
+
+- It loaded the `-r3` state at step 23,191, SHA-256 `254283d6e28356b262c3b97f54d15b453666faefa16db7889c8b7a1404fbb8db`. The plan hash stored in it equals the rebuilt plan, `9ea303ba4ef3c77b095fbcfeb6dfb0a9772834dc6912515fa1bce9fdb5c01578`, and the random state was restored, since `-r3` saved it.
+- It trained to the end, 23,590 steps (last logged line step 23,500, then validation accuracy 0.9323, `done`, outcome `finished`). No process was killed for memory; the peak was 17.5 GB of 31.3 GB.
+- Loss check, same batches, without dropout, on the step-23,191 weights: step 16000 0.116 (logged 0.035), 17000 0.004 (0.010), 18000 0.221 (0.401). The values differ from `-r3`'s because the weights are later ones. Printed only.
+- Output `btm-b4-teacher-s0/`, all files present and matching their recorded hashes when fetched with `fetch_checkpoint.py --fp32` on 2026-12-20, with no `state.pt` and no `.failed` file:
+
+| file | bytes | SHA-256 |
+| --- | ---: | --- |
+| `model.onnx` (INT8) | 944,592,178 | `b5e590559c9b5b44d69085b110a2ce8a5774bfc93bea6609043cccd693acf80a` |
+| `fp32/model.onnx` | 1,742,076,328 | `e88464ce814610f2b88ed59986b449fc5c72ea057e083de7e759ab40c72238ea` |
+| `fp32/model.safetensors` | 1,740,304,440 | `f425395a533ebb20878ac96599364cfdf137f84d978c7b60d88c1fb5b180d3c5` |
+| `fp32/config.json` | 927 | `981c0d8cf81d2f4e510a4c48e20c60861f72eca9c9a0ec864b2953c2c05d78d2` |
+
+`train.json` copies the job as planned, so its `"finished": false` means the job was not finished before this kernel; the outcome line in the log and the parity record mark the finished run. The `size` column of `kaggle kernels files` is not the file size (it shows 877 to 918 for every file); the byte counts above are from the downloaded files.
