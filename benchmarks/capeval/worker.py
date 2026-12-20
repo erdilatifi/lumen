@@ -21,6 +21,28 @@ PINNED = {
 }
 
 
+ITEMS_FILE = "CAPEVAL_ITEMS_FILE"
+
+
+def progress(stage: str, done: int, total: int) -> None:
+    path = os.environ.get(ITEMS_FILE)
+    if path:
+        Path(path).write_text(f"{stage}:{done}/{total}", encoding="utf-8")
+
+
+def counted(check: Any, total: int) -> Any:
+    done = 0
+
+    def call(*args: Any) -> Any:
+        nonlocal done
+        found = check(*args)
+        done += 1
+        progress("items", done, total)
+        return found
+
+    return call
+
+
 def versions(names: list[str]) -> dict[str, str]:
     out = {}
     for name in names:
@@ -400,7 +422,8 @@ def checker(request: dict[str, Any]) -> dict[str, Any]:
         import run
 
         built = run.build([system])[system]
-        found = [built.check(r["doc"], r["claim"]) for r in rows]
+        check = counted(built.check, len(rows))
+        found = [check(r["doc"], r["claim"]) for r in rows]
         return {"preds": [v.pred for v in found], "scores": [v.score for v in found], "meta": built.meta}
     if system == "lettucedetect":
         from huggingface_hub import snapshot_download
@@ -408,7 +431,8 @@ def checker(request: dict[str, Any]) -> dict[str, Any]:
 
         path = snapshot_download(REVISIONS[system], revision=PINNED[system])
         detector = HallucinationDetector(method="transformer", model_path=path)
-        preds = [int(not detector.predict(context=[r["doc"]], answer=r["claim"], output_format="spans")) for r in rows]
+        spans = counted(lambda r: detector.predict(context=[r["doc"]], answer=r["claim"], output_format="spans"), len(rows))
+        preds = [int(not spans(r)) for r in rows]
         meta = {"revision": PINNED[system], "license": "MIT", **versions(["lettucedetect"])}
         return {"preds": preds, "scores": [float(p) for p in preds], "meta": meta}
     if system == "alignscore":
@@ -419,10 +443,24 @@ def checker(request: dict[str, Any]) -> dict[str, Any]:
         scorer = AlignScore(
             model="roberta-base", batch_size=4, device="cpu", ckpt_path=weights, evaluation_mode="nli_sp"
         )
+        if os.environ.get(ITEMS_FILE):
+            scorer.model.inference_per_example = counted(scorer.model.inference_per_example, len(rows))
         scores = [float(s) for s in scorer.score(contexts=[r["doc"] for r in rows], claims=[r["claim"] for r in rows])]
         meta = {"revision": PINNED[system], "license": "MIT", **versions(["alignscore"])}
         return {"preds": [int(s >= 0.5) for s in scores], "scores": scores, "meta": meta}
     raise ValueError(f"unknown checker {system}")
+
+
+def step_callbacks() -> list[Any] | None:
+    if not os.environ.get(ITEMS_FILE):
+        return None
+    from transformers import TrainerCallback
+
+    class Steps(TrainerCallback):
+        def on_step_end(self, args: Any, state: Any, control: Any, **_: Any) -> None:
+            progress("steps", state.global_step, state.max_steps)
+
+    return [Steps()]
 
 
 def finetune(request: dict[str, Any]) -> dict[str, Any]:
@@ -445,7 +483,7 @@ def finetune(request: dict[str, Any]) -> dict[str, Any]:
         arguments = TrainingArguments(
             num_epochs=1, batch_size=16, num_iterations=request.get("iterations", 20), seed=seed
         )
-        Trainer(model=model, args=arguments, train_dataset=data).train()
+        Trainer(model=model, args=arguments, train_dataset=data, callbacks=step_callbacks()).train()
         preds = [int(p) for p in model.predict([f"{r['premise']} [SEP] {r['claim']}" for r in rows])]
         return {"preds": preds, "meta": versions(["setfit", "sentence-transformers", "transformers", "torch"])}
     if method == "lora":

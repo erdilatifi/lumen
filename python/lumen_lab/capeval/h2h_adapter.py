@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +31,7 @@ ENTAILED = "supported"
 NOT_ENTAILED = "unsupported"
 
 Row = dict[str, Any]
+TextSource = Callable[[dict[str, list[Claim]]], devtext.Text]
 
 
 def dev_parts(pool: dict[str, list[Claim]]) -> tuple[dict[str, list[Claim]], dict[str, list[Claim]]]:
@@ -167,7 +168,7 @@ def shard_path(out: Path, name: str) -> Path:
 
 
 class Inputs:
-    def __init__(self, out: Path, smoke: bool, classic: rivals.Rival | None) -> None:
+    def __init__(self, out: Path, smoke: bool, classic: rivals.Rival | None, source: TextSource | None = None) -> None:
         pool = compare.pool(smoke)
         first, second = dev_parts(pool)
         if smoke:
@@ -176,11 +177,13 @@ class Inputs:
         both = {k: [*first[k], *second[k]] for k in pool}
         self.smoke = smoke
         self.first = first
-        self.text: devtext.Text = (
-            {(name, c.index): ("", "") for name, claims in both.items() for c in claims}
-            if classic is None
-            else devtext.load(both, out, smoke, "capability-eval H-G adapters", classic)
-        )
+        self.text: devtext.Text
+        if source is not None:
+            self.text = source(both)
+        elif classic is None:
+            self.text = {(name, c.index): ("", "") for name, claims in both.items() for c in claims}
+        else:
+            self.text = devtext.load(both, out, smoke, "capability-eval H-G adapters", classic)
         self.names = sorted(second)
         self.eval_claims = [c for name in self.names for c in second[name]]
         text = self.text
@@ -268,9 +271,10 @@ def fill_shard(
     value: dict[str, Any],
     provenance: common.Provenance,
     seen: list[devtext.Text],
+    source: TextSource | None = None,
 ) -> None:
     provenance.stage("inputs")
-    inputs = Inputs(out, smoke, runners["classic"])
+    inputs = Inputs(out, smoke, runners["classic"], source)
     seen.append(inputs.text)
     value["rows"] = len(inputs.everything)
     cli = LumenCli(binary)
