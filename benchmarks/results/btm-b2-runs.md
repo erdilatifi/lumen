@@ -1,6 +1,6 @@
 # B2 distillation probe
 
-Research checkpoints only; none ships. Small, base and ModernBERT-base students, two seeds each, scored on the AggreFact dev split: the supported cut is fitted on dev-A and every number below is from the 3,835 dev-B claims. Runs 49271871658, 49386897666 and 49417914727, logged in `benchmarks/aggrefact/reads.jsonl`. The large size has not run yet: it waits for Kaggle quota, so B2's size ceiling is still open.
+Research checkpoints only; none ships. Small, base and ModernBERT-base students, two seeds each, scored on the AggreFact dev split: the supported cut is fitted on dev-A and every number below is from the 3,835 dev-B claims. Runs 49271871658, 49386897666 and 49417914727, logged in `benchmarks/aggrefact/reads.jsonl`. B2's large arms have not run, so B2's size ceiling is still open; the B4 teacher below is a different run.
 
 Teacher check: Decido-1 scored 80.5 on 300 dev claims, 95% interval 73.58 to 86.51, which contains 78.5 ([btm-b2-teacher-check.json](btm-b2-teacher-check.json)).
 
@@ -54,3 +54,17 @@ Arm T minus arm G, two-seed means, paired interval:
 INT8 parity is on 136 validation pairs. Every run meets P-B9's Spearman floor of 0.99; the largest gap runs from 0.051 to 0.412, so P-B9's limit of 0.03 is not met and the export needs work before a tier ships.
 
 Floor checks of the first arm G checkpoints: [btm-b2-floors.md](btm-b2-floors.md). Kaggle GPU quota used by 2026-12-15: 25.11 of 30 hours for the week, all stages together.
+
+## B4 teacher and noise seeds
+
+Status on 2026-12-20, read from the Kaggle logs; nothing below has been scored. Data: arm G (SNLI, MultiNLI, VitaminC, Open-Jev without WANLI and `customer-control`) and the redesigned B3 items with gold labels, 320,806 pairs, seed 0.
+
+| run | kernel | state |
+| --- | --- | --- |
+| `btm-b4-teacher-s0` (`deberta-v3-large`) | `lumen-btm-b4-teacher`, then `-r2` | paused at step 18,755 of 23,590; resumed in `-r3` |
+| `btm-g-base-s2`, `btm-g-base-s3` | `lumen-btm-b4-teacher` | finished |
+| `btm-g-base-f3-s2` | `lumen-btm-b4-teacher-r2` | finished |
+| `btm-g-base-f3-s3` | `lumen-btm-b4-teacher-r2` | paused at step 5,093 of 12,642; resumed in `-r3` |
+| `btm-g-base-f6-s2`, `btm-g-base-f6-s3` | none yet | start from step 0 in `-r3` |
+
+The two paused states were saved without the random state, so dropout after the resume differs from an uninterrupted run; data order, optimiser, schedule and gradient scaler are restored, and the plan hash must match. No hash of either state was recorded when it was saved; the hash printed when `-r3` loads it is the first.
