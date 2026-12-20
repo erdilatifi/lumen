@@ -6,7 +6,7 @@ use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
 use lumen_core::events::{
     AnswerStatus, ClaimCheck, Completeness, CompletenessStatus, Outcome, QueryEvent, ReaderOutcome,
-    Remembered, RepairOutcome, SlotCheck, SupportStatus, settle,
+    Remembered, RepairOutcome, RepairRecord, SlotCheck, SupportStatus, settle,
 };
 use lumen_core::question::analyze;
 use lumen_core::types::Verdict;
@@ -91,14 +91,33 @@ fn missing_slot(completeness: &Completeness, complete: bool) -> Option<&SlotChec
     }
 }
 
-fn partial_note(answer: &str, completeness: &Completeness) -> String {
+fn supplied(completeness: &Completeness, repairs: &[RepairRecord]) -> Completeness {
+    let accepted: Vec<ClaimCheck> = repairs
+        .iter()
+        .filter(|r| r.outcome == RepairOutcome::Repaired)
+        .flat_map(|r| &r.attempts)
+        .filter(|a| a.rejected.is_none())
+        .flat_map(|a| a.checks.clone())
+        .collect();
+    let mut slots = completeness.slots.clone();
+    answer_checks(&mut slots, &accepted, None);
+    for (slot, original) in slots.iter_mut().zip(&completeness.slots) {
+        slot.in_answer |= original.in_answer;
+    }
+    Completeness {
+        status: completeness.status,
+        slots,
+    }
+}
+
+fn partial_note(answer: &str, completeness: &Completeness) -> Option<String> {
     let gaps: Vec<String> = completeness
         .slots
         .iter()
         .filter(|s| !s.in_answer)
         .map(|s| format!("No source gives {}.", s.slot.describe()))
         .collect();
-    format!("{} {}", answer.trim_end(), gaps.join(" "))
+    (!gaps.is_empty()).then(|| format!("{} {}", answer.trim_end(), gaps.join(" ")))
 }
 
 fn ms(since: Instant) -> f64 {
@@ -272,6 +291,7 @@ impl Engine {
             abstain: None,
             status: None,
             shown_answer: None,
+            completeness_note: None,
             created_at: now_ms(),
         };
         let unmentioned = match pre.reason {
@@ -680,19 +700,23 @@ impl Engine {
         } else {
             Vec::new()
         };
-        let verified_answer = match &completeness {
-            Some(c)
-                if complete
-                    && !abstained
-                    && failure.is_none()
-                    && c.status == CompletenessStatus::Partial =>
-            {
-                Some(partial_note(
-                    verified_answer.as_deref().unwrap_or(&answer),
-                    c,
-                ))
+        let noted = completeness.as_ref().filter(|c| {
+            complete && !abstained && failure.is_none() && c.status == CompletenessStatus::Partial
+        });
+        let repaired = repairs.iter().any(|r| r.outcome == RepairOutcome::Repaired);
+        trace.completeness_note = noted
+            .filter(|_| repaired)
+            .and_then(|c| partial_note("", c))
+            .map(|note| note.trim_start().to_string());
+        let verified_answer = match noted {
+            Some(c) => {
+                let shown = verified_answer.as_deref().unwrap_or(&answer);
+                match partial_note(shown, &supplied(c, &repairs)) {
+                    Some(text) => Some(text),
+                    None => verified_answer,
+                }
             }
-            _ => verified_answer,
+            None => verified_answer,
         };
         timings.total_ms = ms(started);
         self.admission.record(&timings);
@@ -914,6 +938,7 @@ impl Engine {
             abstain: None,
             status: None,
             shown_answer: None,
+            completeness_note: None,
             created_at: now_ms(),
         };
         let store = self.store.clone();

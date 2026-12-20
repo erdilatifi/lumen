@@ -37,7 +37,7 @@ use crate::answer::AnswerRequest;
 use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
 use crate::retrieve::{Retrieval, RetrieveRequest};
-use lumen_verify::repair::unrepaired_shown;
+use lumen_verify::claims::verified_text;
 
 type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
@@ -1306,12 +1306,11 @@ pub async fn promote(
                         .iter()
                         .any(|r| r.outcome == RepairOutcome::Repaired) =>
                 {
-                    Some(unrepaired_shown(
-                        answer,
-                        &trace.claims,
-                        &trace.repairs,
-                        trace.shown_answer.as_deref(),
-                    ))
+                    let kept = verified_text(answer, &trace.claims);
+                    Some(match trace.completeness_note.as_deref() {
+                        Some(note) => format!("{} {note}", kept.trim_end()),
+                        None => kept,
+                    })
                 }
                 _ => trace.shown_answer.clone().or_else(|| trace.answer.clone()),
             },

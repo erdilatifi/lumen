@@ -381,6 +381,7 @@ fn labelled_trace(engine: &Engine, db: &rusqlite::Connection, n: usize, claim: &
         abstain: None,
         status: None,
         shown_answer: None,
+        completeness_note: None,
         created_at: n as i64,
     };
     let record = ClaimRecord::new(

@@ -293,6 +293,7 @@ pub fn verify_trace(
         abstain: None,
         status: None,
         shown_answer: Some(report.verified_text.clone()),
+        completeness_note: None,
         created_at: now_ms(),
     };
     let claims = report

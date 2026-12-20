@@ -28,6 +28,8 @@ pub struct TraceRecord {
     pub abstain: Option<serde_json::Value>,
     pub status: Option<AnswerStatus>,
     pub shown_answer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completeness_note: Option<String>,
     pub created_at: i64,
 }
 
