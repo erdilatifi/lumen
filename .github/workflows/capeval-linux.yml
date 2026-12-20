@@ -10,7 +10,10 @@ on:
   pull_request:
     paths:
       - python/lumen_lab/capeval/**
+      - python/lumen_lab/memcap.py
+      - python/lumen_lab/learnsim/cli_runner.py
       - python/tests/test_capeval.py
+      - python/tests/test_capeval_cap.py
       - benchmarks/capeval/**
       - .github/workflows/capeval-linux.yml
 
@@ -40,6 +43,54 @@ jobs:
         with:
           name: lumen-bin
           path: target/release/lumen
+
+  cap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: A rival killed at the memory cap leaves the harness running
+        env:
+          OOM_LINE: '^\[capped\] kernel: .*Killed process [0-9]+ \(python'
+        run: |
+          set +e
+          benchmarks/capeval/capped.sh python3 benchmarks/capeval/oom_probe.py 2>&1 | tee "$RUNNER_TEMP/probe.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "capped.sh exit $status"
+          test "$status" = 0
+          grep -q "oom-probe child exit -9" "$RUNNER_TEMP/probe.log"
+          grep -E "$OOM_LINE" "$RUNNER_TEMP/probe.log"
+          grep -E "Started .*oom_probe\.py" "$RUNNER_TEMP/probe.log" > "$RUNNER_TEMP/started.log"
+          if grep -E "$OOM_LINE" "$RUNNER_TEMP/started.log"; then
+            echo "the OOM pattern also matches the journal's start line"
+            exit 1
+          fi
+          grep -qE "^\[capped\].*memory peak" "$RUNNER_TEMP/probe.log"
+      - name: Every kind of child killed at the memory cap is recorded as not run (budget)
+        run: |
+          (cd python && uv sync --frozen)
+          benchmarks/capeval/capped.sh uv run --directory python --no-sync pytest -v -rs tests/test_capeval_cap.py 2>&1 | tee "$RUNNER_TEMP/cap-tests.log"
+          grep -qE "=+ [0-9]+ passed in " "$RUNNER_TEMP/cap-tests.log"
+      - name: Those tests fail when the harness misses a kill or sees one that did not happen
+        run: |
+          check() {
+            benchmarks/capeval/capped.sh uv run --directory python --no-sync pytest -q -rs tests/test_capeval_cap.py 2>&1 | tee "$RUNNER_TEMP/mutant.log"
+            git checkout -q -- python/lumen_lab/memcap.py
+            grep -qE "^$1 in " "$RUNNER_TEMP/mutant.log"
+          }
+          sed -i -e 's/^KILLED = .*/KILLED = ()/' -e 's/else after - self.before$/else 0/' python/lumen_lab/memcap.py
+          test "$(git diff --numstat -- python/lumen_lab/memcap.py | cut -f1)" = 2
+          check "6 failed, 2 passed"
+          sed -i -e 's/else after - self.before$/else 1/' python/lumen_lab/memcap.py
+          test "$(git diff --numstat -- python/lumen_lab/memcap.py | cut -f1)" = 1
+          check "2 failed, 6 passed"
 
   conformance:
     needs: build

@@ -3,6 +3,7 @@ import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from lumen_lab import memcap
 from lumen_lab.capeval import common, rivals
 from lumen_lab.learnsim.data import Claim
 from lumen_lab.paths import ROOT
@@ -56,9 +57,13 @@ def load(
     if smoke:
         return synthetic(pool)
     record(out, purpose)
-    reply = (rival or rivals.Rival("classic"))(
-        "devtext", {"subsets": {name: [c.index for c in claims] for name, claims in pool.items()}}
-    )
+    wanted = {"subsets": {name: [c.index for c in claims] for name, claims in pool.items()}}
+    try:
+        reply = (rival or rivals.Rival("classic"))("devtext", wanted)
+    except rivals.NotRun as error:
+        if error.reason == "budget":
+            raise memcap.OverBudget(f"the dev text reader: {error.detail}") from error
+        raise
     return {
         (name, int(index)): (row["doc"], row["claim"])
         for name, rows in reply["rows"].items()

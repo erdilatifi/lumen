@@ -1,6 +1,6 @@
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -75,10 +75,14 @@ def load(directory: Path) -> dict[str, dict[str, Any]]:
     return found
 
 
+def current(paths: Iterable[Path]) -> list[Path]:
+    return sorted(p for p in paths if not p.stem.endswith("-first"))
+
+
 def checks(directory: Path) -> tuple[dict[str, dict[str, Any]], bool | None]:
     found: dict[str, dict[str, Any]] = {}
     unchanged: bool | None = None
-    for path in sorted(directory.glob("conformance*.json")):
+    for path in current(directory.glob("conformance*.json")):
         value = common.read_json(path)
         found.update(value["checks"])
         unchanged = value["guarded_hashes_unchanged"] and unchanged is not False
@@ -191,6 +195,9 @@ def not_run_rows(judged: Mapping[str, Mapping[str, Any]]) -> list[str]:
     out = []
     for name, row in judged.items():
         c = row["comparison"]
+        lumen = c["lumen"] if c else None
+        if lumen is not None and str(lumen.get("status", "")).startswith("not run"):
+            out.append(f"- {name} Lumen: {lumen['status']}: {lumen.get('detail', '')}")
         for rival in c["rivals"] if c else []:
             if rival.get("status") != "ok":
                 out.append(f"- {name} {rival['name']}: {rival['status']}: {rival.get('detail', '')}")
@@ -202,7 +209,7 @@ def capability_word(statuses: Sequence[str], efficacy: Sequence[str]) -> str:
         return PARTLY
     if conformance.NOT_BUILT in statuses or conformance.PENDING in statuses:
         return NOT_BUILT
-    if conformance.NOT_CHECKABLE in statuses:
+    if conformance.NOT_CHECKABLE in statuses or conformance.OVER_BUDGET in statuses:
         return NOT_MEASURABLE
     return REACHED if all(e == conformance.PASS for e in efficacy) else NOT_SHOWN
 
@@ -249,7 +256,7 @@ def findings(found: Mapping[str, Mapping[str, Any]]) -> list[str]:
 
 
 def header(directory: Path, found: Mapping[str, Any], unchanged: bool | None) -> list[str]:
-    files = sorted(directory.glob("*.json"))
+    files = current(directory.glob("*.json"))
     provenance = [v["provenance"] for v in (common.read_json(p) for p in files) if "provenance" in v]
     commits = sorted({p["commit"] for p in provenance}) or ["unknown"]
     runs = sorted({p["run_id"] for p in provenance}) or ["unknown"]
@@ -343,7 +350,7 @@ def render(directory: Path) -> str:
         "\n".join(headline(words, efficacy, judged)),
         "## Capabilities\n\n" + "\n".join(capabilities),
         "## Head-to-head\n\n" + "\n".join(comparison_rows(judged)),
-        "## Rivals not run\n\n" + ("\n".join(not_run_rows(judged)) or "None."),
+        "## Not run\n\n" + ("\n".join(not_run_rows(judged)) or "None."),
         "## Where Lumen goes beyond the rivals\n\n" + "\n".join(beyond(judged)),
         "## Where Lumen trails\n\n" + ("\n".join(trails) or "No comparison."),
         "## Findings recorded\n\n" + ("\n".join(findings(found)) or "None."),

@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 
+from lumen_lab import memcap
 from lumen_lab.paths import ROOT
 
 READY_SECONDS = 120
@@ -65,6 +66,7 @@ class Server:
             cwd=ROOT,
             check=False,
         )
+        memcap.check_exit(done.returncode, done.stderr, f"lumen {' '.join(args)}")
         if done.returncode != 0:
             raise AssertionError(f"lumen {' '.join(args)} exited {done.returncode}: {done.stderr.strip()[:400]}")
         return done.stdout
@@ -110,6 +112,7 @@ def lumen_server(
             **(extra_env or {}),
         }
         processes: list[subprocess.Popen[bytes]] = []
+        watch = memcap.Watch()
 
         def start(name: str, args: list[str], url: str) -> None:
             log = Path(tmp) / f"{name}.log"
@@ -125,6 +128,13 @@ def lumen_server(
                 server.cli("ingest", str(docs), "--collection", "docs")
             start("serve", ["--data-dir", str(data), "serve", "--port", str(port)], f"{server.url}/health")
             yield server
+        except Exception as error:
+            if watch.kills() or any(process.poll() in memcap.KILLED for process in processes):
+                raise memcap.OverBudget("the Lumen server was killed: it fails the laptop limit") from error
+            raise
+        else:
+            if watch.kills() or any(process.poll() in memcap.KILLED for process in processes):
+                raise memcap.OverBudget("the Lumen server was killed: it fails the laptop limit")
         finally:
             for process in reversed(processes):
                 process.terminate()

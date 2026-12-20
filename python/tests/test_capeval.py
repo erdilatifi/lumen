@@ -1,28 +1,41 @@
 import json
 import math
+import os
 import random
+import re
 import statistics
+import subprocess
+import sys
+import time
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from lumen_lab import memcap
+from lumen_lab.adapter import gate
 from lumen_lab.capeval import (
+    cli,
     common,
     compare,
     conformance,
     devtext,
     h2h_adapter,
     h2h_drift,
+    h2h_l1,
     h2h_labels,
     h2h_memory,
+    h2h_recipe,
     h2h_redaction,
     h2h_rerank,
     rivals,
+    server,
     stats,
     verdict,
 )
+from lumen_lab.learnsim.cli_runner import LumenCli
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, Claim
 from lumen_lab.learnsim.run import check_reproduction
 from lumen_lab.paths import ROOT
@@ -75,6 +88,19 @@ def test_a_missing_interpreter_is_a_rival_not_run(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(rivals.NotRun) as raised:
         rivals.Rival("classic")("labels", {})
     assert rivals.not_run("x", raised.value)["status"] == "not run (install)"
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs POSIX signals")
+def test_a_worker_killed_at_the_cap_is_a_rival_not_run_for_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    killer = tmp_path / "python"
+    killer.write_text("#!/bin/sh\nkill -9 $$\n", encoding="utf-8")
+    killer.chmod(0o755)
+    monkeypatch.setenv("CAPEVAL_PY_CHECKERS", str(killer))
+    with pytest.raises(rivals.NotRun) as raised:
+        rivals.Rival("checkers")("checker", {})
+    assert rivals.not_run("hhem", raised.value)["status"] == "not run (budget)"
 
 
 def test_only_the_dataset_read_sees_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -286,8 +312,6 @@ def test_the_cap_check_passes_a_real_cap_and_fails_a_missing_one(monkeypatch: py
 
 
 def test_the_trigger_check_fails_a_champion_that_moves(monkeypatch: pytest.MonkeyPatch) -> None:
-    from lumen_lab.adapter import gate
-
     context = conformance.Context("lumen", Path("."), True, (0,))
     monkeypatch.setattr(gate, "bench", lambda *args: [])
     monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 0}})
@@ -513,3 +537,616 @@ def test_the_label_clusters_line_up_with_the_flags() -> None:
 def test_a_memory_run_with_no_edited_repeat_is_not_measured() -> None:
     assert math.isnan(h2h_memory.summary({"k": [0.0, 1.0]}, [])["value"])
     assert h2h_memory.summary({"k": [0.0, 1.0]}, [0, 0]) == {"value": 0.5, "safe": True, "safety": {"stale": 0.0}}
+
+
+class Kills:
+    def __init__(self) -> None:
+        self.count = 0
+
+    def add(self) -> None:
+        self.count += 1
+
+
+@pytest.fixture
+def kills(monkeypatch: pytest.MonkeyPatch) -> Kills:
+    found = Kills()
+    monkeypatch.setattr(memcap, "oom_kills", lambda: found.count)
+    return found
+
+
+def finished(returncode: int, stderr: str = "", stdout: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess([], returncode, stdout, stderr)
+
+
+BROKEN_POOL = "concurrent.futures.process.BrokenProcessPool: A process in the process pool was terminated abruptly\n"
+
+
+def test_the_kill_counter_reads_the_scope_and_never_guesses(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(memcap, "scope", lambda: tmp_path)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv(memcap.CAPPED, raising=False)
+    (tmp_path / "memory.events").write_text("low 0\nmax 9\noom 4\noom_kill 3\noom_group_kill 0\n", encoding="utf-8")
+    assert memcap.oom_kills() == 3
+    (tmp_path / "memory.events").unlink()
+    assert memcap.oom_kills() is None
+    assert memcap.Watch().kills() == 0
+    monkeypatch.setenv(memcap.CAPPED, "1")
+    with pytest.raises(RuntimeError, match="cannot count its OOM kills"):
+        memcap.oom_kills()
+    monkeypatch.setattr(memcap, "scope", lambda: None)
+    with pytest.raises(RuntimeError, match="not in a systemd scope"):
+        memcap.oom_kills()
+
+
+def lumen_shard(
+    monkeypatch: pytest.MonkeyPatch, out: Path, name: str, train: Any = None, bench: Any = None, rows: Any = None
+) -> dict[str, Any]:
+    inputs = SimpleNamespace(text={}, everything=[], train_rows=rows or (lambda cli: [{"label": 1.0}]))
+    monkeypatch.setattr(h2h_adapter, "Inputs", lambda *args: inputs)
+    monkeypatch.setattr(h2h_adapter, "blocked_reason", lambda smoke: None)
+    monkeypatch.setattr(h2h_adapter, "cli_train", lambda args: train() if args[0] == "train" else finished(0))
+    monkeypatch.setattr(h2h_adapter, "bench", lambda *args: bench())
+    return h2h_adapter.shard(name, "lumen", out, False)
+
+
+def combined_statuses(out: Path) -> list[str]:
+    for name in ("lumen-head", "lumen-bitfit", "lumen-lora", "shipped"):
+        if not h2h_adapter.shard_path(out, name).exists():
+            shard_file(out, name, tried={"mode": name, "floor_sets_passed": True}, preds=[1])
+    return [str(c["lumen"]["status"]) for c in h2h_adapter.combine_shards(out, False)["comparisons"]]
+
+
+@pytest.mark.parametrize("name", h2h_adapter.LUMEN_SHARDS)
+def test_a_killed_lumen_training_child_blocks_both_comparisons(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills, name: str
+) -> None:
+    def killed() -> subprocess.CompletedProcess[str]:
+        kills.add()
+        return finished(1, BROKEN_POOL)
+
+    value = lumen_shard(monkeypatch, tmp_path, name, killed)
+
+    assert value["status"] == "not run (budget)" and "preds" not in value and "tried" not in value
+    assert combined_statuses(tmp_path) == ["not run (budget)"] * 2
+
+
+@pytest.mark.parametrize("done", [finished(-9), finished(137), finished(1, "Traceback\nMemoryError\n")])
+def test_lumen_training_out_of_memory_is_over_budget_without_the_counter(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills, done: subprocess.CompletedProcess[str]
+) -> None:
+    assert lumen_shard(monkeypatch, tmp_path, "lumen-head", lambda: done)["blocked"][0] == "budget"
+    assert combined_statuses(tmp_path) == ["not run (budget)"] * 2
+
+
+def test_an_ordinary_lumen_training_error_is_not_an_oom_kill(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills
+) -> None:
+    kills.add()
+    for stderr in ("ValueError: bad row\n", BROKEN_POOL, ""):
+        value = lumen_shard(monkeypatch, tmp_path, "lumen-head", lambda stderr=stderr: finished(1, stderr))
+        assert value["status"] == "ok" and "blocked" not in value
+        assert value["tried"] == {"mode": "head", "error": rivals.last_message(stderr)}
+
+
+def test_a_kill_anywhere_in_a_lumen_shard_blocks_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills
+) -> None:
+    def killed_bench() -> list[int]:
+        raise subprocess.CalledProcessError(-9, "lumen")
+
+    def hidden_kill() -> list[int]:
+        kills.add()
+        return [1]
+
+    def broken_bench() -> list[int]:
+        raise subprocess.CalledProcessError(2, "lumen")
+
+    for bench in (killed_bench, hidden_kill):
+        value = lumen_shard(monkeypatch, tmp_path, "shipped", bench=bench)
+        assert value["blocked"][0] == "budget" and "preds" not in value
+        assert combined_statuses(tmp_path) == ["not run (budget)"] * 2
+    with pytest.raises(subprocess.CalledProcessError):
+        lumen_shard(monkeypatch, tmp_path, "shipped", bench=broken_bench)
+
+
+def test_a_kill_before_a_rival_starts_stops_only_that_rival(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills
+) -> None:
+    def killed(cli: Any) -> list[dict[str, Any]]:
+        raise memcap.OverBudget("lumen learn fit was killed")
+
+    value = lumen_shard(monkeypatch, tmp_path, "setfit", rows=killed)
+    assert value["status"] == "not run (budget)" and "blocked" not in value
+
+
+def stub_rival(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> rivals.Rival:
+    script = tmp_path / "stub_worker.py"
+    script.write_text(f"import json, os, sys\nfrom pathlib import Path\n{body}\n", encoding="utf-8")
+    monkeypatch.setattr(rivals, "WORKER", script)
+    monkeypatch.setenv("CAPEVAL_PY_CLASSIC", sys.executable)
+    return rivals.Rival("classic")
+
+
+def reason_of(call: Any) -> str:
+    with pytest.raises(rivals.NotRun) as raised:
+        call()
+    return raised.value.reason
+
+
+@pytest.mark.parametrize("task", ["labels_batch", "memory_batch"])
+def test_a_rival_whose_pool_child_is_killed_is_over_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills, task: str
+) -> None:
+    rival = stub_rival(monkeypatch, tmp_path, f"sys.exit({BROKEN_POOL!r})")
+    assert reason_of(lambda: rival(task, {})) == "error"
+
+    run = subprocess.run
+
+    def killing(*args: Any, **kwargs: Any) -> Any:
+        kills.add()
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", killing)
+    assert reason_of(lambda: rival(task, {})) == "budget"
+    hides = stub_rival(monkeypatch, tmp_path, "Path(sys.argv[3]).write_text('{}')")
+    assert reason_of(lambda: hides(task, {})) == "budget"
+
+
+ASK = "print(json.dumps({'knobs': {}}), flush=True)\n"
+DIES = {
+    "killed": (ASK + "sys.stdin.readline()\nsys.exit(137)", "budget"),
+    "memory": (ASK + "sys.stdin.readline()\nraise MemoryError", "budget"),
+    "error": (ASK + "sys.stdin.readline()\nraise ValueError('bad knob')", "error"),
+    "silent": (ASK + "sys.stdin.readline()", "error"),
+}
+
+
+@pytest.mark.parametrize("how", sorted(DIES))
+def test_a_dead_optimiser_keeps_its_reason(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, how: str) -> None:
+    body, reason = DIES[how]
+    rival = stub_rival(monkeypatch, tmp_path, body)
+    assert reason_of(lambda: rival.optimise({}, lambda knobs: 1.0)) == reason
+
+
+def test_a_finished_optimiser_returns_its_best(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    body = ASK + "value = json.loads(sys.stdin.readline())\nPath(sys.argv[3]).write_text(json.dumps(value))"
+    assert stub_rival(monkeypatch, tmp_path, body).optimise({}, lambda knobs: 2.5) == {"value": 2.5}
+
+
+def test_an_optimiser_that_does_not_exit_is_stopped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(rivals, "EXIT_SECONDS", 0.5)
+    monkeypatch.setattr(rivals, "converse", lambda *args: None)
+    rival = stub_rival(monkeypatch, tmp_path, "import time\ntime.sleep(30)")
+    assert reason_of(lambda: rival.optimise({}, lambda knobs: 1.0)) == "budget"
+
+
+def recipe_stubs(monkeypatch: pytest.MonkeyPatch, mean: Any) -> None:
+    names = [SimpleNamespace(name=n) for n in ("a", "b")]
+    monkeypatch.setattr(compare, "pool", lambda smoke: {})
+    monkeypatch.setattr(h2h_recipe, "split", lambda pool, seed: names)
+    monkeypatch.setattr(h2h_recipe, "Fitness", lambda *args: SimpleNamespace(mean=mean))
+    monkeypatch.setattr(h2h_recipe, "search", lambda *args: {"evaluated": 1, "winner": None})
+    monkeypatch.setattr(h2h_recipe, "held_labels", lambda *args: 5.0)
+
+
+def test_a_rival_killed_before_its_reply_is_written_keeps_the_recipe_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    started: list[Any] = []
+    popen = subprocess.Popen
+
+    def record(*args: Any, **kwargs: Any) -> Any:
+        started.append(popen(*args, **kwargs))
+        return started[-1]
+
+    def mean(*args: Any) -> tuple[float]:
+        started[-1].wait(timeout=30)
+        return (1.0,)
+
+    recipe_stubs(monkeypatch, mean)
+    stub_rival(monkeypatch, tmp_path, ASK + "os._exit(137)")
+    monkeypatch.setattr(subprocess, "Popen", record)
+
+    h2h_recipe.run("lumen", tmp_path, True)
+
+    found = common.read_json(tmp_path / "recipe.json")["comparisons"][0]
+    assert sum("optimise" in process.args for process in started) == 4
+    assert [r["status"] for r in found["rivals"]] == ["not run (budget)"] * 2
+    assert found["lumen"]["value"] == 5.0
+
+
+def test_a_killed_recipe_fold_is_over_budget_and_a_crashed_one_is_not(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills
+) -> None:
+    class Pool:
+        dies_of_memory = True
+
+        def __init__(self, workers: int) -> None:
+            pass
+
+        def __enter__(self) -> "Pool":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def map(self, *args: Any) -> Any:
+            if Pool.dies_of_memory:
+                kills.add()
+            raise BrokenProcessPool("terminated abruptly")
+
+    recipe_stubs(monkeypatch, None)
+    monkeypatch.setattr(h2h_recipe, "ProcessPoolExecutor", Pool)
+    with pytest.raises(memcap.OverBudget):
+        h2h_recipe.run("lumen", tmp_path, False)
+    Pool.dies_of_memory = False
+    with pytest.raises(BrokenProcessPool):
+        h2h_recipe.run("lumen", tmp_path, False)
+
+
+def test_a_killed_venn_abers_probe_is_over_budget_not_missing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    claims = [Claim("a", i, i % 2, i % 2, 0.5, 1) for i in range(40)]
+    monkeypatch.setattr(compare, "pool", lambda smoke: {})
+    monkeypatch.setattr(
+        h2h_l1, "split", lambda pool, seed: [SimpleNamespace(name="a", eval=claims, holdout=claims, stream=claims)]
+    )
+    monkeypatch.setattr(h2h_l1, "platt", lambda champion, score: score)
+
+    def history(collections: Any, seed: int, cli_: Any) -> Any:
+        return [[{"count": 0, "eval": [c.pred for c in col.eval], "rows": [], "champion": None}] for col in collections]
+
+    monkeypatch.setattr(h2h_l1, "history", history)
+    monkeypatch.setattr(h2h_l1, "cuts_of", lambda found, scores: {})
+
+    def statuses(probe: Any) -> dict[str, str]:
+        calls: list[int] = []
+
+        def rival(task: str, request: dict[str, Any]) -> Any:
+            calls.append(1)
+            return {"results": [{}]} if len(calls) == 1 else probe()
+
+        stand_in: Any = rival
+        found = h2h_l1.run("lumen", tmp_path, True, stand_in)["comparisons"][0]["rivals"]
+        return {r["name"]: r["status"] for r in found}
+
+    def killed() -> Any:
+        raise rivals.killed("calibrators")
+
+    venn = [a for a in h2h_l1.ARMS if a.startswith("venn_abers")]
+    assert {statuses(killed)[a] for a in venn} == {"not run (budget)"}
+    assert {statuses(lambda: {"results": [{"probabilities": {}}]})[a] for a in venn} == {"not run (install)"}
+    assert {statuses(lambda: {"results": [{"probabilities": {"venn_abers": []}}]})[a] for a in venn} == {"ok"}
+
+
+def test_a_killed_self_check_names_its_reason() -> None:
+    def rival(task: str, request: dict[str, Any]) -> Any:
+        raise rivals.killed(task)
+
+    assert h2h_memory.serves_nothing_new(rival) == "not run (budget)"
+
+
+def test_a_killed_lumen_command_is_over_budget_and_a_failed_one_is_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    codes = [-9, 137, 1]
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: finished(codes[0]))
+    lumen = LumenCli("lumen")
+    running = server.Server("lumen", Path("."), "http://127.0.0.1:1", {})
+    context = conformance.Context("lumen", Path("."), True, (0,))
+    calls: list[tuple[Any, type[Exception]]] = [
+        (lambda: lumen.fit({}), RuntimeError),
+        (lambda: lumen.estimate([]), RuntimeError),
+        (lambda: running.cli("ingest"), AssertionError),
+        (lambda: conformance.lumen_json(context, ["learn", "cap"], {}), RuntimeError),
+    ]
+    while codes:
+        for call, ordinary in calls:
+            with pytest.raises(ordinary if codes[0] == 1 else memcap.OverBudget) as raised:
+                call()
+            assert isinstance(raised.value, memcap.OverBudget) == (codes[0] != 1)
+        codes.pop(0)
+
+
+def test_a_killed_lumen_server_is_over_budget(monkeypatch: pytest.MonkeyPatch, kills: Kills) -> None:
+    class Process:
+        returncode: int | None = None
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def poll(self) -> int | None:
+            return Process.returncode
+
+        def terminate(self) -> None:
+            pass
+
+        def wait(self, timeout: float) -> int:
+            return 0
+
+    monkeypatch.setattr(subprocess, "Popen", Process)
+    monkeypatch.setattr(server, "wait", lambda *args: None)
+
+    def use(body: Any) -> None:
+        with server.lumen_server("lumen", ingest=False):
+            body()
+
+    def fails() -> None:
+        raise ValueError("connection reset")
+
+    def fails_after_a_kill() -> None:
+        kills.add()
+        fails()
+
+    use(lambda: None)
+    with pytest.raises(ValueError):
+        use(fails)
+    for body in (fails_after_a_kill, kills.add):
+        with pytest.raises(memcap.OverBudget):
+            use(body)
+    Process.returncode = -9
+    for body in (fails, lambda: None):
+        with pytest.raises(memcap.OverBudget):
+            use(body)
+
+
+def test_a_killed_text_reader_is_over_budget(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(devtext, "record", lambda out, purpose: None)
+
+    def reading(reason: str) -> None:
+        def rival(task: str, request: dict[str, Any]) -> Any:
+            raise rivals.NotRun(reason, "detail")
+
+        stand_in: Any = rival
+        devtext.load({}, tmp_path, False, "test", stand_in)
+
+    with pytest.raises(memcap.OverBudget):
+        reading("budget")
+    with pytest.raises(rivals.NotRun):
+        reading("error")
+
+
+def test_every_comparison_of_a_killed_job_is_not_run_for_budget(tmp_path: Path) -> None:
+    def killed(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        raise memcap.OverBudget("lumen learn fit was killed")
+
+    seen: list[str] = []
+    for job in cli.COMPARISONS:
+        for _, name, identifiers in cli.modules(job):
+            cli.within_budget(killed, name, identifiers, "lumen", tmp_path, False)
+            found = common.read_json(tmp_path / f"{name}.json")["comparisons"]
+            assert [c["lumen"]["status"] for c in found] == ["not run (budget)"] * len(identifiers)
+            seen += identifiers
+    assert sorted(seen) == sorted(verdict.ORDER)
+    assert {row["reason"] for row in verdict.judge(verdict.load(tmp_path)).values()} == {"not run (budget)"}
+
+
+def test_a_checker_killed_in_the_trigger_scan_is_over_budget(monkeypatch: pytest.MonkeyPatch, kills: Kills) -> None:
+    context = conformance.Context("lumen", Path("."), True, (0,))
+
+    def status(code: int) -> str:
+        def bench(*args: Any) -> Any:
+            raise subprocess.CalledProcessError(code, "lumen")
+
+        monkeypatch.setattr(gate, "bench", bench)
+        return conformance.attempt(conformance.trigger_scan(), context).status
+
+    assert status(-9) == conformance.OVER_BUDGET
+    assert status(1) == conformance.NOT_CHECKABLE
+
+    def scan(*args: Any) -> Any:
+        raise subprocess.CalledProcessError(-9, "lumen")
+
+    monkeypatch.setattr(gate, "bench", lambda *args: [])
+    monkeypatch.setattr(gate, "scan_triggers", scan)
+    assert conformance.attempt(conformance.trigger_scan(), context).status == conformance.OVER_BUDGET
+
+
+def test_a_step_with_a_killed_child_is_over_budget_whatever_it_reports(tmp_path: Path, kills: Kills) -> None:
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+
+    def step(status: str, killed: bool) -> conformance.Outcome:
+        def run(context: conformance.Context) -> conformance.Outcome:
+            if killed:
+                kills.add()
+            if status == "raises":
+                raise ValueError("connection reset")
+            return conformance.Outcome(status, "seen")
+
+        return conformance.attempt(conformance.Step("s", run), context)
+
+    for status in (conformance.PASS, conformance.NOT_CHECKABLE):
+        assert step(status, False) == conformance.Outcome(status, "seen")
+        outcome = step(status, True)
+        assert outcome.status == conformance.OVER_BUDGET
+        assert f"it reported {status}: seen" in outcome.detail and outcome.finding
+    assert step("raises", True).status == conformance.OVER_BUDGET
+    with pytest.raises(ValueError):
+        step("raises", False)
+
+
+def test_a_reported_fail_stays_a_fail_when_a_process_is_killed(tmp_path: Path, kills: Kills) -> None:
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+
+    def step(detail: str) -> conformance.Outcome:
+        def run(context: conformance.Context) -> conformance.Outcome:
+            kills.add()
+            return conformance.Outcome(conformance.FAIL, detail, "the champion changed 7 G1 verdicts")
+
+        return conformance.attempt(conformance.Step("s", run), context)
+
+    failed = step("the champion changed 7 G1 verdicts")
+    assert failed.status == conformance.FAIL and failed.finding == "the champion changed 7 G1 verdicts"
+    assert "killed at the memory cap" in failed.detail
+    assert conformance.combine([failed, conformance.Outcome(conformance.PASS, "")]) == conformance.FAIL
+    assert step("process didn't exit successfully: x (signal: 9, SIGKILL: kill)").status == conformance.FAIL
+
+
+def test_a_killed_compiler_or_test_binary_is_over_budget_in_cargo_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    line = "error: test failed, process didn't exit successfully: `target/x` (signal: 9, SIGKILL: kill)\n"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(101, line))
+    assert conformance.cargo("lumen-store", "t").run(context).status == conformance.OVER_BUDGET
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(101, "test t ... FAILED\n"))
+    assert conformance.cargo("lumen-store", "t").run(context).status == conformance.FAIL
+
+
+def test_a_training_kill_in_any_shard_fails_the_peak_rule(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(conformance, "ROOT", tmp_path)
+    monkeypatch.setattr(common, "ROOT", tmp_path)
+    out = tmp_path / common.RESULTS
+    shard_file(out, "lumen-head", blocked=["budget", "killed in scoring"])
+    shard_file(out, "lumen-lora", blocked=["budget", "lora training killed", "training"])
+    assert combined_statuses(out) == ["not run (budget)"] * 2
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    assert conformance.quantised_export().run(context).status == conformance.FAIL
+
+
+def test_a_killed_lumen_training_fails_the_training_peak_rule(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills
+) -> None:
+    monkeypatch.setattr(conformance, "ROOT", tmp_path)
+    monkeypatch.setattr(common, "ROOT", tmp_path)
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    out = tmp_path / common.RESULTS
+
+    def killed() -> subprocess.CompletedProcess[str]:
+        kills.add()
+        return finished(-9)
+
+    lumen_shard(monkeypatch, out, "lumen-head", killed)
+    assert combined_statuses(out) == ["not run (budget)"] * 2
+    assert conformance.quantised_export().run(context).status == conformance.FAIL
+
+    (out / "adapter-shard-lumen-head.json").unlink()
+    shard_file(out, "lumen-head", blocked=["budget", "a process of the lumen-head shard was killed"])
+    assert combined_statuses(out) == ["not run (budget)"] * 2
+    assert conformance.quantised_export().run(context).status == conformance.OVER_BUDGET
+
+
+def test_the_verdict_explains_a_killed_lumen_comparison(tmp_path: Path) -> None:
+    def killed(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        raise memcap.OverBudget("lumen learn fit was killed: it fails the laptop limit")
+
+    for job in cli.COMPARISONS:
+        for _, name, identifiers in cli.modules(job):
+            cli.within_budget(killed, name, identifiers, "lumen", tmp_path, False)
+    text = verdict.run(tmp_path).read_text(encoding="utf-8")
+    assert "- H-G Lumen: not run (budget): lumen learn fit was killed: it fails the laptop limit" in text
+    assert "Rivals not run" not in text
+
+
+@pytest.mark.parametrize("returncode", [1, 101])
+def test_a_lumen_command_that_runs_out_of_memory_is_over_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, returncode: int
+) -> None:
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(returncode, "std::bad_alloc: out of memory\n"))
+    with pytest.raises(memcap.OverBudget):
+        conformance.lumen_json(context, ["learn", "fit"], {})
+    with pytest.raises(memcap.OverBudget):
+        LumenCli("lumen").run(["learn", "fit"], "")
+    with pytest.raises(memcap.OverBudget):
+        LumenCli("lumen").estimate([{"text": "a"}], 1)
+    monkeypatch.setattr(h2h_adapter, "cli_train", lambda args: finished(returncode, "std::bad_alloc\n"))
+    with pytest.raises(memcap.OverBudget):
+        h2h_adapter.fetch_base(tmp_path)
+    with pytest.raises(memcap.OverBudget):
+        server.Server("lumen", tmp_path, "http://x", {}).cli("status")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(returncode, "no such file\n"))
+    with pytest.raises(RuntimeError) as error:
+        conformance.lumen_json(context, ["learn", "fit"], {})
+    assert not isinstance(error.value, memcap.OverBudget)
+
+
+def test_a_blocked_comparison_keeps_its_timing_and_stops_its_heartbeat(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(common.HEARTBEAT, "0.05")
+    started: list[common.Provenance] = []
+
+    def killed(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        provenance = common.Provenance("labels", (), smoke)
+        started.append(provenance)
+        provenance.stage("seeds", 3)
+        time.sleep(0.2)
+        raise memcap.OverBudget("lumen learn fit was killed")
+
+    cli.within_budget(killed, "labels", ("H-B",), "lumen", tmp_path, False)
+    written = common.read_json(tmp_path / "labels.json")["provenance"]
+    assert started[0].progress.stopped.is_set()
+    assert "seeds" in written["stage_seconds"] and written["wall_seconds"] >= 0.2
+
+
+def test_an_over_budget_check_is_never_a_pass() -> None:
+    passed, over = conformance.Outcome(conformance.PASS, ""), conformance.Outcome(conformance.OVER_BUDGET, "")
+    assert conformance.combine([passed, over]) == conformance.OVER_BUDGET
+    assert conformance.combine([over, conformance.Outcome(conformance.FAIL, "")]) == conformance.FAIL
+    assert verdict.capability_word([conformance.PASS, conformance.OVER_BUDGET], []) == verdict.NOT_MEASURABLE
+
+
+def test_a_live_step_passes_an_over_budget_error_on(tmp_path: Path) -> None:
+    def procedure(binary: str, work: Path) -> str:
+        raise memcap.OverBudget("the Lumen server was killed")
+
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    assert conformance.attempt(conformance.live("s", procedure), context).status == conformance.OVER_BUDGET
+
+
+def test_the_export_check_names_a_killed_adapter_job(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(conformance, "ROOT", tmp_path)
+    monkeypatch.setattr(common, "ROOT", tmp_path)
+    context = conformance.Context("lumen", tmp_path, True, (0,))
+    assert conformance.quantised_export().run(context).status == conformance.NOT_CHECKABLE
+    out = tmp_path / common.RESULTS
+    for reason, status in (("budget", conformance.OVER_BUDGET), ("install", conformance.NOT_CHECKABLE)):
+        compare.write(out, "adapter", [compare.blocked("H-G", reason, "why")], common.Provenance("adapter"))
+        assert conformance.quantised_export().run(context).status == status
+
+
+def test_the_verdict_skips_the_kept_first_files(tmp_path: Path) -> None:
+    def part(name: str, commit: str, check: str) -> None:
+        provenance = {"commit": commit, "run_id": commit, "smoke": False}
+        value = {"checks": {check: {"status": "pass"}}, "guarded_hashes_unchanged": True, "provenance": provenance}
+        common.write_json(tmp_path / f"{name}.json", value)
+
+    part("conformance", "new", "C1")
+    part("conformance-first", "old", "C2")
+    assert list(verdict.checks(tmp_path)[0]) == ["C1"]
+    assert "Commit: new   " in verdict.run(tmp_path).read_text(encoding="utf-8")
+
+
+def test_the_probe_pattern_needs_a_kernel_kill_line() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "capeval-linux.yml").read_text(encoding="utf-8")
+    pattern = re.search(r"OOM_LINE: '(.+)'", workflow)
+    assert pattern is not None
+    started = "[capped] Started capeval-1-2.scope - /usr/bin/bash -c ... python3 benchmarks/capeval/oom_probe.py."
+    killed = "[capped] kernel: Memory cgroup out of memory: Killed process 3021 (python3) total-vm:7358140kB"
+    assert re.search(pattern[1], killed)
+    assert not re.search(pattern[1], started)
+
+
+def test_a_killed_base_download_is_over_budget_and_a_failed_one_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kills: Kills
+) -> None:
+    inputs = SimpleNamespace(text={}, everything=[], train_rows=lambda cli: [])
+    monkeypatch.setattr(h2h_adapter, "Inputs", lambda *args: inputs)
+    for code, status in ((-9, "not run (budget)"), (1, "not run (error)")):
+        done = finished(code, "OSError: no network")
+        monkeypatch.setattr(h2h_adapter, "cli_train", lambda args, done=done: done)
+        value = h2h_adapter.shard("setfit", "lumen", tmp_path, False)
+        assert value["status"] == status and "blocked" not in value
+
+
+def test_a_second_blocked_comparison_does_not_borrow_the_first_ones_provenance(tmp_path: Path) -> None:
+    def first(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        provenance = common.Provenance("calibration", (), smoke)
+        provenance.stage("seeds")
+        raise memcap.OverBudget("killed")
+
+    def second(binary: str, out: Path, smoke: bool) -> dict[str, Any]:
+        raise memcap.OverBudget("killed")
+
+    cli.within_budget(first, "calibration", ("H-C",), "lumen", tmp_path, False)
+    cli.within_budget(second, "drift", ("H-D",), "lumen", tmp_path, False)
+    written = common.read_json(tmp_path / "drift.json")["provenance"]
+    assert written["job"] == "drift" and "seeds" not in written["stage_seconds"]

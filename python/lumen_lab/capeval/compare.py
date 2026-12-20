@@ -117,12 +117,14 @@ def no_signal(units: Sequence[stats.Unit], statistic: stats.Statistic) -> str | 
     return None
 
 
-def blocked(identifier: str, reason: str, detail: str, secondary: Any = None) -> dict[str, Any]:
+def blocked(
+    identifier: str, reason: str, detail: str, secondary: Any = None, stage: str | None = None
+) -> dict[str, Any]:
     return {
         "comparison": identifier,
         "title": TITLES[identifier],
         "primary": None,
-        "lumen": {"status": f"not run ({reason})", "detail": detail},
+        "lumen": {"status": f"not run ({reason})", "detail": detail, **({"stage": stage} if stage else {})},
         "rivals": [],
         "best_rival": None,
         "delta": None,

@@ -174,11 +174,12 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         "ece": stats.mean([p["ece"] for p in probability]),
     }
     entries: list[dict[str, Any]] = []
+    missing = venn_missing(rival) if failure is None else None
     for arm in ARMS:
         if failure is not None:
             entries.append(rivals.not_run(arm, failure))
-        elif arm.startswith("venn_abers") and not venn_available(rival):
-            entries.append(rivals.not_run(arm, rivals.NotRun("install", "venn-abers is not installed")))
+        elif arm.startswith("venn_abers") and missing is not None:
+            entries.append(rivals.not_run(arm, missing))
         else:
             share = sum(violations[arm]) / len(violations[arm])
             entries.append(
@@ -209,10 +210,12 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     return compare.write(out, "calibration", [result], provenance)
 
 
-def venn_available(rival: rivals.Rival) -> bool:
+def venn_missing(rival: rivals.Runner) -> rivals.NotRun | None:
     probe = {"scores": [0.1, 0.9, 0.2, 0.8], "labels": [0, 1, 0, 1], "grid": [0.5], "alpha": ALPHA, "delta": DELTA}
     try:
         found = rival("calibrators", {"calls": [probe]})["results"][0]
-    except rivals.NotRun:
-        return False
-    return "venn_abers" in found["probabilities"]
+    except rivals.NotRun as error:
+        return error
+    if "venn_abers" in found["probabilities"]:
+        return None
+    return rivals.NotRun("install", "venn-abers is not installed")

@@ -5,6 +5,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from lumen_lab import memcap
+
 
 def find_binary() -> str:
     explicit = os.environ.get("LUMEN_BIN")
@@ -34,6 +36,7 @@ class LumenCli:
         done = subprocess.run(
             [self.binary, *args, "-"], input=text, capture_output=True, text=True, encoding="utf-8", check=False
         )
+        memcap.check_exit(done.returncode, done.stderr, f"lumen {' '.join(args)}")
         if done.returncode != 0:
             raise RuntimeError(f"lumen {' '.join(args)} exited {done.returncode}: {done.stderr.strip()[:400]}")
         result: dict[str, Any] = json.loads(done.stdout)
@@ -65,6 +68,7 @@ class LumenCli:
             encoding="utf-8",
             check=False,
         )
+        memcap.check_exit(done.returncode, done.stderr, "lumen learn estimate")
         if done.returncode != 0:
             raise RuntimeError(f"lumen learn estimate exited {done.returncode}: {done.stderr.strip()[:400]}")
         result: dict[str, Any] = json.loads(done.stdout)

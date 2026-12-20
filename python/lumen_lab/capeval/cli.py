@@ -4,14 +4,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from lumen_lab.capeval import common, conformance, rivals, verdict
+from lumen_lab import memcap
+from lumen_lab.capeval import common, compare, conformance, rivals, verdict
 from lumen_lab.learnsim.cli_runner import find_binary
 from lumen_lab.paths import ROOT
 
 COMPARISONS = ("labels", "calibration-drift", "memory", "rerank", "adapter", "redaction", "recipe")
+Job = Callable[[str, Path, bool], dict[str, Any]]
 
 
-def modules(job: str) -> list[Callable[[str, Path, bool], dict[str, Any]]]:
+def modules(job: str) -> list[tuple[Job, str, tuple[str, ...]]]:
     from lumen_lab.capeval import (
         h2h_adapter,
         h2h_drift,
@@ -23,16 +25,27 @@ def modules(job: str) -> list[Callable[[str, Path, bool], dict[str, Any]]]:
         h2h_rerank,
     )
 
-    table: dict[str, list[Callable[[str, Path, bool], dict[str, Any]]]] = {
-        "labels": [h2h_labels.run],
-        "calibration-drift": [h2h_l1.run, h2h_drift.run],
-        "memory": [h2h_memory.run],
-        "rerank": [h2h_rerank.run],
-        "adapter": [h2h_adapter.run],
-        "redaction": [h2h_redaction.run],
-        "recipe": [h2h_recipe.run],
+    table: dict[str, list[tuple[Job, str, tuple[str, ...]]]] = {
+        "labels": [(h2h_labels.run, "labels", ("H-B",))],
+        "calibration-drift": [(h2h_l1.run, "calibration", ("H-C",)), (h2h_drift.run, "drift", ("H-D",))],
+        "memory": [(h2h_memory.run, "memory", ("H-E",))],
+        "rerank": [(h2h_rerank.run, "rerank", ("H-F",))],
+        "adapter": [(h2h_adapter.run, "adapter", ("H-G", "H-J"))],
+        "redaction": [(h2h_redaction.run, "redaction", ("H-H",))],
+        "recipe": [(h2h_recipe.run, "recipe", ("H-I",))],
     }
     return table[job]
+
+
+def within_budget(
+    run: Job, name: str, identifiers: tuple[str, ...], binary: str, out: Path, smoke: bool
+) -> dict[str, Any]:
+    common.Provenance.latest = None
+    try:
+        return run(binary, out, smoke)
+    except memcap.OverBudget as error:
+        blocked = [compare.blocked(i, "budget", str(error)) for i in identifiers]
+        return compare.write(out, name, blocked, common.Provenance.latest or common.Provenance(name, (), smoke))
 
 
 def cmd(args: argparse.Namespace) -> None:
@@ -40,6 +53,7 @@ def cmd(args: argparse.Namespace) -> None:
     if args.job == "verdict":
         print(common.relative(verdict.run(out)))
         return
+    memcap.oom_kills()
     binary = str(Path(args.lumen).resolve()) if args.lumen else find_binary()
     if args.job == "conformance":
         wanted = args.checks or [c for c in conformance.CHECKS if c not in conformance.SEPARATE_JOB]
@@ -61,8 +75,8 @@ def cmd(args: argparse.Namespace) -> None:
         if args.combine:
             report(h2h_adapter.combine_shards(out, args.smoke))
     else:
-        for run in modules(args.job):
-            report(run(binary, out, args.smoke))
+        for run, name, identifiers in modules(args.job):
+            report(within_budget(run, name, identifiers, binary, out, args.smoke))
     if conformance.guarded_hashes() != before:
         raise SystemExit(f"the {args.job} job changed a frozen label or reference file")
 
