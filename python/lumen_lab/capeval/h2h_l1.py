@@ -194,12 +194,18 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             )
 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
-        units: dict[str, list[stats.Unit]] = {}
-        for key, value in lumen_values.items():
-            units.setdefault(key.split("|")[0], []).append((value, best["units"][key]))
-        return units
+        return compare.by_collection({key: [(value, best["units"][key])] for key, value in lumen_values.items()})[0]
 
-    result = compare.comparison("H-C", "mean eval BAcc over collections", 0.5, True, lumen, entries, strata)
+    result = compare.comparison(
+        "H-C",
+        "mean eval BAcc over collections",
+        0.5,
+        True,
+        lumen,
+        entries,
+        strata,
+        clusters=compare.by_collection({key: [value] for key, value in lumen_values.items()})[1],
+    )
     return compare.write(out, "calibration", [result], provenance)
 
 

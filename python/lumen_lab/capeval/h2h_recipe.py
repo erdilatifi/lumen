@@ -109,6 +109,8 @@ def run(binary: str, out: Path, smoke: bool, workers: int = 4) -> dict[str, Any]
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
         return {"folds": [(lumen[k], best["units"][k]) for k in sorted(lumen)]}
 
+    folds = {"folds": sorted(lumen)}
+
     result = compare.comparison(
         "H-I",
         "median held-out labels-to-target over folds",
@@ -130,5 +132,6 @@ def run(binary: str, out: Path, smoke: bool, workers: int = 4) -> dict[str, Any]
             ]
         },
         ["Optuna searches a grid of six values per knob inside the recipe bounds, plus the default."],
+        clusters=folds,
     )
     return compare.write(out, "recipe", [result], provenance)

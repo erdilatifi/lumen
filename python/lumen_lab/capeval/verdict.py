@@ -94,6 +94,9 @@ def judge(comparisons: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, A
         if c is None:
             out[name] = {"word": stats.NOT_RUN, "reason": "no result file", "best": None, "comparison": None}
             continue
+        if c.get("not_measured"):
+            out[name] = {"word": stats.NOT_RUN, "reason": c["not_measured"], "best": None, "comparison": c}
+            continue
         best = next((r for r in c["rivals"] if r["name"] == c["best_rival"]), None)
         if best is None or name not in draws:
             reason = next((r.get("status") for r in c["rivals"]), None) or c["lumen"].get("status") or stats.NOT_RUN

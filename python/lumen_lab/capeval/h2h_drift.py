@@ -157,10 +157,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         )
 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
-        units: dict[str, list[stats.Unit]] = {}
-        for key, delay in delays["lumen"].items():
-            units.setdefault(key.split("|")[0], []).append((delay, best["units"][key]))
-        return units
+        return compare.by_collection({key: [(delay, best["units"][key])] for key, delay in delays["lumen"].items()})[0]
 
     result = compare.comparison(
         "H-D",
@@ -182,6 +179,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             "NannyML CBPE reads no label after its reference period.",
             *(["Smoke only: an empty CBPE reference period is filled with gold labels."] if smoke else []),
         ],
+        clusters=compare.by_collection({key: [delay] for key, delay in delays["lumen"].items()})[1],
     )
     return compare.write(out, "drift", [result], provenance)
 

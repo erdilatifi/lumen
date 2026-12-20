@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -64,6 +65,11 @@ def lumen_flags(trace: Trace) -> list[float]:
         for item in trace.items
         if item.votes
     ]
+
+
+def flag_clusters(trace: Trace) -> list[str]:
+    """The collection of each flag, in the order of `lumen_flags` and `wrong_flags`."""
+    return [item.claim.subset for item in trace.items if item.votes]
 
 
 def trusted_count(flags: Sequence[float]) -> int:
@@ -154,13 +160,13 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             next(iter(report.values())), fitted["report"]["natural"][0]["majority"]
         )
         for method in methods:
-            chosen, picked = "natural", 2.0
+            chosen, picked = "natural", math.nan
             for variant in VARIANTS:
                 flags = []
                 for trace, posterior in zip(selection.values(), fitted["selection"][variant], strict=True):
                     flags.extend(wrong_flags(trace, posterior[method], trusted_count(lumen_flags(trace))))
                 error_rate = compare.errors(flags)
-                if error_rate < picked:
+                if not math.isnan(error_rate) and (math.isnan(picked) or error_rate < picked):
                     chosen, picked = variant, error_rate
             per_key = {
                 key: wrong_flags(trace, posterior[method], trusted_count(lumen[key]))
@@ -182,10 +188,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
             entries.append(entry)
 
     def strata(best: Any) -> dict[str, list[stats.Unit]]:
-        units: dict[str, list[stats.Unit]] = {}
-        for key, flags in lumen.items():
-            units.setdefault(key.split("|")[0], []).extend(zip(flags, best["units"][key], strict=True))
-        return units
+        return {"all": [unit for key, flags in lumen.items() for unit in zip(flags, best["units"][key], strict=True)]}
 
     result = compare.comparison(
         "H-B",
@@ -198,6 +201,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         compare.errors,
         secondary,
         ["Rival controls variant: each control answer enters as its own one-vote item with truth hidden."],
+        clusters={"all": [name for key in lumen for name in flag_clusters(report[key])]},
     )
     return compare.write(out, "labels", [result], provenance)
 
