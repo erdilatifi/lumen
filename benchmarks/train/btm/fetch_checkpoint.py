@@ -10,7 +10,7 @@ from pathlib import Path
 
 OWNER = "erdi123124"
 ATTEMPTS = 4
-FILES = ("model.onnx", "tokenizer.json", "config.json", "backend.json")
+FILES = ("model.onnx", "tokenizer.json", "config.json", "backend.json", "train.json")
 FIRST = ("btm-g-base-s0", "btm-g-small-s0")
 HELD = {
     "btm-b4-teacher-s0": "lumen-btm-b4-teacher-r4",
@@ -20,6 +20,13 @@ HELD = {
     "btm-g-base-f3-s3": "lumen-btm-b4-teacher-r3",
     "btm-g-base-f6-s2": "lumen-btm-b4-teacher-r3",
     "btm-g-base-f6-s3": "lumen-btm-b4-teacher-r3",
+}
+PINNED = {
+    "btm-b4-teacher-s0": {
+        "model.onnx": "b5e590559c9b5b44d69085b110a2ce8a5774bfc93bea6609043cccd693acf80a",
+        "fp32/model.onnx": "e88464ce814610f2b88ed59986b449fc5c72ea057e083de7e759ab40c72238ea",
+        "fp32/model.safetensors": "f425395a533ebb20878ac96599364cfdf137f84d978c7b60d88c1fb5b180d3c5",
+    },
 }
 
 
@@ -52,20 +59,33 @@ def sha256(path: Path) -> str:
 
 
 def problems(source: Path, fp32: bool) -> list[str]:
+    if (source / "state.pt").exists():
+        return ["state.pt is present, so the run paused and did not finish"]
     missing = [f"{file} is missing" for file in FILES if not (source / file).exists()]
     if missing:
         return missing
+    record = json.loads((source / "train.json").read_text(encoding="utf-8"))
+    if "parity" not in record:
+        return ["train.json records no parity, so the export did not finish"]
     expected = {"model.onnx": json.loads((source / "backend.json").read_text(encoding="utf-8"))["onnx_sha256"]}
     if fp32:
         weights = source / "fp32" / "model.safetensors"
         if not weights.exists():
             return ["fp32/model.safetensors is missing"]
-        record = json.loads((source / "train.json").read_text(encoding="utf-8"))
         expected |= {f"fp32/{file}": digest for file, digest in record.get("weights_sha256", {}).items()}
         if "fp32_onnx_sha256" in record:
             expected["fp32/model.onnx"] = record["fp32_onnx_sha256"]
-    return [f"{file} is missing or differs from its recorded hash" for file, digest in expected.items()
-            if not (source / file).exists() or sha256(source / file) != digest]
+    found = [f"{file} is missing or differs from its recorded hash" for file, digest in expected.items()
+             if not (source / file).exists() or sha256(source / file) != digest]
+    pinned = {file: digest for file, digest in PINNED.get(source.name, {}).items()
+              if fp32 or not file.startswith("fp32/")}
+    for file, digest in pinned.items():
+        if not (source / file).exists():
+            if file not in expected:
+                found.append(f"{file} is missing")
+        elif sha256(source / file) != digest:
+            found.append(f"{file} differs from the hash pinned for {source.name} in fetch_checkpoint.py")
+    return found
 
 
 def main() -> None:

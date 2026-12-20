@@ -47,9 +47,32 @@ def test_every_group_names_a_start_step_and_the_teacher_never_starts_fresh(group
     assert all(job["start"] == 23191 for job in jobs if job["name"] == "btm-b4-teacher-s0")
 
 
-def test_the_finished_seeds_are_marked_and_the_teacher_is_not() -> None:
+def test_the_teacher_and_the_seeds_are_marked_finished() -> None:
     marked = {job["name"]: job["finished"] for job in train_b2.planned("week", 0.0)}
-    assert marked == {"btm-b4-teacher-s0": False, **dict.fromkeys(SEEDS, True)}
+    assert marked == dict.fromkeys(["btm-b4-teacher-s0", *SEEDS], True)
+
+
+@pytest.mark.parametrize("group", ["resume", "teacher", "week", "leftover"])
+def test_a_push_with_only_the_paused_teacher_state_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, group: str
+) -> None:
+    paused = tmp_path / "lumen-btm-b4-teacher-r3" / "btm-b4-teacher-s0"
+    paused.mkdir(parents=True)
+    (paused / "state.pt").write_bytes(b"step 23191")
+    monkeypatch.setattr(train_b2.student, "INPUT", tmp_path)
+    teacher = [job for job in train_b2.planned(group, 0.0) if job["name"] == "btm-b4-teacher-s0"]
+    with pytest.raises(SystemExit, match="btm-b4-teacher-s0: finished in an earlier kernel"):
+        train_b2.student.check_states(teacher)
+
+
+def test_the_finished_teacher_is_skipped_when_its_output_is_attached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done = tmp_path / "lumen-btm-b4-teacher-r4" / "btm-b4-teacher-s0"
+    done.mkdir(parents=True)
+    (done / "train.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(train_b2.student, "INPUT", tmp_path)
+    train_b2.student.check_states(train_b2.planned("resume", 0.0))
 
 
 def test_push_pins_the_image(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -94,6 +117,7 @@ def checkpoint(folder: Path) -> None:
     digest = fetch_checkpoint.sha256
     (folder / "backend.json").write_text(json.dumps({"onnx_sha256": digest(folder / "model.onnx")}), encoding="utf-8")
     record = {
+        "parity": {"pairs": 136},
         "weights_sha256": {"model.safetensors": digest(folder / "fp32" / "model.safetensors")},
         "fp32_onnx_sha256": digest(folder / "fp32" / "model.onnx"),
     }
@@ -112,3 +136,66 @@ def test_fetch_names_the_missing_files(tmp_path: Path) -> None:
     checkpoint(tmp_path / "run")
     (tmp_path / "run" / "backend.json").unlink()
     assert fetch_checkpoint.problems(tmp_path / "run", False) == ["backend.json is missing"]
+
+
+@pytest.mark.parametrize("fp32", [False, True])
+def test_fetch_names_a_missing_train_json(tmp_path: Path, fp32: bool) -> None:
+    checkpoint(tmp_path / "run")
+    (tmp_path / "run" / "train.json").unlink()
+    assert fetch_checkpoint.problems(tmp_path / "run", fp32) == ["train.json is missing"]
+
+
+@pytest.mark.parametrize("fp32", [False, True])
+def test_fetch_refuses_an_export_that_did_not_finish(tmp_path: Path, fp32: bool) -> None:
+    checkpoint(tmp_path / "run")
+    (tmp_path / "run" / "train.json").write_text(json.dumps({"name": "run"}), encoding="utf-8")
+    assert fetch_checkpoint.problems(tmp_path / "run", fp32) == [
+        "train.json records no parity, so the export did not finish"
+    ]
+
+
+@pytest.mark.parametrize("fp32", [False, True])
+def test_fetch_refuses_a_run_that_holds_a_state(tmp_path: Path, fp32: bool) -> None:
+    checkpoint(tmp_path / "run")
+    (tmp_path / "run" / "state.pt").write_bytes(b"paused")
+    assert fetch_checkpoint.problems(tmp_path / "run", fp32) == [
+        "state.pt is present, so the run paused and did not finish"
+    ]
+
+
+def test_the_teacher_is_pinned_to_its_documented_hashes() -> None:
+    assert fetch_checkpoint.PINNED == {
+        "btm-b4-teacher-s0": {
+            "model.onnx": "b5e590559c9b5b44d69085b110a2ce8a5774bfc93bea6609043cccd693acf80a",
+            "fp32/model.onnx": "e88464ce814610f2b88ed59986b449fc5c72ea057e083de7e759ab40c72238ea",
+            "fp32/model.safetensors": "f425395a533ebb20878ac96599364cfdf137f84d978c7b60d88c1fb5b180d3c5",
+        },
+    }
+
+
+@pytest.mark.parametrize("fp32", [False, True])
+def test_fetch_refuses_a_teacher_that_differs_from_the_pinned_hashes(tmp_path: Path, fp32: bool) -> None:
+    teacher = tmp_path / "btm-b4-teacher-s0"
+    checkpoint(teacher)
+    expected = ["model.onnx differs from the hash pinned for btm-b4-teacher-s0 in fetch_checkpoint.py"]
+    if fp32:
+        expected += [
+            f"{file} differs from the hash pinned for btm-b4-teacher-s0 in fetch_checkpoint.py"
+            for file in ("fp32/model.onnx", "fp32/model.safetensors")
+        ]
+    assert fetch_checkpoint.problems(teacher, fp32) == expected
+
+
+@pytest.mark.parametrize("fp32", [False, True])
+def test_fetch_accepts_a_teacher_that_matches_the_pinned_hashes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fp32: bool
+) -> None:
+    teacher = tmp_path / "btm-b4-teacher-s0"
+    checkpoint(teacher)
+    files = ("model.onnx", "fp32/model.onnx", "fp32/model.safetensors")
+    pinned = {file: fetch_checkpoint.sha256(teacher / file) for file in files}
+    monkeypatch.setitem(fetch_checkpoint.PINNED, "btm-b4-teacher-s0", pinned)
+    assert fetch_checkpoint.problems(teacher, fp32) == []
+    (teacher / "fp32" / "model.onnx").unlink()
+    (teacher / "train.json").write_text(json.dumps({"parity": {}}), encoding="utf-8")
+    assert fetch_checkpoint.problems(teacher, fp32) == (["fp32/model.onnx is missing"] if fp32 else [])

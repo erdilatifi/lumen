@@ -33,7 +33,7 @@ GROUP = "main"
 ARMS = ("g", "t")
 STOP_HOURS = 0.0
 RESUME = {"btm-b4-teacher-s0": 23191}
-FINISHED = tuple(f"btm-g-base{flip}-s{seed}" for flip in ("", "-f3", "-f6") for seed in (2, 3))
+FINISHED = ("btm-b4-teacher-s0",) + tuple(f"btm-g-base{flip}-s{seed}" for flip in ("", "-f3", "-f6") for seed in (2, 3))
 LOSS_CHECK = {"btm-b4-teacher-s0": {16000: 0.035, 17000: 0.010, 18000: 0.401}}
 
 
