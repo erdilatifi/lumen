@@ -45,7 +45,7 @@ def test_the_kept_pairs_are_the_ones_setfit_trains_on(n: int, positive: float, i
 
 
 def test_one_class_still_fails_as_it_does_in_setfit() -> None:
-    with pytest.raises(IndexError):
+    with pytest.raises(IndexError, match="no negative pair"):
         lean.pair_indexes([1, 1, 1], 20)
 
 
@@ -141,8 +141,9 @@ def test_held_memory_leaves_out_the_file_cache(tmp_path: Path) -> None:
 def test_the_worker_counts_items_only_in_a_memory_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     items = tmp_path / "items.txt"
     monkeypatch.delenv(worker.ITEMS_FILE, raising=False)
+    monkeypatch.chdir(tmp_path)
     assert worker.counted(lambda a, b: a + b, 3)(1, 2) == 3
-    assert worker.step_callbacks() is None and not items.exists()
+    assert worker.step_callbacks() is None and not list(tmp_path.iterdir())
     monkeypatch.setenv(worker.ITEMS_FILE, str(items))
     check = worker.counted(lambda a: a, 3)
     assert [check(1), check(2)] == [1, 2]
