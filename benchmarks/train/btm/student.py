@@ -57,9 +57,7 @@ def state_of(job: dict[str, Any]) -> Path | None:
     saved = sorted(INPUT.rglob(f"{name}/state.pt"))
     if len(saved) > 1:
         raise SystemExit(f"{name}: {len(saved)} saved states found, expected at most one: {saved}")
-    if "start" not in job:
-        return saved[0] if saved else None
-    start = job["start"]
+    start = job.get("start", 0)
     if start == 0:
         if saved:
             raise SystemExit(f"{name}: planned to start at step 0, but {saved[0]} exists")

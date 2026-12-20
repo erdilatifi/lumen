@@ -225,9 +225,13 @@ def jobs(group: str) -> list[dict]:
     return sorted(chosen, key=lambda job: job["flip"] == 0.0)
 
 
+def planned(group: str, stop_at: float) -> list[dict]:
+    return [{"start": RESUME.get(job["name"], 0), **job, "stop_at": stop_at} for job in jobs(group)]
+
+
 def main() -> None:
     stop_at = time.time() + STOP_HOURS * 3600 if STOP_HOURS else 0.0
-    chosen = [{**job, "stop_at": stop_at} for job in jobs(GROUP)]
+    chosen = planned(GROUP, stop_at)
     student.check_states(chosen)
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "onnx", "onnxruntime", "sentencepiece"], check=True)
     base = nli()

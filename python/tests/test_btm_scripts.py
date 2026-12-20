@@ -31,6 +31,15 @@ def test_resume_jobs_keep_the_settings_of_their_first_runs() -> None:
         assert {key: job[key] for key in first[job["name"]]} == first[job["name"]]
 
 
+@pytest.mark.parametrize("group", ["teacher", "week", "leftover", "resume", "main", "students"])
+def test_every_group_names_a_start_step_and_the_teacher_never_starts_fresh(group: str) -> None:
+    jobs = train_b2.planned(group, 0.0)
+    assert jobs and all("start" in job for job in jobs)
+    for job in jobs:
+        assert job["start"] == train_b2.RESUME.get(job["name"], 0)
+    assert all(job["start"] == 18755 for job in jobs if job["name"] == "btm-b4-teacher-s0")
+
+
 def test_push_pins_the_image(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     argv = [
         "push.py",

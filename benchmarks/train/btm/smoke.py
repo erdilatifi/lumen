@@ -89,7 +89,10 @@ def smoke_resume() -> None:
     if not (out / "state.pt").exists() or (out / "model.onnx").exists():
         raise SystemExit(f"run did not pause: {sorted(p.name for p in out.glob('*'))}")
     student.INPUT = student.OUT
-    student.run([job], data)
+    import torch
+
+    paused = torch.load(out / "state.pt", map_location="cpu", weights_only=True)["step"]
+    student.run([{**job, "start": paused}], data)
     record = json.loads((out / "train.json").read_text(encoding="utf-8"))
     if not record["resumed_from"] > 0:
         raise SystemExit(f"run did not resume: {record}")

@@ -57,7 +57,7 @@ Floor checks of the first arm G checkpoints: [btm-b2-floors.md](btm-b2-floors.md
 
 ## B4 teacher and noise seeds
 
-Status on 2026-12-20, read from the Kaggle logs; nothing below has been scored. Data: arm G (SNLI, MultiNLI, VitaminC, Open-Jev without WANLI and `customer-control`) and the redesigned B3 items with gold labels, 320,806 pairs, seed 0.
+Status on 2026-12-20, read from the Kaggle logs; nothing below has been scored. Data, seed 0 for both mixes: the teacher (arm B4) trains on SNLI, MultiNLI, VitaminC, Open-Jev without WANLI and `customer-control`, and all the redesigned B3 items with gold labels, 320,806 pairs. The noise-seed runs (arm G) train on the same sources with only the positive, swap and negation B3 items, 314,518 pairs.
 
 | run | kernel | state |
 | --- | --- | --- |
@@ -67,4 +67,11 @@ Status on 2026-12-20, read from the Kaggle logs; nothing below has been scored. 
 | `btm-g-base-f3-s3` | `lumen-btm-b4-teacher-r2` | paused at step 5,093 of 12,642; resumed in `-r3` |
 | `btm-g-base-f6-s2`, `btm-g-base-f6-s3` | none yet | start from step 0 in `-r3` |
 
-The two paused states were saved without the random state, so dropout after the resume differs from an uninterrupted run; data order, optimiser, schedule and gradient scaler are restored, and the plan hash must match. No hash of either state was recorded when it was saved; the hash printed when `-r3` loads it is the first.
+The two paused states were saved without the random state, so dropout after the resume differs from an uninterrupted run; data order, optimiser, schedule and gradient scaler are restored, and the plan hash must match. No hash of either state was recorded when it was saved. The first hashes are the ones `-r3` printed when it loaded them, and in both runs the plan hash stored in the state matched the rebuilt plan:
+
+| run | state SHA-256 | plan hash | resumed at |
+| --- | --- | --- | --- |
+| `btm-b4-teacher-s0` | `a21407a9325005eca37b5adf7bb15c99ebbf623f3745abb28efa980838fb4012` | `9ea303ba4ef3c77b095fbcfeb6dfb0a9772834dc6912515fa1bce9fdb5c01578` | 18,755 of 23,590 |
+| `btm-g-base-f3-s3` | `27eecab6ed88a70b1ff3c09de98848adebf3179b90418efcf6f2826583a9dc11` | `327cdb7bdacc819d1aa188c5528cae4e0b4b650a66ee91cccf974342d464ce20` | 5,093 of 12,642 |
+
+Loss check on the teacher's resume, batches scored without dropout beside the loss logged in training: step 16000 0.060 (0.035), step 17000 0.004 (0.010), step 18000 0.297 (0.401). It is printed only; no pass rule was preregistered for it.

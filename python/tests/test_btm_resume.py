@@ -169,6 +169,15 @@ def test_a_state_where_a_fresh_start_is_planned_stops_the_run(runs: list[dict[st
     assert not runs
 
 
+def test_a_job_without_a_start_step_never_resumes_a_state_silently(runs: list[dict[str, Any]]) -> None:
+    pause_at(6)
+    with pytest.raises(SystemExit, match="planned to start at step 0"):
+        train()
+    with pytest.raises(SystemExit, match="planned to start at step 0"):
+        student.check_states([JOB])
+    assert not runs
+
+
 def test_a_fresh_start_is_allowed_when_planned(runs: list[dict[str, Any]]) -> None:
     student.check_states([{**JOB, "start": 0}])
     train(start=0)
