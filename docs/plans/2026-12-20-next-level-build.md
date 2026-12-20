@@ -42,7 +42,7 @@ PR #80 is reviewed and merged separately, before this stage starts. Build on it.
 3. `python/lumen_lab/capeval/stats.py`:
    - `DRAWS = 10_000`.
    - `paired_draws` accepts `clusters: Mapping[str, Sequence[Hashable]] | None`, parallel to `strata`. With clusters it resamples whole clusters within each stratum. Without them, the resampling scheme is unchanged.
-   - H-B, H-C, H-E and H-F pass the collection as the cluster, H-D its drift pair; H-I is unchanged (as merged in PR #81), with all seeds of a collection kept together. If a comparison stratifies by seed, drop that stratification when clusters are given.
+   - H-B, H-C, H-E and H-F pass the collection as the cluster, with all its seeds kept together; H-D passes its drift pair and H-I its held-out collection (addendum 3, C4). If a comparison stratifies by seed, drop that stratification when clusters are given.
 4. `docs/prereg/2026-12-20-capability-eval-addendum-3.md`: these changes, the reason for each, and the statement that they are meant to widen intervals, remove claims or add bootstrap precision, not to create wins. (The addendum says plainly that this is an intention, not a guarantee.) If PR #80 already contains an equivalent, keep it and say so.
 
 **Tests**
