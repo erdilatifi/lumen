@@ -32,6 +32,8 @@ SIZES = ("small", "base", "modernbert", "large")
 GROUP = "main"
 ARMS = ("g", "t")
 STOP_HOURS = 0.0
+RESUME = {"btm-b4-teacher-s0": 18755, "btm-g-base-f3-s3": 5093, "btm-g-base-f6-s2": 0, "btm-g-base-f6-s3": 0}
+LOSS_CHECK = {"btm-b4-teacher-s0": {16000: 0.035, 17000: 0.010, 18000: 0.401}}
 
 
 def jsonl_path(name: str) -> Path:
@@ -192,6 +194,9 @@ def jobs(group: str) -> list[dict]:
     if group == "leftover":
         large = [{"name": f"btm-g-large-s{seed}", "arm": "g", "size": "large", "seed": seed, "flip": 0.0} for seed in (0, 1)]
         return jobs("teacher") + large
+    if group == "resume":
+        known = {job["name"]: job for job in jobs("teacher") + jobs("tolerance")}
+        return [{**known[name], "start": start, "check": LOSS_CHECK.get(name, {})} for name, start in RESUME.items()]
     if group == "week":
         return jobs("teacher") + jobs("tolerance")
     if group == "students":
@@ -222,9 +227,10 @@ def jobs(group: str) -> list[dict]:
 
 def main() -> None:
     stop_at = time.time() + STOP_HOURS * 3600 if STOP_HOURS else 0.0
+    chosen = [{**job, "stop_at": stop_at} for job in jobs(GROUP)]
+    student.check_states(chosen)
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "onnx", "onnxruntime", "sentencepiece"], check=True)
     base = nli()
-    chosen = [{**job, "stop_at": stop_at} for job in jobs(GROUP)]
     arms = {job["arm"] for job in chosen}
     data = {}
     if "g" in arms:

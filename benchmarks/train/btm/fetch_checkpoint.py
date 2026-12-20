@@ -10,7 +10,7 @@ OWNER = "erdi123124"
 ATTEMPTS = 4
 FILES = ("model.onnx", "tokenizer.json", "config.json", "backend.json")
 FIRST = ("btm-g-base-s0", "btm-g-small-s0")
-TEACHER = ("lumen-btm-b4-teacher-r2", "lumen-btm-b4-teacher")
+TEACHER = ("lumen-btm-b4-teacher-r3", "lumen-btm-b4-teacher-r2", "lumen-btm-b4-teacher")
 
 
 def kernels(name: str) -> tuple[str, ...]:

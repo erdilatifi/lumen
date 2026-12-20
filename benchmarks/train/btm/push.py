@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+IMAGE = "gcr.io/kaggle-private-byod/python@sha256:fc720c15545eb096a510e1f085b17fc118387a007599424d953a4f327b71cacf"
 
 
 def main() -> None:
@@ -15,6 +16,7 @@ def main() -> None:
     parser.add_argument("--module", action="append", default=[])
     parser.add_argument("--set", action="append", default=[], dest="overrides")
     parser.add_argument("--cpu", action="store_true")
+    parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
@@ -43,6 +45,7 @@ def main() -> None:
         "dataset_sources": args.dataset,
         "kernel_sources": args.kernel,
         "competition_sources": [],
+        "docker_image": args.image,
     }
     if not args.cpu:
         metadata["machine_shape"] = "NvidiaTeslaT4"

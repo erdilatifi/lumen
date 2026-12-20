@@ -94,8 +94,9 @@ def smoke_resume() -> None:
     if not record["resumed_from"] > 0:
         raise SystemExit(f"run did not resume: {record}")
     print("resume smoke passed from step", record["resumed_from"], flush=True)
-    for name in ("state.pt", "model.onnx"):
-        (out / name).unlink()
+    if (out / "state.pt").exists():
+        raise SystemExit("finished run kept its saved state")
+    (out / "model.onnx").unlink()
 
 
 def smoke_distil() -> None:

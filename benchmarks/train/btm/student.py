@@ -15,6 +15,8 @@ VALIDATION = 4000
 OPSET = 17
 WEIGHT_DECAY = 0.01
 WARMUP = 0.1
+SAVE_SECONDS = 1800
+LOG_EVERY = 100
 TOKENIZERS = {
     "deberta": ("Xenova/nli-deberta-v3-xsmall", "2a4f614a701367a02d51389039afc998faeda637"),
 }
@@ -48,6 +50,58 @@ def padded(tokenizer: dict[str, Any], pad_id: int, pad_token: str) -> dict[str, 
     return {**tokenizer, "padding": padding, "truncation": None}
 
 
+def state_of(job: dict[str, Any]) -> Path | None:
+    import torch
+
+    name = job["name"]
+    saved = sorted(INPUT.rglob(f"{name}/state.pt"))
+    if len(saved) > 1:
+        raise SystemExit(f"{name}: {len(saved)} saved states found, expected at most one: {saved}")
+    if "start" not in job:
+        return saved[0] if saved else None
+    start = job["start"]
+    if start == 0:
+        if saved:
+            raise SystemExit(f"{name}: planned to start at step 0, but {saved[0]} exists")
+        return None
+    if not saved:
+        raise SystemExit(f"{name}: planned to resume at step {start}, but no saved state was found")
+    step = torch.load(saved[0], map_location="cpu", weights_only=True, mmap=True)["step"]
+    if step != start:
+        raise SystemExit(f"{name}: {saved[0]} is at step {step}, planned to resume at step {start}")
+    return saved[0]
+
+
+def check_states(jobs: list[dict[str, Any]]) -> None:
+    for job in jobs:
+        if any(INPUT.rglob(f"{job['name']}/train.json")):
+            continue
+        path = state_of(job)
+        print(job["name"], "start", job.get("start", "any"), "state", path, flush=True)
+
+
+def save_state(path: Path, holders: dict[str, Any], plan: str, step: int) -> None:
+    import torch
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rng = {"cpu": torch.get_rng_state()}
+    if torch.cuda.is_available():
+        rng["cuda"] = torch.cuda.get_rng_state_all()
+    kept = {key: holder.state_dict() for key, holder in holders.items()}
+    partial = path.with_name(path.name + ".partial")
+    torch.save({**kept, "plan": plan, "step": step, "rng": rng}, partial)
+    os.replace(partial, path)
+
+
+def model_of(repo: str, revision: str) -> Any:
+    import torch
+    from transformers import AutoModelForSequenceClassification
+
+    return AutoModelForSequenceClassification.from_pretrained(
+        repo, revision=revision, num_labels=2, torch_dtype=torch.float32
+    )
+
+
 def tokenizer_of(repo: str, revision: str) -> Any:
     from transformers import AutoTokenizer
 
@@ -59,7 +113,7 @@ def tokenizer_of(repo: str, revision: str) -> Any:
 def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[tuple[str, str, float]]) -> None:
     import numpy as np
     import torch
-    from transformers import AutoModelForSequenceClassification, get_linear_schedule_with_warmup
+    from transformers import get_linear_schedule_with_warmup
 
     started = time.time()
     name = job["name"]
@@ -95,9 +149,7 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
     if job["size"] == "large":
         worst = max(range(len(batches)), key=lambda k: len(batches[k]) * max(len(encoded[i]) for i in batches[k]) ** 2)
         batches.insert(1, batches.pop(worst))
-    model = AutoModelForSequenceClassification.from_pretrained(
-        repo, revision=revision, num_labels=2, torch_dtype=torch.float32
-    ).to(device)
+    model = model_of(repo, revision).to(device)
     model.train()
     if job["size"] == "large":
         model.gradient_checkpointing_enable()
@@ -107,18 +159,25 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
     pad_id = tokenizer.pad_token_id
     targets = [y for _, _, y in pairs]
     plan = hashlib.sha256(json.dumps([repo, revision, rate, batches, targets]).encode()).hexdigest()
+    print(name, "plan", plan, "steps", len(batches), flush=True)
     holders = {"model": model, "optimiser": optimiser, "schedule": schedule, "scaler": scaler}
     done = 0
-    saved = sorted(INPUT.rglob(f"{name}/state.pt"))
-    if saved:
-        state = torch.load(saved[0], map_location="cpu", weights_only=True)
+    digest = None
+    restore = None
+    saved = state_of(job)
+    if saved is not None:
+        digest = sha256(saved)
+        print(name, "state", saved, "sha256", digest, flush=True)
+        state = torch.load(saved, map_location="cpu", weights_only=True)
         if state["plan"] != plan:
-            raise SystemExit(f"{name}: {saved[0]} was made with other data or settings")
+            raise SystemExit(f"{name}: {saved} was made with other data or settings")
         for key, holder in holders.items():
             holder.load_state_dict(state[key])
         done = state["step"]
+        restore = state.get("rng")
         del state
-        print(name, "resumed at step", done, "of", len(batches), flush=True)
+        kind = "restored" if restore else "not saved"
+        print(name, "resumed at step", done, "of", len(batches), "random state", kind, flush=True)
 
     def tensors(rows: list[list[int]]) -> dict[str, Any]:
         width = max(map(len, rows))
@@ -126,19 +185,39 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
         mask = torch.tensor([[1] * len(r) + [0] * (width - len(r)) for r in rows]).to(device)
         return {"input_ids": ids, "attention_mask": mask}
 
-    for step, batch in enumerate(batches[done:], done):
-        if job.get("stop_at") and time.time() > job["stop_at"]:
-            if step:
-                (OUT / name).mkdir(parents=True, exist_ok=True)
-                kept = {key: holder.state_dict() for key, holder in holders.items()}
-                torch.save({**kept, "plan": plan, "step": step}, OUT / name / "state.pt")
-            print(name, "paused at step", step, "of", len(batches), flush=True)
-            return
+    def batch_loss(batch: list[int]) -> Any:
         target = torch.tensor([pairs[i][2] for i in batch], dtype=torch.float32).to(device)
         with torch.amp.autocast(device, dtype=torch.float16, enabled=device == "cuda"):
             logits = model(**tensors([encoded[i] for i in batch])).logits
         logp = torch.log_softmax(logits.float(), -1)
-        loss = -(target * logp[:, 1] + (1 - target) * logp[:, 0]).mean()
+        return -(target * logp[:, 1] + (1 - target) * logp[:, 0]).mean()
+
+    if done and job.get("check"):
+        model.eval()
+        with torch.inference_mode():
+            for step, logged in sorted(job["check"].items()):
+                value = batch_loss(batches[step]).item()
+                print(f"{name} loss check step {step} without dropout {value:.3f} logged in training {logged:.3f}",
+                      flush=True)
+        model.train()
+    if restore is not None:
+        torch.set_rng_state(restore["cpu"])
+        if device == "cuda" and "cuda" in restore:
+            torch.cuda.set_rng_state_all(restore["cuda"])
+    path = OUT / name / "state.pt"
+    last_save = time.time()
+    window: list[float] = []
+    for step, batch in enumerate(batches[done:], done):
+        if (job.get("stop_at") and time.time() > job["stop_at"]) or step == job.get("stop_step"):
+            if step:
+                save_state(path, holders, plan, step)
+            print(name, "paused at step", step, "of", len(batches), flush=True)
+            return
+        if step > done and time.time() - last_save >= SAVE_SECONDS:
+            save_state(path, holders, plan, step)
+            last_save = time.time()
+            print(name, "saved at step", step, flush=True)
+        loss = batch_loss(batch)
         scaler.scale(loss).backward()
         scaler.unscale_(optimiser)
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -148,10 +227,15 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
         optimiser.zero_grad(set_to_none=True)
         if scaler.get_scale() >= before:
             schedule.step()
-        if step % 1000 == 0:
+        value = loss.item()
+        window.append(value)
+        if step % LOG_EVERY == 0:
             memory = torch.cuda.max_memory_allocated() / 2**30 if device == "cuda" else 0.0
-            print(f"{name} step {step}/{len(batches)} loss {loss.item():.3f} {time.time() - started:.0f}s {memory:.1f}GB", flush=True)
-        if not math.isfinite(loss.item()):
+            mean = sum(window) / len(window)
+            print(f"{name} step {step}/{len(batches)} loss {value:.3f} mean {mean:.3f} "
+                  f"{time.time() - started:.0f}s {memory:.1f}GB", flush=True)
+            window = []
+        if not math.isfinite(value):
             raise SystemExit(f"{name}: loss is not finite at step {step}")
     model.eval()
     check_ids = tokenizer(
@@ -165,8 +249,9 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
     labels = np.array([y >= 0.5 for _, _, y in check])
     accuracy = float((np.array(scores) >= 0.5).astype(int).__eq__(labels).mean())
     model = model.float().cpu()
-    job = {**job, "resumed_from": done}
+    job = {**job, "resumed_from": done, "plan": plan, "state_sha256": digest}
     export(job, model, tokenizer, check_ids[:136], np.array(scores[:136]), accuracy, licence, repo, revision)
+    path.unlink(missing_ok=True)
     print(f"{name} done accuracy {accuracy:.4f} {time.time() - started:.0f}s", flush=True)
 
 
