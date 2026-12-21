@@ -28,6 +28,8 @@ Out of scope:
 | Item 1 lists 22 fields | Adds `holdout`, `regression` and `approver` | Item 4 requires a holdout result, a regression result and a named human approver for every promotion. They need fields. |
 | Item 5: group "by subsystem, using the existing error-routing table" | Human disagreements are grouped by routing target. Rejected claims are split by label state. Abstentions are counted by abstain reason under their own key, not routed. | The routing table takes a disagreement: a trusted label against the shipped verdict. An unlabelled rejection or an abstention has no such input. Mapping abstain reasons to subsystems would be a new routing table, which the plan does not ask for. |
 | Item 3: check "same subsystem, config, data and model" | `data` and `model` are read from the config file. The config is compared by a hash of its canonical JSON. | The CLI takes only `--subsystem` and `--config`. |
+| Item 3: "every new workflow of this plan calls it" | Every scored workflow calls it, including those that predate the plan, and `trainmcp submit` applies the same rule. | The failures the backfill records come from those workflows and from Kaggle kernels. A check only in new workflows would not stop their repeats. |
+| Item 4 lists four guards for a promotion | Adds G4: the preregistration's first commit precedes the holdout result's first commit. | Rule 4 and the review checklist require it ("The preregistration commit precedes the run commit"); G4 makes it a tested guard. |
 
 ## 2. Row schema
 
@@ -61,7 +63,7 @@ One JSON object per line, UTF-8, `\n` line ends, no blank lines. Every key below
 | `approver` | str | yes | The person who approved a promotion. |
 | `next` | str | yes | What follows, or what would change the outcome. |
 
-Repository paths are relative, use `/`, contain no `..`, and must exist under the repository root when the file is validated.
+Repository paths are `prereg`, `holdout`, `regression` and each `result_files` entry. They are relative, use `/`, contain no `..`, and must exist under the repository root when the file is validated. An unsafe path gives one message and is not looked up. `config.path` is not a repository path: it names the config file for a reader, is not checked for existence, and CI configs are not committed.
 
 `SUBSYSTEMS`, in this order: `calibration`, `retrieval`, `alignment`, `decomposition`, `checker`, `abstention`, `recipe`, `drift`, `redaction`, `repair`, `labels`. The first five are exactly the serde names of `lumen_stats::memory::Target` (`crates/lumen-stats/src/memory.rs`), so a product count and an experiment row can share a key. A test keeps them equal.
 
@@ -123,13 +125,13 @@ def main(argv: Sequence[str] | None = None) -> int
 
 - `parse_row` raises `ExperimentError` for bad JSON, missing or extra keys, a wrong type, a bad enum, a bad id, date, hash or commit, an overlong or multi-line string, an empty `reason`, `interval` without `effect`, and the outcome rules that need no files (`rejected` with no `result_files`; `not_run` with `effect` or `interval`; a row other than `not_run` with no citation). JSON `NaN` and `Infinity` are refused.
 - `load` parses every line and raises on a duplicate or non-ascending `id`. An empty file is valid and loads as `[]`. A missing file raises `ExperimentError`.
-- `validate` returns one message per problem, each starting `E0001:` (the row id): paths that do not exist under `root`, unsafe paths, G1 and G2. Empty list means valid.
+- `validate` returns one message per problem, each starting `E0001:` (the row id): paths that do not exist under `root`, unsafe paths (one message each, with no existence check), G1 and G2. Empty list means valid.
 - `check_append_only` raises `ExperimentError` unless `old` is a prefix of `new`, line by line, and `new` ends with `\n` when not empty.
 - `fingerprint` reads a JSON object (not YAML) with string keys `data` and `model`. `sha256` is SHA-256 of `json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")`. Key order and whitespace do not change it. A missing file, bad JSON, a non-object or a missing or non-string `data` or `model` raises `ExperimentError`.
 - `find_repeat` returns the last row with `outcome == "rejected"`, the same `subsystem`, `config.sha256 == fp.sha256`, `data == fp.data` and `model == fp.model`, else `None`.
 - `near_repeats` returns the rows that are not a repeat but share `subsystem`, `data` and `model`, where `config` is null or the outcome is not `rejected`. They warn; they never block.
 - `draft_row` returns a row that passes `parse_row`: next free id, `outcome` `not_run`, `config` `{"path": config_path, "sha256": fp.sha256}`, `data`, `model`, `code`, `date` filled, `result_files` `[]`, `reason` `"drafted by lumen-lab experiments check"`, every other nullable field null.
-- `verify_commits` walks `git rev-list --reverse base..head`. For each commit that touches `benchmarks/experiments.jsonl` it checks append-only against the parent, parses the new rows, and applies G3 and G4 to each new `promoted` row. It returns messages that start with the first 7 characters of the commit hash. A row edited, removed or reordered is one message for that commit.
+- `verify_commits` walks `git rev-list --reverse --no-merges base..head`. For each commit that touches `benchmarks/experiments.jsonl` it checks append-only against its first parent, parses the new rows, and applies G3 and G4 to each new `promoted` row. G3 reads the commit's own changes (`git diff-tree --no-commit-id --name-only -r <commit>`). G4 takes a file's first commit from `git log --reverse --format=%H <head> -- <path>` and compares with `git merge-base --is-ancestor`. Merge commits are skipped because their diff against the first parent holds every change of the branch, which would turn a result file added in an earlier commit into a G3 error. To keep merges from hiding an edit, it then checks append-only once more between the file at `base` and at `head` (an absent file counts as empty), with a message that starts with the first 7 characters of `head`. It returns messages that start with the first 7 characters of the commit hash. A row edited, removed or reordered is one message for that commit.
 
 ## 4. CLI contract
 
@@ -151,9 +153,9 @@ Loads and validates. Exit 0 when valid, printing `valid: N rows`. Exit 1 when in
 | `--rerun-of` given but it fails the rerun rule | 1 | nothing | why |
 | Bad arguments, unreadable config or log, invalid log, unknown subsystem | 2 | nothing | why |
 
-Rerun rule: `--rerun-of` is the id of the repeat `find_repeat` returns; `--prereg` is a path tracked by git (`git ls-files --error-unmatch`), different from that row's `prereg`, and its text contains the id.
+Rerun rule: `--rerun-of` is the id of the repeat `find_repeat` returns; `--prereg` is a repository path (section 2 rules) relative to `--root`, tracked by git there (`git -C <root> ls-files --error-unmatch -- <path>`), different from that row's `prereg`, and the text of `<root>/<path>` contains the id.
 
-`--code` defaults to `git rev-parse HEAD` (null when git fails); `--date` defaults to today in UTC. `--out` also writes the printed row and a final `\n` to PATH. `check` never writes `benchmarks/experiments.jsonl`.
+`--root` defaults to the repository root (`DEFAULT_FILE.parents[1]`) and `--file` to `<root>/benchmarks/experiments.jsonl`. The draft's `config.path` is the `--config` path relative to `--root`, with `/`, when the file is inside `--root`, and its file name otherwise (a CI config in `$RUNNER_TEMP` becomes `experiment.json`). `--code` defaults to `git -C <root> rev-parse HEAD` (null when git fails); `--date` defaults to today in UTC. `--out` also writes the printed row and a final `\n` to PATH. `check` never writes `benchmarks/experiments.jsonl`.
 
 ### `lumen-lab experiments verify-commits --base REV [--head REV] [--root R]`
 
@@ -165,12 +167,18 @@ A workflow is scored when a dispatch of it produces a result that a preregistrat
 
 ```yaml
 - name: Experiment memory
+  env:
+    RERUN_OF: ${{ inputs.rerun_of }}
+    RERUN_PREREG: ${{ inputs.rerun_prereg }}
   run: |
+    rerun=()
+    if [ -n "$RERUN_OF" ]; then rerun=(--rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG"); fi
     uv run lumen-lab experiments check --subsystem <X> --config "$RUNNER_TEMP/experiment.json" \
-      --code "${{ github.sha }}" --out "$RUNNER_TEMP/experiment-row.json" \
-      ${{ inputs.rerun_of && format('--rerun-of {0} --prereg {1}', inputs.rerun_of, inputs.rerun_prereg) || '' }}
+      --code "${{ github.sha }}" --out "$RUNNER_TEMP/experiment-row.json" "${rerun[@]}"
     cat "$RUNNER_TEMP/experiment-row.json" >> "$GITHUB_STEP_SUMMARY"
 ```
+
+Inputs reach the shell through `env`, never through `${{ }}` inside `run`, so a dispatch input cannot inject a command.
 
 The step before it writes `experiment.json` from the workflow's inputs, plus `data` and `model`. The row is uploaded as the artifact `experiment-row`. Optional inputs `rerun_of` and `rerun_prereg` are added to `workflow_dispatch`. Smoke runs on pull requests do not call it.
 
@@ -183,18 +191,20 @@ The step before it writes `experiment.json` from the workflow's inputs, plus `da
 | `verify-accuracy.yml` | dispatched runs | `checker` |
 | `release-risk.yml` | dispatched runs | `checker` |
 | `adapter-linux.yml` | dispatched timing runs | `checker` |
+| `pii-linux.yml` (PR #91) | dispatched runs: `lumen`, `rival` and `score` | `redaction` |
+| `drift-recipe.yml` (PR #93) | dispatched `suite` runs | `drift` and `recipe`, one `check` call each |
 | `trainmcp` `submit` (not a workflow) | scored kernels | `checker`. `submit` takes an optional `experiment` argument, `{"subsystem", "config", "rerun_of", "prereg"}`, and before taking the run lock applies the same repeat and rerun rules, raising `ValueError` that starts `blocked: <id>`. PR 7.4 adds `test_submit_refuses_a_rejected_repeat` and `test_submit_allows_a_rerun_with_an_addendum` beside the existing trainmcp tests. |
 
 Every other workflow is exempt, each with its reason in `EXEMPT_WORKFLOWS` of the test file, which is the list of record: `ci.yml` and `eval-gate.yml` (tests and the merge gate, not experiments); `capeval-memory.yml`, `load.yml`, `machine-checks.yml`, `verify-speed.yml` and `tiers-linux.yml` (measurements that no preregistration judges); `btm-b1.yml`, `btm-b2-data.yml`, `btm-b3-data.yml` and `btm-resume.yml` (data preparation, latency and resumed training; the scored kernels they feed go through `trainmcp submit`); and the sign-off, docs, image, integration and release workflows. The PR 7.4 test fails when a workflow is in neither list.
 
-The drift, recipe and redaction workflows of open PRs #91 and #93 get the same step if they reach `main` before PR 7.4. If they merge later, the test of PR 7.4 fails for them until they get the step, which is the intent.
+`pii-linux.yml` (open PR #91) and `drift-recipe.yml` (open PR #93) are listed in `SCORED_WORKFLOWS` of the test file already. The PR 7.4 test checks each listed workflow that is present, and fails for a present workflow in neither list. So PR 7.4 adds the step to whichever of the two is on `main` when it is built, and the other PR adds it when it rebases after PR 7.4. No test list needs an edit.
 
 ## 6. `lumen learn failures`
 
 Read-only report on one deployment's data. It proposes nothing and changes nothing.
 
 - **Store.** `Store::open_read_only(path)` in `crates/lumen-store/src/meta.rs`: `OpenFlags::SQLITE_OPEN_READ_ONLY`, no migrations, no `journal_mode` pragma. A database whose schema is older than the binary's is an input error (exit 2) that says to run `lumen serve` once.
-- **Query.** `Store::failure_counts() -> FailureCounts` in `crates/lumen-store/src/memory.rs`, beside `routed_counts`. Disagreements come from `routed_counts()` unchanged.
+- **Query.** `Store::failure_counts(collection: Option<&str>) -> Result<FailureCounts>` in `crates/lumen-store/src/memory.rs`, beside `routed_counts`. The disagreement part reuses the routing loop of `routed_counts`: the loop moves into a private `routed_counts_in(collection: Option<&str>)` that filters trusted claims by `collection_id`, and `routed_counts()` becomes `routed_counts_in(None)`, so its output and tests do not change.
 - **Output** (JSON, integers only, every key always present):
 
 ```json
@@ -259,7 +269,7 @@ Rows only; PR 7.3 writes them. A value not given here and not stated in a cited 
 | 14 | checker | learn-sim S7 H5: release risk at the 0.05 cap | rejected | `docs/prereg/2026-12-15-learn-sim.md` | same as 12 | 54 of 55 collection-seeds above 0.05 (largest 0.87); shipped verdicts 43 of 55 |
 | 15 | recipe | H8 on the L1 learner | rejected | `docs/prereg/2026-12-16-recipe-h8.md` | `benchmarks/results/recipe/linux-h8.json`, `linux-recipe.json`, `headroom.json`, `README.md` | rerun 49906284941 at `4b66eb4` (first run 49893148347); labels saved mean 0.0, interval [0.0, 0.0], 55 cells; root cause: the L1 learner has no headroom on the dev shards |
 | 16 | recipe | H8 on the adapter learner | not_run, unless a committed result exists | `docs/prereg/2026-12-17-recipe-h8-l3.md` | none found at `3c6963d` | the builder searches `benchmarks/results/` for a result of this prereg; if one exists, the row takes its outcome and this design is corrected in the PR body |
-| 17 | calibration | Capability run H-C | inconclusive | `docs/prereg/2026-12-16-capability-eval.md` | `docs/prereg/2026-12-20-capability-eval-addendum-3.md`, `docs/audit/2026-12-20-next-level-assessment.md` | run 50022315527 at `92ca6f5`; both arms equal on every unit (B2) |
+| 17 | calibration | Capability run H-C | inconclusive | `docs/prereg/2026-12-16-capability-eval.md` | `docs/prereg/2026-12-20-capability-eval-addendum-3.md`, `docs/audit/2026-12-20-next-level-assessment.md`, `docs/prereg/2026-12-17-capability-eval-addendum-2.md` | run 50022315527 at `92ca6f5` (the commit is stated in addendum 2); both arms equal on every unit (B2) |
 | 18 | drift | Capability run H-D | inconclusive | `docs/prereg/2026-12-16-capability-eval.md` | `docs/prereg/2026-12-17-capability-eval-addendum-2.md`, `docs/audit/2026-12-20-next-level-assessment.md` | run 50022315527; both medians "never"; Lumen 0 of 15 alarms, Page-Hinkley 2 of 15 (B3) |
 | 19 | recipe | Capability run H-I | inconclusive | `docs/prereg/2026-12-16-capability-eval.md` | same as 18 | run 50022315527; the start recipe already meets its target (B4) |
 | 20 | labels | Capability run H-B, `compare (labels)` | inconclusive | `docs/prereg/2026-12-16-capability-eval.md` | `docs/prereg/2026-12-17-capability-eval-addendum-2.md` | run 50022315527; cancelled at its 30-minute timeout, no output |
@@ -289,7 +299,7 @@ Not backfilled, with the reason. The reviewer or the owner may add them later as
 | PR71 | schema and enums, subsystem names equal the Rust routing targets, id and date rules, no extra keys, string limits, outcome rules, G1, G2, inconclusive valid, append-only, fingerprint stable under key order, repeat found only for the same subsystem, config, data and model, near repeats warn, `check` exit codes 0, 1, 2 and the rerun rule, draft row valid, `check` never writes the log, `validate` on the committed file |
 | PR72 | G3 (an evaluation file changed with a promotion), G4 (prereg after holdout), append-only across commits, a clean promotion passes |
 | PR73 | every row of section 8 is present with its subsystem, outcome and cited files, and no promoted row exists |
-| PR74 | every workflow either calls `check` with `--out` before its scored step or is in `EXEMPT_WORKFLOWS` |
+| PR74 | every present workflow is in exactly one of `SCORED_WORKFLOWS` and `EXEMPT_WORKFLOWS`, and each present scored workflow calls `check` with `--out` and takes `rerun_of` |
 
 ### Review checklist (from "Review after each stage")
 

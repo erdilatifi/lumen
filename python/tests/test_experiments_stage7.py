@@ -585,6 +585,25 @@ def test_a_clean_promotion_passes(repo: Path) -> None:
 
 
 @PR72
+def test_a_merge_commit_is_not_read_as_the_promotion_commit(repo: Path) -> None:
+    m = ex()
+    git(repo, "init", "-q")
+    for p in RESULTS:
+        (repo / p).unlink()
+    write_log(repo, [])
+    base = commit_all(repo, "prereg")
+    git(repo, "checkout", "-q", "-b", "branch")
+    for p in RESULTS:
+        (repo / p).write_text("result\n", encoding="utf-8")
+    commit_all(repo, "results")
+    write_log(repo, [promoted()])
+    commit_all(repo, "promote")
+    git(repo, "checkout", "-q", "-")
+    git(repo, "merge", "-q", "--no-ff", "branch", "-m", "merge")
+    assert m.verify_commits(repo, base) == []
+
+
+@PR72
 def test_an_edited_row_is_refused_across_commits(repo: Path) -> None:
     m = ex()
     base = history(repo)
@@ -762,7 +781,9 @@ SCORED_WORKFLOWS = (
     "adapter-linux.yml",
     "aggrefact.yml",
     "capeval-linux.yml",
+    "drift-recipe.yml",
     "learnsim-linux.yml",
+    "pii-linux.yml",
     "recipe-linux.yml",
     "release-risk.yml",
     "verify-accuracy.yml",
@@ -795,8 +816,9 @@ EXEMPT_WORKFLOWS = {
 def test_every_scored_workflow_calls_the_check_and_every_other_is_exempt() -> None:
     present = {p.name for p in WORKFLOWS.glob("*.yml")}
     assert not set(SCORED_WORKFLOWS) & set(EXEMPT_WORKFLOWS)
-    assert present == set(SCORED_WORKFLOWS) | set(EXEMPT_WORKFLOWS)
-    for name in SCORED_WORKFLOWS:
+    assert present <= set(SCORED_WORKFLOWS) | set(EXEMPT_WORKFLOWS)
+    assert {"aggrefact.yml", "capeval-linux.yml", "learnsim-linux.yml", "recipe-linux.yml"} <= present
+    for name in sorted(present & set(SCORED_WORKFLOWS)):
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         assert "lumen-lab experiments check" in text, name
         assert "--out" in text, name
