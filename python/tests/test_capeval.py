@@ -985,7 +985,10 @@ def test_a_killed_compiler_or_test_binary_is_over_budget_in_cargo_only(
     context = conformance.Context("lumen", tmp_path, True, (0,))
     line = "error: test failed, process didn't exit successfully: `target/x` (signal: 9, SIGKILL: kill)\n"
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(101, line))
-    assert conformance.cargo("lumen-store", "t").run(context).status == conformance.OVER_BUDGET
+    killed = conformance.cargo("lumen-store", "t").run(context)
+    assert killed.status == conformance.OVER_BUDGET
+    assert killed.finding.startswith("cargo test -p lumen-store t: not run (budget): lumen-store t: the compiler")
+    assert "signal: 9" in killed.finding
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: finished(101, "test t ... FAILED\n"))
     assert conformance.cargo("lumen-store", "t").run(context).status == conformance.FAIL
 

@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -63,6 +64,14 @@ def cmd(args: argparse.Namespace) -> None:
         for check, result in found["checks"].items():
             print(f"{check} {result['status']}")
         return
+    if args.job == "memory-fit":
+        from lumen_lab.capeval import memfit
+
+        fit = memfit.run(args.shard or "", binary)
+        print(f"[memfit] {json.dumps(fit, sort_keys=True)}", flush=True)
+        if not memfit.complete(fit):
+            raise SystemExit(f"the {args.shard} shard did not complete under the memory cap")
+        return
     if args.smoke:
         os.environ[rivals.REPEAT] = "1"
     before = conformance.guarded_hashes()
@@ -92,12 +101,14 @@ def report(found: dict[str, Any]) -> None:
 
 def register(sub: Any) -> None:
     parser = sub.add_parser("capeval", help="capability evaluation: conformance checks and head-to-heads")
-    parser.add_argument("job", choices=("conformance", *COMPARISONS, "verdict"))
+    parser.add_argument("job", choices=("conformance", *COMPARISONS, "memory-fit", "verdict"))
     parser.add_argument("--out", default=str(ROOT / common.RESULTS))
     parser.add_argument("--lumen", help="path to the lumen binary")
     parser.add_argument("--smoke", action="store_true", help="tiny inputs to prove the job works; no scored numbers")
     parser.add_argument("--checks", nargs="+", help="conformance checks to run (default: all but C14 and C19)")
-    parser.add_argument("--shard", help="adapter only: run one shard and write adapter-shard-<name>.json")
+    parser.add_argument(
+        "--shard", help="adapter: run one shard and write adapter-shard-<name>.json; memory-fit: the rival to measure"
+    )
     parser.add_argument("--combine", action="store_true", help="adapter only: combine the shard files")
     parser.add_argument("--tag", help="write conformance-<tag>.json, so separate jobs do not overwrite each other")
     parser.set_defaults(func=cmd)
