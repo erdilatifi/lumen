@@ -213,18 +213,18 @@ def test_a_state_made_with_other_data_stops_the_run(runs: list[dict[str, Any]]) 
 
 def test_the_state_is_saved_on_schedule(runs: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch) -> None:
     steps: list[int] = []
-    real = student.save_state
+    real = student.checkpoint.Checkpointer.save
 
-    def counted(path: Path, holders: dict[str, Any], plan: str, step: int) -> None:
+    def counted(self: Any, step: int) -> None:
         steps.append(step)
-        real(path, holders, plan, step)
+        real(self, step)
 
-    monkeypatch.setattr(student, "save_state", counted)
+    monkeypatch.setattr(student.checkpoint.Checkpointer, "save", counted)
     monkeypatch.setattr(student, "SAVE_SECONDS", 0)
     train(stop_step=5)
     assert steps == [1, 2, 3, 4, 5]
     assert torch.load(student.OUT / NAME / "state.pt", map_location="cpu", weights_only=True)["step"] == 5
-    assert not list((student.OUT / NAME).glob("*.partial"))
+    assert not list((student.OUT / NAME).glob("*.tmp"))
 
 
 forks = pytest.mark.skipif(sys.platform == "win32", reason="the training kernel forks its workers")

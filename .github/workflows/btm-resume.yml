@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - benchmarks/train/btm/**
+      - benchmarks/train/portable/**
+      - python/lumen_lab/trainmcp/**
+      - python/tests/test_student_hook.py
       - python/tests/test_btm_resume.py
       - python/tests/test_btm_run.py
       - python/tests/test_btm_scripts.py
@@ -40,4 +43,4 @@ jobs:
       - name: Interrupted and resumed training on a tiny model, and the resume job group
         env:
           LUMEN_REQUIRE_TORCH: "1"
-        run: uv run --no-sync pytest -q -rs tests/test_btm_resume.py tests/test_btm_run.py tests/test_btm_scripts.py
+        run: uv run --no-sync pytest -q -rs tests/test_btm_resume.py tests/test_btm_run.py tests/test_btm_scripts.py tests/test_student_hook.py
