@@ -253,10 +253,19 @@ fn failures(dir: &std::path::Path) -> std::process::Output {
         .unwrap()
 }
 
+fn read_keeping_sqlite_locks(path: &std::path::Path) -> Option<Vec<u8>> {
+    if cfg!(unix) {
+        let out = Command::new("cat").arg(path).output().unwrap();
+        out.status.success().then_some(out.stdout)
+    } else {
+        std::fs::read(path).ok()
+    }
+}
+
 fn database_files(dir: &std::path::Path) -> Vec<Option<Vec<u8>>> {
     ["lumen.db", "lumen.db-wal", "lumen.db-shm"]
         .iter()
-        .map(|name| std::fs::read(dir.join(name)).ok())
+        .map(|name| read_keeping_sqlite_locks(&dir.join(name)))
         .collect()
 }
 
