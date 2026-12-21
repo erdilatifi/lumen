@@ -25,7 +25,7 @@ benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capev
 
 It runs the shard's own code on synthetic text that has the recorded length of every dev row, so it reads no dataset text. It discards the predictions, writes no result file and prints one `[memfit]` line: items done, peak memory, time and OOM kills. `peak_held_mib` leaves out the file cache, which the kernel gives back before it kills; `peak_with_file_cache_mib` is the cgroup's own peak and can touch the cap without a kill. The command fails unless every item is done with no kill.
 
-[`lean.py`](lean.py) holds the two memory savings for rivals: HHEM's attention in blocks of rows, and SetFit's training pairs read from disk. [`lean_check.py`](lean_check.py) compares both with the original code on every pull request ([addendum 5](../../docs/prereg/2026-12-20-capability-eval-addendum-5.md)).
+[`lean.py`](lean.py) holds the two savings for rivals: HHEM's attention in blocks of rows, with its far position bias inside the query-key product, and SetFit's training pairs read from disk. [`lean_check.py`](lean_check.py) compares both with the original code on every pull request ([addendum 5](../../docs/prereg/2026-12-20-capability-eval-addendum-5.md)).
 
 ## Run locally
 
