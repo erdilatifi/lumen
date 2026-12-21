@@ -1,0 +1,76 @@
+{
+ "sampled": 100,
+ "families": {
+  "swap_negation": 9,
+  "temporal_unit": 5,
+  "extrinsic": 18,
+  "partial": 7,
+  "opinion": 10,
+  "world_knowledge": 0,
+  "long_context": 1,
+  "joint_support": 7,
+  "multi_sentence": 2,
+  "paraphrase": 19,
+  "other": 0
+ },
+ "largest": "paraphrase",
+ "largest_count": 19,
+ "needed": 40,
+ "second_round_allowed": false,
+ "doubt": {
+  "fine": 47,
+  "ambiguous": 31,
+  "label_wrong": 22
+ },
+ "by_direction": {
+  "false_rejection": {
+   "sampled": 61,
+   "families": {
+    "joint_support": 6,
+    "partial": 2,
+    "extrinsic": 8,
+    "paraphrase": 16,
+    "opinion": 9,
+    "temporal_unit": 2,
+    "multi_sentence": 2,
+    "long_context": 1
+   },
+   "doubt": {
+    "fine": 30,
+    "label_wrong": 15,
+    "ambiguous": 16
+   }
+  },
+  "false_acceptance": {
+   "sampled": 39,
+   "families": {
+    "extrinsic": 10,
+    "swap_negation": 9,
+    "partial": 5,
+    "paraphrase": 3,
+    "temporal_unit": 3,
+    "joint_support": 1,
+    "opinion": 1
+   },
+   "doubt": {
+    "label_wrong": 7,
+    "fine": 17,
+    "ambiguous": 15
+   }
+  }
+ },
+ "by_subset": {
+  "AggreFact-CNN": 3,
+  "AggreFact-XSum": 11,
+  "ClaimVerify": 9,
+  "ExpertQA": 23,
+  "FactCheck-GPT": 6,
+  "Lfqa": 10,
+  "RAGTruth": 15,
+  "Reveal": 1,
+  "TofuEval-MediaS": 9,
+  "TofuEval-MeetB": 10,
+  "Wice": 3
+ },
+ "score_zero": 2
+}
