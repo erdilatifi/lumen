@@ -1,3 +1,4 @@
+import contextlib
 import json
 import math
 import os
@@ -8,11 +9,13 @@ import subprocess
 import sys
 import time
 from concurrent.futures.process import BrokenProcessPool
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import yaml
 
 from lumen_lab import memcap
 from lumen_lab.adapter import gate
@@ -35,8 +38,9 @@ from lumen_lab.capeval import (
     stats,
     verdict,
 )
+from lumen_lab.learnsim import pipeline
 from lumen_lab.learnsim.cli_runner import LumenCli
-from lumen_lab.learnsim.data import DEFAULT_SHARDS, Claim
+from lumen_lab.learnsim.data import DEFAULT_SHARDS, Claim, split
 from lumen_lab.learnsim.run import check_reproduction
 from lumen_lab.paths import ROOT
 
@@ -537,6 +541,208 @@ def test_the_label_clusters_line_up_with_the_flags() -> None:
 def test_a_memory_run_with_no_edited_repeat_is_not_measured() -> None:
     assert math.isnan(h2h_memory.summary({"k": [0.0, 1.0]}, [])["value"])
     assert h2h_memory.summary({"k": [0.0, 1.0]}, [0, 0]) == {"value": 0.5, "safe": True, "safety": {"stale": 0.0}}
+
+
+class MemoryCli:
+    """Trusts the last vote once the reviewers have answered enough controls, which one small slice alone never has."""
+
+    def __init__(self, controls: int) -> None:
+        self.controls = controls
+
+    def fit(self, payload: dict[str, Any]) -> dict[str, Any]:
+        planted = sum(row[cell] for row in payload["controls"] for cell in ("tp", "fn", "tn", "fp"))
+        said = {vote["item"]: vote["supported"] for vote in payload["votes"]}
+        status = "trusted" if planted >= self.controls else "pending"
+        return {"decisions": [{"status": status, "supported": said[n]} for n in range(len(payload["items"]))]}
+
+    def cap(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"keep": [True] * len(items)}
+
+    def memory(
+        self, entries: list[dict[str, Any]], routes: list[dict[str, Any]], gates: list[list[bool]] | None = None
+    ) -> dict[str, Any]:
+        return {"entries": [None] * len(entries), "gates": [{"applies": False} for _ in gates or []]}
+
+
+def guessing_cache(task: str, request: dict[str, Any]) -> dict[str, Any]:
+    """`exact_claim` answers a miss with the majority of the labels it holds, the other arms only serve exact hits."""
+
+    def replay(one: dict[str, Any]) -> dict[str, Any]:
+        held: dict[tuple[str, str], int] = {}
+        answers: dict[str, list[int | None]] = {arm: [] for arm in one["arms"]}
+        for event in one["events"]:
+            key = (event["claim"], event["evidence"])
+            if event["op"] == "put":
+                held[key] = event["label"]
+                continue
+            guess = int(2 * sum(held.values()) > len(held)) if held else None
+            for arm in one["arms"]:
+                answers[arm].append(held.get(key, guess if arm == "exact_claim" else None))
+        return {"answers": answers}
+
+    if task == "memory_batch":
+        return {"replies": [replay(one) for one in request["requests"]]}
+    return replay(request)
+
+
+MemoryPool = dict[str, list[Claim]]
+NAMES = ("a", "b", "c", "d")
+
+
+def memory_pool() -> MemoryPool:
+    return {name: [Claim(name, n, 0, 0, 0.1, n) for n in range(600)] for name in NAMES}
+
+
+def relabelled(pool: MemoryPool, part: str, share: float = 1.0) -> MemoryPool:
+    changed = {(c.name, claim.index) for c in split(pool, 0) for claim in getattr(c, part)}
+    rng = random.Random(f"{part}:{share}")
+    return {
+        name: [replace(c, label=1) if (name, c.index) in changed and rng.random() < share else c for c in claims]
+        for name, claims in pool.items()
+    }
+
+
+def memory_run(
+    monkeypatch: pytest.MonkeyPatch, out: Path, pool: MemoryPool, controls: int = 40, rival: Any = guessing_cache
+) -> dict[str, Any]:
+    rows = {(name, c.index): (f"Row {c.index} is open.", f"claim {c.index}") for name in pool for c in pool[name]}
+    monkeypatch.setattr(compare, "pool", lambda smoke: pool)
+    monkeypatch.setattr(compare, "seeds_for", lambda smoke: (0,))
+    monkeypatch.setattr(devtext, "load", lambda *args: rows)
+    monkeypatch.setattr(h2h_memory, "LumenCli", lambda binary: MemoryCli(controls))
+    monkeypatch.setattr(h2h_memory, "lumen_server", lambda binary, ingest: contextlib.nullcontext())
+    monkeypatch.setattr(h2h_memory, "Checker", lambda server: lambda claim, evidence: 1)
+    result: dict[str, Any] = h2h_memory.run("lumen", out, False, rival)["comparisons"][0]
+    return result
+
+
+def chosen_on(result: dict[str, Any]) -> tuple[Any, ...]:
+    return result["best_rival"], [(r["name"], r["selection"], r["selection_safety"]) for r in result["rivals"]]
+
+
+def by_name(result: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(r for r in result["rivals"] if r["name"] == name)
+
+
+def test_no_report_label_can_change_the_selected_memory_variant(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pool = memory_pool()
+    first = memory_run(monkeypatch, tmp_path / "first", pool)
+    assert first["best_rival"] == "gptcache_exact_claim"
+    assert by_name(first, "gptcache_exact_claim")["safe"]
+
+    for share in (1.0, 0.5, 0.1):
+        other = memory_run(monkeypatch, tmp_path / str(share), relabelled(pool, "stream", share))
+        assert chosen_on(other) == chosen_on(first)
+        assert [r["value"] for r in other["rivals"]] != [r["value"] for r in first["rivals"]]
+
+    flipped = memory_run(monkeypatch, tmp_path / "flipped", relabelled(pool, "stream"))
+    assert not by_name(flipped, "gptcache_exact_claim")["safe"]
+    assert flipped["best_rival"] == "gptcache_exact_claim"
+
+
+def test_the_selected_memory_variant_follows_the_selection_labels(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    result = memory_run(monkeypatch, tmp_path, relabelled(memory_pool(), "holdout"))
+    arm = by_name(result, "gptcache_exact_claim")
+    assert arm["safe"] and arm["selection_safety"]["stale"] > h2h_memory.STALE
+    assert result["best_rival"] == "gptcache_exact_claim_evidence"
+
+
+def test_the_selection_simulation_is_given_no_report_claim(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    pool = memory_pool()
+    report = {(c.name, claim.index) for c in split(pool, 0) for claim in c.stream}
+    given: list[tuple[int, set[tuple[str, int]]]] = []
+
+    def watched(collections: Any, *args: Any) -> Any:
+        held = {(c.name, claim.index) for c in collections for part in (c.stream, c.holdout, c.eval) for claim in part}
+        given.append((len(collections), held))
+        return pipeline.simulate(collections, *args)
+
+    monkeypatch.setattr(h2h_memory, "simulate", watched)
+    memory_run(monkeypatch, tmp_path, pool)
+
+    selection = [held for count, held in given if count == len(NAMES)]
+    assert len(selection) == 1 and selection[0] and not selection[0] & report
+    assert sum(count == 1 for count, _ in given) == len(NAMES)
+
+
+def test_no_trusted_selection_label_is_not_measured(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    result = memory_run(monkeypatch, tmp_path, memory_pool(), controls=10**6)
+    assert result["best_rival"] is None and result["delta"] is None
+    assert {r["status"] for r in result["rivals"]} == {compare.NOT_MEASURED}
+
+
+def test_the_memory_headline_can_be_recomputed_from_the_items(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    result = memory_run(monkeypatch, tmp_path, relabelled(memory_pool(), "stream", 0.5))
+    items = common.read_json(tmp_path / "memory-items.json")["items"]
+    best = result["best_rival"].removeprefix("gptcache_")
+
+    def share(side: str, arm: str, kept: str, served: bool) -> float:
+        found = []
+        for part in (p for p in items if p["side"] == side):
+            for n, flag in enumerate(part[kept]):
+                if flag == "1":
+                    wrong = part["wrong"][arm][n] == "1"
+                    found.append(wrong and (not served or part["served"][arm][n] == "1"))
+        return float(sum(found) / len(found))
+
+    assert share("report", "lumen", "known", False) == pytest.approx(result["lumen"]["value"])
+    for arm in h2h_memory.ARMS:
+        rival = by_name(result, f"gptcache_{arm}")
+        assert share("report", arm, "known", False) == pytest.approx(rival["value"])
+        assert share("report", arm, "edited", True) == pytest.approx(rival["safety"]["stale"])
+        assert share("selection", arm, "known", False) == pytest.approx(rival["selection"])
+        assert share("selection", arm, "edited", True) == pytest.approx(rival["selection_safety"]["stale"])
+    assert result["delta"] == pytest.approx(
+        share("report", best, "known", False) - share("report", "lumen", "known", False)
+    )
+    assert h2h_memory.score(items)["draws"] == result["draws"]
+    assert sum(len(p["known"]) for p in items if p["side"] == "report") == result["secondary"]["repeats"]
+    for part in items:
+        assert {len(part[k]) for k in ("known", "edited")} == {len(part["claims"].split())}
+
+
+def test_the_selection_verdict_on_safety_only_binds_arms_that_carry_one() -> None:
+    arms: list[dict[str, Any]] = [
+        {"name": "a", "status": "ok", "value": 0.1, "selection": 0.1, "safe": True},
+        {"name": "b", "status": "ok", "value": 0.1, "selection": 0.0, "safe": False},
+    ]
+    best = stats.best_rival(arms, False)
+    assert best is not None and best["name"] == "a"
+    marked = [{**arms[0], "selection_safe": False}, {**arms[1], "selection_safe": True}]
+    best = stats.best_rival(marked, False)
+    assert best is not None and best["name"] == "b"
+
+
+def test_every_other_committed_comparison_keeps_its_rival_under_the_old_rule() -> None:
+    found = {name: c for name, c in verdict.load(ROOT / common.RESULTS).items() if name != "H-E" and c["best_rival"]}
+    assert len(found) == 8
+    for c in found.values():
+        ran = [r for r in c["rivals"] if r["status"] == "ok"]
+        assert not any("selection_safe" in r for r in ran)
+        sign = 1 if c["primary"]["higher_is_better"] else -1
+        old = max(
+            [r for r in ran if r.get("safe", True)] or ran, key=lambda r: sign * float(r.get("selection", r["value"]))
+        )
+        best = stats.best_rival(c["rivals"], c["primary"]["higher_is_better"])
+        assert best is not None and best["name"] == old["name"] == c["best_rival"]
+
+
+def test_the_memory_job_alone_runs_the_same_steps_as_the_full_run() -> None:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    alone = jobs["memory-alone"]
+    assert alone["steps"] == jobs["compare"]["steps"]
+    full = [row for row in jobs["compare"]["strategy"]["matrix"]["include"] if row["job"] == "memory"]
+    assert alone["strategy"]["matrix"]["include"] == full
+    for name in ("cap", "conformance", "compare"):
+        assert jobs[name]["if"] == "inputs.only != 'memory'"
+    assert "inputs.only != 'memory'" in jobs["adapter-combine"]["if"]
+    assert alone["if"] == "inputs.only == 'memory'"
+    assert "memory-alone" in jobs["verdict"]["needs"]
 
 
 class Kills:
