@@ -200,6 +200,14 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
     #[command(about = "Stored artefacts with their gate reports, and recent learning events")]
     Artefacts,
     #[command(
+        about = "Count what went wrong on this deployment, without any text",
+        long_about = "Count disagreements by routing target, rejected claims by trusted label and abstentions by reason, and print them as JSON. The database is opened read-only and the output holds integers only. routed counts a disagreement once per target, so it can sum to more than disagreements. Exit codes: 0 done, 2 input error."
+    )]
+    Failures {
+        #[arg(long, help = "Count one collection only, by id")]
+        collection: Option<String>,
+    },
+    #[command(
         about = "Horvitz-Thompson and active-inference estimates from JSONL units",
         long_about = "Horvitz-Thompson and active-inference estimates from JSONL units, printed as JSON.
 
@@ -670,6 +678,12 @@ pub fn labels_report(store: &Store, args: &LabelsArgs) -> Result<Value> {
         report.labels.clear();
     }
     Ok(serde_json::to_value(report)?)
+}
+
+pub fn failures(db: &Path, collection: Option<&str>) -> Result<Value> {
+    anyhow::ensure!(db.is_file(), "no database at {}", db.display());
+    let store = Store::open_read_only(db)?;
+    Ok(serde_json::to_value(store.failure_counts(collection)?)?)
 }
 
 pub fn print(result: Result<Value>) -> Result<()> {

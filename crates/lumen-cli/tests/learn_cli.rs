@@ -201,3 +201,140 @@ fn recipe_stages_the_shipped_file_lists_it_and_refuses_a_bad_one() {
     assert_eq!(refused.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&refused.stderr).contains("not a recipe"));
 }
+
+const MARKER: &str = "zzmarker";
+
+fn failing_deployment(dir: &std::path::Path) {
+    let store = lumen_store::Store::open(&dir.join("lumen.db")).unwrap();
+    let collection = store
+        .create_collection(
+            &format!("{MARKER}-collection"),
+            lumen_core::types::LlmPolicy::default(),
+        )
+        .unwrap();
+    let trace: lumen_store::TraceRecord = serde_json::from_value(json!({
+        "id": format!("{MARKER}-trace"), "collection_id": collection.id, "index_id": null,
+        "kind": "answer", "origin": "api", "query": format!("{MARKER} query"),
+        "answer": format!("{MARKER} answer"), "abstained": true, "confidence": null,
+        "coverage": null, "top_score": null, "generator": null,
+        "timings": lumen_core::events::StageTimings::default(), "hits": [], "sources": [],
+        "claims": [], "abstain": { "reason": "no_evidence", "message": MARKER },
+        "status": null, "shown_answer": null, "created_at": 1
+    }))
+    .unwrap();
+    let claim = lumen_store::ClaimRecord::new(
+        lumen_store::ClaimDraft {
+            trace_id: trace.id.clone(),
+            collection_id: Some(collection.id),
+            sentence_index: 0,
+            claim_text: format!("{MARKER} claim"),
+            evidence: vec![lumen_store::ClaimEvidence::new(MARKER, None, 0, 8, MARKER)],
+            verdict: "unsupported".into(),
+            score: 0.1,
+            scores: json!({}),
+            model_id: "m".into(),
+            backend: "fast".into(),
+            probability: 0.1,
+            disagreement: false,
+            created_at: 1,
+        },
+        &lumen_store::Sampling::default(),
+    );
+    store
+        .insert_trace_with_claims(&trace, std::slice::from_ref(&claim))
+        .unwrap();
+    store.close().unwrap();
+}
+
+fn failures(dir: &std::path::Path) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_lumen"))
+        .args(["learn", "failures", "--data-dir", dir.to_str().unwrap()])
+        .output()
+        .unwrap()
+}
+
+fn database_files(dir: &std::path::Path) -> Vec<Option<Vec<u8>>> {
+    ["lumen.db", "lumen.db-wal", "lumen.db-shm"]
+        .iter()
+        .map(|name| std::fs::read(dir.join(name)).ok())
+        .collect()
+}
+
+fn leaves_are_integers(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => map.values().all(leaves_are_integers),
+        other => other.is_u64(),
+    }
+}
+
+#[test]
+fn learn_failures_prints_no_text() {
+    let dir = tempfile::tempdir().unwrap();
+    failing_deployment(dir.path());
+    let out = failures(dir.path());
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(!text.contains(MARKER), "{text}");
+    let body: Value = serde_json::from_str(&text).unwrap();
+    assert!(leaves_are_integers(&body), "{body}");
+    assert_eq!(body["rejected_claims"]["unlabelled"], 1);
+    assert_eq!(body["abstentions"]["no_evidence"], 1);
+    assert_eq!(body["routed"]["checker"], 0);
+}
+
+#[test]
+fn learn_failures_leaves_the_database_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    failing_deployment(dir.path());
+    let closed = database_files(dir.path());
+    assert!(failures(dir.path()).status.success());
+    let after = database_files(dir.path());
+    assert_eq!(after[0], closed[0]);
+    assert!(after[1].as_ref().is_none_or(|wal| wal.is_empty()));
+
+    let server = lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap();
+    server
+        .create_collection("second", lumen_core::types::LlmPolicy::default())
+        .unwrap();
+    let running = database_files(dir.path());
+    assert!(running[1].as_ref().is_some_and(|wal| !wal.is_empty()));
+    assert!(failures(dir.path()).status.success());
+    assert_eq!(database_files(dir.path()), running);
+    server.close().unwrap();
+
+    {
+        let dir = tempfile::tempdir().unwrap();
+        failing_deployment(dir.path());
+        let db = dir.path().join("lumen.db");
+        let before = std::fs::read(&db).unwrap();
+        let writable = std::fs::metadata(&db).unwrap().permissions();
+        let mut read_only = writable.clone();
+        read_only.set_readonly(true);
+        std::fs::set_permissions(&db, read_only).unwrap();
+        let out = failures(dir.path());
+        std::fs::set_permissions(&db, writable).unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(std::fs::read(&db).unwrap(), before);
+    }
+}
+
+#[test]
+fn learn_failures_rejects_an_old_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    failing_deployment(dir.path());
+    let db = dir.path().join("lumen.db");
+    let mut bytes = std::fs::read(&db).unwrap();
+    bytes[60..64].copy_from_slice(&2u32.to_be_bytes());
+    std::fs::write(&db, bytes).unwrap();
+    let out = failures(dir.path());
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("run lumen serve once"));
+}
