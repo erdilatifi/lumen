@@ -260,6 +260,13 @@ fn database_files(dir: &std::path::Path) -> Vec<Option<Vec<u8>>> {
         .collect()
 }
 
+const WAL_INDEX_READ_MARKS: std::ops::Range<usize> = 100..120;
+
+fn without_read_marks(mut files: Vec<Option<Vec<u8>>>) -> Vec<Option<Vec<u8>>> {
+    files[2].as_mut().unwrap()[WAL_INDEX_READ_MARKS].fill(0);
+    files
+}
+
 fn leaves_are_integers(value: &Value) -> bool {
     match value {
         Value::Object(map) => map.values().all(leaves_are_integers),
@@ -303,7 +310,10 @@ fn learn_failures_leaves_the_database_unchanged() {
     let running = database_files(dir.path());
     assert!(running[1].as_ref().is_some_and(|wal| !wal.is_empty()));
     assert!(failures(dir.path()).status.success());
-    assert_eq!(database_files(dir.path())[..2], running[..2]);
+    assert_eq!(
+        without_read_marks(database_files(dir.path())),
+        without_read_marks(running)
+    );
     server.close().unwrap();
 
     {
