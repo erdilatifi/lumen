@@ -201,7 +201,7 @@ INPUT is {\"calls\": [{\"settings\": {\"global_cut\"}, \"champion\", \"start\", 
     Artefacts,
     #[command(
         about = "Count what went wrong on this deployment, without any text",
-        long_about = "Count disagreements by routing target, rejected claims by trusted label and abstentions by reason, and print them as JSON. The database is opened read-only and the output holds integers only. routed counts a disagreement once per target, so it can sum to more than disagreements. Exit codes: 0 done, 2 input error."
+        long_about = "Count disagreements by routing target, rejected claims by trusted label and abstentions by reason, and print them as JSON. The database is opened read-only and the output holds integers only. routed counts a disagreement once per target, so it can sum to more than disagreements. The counts come from several reads, so a report taken while lumen serve writes can mix two moments. Exit codes: 0 done, 2 input error."
     )]
     Failures {
         #[arg(long, help = "Count one collection only, by id")]
