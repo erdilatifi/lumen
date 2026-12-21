@@ -13,7 +13,7 @@ Each package new to this repository was scanned with NVIDIA SkillSpector on 2026
 | GPTCache | 0.1.44 | MIT | https://github.com/zilliztech/GPTCache | it can run `pip install` through a shell for a missing module: the harness preinstalls what it uses, sets `PIP_NO_INDEX=1` and gives it an environment without pip or the dataset token |
 | LightGBM | 4.5.0 | MIT | https://github.com/microsoft/LightGBM | compiled binary: false positive |
 | Optuna | 5.1.0 | MIT | https://github.com/optuna/optuna | docstrings: false positives |
-| frouros | 0.9.0 | BSD-3-Clause | https://github.com/IFCA-Advanced-Computing/frouros | scanned 2026-12-21: nothing above low. It needs Python below 3.13, so it has its own environment (`requirements/suite.txt`) for the drift and recipe suites |
+| frouros | 0.9.0 | BSD-3-Clause | https://github.com/IFCA-Advanced-Computing/frouros | scanned 2026-12-21: one medium, `pickle.load` in a persistence helper the harness never calls. It needs Python below 3.13, so it has its own environment (`requirements/suite.txt`) for the drift and recipe suites |
 | Presidio analyzer, anonymizer | 2.2.366 | MIT | https://github.com/microsoft/presidio | nothing high or critical |
 | spaCy | 3.8.21 | MIT | https://github.com/explosion/spaCy | tests, packaging subprocesses, compiled binaries: false positives |
 | Faker | 40.69.0 | MIT | https://github.com/joke2k/faker | name lists and `eval` in its documentation builder: false positives |
