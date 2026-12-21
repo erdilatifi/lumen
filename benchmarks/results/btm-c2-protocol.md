@@ -1,6 +1,6 @@
 # C2 protocol: the teacher's one dev-B read
 
-Written on 2026-12-21, before any score of `btm-b4-teacher-s0` or of the four new noise seeds was seen. It fixes the details the preregistration leaves open and changes no rule.
+Written on 2026-12-21, before any score of `btm-b4-teacher-s0` or of the six new noise seeds was seen. It fixes the details the preregistration leaves open and changes no rule.
 
 ## Rules that bind
 
