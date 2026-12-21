@@ -232,7 +232,7 @@ def fields(args: argparse.Namespace, candidate: tiers.Candidate, seed: int, base
 
 def backend_extra(report: dict[str, Any]) -> dict[str, Any]:
     body = report["fingerprint_fields"]
-    base_id = body["base_id"] or "xsmall"
+    base_id = body["base_id"]
     return {
         "trained_on": {"profile": body["profile"], "accelerator": body["accelerator.name"]},
         "base_id": base_id,
@@ -241,8 +241,17 @@ def backend_extra(report: dict[str, Any]) -> dict[str, Any]:
         "rank": body["rank"],
         "precision": body["precision"],
         "fingerprint": report["fingerprint"],
-        "min_serving_class": tiers.MIN_CLASS[base_id],
+        "min_serving_class": tiers.MIN_CLASS[base_id] if base_id else tier_source.TIERS[-1],
     }
+
+
+def cmd_train_or_report(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter import train
+
+    try:
+        cmd_train(args)
+    except train.DoesNotFit as e:
+        sys.exit(f"lumen-lab: {e}")
 
 
 def cmd_train(args: argparse.Namespace) -> None:
@@ -388,7 +397,7 @@ def register(sub: Any) -> None:
     p.add_argument("--threads", type=int)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--allow-ineligible", action="store_true", help="train below 500 labels or 100 per class")
-    p.set_defaults(func=cmd_train)
+    p.set_defaults(func=cmd_train_or_report)
 
     p = inner.add_parser("parity-study", help="measure fp32 to int8 gaps of quantisation recipes on the base")
     p.add_argument("--base", required=True)

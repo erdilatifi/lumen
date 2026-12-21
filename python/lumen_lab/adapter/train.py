@@ -16,6 +16,10 @@ from lumen_lab.adapter.fisher import log_odds
 from lumen_lab.adapter.model import ALPHA, RANK, Adapter, Base, encode, prepare
 
 
+class DoesNotFit(RuntimeError):
+    pass
+
+
 @dataclass(frozen=True)
 class Settings:
     mode: str = "head"
@@ -287,10 +291,14 @@ def train_with_fallback(
     if settings.device != "cpu":
         reason = probe_cuda()
         if not reason:
+            import torch
+
             try:
                 base = load()
                 adapter, report = train(base, trusted, rehearsal, fisher_for(base), settings)
                 return base, adapter, report
+            except torch.cuda.OutOfMemoryError as e:
+                raise DoesNotFit(f"does not fit in GPU memory: {e}") from e
             except (RuntimeError, AssertionError) as e:
                 reason = str(e)
         print(f"lumen-lab: CUDA training failed ({reason}); training on the CPU", file=sys.stderr)

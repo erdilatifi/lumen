@@ -350,6 +350,9 @@ mod tests {
         assert!(!needs_check(&record));
         record.base_id = Some("small".into());
         assert!(needs_check(&record));
+        record.base_id = None;
+        record.min_serving_class = Some("server".into());
+        assert!(needs_check(&record));
     }
 
     #[test]

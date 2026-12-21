@@ -19,7 +19,35 @@ SMOKE_LABELS = 64
 
 
 def cmd_smoke(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter import train
+
     started = time.monotonic()
+    try:
+        report = smoke_report(args)
+    except train.DoesNotFit as e:
+        run.write_json(
+            Path(args.out),
+            {"kind": "smoke", "tier": args.tier, "seed": args.seed, "labels": args.count, "does_not_fit": str(e)},
+        )
+        return
+    run.write_json(
+        Path(args.out),
+        {
+            "kind": "smoke",
+            "tier": args.tier,
+            "seed": args.seed,
+            "labels": args.count,
+            "seconds": round(time.monotonic() - started, 2),
+            "peak_rss_bytes": report["peak_rss_bytes"],
+            "peak_gpu_bytes": report.get("peak_gpu_bytes"),
+            "device": report["device"],
+            "fingerprint": report["fingerprint"],
+            "trainable_parameters": report["trainable_parameters"],
+        },
+    )
+
+
+def smoke_report(args: argparse.Namespace) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         labels = Path(tmp) / "smoke.jsonl"
         labels.write_text("".join(json.dumps(r) + "\n" for r in run.synthetic(args.count, args.seed)), encoding="utf-8")
@@ -36,22 +64,8 @@ def cmd_smoke(args: argparse.Namespace) -> None:
                 ["learn", "train", "--data", str(labels), "--allow-ineligible", "--report", str(report_path), *given]
             )
         )
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-    run.write_json(
-        Path(args.out),
-        {
-            "kind": "smoke",
-            "tier": args.tier,
-            "seed": args.seed,
-            "labels": args.count,
-            "seconds": round(time.monotonic() - started, 2),
-            "peak_rss_bytes": report["peak_rss_bytes"],
-            "peak_gpu_bytes": report.get("peak_gpu_bytes"),
-            "device": report["device"],
-            "fingerprint": report["fingerprint"],
-            "trainable_parameters": report["trainable_parameters"],
-        },
-    )
+        found: dict[str, Any] = json.loads(report_path.read_text(encoding="utf-8"))
+    return found
 
 
 def cmd_run(args: argparse.Namespace) -> None:

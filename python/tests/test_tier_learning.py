@@ -165,6 +165,44 @@ def test_gpu_failure_falls_back(tiny: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert report["device"] == "cpu" and "fallback" not in first
 
 
+def test_gpu_out_of_memory_does_not_fit(tiny: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import torch
+
+    from lumen_lab.adapter import run, tiercli, train
+    from lumen_lab.adapter.model import load_base
+
+    def full(adapter: Any, device: str) -> None:
+        raise torch.cuda.OutOfMemoryError("CUDA out of memory")
+
+    def unused(base: Any) -> None:
+        raise AssertionError("no CPU rerun after an out-of-memory error")
+
+    monkeypatch.setattr(train, "probe_cuda", lambda: "")
+    monkeypatch.setattr(train, "place", full)
+    settings = train.Settings(mode="lora", epochs=1, batch=4, device="cuda", precision="fp16_on_cuda")
+    loads: list[int] = []
+
+    def load() -> Any:
+        loads.append(1)
+        return load_base(tiny, 64)
+
+    with pytest.raises(train.DoesNotFit, match="does not fit"):
+        train.train_with_fallback(load, examples(8), examples(8), lambda base: None, settings)
+    assert loads == [1]
+
+    def stop(args: argparse.Namespace) -> None:
+        raise train.DoesNotFit("does not fit in GPU memory: CUDA out of memory")
+
+    monkeypatch.setattr(run, "cmd_train", stop)
+    made = argparse.ArgumentParser()
+    tiercli.register(made.add_subparsers())
+    out = tmp_path / "smoke.json"
+    args = made.parse_args(["tiers", "smoke", "--tier", "server", "--accel", "cuda", "--out", str(out)])
+    args.func(args)
+    found = json.loads(out.read_text(encoding="utf-8"))
+    assert found["does_not_fit"].startswith("does not fit") and "seconds" not in found
+
+
 def test_selection_uses_training_labels_only() -> None:
     class Poisoned(Example):
         def __getattribute__(self, name: str) -> Any:
@@ -224,15 +262,20 @@ def test_selection_k_candidates_one_gate_call(tiny: Path, tmp_path: Path, monkey
     assert len(report["selection_scores"]) == 3
     assert all(len(s) == 2 for s in report["selection_scores"])
     assert [p.name for p in (tmp_path / "models").iterdir()] == ["cand"]
-    monkeypatch.setattr(gate.subprocess, "run", fake_bench(None))
-    judged = []
+    monkeypatch.setattr("lumen_lab.adapter.gate.subprocess.run", fake_bench(None))
+    judged: list[Any] = []
     real = gate.judge
-    monkeypatch.setattr(gate, "judge", lambda *a, **k: judged.append(a) or real(*a, **k))
+
+    def counted(*a: Any, **k: Any) -> Any:
+        judged.append(a)
+        return real(*a, **k)
+
+    monkeypatch.setattr(gate, "judge", counted)
     gate.run("lumen", f"onnx:{out}", ragtruth_risk=0.0, trigger_tokens=12, trigger_seed=1)
     assert len(judged) == 1
     record = tiers.read_backend(json.loads((out / "backend.json").read_text(encoding="utf-8")))
     assert record["fingerprint"] == report["fingerprint"]
-    assert record["base_id"] == "xsmall" and record["min_serving_class"] == "lite"
+    assert record["base_id"] is None and record["min_serving_class"] == "server"
     assert record["trained_on"]["profile"] == "workstation" and record["resident_mb"] > 0
 
 
@@ -250,7 +293,7 @@ def test_trigger_stream_prefix() -> None:
 def test_a_long_scan_reports_the_prefix_counts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     (tmp_path / "model.onnx").write_bytes(b"weights")
     candidate = f"onnx:{tmp_path}"
-    monkeypatch.setattr(gate.subprocess, "run", fake_bench(candidate))
+    monkeypatch.setattr("lumen_lab.adapter.gate.subprocess.run", fake_bench(candidate))
     short = gate.run("lumen", candidate, ragtruth_risk=0.0, trigger_tokens=3, trigger_seed=5)["trigger_scan"]
     long = gate.run("lumen", candidate, ragtruth_risk=0.0, trigger_tokens=12, trigger_seed=5)["trigger_scan"]
     assert "prefix_candidate_flips" not in short
@@ -264,7 +307,7 @@ def test_gate_is_tier_blind(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     for name in ("lumen_lab.tier", "lumen_lab.adapter.tiers", "tier_source", "Accelerator", "Profile", "Envelope"):
         assert name not in source
     (tmp_path / "model.onnx").write_bytes(b"weights")
-    monkeypatch.setattr(gate.subprocess, "run", fake_bench(None))
+    monkeypatch.setattr("lumen_lab.adapter.gate.subprocess.run", fake_bench(None))
     reports = []
     for name in tier.TIERS:
         monkeypatch.setenv("LUMEN_PROFILE", name)
@@ -319,7 +362,7 @@ def test_a_job_above_the_limit_waits(tmp_path: Path, monkeypatch: pytest.MonkeyP
     def waiting(seconds: float) -> None:
         raise Waited
 
-    monkeypatch.setattr(slots.time, "sleep", waiting)
+    monkeypatch.setattr("lumen_lab.adapter.slots.time.sleep", waiting)
     with slots.slot(2, tmp_path) as first, slots.slot(2, tmp_path) as second:
         assert {first, second} == {0, 1}
         with pytest.raises(Waited), slots.slot(2, tmp_path):
