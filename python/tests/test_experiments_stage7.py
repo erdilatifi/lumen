@@ -813,10 +813,12 @@ SCORED_WORKFLOWS = (
     "capeval-linux.yml",
     "drift-recipe.yml",
     "learnsim-linux.yml",
+    "machine-checks.yml",
     "pii-linux.yml",
     "recipe-linux.yml",
     "release-risk.yml",
     "verify-accuracy.yml",
+    "verify-speed.yml",
 )
 
 EXEMPT_WORKFLOWS = {
@@ -824,7 +826,6 @@ EXEMPT_WORKFLOWS = {
     "eval-gate.yml": "merge gate on pull requests, not an experiment",
     "capeval-memory.yml": "memory measurement that no preregistration judges",
     "load.yml": "load measurement that no preregistration judges",
-    "machine-checks.yml": "machine checks that no preregistration judges",
     "btm-b1.yml": "latency of candidate models, feeds trainmcp submit",
     "btm-b2-data.yml": "data preparation",
     "btm-b3-data.yml": "data preparation",
@@ -838,7 +839,6 @@ EXEMPT_WORKFLOWS = {
     "release-please.yml": "release automation",
     "release.yml": "release build",
     "verify-docker.yml": "container smoke test",
-    "verify-speed.yml": "latency gate that no preregistration judges",
 }
 
 
