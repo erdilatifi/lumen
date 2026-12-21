@@ -70,7 +70,7 @@ Mean regret (lower is better) over 30 seeds after 5, 10, 20 and 40 evaluations, 
 
 ### Recorded surface
 
-Invalid under the preregistered rule: recorded: the start is already at the optimum. All 243 recorded recipes gave the same stream objective, 0.00319, so there is no headroom to search and no arm was scored. This suite therefore says nothing about recipe search on the recorded data.
+Invalid under the preregistered rule: recorded: the start is already at the optimum. All 243 recorded recipes gave the same stream objective, 0.00319, so there is no headroom to search and no arm was scored. This suite therefore says nothing about recipe search on the recorded data. The sim-holdout objective is constant too (0.00316 for every recipe). This matches the committed finding on the same shards and learner in [`../recipe/README.md`](../recipe/README.md) (run 49906284941, `headroom.json`): every H8 cell met its target before any label, because the `l1` arm has no headroom there. This run did not measure that cause again; a recorded surface with headroom needs other shards or another learner.
 
 ### Noisy surface
 
