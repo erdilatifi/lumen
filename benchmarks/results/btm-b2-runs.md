@@ -114,3 +114,32 @@ INT8 parity of the teacher and the six noise seeds, 136 validation pairs, as pri
 | `fp32/config.json` | 927 | `981c0d8cf81d2f4e510a4c48e20c60861f72eca9c9a0ec864b2953c2c05d78d2` |
 
 `train.json` copies the job as planned, so its `"finished": false` means the job was not finished before this kernel; the code now lists the teacher as finished, so no later push retrains it from `-r3`'s step-23,191 state; the outcome line in the log and the parity record mark the finished run. The `size` column of `kaggle kernels files` is not the file size (it shows 877 to 918 for every file); the byte counts above are from the downloaded files.
+
+## C2: the teacher's dev-B read (2026-12-21)
+
+Measured, under the rules fixed beforehand in [btm-c2-protocol.md](btm-c2-protocol.md). One dev read, aggrefact run 50700329918, engine `lumen@c81c265`, logged in `benchmarks/aggrefact/reads.jsonl`. Every one of the 9,585 dev claims was scored with no error for each of the seven checkpoints, so the 3,835 dev-B claims match B2's. Scores: [btm-c2-teacher.json](btm-c2-teacher.json); the teacher's per-claim scores: [btm-c2-teacher-items.jsonl](btm-c2-teacher-items.jsonl).
+
+**Result: the teacher misses the preregistered bar.** Supported cut fitted on dev-A: 0.633825.
+
+| bar (P-B4 and the 2026-12-14 addendum) | needed | measured (`score_b2.py`) | recomputed (`recompute_c2.py`) | |
+| --- | ---: | ---: | ---: | --- |
+| dev-B average balanced accuracy | at least 74.0 | 70.26 | 70.2587 | miss |
+| dev-B AUROC | at least 0.812 | 0.7382 | 0.738221 | miss |
+| swaps at the dev-A cut | at least 101 of 106 | not measured | | open |
+| human labels at the dev-A cut | at least 94 of 100 | not measured | | open |
+
+- The floors were not run: the laptop had 603 MB of 5.8 GB free, and the teacher peaks at 1.8 GB (B1). They cannot turn the miss into a pass. P-B4's RAGTruth risk floor is not measured in C2 either.
+- For reference, on the same dev claims: shipped default 65.8, HHEM-2.1-Open 69.5, MiniCheck-RoBERTa-L 70.6. The teacher is 1.88 points above arm G's four-seed base mean (68.38), and below MiniCheck-RoBERTa-L.
+- Kept and caught per subset at the cut (percent of supported claims called supported, and of unsupported claims caught): AggreFact-CNN 72.3 / 38.9, AggreFact-XSum 73.9 / 75.3, ClaimVerify 82.6 / 59.4, ExpertQA 43.7 / 61.0, FactCheck-GPT 54.1 / 92.9, Lfqa 79.9 / 87.6, RAGTruth 77.3 / 65.1, Reveal 87.1 / 90.2, TofuEval-MediaS 86.4 / 43.4, TofuEval-MeetB 86.4 / 52.9, Wice 48.9 / 86.3.
+
+**Four-seed noise tolerance (addendum of 2026-12-15).** Mean dev-B balanced accuracy of seeds 0 to 3, each at its own dev-A cut:
+
+| flip rate | seeds 0, 1, 2, 3 | mean | loss against 0% |
+| --- | --- | ---: | ---: |
+| 0% | 68.60, 67.96, 68.64, 68.30 | 68.38 | |
+| 3% | 68.92, 68.13, 68.97, 68.76 | 68.70 | -0.32 |
+| 6% | 68.65, 68.18, 69.47, 69.29 | 68.90 | -0.52 |
+
+Both losses are under 0.5 points (both are gains), so the four-seed tolerance is 6%. The binding tolerance is the lower of the two-seed and four-seed figures, 6%. That is above 4.52%, so P-B3 still passes.
+
+**What the rule says next.** The teacher may not be distilled, so C3 does not start. B3's one redesign is spent. B4's one second data round is allowed only if an audit of 100 sampled teacher errors puts at least 40% of them in one family. After that round, the teacher is retrained once. A second miss stops the track and goes to the owner. None of this has started.
