@@ -281,6 +281,8 @@ jobs:
         run: uv run pytest -q tests/test_schemas.py
       - name: Reference data audit, append-only log and preregistered held-out reads since the freeze
         run: uv run lumen-lab reference-audit --against 5466de4ad8f78eda21f191768ee25b293041f8fb
+      - name: Experiment log is valid
+        run: uv run lumen-lab experiments validate
       - name: README claims link a ledger row or a test
         run: uv run lumen-lab check-readme
       - name: Every claim keeps its evidence (ledger files, launch drafts, limits page, claims audit)

@@ -139,7 +139,6 @@ def commit_all(repo: Path, message: str) -> str:
     return git(repo, "rev-parse", "HEAD")
 
 
-@PR71
 def test_constants_match_the_design() -> None:
     m = ex()
     assert m.OUTCOMES == ("promoted", "rejected", "inconclusive", "not_run")
@@ -161,7 +160,6 @@ def test_constants_match_the_design() -> None:
     assert m.DEFAULT_FILE == LOG
 
 
-@PR71
 def test_routed_subsystems_are_the_rust_routing_targets() -> None:
     source = (ROOT / "crates" / "lumen-stats" / "src" / "memory.rs").read_text(encoding="utf-8")
     body = re.search(r"pub enum Target \{([^}]*)\}", source)
@@ -171,7 +169,6 @@ def test_routed_subsystems_are_the_rust_routing_targets() -> None:
     assert snake == set(ex().ROUTED)
 
 
-@PR71
 def test_a_valid_row_parses_to_the_same_values() -> None:
     r = row(
         config={"path": "c.json", "sha256": SHA},
@@ -211,14 +208,12 @@ BAD_ROWS: list[tuple[str, dict[str, Any]]] = [
 ]
 
 
-@PR71
 @pytest.mark.parametrize(("name", "over"), BAD_ROWS, ids=[n for n, _ in BAD_ROWS])
 def test_bad_rows_are_refused(name: str, over: dict[str, Any]) -> None:
     with pytest.raises(ex().ExperimentError):
         ex().parse_row(line(row(**over)), 3)
 
 
-@PR71
 def test_extra_missing_and_non_finite_values_are_refused() -> None:
     m = ex()
     extra = row()
@@ -235,7 +230,6 @@ def test_extra_missing_and_non_finite_values_are_refused() -> None:
         m.parse_row("{not json")
 
 
-@PR71
 def test_the_error_names_the_line() -> None:
     with pytest.raises(ex().ExperimentError) as error:
         ex().parse_row(line(row(outcome="passed")), 7)
@@ -243,7 +237,6 @@ def test_the_error_names_the_line() -> None:
     assert error.value.field == "outcome"
 
 
-@PR71
 def test_load_refuses_duplicate_and_descending_ids(repo: Path) -> None:
     m = ex()
     for ids in (["E0001", "E0001"], ["E0002", "E0001"]):
@@ -254,7 +247,6 @@ def test_load_refuses_duplicate_and_descending_ids(repo: Path) -> None:
     assert [r["id"] for r in m.load(path)] == ["E0001", "E0003"]
 
 
-@PR71
 def test_an_empty_log_is_valid_and_a_missing_one_is_not(repo: Path) -> None:
     m = ex()
     assert m.load(write_log(repo, [])) == []
@@ -262,7 +254,6 @@ def test_an_empty_log_is_valid_and_a_missing_one_is_not(repo: Path) -> None:
         m.load(repo / "nope.jsonl")
 
 
-@PR71
 def test_validate_names_missing_and_unsafe_paths(repo: Path) -> None:
     m = ex()
     assert m.validate([row()], repo) == []
@@ -273,7 +264,6 @@ def test_validate_names_missing_and_unsafe_paths(repo: Path) -> None:
     assert m.validate([row(prereg="docs/prereg/missing.md")], repo)
 
 
-@PR71
 @pytest.mark.parametrize("field", ["prereg", "holdout", "regression"])
 def test_a_promotion_needs_prereg_holdout_and_regression(repo: Path, field: str) -> None:
     m = ex()
@@ -281,13 +271,11 @@ def test_a_promotion_needs_prereg_holdout_and_regression(repo: Path, field: str)
     assert m.validate([promoted(**{field: None})], repo)
 
 
-@PR71
 @pytest.mark.parametrize("approver", [None, "", "Claude", "github-actions[bot]", "CI", "automated"])
 def test_a_promotion_needs_a_named_human_approver(repo: Path, approver: str | None) -> None:
     assert ex().validate([promoted(approver=approver)], repo)
 
 
-@PR71
 def test_inconclusive_is_a_valid_end_state(repo: Path) -> None:
     m = ex()
     r = row(outcome="inconclusive", result_files=[], reason="tie by construction")
@@ -295,7 +283,6 @@ def test_inconclusive_is_a_valid_end_state(repo: Path) -> None:
     assert m.validate([r], repo) == []
 
 
-@PR71
 def test_the_log_is_append_only() -> None:
     m = ex()
     a, b = line(row(id="E0001")), line(row(id="E0002"))
@@ -312,7 +299,6 @@ def test_the_log_is_append_only() -> None:
             m.check_append_only(old, new)
 
 
-@PR71
 def test_the_fingerprint_ignores_key_order_and_whitespace(tmp_path: Path) -> None:
     m = ex()
     one = tmp_path / "one.json"
@@ -327,7 +313,6 @@ def test_the_fingerprint_ignores_key_order_and_whitespace(tmp_path: Path) -> Non
     assert m.fingerprint(two).sha256 != fp.sha256
 
 
-@PR71
 @pytest.mark.parametrize(
     "text", ["[1, 2]", "{not json", '{"model": "m"}', '{"data": "d"}', '{"data": 1, "model": "m"}']
 )
@@ -340,7 +325,6 @@ def test_a_bad_config_is_refused(tmp_path: Path, text: str) -> None:
         ex().fingerprint(tmp_path / "missing.json")
 
 
-@PR71
 def test_a_repeat_needs_the_same_subsystem_config_data_and_model() -> None:
     m = ex()
     fp = m.Fingerprint(sha256=SHA, data="d", model="m")
@@ -360,7 +344,6 @@ def test_a_repeat_needs_the_same_subsystem_config_data_and_model() -> None:
         assert m.find_repeat([row(**changed)], "checker", fp) is None
 
 
-@PR71
 def test_near_repeats_warn_on_unknown_config_and_other_outcomes() -> None:
     m = ex()
     fp = m.Fingerprint(sha256=SHA, data="d", model="m")
@@ -370,7 +353,6 @@ def test_near_repeats_warn_on_unknown_config_and_other_outcomes() -> None:
     assert [r["id"] for r in m.near_repeats([unknown, tie, elsewhere], "checker", fp)] == ["E0001", "E0002"]
 
 
-@PR71
 def test_a_draft_row_is_valid_and_takes_the_next_id() -> None:
     m = ex()
     fp = m.Fingerprint(sha256=SHA, data="d", model="m")
@@ -403,7 +385,6 @@ def check_args(repo: Path, log: Path, config: Path, *more: str) -> list[str]:
     ]
 
 
-@PR71
 def test_check_passes_prints_the_draft_and_never_writes_the_log(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     m = ex()
     log = write_log(repo, [row()])
@@ -419,7 +400,6 @@ def test_check_passes_prints_the_draft_and_never_writes_the_log(repo: Path, caps
     assert log.read_bytes() == before
 
 
-@PR71
 def test_check_blocks_a_rejected_repeat(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     m = ex()
     config = write_config(repo)
@@ -433,7 +413,6 @@ def test_check_blocks_a_rejected_repeat(repo: Path, capsys: pytest.CaptureFixtur
     assert json.loads(captured.err.strip().splitlines()[-1]) == rejected
 
 
-@PR71
 def test_check_warns_but_passes_on_a_near_repeat(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     m = ex()
     config = write_config(repo)
@@ -443,7 +422,6 @@ def test_check_warns_but_passes_on_a_near_repeat(repo: Path, capsys: pytest.Capt
     assert "possible repeat: E0001 (rejected)" in capsys.readouterr().err
 
 
-@PR71
 def test_check_input_errors_exit_2(repo: Path) -> None:
     m = ex()
     log = write_log(repo, [row()])
@@ -457,7 +435,6 @@ def test_check_input_errors_exit_2(repo: Path) -> None:
     assert m.main(["check", "--config", str(config)]) == 2
 
 
-@PR71
 def test_a_rerun_needs_a_tracked_addendum_that_names_the_row(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     m = ex()
     git(repo, "init", "-q")
@@ -481,7 +458,6 @@ def test_a_rerun_needs_a_tracked_addendum_that_names_the_row(repo: Path, capsys:
     assert m.main(check_args(repo, log, config, "--rerun-of", "E0001", "--prereg", "docs/prereg/silent.md")) == 1
 
 
-@PR71
 def test_validate_cli_exit_codes(repo: Path) -> None:
     m = ex()
     log = write_log(repo, [row()])
@@ -491,7 +467,6 @@ def test_validate_cli_exit_codes(repo: Path) -> None:
     assert m.main(["validate", "--file", str(repo / "none.jsonl"), "--root", str(repo)]) == 2
 
 
-@PR71
 def test_lumen_lab_has_the_experiments_command(repo: Path) -> None:
     log = write_log(repo, [row()])
     done = subprocess.run(
@@ -503,7 +478,19 @@ def test_lumen_lab_has_the_experiments_command(repo: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
-@PR71
+def test_lumen_lab_experiments_ignores_a_global_option_named_experiments(repo: Path) -> None:
+    log = write_log(repo, [row()])
+    command = ["--url", "experiments", "experiments", "validate", "--file", str(log), "--root", str(repo)]
+    done = subprocess.run(
+        [sys.executable, "-m", "lumen_lab.cli", *command],
+        cwd=ROOT / "python",
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "valid: 1 rows"
+
+
 def test_the_committed_log_is_valid() -> None:
     m = ex()
     assert m.validate(m.load(LOG), ROOT) == []
@@ -772,6 +759,7 @@ def test_every_backfill_row_is_present() -> None:
 @PR73
 def test_backfill_rows_hold_no_guessed_promotion_or_config() -> None:
     rows = ex().load(LOG)[:25]
+    assert len(rows) == 25
     assert all(r["outcome"] != "promoted" for r in rows)
     assert all(r["config"] is None for r in rows)
     assert all(r["prereg"] or r["result_files"] for r in rows)

@@ -44,6 +44,7 @@ from lumen_lab import (
     evidence,
     exactmeasure,
     exactset,
+    experiments,
     external,
     gate,
     guardsets,
@@ -1664,6 +1665,10 @@ def cmd_span_gold_check(args: argparse.Namespace) -> None:
         print(f"{path}:{problem.line} {problem.item}: {problem.message}")
     print(f"{len(items)} items, {len({p.line for p in found})} with problems")
     sys.exit(1 if found else 0)
+
+
+def cmd_experiments(args: argparse.Namespace) -> None:
+    sys.exit(experiments.run(args))
 
 
 def cmd_export_eval_set(args: argparse.Namespace) -> None:
@@ -3355,6 +3360,10 @@ def main() -> None:
     p.add_argument("file")
     p.add_argument("--root", help="folder the span sources are relative to")
     p.set_defaults(func=cmd_span_gold_check)
+
+    p = sub.add_parser("experiments", help="the append-only experiment log")
+    for command in experiments.add_commands(p):
+        command.set_defaults(func=cmd_experiments)
 
     p = sub.add_parser("export-eval-set", help="write an eval set with its documents to one portable JSON bundle")
     p.add_argument("--collection", required=True)
