@@ -63,13 +63,13 @@ The 95% paired bootstrap interval of engine minus best rival has its lower bound
 
 At least 4,000 G test entities in the English stratum and all of TAB test. Before the run, a simulation on validation discordance must show at least 80% power for a difference of 0.03.
 
-Power here means the chance that the lower bound is above 0 when the true difference is 0.03. The full rule also asks for a point difference of at least 0.03, and at a true difference of exactly 0.03 the estimate falls below it about half the time, whatever the sample size. Both probabilities are reported for true differences of 0.03, 0.04 and 0.05.
+Power here means the chance that the lower bound is above 0 when the true difference is 0.03. The full rule also asks for a point difference of at least 0.03, and at a true difference of exactly 0.03 the estimate falls below it about half the time, whatever the sample size. Both probabilities are reported for true differences of 0.03, 0.04 and 0.05. When 1.96 standard errors exceed 0.03, a lower bound above 0 implies a point difference above 0.03, and the two probabilities are equal.
 
 The engine does not exist, so the discordance is taken between two rivals. TAB test has 127 documents and cannot be enlarged.
 
 ### Result on validation
 
-Measured on validation only, run 50832227319 at commit ff80d68. No test data exists yet.
+Measured on validation only, run 50832227319 at commit ff80d68. No test data exists yet. The numbers are in [`benchmarks/results/pii/validation/`](../../benchmarks/results/pii/validation/): `scores.json` for the run, `power-sensitivity.json` for the sizes and pairs below.
 
 The requirement is not met. With the two strongest rivals, 1,260 English G test documents and 127 TAB documents, the standard error of the primary difference is 0.0205.
 
@@ -79,7 +79,7 @@ The requirement is not met. With the two strongest rivals, 1,260 English G test 
 | 0.04 | 52% |
 | 0.05 | 70% |
 
-TAB sets the limit, so enlarging G does not repair it. With the same pair the standard error is 0.0045 on the G half alone and 0.0406 on the TAB half alone, and G sizes of 1,260, 5,040 and 20,000 documents give power of 33%, 34% and 34% at 0.03. Pairing the strongest rival with each of the next three gives 44% to 62% at 1,260 documents. G therefore stays at 1,400 documents.
+TAB sets the limit, so enlarging G does not repair it. With the same pair the standard error is 0.0045 on the G half alone and 0.0407 on the TAB half alone, and G sizes of 1,260, 5,040 and 20,000 documents give power of 33%, 33% and 33% at 0.03. Pairing the strongest rival with the third or the fourth instead of the second gives 57% or 43% at 1,260 documents. G therefore stays at 1,400 documents.
 
 The primary metric and the thresholds are unchanged. A true difference of about 0.06 is needed for 80% power with the strongest pair. A smaller true difference is likely to be reported as a miss.
 

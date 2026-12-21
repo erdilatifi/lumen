@@ -1,0 +1,104 @@
+{
+  "power": {
+    "proxy_pair": [
+      "gliner2-fastino",
+      "nvidia-gliner-pii"
+    ],
+    "sizes": [
+      1260,
+      127
+    ],
+    "standard_error": 0.0204530189696895,
+    "0.03": {
+      "lower_bound_above_zero": 0.3259,
+      "and_point_at_least_minimum": 0.3259
+    },
+    "0.04": {
+      "lower_bound_above_zero": 0.5151,
+      "and_point_at_least_minimum": 0.5151
+    },
+    "0.05": {
+      "lower_bound_above_zero": 0.6984,
+      "and_point_at_least_minimum": 0.6984
+    }
+  },
+  "power_sensitivity": {
+    "g_documents": {
+      "1260": {
+        "lower_bound_above_zero": 0.3259,
+        "and_point_at_least_minimum": 0.3259
+      },
+      "5040": {
+        "lower_bound_above_zero": 0.3307,
+        "and_point_at_least_minimum": 0.3307
+      },
+      "20000": {
+        "lower_bound_above_zero": 0.332,
+        "and_point_at_least_minimum": 0.332
+      }
+    },
+    "half_alone_standard_error": {
+      "g": 0.004505288361872383,
+      "tab": 0.04071689631176686
+    },
+    "best_with": {
+      "nvidia-gliner-pii": {
+        "sizes": [
+          1260,
+          127
+        ],
+        "standard_error": 0.0204530189696895,
+        "0.03": {
+          "lower_bound_above_zero": 0.3259,
+          "and_point_at_least_minimum": 0.3259
+        },
+        "0.04": {
+          "lower_bound_above_zero": 0.5151,
+          "and_point_at_least_minimum": 0.5151
+        },
+        "0.05": {
+          "lower_bound_above_zero": 0.6984,
+          "and_point_at_least_minimum": 0.6984
+        }
+      },
+      "openmed-pii-small": {
+        "sizes": [
+          1260,
+          127
+        ],
+        "standard_error": 0.014117383273710248,
+        "0.03": {
+          "lower_bound_above_zero": 0.5714,
+          "and_point_at_least_minimum": 0.5092
+        },
+        "0.04": {
+          "lower_bound_above_zero": 0.8041,
+          "and_point_at_least_minimum": 0.7561
+        },
+        "0.05": {
+          "lower_bound_above_zero": 0.9403,
+          "and_point_at_least_minimum": 0.9207
+        }
+      },
+      "gliner-pii-edge": {
+        "sizes": [
+          1260,
+          127
+        ],
+        "standard_error": 0.016955974143217558,
+        "0.03": {
+          "lower_bound_above_zero": 0.4322,
+          "and_point_at_least_minimum": 0.4322
+        },
+        "0.04": {
+          "lower_bound_above_zero": 0.6559,
+          "and_point_at_least_minimum": 0.6559
+        },
+        "0.05": {
+          "lower_bound_above_zero": 0.8396,
+          "and_point_at_least_minimum": 0.8396
+        }
+      }
+    }
+  }
+}

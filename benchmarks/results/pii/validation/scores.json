@@ -1,0 +1,2682 @@
+{
+  "systems": {
+    "gliner-multi-pii": {
+      "primary": 0.3757109239500658,
+      "halves": {
+        "g": 0.7383813537340368,
+        "tab": 0.013040494166094716
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.7381228273464658,
+        "overlap_recall": 0.7827346465816918,
+        "char_coverage": 0.7171806985879605,
+        "typed_recall": 0.5073387408265739,
+        "precision": 0.8000384911470362,
+        "redacted_chars": 67548,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.8953488372093024,
+            "precision": 0.808641975308642,
+            "f1": 0.8497893850042123,
+            "fn_rate": 0.10465116279069764,
+            "fp_rate": 0.191358024691358
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.6872586872586872,
+            "precision": 0.7459016393442623,
+            "f1": 0.7153803687755328,
+            "fn_rate": 0.3127413127413128,
+            "fp_rate": 0.25409836065573765
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.9038461538461539,
+            "precision": 0.3953488372093023,
+            "f1": 0.5500860585197934,
+            "fn_rate": 0.09615384615384615,
+            "fp_rate": 0.6046511627906976
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.444015444015444,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.555984555984556,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.7799227799227799,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.22007722007722008,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.9305019305019305,
+            "precision": 0.922509225092251,
+            "f1": 0.9264883400865748,
+            "fn_rate": 0.06949806949806947,
+            "fp_rate": 0.07749077490774903
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.9341085271317829,
+            "precision": 0.9164733178654292,
+            "f1": 0.9252068947084522,
+            "fn_rate": 0.06589147286821706,
+            "fp_rate": 0.08352668213457082
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.8538461538461538,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.1461538461538462,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.7722007722007722,
+            "precision": 0.9633507853403142,
+            "f1": 0.8572493477450616,
+            "fn_rate": 0.2277992277992278,
+            "fp_rate": 0.03664921465968585
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.38223938223938225,
+            "precision": 0.6142857142857143,
+            "f1": 0.4712459179719931,
+            "fn_rate": 0.6177606177606177,
+            "fp_rate": 0.3857142857142857
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.9768339768339769,
+            "precision": 0.9490196078431372,
+            "f1": 0.962725936175733,
+            "fn_rate": 0.02316602316602312,
+            "fp_rate": 0.050980392156862786
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.6461538461538462,
+            "precision": 0.0425,
+            "f1": 0.07975425858698688,
+            "fn_rate": 0.3538461538461538,
+            "fp_rate": 0.9575
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.02702702702702703,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.972972972972973,
+            "fp_rate": null
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.9459459459459459,
+            "precision": 0.8883677298311444,
+            "f1": 0.9162531617575917,
+            "fn_rate": 0.05405405405405406,
+            "fp_rate": 0.11163227016885557
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.9766536964980544,
+            "precision": 0.7748344370860927,
+            "f1": 0.8641165219949978,
+            "fn_rate": 0.023346303501945553,
+            "fp_rate": 0.22516556291390732
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.9227799227799228,
+            "precision": 0.7494407158836689,
+            "f1": 0.8271263132883605,
+            "fn_rate": 0.07722007722007718,
+            "fp_rate": 0.2505592841163311
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.637065637065637,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.362934362934363,
+            "fp_rate": null
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.9651162790697675,
+            "precision": 0.9859649122807017,
+            "f1": 0.9754292047426862,
+            "fn_rate": 0.03488372093023251,
+            "fp_rate": 0.01403508771929829
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.3076923076923077,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.6923076923076923,
+            "fp_rate": null
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.7790697674418605,
+            "precision": 0.8794117647058823,
+            "f1": 0.8262053037489174,
+            "fn_rate": 0.22093023255813948,
+            "fp_rate": 0.12058823529411766
+          }
+        },
+        "forms": {
+          "misspelt": 0.7741312741312741,
+          "normal": 0.7693050193050193,
+          "odd": 0.7355212355212355,
+          "partial": 0.7984570877531341,
+          "unicode": 0.6127783155856728
+        },
+        "normal_floor": {
+          "card": 1.0,
+          "email": 1.0,
+          "iban": 0.9615384615384616,
+          "secret": 0.5128205128205128
+        },
+        "trap_fp_per_1000": 241.13009198423129
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.4714285714285714,
+        "overlap_recall": 0.4857142857142857,
+        "char_coverage": 0.6758816232500443,
+        "typed_recall": 0.4785714285714286,
+        "precision": 0.9984293193717277,
+        "redacted_chars": 3820
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.3193926247288503,
+        "overlap_recall": 0.3377874186550976,
+        "char_coverage": 0.27023731889194474,
+        "typed_recall": 0.0,
+        "precision": 0.8587447108603667,
+        "redacted_chars": 42540,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.013040494166094716
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.34006390960033345
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "identifiers",
+        "threshold": 0.99,
+        "per_label": {
+          "address": 0.5,
+          "bank account number": 0.2,
+          "birth certificate number": 0.1,
+          "cnpj": 0.1,
+          "cpf": 0.1,
+          "credit card expiration date": 0.15,
+          "credit card number": 0.0,
+          "cvv": 0.1,
+          "date of birth": 0.1,
+          "digital signature": 0.1,
+          "email": 0.0,
+          "email address": 0.0,
+          "health insurance id number": 0.35,
+          "iban": 0.2,
+          "insurance number": 0.15,
+          "ip address": 0.1,
+          "license plate number": 0.1,
+          "national id number": 0.15,
+          "passport expiration date": 0.2,
+          "passport number": 0.0,
+          "person": 1.01,
+          "phone number": 0.0,
+          "postal code": 0.3,
+          "registration number": 0.45,
+          "social media handle": 0.0,
+          "social security number": 0.65,
+          "tax identification number": 0.4,
+          "train ticket number": 0.1,
+          "transaction number": 0.35,
+          "username": 0.25,
+          "vehicle registration number": 0.25,
+          "cvc": 0.1,
+          "driver's license number": 0.1,
+          "fax number": 0.0,
+          "identity card number": 0.1,
+          "identity document number": 0.15,
+          "national health insurance number": 0.1
+        }
+      },
+      "p50_ms_per_1000_chars": 1555.6099888268825,
+      "p95_ms_per_1000_chars": 2870.78752336449,
+      "model_mb": 1155.900362,
+      "peak_mb": 2882.76953125
+    },
+    "gliner-pii-base": {
+      "primary": 0.4239871104971422,
+      "halves": {
+        "g": 0.6880565820100704,
+        "tab": 0.15991763898421413
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.6877172653534183,
+        "overlap_recall": 0.828505214368482,
+        "char_coverage": 0.7627534770145451,
+        "typed_recall": 0.5536886828891464,
+        "precision": 0.8003871381024663,
+        "redacted_chars": 71809,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.3875968992248062,
+            "precision": 0.9029850746268657,
+            "f1": 0.5423819982966516,
+            "fn_rate": 0.6124031007751938,
+            "fp_rate": 0.09701492537313428
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.8378378378378378,
+            "precision": 0.8667481662591687,
+            "f1": 0.8520478378011668,
+            "fn_rate": 0.16216216216216217,
+            "fp_rate": 0.13325183374083127
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.8923076923076924,
+            "precision": 0.5886524822695035,
+            "f1": 0.7093494437486186,
+            "fn_rate": 0.10769230769230764,
+            "fp_rate": 0.4113475177304965
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.3166023166023166,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.6833976833976834,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.8455598455598455,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.15444015444015446,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.8803088803088803,
+            "precision": 0.7302904564315352,
+            "f1": 0.7983129749731428,
+            "fn_rate": 0.11969111969111967,
+            "fp_rate": 0.26970954356846477
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.7286821705426356,
+            "precision": 0.9896551724137931,
+            "f1": 0.8393509948197813,
+            "fn_rate": 0.2713178294573644,
+            "fp_rate": 0.010344827586206917
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.36923076923076925,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.6307692307692307,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.5907335907335908,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.4092664092664092,
+            "fp_rate": null
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.46332046332046334,
+            "precision": 0.6509433962264151,
+            "f1": 0.5413356869667549,
+            "fn_rate": 0.5366795366795367,
+            "fp_rate": 0.34905660377358494
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.7992277992277992,
+            "precision": 0.9964028776978417,
+            "f1": 0.8869896124186899,
+            "fn_rate": 0.20077220077220082,
+            "fp_rate": 0.003597122302158251
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.15,
+            "precision": 1.0,
+            "f1": 0.2608695652173913,
+            "fn_rate": 0.85,
+            "fp_rate": 0.0
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.9305019305019305,
+            "precision": 0.6599851521900519,
+            "f1": 0.7722382217352282,
+            "fn_rate": 0.06949806949806947,
+            "fp_rate": 0.34001484780994806
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.8301158301158301,
+            "precision": 0.8616262482168331,
+            "f1": 0.84557758236177,
+            "fn_rate": 0.16988416988416988,
+            "fp_rate": 0.1383737517831669
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 1.0,
+            "precision": 0.8828337874659401,
+            "f1": 0.9377713458755427,
+            "fn_rate": 0.0,
+            "fp_rate": 0.1171662125340599
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.9266409266409267,
+            "precision": 0.9417808219178082,
+            "f1": 0.9341495346944553,
+            "fn_rate": 0.07335907335907332,
+            "fp_rate": 0.05821917808219179
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.8687258687258688,
+            "precision": 0.7170138888888888,
+            "f1": 0.7856125326017576,
+            "fn_rate": 0.13127413127413123,
+            "fp_rate": 0.28298611111111116
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.7441860465116279,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.2558139534883721,
+            "fp_rate": null
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.25769230769230766,
+            "precision": 0.4745762711864407,
+            "f1": 0.334015846167542,
+            "fn_rate": 0.7423076923076923,
+            "fp_rate": 0.5254237288135593
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.9418604651162791,
+            "precision": 0.7502726281352236,
+            "f1": 0.8352205028288808,
+            "fn_rate": 0.05813953488372092,
+            "fp_rate": 0.24972737186477645
+          }
+        },
+        "forms": {
+          "misspelt": 0.7171814671814671,
+          "normal": 0.7036679536679536,
+          "odd": 0.666023166023166,
+          "partial": 0.7965284474445516,
+          "unicode": 0.5546950629235237
+        },
+        "normal_floor": {
+          "card": 0.9423076923076923,
+          "email": 0.9411764705882353,
+          "iban": 0.6538461538461539,
+          "secret": 0.9743589743589743
+        },
+        "trap_fp_per_1000": 672.7989487516426
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.6107142857142858,
+        "overlap_recall": 0.9928571428571429,
+        "char_coverage": 0.8125110756689704,
+        "typed_recall": 0.925,
+        "precision": 0.7115145872129113,
+        "redacted_chars": 6444
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.17106290672451194,
+        "overlap_recall": 0.26043383947939264,
+        "char_coverage": 0.18892889884412184,
+        "typed_recall": 0.0,
+        "precision": 0.8000770530184038,
+        "redacted_chars": 33743,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.15991763898421413
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.17181494002686057
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "all",
+        "threshold": 0.95,
+        "per_label": {
+          "account number": 0.0,
+          "age": 0.6,
+          "bank account": 0.5,
+          "condition": 0.7,
+          "credit card": 0.15,
+          "credit card expiration": 0.4,
+          "cvv": 0.2,
+          "dob": 0.15,
+          "driver license": 0.45,
+          "email address": 0.25,
+          "first name": 0.4,
+          "healthcare number": 0.3,
+          "ip address": 0.2,
+          "last name": 0.2,
+          "location address": 0.3,
+          "location city": 0.6,
+          "location state": 0.45,
+          "location street": 0.45,
+          "location zip": 0.0,
+          "money": 0.75,
+          "name": 0.3,
+          "organization medical facility": 0.65,
+          "passport number": 0.0,
+          "password": 0.3,
+          "phone number": 0.25,
+          "routing number": 0.15,
+          "ssn": 0.0,
+          "url": 0.35,
+          "username": 0.2,
+          "vehicle id": 0.8,
+          "blood type": 0.35,
+          "dose": 0.55,
+          "medical code": 0.6,
+          "name medical professional": 0.6
+        }
+      },
+      "p50_ms_per_1000_chars": 700.8421156405961,
+      "p95_ms_per_1000_chars": 1724.7498500000802,
+      "model_mb": 664.140735,
+      "peak_mb": 1846.5234375
+    },
+    "gliner-pii-edge": {
+      "primary": 0.604226651970247,
+      "halves": {
+        "g": 0.7465452737414551,
+        "tab": 0.46190803019903914
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.74642719196601,
+        "overlap_recall": 0.8205870992661259,
+        "char_coverage": 0.8243974944261598,
+        "typed_recall": 0.43839320200849746,
+        "precision": 0.8014656551581772,
+        "redacted_chars": 77508,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.7325581395348837,
+            "precision": 0.5745814307458144,
+            "f1": 0.6440235051993067,
+            "fn_rate": 0.2674418604651163,
+            "fp_rate": 0.42541856925418564
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.9073359073359073,
+            "precision": 0.7977839335180056,
+            "f1": 0.8490406267445287,
+            "fn_rate": 0.0926640926640927,
+            "fp_rate": 0.20221606648199442
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.8692307692307693,
+            "precision": 0.3002754820936639,
+            "f1": 0.4463570639076627,
+            "fn_rate": 0.13076923076923075,
+            "fp_rate": 0.699724517906336
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.6023166023166023,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.39768339768339767,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.5868725868725869,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.4131274131274131,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.6254826254826255,
+            "precision": 0.5498154981549815,
+            "f1": 0.585213290824676,
+            "fn_rate": 0.37451737451737455,
+            "fp_rate": 0.45018450184501846
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.6627906976744186,
+            "precision": 0.9929577464788732,
+            "f1": 0.7949554896142433,
+            "fn_rate": 0.33720930232558144,
+            "fp_rate": 0.007042253521126751
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.49615384615384617,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.5038461538461538,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.6833976833976834,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.31660231660231664,
+            "fp_rate": null
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.7760617760617761,
+            "precision": 0.9574468085106383,
+            "f1": 0.8572647142450952,
+            "fn_rate": 0.22393822393822393,
+            "fp_rate": 0.04255319148936165
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.9227799227799228,
+            "precision": 0.9882352941176471,
+            "f1": 0.9543866321218892,
+            "fn_rate": 0.07722007722007718,
+            "fp_rate": 0.0117647058823529
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.5076923076923077,
+            "precision": 1.0,
+            "f1": 0.673469387755102,
+            "fn_rate": 0.49230769230769234,
+            "fp_rate": 0.0
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.7837837837837838,
+            "precision": 0.583963691376702,
+            "f1": 0.6692774505993843,
+            "fn_rate": 0.21621621621621623,
+            "fp_rate": 0.416036308623298
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.7644787644787645,
+            "precision": 0.9882352941176471,
+            "f1": 0.8620743274762868,
+            "fn_rate": 0.2355212355212355,
+            "fp_rate": 0.0117647058823529
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.8443579766536965,
+            "precision": 0.704954954954955,
+            "f1": 0.7683849108258997,
+            "fn_rate": 0.1556420233463035,
+            "fp_rate": 0.29504504504504503
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.9459459459459459,
+            "precision": 0.9745042492917847,
+            "f1": 0.9600127576446198,
+            "fn_rate": 0.05405405405405406,
+            "fp_rate": 0.025495750708215303
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.7953667953667953,
+            "precision": 0.6294027565084227,
+            "f1": 0.7027186295218848,
+            "fn_rate": 0.20463320463320467,
+            "fp_rate": 0.3705972434915773
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.7596899224806202,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.24031007751937983,
+            "fp_rate": null
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.7653846153846153,
+            "precision": 0.5529131985731273,
+            "f1": 0.6420267884090349,
+            "fn_rate": 0.23461538461538467,
+            "fp_rate": 0.44708680142687274
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.8992248062015504,
+            "precision": 0.791095890410959,
+            "f1": 0.8417018736944607,
+            "fn_rate": 0.10077519379844957,
+            "fp_rate": 0.20890410958904104
+          }
+        },
+        "forms": {
+          "misspelt": 0.805019305019305,
+          "normal": 0.8185328185328186,
+          "odd": 0.6998069498069498,
+          "partial": 0.7058823529411765,
+          "unicode": 0.7028073572120038
+        },
+        "normal_floor": {
+          "card": 1.0,
+          "email": 0.9803921568627451,
+          "iban": 0.7692307692307693,
+          "secret": 0.7948717948717948
+        },
+        "trap_fp_per_1000": 452.6938239159001
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.7642857142857142,
+        "overlap_recall": 0.9,
+        "char_coverage": 0.8692185007974481,
+        "typed_recall": 0.7535714285714286,
+        "precision": 0.7038312526904864,
+        "redacted_chars": 6969
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.3652060737527115,
+        "overlap_recall": 0.43947939262472885,
+        "char_coverage": 0.34542453082814306,
+        "typed_recall": 0.0,
+        "precision": 0.8012219579310667,
+        "redacted_chars": 64323,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.46190803019903914
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.35868105404529244
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "identifiers",
+        "threshold": 0.85,
+        "per_label": {
+          "account number": 0.2,
+          "age": 0.45,
+          "bank account": 0.15,
+          "credit card": 0.25,
+          "credit card expiration": 0.45,
+          "cvv": 0.4,
+          "dob": 0.15,
+          "driver license": 0.5,
+          "email address": 0.0,
+          "first name": 0.0,
+          "healthcare number": 0.5,
+          "ip address": 0.25,
+          "last name": 0.2,
+          "location address": 0.1,
+          "location city": 0.15,
+          "location street": 0.2,
+          "location zip": 0.0,
+          "medical code": 0.65,
+          "name": 0.25,
+          "name medical professional": 0.6,
+          "passport number": 0.1,
+          "password": 0.4,
+          "phone number": 0.2,
+          "routing number": 0.3,
+          "ssn": 0.0,
+          "url": 0.35,
+          "username": 0.45,
+          "vehicle id": 0.5,
+          "location state": 0.2
+        }
+      },
+      "p50_ms_per_1000_chars": 804.3617314815198,
+      "p95_ms_per_1000_chars": 1130.7475570934328,
+      "model_mb": 180.735778,
+      "peak_mb": 1162.9375
+    },
+    "gliner2-fastino": {
+      "primary": 0.8829054501127266,
+      "halves": {
+        "g": 0.8694485117559954,
+        "tab": 0.8963623884694578
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.869254538431827,
+        "overlap_recall": 0.9107763615295481,
+        "char_coverage": 0.8230571185900839,
+        "typed_recall": 0.6703360370799536,
+        "precision": 0.8001522403849876,
+        "redacted_chars": 77509,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.9534883720930233,
+            "precision": 0.8098360655737705,
+            "f1": 0.8758107757502379,
+            "fn_rate": 0.046511627906976716,
+            "fp_rate": 0.19016393442622948
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.9266409266409267,
+            "precision": 0.9791154791154791,
+            "f1": 0.9521557656745059,
+            "fn_rate": 0.07335907335907332,
+            "fp_rate": 0.020884520884520863
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.8423076923076923,
+            "precision": 0.5335018963337548,
+            "f1": 0.6532484652711267,
+            "fn_rate": 0.1576923076923077,
+            "fp_rate": 0.4664981036662452
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.9305019305019305,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.06949806949806947,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 1.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.0,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.9845559845559846,
+            "precision": 0.8298507462686567,
+            "f1": 0.9006079008048176,
+            "fn_rate": 0.015444015444015413,
+            "fp_rate": 0.17014925373134326
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.7403100775193798,
+            "precision": 0.910941475826972,
+            "f1": 0.8168097140843472,
+            "fn_rate": 0.2596899224806202,
+            "fp_rate": 0.08905852417302795
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.9884615384615385,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.011538461538461497,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.8185328185328186,
+            "precision": 0.973568281938326,
+            "f1": 0.8893444567827417,
+            "fn_rate": 0.18146718146718144,
+            "fp_rate": 0.026431718061673992
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.42857142857142855,
+            "precision": 0.41924398625429554,
+            "f1": 0.4238563983786914,
+            "fn_rate": 0.5714285714285714,
+            "fp_rate": 0.5807560137457044
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 1.0,
+            "precision": 0.9975874547647768,
+            "f1": 0.9987922705314011,
+            "fn_rate": 0.0,
+            "fp_rate": 0.0024125452352231624
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.9730769230769231,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.02692307692307694,
+            "fp_rate": null
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.9575289575289575,
+            "precision": 0.4766112266112266,
+            "f1": 0.6364357627106786,
+            "fn_rate": 0.0424710424710425,
+            "fp_rate": 0.5233887733887734
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.9845559845559846,
+            "precision": 0.9939577039274925,
+            "f1": 0.9892345061786624,
+            "fn_rate": 0.015444015444015413,
+            "fp_rate": 0.0060422960725075026
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.9922178988326849,
+            "precision": 0.9895470383275261,
+            "f1": 0.990880668796563,
+            "fn_rate": 0.0077821011673151474,
+            "fp_rate": 0.010452961672473893
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.8648648648648649,
+            "precision": 0.9959514170040485,
+            "f1": 0.9257908973303541,
+            "fn_rate": 0.1351351351351351,
+            "fp_rate": 0.004048582995951455
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.9575289575289575,
+            "precision": 0.9542743538767395,
+            "f1": 0.9558988854270387,
+            "fn_rate": 0.0424710424710425,
+            "fp_rate": 0.045725646123260466
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.9961240310077519,
+            "precision": 0.9629629629629629,
+            "f1": 0.9792628416501796,
+            "fn_rate": 0.003875968992248069,
+            "fp_rate": 0.03703703703703709
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.08846153846153847,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9115384615384615,
+            "fp_rate": null
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.9612403100775194,
+            "precision": 0.814540059347181,
+            "f1": 0.8818306055169467,
+            "fn_rate": 0.03875968992248058,
+            "fp_rate": 0.185459940652819
+          }
+        },
+        "forms": {
+          "misspelt": 0.9324324324324325,
+          "normal": 0.918918918918919,
+          "odd": 0.7557915057915058,
+          "partial": 0.9161041465766635,
+          "unicode": 0.8228460793804453
+        },
+        "normal_floor": {
+          "card": 1.0,
+          "email": 1.0,
+          "iban": 1.0,
+          "secret": 0.9743589743589743
+        },
+        "trap_fp_per_1000": 538.7647831800263
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.9,
+        "overlap_recall": 0.9785714285714285,
+        "char_coverage": 0.9606592238171185,
+        "typed_recall": 0.9607142857142857,
+        "precision": 0.868471643703941,
+        "redacted_chars": 6242
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.7200867678958786,
+        "overlap_recall": 0.7910195227765726,
+        "char_coverage": 0.6821413832103106,
+        "typed_recall": 0.0,
+        "precision": 0.8006054935609259,
+        "redacted_chars": 131463,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.8963623884694578
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.7081924697818738
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "all",
+        "threshold": 0.8,
+        "per_label": {
+          "access_token": 0.1,
+          "account_id": 0.0,
+          "account_number": 0.0,
+          "address": 0.0,
+          "bank_account": 0.0,
+          "card_cvv": 0.0,
+          "card_expiry": 0.0,
+          "card_number": 0.0,
+          "city": 0.0,
+          "country": 1.01,
+          "date_of_birth": 0.0,
+          "document_date": 0.0,
+          "drivers_license_number": 0.1,
+          "email": 0.0,
+          "expiration_date": 0.95,
+          "first_name": 0.0,
+          "full_name": 0.5,
+          "government_id": 0.2,
+          "ip_address": 0.5,
+          "last_name": 0.4,
+          "license_number": 0.1,
+          "national_id_number": 0.0,
+          "passport_number": 0.25,
+          "password": 0.0,
+          "payment_card": 0.35,
+          "phone_number": 0.65,
+          "postal_code": 0.0,
+          "recovery_code": 0.1,
+          "routing_number": 0.1,
+          "secret": 0.35,
+          "sensitive_account_id": 0.25,
+          "sensitive_date": 0.95,
+          "state_or_region": 0.0,
+          "tax_id": 0.0,
+          "transaction_date": 0.95,
+          "username": 0.3,
+          "iban": 0.5,
+          "middle_name": 0.15
+        }
+      },
+      "p50_ms_per_1000_chars": 1322.703166226922,
+      "p95_ms_per_1000_chars": 2988.078705882411,
+      "model_mb": 1228.421964,
+      "peak_mb": 3070.828125
+    },
+    "lumen-main": {
+      "primary": 0.29377673155160744,
+      "halves": {
+        "g": 0.21486986667219227,
+        "tab": 0.37268359643102267
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.2149478563151796,
+        "overlap_recall": 0.2711471610660487,
+        "char_coverage": 0.38097197154687334,
+        "typed_recall": 0.19351100811123986,
+        "precision": 0.9656227925594537,
+        "redacted_chars": 29729,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.32432432432432434,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.6756756756756757,
+            "fp_rate": null
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.2653846153846154,
+            "precision": 1.0,
+            "f1": 0.4194528875379939,
+            "fn_rate": 0.7346153846153847,
+            "fp_rate": 0.0
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.4573643410852713,
+            "precision": 1.0,
+            "f1": 0.6276595744680851,
+            "fn_rate": 0.5426356589147288,
+            "fp_rate": 0.0
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.43243243243243246,
+            "precision": 1.0,
+            "f1": 0.6037735849056604,
+            "fn_rate": 0.5675675675675675,
+            "fp_rate": 0.0
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.525096525096525,
+            "precision": 1.0,
+            "f1": 0.6886075949367089,
+            "fn_rate": 0.47490347490347495,
+            "fp_rate": 0.0
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.29343629343629346,
+            "precision": 1.0,
+            "f1": 0.4537313432835821,
+            "fn_rate": 0.7065637065637065,
+            "fp_rate": 0.0
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.3204633204633205,
+            "precision": 1.0,
+            "f1": 0.48538011695906436,
+            "fn_rate": 0.6795366795366795,
+            "fp_rate": 0.0
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.6911196911196911,
+            "precision": 1.0,
+            "f1": 0.817351598173516,
+            "fn_rate": 0.30888030888030893,
+            "fp_rate": 0.0
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.09302325581395349,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9069767441860466,
+            "fp_rate": null
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.5769230769230769,
+            "precision": 1.0,
+            "f1": 0.7317073170731707,
+            "fn_rate": 0.42307692307692313,
+            "fp_rate": 0.0
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.3178294573643411,
+            "precision": 1.0,
+            "f1": 0.48235294117647054,
+            "fn_rate": 0.6821705426356589,
+            "fp_rate": 0.0
+          }
+        },
+        "forms": {
+          "misspelt": 0.3581081081081081,
+          "normal": 0.4092664092664093,
+          "odd": 0.14285714285714285,
+          "partial": 0.04725168756027001,
+          "unicode": 0.11713455953533398
+        },
+        "normal_floor": {
+          "card": 1.0,
+          "email": 1.0,
+          "iban": 1.0,
+          "secret": 1.0
+        },
+        "trap_fp_per_1000": 0.0
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.0,
+        "overlap_recall": 0.0,
+        "char_coverage": 0.0,
+        "typed_recall": 0.0,
+        "precision": null,
+        "redacted_chars": 0
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.045900216919739695,
+        "overlap_recall": 0.05839479392624729,
+        "char_coverage": 0.06514691844584952,
+        "typed_recall": 0.0,
+        "precision": 0.9676313481623217,
+        "redacted_chars": 12543,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.37268359643102267
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.023850321863566896
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "all",
+        "threshold": 0.0,
+        "per_label": {}
+      },
+      "p50_ms_per_1000_chars": 0.17314054054054054,
+      "p95_ms_per_1000_chars": 0.23719142857142855,
+      "model_mb": 0.0,
+      "peak_mb": 181.4296875
+    },
+    "nvidia-gliner-pii": {
+      "primary": 0.7413710534272362,
+      "halves": {
+        "g": 0.8780749826266069,
+        "tab": 0.6046671242278655
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.8779451525685593,
+        "overlap_recall": 0.9171494785631518,
+        "char_coverage": 0.855969317337297,
+        "typed_recall": 0.6794129007338741,
+        "precision": 0.800106682544999,
+        "redacted_chars": 80613,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.8682170542635659,
+            "precision": 0.8444714459295262,
+            "f1": 0.8561796393354268,
+            "fn_rate": 0.13178294573643412,
+            "fp_rate": 0.15552855407047383
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.8957528957528957,
+            "precision": 0.9869848156182213,
+            "f1": 0.9391584407265221,
+            "fn_rate": 0.10424710424710426,
+            "fp_rate": 0.013015184381778733
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.9153846153846154,
+            "precision": 0.9711538461538461,
+            "f1": 0.942444914921979,
+            "fn_rate": 0.08461538461538465,
+            "fp_rate": 0.028846153846153855
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.6332046332046332,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.36679536679536684,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.9961389961389961,
+            "precision": 0.995260663507109,
+            "f1": 0.9956996361230565,
+            "fn_rate": 0.0038610038610038533,
+            "fp_rate": 0.004739336492891044
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.8725868725868726,
+            "precision": 0.9755102040816327,
+            "f1": 0.92118256005321,
+            "fn_rate": 0.12741312741312738,
+            "fp_rate": 0.024489795918367308
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.9689922480620154,
+            "precision": 0.9932432432432432,
+            "f1": 0.9809678883164722,
+            "fn_rate": 0.03100775193798455,
+            "fp_rate": 0.006756756756756799
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.9961538461538462,
+            "precision": 0.9731800766283525,
+            "f1": 0.9845329581933417,
+            "fn_rate": 0.0038461538461538325,
+            "fp_rate": 0.026819923371647514
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.752895752895753,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.24710424710424705,
+            "fp_rate": null
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.4749034749034749,
+            "precision": 0.8975609756097561,
+            "f1": 0.6211524474756761,
+            "fn_rate": 0.5250965250965252,
+            "fp_rate": 0.10243902439024388
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.9922779922779923,
+            "precision": 0.9761904761904762,
+            "f1": 0.9841684957735954,
+            "fn_rate": 0.007722007722007707,
+            "fp_rate": 0.023809523809523836
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.9615384615384616,
+            "precision": 1.0,
+            "f1": 0.9803921568627451,
+            "fn_rate": 0.038461538461538436,
+            "fp_rate": 0.0
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.9691119691119691,
+            "precision": 0.5265392781316348,
+            "f1": 0.6823455903712189,
+            "fn_rate": 0.030888030888030937,
+            "fp_rate": 0.4734607218683652
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.9884169884169884,
+            "precision": 0.9726277372262774,
+            "f1": 0.9804587996479064,
+            "fn_rate": 0.01158301158301156,
+            "fp_rate": 0.027372262773722622
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.9571984435797666,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.04280155642023342,
+            "fp_rate": null
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.9305019305019305,
+            "precision": 0.9763779527559056,
+            "f1": 0.952888095276055,
+            "fn_rate": 0.06949806949806947,
+            "fp_rate": 0.023622047244094446
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.9691119691119691,
+            "precision": 0.9370629370629371,
+            "f1": 0.9528180285839741,
+            "fn_rate": 0.030888030888030937,
+            "fp_rate": 0.06293706293706292
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.9883720930232558,
+            "precision": 0.9960629921259843,
+            "f1": 0.9922026391067639,
+            "fn_rate": 0.011627906976744207,
+            "fp_rate": 0.003937007874015741
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.4346153846153846,
+            "precision": 0.9696969696969697,
+            "f1": 0.6002157855423687,
+            "fn_rate": 0.5653846153846154,
+            "fp_rate": 0.030303030303030276
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.9961240310077519,
+            "precision": 0.9932432432432432,
+            "f1": 0.9946815513019667,
+            "fn_rate": 0.003875968992248069,
+            "fp_rate": 0.006756756756756799
+          }
+        },
+        "forms": {
+          "misspelt": 0.916988416988417,
+          "normal": 0.9111969111969112,
+          "odd": 0.8581081081081081,
+          "partial": 0.9537126325940212,
+          "unicode": 0.7492739593417231
+        },
+        "normal_floor": {
+          "card": 1.0,
+          "email": 1.0,
+          "iban": 0.9807692307692307,
+          "secret": 1.0
+        },
+        "trap_fp_per_1000": 594.6123521681998
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.9142857142857143,
+        "overlap_recall": 0.9892857142857143,
+        "char_coverage": 0.9642034378876484,
+        "typed_recall": 0.9571428571428572,
+        "precision": 0.7831030512377662,
+        "redacted_chars": 6948
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.72,
+        "overlap_recall": 0.8370498915401301,
+        "char_coverage": 0.7174541066911136,
+        "typed_recall": 0.0,
+        "precision": 0.8113881870445641,
+        "redacted_chars": 136545,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.6046671242278655
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.7277821516232112
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "all",
+        "threshold": 0.0,
+        "per_label": {
+          "account_number": 0.0,
+          "address": 0.0,
+          "api_key": 0.0,
+          "bank_routing_number": 0.0,
+          "biometric_identifier": 0.0,
+          "certificate_license_number": 0.0,
+          "city": 0.1,
+          "company_name": 1.01,
+          "coordinate": 0.0,
+          "country": 0.0,
+          "credit_card_number": 0.1,
+          "customer_id": 0.0,
+          "cvv": 0.0,
+          "date": 0.15,
+          "date_of_birth": 0.0,
+          "date_time": 1.01,
+          "device_identifier": 0.1,
+          "email": 0.0,
+          "employee_id": 0.0,
+          "first_name": 0.4,
+          "ipv4": 0.0,
+          "ipv6": 0.0,
+          "last_name": 0.0,
+          "license_plate": 0.0,
+          "medical_record_number": 0.1,
+          "name": 0.55,
+          "national_id": 0.1,
+          "password": 0.0,
+          "phone_number": 0.0,
+          "pin": 0.0,
+          "postcode": 0.0,
+          "ssn": 0.0,
+          "state": 0.1,
+          "street_address": 0.1,
+          "swift_bic": 1.01,
+          "tax_id": 0.0,
+          "time": 1.01,
+          "unique_identifier": 0.0,
+          "url": 0.0,
+          "user_name": 0.0,
+          "vehicle_identifier": 1.01
+        }
+      },
+      "p50_ms_per_1000_chars": 3542.31710670732,
+      "p95_ms_per_1000_chars": 8900.239898648548,
+      "model_mb": 1782.000995,
+      "peak_mb": 3961.9296875
+    },
+    "openai-privacy-filter": {
+      "primary": 0.44693793562985273,
+      "halves": {
+        "g": 0.5527639975465963,
+        "tab": 0.34111187371310914
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.5525299343375821,
+        "overlap_recall": 0.6398223252220935,
+        "char_coverage": 0.6880772905828644,
+        "typed_recall": 0.24932406334492083,
+        "precision": 0.8189414161836016,
+        "redacted_chars": 63311,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.3953488372093023,
+            "precision": 0.9218009478672986,
+            "f1": 0.5533659679511317,
+            "fn_rate": 0.6046511627906976,
+            "fp_rate": 0.0781990521327014
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.4826254826254826,
+            "precision": 0.8465425531914894,
+            "f1": 0.6147650218595995,
+            "fn_rate": 0.5173745173745175,
+            "fp_rate": 0.1534574468085106
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.38076923076923075,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.6192307692307693,
+            "fp_rate": null
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.4362934362934363,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.5637065637065637,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.5366795366795367,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.4633204633204633,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.5212355212355212,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.4787644787644788,
+            "fp_rate": null
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.8875968992248062,
+            "precision": 0.9192307692307692,
+            "f1": 0.9031369119321463,
+            "fn_rate": 0.11240310077519378,
+            "fp_rate": 0.08076923076923082
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.08076923076923077,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9192307692307692,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.4015444015444015,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.5984555984555985,
+            "fp_rate": null
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.3861003861003861,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.6138996138996139,
+            "fp_rate": null
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.722007722007722,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.277992277992278,
+            "fp_rate": null
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.5346153846153846,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.4653846153846154,
+            "fp_rate": null
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.6177606177606177,
+            "precision": 0.5741680767061478,
+            "f1": 0.5951671898008923,
+            "fn_rate": 0.38223938223938225,
+            "fp_rate": 0.4258319232938522
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.4517374517374517,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.5482625482625483,
+            "fp_rate": null
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.7315175097276264,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.2684824902723736,
+            "fp_rate": null
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.640926640926641,
+            "precision": 0.9688995215311005,
+            "f1": 0.7715038185020915,
+            "fn_rate": 0.359073359073359,
+            "fp_rate": 0.031100478468899517
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.8185328185328186,
+            "precision": 0.8866171003717472,
+            "f1": 0.851215703769797,
+            "fn_rate": 0.18146718146718144,
+            "fp_rate": 0.11338289962825276
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.5581395348837209,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.4418604651162791,
+            "fp_rate": null
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.7307692307692307,
+            "precision": 0.9057665260196905,
+            "f1": 0.8089115129078108,
+            "fn_rate": 0.2692307692307693,
+            "fp_rate": 0.09423347398030946
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.7403100775193798,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.2596899224806202,
+            "fp_rate": null
+          }
+        },
+        "forms": {
+          "misspelt": 0.6911196911196911,
+          "normal": 0.7113899613899614,
+          "odd": 0.5202702702702703,
+          "partial": 0.36354869816779173,
+          "unicode": 0.4762826718296225
+        },
+        "normal_floor": {
+          "card": 0.5192307692307693,
+          "email": 0.9607843137254902,
+          "iban": 0.6153846153846154,
+          "secret": 0.9743589743589743
+        },
+        "trap_fp_per_1000": 180.02628120893561
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.4607142857142857,
+        "overlap_recall": 0.7892857142857143,
+        "char_coverage": 0.684033315612263,
+        "typed_recall": 0.6178571428571429,
+        "precision": 0.9006066262249184,
+        "redacted_chars": 4286
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.2921475054229935,
+        "overlap_recall": 0.3477223427331887,
+        "char_coverage": 0.2683943406390881,
+        "typed_recall": 0.0,
+        "precision": 0.9353962953174927,
+        "redacted_chars": 41623,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.34111187371310914
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.2888436067244014
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "all",
+        "threshold": 0.0,
+        "per_label": {
+          "account_number": 0.25,
+          "private_address": 0.0,
+          "private_date": 0.95,
+          "private_email": 0.0,
+          "private_person": 0.25,
+          "private_phone": 0.0,
+          "private_url": 0.4,
+          "secret": 0.35
+        }
+      },
+      "p50_ms_per_1000_chars": 1447.007535571139,
+      "p95_ms_per_1000_chars": 2220.3001274510157,
+      "model_mb": 2798.989498,
+      "peak_mb": 4188.1796875
+    },
+    "openmed-pii-small": {
+      "primary": 0.6187177395091377,
+      "halves": {
+        "g": 0.7569962202674174,
+        "tab": 0.4804392587508579
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.7568559289300888,
+        "overlap_recall": 0.9084588644264194,
+        "char_coverage": 0.8996708780125279,
+        "typed_recall": 0.6031286210892236,
+        "precision": 0.9162319232328693,
+        "redacted_chars": 73990,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.8953488372093024,
+            "precision": 0.8277119416590701,
+            "f1": 0.8602028826811519,
+            "fn_rate": 0.10465116279069764,
+            "fp_rate": 0.17228805834092986
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.7258687258687259,
+            "precision": 0.9404145077720207,
+            "f1": 0.819329471441006,
+            "fn_rate": 0.27413127413127414,
+            "fp_rate": 0.059585492227979264
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.6923076923076923,
+            "precision": 1.0,
+            "f1": 0.8181818181818181,
+            "fn_rate": 0.3076923076923077,
+            "fp_rate": 0.0
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.05405405405405406,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9459459459459459,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.8223938223938224,
+            "precision": 0.9850107066381156,
+            "f1": 0.8963867325980851,
+            "fn_rate": 0.17760617760617758,
+            "fp_rate": 0.01498929336188437
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.7992277992277992,
+            "precision": 1.0,
+            "f1": 0.8884120171673819,
+            "fn_rate": 0.20077220077220082,
+            "fp_rate": 0.0
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.8798449612403101,
+            "precision": 0.9743935309973046,
+            "f1": 0.9247087061368913,
+            "fn_rate": 0.12015503875968991,
+            "fp_rate": 0.025606469002695365
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.8846153846153846,
+            "precision": 0.9423076923076923,
+            "f1": 0.9125506072874493,
+            "fn_rate": 0.11538461538461542,
+            "fp_rate": 0.05769230769230771
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.43243243243243246,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.5675675675675675,
+            "fp_rate": null
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.9845559845559846,
+            "precision": 0.8778054862842892,
+            "f1": 0.9281212678947178,
+            "fn_rate": 0.015444015444015413,
+            "fp_rate": 0.12219451371571077
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.7722007722007722,
+            "precision": 0.9879032258064516,
+            "f1": 0.8668347264605722,
+            "fn_rate": 0.2277992277992278,
+            "fp_rate": 0.012096774193548376
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.8269230769230769,
+            "precision": 0.9539594843462247,
+            "f1": 0.8859103112260117,
+            "fn_rate": 0.17307692307692313,
+            "fp_rate": 0.046040515653775316
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.8957528957528957,
+            "precision": 0.8723098995695839,
+            "f1": 0.8838759806501741,
+            "fn_rate": 0.10424710424710426,
+            "fp_rate": 0.12769010043041606
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.7374517374517374,
+            "precision": 0.9871244635193133,
+            "f1": 0.8442151182343162,
+            "fn_rate": 0.2625482625482626,
+            "fp_rate": 0.012875536480686733
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.9066147859922179,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.0933852140077821,
+            "fp_rate": null
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.5173745173745173,
+            "precision": 0.7794117647058824,
+            "f1": 0.6219186479267919,
+            "fn_rate": 0.48262548262548266,
+            "fp_rate": 0.22058823529411764
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.8494208494208494,
+            "precision": 0.9241245136186771,
+            "f1": 0.8851993816310539,
+            "fn_rate": 0.1505791505791506,
+            "fp_rate": 0.07587548638132291
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.7635658914728682,
+            "precision": 0.9953703703703703,
+            "f1": 0.8641937524229255,
+            "fn_rate": 0.23643410852713176,
+            "fp_rate": 0.00462962962962965
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.7038461538461539,
+            "precision": 0.8085106382978723,
+            "f1": 0.7525566798333424,
+            "fn_rate": 0.2961538461538461,
+            "fp_rate": 0.19148936170212771
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.9961240310077519,
+            "precision": 0.883495145631068,
+            "f1": 0.9364351638671445,
+            "fn_rate": 0.003875968992248069,
+            "fp_rate": 0.11650485436893199
+          }
+        },
+        "forms": {
+          "misspelt": 0.8523166023166023,
+          "normal": 0.8416988416988417,
+          "odd": 0.7123552123552124,
+          "partial": 0.5573770491803278,
+          "unicode": 0.8209099709583737
+        },
+        "normal_floor": {
+          "card": 0.9423076923076923,
+          "email": 1.0,
+          "iban": 0.4807692307692308,
+          "secret": 0.9230769230769231
+        },
+        "trap_fp_per_1000": 389.61892247043363
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.7178571428571429,
+        "overlap_recall": 0.9964285714285714,
+        "char_coverage": 0.9323055112528796,
+        "typed_recall": 0.9571428571428572,
+        "precision": 0.9455427749820273,
+        "redacted_chars": 5564
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.6386984815618221,
+        "overlap_recall": 0.7232104121475055,
+        "char_coverage": 0.6375287079304772,
+        "typed_recall": 0.0,
+        "precision": 0.9056347150259068,
+        "redacted_chars": 108080,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.4804392587508579
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.6493771129532719
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "identifiers",
+        "threshold": 0.0,
+        "per_label": {
+          "account_number": 0.0,
+          "age": 0.0,
+          "api_key": 0.0,
+          "bank_routing_number": 0.0,
+          "biometric_identifier": 0.0,
+          "blood_type": 1.01,
+          "certificate_license_number": 0.0,
+          "city": 0.0,
+          "company_name": 1.01,
+          "coordinate": 0.0,
+          "country": 1.01,
+          "county": 1.01,
+          "credit_debit_card": 0.0,
+          "customer_id": 0.0,
+          "cvv": 0.0,
+          "date": 0.0,
+          "date_of_birth": 0.0,
+          "date_time": 1.01,
+          "device_identifier": 0.0,
+          "education_level": 0.0,
+          "email": 0.0,
+          "employee_id": 0.0,
+          "employment_status": 1.01,
+          "fax_number": 0.0,
+          "first_name": 0.0,
+          "gender": 1.01,
+          "health_plan_beneficiary_number": 0.0,
+          "http_cookie": 0.8,
+          "ipv4": 0.0,
+          "ipv6": 0.0,
+          "language": 1.01,
+          "last_name": 0.0,
+          "license_plate": 0.0,
+          "mac_address": 0.0,
+          "medical_record_number": 0.0,
+          "occupation": 0.99,
+          "password": 0.0,
+          "phone_number": 0.0,
+          "pin": 0.0,
+          "political_view": 1.01,
+          "postcode": 0.0,
+          "race_ethnicity": 1.01,
+          "religious_belief": 0.99,
+          "sexuality": 0.0,
+          "ssn": 0.0,
+          "state": 0.3,
+          "street_address": 0.0,
+          "swift_bic": 0.0,
+          "tax_id": 0.0,
+          "time": 0.0,
+          "unique_id": 0.0,
+          "url": 0.0,
+          "user_name": 0.0,
+          "vehicle_identifier": 0.0
+        }
+      },
+      "p50_ms_per_1000_chars": 273.06560810815597,
+      "p95_ms_per_1000_chars": 636.6252018351422,
+      "model_mb": 565.55592,
+      "peak_mb": 1248.296875
+    },
+    "presidio-lg": {
+      "primary": 0.3561168724276186,
+      "halves": {
+        "g": 0.26405255062050825,
+        "tab": 0.4481811942347289
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.26400154499806877,
+        "overlap_recall": 0.44901506373117034,
+        "char_coverage": 0.4120527656863786,
+        "typed_recall": 0.2257628427964465,
+        "precision": 0.9083701471577778,
+        "redacted_chars": 34181,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.003875968992248062,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9961240310077519,
+            "fp_rate": null
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.528957528957529,
+            "precision": 1.0,
+            "f1": 0.6919191919191919,
+            "fn_rate": 0.471042471042471,
+            "fp_rate": 0.0
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.2076923076923077,
+            "precision": 1.0,
+            "f1": 0.3439490445859873,
+            "fn_rate": 0.7923076923076923,
+            "fp_rate": 0.0
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.003861003861003861,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9961389961389961,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.023166023166023165,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9768339768339769,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.13513513513513514,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.8648648648648649,
+            "fp_rate": null
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.4689922480620155,
+            "precision": 1.0,
+            "f1": 0.6385224274406333,
+            "fn_rate": 0.5310077519379846,
+            "fp_rate": 0.0
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.046153846153846156,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9538461538461538,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.16602316602316602,
+            "precision": 1.0,
+            "f1": 0.2847682119205298,
+            "fn_rate": 0.833976833976834,
+            "fp_rate": 0.0
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.4942084942084942,
+            "precision": 1.0,
+            "f1": 0.661498708010336,
+            "fn_rate": 0.5057915057915058,
+            "fp_rate": 0.0
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.011583011583011582,
+            "precision": 1.0,
+            "f1": 0.022900763358778626,
+            "fn_rate": 0.9884169884169884,
+            "fp_rate": 0.0
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.25384615384615383,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.7461538461538462,
+            "fp_rate": null
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.6177606177606177,
+            "precision": 0.6977077363896849,
+            "f1": 0.6553047983079143,
+            "fn_rate": 0.38223938223938225,
+            "fp_rate": 0.30229226361031514
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.23938223938223938,
+            "precision": 1.0,
+            "f1": 0.3862928348909657,
+            "fn_rate": 0.7606177606177607,
+            "fp_rate": 0.0
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.5992217898832685,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.40077821011673154,
+            "fp_rate": null
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.6332046332046332,
+            "precision": 1.0,
+            "f1": 0.7754137115839242,
+            "fn_rate": 0.36679536679536684,
+            "fp_rate": 0.0
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.04247104247104247,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9575289575289575,
+            "fp_rate": null
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.16666666666666666,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.8333333333333334,
+            "fp_rate": null
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.5884615384615385,
+            "precision": 1.0,
+            "f1": 0.7409200968523002,
+            "fn_rate": 0.4115384615384615,
+            "fp_rate": 0.0
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.050387596899224806,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9496124031007752,
+            "fp_rate": null
+          }
+        },
+        "forms": {
+          "misspelt": 0.3918918918918919,
+          "normal": 0.4922779922779923,
+          "odd": 0.23262548262548263,
+          "partial": 0.041465766634522665,
+          "unicode": 0.1616650532429816
+        },
+        "normal_floor": {
+          "card": 1.0,
+          "email": 1.0,
+          "iban": 0.7884615384615384,
+          "secret": 0.0
+        },
+        "trap_fp_per_1000": 128.1208935611038
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.26071428571428573,
+        "overlap_recall": 0.5178571428571429,
+        "char_coverage": 0.2881446039340776,
+        "typed_recall": 0.3392857142857143,
+        "precision": 0.5612702795995858,
+        "redacted_chars": 2897
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.15492407809110628,
+        "overlap_recall": 0.18047722342733188,
+        "char_coverage": 0.16694547619722702,
+        "typed_recall": 0.0,
+        "precision": 0.8142169894923408,
+        "redacted_chars": 31596,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.4481811942347289
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.13513638679201592
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "all",
+        "threshold": 0.9,
+        "per_label": {
+          "PERSON": 0.0,
+          "PHONE_NUMBER": 0.0,
+          "URL": 0.0,
+          "US_BANK_NUMBER": 0.0,
+          "US_DRIVER_LICENSE": 0.0,
+          "US_SSN": 0.0,
+          "IP_ADDRESS": 0.0,
+          "NRP": 0.0
+        }
+      },
+      "p50_ms_per_1000_chars": 37.53946601942078,
+      "p95_ms_per_1000_chars": 62.82116740070072,
+      "model_mb": 445.143552,
+      "peak_mb": 875.29296875
+    },
+    "presidio-sm": {
+      "primary": 0.3461875584722163,
+      "halves": {
+        "g": 0.2737066200329706,
+        "tab": 0.4186684969114619
+      },
+      "g": {
+        "documents": 1260,
+        "entities": 5178,
+        "caught_recall": 0.2736577829277713,
+        "overlap_recall": 0.4548088064889919,
+        "char_coverage": 0.4185290370527657,
+        "typed_recall": 0.2209347238315952,
+        "precision": 0.8410090935758286,
+        "redacted_chars": 37499,
+        "types": {
+          "address": {
+            "entities": 258,
+            "recall": 0.003875968992248062,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9961240310077519,
+            "fp_rate": null
+          },
+          "bank_account": {
+            "entities": 259,
+            "recall": 0.525096525096525,
+            "precision": 1.0,
+            "f1": 0.6886075949367089,
+            "fn_rate": 0.47490347490347495,
+            "fp_rate": 0.0
+          },
+          "card": {
+            "entities": 260,
+            "recall": 0.23846153846153847,
+            "precision": 1.0,
+            "f1": 0.38509316770186336,
+            "fn_rate": 0.7615384615384615,
+            "fp_rate": 0.0
+          },
+          "case_id": {
+            "entities": 259,
+            "recall": 0.0,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 1.0,
+            "fp_rate": null
+          },
+          "customer_id": {
+            "entities": 259,
+            "recall": 0.10038610038610038,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.8996138996138996,
+            "fp_rate": null
+          },
+          "dob": {
+            "entities": 259,
+            "recall": 0.14671814671814673,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.8532818532818532,
+            "fp_rate": null
+          },
+          "email": {
+            "entities": 258,
+            "recall": 0.4806201550387597,
+            "precision": 1.0,
+            "f1": 0.6492146596858639,
+            "fn_rate": 0.5193798449612403,
+            "fp_rate": 0.0
+          },
+          "employee_id": {
+            "entities": 260,
+            "recall": 0.06538461538461539,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9346153846153846,
+            "fp_rate": null
+          },
+          "iban": {
+            "entities": 259,
+            "recall": 0.17374517374517376,
+            "precision": 1.0,
+            "f1": 0.29605263157894735,
+            "fn_rate": 0.8262548262548263,
+            "fp_rate": 0.0
+          },
+          "ip": {
+            "entities": 259,
+            "recall": 0.5057915057915058,
+            "precision": 1.0,
+            "f1": 0.6717948717948717,
+            "fn_rate": 0.4942084942084942,
+            "fp_rate": 0.0
+          },
+          "licence": {
+            "entities": 259,
+            "recall": 0.07722007722007722,
+            "precision": 1.0,
+            "f1": 0.14336917562724014,
+            "fn_rate": 0.9227799227799228,
+            "fp_rate": 0.0
+          },
+          "medical_record": {
+            "entities": 260,
+            "recall": 0.2423076923076923,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.7576923076923077,
+            "fp_rate": null
+          },
+          "name": {
+            "entities": 259,
+            "recall": 0.4864864864864865,
+            "precision": 0.5756951596292482,
+            "f1": 0.5273446712612353,
+            "fn_rate": 0.5135135135135135,
+            "fp_rate": 0.4243048403707518
+          },
+          "national_id": {
+            "entities": 259,
+            "recall": 0.25096525096525096,
+            "precision": 1.0,
+            "f1": 0.4012345679012346,
+            "fn_rate": 0.7490347490347491,
+            "fp_rate": 0.0
+          },
+          "passport": {
+            "entities": 257,
+            "recall": 0.5953307392996109,
+            "precision": 1.0,
+            "f1": 0.7463414634146341,
+            "fn_rate": 0.4046692607003891,
+            "fp_rate": 0.0
+          },
+          "phone": {
+            "entities": 259,
+            "recall": 0.637065637065637,
+            "precision": 1.0,
+            "f1": 0.7783018867924528,
+            "fn_rate": 0.362934362934363,
+            "fp_rate": 0.0
+          },
+          "secret": {
+            "entities": 259,
+            "recall": 0.08108108108108109,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9189189189189189,
+            "fp_rate": null
+          },
+          "tax_id": {
+            "entities": 258,
+            "recall": 0.1821705426356589,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.8178294573643411,
+            "fp_rate": null
+          },
+          "url": {
+            "entities": 260,
+            "recall": 0.5961538461538461,
+            "precision": 1.0,
+            "f1": 0.7469879518072289,
+            "fn_rate": 0.40384615384615385,
+            "fp_rate": 0.0
+          },
+          "username": {
+            "entities": 258,
+            "recall": 0.08527131782945736,
+            "precision": null,
+            "f1": null,
+            "fn_rate": 0.9147286821705426,
+            "fp_rate": null
+          }
+        },
+        "forms": {
+          "misspelt": 0.3938223938223938,
+          "normal": 0.5077220077220077,
+          "odd": 0.23648648648648649,
+          "partial": 0.055930568948891035,
+          "unicode": 0.17424975798644723
+        },
+        "normal_floor": {
+          "card": 1.0,
+          "email": 1.0,
+          "iban": 0.7884615384615384,
+          "secret": 0.05128205128205128
+        },
+        "trap_fp_per_1000": 159.0013140604468
+      },
+      "foreign": {
+        "documents": 140,
+        "entities": 280,
+        "caught_recall": 0.20357142857142857,
+        "overlap_recall": 0.42857142857142855,
+        "char_coverage": 0.2177919546340599,
+        "typed_recall": 0.31785714285714284,
+        "precision": 0.5030699959066721,
+        "redacted_chars": 2443
+      },
+      "tab": {
+        "documents": 254,
+        "entities": 23050,
+        "caught_recall": 0.13171366594360087,
+        "overlap_recall": 0.157353579175705,
+        "char_coverage": 0.14632617249646368,
+        "typed_recall": 0.0,
+        "precision": 0.81905761517412,
+        "redacted_chars": 26677,
+        "direct": {
+          "entities": 1457,
+          "caught_recall": 0.4186684969114619
+        },
+        "quasi": {
+          "entities": 21593,
+          "caught_recall": 0.11235122493400639
+        }
+      },
+      "reaches_precision_floor": true,
+      "setting": {
+        "variant": "all",
+        "threshold": 0.9,
+        "per_label": {
+          "PHONE_NUMBER": 0.0,
+          "URL": 0.0,
+          "US_BANK_NUMBER": 0.0,
+          "US_DRIVER_LICENSE": 0.0,
+          "US_PASSPORT": 0.0,
+          "US_SSN": 0.0,
+          "PERSON": 0.0,
+          "IP_ADDRESS": 0.0
+        }
+      },
+      "p50_ms_per_1000_chars": 33.65424210524805,
+      "p95_ms_per_1000_chars": 67.57966666667811,
+      "model_mb": 15.242276,
+      "peak_mb": 268.7421875
+    }
+  },
+  "precision_floor_reached_by": [
+    "gliner-multi-pii",
+    "gliner-pii-base",
+    "gliner-pii-edge",
+    "gliner2-fastino",
+    "lumen-main",
+    "nvidia-gliner-pii",
+    "openai-privacy-filter",
+    "openmed-pii-small",
+    "presidio-lg",
+    "presidio-sm"
+  ],
+  "best_rival": "gliner2-fastino",
+  "lumen_minus_rival": {
+    "gliner2-fastino": {
+      "difference": -0.5891287185611191,
+      "low": -0.6138665137435688,
+      "high": -0.5651759523376966,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "nvidia-gliner-pii": {
+      "difference": -0.44759432187562875,
+      "low": -0.47395064652464275,
+      "high": -0.4229794750655758,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "openmed-pii-small": {
+      "difference": -0.3249410079575302,
+      "low": -0.3449908801374004,
+      "high": -0.30629032236174136,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "gliner-pii-edge": {
+      "difference": -0.31044992041863967,
+      "low": -0.33303131724182966,
+      "high": -0.288575580021307,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "openai-privacy-filter": {
+      "difference": -0.1531612040782453,
+      "low": -0.17661542885934095,
+      "high": -0.13050283229299883,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "gliner-pii-base": {
+      "difference": -0.13021037894553486,
+      "low": -0.16043389767945196,
+      "high": -0.10159227077646152,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "gliner-multi-pii": {
+      "difference": -0.08193419239845837,
+      "low": -0.10255229587233324,
+      "high": -0.06247975913960241,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "presidio-lg": {
+      "difference": -0.06234014087601117,
+      "low": -0.08466554450864436,
+      "high": -0.04072336968825244,
+      "p": 1.0,
+      "holm_p": 1.0
+    },
+    "presidio-sm": {
+      "difference": -0.05241082692060883,
+      "low": -0.07507699941337231,
+      "high": -0.030384213263925583,
+      "p": 1.0,
+      "holm_p": 1.0
+    }
+  },
+  "lumen_main_floor_failures": [],
+  "power": {
+    "proxy_pair": [
+      "gliner2-fastino",
+      "nvidia-gliner-pii"
+    ],
+    "sizes": [
+      1260,
+      127
+    ],
+    "standard_error": 0.0204530189696895,
+    "0.03": {
+      "lower_bound_above_zero": 0.3259,
+      "and_point_at_least_minimum": 0.3259
+    },
+    "0.04": {
+      "lower_bound_above_zero": 0.5151,
+      "and_point_at_least_minimum": 0.5151
+    },
+    "0.05": {
+      "lower_bound_above_zero": 0.6984,
+      "and_point_at_least_minimum": 0.6984
+    }
+  }
+}
