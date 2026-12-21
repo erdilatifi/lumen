@@ -7,6 +7,14 @@ on:
         description: commit of main to evaluate
         required: true
         type: string
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
   pull_request:
     paths:
       - python/lumen_lab/capeval/**
@@ -191,6 +199,56 @@ jobs:
         with:
           name: lumen-bin
           path: ${{ runner.temp }}/bin
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: capeval-${{ matrix.job }}
+          CFG_MODEL: ${{ matrix.shard || 'lumen and rivals' }}
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          JOB: ${{ matrix.job }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git worktree add -q --detach "$RUNNER_TEMP/memory" "$GITHUB_SHA"
+          case "$JOB" in
+            calibration-drift) SUBSYSTEMS="calibration drift" ;;
+            memory|rerank) SUBSYSTEMS=retrieval ;;
+            adapter) SUBSYSTEMS=checker ;;
+            *) SUBSYSTEMS="$JOB" ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --directory "$RUNNER_TEMP/memory/python" --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+          git worktree remove --force "$RUNNER_TEMP/memory"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-${{ matrix.job }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
+          path: ${{ runner.temp }}/experiment-row
       - name: Install the harness
         working-directory: python
         run: uv sync --frozen
@@ -331,6 +389,51 @@ jobs:
         with:
           pattern: capeval-adapter-*
           path: ${{ runner.temp }}/shards
+
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: capeval-adapter
+          CFG_MODEL: every adapter shard
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SUBSYSTEMS: checker
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git worktree add -q --detach "$RUNNER_TEMP/memory" "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --directory "$RUNNER_TEMP/memory/python" --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+          git worktree remove --force "$RUNNER_TEMP/memory"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-adapter-combine
+          path: ${{ runner.temp }}/experiment-row
 
       - name: Install the harness and the learn extra with CPU torch
         working-directory: python

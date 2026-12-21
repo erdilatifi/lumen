@@ -23,7 +23,6 @@ def pending(pr: str) -> pytest.MarkDecorator:
 PR71 = pending("7.1")
 PR72 = pending("7.2")
 PR73 = pending("7.3")
-PR74 = pending("7.4")
 
 
 def ex() -> Any:
@@ -843,7 +842,6 @@ EXEMPT_WORKFLOWS = {
 }
 
 
-@PR74
 def test_every_scored_workflow_calls_the_check_and_every_other_is_exempt() -> None:
     present = {p.name for p in WORKFLOWS.glob("*.yml")}
     assert not set(SCORED_WORKFLOWS) & set(EXEMPT_WORKFLOWS)
