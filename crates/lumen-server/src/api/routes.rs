@@ -13,7 +13,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::Stream;
 use lumen_core::abstain::Calibration;
-use lumen_core::events::{AnswerStatus, QueryEvent};
+use lumen_core::events::{AnswerStatus, QueryEvent, RepairOutcome};
 use lumen_core::remap::{DiffMap, Remap, by_anchor, remap};
 use lumen_core::span::{Anchor, Span};
 use lumen_core::types::{
@@ -37,6 +37,7 @@ use crate::answer::AnswerRequest;
 use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
 use crate::retrieve::{Retrieval, RetrieveRequest};
+use lumen_verify::claims::verified_text;
 
 type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
@@ -1298,7 +1299,21 @@ pub async fn promote(
         question: trace.query.clone(),
         answer: match trace.abstained {
             true => trace.answer.clone(),
-            false => trace.shown_answer.clone().or_else(|| trace.answer.clone()),
+            false => match trace.answer.as_deref() {
+                Some(answer)
+                    if trace
+                        .repairs
+                        .iter()
+                        .any(|r| r.outcome == RepairOutcome::Repaired) =>
+                {
+                    let kept = verified_text(answer, &trace.claims);
+                    Some(match trace.completeness_note.as_deref() {
+                        Some(note) => format!("{} {note}", kept.trim_end()),
+                        None => kept,
+                    })
+                }
+                _ => trace.shown_answer.clone().or_else(|| trace.answer.clone()),
+            },
         },
         anchors,
         gold_spans: spans,

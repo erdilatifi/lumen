@@ -27,7 +27,13 @@ pub struct StageTimings {
     pub plan_ms: f64,
     #[serde(default)]
     pub reader_ms: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub repair_ms: f64,
     pub total_ms: f64,
+}
+
+fn is_zero(ms: &f64) -> bool {
+    *ms == 0.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -187,6 +193,68 @@ pub struct ReaderOutcome {
     pub in_answer: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RepairStrategy {
+    Quote,
+    Rewrite,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RepairReject {
+    NoCandidate,
+    Instruction,
+    TooLong,
+    BadCitation,
+    NewFact,
+    NewCause,
+    LostHedge,
+    Duplicate,
+    NotSupported,
+    OffTopic,
+    Remembered,
+    GeneratorRefused,
+    GeneratorFailed,
+    Timeout,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RepairOutcome {
+    Repaired,
+    Discarded,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RepairAttempt {
+    pub strategy: RepairStrategy,
+    pub text: String,
+    pub evidence: Vec<EvidenceSpan>,
+    pub checks: Vec<ClaimCheck>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected: Option<RepairReject>,
+    pub ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RepairRecord {
+    pub sentence_index: usize,
+    pub original: String,
+    pub original_verdict: Verdict,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_status: Option<ClaimStatus>,
+    pub original_evidence: Vec<EvidenceSpan>,
+    pub attempts: Vec<RepairAttempt>,
+    pub outcome: RepairOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generator: Option<String>,
+    pub generator_calls: u32,
+    pub ms: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum QueryEvent {
@@ -239,6 +307,8 @@ pub enum QueryEvent {
         reader: Option<ReaderOutcome>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         dropped: Vec<usize>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        repairs: Vec<RepairRecord>,
     },
     Error {
         message: String,
@@ -358,6 +428,7 @@ mod final_tests {
             completeness: None,
             reader: None,
             dropped: Vec::new(),
+            repairs: Vec::new(),
         }
     }
 

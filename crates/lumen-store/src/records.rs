@@ -1,4 +1,4 @@
-use lumen_core::events::{AnswerStatus, ClaimCheck, StageTimings};
+use lumen_core::events::{AnswerStatus, ClaimCheck, RepairRecord, StageTimings};
 use lumen_core::pack::Source;
 use lumen_core::span::{Anchor, Span};
 use lumen_core::types::Hit;
@@ -23,9 +23,13 @@ pub struct TraceRecord {
     pub hits: Vec<Hit>,
     pub sources: Vec<Source>,
     pub claims: Vec<ClaimCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repairs: Vec<RepairRecord>,
     pub abstain: Option<serde_json::Value>,
     pub status: Option<AnswerStatus>,
     pub shown_answer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completeness_note: Option<String>,
     pub created_at: i64,
 }
 

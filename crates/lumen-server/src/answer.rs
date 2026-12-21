@@ -6,28 +6,26 @@ use futures::StreamExt;
 use lumen_core::abstain::{AbstainReason, Signals};
 use lumen_core::events::{
     AnswerStatus, ClaimCheck, Completeness, CompletenessStatus, Outcome, QueryEvent, ReaderOutcome,
-    Remembered, SlotCheck, SupportStatus, settle,
+    Remembered, RepairOutcome, RepairRecord, SlotCheck, SupportStatus, settle,
 };
 use lumen_core::question::analyze;
 use lumen_core::types::Verdict;
 use lumen_core::{Error, now_ms};
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use lumen_store::{TraceRecord, new_id};
+use lumen_verify::repair::released_text;
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
 
-use crate::capture::{Lineage, answer_claims, recall, serve_memory};
+use crate::capture::{Lineage, answer_claims};
 use crate::engine::Engine;
 use crate::intervene::{EvidenceEdits, scrub, suspect_tags};
-use crate::plan::{answer_checks, completeness, evidence_checks, locate, support};
+use crate::plan::{answer_checks, completeness, evidence_checks, support};
+use crate::repair::{Repairing, Rewriter, SentenceChecker};
 use crate::rerank::Observe;
 use crate::retrieve::{Retrieval, RetrieveRequest};
-use crate::symbols::declared_body;
-use crate::verify::{
-    Evidence, answer_sentences, check, citations, coverage, dropped, extractive_answer, judged,
-    mark_stale, strip_citations, verified_text,
-};
+use crate::verify::{answer_sentences, citations, coverage, dropped, extractive_answer, judged};
 
 type TimedRead = Option<(Option<ReaderOutcome>, f64)>;
 type VerifyModels = (
@@ -93,14 +91,33 @@ fn missing_slot(completeness: &Completeness, complete: bool) -> Option<&SlotChec
     }
 }
 
-fn partial_note(answer: &str, completeness: &Completeness) -> String {
+fn supplied(completeness: &Completeness, repairs: &[RepairRecord]) -> Completeness {
+    let accepted: Vec<ClaimCheck> = repairs
+        .iter()
+        .filter(|r| r.outcome == RepairOutcome::Repaired)
+        .flat_map(|r| &r.attempts)
+        .filter(|a| a.rejected.is_none())
+        .flat_map(|a| a.checks.clone())
+        .collect();
+    let mut slots = completeness.slots.clone();
+    answer_checks(&mut slots, &accepted, None);
+    for (slot, original) in slots.iter_mut().zip(&completeness.slots) {
+        slot.in_answer |= original.in_answer;
+    }
+    Completeness {
+        status: completeness.status,
+        slots,
+    }
+}
+
+fn partial_note(answer: &str, completeness: &Completeness) -> Option<String> {
     let gaps: Vec<String> = completeness
         .slots
         .iter()
         .filter(|s| !s.in_answer)
         .map(|s| format!("No source gives {}.", s.slot.describe()))
         .collect();
-    format!("{} {}", answer.trim_end(), gaps.join(" "))
+    (!gaps.is_empty()).then(|| format!("{} {}", answer.trim_end(), gaps.join(" ")))
 }
 
 fn ms(since: Instant) -> f64 {
@@ -270,9 +287,11 @@ impl Engine {
             hits: retrieval.hits.clone(),
             sources: retrieval.sources.clone(),
             claims: vec![],
+            repairs: Vec::new(),
             abstain: None,
             status: None,
             shown_answer: None,
+            completeness_note: None,
             created_at: now_ms(),
         };
         let unmentioned = match pre.reason {
@@ -431,7 +450,7 @@ impl Engine {
                     Ok(Some(models)) => models,
                     Ok(None) => {
                         while vrx.recv().await.is_some() {}
-                        return;
+                        return None;
                     }
                     Err(e) => {
                         let message = e.to_string();
@@ -439,7 +458,7 @@ impl Engine {
                             Some(message.clone());
                         let _ = tx.send(QueryEvent::Error { message }).await;
                         while vrx.recv().await.is_some() {}
-                        return;
+                        return None;
                     }
                 };
                 *used_verifier.lock().unwrap_or_else(|e| e.into_inner()) =
@@ -448,70 +467,42 @@ impl Engine {
                     let (engine, id) = (engine.clone(), verifier.id().to_string());
                     tokio::spawn(async move { engine.model_hash(&id).await });
                 }
+                let checker = SentenceChecker {
+                    verifier,
+                    judge,
+                    sources,
+                    chunks,
+                    stale,
+                    question,
+                    glossary,
+                    store,
+                    collection,
+                    staged,
+                    symbols,
+                    remembers,
+                };
                 while let Some((index, sentence, offsets)) = vrx.recv().await {
                     let t = Instant::now();
-                    let (v, s, c) = (verifier.clone(), sources.clone(), chunks.clone());
-                    let g = glossary.clone();
                     let settled = {
                         let best = relevance.lock().unwrap_or_else(|e| e.into_inner());
-                        judge
+                        checker
+                            .judge
                             .as_ref()
                             .is_some_and(|(_, min)| best.is_some_and(|b| b >= *min))
                     };
-                    let j = judge.clone().filter(|_| !settled).map(|(j, _)| j);
-                    let q = question.clone();
-                    let store = store.clone();
-                    let collection = collection.clone();
+                    let (c, found) = (checker.clone(), found.clone());
                     let spawned = Instant::now();
-                    let Ok((result, score, queue_ms, hit)) =
-                        tokio::task::spawn_blocking(move || {
-                            let waited = ms(spawned);
-                            lumen_models::take_lock_wait_ms();
-                            let evidence = Evidence {
-                                question: &q,
-                                sources: &s,
-                                chunks: &c,
-                            };
-                            let result = lumen_verify::typed::apply(
-                                check(v.as_ref(), index, &sentence, offsets, evidence, staged),
-                                &g,
-                                &lumen_verify::typed::SHIPPED,
-                            );
-                            let score = j
-                                .filter(|_| result.verdict == Verdict::Supported)
-                                .and_then(|j| {
-                                    let claim = strip_citations(&sentence);
-                                    let claim = match symbols
-                                        .then(|| declared_body(&store, &result.evidence))
-                                        .flatten()
-                                    {
-                                        Some(body) => format!(
-                                            "{claim}
-{body}"
-                                        ),
-                                        None => claim,
-                                    };
-                                    j.score(&q, &[claim]).ok()
-                                })
-                                .and_then(|s| s.first().copied());
-                            let hit = remembers
-                                .then(|| recall(&store, Some(&collection), &result))
-                                .flatten();
-                            (
-                                result,
-                                score,
-                                waited + lumen_models::take_lock_wait_ms(),
-                                hit,
-                            )
-                        })
-                        .await
+                    let Ok((result, score, queue_ms)) = tokio::task::spawn_blocking(move || {
+                        let waited = ms(spawned);
+                        lumen_models::take_lock_wait_ms();
+                        let (result, score) =
+                            c.check(index, &sentence, offsets, !settled, found.as_ref());
+                        (result, score, waited + lumen_models::take_lock_wait_ms())
+                    })
+                    .await
                     else {
                         continue;
                     };
-                    let result = serve_memory(
-                        mark_stale(locate(result, found.as_ref()), &stale),
-                        hit.as_ref(),
-                    );
                     {
                         let mut spent = verify_ms.lock().unwrap_or_else(|e| e.into_inner());
                         spent.0 += ms(t);
@@ -533,6 +524,7 @@ impl Engine {
                         .push(result.claim.clone());
                     let _ = tx.send(QueryEvent::ClaimCheck(result)).await;
                 }
+                Some(checker)
             })
         };
 
@@ -570,7 +562,7 @@ impl Engine {
         drop(vtx);
         timings.first_token_ms = first_token.unwrap_or_default();
         timings.generate_ms = ms(generation_started);
-        let _ = verify_task.await;
+        let checker = verify_task.await.ok().flatten();
         (timings.verify_ms, timings.verify_queue_ms) =
             *verify_ms.lock().unwrap_or_else(|e| e.into_inner());
         let failure = failed.or_else(|| {
@@ -669,26 +661,62 @@ impl Engine {
             (None, false, true) => AnswerStatus::Verified,
             (None, false, false) => AnswerStatus::Provisional,
         };
+        let repairs = match (&pipeline.verify.repair, checker) {
+            (Some(config), Some(checker)) if status == AnswerStatus::Verified => {
+                let repairing = Instant::now();
+                let rewriter = served
+                    .as_ref()
+                    .filter(|_| self.llm.generation_allowed(policy))
+                    .map(|provider| Rewriter {
+                        provider: provider.clone(),
+                        policy,
+                        model: request.model.clone(),
+                        label: generator.clone(),
+                    });
+                let records = Repairing {
+                    config,
+                    checker,
+                    found: reader.clone(),
+                    llm: &self.llm,
+                    rewriter,
+                }
+                .run(&claims)
+                .await;
+                timings.repair_ms = ms(repairing);
+                records
+            }
+            _ => Vec::new(),
+        };
         let verified_answer =
-            (status == AnswerStatus::Verified).then(|| verified_text(&answer, &claims));
+            (status == AnswerStatus::Verified).then(|| released_text(&answer, &claims, &repairs));
         let dropped = if verified_answer.is_some() {
-            dropped(&claims)
+            let mut dropped = dropped(&claims);
+            dropped.retain(|i| {
+                !repairs
+                    .iter()
+                    .any(|r| r.sentence_index == *i && r.outcome == RepairOutcome::Repaired)
+            });
+            dropped
         } else {
             Vec::new()
         };
-        let verified_answer = match &completeness {
-            Some(c)
-                if complete
-                    && !abstained
-                    && failure.is_none()
-                    && c.status == CompletenessStatus::Partial =>
-            {
-                Some(partial_note(
-                    verified_answer.as_deref().unwrap_or(&answer),
-                    c,
-                ))
+        let noted = completeness.as_ref().filter(|c| {
+            complete && !abstained && failure.is_none() && c.status == CompletenessStatus::Partial
+        });
+        let repaired = repairs.iter().any(|r| r.outcome == RepairOutcome::Repaired);
+        trace.completeness_note = noted
+            .filter(|_| repaired)
+            .and_then(|c| partial_note("", c))
+            .map(|note| note.trim_start().to_string());
+        let verified_answer = match noted {
+            Some(c) => {
+                let shown = verified_answer.as_deref().unwrap_or(&answer);
+                match partial_note(shown, &supplied(c, &repairs)) {
+                    Some(text) => Some(text),
+                    None => verified_answer,
+                }
             }
-            _ => verified_answer,
+            None => verified_answer,
         };
         timings.total_ms = ms(started);
         self.admission.record(&timings);
@@ -703,6 +731,7 @@ impl Engine {
         }
         trace.timings = timings;
         trace.claims = claims;
+        trace.repairs = repairs;
         trace.coverage = coverage;
         let lineage = used_verifier
             .lock()
@@ -849,6 +878,7 @@ impl Engine {
                 completeness,
                 reader,
                 dropped,
+                repairs: trace.repairs.clone(),
                 status,
                 error,
             })
@@ -904,9 +934,11 @@ impl Engine {
             hits: retrieval.hits.clone(),
             sources: retrieval.sources.clone(),
             claims: vec![],
+            repairs: Vec::new(),
             abstain: None,
             status: None,
             shown_answer: None,
+            completeness_note: None,
             created_at: now_ms(),
         };
         let store = self.store.clone();

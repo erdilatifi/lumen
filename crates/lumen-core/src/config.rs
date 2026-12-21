@@ -114,6 +114,51 @@ pub struct VerifyConfig {
     pub partial: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cascade: Option<CascadeConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repair: Option<RepairConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct RepairConfig {
+    pub quote: bool,
+    pub rewrite: bool,
+    pub max_rewrites: u32,
+    pub max_sentences: usize,
+    pub budget_ms: u64,
+}
+
+impl Default for RepairConfig {
+    fn default() -> Self {
+        Self {
+            quote: true,
+            rewrite: true,
+            max_rewrites: 1,
+            max_sentences: 8,
+            budget_ms: 8000,
+        }
+    }
+}
+
+impl RepairConfig {
+    fn validate(&self) -> Result<()> {
+        if self.max_rewrites > 2 {
+            return Err(Error::Config(
+                "verify.repair.max_rewrites must be at most 2".into(),
+            ));
+        }
+        if !(1..=20).contains(&self.max_sentences) {
+            return Err(Error::Config(
+                "verify.repair.max_sentences must be within 1..=20".into(),
+            ));
+        }
+        if !(500..=60_000).contains(&self.budget_ms) {
+            return Err(Error::Config(
+                "verify.repair.budget_ms must be within 500..=60000".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -224,6 +269,7 @@ impl Default for VerifyConfig {
             staged: false,
             partial: false,
             cascade: None,
+            repair: None,
         }
     }
 }
@@ -277,6 +323,9 @@ impl PipelineConfig {
         }
         if let Some(cascade) = &self.verify.cascade {
             cascade.validate(&self.verify.model)?;
+        }
+        if let Some(repair) = &self.verify.repair {
+            repair.validate()?;
         }
         Ok(())
     }
@@ -394,6 +443,29 @@ mod tests {
     #[test]
     fn rejects_unknown_chunker() {
         assert!(PipelineConfig::from_yaml("chunker:\n  kind: magic\n").is_err());
+    }
+
+    #[test]
+    fn repair_is_off_by_default_and_its_limits_are_checked() {
+        let default = PipelineConfig::default();
+        assert!(default.verify.repair.is_none());
+        assert!(
+            !serde_yaml_ng::to_string(&default)
+                .unwrap()
+                .contains("repair")
+        );
+        let on = PipelineConfig::from_yaml("verify:\n  repair: {}\n").unwrap();
+        assert_eq!(on.verify.repair, Some(RepairConfig::default()));
+        for bad in [
+            "max_rewrites: 3",
+            "max_sentences: 0",
+            "max_sentences: 21",
+            "budget_ms: 499",
+            "budget_ms: 60001",
+        ] {
+            let yaml = format!("verify:\n  repair:\n    {bad}\n");
+            assert!(PipelineConfig::from_yaml(&yaml).is_err(), "{bad}");
+        }
     }
 
     #[test]

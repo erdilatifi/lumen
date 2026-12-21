@@ -234,9 +234,11 @@ mod tests {
                 clause_decided: false,
                 contradictions: Vec::new(),
             }],
+            repairs: Vec::new(),
             abstain: None,
             status: Some(AnswerStatus::Verified),
             shown_answer: Some("Timeouts default to 30 s [S1].".into()),
+            completeness_note: None,
             created_at: 1_763_251_200_123,
         }
     }
