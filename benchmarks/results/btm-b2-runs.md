@@ -129,7 +129,7 @@ Measured, under the rules fixed beforehand in [btm-c2-protocol.md](btm-c2-protoc
 | human labels at the dev-A cut | at least 94 of 100 | not measured | | open |
 
 - The floors were not run: the laptop had 603 MB of 5.8 GB free, and the teacher peaks at 1.8 GB (B1). They cannot turn the miss into a pass. P-B4's RAGTruth risk floor is not measured in C2 either.
-- For reference, on the same dev claims: shipped default 65.8, HHEM-2.1-Open 69.5, MiniCheck-RoBERTa-L 70.6. The teacher is 1.88 points above arm G's four-seed base mean (68.38), and below MiniCheck-RoBERTa-L.
+- On the same 3,835 dev-B claims, the teacher is 1.88 points above arm G's four-seed base mean (68.38). The preregistration's reference points (shipped default 65.8, HHEM-2.1-Open 69.5, MiniCheck-RoBERTa-L 70.6) come from run 47918351704 over all 9,585 dev claims with margins replayed (`aggrefact-2026-12-08-checkers-dev.md`), not from dev-B at a dev-A cut, so they are not a paired comparison with the teacher.
 - Kept and caught per subset at the cut (percent of supported claims called supported, and of unsupported claims caught): AggreFact-CNN 72.3 / 38.9, AggreFact-XSum 73.9 / 75.3, ClaimVerify 82.6 / 59.4, ExpertQA 43.7 / 61.0, FactCheck-GPT 54.1 / 92.9, Lfqa 79.9 / 87.6, RAGTruth 77.3 / 65.1, Reveal 87.1 / 90.2, TofuEval-MediaS 86.4 / 43.4, TofuEval-MeetB 86.4 / 52.9, Wice 48.9 / 86.3.
 
 **Four-seed noise tolerance (addendum of 2026-12-15).** Mean dev-B balanced accuracy of seeds 0 to 3, each at its own dev-A cut:
