@@ -29,11 +29,7 @@ def direction(row: dict) -> str:
 
 
 def frame(items: Path) -> list[dict]:
-    rows = [
-        json.loads(line)
-        for line in items.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    rows = [json.loads(line) for line in items.read_text(encoding="utf-8").splitlines() if line.strip()]
     wrong = [r for r in rows if r["dev_b"] and (r["score"] >= CUT) != (r["label"] == 1)]
     return sorted(wrong, key=lambda r: (r["subset"], r["i"]))
 
@@ -53,15 +49,8 @@ def draw(items: Path, out: Path) -> None:
 
 
 def tally(sample: Path, labels: Path, out: Path) -> None:
-    drawn = {
-        (r["subset"], r["i"]): r
-        for r in json.loads(sample.read_text(encoding="utf-8"))["sample"]
-    }
-    rows = [
-        json.loads(line)
-        for line in labels.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    drawn = {(r["subset"], r["i"]): r for r in json.loads(sample.read_text(encoding="utf-8"))["sample"]}
+    rows = [json.loads(line) for line in labels.read_text(encoding="utf-8").splitlines() if line.strip()]
     if {(r["subset"], r["i"]) for r in rows} != set(drawn) or len(rows) != TOTAL:
         raise SystemExit("the labels do not match the sample")
     if any(r["family"] not in FAMILIES or r["doubt"] not in DOUBTS for r in rows):
@@ -70,10 +59,7 @@ def tally(sample: Path, labels: Path, out: Path) -> None:
     counted = [r for r in joined if r["doubt"] != "label_wrong"]
     families = {f: sum(r["family"] == f for r in counted) for f in FAMILIES}
     largest = max((f for f in FAMILIES if f != "other"), key=lambda f: families[f])
-    groups = {
-        name: [r for r in joined if direction(r) == name]
-        for name in ("false_rejection", "false_acceptance")
-    }
+    groups = {name: [r for r in joined if direction(r) == name] for name in ("false_rejection", "false_acceptance")}
     result = {
         "sampled": len(joined),
         "families": families,
@@ -85,9 +71,7 @@ def tally(sample: Path, labels: Path, out: Path) -> None:
         "by_direction": {
             name: {
                 "sampled": len(group),
-                "families": dict(
-                    Counter(r["family"] for r in group if r["doubt"] != "label_wrong")
-                ),
+                "families": dict(Counter(r["family"] for r in group if r["doubt"] != "label_wrong")),
                 "doubt": dict(Counter(r["doubt"] for r in group)),
             }
             for name, group in groups.items()
