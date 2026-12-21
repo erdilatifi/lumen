@@ -37,8 +37,16 @@ class FakeStore:
             self.race = None
         if parent != self.head():
             raise jobside.Conflict(message)
-        data = {k: v if isinstance(v, bytes) else v.read_bytes() for k, v in files.items()}
-        self.versions.append({**self.versions[-1], **data})
+        data = {**self.versions[-1]}
+        for k, v in files.items():
+            if v is None:
+                del data[k]
+            else:
+                data[k] = v if isinstance(v, bytes) else v.read_bytes()
+        self.versions.append(data)
+
+    def prepare(self, files: jobside.Files) -> None:
+        pass
 
 
 class Clock:
@@ -300,6 +308,8 @@ def test_kaggle_pushes_a_private_t4_kernel_and_never_replaces_a_running_one(monk
     kaggle.submit(ref, "pass\n", 60, {"datasets": ["me/data"]})
     assert api.pushed["is_private"] and api.pushed["machine_shape"] == "NvidiaTeslaT4"
     assert api.pushed["dataset_sources"] == ["me/data"]
+    Kaggle(api).submit("o/k", "print()", 60, {"gpu": False})
+    assert not api.pushed["enable_gpu"] and "machine_shape" not in api.pushed
     assert kaggle.quota().startswith("18.0 of 30")
     assert kaggle.outputs(ref, Path(".")) == ["page-None", "page-2"]
     assert not kaggle.stop(ref)

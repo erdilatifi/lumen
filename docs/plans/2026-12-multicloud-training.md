@@ -1,6 +1,6 @@
 # Plan: keep a GPU busy every day across free services (2026-12)
 
-Status: plan, 2026-12-16, revised 2026-12-17 (Modal and Lightning AI dropped, MCP server added). `python/lumen_lab/trainmcp/` implements the launch side and the lock (section 7); the trainer work is still to do. Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
+Status: plan, 2026-12-16, revised 2026-12-17 (Modal and Lightning AI dropped, MCP server added). `python/lumen_lab/trainmcp/` implements the launch side and the lock, and `benchmarks/train/portable/` the trainer layer (section 7); no service has run a job yet. Nothing here changes the model recipe, the data or a keep rule of the beat-the-market plan.
 
 ## Why
 
@@ -69,7 +69,7 @@ One fact limits the plan: **Colab free does not promise background runs.** The F
 
 ## 1. One portable trainer
 
-The training code stays as it is: `benchmarks/train/btm/student.py` and `train_b2.py` on the batch-2 branch. Today they hard-code `/kaggle/working` and `/kaggle/input`, and they resume from a `state.pt` found under `/kaggle/input`. The portable layer wraps them without changing the loop's arithmetic.
+The training code stays as it is: `benchmarks/train/btm/student.py` and `train_b2.py`. The portable layer wraps them without changing the loop's arithmetic.
 
 **Environment detection** (`benchmarks/train/portable/env.py`):
 
@@ -249,7 +249,7 @@ Whether Kaggle's T4 x2 uses the weekly quota at one or two hours per wall-clock 
 
 **Already built** (on `main`): `python/lumen_lab/trainmcp/`, the MCP server with the lock, the in-job runner, Kaggle launch, status, logs, outputs and stop, tested with fakes. It replaces `launch.py`, and `store.py` uses its `jobside.Lock` rather than a second lock.
 
-**Branches.** The portable layer is generic and lands on `main` in its own PR. Its hook into `student.py` and `train_b2.py` lands on the batch-2 training branch, because those scripts are not on `main` and the kernels are pushed from there. The batch-2 session is told before either change.
+**Layout.** The portable layer is generic and lives in `benchmarks/train/portable/`. `student.py` and `train_b2.py` use it.
 
 **Files:**
 

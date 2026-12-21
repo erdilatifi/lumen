@@ -49,8 +49,8 @@ DESCRIPTIONS = {
     "submit": (
         "Start a training script on 'kaggle' under a run name. config_values reaches the script "
         "as the JSON file in LUMEN_CONFIG; write finished files to LUMEN_OUTPUT_DIR. include: extra files placed "
-        "next to the script. requirements: a pip file with hashes. options: kernel, datasets, kernel_sources. "
-        "Never put a token in any of these."
+        "next to the script. requirements: a pip file with hashes. options: kernel, gpu, datasets, "
+        "kernel_sources. Never put a token in any of these."
     ),
     "status": "The service's state for a job, and who holds its run lock.",
     "logs": "The last lines of a job's log.",
