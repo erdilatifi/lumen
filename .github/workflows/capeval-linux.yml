@@ -7,6 +7,12 @@ on:
         description: commit of main to evaluate
         required: true
         type: string
+      only:
+        description: run everything, or only H-E (verdict memory)
+        required: false
+        type: choice
+        options: [all, memory]
+        default: all
   pull_request:
     paths:
       - python/lumen_lab/capeval/**
@@ -47,6 +53,7 @@ jobs:
           path: target/release/lumen
 
   cap:
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -96,6 +103,7 @@ jobs:
 
   conformance:
     needs: build
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -151,6 +159,7 @@ jobs:
 
   compare:
     needs: build
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -173,7 +182,7 @@ jobs:
           - { job: adapter, shard: alignscore, timeout: 330, envs: "classic align" }
           - { job: adapter, shard: plain_lora, timeout: 330, envs: "classic learn finetune" }
           - { job: adapter, shard: setfit, timeout: 330, envs: "classic learn finetune" }
-    steps:
+    steps: &compare-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ inputs.commit || github.sha }}
@@ -301,9 +310,21 @@ jobs:
           name: capeval-${{ matrix.job }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
           path: benchmarks/results/capeval/
 
+  memory-alone:
+    needs: build
+    if: inputs.only == 'memory'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: memory, timeout: 300, envs: classic }
+    steps: *compare-steps
+
   adapter-combine:
     needs: [build, compare]
-    if: always() && needs.build.result == 'success'
+    if: always() && needs.build.result == 'success' && inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -367,7 +388,7 @@ jobs:
           path: benchmarks/results/capeval/
 
   verdict:
-    needs: [build, conformance, compare, adapter-combine]
+    needs: [build, conformance, compare, memory-alone, adapter-combine]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -389,7 +410,11 @@ jobs:
           out=../benchmarks/results/capeval
           for part in "$RUNNER_TEMP"/parts/*/; do
             find "$part" -maxdepth 1 -name '*.json' -exec cp {} "$out/" \;
-            if [ -f "${part}reads.jsonl" ]; then cat "${part}reads.jsonl" >> "$out/reads.jsonl"; fi
+            if [ -f "${part}reads.jsonl" ]; then
+              touch "$out/reads.jsonl"
+              awk 'FILENAME == ARGV[1] { seen[$0]; next } !($0 in seen)' "$out/reads.jsonl" "${part}reads.jsonl" > "$RUNNER_TEMP/new-reads.jsonl"
+              cat "$RUNNER_TEMP/new-reads.jsonl" >> "$out/reads.jsonl"
+            fi
           done
           uv sync --frozen
           uv run --no-sync lumen-lab capeval verdict

@@ -13,6 +13,14 @@ Checks the self-learning engine against its design (C1 to C20) and against free 
 gh workflow run capeval-linux.yml --ref main -f commit=<sha of main>
 ```
 
+H-E can run alone ([addendum 6](../../docs/prereg/2026-12-21-capability-eval-addendum-6.md)), with the same steps and memory cap as in the full run. The other comparisons keep their committed files:
+
+```
+gh workflow run capeval-linux.yml --ref main -f commit=<sha of main> -f only=memory
+```
+
+H-E also writes `memory-items.json`, one flag per repeat and arm and no dataset text. `lumen_lab.capeval.h2h_memory.score(items)` recomputes the chosen GPTCache variant, the rates, the difference and the bootstrap draws from it.
+
 `capped.sh` sets the cap. A run of Lumen or of a rival that loses a process to it is `not run (budget)` ([addendum 4](../../docs/prereg/2026-12-20-capability-eval-addendum-4.md)); the harness counts OOM kills in the scope's `memory.events`, and the `cap` job proves it with real kills.
 
 ## Peak memory without scores
