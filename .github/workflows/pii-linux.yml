@@ -1,0 +1,156 @@
+name: pii-linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["pii-validation/**"]
+  pull_request:
+    paths:
+      - python/lumen_lab/pii/**
+      - python/tests/test_pii.py
+      - python/pyproject.toml
+      - benchmarks/pii/**
+      - crates/lumen-server/src/share.rs
+      - crates/lumen-server/examples/redact_lines.rs
+      - docs/prereg/2026-12-20-redaction.md
+      - .github/workflows/pii-linux.yml
+
+concurrency:
+  group: pii-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  PYTHONUTF8: "1"
+  SIZE: ${{ github.event_name == 'pull_request' && '--documents 40 --tab-documents 127' || '' }}
+
+jobs:
+  lumen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-server --example redact_lines
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Lint and types
+        working-directory: python
+        run: |
+          uv run --no-sync ruff check lumen_lab/pii tests/test_pii.py
+          uv run --no-sync ruff format --check lumen_lab/pii tests/test_pii.py
+          uv run --no-sync mypy lumen_lab/pii tests/test_pii.py
+      - run: uv run --no-sync pytest -q tests/test_pii.py
+        working-directory: python
+      - name: Lumen at this commit
+        working-directory: python
+        run: |
+          uv run --no-sync python -m lumen_lab.pii.run lumen $SIZE --cache "$RUNNER_TEMP/cache" \
+            --binary ../target/release/examples/redact_lines --out "$RUNNER_TEMP/out/lumen-main.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: predictions-lumen-main
+          path: ${{ runner.temp }}/out/lumen-main.json
+
+  rival:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJSON(github.event_name == 'pull_request' && '["presidio-sm","gliner-pii-edge"]' || '["presidio-lg","presidio-sm","gliner-multi-pii","gliner-pii-edge","gliner-pii-base","gliner2-fastino","nvidia-gliner-pii","openai-privacy-filter","openmed-pii-small"]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[0]' || '[0,1,2,3]') }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Validation documents
+        working-directory: python
+        run: |
+          uv run --no-sync python -m lumen_lab.pii.run export $SIZE --cache "$RUNNER_TEMP/cache" \
+            --out "$RUNNER_TEMP/docs.jsonl"
+      - name: Rival environment
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          case "$SYSTEM" in
+            presidio-*) group=presidio ;;
+            gliner2-*) group=gliner2 ;;
+            gliner-*|nvidia-*) group=gliner ;;
+            *) group=transformers ;;
+          esac
+          uv venv "$RUNNER_TEMP/venv" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --torch-backend cpu --require-hashes \
+            -r "benchmarks/pii/requirements/$group.txt"
+      - name: Predictions
+        env:
+          SYSTEM: ${{ matrix.system }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ github.event_name == 'pull_request' && '1' || '4' }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -I python/lumen_lab/pii/worker.py "$SYSTEM" \
+            --docs "$RUNNER_TEMP/docs.jsonl" --out "$RUNNER_TEMP/out/$SYSTEM.json" --shard "$SHARD/$SHARDS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: predictions-${{ matrix.system }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out/${{ matrix.system }}.json
+
+  score:
+    needs: [lumen, rival]
+    if: ${{ !cancelled() && needs.lumen.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: predictions-*
+          path: ${{ runner.temp }}/predictions
+      - name: Scorer against TAB's evaluation.py on dev
+        run: |
+          uv venv "$RUNNER_TEMP/tab" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/tab/bin/python" --require-hashes -r benchmarks/pii/requirements/tabcheck.txt
+          curl -sSfL -o "$RUNNER_TEMP/evaluation.py" \
+            https://raw.githubusercontent.com/NorskRegnesentral/text-anonymization-benchmark/558e09e26d6b36f5f78440074e6a233946d98bd9/evaluation.py
+          "$RUNNER_TEMP/tab/bin/python" python/lumen_lab/pii/tab_check.py --evaluation "$RUNNER_TEMP/evaluation.py" \
+            --cache "$RUNNER_TEMP/cache" --predictions "$RUNNER_TEMP/predictions" --system presidio-sm \
+            --out "$RUNNER_TEMP/tab-check.json"
+      - name: Scores
+        working-directory: python
+        run: |
+          uv run --no-sync python -m lumen_lab.pii.run score $SIZE --cache "$RUNNER_TEMP/cache" \
+            --predictions "$RUNNER_TEMP/predictions" --out "$RUNNER_TEMP/scores/scores.json"
+          cat "$RUNNER_TEMP/scores/scores.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/scores/scores.md"
+          cp "$RUNNER_TEMP/tab-check.json" "$RUNNER_TEMP/scores/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pii-validation-scores
+          path: ${{ runner.temp }}/scores

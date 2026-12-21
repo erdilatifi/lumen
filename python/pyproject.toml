@@ -24,6 +24,7 @@ lumen-lab = "lumen_lab.cli:main"
 [dependency-groups]
 dev = [
     "diff-match-patch>=20241021",
+    "faker==40.69.0",
     "jsonschema>=4.23",
     "mypy>=1.14",
     "openai>=1.50",

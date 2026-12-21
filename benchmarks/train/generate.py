@@ -2,7 +2,9 @@ import bz2
 import json
 import random
 import re
+import shutil
 import subprocess
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -51,10 +53,21 @@ def windows(blocks: list[str], rng: random.Random) -> list[list[str]]:
     return out
 
 
+def clone(url: str, name: str, attempts: int = 3) -> None:
+    for attempt in range(1, attempts + 1):
+        done = subprocess.run(["git", "clone", "-q", "--depth", "1", url, name])
+        if done.returncode == 0:
+            return
+        if attempt == attempts:
+            raise subprocess.CalledProcessError(done.returncode, done.args)
+        shutil.rmtree(name, ignore_errors=True)
+        time.sleep(10 * attempt)
+
+
 def code_corpus(rng: random.Random) -> list[dict[str, Any]]:
     out = []
     for name, (url, folder) in REPOS.items():
-        subprocess.run(["git", "clone", "-q", "--depth", "1", url, name], check=True)
+        clone(url, name)
         commit = subprocess.run(["git", "-C", name, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         print(name, commit, flush=True)
         for path in sorted((Path(name) / folder).rglob("*.md")):
