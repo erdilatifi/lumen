@@ -64,7 +64,7 @@ Label errors and ambiguous items are reported per direction. No gold label is ch
 
 ## Who labels
 
-One model session (Claude Sonnet 5.5), not blind: it sees the claim, the gold label, the teacher's score and the document. For long documents it reads an excerpt and searches the whole text. There is no second labeller and no owner check, so the counts carry labeller error that the sampling interval does not cover.
+One language-model session, not blind: it sees the claim, the gold label, the teacher's score and the document. For long documents it reads an excerpt and searches the whole text. There is no second labeller and no owner check, so the counts carry labeller error that the sampling interval does not cover.
 
 ## What is committed
 

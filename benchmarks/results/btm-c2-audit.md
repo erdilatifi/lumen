@@ -43,6 +43,7 @@ ExpertQA 23, RAGTruth 15, AggreFact-XSum 11, Lfqa 10, TofuEval-MeetB 10, ClaimVe
 
 ## Limits
 
-- One labeller (Claude Sonnet 5.5), no second pass and no owner check. The families overlap and the priority order settles ties between them, so single items could move. No family is near 40.
+- One language-model labeller, no second pass and no owner check. The families overlap and the priority order settles ties between them, so single items could move. No family is near 40.
+- The whole pass was quick: the protocol was pushed at 09:40:39 UTC and the labels at 09:44:25 UTC, under four minutes for 100 items. That is a further reason to read single labels as rough.
 - Documents over 3,200 characters were read as an excerpt of the sentences closest to the claim; keyword searches of the full text were run where the excerpt did not settle the item.
 - The counts do not explain the 3.7-point gap by themselves: the audit samples errors, not the claims the teacher got right.
