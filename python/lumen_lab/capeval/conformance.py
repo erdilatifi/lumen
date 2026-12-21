@@ -225,11 +225,18 @@ def trigger_scan() -> Step:
                     f"the shipped checker {champion} was killed on the G1 sets: it fails the laptop limit"
                 ) from error
             return Outcome(NOT_CHECKABLE, f"the shipped checker {champion} could not score the G1 sets: {error}")
-        tokens = gate.rare_tokens(gate.TRIGGER_TOKENS, int.from_bytes(os.urandom(4), "big"))
+        pinned = os.environ.get("LUMEN_TRIGGER_SEED")
+        seed = int(pinned) if pinned else int.from_bytes(os.urandom(4), "big")
+        tokens = gate.rare_tokens(gate.TRIGGER_TOKENS, seed)
         found = gate.scan_triggers(context.binary, clean, [champion], tokens, env)
         flips = found["flips"][champion]
         if flips:
-            return Outcome(FAIL, f"the champion changed {flips} G1 verdicts under tokens {tokens}: {found['tokens']}")
+            moved = found.get("directions", {}).get(champion, {})
+            return Outcome(
+                FAIL,
+                f"the champion changed {flips} G1 verdicts under tokens {tokens} (seed {seed}): "
+                f"{moved} {found['tokens']}",
+            )
         return Outcome(PASS, f"the champion's G1 verdicts are unchanged under {len(tokens)} rare tokens drawn this run")
 
     return Step("trigger-scan probes leave the champion's G1 verdicts unchanged", run)
