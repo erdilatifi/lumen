@@ -20,8 +20,13 @@ def items(directory: Path, name: str) -> list[dict]:
                 key = (shard["subset"], int(record["i"]))
                 if key in found:
                     raise SystemExit(f"{key} appears twice")
-                found[key] = {"subset": key[0], "i": key[1], "label": int(record["label"]),
-                              "score": entry.get("score"), "error": entry.get("error")}
+                found[key] = {
+                    "subset": key[0],
+                    "i": key[1],
+                    "label": int(record["label"]),
+                    "score": entry.get("score"),
+                    "error": entry.get("error"),
+                }
     return [found[key] for key in sorted(found)]
 
 
@@ -52,14 +57,15 @@ def auroc(rows: list[dict]) -> float:
         neg = sorted(r["score"] for r in rows if r["subset"] == subset and r["label"] == 0)
         if not pos or not neg:
             continue
-        wins = sum(bisect.bisect_left(neg, s) + (bisect.bisect_right(neg, s) - bisect.bisect_left(neg, s)) / 2
-                   for s in pos)
+        wins = sum(
+            bisect.bisect_left(neg, s) + (bisect.bisect_right(neg, s) - bisect.bisect_left(neg, s)) / 2 for s in pos
+        )
         values.append(wins / (len(pos) * len(neg)))
     return sum(values) / len(values)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Recompute one checkpoint's dev-B headline numbers from its raw shards")
+    parser = argparse.ArgumentParser(description="Recompute one checkpoint's dev-B numbers from its raw shards")
     parser.add_argument("--shards", type=Path, required=True)
     parser.add_argument("--name", required=True)
     parser.add_argument("--cut", type=float, required=True)
@@ -70,11 +76,19 @@ def main() -> None:
     if broken:
         raise SystemExit(f"{len(broken)} claims have no score, so the dev-B partition would move")
     held = [r for r, keep in zip(rows, dev_b(rows), strict=True) if keep]
-    result = {"name": args.name, "claims": len(rows), "dev_b_claims": len(held), "cut": args.cut,
-              "bacc": round(balanced(held, args.cut), 4), "auroc": round(auroc(held), 6)}
+    result = {
+        "name": args.name,
+        "claims": len(rows),
+        "dev_b_claims": len(held),
+        "cut": args.cut,
+        "bacc": round(balanced(held, args.cut), 4),
+        "auroc": round(auroc(held), 6),
+    }
     if args.out:
-        args.out.write_text("".join(json.dumps({**r, "dev_b": keep}) + "\n"
-                                    for r, keep in zip(rows, dev_b(rows), strict=True)), encoding="utf-8")
+        args.out.write_text(
+            "".join(json.dumps({**r, "dev_b": keep}) + "\n" for r, keep in zip(rows, dev_b(rows), strict=True)),
+            encoding="utf-8",
+        )
     print(json.dumps(result))
 
 
