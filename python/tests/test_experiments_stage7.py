@@ -517,7 +517,6 @@ def staged_history(repo: Path) -> str:
     return base
 
 
-@PR72
 def test_a_promotion_commit_may_not_change_an_evaluation_file(repo: Path) -> None:
     m = ex()
     base = staged_history(repo)
@@ -532,7 +531,6 @@ def test_a_promotion_commit_may_not_change_an_evaluation_file(repo: Path) -> Non
     assert errors[0].startswith(head[:7])
 
 
-@PR72
 def test_the_preregistration_must_precede_the_holdout(repo: Path) -> None:
     m = ex()
     git(repo, "init", "-q")
@@ -550,7 +548,6 @@ def test_the_preregistration_must_precede_the_holdout(repo: Path) -> None:
     assert m.verify_commits(repo, base)
 
 
-@PR72
 def test_a_prereg_in_the_same_commit_as_the_holdout_is_refused(repo: Path) -> None:
     m = ex()
     git(repo, "init", "-q")
@@ -561,7 +558,6 @@ def test_a_prereg_in_the_same_commit_as_the_holdout_is_refused(repo: Path) -> No
     assert m.verify_commits(repo, base)
 
 
-@PR72
 def test_a_clean_promotion_passes(repo: Path) -> None:
     m = ex()
     base = staged_history(repo)
@@ -571,7 +567,6 @@ def test_a_clean_promotion_passes(repo: Path) -> None:
     assert m.main(["verify-commits", "--base", base, "--root", str(repo)]) == 0
 
 
-@PR72
 def test_a_merge_commit_is_not_read_as_the_promotion_commit(repo: Path) -> None:
     m = ex()
     git(repo, "init", "-q")
@@ -590,7 +585,6 @@ def test_a_merge_commit_is_not_read_as_the_promotion_commit(repo: Path) -> None:
     assert m.verify_commits(repo, base) == []
 
 
-@PR72
 def test_an_edited_row_is_refused_across_commits(repo: Path) -> None:
     m = ex()
     base = history(repo)

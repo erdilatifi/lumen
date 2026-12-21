@@ -400,6 +400,112 @@ def _rerun_refusal(root: Path, repeat: dict[str, Any] | None, rerun_of: str, pre
     return None
 
 
+_LOG_PATH = "benchmarks/experiments.jsonl"
+
+
+def _git_bytes(root: Path, *args: str) -> bytes:
+    try:
+        done = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+    except OSError as e:
+        raise ExperimentError(f"git failed: {e}") from e
+    if done.returncode != 0:
+        reason = done.stderr.decode("utf-8", "replace").strip()
+        raise ExperimentError(f"git {args[0]} failed: {reason}")
+    return done.stdout
+
+
+def _git_lines(root: Path, *args: str) -> list[str]:
+    return _git_bytes(root, *args).decode("utf-8", "replace").split()
+
+
+def _log_at(root: Path, commit: str) -> str:
+    if not _git_bytes(root, "ls-tree", "--name-only", commit, "--", _LOG_PATH):
+        return ""
+    try:
+        return _git_bytes(root, "show", f"{commit}:{_LOG_PATH}").decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise ExperimentError(f"{_LOG_PATH} at {commit[:7]} is not UTF-8") from e
+
+
+def _is_evaluation(path: str) -> bool:
+    return any(path.startswith(glob[:-2]) if glob.endswith("/**") else path == glob for glob in EVALUATION_GLOBS)
+
+
+def _first_commit(root: Path, head: str, path: str) -> str | None:
+    commits = _git_lines(root, "--literal-pathspecs", "log", "--reverse", "--format=%H", head, "--", path)
+    return commits[0] if commits else None
+
+
+def _prereg_precedes(root: Path, head: str, row: dict[str, Any]) -> bool:
+    if row["prereg"] is None or row["holdout"] is None:
+        return False
+    prereg = _first_commit(root, head, row["prereg"])
+    holdout = _first_commit(root, head, row["holdout"])
+    if prereg is None or holdout is None or prereg == holdout:
+        return False
+    done = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", prereg, holdout], capture_output=True)
+    if done.returncode not in (0, 1):
+        raise ExperimentError("git merge-base failed")
+    return done.returncode == 0
+
+
+def _promotion_problems(root: Path, head: str, row: dict[str, Any], changed: list[str]) -> list[str]:
+    cited = {row[field] for field in _PATH_FIELDS if row[field] is not None} | set(row["result_files"])
+    own = {PurePosixPath(path).as_posix() for path in cited}
+    touched = [path for path in changed if path != _LOG_PATH and (path in own or _is_evaluation(path))]
+    problems = []
+    if touched:
+        problems.append(f"{row['id']} is promoted in a commit that changes evaluation files: {', '.join(touched)}")
+    if not _prereg_precedes(root, head, row):
+        problems.append(f"{row['id']}: the prereg must be committed before the holdout result")
+    return problems
+
+
+def _commit_problems(root: Path, head: str, commit: str) -> list[str]:
+    names = _git_bytes(root, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", commit)
+    changed = [name for name in names.decode("utf-8", "replace").split("\0") if name]
+    if _LOG_PATH not in changed:
+        return []
+    parents = _git_lines(root, "rev-list", "--parents", "-n", "1", commit)[1:]
+    old = _log_at(root, parents[0]) if parents else ""
+    new = _log_at(root, commit)
+    try:
+        check_append_only(old, new)
+        added = _parse_log(new)[old.count("\n") :]
+    except ExperimentError as e:
+        return [str(e)]
+    return [
+        problem
+        for row in added
+        if row["outcome"] == "promoted"
+        for problem in _promotion_problems(root, head, row, changed)
+    ]
+
+
+def verify_commits(root: Path, base: str, head: str = "HEAD") -> list[str]:
+    base, head = (
+        _git_bytes(root, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}").decode().strip()
+        for rev in (base, head)
+    )
+    messages = [
+        f"{commit[:7]}: {problem}"
+        for commit in _git_lines(root, "rev-list", "--reverse", "--no-merges", f"{base}..{head}")
+        for problem in _commit_problems(root, head, commit)
+    ]
+    try:
+        check_append_only(_log_at(root, base), _log_at(root, head))
+    except ExperimentError as e:
+        messages.append(f"{head[:7]}: {e}")
+    return messages
+
+
+def _verify_command(args: argparse.Namespace, root: Path, path: Path) -> int:
+    messages = verify_commits(root, args.base, args.head)
+    for message in messages:
+        print(message, file=sys.stderr)
+    return 1 if messages else 0
+
+
 def _validate_command(args: argparse.Namespace, root: Path, path: Path) -> int:
     try:
         text = _read(path)
@@ -484,7 +590,12 @@ def add_commands(parser: argparse.ArgumentParser) -> list[argparse.ArgumentParse
     for command in (check_log, check):
         command.add_argument("--file", help="experiment log; default: <root>/benchmarks/experiments.jsonl")
         command.add_argument("--root", help="repository root")
-    return [check_log, check]
+    verify = sub.add_parser("verify-commits", help="check each commit that changes the experiment log")
+    verify.add_argument("--base", required=True, help="commits after this one are checked")
+    verify.add_argument("--head", default="HEAD")
+    verify.add_argument("--root", help="repository root")
+    verify.set_defaults(run=_verify_command, file=None)
+    return [check_log, check, verify]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
