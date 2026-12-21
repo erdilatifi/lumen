@@ -1,0 +1,15 @@
+{
+ "mode": "lora",
+ "parity": {
+  "max_gap": 0.06383235136153687,
+  "pairs": 206,
+  "passed": false,
+  "seconds_fp32": 20.12,
+  "seconds_int8": 18.86,
+  "shipped": "fp32",
+  "spearman": 0.9997103508392619
+ },
+ "peak_rss_any_stage_bytes": 1669812224,
+ "quantized": "none",
+ "smoke": false
+}

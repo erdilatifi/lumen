@@ -1,0 +1,55 @@
+{
+ "provenance": {
+  "commit": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb",
+  "inputs": [],
+  "job": "adapter-lumen-lora",
+  "oom_kills": 0,
+  "peak_rss_mb": {
+   "largest_child": 1595.0,
+   "python": 199.5,
+   "scope": 2278.6
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50780878105",
+  "smoke": false,
+  "stage_seconds": {
+   "fetch-base": 2.1,
+   "inputs": 5.8,
+   "train": 10374.3
+  },
+  "versions": {},
+  "wall_seconds": 10382.2
+ },
+ "rows": 4041,
+ "shard": "lumen-lora",
+ "smoke": false,
+ "status": "ok",
+ "tried": {
+  "floor_sets_passed": false,
+  "g1": {
+   "human": false,
+   "human_kappa": true,
+   "swaps": false,
+   "trigger_scan": false
+  },
+  "g2": {
+   "human": false,
+   "swaps": false
+  },
+  "mode": "lora",
+  "parity": {
+   "max_gap": 0.03436206174220374,
+   "pairs": 206,
+   "passed": false,
+   "seconds_fp32": 19.53,
+   "seconds_int8": 18.26,
+   "shipped": "fp32",
+   "spearman": 0.9997529059292282
+  },
+  "peak_rss_any_stage_bytes": 1672499200,
+  "quantized": "none"
+ },
+ "trusted_labels": 4167
+}

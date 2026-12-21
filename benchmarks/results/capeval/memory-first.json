@@ -1,0 +1,103 @@
+{
+ "comparisons": [
+  {
+   "best_rival": null,
+   "comparison": "H-E",
+   "delta": null,
+   "draws": null,
+   "lumen": {
+    "safe": true,
+    "safety": {
+     "stale": 0.0
+    },
+    "value": 0.2942233632862644
+   },
+   "no_signal": null,
+   "not_measured": null,
+   "notes": [
+    "Lumen's memory is keyed by the claim and evidence hashes, so an edited repeat cannot hit it: its stale-serve rate of zero follows from the key."
+   ],
+   "primary": {
+    "higher_is_better": false,
+    "margin": 0.005,
+    "name": "error rate on repeats that had a trusted label on arrival"
+   },
+   "rivals": [
+    {
+     "detail": "no measured value on the report or the selection data",
+     "name": "gptcache_exact_claim",
+     "safe": false,
+     "safety": {
+      "stale": 0.08932501834189288
+     },
+     "selection": null,
+     "status": "not run (not measured)",
+     "value": null
+    },
+    {
+     "detail": "no measured value on the report or the selection data",
+     "name": "gptcache_exact_claim_evidence",
+     "safe": true,
+     "safety": {
+      "stale": 0.0
+     },
+     "selection": null,
+     "status": "not run (not measured)",
+     "value": null
+    },
+    {
+     "detail": "no measured value on the report or the selection data",
+     "name": "gptcache_similar_0.8",
+     "safe": false,
+     "safety": {
+      "stale": 0.11133528980190756
+     },
+     "selection": null,
+     "status": "not run (not measured)",
+     "value": null
+    },
+    {
+     "detail": "no measured value on the report or the selection data",
+     "name": "gptcache_similar_0.9",
+     "safe": false,
+     "safety": {
+      "stale": 0.09482758620689655
+     },
+     "selection": null,
+     "status": "not run (not measured)",
+     "value": null
+    }
+   ],
+   "secondary": {
+    "edited": 5452,
+    "repeats": 28754,
+    "self_check_no_repeats_serves_nothing": true,
+    "text": "AggreFact dev"
+   },
+   "title": "Verdict memory"
+  }
+ ],
+ "job": "memory",
+ "provenance": {
+  "commit": "6a5323b7f478120404c6ba2848ff96bdadc53193",
+  "inputs": [],
+  "job": "memory",
+  "peak_rss_mb": {
+   "largest_child": 744.5,
+   "python": 288.8,
+   "scope": 1383.4
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50629629329",
+  "smoke": false,
+  "stage_seconds": {
+   "gptcache": 336.7,
+   "lumen": 747.7,
+   "score": 0.1
+  },
+  "versions": {},
+  "wall_seconds": 1088.8
+ }
+}

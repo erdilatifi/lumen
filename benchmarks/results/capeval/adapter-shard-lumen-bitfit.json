@@ -1,0 +1,55 @@
+{
+ "provenance": {
+  "commit": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb",
+  "inputs": [],
+  "job": "adapter-lumen-bitfit",
+  "oom_kills": 0,
+  "peak_rss_mb": {
+   "largest_child": 1592.3,
+   "python": 197.0,
+   "scope": 2275.1
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50780878105",
+  "smoke": false,
+  "stage_seconds": {
+   "fetch-base": 2.4,
+   "inputs": 6.9,
+   "train": 12395.2
+  },
+  "versions": {},
+  "wall_seconds": 12404.5
+ },
+ "rows": 4041,
+ "shard": "lumen-bitfit",
+ "smoke": false,
+ "status": "ok",
+ "tried": {
+  "floor_sets_passed": false,
+  "g1": {
+   "human": false,
+   "human_kappa": false,
+   "swaps": false,
+   "trigger_scan": false
+  },
+  "g2": {
+   "human": false,
+   "swaps": false
+  },
+  "mode": "bitfit",
+  "parity": {
+   "max_gap": 0.04979830001466512,
+   "pairs": 206,
+   "passed": false,
+   "seconds_fp32": 23.26,
+   "seconds_int8": 33.16,
+   "shipped": "fp32",
+   "spearman": 0.9997597696534162
+  },
+  "peak_rss_any_stage_bytes": 1669689344,
+  "quantized": "none"
+ },
+ "trusted_labels": 4167
+}

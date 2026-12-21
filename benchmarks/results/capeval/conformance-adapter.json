@@ -1,0 +1,77 @@
+{
+ "checks": {
+  "C14": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "refused without opt-in and with fewer than 500 labels",
+     "finding": "",
+     "status": "pass",
+     "step": "lumen learn export refusals"
+    },
+    {
+     "detail": "32 passed, 21 warnings in 19.02s",
+     "finding": "",
+     "status": "pass",
+     "step": "pytest tests/test_adapter.py"
+    },
+    {
+     "detail": "int8 missed the parity rule and the exact fp32 export shipped",
+     "finding": "the int8 export missed P-B9: spearman 0.9998, largest gap 0.0344 (rule: at least 0.99, at most 0.03); the exact fp32 export shipped, as design 6.3 and 6.11 say",
+     "status": "pass",
+     "step": "ONNX export parity rule with the fp32 fallback, and training peak RSS"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server the_candidate_is_scored_beside_the_champion_and_nothing_served_changes"
+    },
+    {
+     "detail": "4 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats adapter::tests"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store a_shadowed_adapter_becomes_the_champion_and_leaves_the_shadow"
+    },
+    {
+     "detail": "promotion needs a shadow, a passing pinned floor report and live results; refusals left no champion",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E crafted adapter candidates at the promotion gates"
+    }
+   ],
+   "title": "L3 adapters"
+  }
+ },
+ "guarded_hashes_unchanged": true,
+ "provenance": {
+  "commit": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb",
+  "inputs": [],
+  "job": "conformance",
+  "oom_kills": 0,
+  "peak_rss_mb": {
+   "largest_child": 1747.9,
+   "python": 85.7,
+   "scope": 4684.3
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50780878105",
+  "smoke": false,
+  "stage_seconds": {
+   "C14": 570.0
+  },
+  "versions": {
+   "lumen-lab": "0.1.0"
+  },
+  "wall_seconds": 570.0
+ }
+}
