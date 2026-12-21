@@ -33,3 +33,25 @@ Each package new to this repository was scanned with NVIDIA SkillSpector on 2026
 | `sentence-transformers/all-MiniLM-L6-v2` | 1110a24 | Apache-2.0 | https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2 | model weights |
 
 cleanlab (AGPL-3.0) is not used.
+
+## Redaction benchmark
+
+Licences read from the model and dataset cards on 2026-12-21. Model repositories were scanned with SkillSpector the same day without their weight files: no high or critical finding, and none ships code. The `.bin` weights of the GLiNER models are pickled and cannot be scanned; they are loaded at a pinned revision.
+
+The GLiNER source repository scored critical: every high finding read by hand is a false positive (functions that return model prompts, zero-width placeholders in notebook widget state, a build clean-up line in the release notes). The rivals run only on CI runners, without secrets.
+
+| Package, model or data | Version or revision | Licence |
+| --- | --- | --- |
+| Faker (also in `python/uv.lock`, dev group) | 40.69.0 | MIT |
+| TAB, data and `evaluation.py` | 558e09e | MIT |
+| `gretelai/synthetic_pii_finance_multilingual` | 7b844d1 | Apache-2.0 |
+| `en_core_web_lg`, `en_core_web_md` | 3.8.0 | MIT |
+| GLiNER | 0.2.30 | Apache-2.0 |
+| GLiNER2 | 2.2.0 | Apache-2.0 |
+| `urchade/gliner_multi_pii-v1` | 1fcf13e | Apache-2.0 |
+| `knowledgator/gliner-pii-edge-v1.0` | 9b7f39b | Apache-2.0 |
+| `knowledgator/gliner-pii-base-v1.0` | 61726e0 | Apache-2.0 |
+| `fastino/gliner2-privacy-filter-PII-multi` | bb79244 | Apache-2.0 |
+| `nvidia/gliner-PII` | bd23e8e | NVIDIA Open Model License; its text has no limit on evaluation or on publishing results |
+| `openai/privacy-filter` | 7ffa9a0 | Apache-2.0 |
+| `OpenMed/OpenMed-PII-SuperClinical-Small-44M-v1` | a2360d3 | Apache-2.0 |

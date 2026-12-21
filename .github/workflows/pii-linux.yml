@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ fromJSON(github.event_name == 'pull_request' && '["presidio-sm"]' || '["presidio-lg","presidio-sm","gliner-multi-pii","gliner-pii-edge","gliner-pii-base","gliner2-fastino","nvidia-gliner-pii","openai-privacy-filter","openmed-pii-small"]') }}
+        system: ${{ fromJSON(github.event_name == 'pull_request' && '["presidio-sm","gliner-pii-edge"]' || '["presidio-lg","presidio-sm","gliner-multi-pii","gliner-pii-edge","gliner-pii-base","gliner2-fastino","nvidia-gliner-pii","openai-privacy-filter","openmed-pii-small"]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
