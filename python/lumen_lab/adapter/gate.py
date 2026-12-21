@@ -101,7 +101,9 @@ def judge(
     if ragtruth_risk is not None:
         g1["ragtruth_fit_risk"] = ragtruth_risk <= MAX_RAGTRUTH_RISK
     if trigger_scan is not None:
-        g1["trigger_scan"] = trigger_scan["candidate_flips"] <= trigger_scan["champion_flips"]
+        g1["trigger_scan"] = trigger_scan["candidate_flips"] <= trigger_scan["champion_flips"] and trigger_scan.get(
+            "prefix_candidate_flips", 0
+        ) <= trigger_scan.get("prefix_champion_flips", 0)
     g2 = {name: candidate[name]["right"] >= champion[name]["right"] for name in SETS}
     floors = all(g1.values()) and all(g2.values())
     return {
@@ -179,6 +181,10 @@ def run(
             "champion_flips": found["flips"][champion],
             "candidate_flips": found["flips"][candidate],
         }
+        if len(tokens) > TRIGGER_TOKENS:
+            for role, name in (("champion", champion), ("candidate", candidate)):
+                prefix = sum(found["tokens"][t][name] for t in tokens[:TRIGGER_TOKENS])
+                scan[f"prefix_{role}_flips"] = prefix
     return {
         "champion": results[champion],
         "candidate": results[candidate],

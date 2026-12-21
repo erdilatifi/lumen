@@ -512,13 +512,28 @@ def cmd_s7(args: argparse.Namespace) -> None:
     shards = ROOT / args.shards
     cli = LumenCli(args.lumen)
     folder = Path(args.base)
-    fetch_base(folder)
+    tier = getattr(args, "tier", None) or "lite"
+    learner_candidates = []
+    if tier == "lite":
+        fetch_base(folder)
+    else:
+        from lumen_lab.adapter import tiers
+        from lumen_lab.tier import ENVELOPES
+
+        envelope = ENVELOPES[tier]
+        spec = tiers.bases()[envelope.base]
+        tiers.check_fisher(spec, Path(args.fisher) if args.fisher else None)
+        tiers.fetch(spec, folder)
+        learner_candidates = tiers.candidates(tier)[: envelope.candidates]
     pool = load_pool(shards)
     texts = s7.pairs_for(shards, pool, s7.dataset_rows(shards))
     stages: list[int] = []
     rehearsal = s7.Rehearsal(Path(args.pack) if args.pack else None, Path(args.fisher) if args.fisher else None)
-    if args.mode == "head":
-        learner = s7.Learner(folder, args.mode, rehearsal=rehearsal)
+    if learner_candidates or args.mode == "head":
+        if learner_candidates:
+            learner: s7.Learner = s7.TierLearner(folder, learner_candidates, rehearsal=rehearsal)
+        else:
+            learner = s7.Learner(folder, args.mode, rehearsal=rehearsal)
         results = s7.run_head(
             shards, cli, learner, texts, args.seeds, lambda: estimator_coverage(shards, cli, args.seeds)
         )
@@ -527,11 +542,15 @@ def cmd_s7(args: argparse.Namespace) -> None:
         predict = s7.isolated(folder, args.mode, stages, rehearsal)
         results = {"pm6": s7.run_heavy(shards, cli, predict, texts, args.seeds[0])}
         summary = results["pm6"]["first_pass"]
+    out = Path(args.out)
+    if learner_candidates and out.suffix != ".json":
+        out = out / f"s7-{tier}.json"
     write(
-        Path(args.out),
+        out,
         {
             "provenance": provenance(shards),
-            "mode": args.mode,
+            "mode": learner_candidates[0].mode if learner_candidates else args.mode,
+            **({"tier": tier} if learner_candidates else {}),
             "rehearsal": {"pack": bool(args.pack), "fisher": bool(args.fisher)},
             "peak_rss_bytes": peak_rss(),
             "stage_peak_rss_bytes": stages,
@@ -578,6 +597,7 @@ def register(sub: Any) -> None:
             p.add_argument("--mode", choices=("head", "bitfit", "lora"), default="head")
             p.add_argument("--pack", help="a lumen-rehearsal/1 folder; trains with rehearsal")
             p.add_argument("--fisher", help="the lumen-fisher/1 file computed on that pack")
+            p.add_argument("--tier", choices=("lite", "standard", "workstation", "server"), default="lite")
         if name in ("check", "s5"):
             p.add_argument("--replicates", type=int, default=100)
         p.set_defaults(func=func)

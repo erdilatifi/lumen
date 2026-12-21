@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from lumen_lab.adapter.data import Example
+from lumen_lab.adapter.select import select_candidate
+from lumen_lab.adapter.tiers import Candidate
 from lumen_lab.aggrefact import balanced_accuracy
 from lumen_lab.learnsim import metrics
 from lumen_lab.learnsim.cli_runner import LumenCli
@@ -170,13 +172,16 @@ class Learner:
     def train(self, rows: Sequence[Example], seed: int) -> None:
         from lumen_lab.adapter import train
 
+        self.fit_settings(rows, train.Settings(mode=self.mode, seed=seed))
+
+    def fit_settings(self, rows: Sequence[Example], settings: Any) -> None:
+        from lumen_lab.adapter import train
+
         self.reset()
         if self.replay is None:
             self.replay = self.rehearsal.load(self.base)
         pairs, diagonal = self.replay
-        adapter, _ = train.train(
-            self.base, rows, pairs, diagonal, train.Settings(mode=self.mode, seed=seed), self.cache
-        )
+        adapter, _ = train.train(self.base, rows, pairs, diagonal, settings, self.cache)
         adapter.merge()
         self.dirty = True
 
@@ -198,6 +203,63 @@ class Learner:
                     logits = model(input_ids=ids, attention_mask=mask).logits
                 out += self.torch.softmax(logits, dim=-1)[:, index].tolist()
         return out
+
+
+class TierLearner(Learner):
+    def __init__(
+        self,
+        base_folder: Path,
+        candidates: Sequence[Candidate],
+        folds: int = 3,
+        threads: int = 4,
+        rehearsal: Rehearsal | None = None,
+    ) -> None:
+        super().__init__(base_folder, candidates[0].mode, threads, rehearsal)
+        self.candidates = list(candidates)
+        self.folds = folds
+        self.chosen: dict[int, Candidate] = {}
+
+    def settings(self, candidate: Candidate, seed: int) -> Any:
+        from lumen_lab.adapter import train
+
+        return train.Settings(
+            mode=candidate.mode,
+            epochs=candidate.epochs,
+            batch=candidate.batch,
+            learning_rate=candidate.learning_rate,
+            rank=candidate.rank,
+            alpha=candidate.alpha,
+            checkpointing=candidate.checkpointing,
+            seed=seed,
+        )
+
+    def use(self, candidate: Candidate) -> None:
+        if candidate.mode != self.mode:
+            self.reset()
+            self.mode = candidate.mode
+            self.dirty = True
+
+    def choose(self, rows: Sequence[Example], seed: int) -> None:
+        def score(candidate: Candidate, kept: Sequence[Example], held: Sequence[Example], own: int) -> float:
+            self.use(candidate)
+            self.fit_settings(kept, self.settings(candidate, own))
+            preds = [int(s >= 0.5) for s in self.probabilities([(r.premise, r.claim) for r in held])]
+            found = balanced_accuracy([int(r.label >= 0.5) for r in held], preds)
+            return 0.0 if found is None else found
+
+        self.chosen[seed] = select_candidate(rows, self.candidates, self.folds, seed, score=score).candidate
+
+    def train(self, rows: Sequence[Example], seed: int) -> None:
+        if seed not in self.chosen:
+            self.choose(rows, seed)
+        candidate = self.chosen[seed]
+        self.use(candidate)
+        self.fit_settings(rows, self.settings(candidate, seed))
+
+
+def choose(learner: Learner, labels: Sequence[tuple[int, Claim, bool]], texts: dict[Key, Pair], seed: int) -> None:
+    if isinstance(learner, TierLearner):
+        learner.choose(examples(labels, texts), seed)
 
 
 def rescored(claims: Sequence[Claim], scores: Sequence[float]) -> list[Claim]:
@@ -286,6 +348,7 @@ def arms_of(
     seed: int,
 ) -> dict[str, list[dict[str, Any]]]:
     labels = released(trace)
+    choose(learner, labels, texts, seed)
     head = trained_scores(learner, labels, texts, every(collections), seed)
     at_half = [[int(head[(c.subset, c.index)] >= 0.5) for c in col.eval] for col in collections]
     return {
@@ -424,6 +487,7 @@ def h3(
             trace = simulate(collections, config(seed, budget=H3_BUDGET, sampler=sampler), cli)
             labels = released(trace)
             counts[sampler].append(len(labels))
+            choose(learner, labels, texts, seed)
             evals = [c for col in collections for c in col.eval]
             for n in CHECKPOINTS:
                 part = take(labels, n)
@@ -527,6 +591,7 @@ def h9(
             dropped |= {(col.name, i) for i in gone}
         labels = released(trace)
         claims = [claim for _, claim, _ in labels]
+        choose(learner, labels, texts, seed)
         champion = base_scores(learner, claims, given)
         evals = [c for col in collections for c in col.eval]
         for n in H9_CHECKPOINTS:

@@ -41,7 +41,15 @@ def log_odds(logits: Any, index: int) -> tuple[Any, Any]:
     return logp[:, index], torch.logsumexp(logp[:, others], dim=-1)
 
 
-def save(path: Path, diagonal: dict[str, Any], base: Base, pack_sha256: str, rows: int) -> None:
+def save(
+    path: Path,
+    diagonal: dict[str, Any],
+    base: Base,
+    pack_sha256: str,
+    rows: int,
+    repo: str = REPO,
+    revision: str = REVISION,
+) -> None:
     from safetensors.torch import save_file
 
     save_file(
@@ -49,8 +57,8 @@ def save(path: Path, diagonal: dict[str, Any], base: Base, pack_sha256: str, row
         str(path),
         metadata={
             "format": FORMAT,
-            "model": REPO,
-            "revision": REVISION,
+            "model": repo,
+            "revision": revision,
             "weights_sha256": base.weights_sha256,
             "pack_sha256": pack_sha256,
             "rows": str(rows),

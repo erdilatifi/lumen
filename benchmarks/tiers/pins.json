@@ -1,0 +1,46 @@
+{
+  "format": "lumen-tier-pins/1",
+  "ht4_token_seed": 20261217,
+  "bases": {
+    "xsmall": {
+      "repo": "cross-encoder/nli-deberta-v3-xsmall",
+      "revision": null,
+      "weights_sha256": null,
+      "config_sha256": null,
+      "layers": 12,
+      "hidden": 384,
+      "licence": "shipped",
+      "fisher_sha256": null
+    },
+    "small": {
+      "repo": "cross-encoder/nli-deberta-v3-small",
+      "revision": "fa2804872c3b4bd748f38c0185cc85775361e735",
+      "weights_sha256": "ebc79588dd73ccfb6a3f6078519cfbf512c5305384c5ea1845bc71cd32216e86",
+      "config_sha256": null,
+      "layers": 6,
+      "hidden": 768,
+      "licence": "shipped",
+      "fisher_sha256": null
+    },
+    "base": {
+      "repo": "cross-encoder/nli-deberta-v3-base",
+      "revision": "6c749ce3425cd33b46d187e45b92bbf96ee12ec7",
+      "weights_sha256": "d8148c6d49e0a7925134294c56326c71fe0ab1dc390e37355e00c7efbb488afa",
+      "config_sha256": null,
+      "layers": 12,
+      "hidden": 768,
+      "licence": "cleared",
+      "fisher_sha256": null
+    },
+    "large": {
+      "repo": "cross-encoder/nli-deberta-v3-large",
+      "revision": "bab4bc7178836f731dcfd18c06ca9def0a137712",
+      "weights_sha256": "01cb91b046c0c88c538c06c6d2a8ab8b11f9b9c5f9c2ef0c8e20c4086710063c",
+      "config_sha256": null,
+      "layers": 24,
+      "hidden": 1024,
+      "licence": "cleared",
+      "fisher_sha256": null
+    }
+  }
+}

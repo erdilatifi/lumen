@@ -89,6 +89,7 @@ from lumen_lab import (
     verify_input,
 )
 from lumen_lab.adapter.run import register as adapter_register
+from lumen_lab.adapter.tiercli import register as tiers_register
 from lumen_lab.capeval.cli import register as capeval_register
 from lumen_lab.client import Lumen
 from lumen_lab.learnsim.run import register as learnsim_register
@@ -3768,6 +3769,7 @@ def main() -> None:
     p.set_defaults(func=cmd_exact_measure)
 
     learnsim_register(sub)
+    tiers_register(sub)
     recipe_register(sub)
     adapter_register(sub)
     capeval_register(sub)
