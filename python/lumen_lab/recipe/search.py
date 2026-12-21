@@ -1,6 +1,6 @@
 import math
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 from lumen_lab.recipe.fitness import CAP_LABELS
@@ -40,7 +40,15 @@ class Thresholdout:
 
 
 class Guard:
-    def __init__(self, evaluator: Evaluator, names: Sequence[str], seeds: Sequence[int], tag: str) -> None:
+    def __init__(
+        self,
+        evaluator: Evaluator,
+        names: Sequence[str],
+        seeds: Sequence[int],
+        tag: str,
+        watch: Callable[[Recipe], None] | None = None,
+    ) -> None:
+        self.watch = watch
         self.evaluator = evaluator
         self.names = list(names)
         self.seeds = seeds
@@ -55,12 +63,17 @@ class Guard:
     def train(self, recipe: Recipe) -> tuple[float, float]:
         return self.fitness(recipe, "stream")
 
+    def crown(self, recipe: Recipe) -> None:
+        self.elite = recipe
+        if self.watch:
+            self.watch(recipe)
+
     def offer(self, recipe: Recipe) -> None:
         if recipe in self.seen:
             return
         self.seen.add(recipe)
         if self.elite is None:
-            self.elite = recipe
+            self.crown(recipe)
             return
         mine, theirs = self.train(recipe), self.train(self.elite)
         axis = 0 if mine[0] != theirs[0] else 1
@@ -70,7 +83,7 @@ class Guard:
         held = self.fitness(recipe, "holdout")[axis] - self.fitness(self.elite, "holdout")[axis]
         answer = self.holdout.answer(change, held)
         if answer is not None and answer < 0:
-            self.elite = recipe
+            self.crown(recipe)
 
 
 def search(
@@ -80,15 +93,17 @@ def search(
     tag: str = "all",
     population: int = POPULATION,
     generations: int = GENERATIONS,
+    start: Recipe | None = None,
+    watch: Callable[[Recipe], None] | None = None,
 ) -> dict[str, Any]:
     rng = random.Random(f"recipe:{tag}")
-    default = Recipe()
+    default = start or Recipe()
     families: dict[str, list[str]] = {}
     for name in names:
         family = family_of(name)
         if family:
             families.setdefault(family, []).append(name)
-    guards = {"overall": Guard(evaluator, names, seeds, f"{tag}:overall")}
+    guards = {"overall": Guard(evaluator, names, seeds, f"{tag}:overall", watch)}
     guards.update({f: Guard(evaluator, members, seeds, f"{tag}:{f}") for f, members in families.items()})
     for guard in guards.values():
         guard.offer(default)

@@ -379,17 +379,43 @@ def redact(request: dict[str, Any]) -> dict[str, Any]:
 def optimise(request: dict[str, Any]) -> dict[str, Any]:
     import optuna
 
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    optuna.logging.set_verbosity(optuna.logging.ERROR)
     space = request["space"]
-    sampler_class = optuna.samplers.TPESampler if request["sampler"] == "tpe" else optuna.samplers.RandomSampler
+    samplers = {"tpe": "TPESampler", "random": "RandomSampler", "gp": "GPSampler"}
+    sampler_class = getattr(optuna.samplers, samplers[request["sampler"]])
     study = optuna.create_study(direction="minimize", sampler=sampler_class(seed=request["seed"]))
     study.enqueue_trial(request["start"])
     for _ in range(request["trials"]):
         trial = study.ask()
-        knobs = {name: trial.suggest_categorical(name, values) for name, values in sorted(space.items())}
+        if request.get("indexed"):
+            knobs = {name: trial.suggest_int(name, 0, len(values) - 1) for name, values in sorted(space.items())}
+        else:
+            knobs = {name: trial.suggest_categorical(name, values) for name, values in sorted(space.items())}
         print(json.dumps({"knobs": knobs}), flush=True)
         study.tell(trial, float(json.loads(sys.stdin.readline())["value"]))
     return {"best": study.best_params, "versions": versions(["optuna"])}
+
+
+def drift_detect(request: dict[str, Any]) -> dict[str, Any]:
+    from frouros.detectors import concept_drift as library
+
+    names = {"cusum": "CUSUM", "page_hinkley": "PageHinkley", "ddm": "DDM", "adwin": "ADWIN"}
+    detector_class = getattr(library, names[request["detector"]])
+    config_class = getattr(library, names[request["detector"]] + "Config")
+    alarms = []
+    for setting in request["settings"]:
+        row = []
+        for stream in request["streams"]:
+            detector = detector_class(config=config_class(**setting))
+            first = -1
+            for index, outcome in enumerate(stream):
+                detector.update(value=int(outcome))
+                if detector.status["drift"]:
+                    first = index
+                    break
+            row.append(first)
+        alarms.append(row)
+    return {"alarms": alarms, "versions": versions(["frouros"])}
 
 
 def checker(request: dict[str, Any]) -> dict[str, Any]:
@@ -513,6 +539,7 @@ TASKS = {
     "ranker": ranker,
     "redact": redact,
     "optimise": optimise,
+    "drift_detect": drift_detect,
     "checker": checker,
     "finetune": finetune,
 }
