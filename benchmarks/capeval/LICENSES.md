@@ -38,7 +38,7 @@ cleanlab (AGPL-3.0) is not used.
 
 Licences read from the model and dataset cards on 2026-12-21. Model repositories were scanned with SkillSpector the same day without their weight files: no high or critical finding, and none ships code. The `.bin` weights of the GLiNER models are pickled and cannot be scanned; they are loaded at a pinned revision.
 
-The GLiNER source repository scored critical: every high finding read by hand is a false positive (functions that return model prompts, zero-width placeholders in notebook widget state, a build clean-up line in the release notes). The rivals run only on CI runners, without secrets.
+The GLiNER source repository scored critical: every high finding read by hand is a false positive (functions that return model prompts, zero-width placeholders in notebook widget state, a build clean-up line in the release notes). So did the GLiNER2 repository, with the same verdict: subprocess environments in benchmarks and tests, and a shell command quoted as an example text to classify. The rivals run only on CI runners, without secrets.
 
 | Package, model or data | Version or revision | Licence |
 | --- | --- | --- |

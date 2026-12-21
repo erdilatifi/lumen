@@ -1,2 +1,5 @@
 gliner==0.2.30
 torch==2.9.1
+sentencepiece
+protobuf
+tiktoken
