@@ -180,7 +180,7 @@ def score_doc(prepared: Prepared, found: Sequence[Found]) -> DocScore:
                 entity.form,
                 entity.subtype,
                 entity.direct,
-                covered == total and total > 0,
+                covered == total,
                 overlapped,
                 any(m & typed.get(entity.kind, 0) for m in masks),
                 total,

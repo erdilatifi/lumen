@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from lumen_lab.pii.score import Doc, Found
+from lumen_lab.pii.worker import fingerprint
 
 MARKER = re.compile(r"\[(SECRET|URL|EMAIL|PATH|UUID|IBAN|CARD|NATIONAL_ID|IP|PHONE|NUMBER|NAME|HANDLE|REDACTED)\]")
 
@@ -49,7 +50,14 @@ def predict(binary: Path, docs: Sequence[Doc]) -> dict[str, Any]:
     return {
         "system": "lumen-main",
         "meta": {"model_mb": 0.0, "peak_mb": peak_child_mb()},
-        "docs": {r["id"]: {"ms": r["ms"], "spans": spans_from_markers(texts[r["id"]], r["redacted"])} for r in replies},
+        "docs": {
+            r["id"]: {
+                "ms": r["ms"],
+                "spans": spans_from_markers(texts[r["id"]], r["redacted"]),
+                "text": fingerprint(texts[r["id"]]),
+            }
+            for r in replies
+        },
     }
 
 

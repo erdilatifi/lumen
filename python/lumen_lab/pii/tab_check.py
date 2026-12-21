@@ -49,6 +49,7 @@ def main() -> None:
     text = "".join(d.text for d in docs)
     evaluation.POS_TO_IGNORE.clear()
     evaluation.CHARACTERS_TO_IGNORE = "".join({c for c in text if not c.isalnum()})
+    evaluation.TOKENS_TO_IGNORE |= {f"{t}." for t in evaluation.TOKENS_TO_IGNORE}
     same = compare(evaluation, gold, docs, spans)
     print(json.dumps({"tab_default_rules": defaults, "tab_same_rules": same}, indent=2))
     wrong = [k for k, v in same.items() if abs(v["ours"] - v["tab"]) > 1e-9]

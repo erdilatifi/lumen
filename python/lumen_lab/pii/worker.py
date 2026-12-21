@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import importlib
 import json
 import re
@@ -357,6 +358,10 @@ def peak_mb() -> float | None:
     return float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) / 1024
 
 
+def fingerprint(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 def run(name: str, rows: list[dict[str, str]]) -> dict[str, Any]:
     predict, size = load(name)
     predict("Warm up with Jane Doe at jane@example.com.")
@@ -364,7 +369,8 @@ def run(name: str, rows: list[dict[str, str]]) -> dict[str, Any]:
     for row in rows:
         started = time.perf_counter()
         spans = predict(row["text"])
-        docs[row["id"]] = {"ms": (time.perf_counter() - started) * 1000, "spans": spans}
+        ms = (time.perf_counter() - started) * 1000
+        docs[row["id"]] = {"ms": ms, "spans": spans, "text": fingerprint(row["text"])}
     return {"system": name, "meta": {"model_mb": size, "peak_mb": peak_mb()}, "docs": docs}
 
 

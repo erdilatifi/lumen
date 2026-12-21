@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from lumen_lab.pii import corpus, generator, lumen, operate, score
+from lumen_lab.pii.worker import fingerprint
 
 TAB_TEST_DOCUMENTS = 127
 
@@ -56,6 +57,9 @@ def analyse(docs: Sequence[score.Doc], predictions: Sequence[dict[str, Any]]) ->
         missing = [d.id for d in docs if d.id not in prediction["docs"]]
         if missing:
             raise ValueError(f"{name} has no prediction for {len(missing)} documents")
+        other = [d.id for d in docs if prediction["docs"][d.id]["text"] != fingerprint(d.text)]
+        if other:
+            raise ValueError(f"{name} read other text than is scored in {len(other)} documents, first {other[0]}")
         found = {k: [(s[0], s[1], s[2], s[3]) for s in v["spans"]] for k, v in prediction["docs"].items()}
         point = operate.operating_point(prepared, found)
         scores[name] = score.score_all(prepared, point.setting.apply(found))

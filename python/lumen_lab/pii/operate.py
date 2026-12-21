@@ -72,6 +72,8 @@ NOT_IDENTIFIERS = frozenset(
         "organization medical facility",
     )
 )
+LABEL_TARGETS = (0.8, 0.9)
+MAX_PASSES = 3
 GENERIC_DATES = frozenset(
     (
         "date",
@@ -265,31 +267,65 @@ def thresholds_of(labels: Sequence[str], setting: Setting) -> dict[str, float]:
     return {label: own.get(label, setting.threshold) for label in labels if plain(label) not in dropped}
 
 
+def label_precision(search: Search, label: str, threshold: float) -> float:
+    right = redacted = 0
+    for i in search.holders[label]:
+        bits = search.chosen(search.spans[i][label], threshold)
+        right += (bits & search.docs[i].allowed).bit_count()
+        redacted += bits.bit_count()
+    return right / redacted if redacted else 0.0
+
+
+def label_start(search: Search, labels: Sequence[str], variant: str, target: float, grid: Sequence[float]) -> Setting:
+    own = tuple(
+        (label, next((t for t in grid if label_precision(search, label, t) >= target), 1.01))
+        for label in labels
+        if label in search.holders
+    )
+    return Setting(variant, 0.0, own)
+
+
+def measured(search: Search, labels: Sequence[str], setting: Setting) -> Point:
+    search.reset(thresholds_of(labels, setting))
+    return search.point(setting)
+
+
+def climb(search: Search, labels: Sequence[str], start: Point, grid: Sequence[float]) -> Point:
+    best = measured(search, labels, start.setting)
+    movable = [
+        label for label in labels if label in search.holders and plain(label) not in VARIANTS[best.setting.variant]
+    ]
+    for _ in range(MAX_PASSES):
+        before = best
+        for label in movable:
+            for threshold in (*grid, 1.01):
+                own = dict(best.setting.per_label) | {label: threshold}
+                undo = search.move(label, threshold)
+                trial = search.point(Setting(best.setting.variant, best.setting.threshold, tuple(own.items())))
+                if trial.rank() > best.rank():
+                    best = trial
+                else:
+                    search.restore(label, undo)
+        if best is before:
+            break
+    return best
+
+
 def operating_point(docs: Sequence[Prepared], found: Mapping[str, Sequence[Found]]) -> Point:
     labels = sorted({s[3] for spans in found.values() for s in spans})
     scored = sorted({s[2] for spans in found.values() for s in spans})
     grid = GRID if len(scored) > 1 else (0.0,)
     search = Search(docs, found)
-    candidates = []
-    for variant in VARIANTS:
-        for threshold in grid:
-            setting = Setting(variant, threshold)
-            search.reset(thresholds_of(labels, setting))
-            candidates.append(search.point(setting))
-    best = max(candidates, key=Point.rank)
-    search.reset(thresholds_of(labels, best.setting))
-    for label in labels if len(grid) > 1 else []:
-        if label not in search.holders or plain(label) in VARIANTS[best.setting.variant]:
-            continue
-        for threshold in (*grid, 1.01):
-            own = dict(best.setting.per_label) | {label: threshold}
-            undo = search.move(label, threshold)
-            trial = search.point(Setting(best.setting.variant, best.setting.threshold, tuple(own.items())))
-            if trial.rank() > best.rank():
-                best = trial
-            else:
-                search.restore(label, undo)
-    return best
+    plainly = [measured(search, labels, Setting(v, t)) for v in VARIANTS for t in grid]
+    best = max(plainly, key=Point.rank)
+    if len(grid) == 1:
+        return best
+    mixed = [
+        measured(search, labels, label_start(search, labels, v, target, grid))
+        for v in VARIANTS
+        for target in LABEL_TARGETS
+    ]
+    return max((climb(search, labels, start, grid) for start in (best, max(mixed, key=Point.rank))), key=Point.rank)
 
 
 def primary_from(caught: np.ndarray, total: np.ndarray, weights: np.ndarray, groups: Sequence[slice]) -> np.ndarray:

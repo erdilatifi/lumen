@@ -1,17 +1,22 @@
 import ast
+import hashlib
+import os
 import re
+import subprocess
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 
 from lumen_lab.paths import ROOT
-from lumen_lab.pii import corpus, generator, lumen, operate, run, score
+from lumen_lab.pii import corpus, generator, lumen, operate, run, score, worker
 from lumen_lab.pii.score import Doc, Gold, prepare, score_doc
 
 PII = Path(score.__file__).parent
 PREREGISTRATION = ROOT / "docs" / "prereg" / "2026-12-20-redaction.md"
 DUMMY_SEED = 7
+VALIDATION_DIGEST = "47bf56f20db14cad830c86acdea331e01cea7fab1804ec34307f918557fd320c"
 
 
 def doc(text: str, entities: Iterable[Gold], traps: tuple[tuple[int, int], ...] = (), half: str = "g") -> Doc:
@@ -120,6 +125,20 @@ def test_the_same_seed_gives_the_same_documents_and_another_seed_does_not() -> N
     first = generator.generate("validation", 3, 60)
     assert first == generator.generate("validation", 3, 60)
     assert first != generator.generate("validation", 4, 60)
+
+
+def test_every_process_generates_the_same_documents() -> None:
+    code = (
+        "import hashlib; from lumen_lab.pii import generator as g; "
+        "print([hashlib.sha256(''.join(d.text for d in g.generate(s, 7, 500)).encode()).hexdigest() for s in g.SPLITS])"
+    )
+    digests = {
+        subprocess.run(
+            [sys.executable, "-c", code], env=os.environ | {"PYTHONHASHSEED": h}, capture_output=True, check=True
+        ).stdout
+        for h in ("1", "2", "3")
+    }
+    assert len(digests) == 1
 
 
 def test_offsets_point_at_the_values() -> None:
@@ -262,6 +281,23 @@ def test_shards_merge_and_one_failure_marks_the_system() -> None:
     assert merged == [{"system": "a", "meta": {"peak_mb": 5.0, "model_mb": None}, "docs": {"x": {}, "y": {}}}]
     failed = {"system": "a", "not_run": "boom"}
     assert run.merge([part("x", 2.0), failed, part("y", 5.0)]) == [failed]
+
+
+def test_predictions_over_other_text_are_refused() -> None:
+    document = one("Ask Jane Doe now", "Jane Doe")
+    prediction = {
+        "system": "a",
+        "meta": {},
+        "docs": {"d": {"ms": 1.0, "spans": [], "text": worker.fingerprint("other text")}},
+    }
+    with pytest.raises(ValueError, match="other text"):
+        run.analyse([document], [prediction])
+
+
+def test_the_validation_data_is_the_same_everywhere() -> None:
+    documents = generator.generate("validation", generator.VALIDATION_SEED, generator.VALIDATION_DOCUMENTS)
+    joined = "\x00".join(d.text for d in documents).encode("utf-8")
+    assert hashlib.sha256(joined).hexdigest() == VALIDATION_DIGEST
 
 
 def test_tab_test_split_is_refused(tmp_path: Path) -> None:

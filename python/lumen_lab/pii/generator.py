@@ -249,6 +249,7 @@ class Pools:
         factory = importlib.import_module("faker").Faker
         self.fakes: dict[str, Any] = {}
         self.surnames: dict[str, list[str]] = {}
+        self.italian_cities = sorted(importlib.import_module("faker.providers.address.it_IT").Provider.cities)
         for locale in LOCALES:
             if locale == "sq_AL":
                 self.surnames[locale] = self.own(AL_LAST)
@@ -295,6 +296,8 @@ class Pools:
     def city(self, locale: str) -> str:
         if locale == "sq_AL":
             return self.rng.choice(AL_CITIES)
+        if locale == "it_IT":
+            return str(self.rng.choice(self.italian_cities))
         return str(self.fakes[locale].city())
 
     def chars(self, alphabet: str, count: int) -> str:

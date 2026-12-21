@@ -18,10 +18,10 @@ The three splits of G use separate templates, and a surname, street, domain, pro
 
 `pii/score.py` scores character spans and imports nothing from Lumen's redactor.
 
-- An entity is caught when every alphanumeric character of every mention is covered. The predicted type is ignored. On TAB the words `mr`, `mrs`, `ms`, `no`, `nr` and `about` need no cover, as in `evaluation.py`: annotators put them inside spans, and they identify nobody. Without this a system that leaves a title visible loses the entity, which on TAB dev takes Presidio with the small model from 0.46 to 0.13 on direct identifiers.
+- An entity is caught when every alphanumeric character of every mention is covered. The predicted type is ignored. On TAB the words `mr`, `mrs`, `ms`, `no`, `nr` and `about` need no cover, with or without a full stop. `evaluation.py` forgives them only without one. Annotators put them inside spans, and they identify nobody. Without this a system that leaves a title visible loses the entity, which on TAB dev takes Presidio with the small model from 0.46 to 0.13 on direct identifiers.
 - Precision is the share of redacted alphanumeric characters that lie on an identifier. On TAB a direct or a quasi identifier counts.
 - A trap false positive is one merged redacted region touching one trap sentence.
-- TAB entities follow `evaluation.py`: one entity per annotator and entity id, direct when the first mention is direct, `NO_MASK` mentions excused. Unlike `evaluation.py`, words are not forgiven by their part of speech (determiners, prepositions, conjunctions). The workflow runs both on TAB dev and fails unless the two give the same entity recall when `evaluation.py` forgives those six words and non-alphanumeric characters only. It prints the recall under `evaluation.py`'s own rules beside it.
+- TAB entities follow `evaluation.py`: one entity per annotator and entity id, direct when the first mention is direct, `NO_MASK` mentions excused. Unlike `evaluation.py`, words are not forgiven by their part of speech (determiners, prepositions, conjunctions). The workflow runs both on TAB dev and fails unless the two give the same entity recall when `evaluation.py` forgives those six words, with or without a full stop, and non-alphanumeric characters only. It prints the recall under `evaluation.py`'s own rules beside it.
 
 ## Rivals
 
@@ -35,7 +35,9 @@ The same rule for every system, on validation only. Among settings whose charact
 
 1. a label set: all labels; without labels that do not name an identifier (organisations, medical conditions, occupations and the like); or also without generic date and time labels (`VARIANTS` in `pii/operate.py`);
 2. one threshold from `GRID`;
-3. then one pass over the labels, each given the threshold from `GRID`, or removed, when that raises recall without losing the floor.
+3. then passes over the labels, at most three, each given the threshold from `GRID`, or removed, when that raises recall without losing the floor.
+
+The passes start twice: from the best setting of steps 1 and 2, and from the best of the settings that give each label the lowest threshold at which that label alone reaches precision 0.80 or 0.90. The better end point is kept.
 
 Stage 3 fits its engine with the same three freedoms or fewer.
 
@@ -76,8 +78,8 @@ SHA-256 of each file with LF line endings. A test fails when one of them changes
 | File | SHA-256 |
 | --- | --- |
 | `pii/templates.py` | `017873116365b0bccdd854134231f123e6b6649ae0b15005e26a8219373765bc` |
-| `pii/generator.py` | `aec10678cef98657f9332f5517bab4ce7262f978435547c7a6a1914f022066e7` |
+| `pii/generator.py` | `b95d7a7b9723bfb5caf4dda417f9a8304e08b3ed6a05cffbf0f05105b0d56d22` |
 | `pii/corpus.py` | `c244bdac5540f1c6b8654405547b68685a904241b62545328117e0533c41c6fe` |
-| `pii/score.py` | `bb8383b6221f976456507f29c509ee1a8cbd1f92da511f926b5f2dee662dd9ad` |
-| `pii/operate.py` | `1fcc7a78dbae1024d427926e48ef73a1cd162951b4fb029ae267a0206277e38c` |
-| `pii/worker.py` | `24482bead56eb85740ea25089022da84488e2045df6c5de4f662dfae0a8b58d3` |
+| `pii/score.py` | `d6f328fa52255bb5f06229a9242d4f624c0c5de6f9d8a3569c2437ba531276f6` |
+| `pii/operate.py` | `d01020f91993b8916e320802020157f2a624153ff4473663b36d1f7034383010` |
+| `pii/worker.py` | `aef33fe0b52e5dae8706e8c40317b6faf95f0f85ea73586e19b448f7d8c78e91` |
