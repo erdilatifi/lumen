@@ -478,6 +478,19 @@ def test_lumen_lab_has_the_experiments_command(repo: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
+def test_lumen_lab_experiments_ignores_a_global_option_named_experiments(repo: Path) -> None:
+    log = write_log(repo, [row()])
+    command = ["--url", "experiments", "experiments", "validate", "--file", str(log), "--root", str(repo)]
+    done = subprocess.run(
+        [sys.executable, "-m", "lumen_lab.cli", *command],
+        cwd=ROOT / "python",
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "valid: 1 rows"
+
+
 def test_the_committed_log_is_valid() -> None:
     m = ex()
     assert m.validate(m.load(LOG), ROOT) == []

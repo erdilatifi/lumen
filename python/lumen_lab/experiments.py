@@ -494,6 +494,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = parser.parse_args(argv)
     except SystemExit as e:
         return 2 if e.code else 0
+    return run(args)
+
+
+def run(args: argparse.Namespace) -> int:
     root = Path(args.root) if args.root is not None else DEFAULT_FILE.parents[1]
     path = Path(args.file) if args.file is not None else root / "benchmarks" / "experiments.jsonl"
     try:

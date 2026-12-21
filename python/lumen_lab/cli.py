@@ -1668,7 +1668,7 @@ def cmd_span_gold_check(args: argparse.Namespace) -> None:
 
 
 def cmd_experiments(args: argparse.Namespace) -> None:
-    sys.exit(experiments.main(sys.argv[sys.argv.index("experiments") + 1 :]))
+    sys.exit(experiments.run(args))
 
 
 def cmd_export_eval_set(args: argparse.Namespace) -> None:
