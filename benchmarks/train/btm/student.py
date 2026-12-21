@@ -4,6 +4,8 @@ import math
 import os
 import random
 import shutil
+import signal
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,11 @@ MODELS = {
 }
 OUT = Path("/kaggle/working")
 INPUT = Path("/kaggle/input")
+CGROUP = Path("/sys/fs/cgroup")
+PARITY_PAIRS = 136
+RUNNING = "running"
+FAILED = "failed"
+NEVER = "never started"
 
 
 def sha256(path: Path) -> str:
@@ -48,6 +55,48 @@ def padded(tokenizer: dict[str, Any], pad_id: int, pad_token: str) -> dict[str, 
         "pad_token": pad_token,
     }
     return {**tokenizer, "padding": padding, "truncation": None}
+
+
+def memory(name: str, stage: str) -> None:
+    def fields(path: str) -> dict[str, float]:
+        rows = (line.split() for line in Path(path).read_text().splitlines())
+        return {row[0].rstrip(":"): int(row[1]) / 2**20 for row in rows if len(row) == 3 and row[2] == "kB"}
+
+    try:
+        own, machine = fields("/proc/self/status"), fields("/proc/meminfo")
+    except OSError:
+        return
+    print(f"{name} memory {stage}: process {own['VmRSS']:.1f}GB, peak {own['VmHWM']:.1f}GB, "
+          f"machine {machine['MemAvailable']:.1f} of {machine['MemTotal']:.1f}GB available, {memory_kills()}",
+          flush=True)
+
+
+def memory_kills() -> str:
+    for path in (CGROUP / "memory.events", CGROUP / "memory" / "memory.oom_control"):
+        try:
+            rows = dict(line.split() for line in path.read_text().splitlines())
+        except (OSError, ValueError):
+            continue
+        if "oom_kill" in rows:
+            return f"processes killed for memory {rows['oom_kill']}"
+    return "memory kills not reported"
+
+
+def ending(code: int) -> str:
+    if code >= 0:
+        return f"exit code {code}"
+    return f"killed by {signal.Signals(-code).name}, {memory_kills()}"
+
+
+def finished(name: str) -> bool:
+    return any(INPUT.rglob(f"{name}/train.json"))
+
+
+def weights_of(name: str) -> Path | None:
+    kept = sorted(INPUT.rglob(f"{name}/fp32/record.json"))
+    if len(kept) > 1:
+        raise SystemExit(f"{name}: {len(kept)} sets of trained weights found, expected at most one: {kept}")
+    return kept[0].parent.parent if kept else None
 
 
 def state_of(job: dict[str, Any]) -> Path | None:
@@ -72,8 +121,14 @@ def state_of(job: dict[str, Any]) -> Path | None:
 
 def check_states(jobs: list[dict[str, Any]]) -> None:
     for job in jobs:
-        if any(INPUT.rglob(f"{job['name']}/train.json")):
+        if finished(job["name"]):
             continue
+        kept = weights_of(job["name"])
+        if kept is not None:
+            print(job["name"], "trained weights", kept, "need only the export", flush=True)
+            continue
+        if job.get("finished"):
+            raise SystemExit(f"{job['name']}: finished in an earlier kernel, attach its output to skip it")
         path = state_of(job)
         print(job["name"], "start", job.get("start", "any"), "state", path, flush=True)
 
@@ -115,7 +170,7 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
 
     started = time.time()
     name = job["name"]
-    repo, revision, licence, batch_size, batch_tokens, rate = MODELS[job["size"]]
+    repo, revision, _, batch_size, batch_tokens, rate = MODELS[job["size"]]
     seed = job["seed"]
     torch.manual_seed(seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -248,15 +303,63 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
     accuracy = float((np.array(scores) >= 0.5).astype(int).__eq__(labels).mean())
     model = model.float().cpu()
     job = {**job, "resumed_from": done, "plan": plan, "state_sha256": digest}
-    export(job, model, tokenizer, check_ids[:136], np.array(scores[:136]), accuracy, licence, repo, revision)
-    path.unlink(missing_ok=True)
-    print(f"{name} done accuracy {accuracy:.4f} {time.time() - started:.0f}s", flush=True)
+    keep_weights(job, model, tokenizer, check_ids[:PARITY_PAIRS], scores[:PARITY_PAIRS], accuracy)
+    print(f"{name} trained accuracy {accuracy:.4f} {time.time() - started:.0f}s", flush=True)
 
 
-def export(
-    job: dict[str, Any], model: Any, tokenizer: Any, ids: list[list[int]], reference: Any,
-    accuracy: float, licence: str, repo: str, revision: str,
+def keep_weights(
+    job: dict[str, Any], model: Any, tokenizer: Any, ids: list[list[int]], reference: list[float], accuracy: float
 ) -> None:
+    import torch
+    from transformers import AutoModelForSequenceClassification
+
+    name = job["name"]
+    dest = OUT / name
+    partial = dest / "fp32.partial"
+    dest.mkdir(parents=True, exist_ok=True)
+    memory(name, "before saving the weights")
+    model.save_pretrained(partial)
+    with tempfile.TemporaryDirectory() as temp:
+        tokenizer.save_pretrained(temp)
+        raw = json.loads((Path(temp) / "tokenizer.json").read_text(encoding="utf-8"))
+    (dest / "tokenizer.json").write_text(
+        json.dumps(padded(raw, tokenizer.pad_token_id, tokenizer.pad_token)), encoding="utf-8"
+    )
+    reloaded = AutoModelForSequenceClassification.from_pretrained(partial, torch_dtype=torch.float32).state_dict()
+    trained = model.state_dict()
+    if reloaded.keys() != trained.keys() or not all(torch.equal(trained[key], reloaded[key]) for key in trained):
+        raise RuntimeError(f"{name}: the weights read back from disk differ from the trained ones")
+    files = {path.name: sha256(path) for path in sorted(partial.iterdir())}
+    record = {
+        "job": job,
+        "accuracy": accuracy,
+        "ids": ids,
+        "reference": reference,
+        "files": files,
+        "tokenizer_sha256": sha256(dest / "tokenizer.json"),
+    }
+    (partial / "record.json").write_text(json.dumps(record), encoding="utf-8")
+    os.replace(partial, dest / "fp32")
+    print(name, "weights on disk", json.dumps(files), flush=True)
+    memory(name, "after saving the weights")
+
+
+def check_weights(name: str) -> dict[str, Any]:
+    dest = OUT / name
+    record: dict[str, Any] = json.loads((dest / "fp32" / "record.json").read_text(encoding="utf-8"))
+    expected = {dest / "fp32" / file: digest for file, digest in record["files"].items()}
+    expected[dest / "tokenizer.json"] = record["tokenizer_sha256"]
+    if not any(path.suffix == ".safetensors" for path in expected):
+        raise RuntimeError(f"{name}: the record names no weights")
+    for path, digest in expected.items():
+        if not path.exists() or sha256(path) != digest:
+            raise RuntimeError(f"{name}: {path} is missing or differs from its recorded hash")
+    return record
+
+
+def export(name: str) -> None:
+    import gc
+
     import numpy as np
     import onnx
     import onnxruntime
@@ -264,36 +367,48 @@ def export(
     from onnxruntime.quantization import QuantType, quantize_dynamic
     from transformers import AutoModelForSequenceClassification
 
-    name = job["name"]
     dest = OUT / name
-    dest.mkdir(parents=True, exist_ok=True)
-    checkpoint = Path(f"/tmp/{name}-fp32")
-    model.save_pretrained(checkpoint)
+    fp32 = dest / "fp32"
+    record = check_weights(name)
+    job, ids, reference = record["job"], record["ids"], np.array(record["reference"])
+    repo, revision, licence = MODELS[job["size"]][:3]
+    print(name, "export with onnx", onnx.__version__, "onnxruntime", onnxruntime.__version__, flush=True)
+    memory(name, "export start")
     model = AutoModelForSequenceClassification.from_pretrained(
-        checkpoint, torch_dtype=torch.float32, attn_implementation="eager"
+        fp32, torch_dtype=torch.float32, attn_implementation="eager"
     )
     model.config.return_dict = "deberta" not in repo
     model.eval()
-    full = Path(f"/tmp/{name}-onnx")
-    full.mkdir(exist_ok=True)
+    memory(name, "weights loaded")
+    temp = Path(tempfile.mkdtemp(prefix=f"{name}-onnx-"))
+    full = temp / "model.onnx"
     dummy = torch.ones((1, 16), dtype=torch.long)
     torch.onnx.export(
         model,
         (dummy, torch.ones_like(dummy)),
-        str(full / "model.onnx"),
+        str(full),
         input_names=["input_ids", "attention_mask"],
         output_names=["logits"],
         dynamic_axes={"input_ids": {0: "batch", 1: "seq"}, "attention_mask": {0: "batch", 1: "seq"}},
         opset_version=OPSET,
         dynamo=False,
     )
+    model.config.to_json_file(dest / "config.json")
+    del model
+    gc.collect()
+    memory(name, "ONNX written")
     small = dest / "model.onnx"
-    wide = [n.name for n in onnx.load(str(full / "model.onnx")).graph.node if n.op_type == "MatMul"
+    graph = onnx.load(str(full))
+    wide = [n.name for n in graph.graph.node if n.op_type == "MatMul"
             and (("/output/dense" in n.name and "/attention/" not in n.name) or "/mlp/Wo" in n.name)]
+    del graph
+    gc.collect()
     if not wide:
         raise RuntimeError("no feed-forward output layers found in the exported graph")
-    quantize_dynamic(str(full / "model.onnx"), str(small), weight_type=QuantType.QInt8, per_channel=True,
+    quantize_dynamic(str(full), str(small), weight_type=QuantType.QInt8, per_channel=True,
                      reduce_range=True, nodes_to_exclude=wide)
+    gc.collect()
+    memory(name, "INT8 written")
     session = onnxruntime.InferenceSession(str(small), providers=["CPUExecutionProvider"])
     scores = []
     for row in ids:
@@ -312,13 +427,9 @@ def export(
         "largest_gap": round(float(np.abs(scores - reference).max()), 4),
         "mean_gap": round(float(np.abs(scores - reference).mean()), 4),
     }
-    tokenizer.save_pretrained(f"/tmp/{name}-tokenizer")
-    raw = json.loads(Path(f"/tmp/{name}-tokenizer/tokenizer.json").read_text(encoding="utf-8"))
-    (dest / "tokenizer.json").write_text(
-        json.dumps(padded(raw, tokenizer.pad_token_id, tokenizer.pad_token)), encoding="utf-8"
-    )
-    model.config.to_json_file(dest / "config.json")
-    record = {
+    print(name, "parity", json.dumps(parity), flush=True)
+    memory(name, "INT8 scored")
+    backend = {
         "name": name,
         "input": "pair",
         "output": "sequence",
@@ -331,37 +442,108 @@ def export(
         "revision": revision,
         "onnx_sha256": sha256(small),
     }
-    (dest / "backend.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    (dest / "train.json").write_text(
-        json.dumps({**job, "validation_accuracy": round(accuracy, 4), "parity": parity}, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    shutil.move(checkpoint, dest / "fp32")
-    shutil.move(str(full / "model.onnx"), dest / "fp32" / "model.onnx")
-    shutil.rmtree(full)
-    print(name, "parity", json.dumps(parity), flush=True)
+    (dest / "backend.json").write_text(json.dumps(backend, indent=2) + "\n", encoding="utf-8")
+    digest = sha256(full)
+    shutil.move(str(full), fp32 / "model.onnx")
+    shutil.rmtree(temp)
+    if sha256(fp32 / "model.onnx") != digest:
+        raise RuntimeError(f"{name}: the FP32 ONNX file changed while it was moved")
+    check_weights(name)
+    written = json.loads((dest / "backend.json").read_text(encoding="utf-8"))
+    if sha256(small) != written["onnx_sha256"] or not (dest / "config.json").stat().st_size:
+        raise RuntimeError(f"{name}: the exported files on disk are not the ones written")
+    done = {**job, "validation_accuracy": round(record["accuracy"], 4), "parity": parity,
+            "weights_sha256": record["files"], "fp32_onnx_sha256": digest}
+    partial = dest / "train.json.partial"
+    partial.write_text(json.dumps(done, indent=2) + "\n", encoding="utf-8")
+    os.replace(partial, dest / "train.json")
+    (dest / "state.pt").unlink(missing_ok=True)
+    print(f"{name} done accuracy {record['accuracy']:.4f}", flush=True)
 
 
-def worker(gpu: int, jobs: Any, data: dict[str, Path]) -> None:
+def teach(job: dict[str, Any], path: Path) -> None:
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    pairs = [(r[0], r[1], r[2]) for r in rows[VALIDATION:]]
+    check = [(r[0], r[1], r[2]) for r in rows[:VALIDATION]]
+    train(job, pairs, check)
+
+
+def guarded(note: Path, target: Any, *args: Any) -> None:
+    try:
+        target(*args)
+    except BaseException as error:
+        note.write_text(repr(error), encoding="utf-8")
+        raise
+
+
+def stage(label: str, note: Path, target: Any, *args: Any) -> None:
+    import multiprocessing
+
+    note.unlink(missing_ok=True)
+    process = multiprocessing.get_context("fork").Process(target=guarded, args=(note, target, *args))
+    process.start()
+    process.join()
+    if process.exitcode:
+        reason = note.read_text(encoding="utf-8") if note.exists() else ending(process.exitcode)
+        raise RuntimeError(f"{label} failed: {reason}")
+
+
+def attempt(job: dict[str, Any], data: dict[str, Path], notes: Path) -> str:
+    import fcntl
+
+    name = job["name"]
+    dest = OUT / name
+    if finished(name):
+        return "already finished in an earlier run"
+    kept = weights_of(name)
+    if kept is not None:
+        shutil.copytree(kept / "fp32", dest / "fp32")
+        shutil.copy(kept / "tokenizer.json", dest / "tokenizer.json")
+    else:
+        if job.get("stop_at") and time.time() > job["stop_at"]:
+            return "not started, out of time"
+        stage("training", notes / f"{name}.error", teach, job, data[job["arm"]])
+        if not (dest / "fp32" / "record.json").exists():
+            if (dest / "state.pt").exists():
+                return "paused"
+            if job.get("stop_at"):
+                return "not started, out of time"
+            raise RuntimeError("training ended with neither weights nor a saved state")
+    with (notes / "export.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        stage("export", notes / f"{name}.error", export, name)
+    if not (dest / "train.json").exists():
+        raise RuntimeError("the export ended without train.json")
+    return "finished"
+
+
+def left(name: str) -> str:
+    kept = [file for file in ("fp32/record.json", "state.pt") if (OUT / name / file).exists()]
+    return f"kept in the output: {', '.join(kept) or 'nothing'}"
+
+
+def report(name: str, reason: str) -> None:
+    text = f"{reason}; {left(name)}"
+    print(name, "failed", text, flush=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{name}.failed").write_text(text + "\n", encoding="utf-8")
+
+
+def worker(gpu: int, jobs: Any, data: dict[str, Path], notes: Path) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
     while True:
         job = jobs.get()
         if job is None:
             return
-        if any(INPUT.rglob(f"{job['name']}/train.json")):
-            print(job["name"], "already finished in an earlier run", flush=True)
-            continue
-        if job.get("stop_at") and time.time() > job["stop_at"]:
-            print(job["name"], "not started, out of time", flush=True)
-            continue
-        rows = [json.loads(x) for x in data[job["arm"]].read_text(encoding="utf-8").splitlines()]
-        pairs = [(r[0], r[1], r[2]) for r in rows[VALIDATION:]]
-        check = [(r[0], r[1], r[2]) for r in rows[:VALIDATION]]
+        name = job["name"]
+        note = notes / f"{name}.outcome"
+        note.write_text(RUNNING, encoding="utf-8")
         try:
-            train(job, pairs, check)
+            outcome = attempt(job, data, notes)
         except BaseException as error:
-            print(job["name"], "failed", repr(error), flush=True)
-            (OUT / f"{job['name']}.failed").write_text(repr(error))
+            report(name, repr(error))
+            outcome = FAILED
+        note.write_text(outcome, encoding="utf-8")
 
 
 def run(jobs: list[dict[str, Any]], data: dict[str, Path]) -> None:
@@ -374,11 +556,24 @@ def run(jobs: list[dict[str, Any]], data: dict[str, Path]) -> None:
         queue.put(job)
     for _ in range(gpus):
         queue.put(None)
-    workers = [context.Process(target=worker, args=(g, queue, data)) for g in range(gpus)]
+    notes = Path(tempfile.mkdtemp(prefix="btm-run-"))
+    workers = [context.Process(target=worker, args=(g, queue, data, notes)) for g in range(gpus)]
     for process in workers:
         process.start()
     for process in workers:
         process.join()
-    failed = sorted(p.name for p in OUT.glob("*.failed"))
-    if failed:
-        raise SystemExit(f"failed jobs: {failed}")
+    lost = [f"worker {gpu} {ending(process.exitcode)}" for gpu, process in enumerate(workers) if process.exitcode]
+    bad = []
+    for job in jobs:
+        name = job["name"]
+        note = notes / f"{name}.outcome"
+        outcome = note.read_text(encoding="utf-8") if note.exists() else NEVER
+        print(name, "outcome", outcome, flush=True)
+        if outcome in (RUNNING, NEVER):
+            report(name, f"{outcome} when the workers ended ({', '.join(lost) or 'no worker died'})")
+        if outcome in (RUNNING, NEVER, FAILED):
+            bad.append(name)
+    shutil.rmtree(notes)
+    if bad or lost:
+        queue.cancel_join_thread()
+        raise SystemExit(f"failed jobs: {bad}, lost workers: {lost}")

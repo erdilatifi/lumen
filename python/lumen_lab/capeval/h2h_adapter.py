@@ -226,6 +226,7 @@ def fetch_base(work: Path) -> Path:
     done = cli_train(["fetch-base", "--base", str(base)])
     if watch.over(done.returncode):
         raise memcap.OverBudget("the base checker download was killed: it fails the laptop limit")
+    memcap.check_exit(done.returncode, done.stderr, "the base checker download")
     if done.returncode != 0:
         raise RuntimeError(done.stderr.strip()[-400:])
     return base
@@ -253,13 +254,14 @@ def shard(
         else:
             fill_shard(name, binary, out, smoke, runners, value, provenance, seen)
     except memcap.OverBudget as error:
-        value = over_budget(name, smoke, str(error))
+        value = over_budget(name, smoke, str(error), "training" if isinstance(error, memcap.TrainingKilled) else None)
     return finish_shard(out, name, value, provenance, seen[0] if seen else None)
 
 
-def over_budget(name: str, smoke: bool, detail: str) -> dict[str, Any]:
+def over_budget(name: str, smoke: bool, detail: str, stage: str | None = None) -> dict[str, Any]:
     value: dict[str, Any] = {"shard": name, "smoke": smoke, "status": "not run (budget)", "detail": detail}
-    return value | ({"blocked": ["budget", detail]} if name in (*LUMEN_SHARDS, "shipped") else {})
+    blocked = ["budget", detail, *([stage] if stage else [])]
+    return value | ({"blocked": blocked} if name in (*LUMEN_SHARDS, "shipped") else {})
 
 
 def fill_shard(
@@ -356,7 +358,7 @@ def learned_mode(
     watch = memcap.Watch()
     done = cli_train(args)
     if watch.over(done.returncode) or (done.returncode != 0 and rivals.classify(done.stderr) == "budget"):
-        raise memcap.OverBudget(f"{mode} training or export ran out of memory: it fails the laptop limit")
+        raise memcap.TrainingKilled(f"{mode} training or export ran out of memory: it fails the laptop limit")
     if done.returncode != 0:
         return None, {"mode": mode, "error": rivals.last_message(done.stderr)}
     found = json.loads(report.read_text(encoding="utf-8"))
@@ -396,10 +398,17 @@ def combine_shards(out: Path, smoke: bool) -> dict[str, Any]:
     for name, value in found.items():
         if value.get("smoke") != smoke:
             raise RuntimeError(f"adapter shard {name} has smoke={value.get('smoke')}, the combine has smoke={smoke}")
-    blocked = next((v["blocked"] for v in found.values() if "blocked" in v), None)
+    blocks = [v["blocked"] for v in found.values() if "blocked" in v]
+    blocked = next((b for b in blocks if len(b) > 2), blocks[0] if blocks else None)
     if blocked is not None:
         return compare.write(
-            out, "adapter", [compare.blocked(i, blocked[0], blocked[1]) for i in ("H-G", "H-J")], provenance
+            out,
+            "adapter",
+            [
+                compare.blocked(i, blocked[0], blocked[1], stage=blocked[2] if len(blocked) > 2 else None)
+                for i in ("H-G", "H-J")
+            ],
+            provenance,
         )
     needed = [name for name in (*(LUMEN_SHARDS[:1] if smoke else LUMEN_SHARDS), "shipped") if name not in found]
     if needed:
