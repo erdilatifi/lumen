@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 try:
-    import jobside  # type: ignore[import-not-found]  # copied next to the script inside a trainmcp job
+    import jobside  # type: ignore[import-not-found]
 except ImportError:
     from lumen_lab.trainmcp import jobside
 
@@ -44,15 +44,25 @@ class Session:
         while not self._closed.wait(every):
             self.beat()
 
+    def _landed(self, committed: bool) -> bool:
+        if not committed and self.lock.state() == "lost":
+            self.lost.set()
+        return committed
+
     def beat(self) -> None:
         try:
-            if not self.lock.commit():
-                self.lost.set()
-            self._refreshed = self.lock.now()
+            if self._landed(self.lock.commit()):
+                self._refreshed = self.lock.now()
         except Exception as error:
             print(f"lumen: heartbeat failed: {type(error).__name__}", flush=True)
             if self.lock.now() - self._refreshed >= jobside.TTL:
                 self.lost.set()
+
+    def keep(self) -> None:
+        if self.lock.now() - self._refreshed >= jobside.REFRESH:
+            self.beat()
+        if self.lost.is_set():
+            raise RuntimeError(f"run {self.lock.run}: the lock was lost")
 
     def _read(self, name: str) -> dict[str, Any] | None:
         data = self.lock.store.read(f"runs/{self.lock.run}/{name}", self.lock.store.head())
@@ -100,9 +110,8 @@ class Session:
             files: dict[str, bytes | Path | None] = {f: None for f in [*kept, name][:-KEEP]}
             files[name] = path
             files["latest.json"] = json.dumps(latest, indent=2, sort_keys=True).encode()
-            if not self.lock.commit(files):
-                self.lost.set()
-                return
+            if not self._landed(self.lock.commit(files)):
+                raise RuntimeError(f"run {self.lock.run}: step {step} was not committed")
             self.error = None
             print(f"lumen: checkpoint {self.lock.run} step {step} uploaded", flush=True)
             if squash:
@@ -122,8 +131,8 @@ class Session:
         files: dict[str, bytes | Path | None] = {
             f"done/{p.relative_to(folder).as_posix()}": p for p in folder.rglob("*") if p.is_file()
         }
-        if not self.lock.commit(files):
-            raise RuntimeError(f"run {self.lock.run}: the lock was lost; the outputs were not uploaded")
+        if not self._landed(self.lock.commit(files)):
+            raise RuntimeError(f"run {self.lock.run}: the lock was lost or the commit kept conflicting; not uploaded")
 
     def close(self) -> None:
         self.wait(strict=False)

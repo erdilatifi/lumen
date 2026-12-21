@@ -42,6 +42,7 @@ class Hub(FakeStore):
         self.root = root
         self.corrupt = False
         self.squashed = 0
+        self.conflicts = 0
 
     def file(self, path: str, revision: str) -> Path:
         body = self.versions[int(revision)][path]
@@ -54,6 +55,12 @@ class Hub(FakeStore):
 
     def squash(self) -> None:
         self.squashed += 1
+
+    def commit(self, files: jobside.Files, parent: str, message: str) -> None:
+        if self.conflicts:
+            self.conflicts -= 1
+            raise jobside.Conflict(message)
+        super().commit(files, parent, message)
 
 
 def session(hub: Hub, holder: str, clock: Clock | None = None) -> store.Session:
@@ -180,6 +187,39 @@ def test_a_lost_lock_stops_training_without_writing(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="lock was lost"):
         smoke.fit(model(), batches(), tmp_path / "a", first, every=0)
     assert hub.head() == head
+
+
+def test_conflicting_commits_are_not_a_lost_lock(tmp_path: Path) -> None:
+    hub, clock = Hub(tmp_path), Clock()
+    run = session(hub, "a", clock)
+    state = tmp_path / "state.pt"
+    state.write_bytes(b"s1")
+    hub.conflicts = jobside.ATTEMPTS
+    run.beat()
+    assert not run.lost.is_set()
+    hub.conflicts = jobside.ATTEMPTS
+    run.save(state, 1, {"plan": "p"})
+    with pytest.raises(RuntimeError, match="not uploaded"):
+        run.wait()
+    assert not run.lost.is_set()
+    run.save(state, 1, {"plan": "p"})
+    run.wait()
+    assert (run.latest() or {})["step"] == 1
+
+
+def test_a_waiting_session_keeps_its_lock_and_stops_once_it_is_taken(tmp_path: Path) -> None:
+    hub, clock = Hub(tmp_path), Clock()
+    run = session(hub, "a", clock)
+    head = hub.head()
+    run.keep()
+    assert hub.head() == head
+    clock.time += jobside.REFRESH
+    run.keep()
+    assert hub.head() != head and run.lock.live_holder() == "a"
+    clock.time += jobside.TTL + 1
+    session(hub, "b", clock)
+    with pytest.raises(RuntimeError, match="lock was lost"):
+        run.keep()
 
 
 def test_a_corrupted_download_is_refused(tmp_path: Path) -> None:

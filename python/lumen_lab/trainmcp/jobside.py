@@ -103,6 +103,8 @@ class HubStore:
             if error.response is not None and error.response.status_code in (409, 412):
                 raise Conflict(message) from error
             raise
+        for k in files:
+            self.prepared.pop(k, None)
 
 
 class Lock:

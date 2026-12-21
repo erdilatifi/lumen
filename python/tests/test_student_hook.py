@@ -16,6 +16,7 @@ sys.path[:0] = [str(TRAIN_DIR / "btm"), str(TRAIN_DIR / "portable"), str(Path(__
 import student  # noqa: E402
 from test_btm_resume import CHECK, JOB, NAME, TRAIN, data, runs  # noqa: E402
 from test_portable import Hub  # noqa: E402
+from test_trainmcp import Clock  # noqa: E402
 
 __all__ = ["data", "runs"]
 
@@ -117,3 +118,54 @@ def test_a_stored_run_uploads_its_finished_files_without_the_state(
     assert "runs/r/done/train.json" in uploaded
     assert not any(path.endswith("state.pt") for path in uploaded)
     assert student.attempt({**JOB}, data, notes) == "already finished in the store"
+
+
+@forks
+def test_a_signal_before_the_first_checkpoint_is_a_stop_not_a_failure(
+    data: dict[str, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv(student.STATE_REPO, raising=False)
+    signalled_at(0, monkeypatch)
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    assert student.attempt({**JOB}, data, notes) == "stopped by a signal before the first checkpoint"
+    assert student.STOPPED and not (student.OUT / NAME / "state.pt").exists()
+
+
+@forks
+def test_a_job_waiting_for_the_export_keeps_its_run_lock(
+    data: dict[str, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import fcntl
+
+    hub, clock = Hub(tmp_path), Clock()
+    lock = student.jobside.Lock(hub, "r", "worker", "local", now=clock)
+    assert lock.acquire()
+    held = student.store.Session(lock, heartbeat=None)
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    other = (notes / "export.lock").open("w")
+    fcntl.flock(other, fcntl.LOCK_EX)
+    beats: list[float] = []
+
+    def wait(_: float) -> None:
+        beats.append(json.loads(hub.read("runs/r/lock.json", hub.head()) or b"{}")["heartbeat"])
+        clock.time += student.jobside.REFRESH
+        if len(beats) == 3:
+            fcntl.flock(other, fcntl.LOCK_UN)
+
+    def learn(row: dict[str, Any], *_: Any) -> None:
+        (student.OUT / row["name"] / "fp32").mkdir(parents=True)
+        (student.OUT / row["name"] / "fp32" / "record.json").write_text("{}", encoding="utf-8")
+
+    def ship(name: str) -> None:
+        (student.OUT / name / "train.json").write_text("{}", encoding="utf-8")
+
+    monkeypatch.setenv(student.STATE_REPO, "o/s")
+    monkeypatch.setattr(student.store, "open_run", lambda *_, **__: held)
+    monkeypatch.setattr(student, "train", learn)
+    monkeypatch.setattr(student, "export", ship)
+    monkeypatch.setattr(student.time, "sleep", wait)
+    assert student.attempt({**JOB}, data, notes) == "finished"
+    other.close()
+    assert beats[1] > beats[0] and beats[2] > beats[1]

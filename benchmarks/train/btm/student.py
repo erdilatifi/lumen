@@ -44,6 +44,7 @@ INPUT = FOUND.inputs or FOUND.work / "input"
 STATE_REPO = "LUMEN_TRAIN_STATE_REPO"
 INTERRUPTED = 75
 STOPPED: list[int] = []
+EXPORT_WAIT = 10
 CGROUP = Path("/sys/fs/cgroup")
 PARITY_PAIRS = 136
 RUNNING = "running"
@@ -534,11 +535,20 @@ def produce(job: dict[str, Any], data: dict[str, Path], notes: Path, session: An
         if not (dest / "fp32" / "record.json").exists():
             if (dest / "state.pt").exists():
                 return "paused"
+            if STOPPED:
+                return "stopped by a signal before the first checkpoint"
             if job.get("stop_at"):
                 return "not started, out of time"
             raise RuntimeError("training ended with neither weights nor a saved state")
     with (notes / "export.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if session:
+                    session.keep()
+                time.sleep(EXPORT_WAIT)
         stage("export", notes / f"{name}.error", session, export, name)
     if not (dest / "train.json").exists():
         raise RuntimeError("the export ended without train.json")
