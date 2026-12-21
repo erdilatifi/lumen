@@ -267,7 +267,7 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
     with lumen_server(binary, ingest=False) as server:
         check = Checker(server)
         for seed in seeds:
-            plain = split(pool, seed)
+            plain = split(pool, 0)
             report = [[s5b.repeat_stream(c, seed)] for c in plain]
             selection = [s5b.repeat_stream(c, seed) for c in holdout_only(plain)]
             for side, together in [*((REPORT, alone) for alone in report), (SELECTION, selection)]:

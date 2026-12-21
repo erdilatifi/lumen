@@ -586,6 +586,7 @@ def guessing_cache(task: str, request: dict[str, Any]) -> dict[str, Any]:
 
 
 MemoryPool = dict[str, list[Claim]]
+Claimed = tuple[str, int]
 NAMES = ("a", "b", "c", "d")
 
 
@@ -603,11 +604,16 @@ def relabelled(pool: MemoryPool, part: str, share: float = 1.0) -> MemoryPool:
 
 
 def memory_run(
-    monkeypatch: pytest.MonkeyPatch, out: Path, pool: MemoryPool, controls: int = 40, rival: Any = guessing_cache
+    monkeypatch: pytest.MonkeyPatch,
+    out: Path,
+    pool: MemoryPool,
+    controls: int = 40,
+    rival: Any = guessing_cache,
+    seeds: tuple[int, ...] = (0,),
 ) -> dict[str, Any]:
     rows = {(name, c.index): (f"Row {c.index} is open.", f"claim {c.index}") for name in pool for c in pool[name]}
     monkeypatch.setattr(compare, "pool", lambda smoke: pool)
-    monkeypatch.setattr(compare, "seeds_for", lambda smoke: (0,))
+    monkeypatch.setattr(compare, "seeds_for", lambda smoke: seeds)
     monkeypatch.setattr(devtext, "load", lambda *args: rows)
     monkeypatch.setattr(h2h_memory, "LumenCli", lambda binary: MemoryCli(controls))
     monkeypatch.setattr(h2h_memory, "lumen_server", lambda binary, ingest: contextlib.nullcontext())
@@ -667,6 +673,49 @@ def test_the_selection_simulation_is_given_no_report_claim(monkeypatch: pytest.M
     selection = [held for count, held in given if count == len(NAMES)]
     assert len(selection) == 1 and selection[0] and not selection[0] & report
     assert sum(count == 1 for count, _ in given) == len(NAMES)
+
+
+ALL_SEEDS = (0, 1, 2, 3, 4)
+
+
+def sides_given(monkeypatch: pytest.MonkeyPatch, out: Path, pool: MemoryPool) -> tuple[set[Claimed], set[Claimed]]:
+    selection: set[Claimed] = set()
+    report: set[Claimed] = set()
+
+    def watched(collections: Any, *args: Any) -> Any:
+        if len(collections) == len(NAMES):
+            parts = [part for c in collections for part in ((c.name, c.stream), (c.name, c.holdout), (c.name, c.eval))]
+            selection.update((name, x.index) for name, part in parts for x in part)
+        else:
+            report.update((c.name, x.index) for c in collections for x in c.stream)
+        return pipeline.simulate(collections, *args)
+
+    monkeypatch.setattr(h2h_memory, "simulate", watched)
+    memory_run(monkeypatch, out, pool, seeds=ALL_SEEDS)
+    monkeypatch.setattr(h2h_memory, "simulate", pipeline.simulate)
+    return selection, report
+
+
+def test_no_selection_claim_of_any_seed_is_in_any_seeds_report_slice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    selection, report = sides_given(monkeypatch, tmp_path, memory_pool())
+    assert selection and report and not selection & report
+
+
+def test_no_report_label_of_any_seed_changes_the_selected_memory_variant(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pool = memory_pool()
+    _, report = sides_given(monkeypatch, tmp_path / "sides", pool)
+    first = memory_run(monkeypatch, tmp_path / "first", pool, seeds=ALL_SEEDS)
+    flipped_pool = {
+        name: [replace(c, label=1) if (name, c.index) in report else c for c in claims] for name, claims in pool.items()
+    }
+    flipped = memory_run(monkeypatch, tmp_path / "flipped", flipped_pool, seeds=ALL_SEEDS)
+    assert first["best_rival"] is not None
+    assert chosen_on(flipped) == chosen_on(first)
+    assert [r["value"] for r in flipped["rivals"]] != [r["value"] for r in first["rivals"]]
 
 
 def test_no_trusted_selection_label_is_not_measured(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
