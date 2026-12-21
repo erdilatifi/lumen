@@ -12,6 +12,7 @@ from typing import Any
 from lumen_lab import memcap
 from lumen_lab.adapter import gate
 from lumen_lab.capeval import common, compare, devtext, rivals, stats
+from lumen_lab.capeval import tiers as compare_tiers
 from lumen_lab.learnsim.cli_runner import LumenCli
 from lumen_lab.learnsim.data import Claim, Collection
 from lumen_lab.learnsim.pipeline import Config, simulate
@@ -233,7 +234,7 @@ def fetch_base(work: Path) -> Path:
 
 
 def shard(
-    name: str, binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | None = None
+    name: str, binary: str, out: Path, smoke: bool, rival: dict[str, rivals.Rival] | None = None, tier: str = "lite"
 ) -> dict[str, Any]:
     if name not in SHARDS:
         raise ValueError(f"unknown adapter shard {name}; choose from {', '.join(SHARDS)}")
@@ -241,7 +242,7 @@ def shard(
         return {"shard": name, "smoke": smoke, "status": "skipped: smoke runs only the first mode"}
     provenance = common.Provenance(f"adapter-{name}", (), smoke)
     runners = rival or {g: rivals.Rival(g) for g in ("classic", "checkers", "lettuce", "align", "finetune")}
-    value: dict[str, Any] = {"shard": name, "smoke": smoke, "status": "ok"}
+    value: dict[str, Any] = {"shard": name, "smoke": smoke, "status": "ok", **common.tier_fields(tier)}
     reason = blocked_reason(smoke) if name in LUMEN_SHARDS else None
     if reason is not None:
         value |= {"status": f"not run ({reason[0]})", "blocked": list(reason), "detail": reason[1]}
@@ -250,11 +251,12 @@ def shard(
     try:
         if name in (*LUMEN_SHARDS, "shipped"):
             with memcap.budget(f"a process of the {name} shard"):
-                fill_shard(name, binary, out, smoke, runners, value, provenance, seen)
+                fill_shard(name, binary, out, smoke, runners, value, provenance, seen, tier=tier)
         else:
             fill_shard(name, binary, out, smoke, runners, value, provenance, seen)
     except memcap.OverBudget as error:
-        value = over_budget(name, smoke, str(error), "training" if isinstance(error, memcap.TrainingKilled) else None)
+        stage = "training" if isinstance(error, memcap.TrainingKilled) else None
+        value = over_budget(name, smoke, str(error), stage) | common.tier_fields(tier)
     return finish_shard(out, name, value, provenance, seen[0] if seen else None)
 
 
@@ -274,11 +276,14 @@ def fill_shard(
     provenance: common.Provenance,
     seen: list[devtext.Text],
     source: TextSource | None = None,
+    tier: str = "lite",
 ) -> None:
     provenance.stage("inputs")
     inputs = Inputs(out, smoke, runners["classic"], source)
     seen.append(inputs.text)
     value["rows"] = len(inputs.everything)
+    if tier != "lite":
+        value["split_sha256"] = compare_tiers.digest([[c.subset, c.index] for c in inputs.eval_claims])
     cli = LumenCli(binary)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
@@ -292,7 +297,9 @@ def fill_shard(
             provenance.stage("fetch-base")
             base = fetch_base(work)
             provenance.stage("train", 1)
-            backend, record = learned_mode(binary, base, work, train_rows or inputs.exercise, smoke, mode)
+            if tier != "lite":
+                value["data_sha256"] = compare_tiers.digest([train_rows, inputs.everything])
+            backend, record = learned_mode(binary, base, work, train_rows or inputs.exercise, smoke, mode, tier)
             value["tried"] = record
             provenance.tick()
             if backend is not None:
@@ -344,14 +351,15 @@ def finish_shard(
 
 
 def learned_mode(
-    binary: str, base: Path, work: Path, train_rows: list[Row], smoke: bool, mode: str
+    binary: str, base: Path, work: Path, train_rows: list[Row], smoke: bool, mode: str, tier: str = "lite"
 ) -> tuple[str | None, dict[str, Any]]:
     data = jsonl(work / "trusted.jsonl", train_rows)
     pack, fisher = os.environ.get("CAPEVAL_REHEARSAL_PACK"), os.environ.get("CAPEVAL_FISHER")
     if smoke and not pack:
         pack = str(jsonl(work / "pack.jsonl", train_rows[:16]))
     folder, report = work / f"capeval-{mode}", work / f"{mode}.json"
-    args = ["train", "--base", str(base), "--data", str(data), "--mode", mode, "--pack", str(pack)]
+    start = ["--base", str(base)] if tier == "lite" else ["--tier", tier]
+    args = ["train", *start, "--data", str(data), "--mode", mode, "--pack", str(pack)]
     args += ["--out", str(folder), "--report", str(report)]
     args += ["--fisher", fisher] if fisher else []
     args += ["--allow-ineligible", "--epochs", "1"] if smoke else []
@@ -374,6 +382,12 @@ def learned_mode(
         "quantized": backend_record["export"]["quantized"],
         "peak_rss_any_stage_bytes": found.get("peak_rss_any_stage_bytes"),
     }
+    if tier != "lite":
+        record |= {
+            "tier": tier,
+            "accelerator": backend_record["trained_on"]["accelerator"],
+            "fingerprint": backend_record["fingerprint"],
+        }
     return (f"onnx:{folder}" if passed else None), record
 
 
@@ -391,13 +405,15 @@ def missing_shards(found: dict[str, dict[str, Any]], wanted: Sequence[str]) -> l
     return [name for name in wanted if name not in found]
 
 
-def combine_shards(out: Path, smoke: bool) -> dict[str, Any]:
+def combine_shards(out: Path, smoke: bool, tier: str = "lite") -> dict[str, Any]:
     provenance = common.Provenance("adapter", (), smoke)
     wanted = shards_for(smoke)
     found = {name: common.read_json(shard_path(out, name)) for name in wanted if shard_path(out, name).exists()}
     for name, value in found.items():
         if value.get("smoke") != smoke:
             raise RuntimeError(f"adapter shard {name} has smoke={value.get('smoke')}, the combine has smoke={smoke}")
+        if common.tier_of(value) != tier:
+            raise RuntimeError(f"adapter shard {name} is of tier {common.tier_of(value)}, the combine is of {tier}")
     blocks = [v["blocked"] for v in found.values() if "blocked" in v]
     blocked = next((b for b in blocks if len(b) > 2), blocks[0] if blocks else None)
     if blocked is not None:

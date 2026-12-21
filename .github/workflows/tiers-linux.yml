@@ -4,10 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to measure (empty means the head of the chosen branch)
+        default: ""
+      tiers:
+        description: CPU tiers to measure, as a JSON list (standard needs its Fisher file pinned)
+        default: '["lite"]'
 
 concurrency:
-  group: tiers-linux-${{ github.ref }}
-  cancel-in-progress: true
+  group: tiers-linux-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -48,3 +56,199 @@ jobs:
           LUMEN_BIN: ${{ github.workspace }}/target/debug/lumen
           LUMEN_PROFILE: lite
         run: benchmarks/capeval/capped.sh --tier lite uv run --directory python --no-sync pytest -q tests/test_ht0.py
+
+  smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - name: Look for tier changes
+        id: changed
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          found=$(git diff --name-only "$BASE...HEAD" -- benchmarks/tiers python/lumen_lab/adapter python/lumen_lab/capeval .github/workflows/tiers-linux.yml)
+          [ -z "$found" ] || echo "tiers=yes" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        if: steps.changed.outputs.tiers == 'yes'
+        with:
+          python-version: "3.13"
+      - name: One lite training on synthetic labels
+        if: steps.changed.outputs.tiers == 'yes'
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv run --no-sync lumen-lab tiers smoke --tier lite --accel cpu --count 64 --out "$RUNNER_TEMP/smoke.json"
+          cat "$RUNNER_TEMP/smoke.json"
+
+  probe:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch and the dataset reader
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install pandas==2.2.3 pyarrow==18.1.0 mwparserfromhell==0.7.2
+      - name: HT4, verdict flips under rare tokens for every base
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: uv run --no-sync lumen-lab tiers probe --out ../benchmarks/results/tiers/probe.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tiers-probe
+          path: benchmarks/results/tiers/
+
+  gates:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: ${{ fromJSON(inputs.tiers) }}
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch and the dataset reader
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install pandas==2.2.3 pyarrow==18.1.0 mwparserfromhell==0.7.2
+      - name: HT6 serving refusals and HT7 bit identity on the CPU
+        run: |
+          cargo test --release -p lumen-server test_serving_refusals
+          cd python && uv run --no-sync pytest -q tests/test_tier_learning.py
+      - name: HT5 (a), gate sources take no tier input
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: uv run --no-sync lumen-lab capeval conformance --checks HT5a --lumen "$LUMEN_BIN" --out "$RUNNER_TEMP/conformance"
+      - name: Rehearsal pack and Fisher file of the tier's base
+        working-directory: python
+        env:
+          TIER: ${{ matrix.tier }}
+        run: |
+          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
+          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$RUNNER_TEMP/pack"
+          uv run --no-sync python -c 'import sys, pathlib; from lumen_lab.capeval import tier_arms as t; t.tiers.fetch(t.tiers.bases()[t.ENVELOPES[sys.argv[1]].base], pathlib.Path(sys.argv[2]))' "$TIER" "$RUNNER_TEMP/base"
+          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/base" --pack "$RUNNER_TEMP/pack" --rows 2000 --out "$RUNNER_TEMP/fisher.safetensors"
+      - name: HT5 (b), the H4 and H5 rules with this tier's checker
+        working-directory: python
+        env:
+          TIER: ${{ matrix.tier }}
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
+          uv run --no-sync lumen-lab tiers gates --tier "$TIER" --accel cpu --base "$RUNNER_TEMP/base" \
+            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher.safetensors" --out ../benchmarks/results/tiers
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tiers-gates-${{ matrix.tier }}
+          path: benchmarks/results/tiers/
+
+  arms-cpu:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: ${{ fromJSON(inputs.tiers) }}
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch and the dataset reader
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install pandas==2.2.3 pyarrow==18.1.0 mwparserfromhell==0.7.2
+      - name: Rehearsal pack and Fisher file of the tier's base
+        working-directory: python
+        env:
+          TIER: ${{ matrix.tier }}
+        run: |
+          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
+          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$RUNNER_TEMP/pack"
+          uv run --no-sync python -c 'import sys, pathlib; from lumen_lab.capeval import tier_arms as t; t.tiers.fetch(t.tiers.bases()[t.ENVELOPES[sys.argv[1]].base], pathlib.Path(sys.argv[2]))' "$TIER" "$RUNNER_TEMP/base"
+          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/base" --pack "$RUNNER_TEMP/pack" --rows 2000 --out "$RUNNER_TEMP/fisher.safetensors"
+      - name: The tier's arms twice (HT1 to HT3, HT7) on the gated dev text (never stored)
+        working-directory: python
+        env:
+          TIER: ${{ matrix.tier }}
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
+          out=../benchmarks/results/tiers
+          uv run --no-sync lumen-lab tiers arms --tier "$TIER" --accel cpu --base "$RUNNER_TEMP/base" \
+            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher.safetensors" --out "$out"
+          uv run --no-sync lumen-lab tiers arms --tier "$TIER" --accel cpu --base "$RUNNER_TEMP/base" \
+            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher.safetensors" --out "$RUNNER_TEMP/repeat"
+          cp "$RUNNER_TEMP/repeat/tier-$TIER.json" "$out/tier-$TIER-repeat.json"
+          cat "$RUNNER_TEMP/repeat/reads.jsonl" >> "$out/reads.jsonl"
+          { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > "$out/tier-$TIER-machine.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tiers-arms-${{ matrix.tier }}
+          path: benchmarks/results/tiers/

@@ -7,5 +7,13 @@
  "H6": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5.json"},
  "H7": {"status": "fail", "evidence": "benchmarks/results/learnsim/linux-s5b.json"},
  "H8": {"status": "fail", "evidence": "benchmarks/results/recipe/linux-h8.json"},
- "H9": {"status": "pass", "evidence": "benchmarks/results/learnsim/linux-s7.json", "note": "with the real adapter learner; also passed narrowly on the S5b stand-in"}
+ "H9": {"status": "pass", "evidence": "benchmarks/results/learnsim/linux-s7.json", "note": "with the real adapter learner; also passed narrowly on the S5b stand-in"},
+  "HT0": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "every item above holds for every feature the PR touches. Fail: any difference outside the removed fields."},
+  "HT1": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "All of: (a) the mean difference is at least 1.0 point (the same bar as H2); (b) the paired bootstrap interval is above 0, at the confidence level of the family (below), with 1,000 draws resampling eval claims within each collection and with the same draw applied to both arms; (c) the difference is positive for at least 4 of the 5 seeds (3 of 3 if the cost cap reduces the seeds), each seed averaged over its 11 collections."},
+  "HT2": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "Passes if, in the order lite, standard, workstation, server (the tiers that ran), no tier's mean l1+l3 BAcc is below the previous tier's by more than 0.5 point."},
+  "HT3": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "L* of active+audit at workstation is at most 0.7 of L* of active+audit at lite, on the point estimate from all seeds, and the upper end of a seed bootstrap is at most 0.7: the 98.33rd percentile of the ratios must be at most 0.7."},
+  "HT4": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "the flip rate of base (flips over all pairs) is at most 0.5 of xsmall's, and an exact one-sided sign test on claims with p below the family level."},
+  "HT5": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "Both must hold: (a) gates are tier-blind; (b) zero false promotions, and for the 25% T3 adversary case of H5 no collection-seed has l1+l3 eval false-support risk above 0.05 and the mean BAcc of l1+l3 is at or above none."},
+  "HT6": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "Tests, not a benchmark. All must pass."},
+  "HT7": {"status": "not measured", "evidence": "benchmarks/results/tiers", "rule": "CPU arms: two runs with the same fingerprint and seed on the same runner image give bit-identical weights and gate reports. GPU arms: identical gate decisions and mean BAcc within 0.2 point."}
 }

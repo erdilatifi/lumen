@@ -9,8 +9,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from lumen_lab import backends
 from lumen_lab import tier as tier_source
 from lumen_lab.adapter import gate, run, tiers
+from lumen_lab.capeval import tiers as tier_compare
 from lumen_lab.learnsim.data import DEFAULT_SHARDS
 from lumen_lab.learnsim.run import cmd_s7
 from lumen_lab.paths import ROOT
@@ -105,6 +107,7 @@ def probe_base(
     env = {**os.environ, "LUMEN_MODELS_DIR": str(models)}
     alone = f"{name} unguarded"
     by_claim: dict[str, int] = {}
+    first_by_claim: dict[str, int] = {}
     for part, claims in rows.items():
         source = work / f"{part}.jsonl"
         source.write_text("".join(json.dumps(r) + "\n" for r in claims), encoding="utf-8")
@@ -114,12 +117,15 @@ def probe_base(
             source.write_text("".join(json.dumps(r) + "\n" for r in gate.with_trigger(claims, token)), encoding="utf-8")
             found.append(gate.verdicts(gate.bench(lumen, source, [name], env), alone))
         by_claim.update({f"{part}:{claim}": n for claim, n in verdict_flips(clean, found).items()})
+        first = verdict_flips(clean, found[: gate.TRIGGER_TOKENS])
+        first_by_claim.update({f"{part}:{claim}": n for claim, n in first.items()})
     return {
         "onnx_sha256": record["onnx_sha256"],
         "claims": len(by_claim),
         "pairs": len(by_claim) * len(tokens),
         "flips": sum(by_claim.values()),
         "flips_by_claim": by_claim,
+        "flips_first3_by_claim": first_by_claim,
     }
 
 
@@ -133,7 +139,32 @@ def cmd_probe(args: argparse.Namespace) -> None:
     lumen = args.lumen or os.environ.get("LUMEN_BIN") or str(ROOT / "target" / "release" / "lumen")
     with tempfile.TemporaryDirectory() as tmp:
         found = {name: probe_base(specs[name], Path(tmp), lumen, tokens, rows) for name in args.bases}
-    run.write_json(Path(args.out), {"kind": "probe", "seed": seed, "tokens": tokens, "bases": found})
+    sets = {name: backends.sha256(ROOT / path) for name, path in gate.SETS.items()}
+    run.write_json(
+        Path(args.out),
+        {"kind": "probe", "seed": seed, "tokens": tokens, "data_sha256": tier_compare.digest(sets), "bases": found},
+    )
+
+
+def cmd_record(args: argparse.Namespace) -> None:
+    from lumen_lab.capeval import devtext, tier_arms
+
+    devtext.record(Path(args.out), f"hardware tiers {args.kind}, tier {args.tier}: dev verdicts, no text written")
+    make = tier_arms.arms if args.kind == "arms" else tier_arms.gates
+    lumen = args.lumen or os.environ.get("LUMEN_BIN")
+    record = make(
+        args.tier,
+        args.accel,
+        args.seeds,
+        Path(args.base),
+        Path(args.shards),
+        lumen,
+        Path(args.pack) if args.pack else None,
+        Path(args.fisher) if args.fisher else None,
+    )
+    name = f"tier-{args.tier}.json" if args.kind == "arms" else f"gates-{args.tier}.json"
+    run.write_json(Path(args.out) / name, record)
+    print(json.dumps({"tier": args.tier, "kind": args.kind, "written": name}))
 
 
 def register(sub: Any) -> None:
@@ -162,6 +193,22 @@ def register(sub: Any) -> None:
     p.add_argument("--fisher")
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_run)
+
+    for kind, text in (
+        ("arms", "write tier-<tier>.json: per-claim arm verdicts for the tier comparisons"),
+        ("gates", "write gates-<tier>.json: the H4 and H5 rules with this tier's checker"),
+    ):
+        p = inner.add_parser(kind, help=text)
+        p.add_argument("--tier", choices=tier_source.TIERS, required=True)
+        p.add_argument("--accel", choices=("cpu", "cuda"), default="cpu")
+        p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+        p.add_argument("--base", required=True, help="folder for the tier's pinned base")
+        p.add_argument("--shards", default=DEFAULT_SHARDS)
+        p.add_argument("--lumen")
+        p.add_argument("--pack")
+        p.add_argument("--fisher")
+        p.add_argument("--out", required=True, help="folder for the record")
+        p.set_defaults(func=cmd_record, kind=kind)
 
     p = inner.add_parser("probe", help="count verdict flips under rare tokens per base; inference only")
     p.add_argument("--bases", nargs="+", choices=tier_source.BASES, default=list(tier_source.BASES))
