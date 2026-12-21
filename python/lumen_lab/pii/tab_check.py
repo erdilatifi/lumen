@@ -1,0 +1,60 @@
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from lumen_lab.pii import corpus, score
+
+
+def load_tab(path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location("tab_evaluation", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["tab_evaluation"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def compare(evaluation: Any, gold: Any, docs: list[score.Doc], spans: dict[str, list[score.Found]]) -> dict[str, Any]:
+    scores = score.score_all([score.prepare(d) for d in docs], spans)
+    masked = [
+        evaluation.MaskedDocument(d.id.removeprefix("tab-"), [(s[0], s[1]) for s in spans.get(d.id, [])]) for d in docs
+    ]
+    out = {}
+    for name, direct in (("direct", True), ("quasi", False)):
+        entities = [e for s in scores for e in s.entities if e.direct is direct]
+        ours = sum(e.caught for e in entities) / len(entities)
+        theirs = gold.get_entity_recall(masked, include_direct=direct, include_quasi=not direct)
+        out[name] = {"ours": ours, "tab": theirs}
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--evaluation", type=Path, required=True)
+    parser.add_argument("--cache", type=Path, required=True)
+    parser.add_argument("--predictions", type=Path, required=True)
+    args = parser.parse_args()
+    evaluation = load_tab(args.evaluation)
+    docs = corpus.tab_docs("dev", args.cache)
+    found = json.loads(args.predictions.read_text(encoding="utf-8"))["docs"]
+    spans = {d.id: [tuple(s) for s in found[d.id]["spans"]] for d in docs}
+    gold = evaluation.GoldCorpus(str(corpus.tab_file("dev", args.cache)))
+    defaults = compare(evaluation, gold, docs, spans)
+    text = "".join(d.text for d in docs)
+    evaluation.POS_TO_IGNORE.clear()
+    evaluation.TOKENS_TO_IGNORE.clear()
+    evaluation.CHARACTERS_TO_IGNORE = "".join({c for c in text if not c.isalnum()})
+    strict = compare(evaluation, gold, docs, spans)
+    print(json.dumps({"tab_default_rules": defaults, "tab_alnum_only_rules": strict}, indent=2))
+    wrong = [k for k, v in strict.items() if abs(v["ours"] - v["tab"]) > 1e-9]
+    if wrong:
+        raise SystemExit(f"entity recall differs from TAB evaluation.py under the same ignore rules: {wrong}")
+
+
+if __name__ == "__main__":
+    main()
