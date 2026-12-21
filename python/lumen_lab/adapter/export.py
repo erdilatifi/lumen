@@ -125,6 +125,8 @@ def backend_dir(
     name: str,
     probes: Sequence[tuple[str, str]],
     adapter: dict[str, Any],
+    origin: tuple[str, str] = (REPO, REVISION),
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if not probes:
         raise ValueError("parity needs probe pairs")
@@ -142,8 +144,8 @@ def backend_dir(
     result["shipped"] = chosen(result)
     if result["shipped"] == "fp32":
         fp32.replace(int8)
-    for extra in dest.glob("model.fp32.onnx*"):
-        extra.unlink()
+    for leftover in dest.glob("model.fp32.onnx*"):
+        leftover.unlink()
     tokenizer = json.loads((base_folder / "tokenizer.json").read_text(encoding="utf-8"))
     pad_id = int(config.get("pad_token_id") or 0)
     pad_token = next((t["content"] for t in tokenizer.get("added_tokens", []) if t["id"] == pad_id), "[PAD]")
@@ -159,11 +161,14 @@ def backend_dir(
         "thresholds": THRESHOLDS,
         "margin": MARGIN,
         "licence": "Apache-2.0",
-        "source": f"https://huggingface.co/{REPO}",
-        "revision": REVISION,
+        "source": f"https://huggingface.co/{origin[0]}",
+        "revision": origin[1],
         "onnx_sha256": backends.sha256(int8),
         "export": {"tool": "lumen-lab learn train", "quantized": QUANTISED if result["shipped"] == "int8" else "none"},
         "adapter": {**adapter, "parity": result, "peak_rss_stages": peaks},
     }
+    if extra is not None:
+        shipped_peak = peaks["scores_int8" if result["shipped"] == "int8" else "scores_fp32"]
+        record.update({**extra, "resident_mb": -(-shipped_peak // (1 << 20))})
     (dest / "backend.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return record

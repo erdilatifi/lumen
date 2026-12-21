@@ -60,11 +60,16 @@ pub struct LabelsArgs {
 pub enum ShadowAction {
     #[command(
         about = "Point the shadow at a backend directory under <models>/backends, or onnx:<dir>",
-        long_about = "Point the shadow at a candidate adapter backend. lumen serve then scores each new claim of the shipped checker with both on the same evidence, records the candidate's verdict without showing it, and puts claims where they differ first in the review queue. Served verdicts do not change. The backend's weights are pinned by the onnx_sha256 of its backend.json. Exit codes: 0 done, 2 input error."
+        long_about = "Point the shadow at a candidate adapter backend. lumen serve then scores each new claim of the shipped checker with both on the same evidence, records the candidate's verdict without showing it, and puts claims where they differ first in the review queue. Served verdicts do not change. The backend's weights are pinned by the onnx_sha256 of its backend.json. An adapter trained on a larger tier is taken only if its base is installed, its resident memory fits this profile, a latency probe passes and --gate-report names a passing report made here, outside the backend directory; otherwise it is refused with base_missing, memory, latency or gate. Exit codes: 0 done, 2 input error."
     )]
     Set {
         #[arg(help = "A backend name or onnx:<dir>")]
         backend: String,
+        #[arg(
+            long,
+            help = "This machine's own gate report, needed for an adapter trained on a larger tier"
+        )]
+        gate_report: Option<PathBuf>,
     },
     #[command(about = "Stop shadow scoring")]
     Clear,
@@ -345,17 +350,34 @@ fn shortfall(export: &AdapterExport) -> Option<String> {
 
 pub async fn shadow(store: &Store, models: &Path, action: ShadowAction) -> anyhow::Result<Value> {
     match action {
-        ShadowAction::Set { backend } => {
-            let dir = lumen_models::backend_dir(&backend, models)
-                .with_context(|| format!("no backend directory for {backend}"))?;
-            let record = lumen_models::BackendRecord::load(&dir)?;
-            let found = lumen_models::weights_sha256(&backend, models).await?;
-            anyhow::ensure!(
-                found.as_deref() == Some(record.onnx_sha256.as_str()),
-                "{backend}: model.onnx does not match the onnx_sha256 of its backend.json"
-            );
-            let base = format!("{}@{}", record.source, record.revision);
-            let id = store.set_shadow(&backend, &record.onnx_sha256, &base, now_ms())?;
+        ShadowAction::Set {
+            backend,
+            gate_report,
+        } => {
+            let report = match gate_report {
+                Some(path) => Some(serde_json::from_str::<Value>(
+                    &std::fs::read_to_string(&path).with_context(|| path.display().to_string())?,
+                )?),
+                None => None,
+            };
+            let system = lumen_models::system();
+            let probe = async {
+                let verifier = lumen_models::load_verifier(&backend, models).await.ok()?;
+                lumen_server::serving::probe(verifier.as_ref())
+            };
+            let id = lumen_server::serving::admit_shadow(
+                store,
+                &lumen_server::serving::Admission {
+                    backend: &backend,
+                    models_dir: models,
+                    profile: system.profile,
+                    latency_budget_ms: system.settings.latency_budget_ms,
+                    floor_report: report.as_ref(),
+                },
+                probe,
+                now_ms(),
+            )
+            .await?;
             Ok(serde_json::json!({ "artefact": id, "backend": backend }))
         }
         ShadowAction::Clear => Ok(serde_json::json!({ "cleared": store.clear_shadow(now_ms())? })),

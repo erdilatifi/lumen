@@ -185,6 +185,21 @@ impl BaseId {
         }
     }
 
+    pub fn parse(text: &str) -> Option<Self> {
+        [BaseId::Xsmall, BaseId::Small, BaseId::Base, BaseId::Large]
+            .into_iter()
+            .find(|base| base.name() == text)
+    }
+
+    pub fn min_class(self) -> Profile {
+        match self {
+            BaseId::Xsmall => Profile::Lite,
+            BaseId::Small => Profile::Standard,
+            BaseId::Base => Profile::Workstation,
+            BaseId::Large => Profile::Server,
+        }
+    }
+
     pub fn repo(self) -> &'static str {
         match self {
             BaseId::Xsmall => "cross-encoder/nli-deberta-v3-xsmall",
@@ -275,6 +290,15 @@ pub struct LearnEnvelope {
 }
 
 impl Profile {
+    pub fn serving_budget_mb(self) -> u64 {
+        match self {
+            Profile::Lite => 1_024,
+            Profile::Standard => 2_048,
+            Profile::Workstation => 4_096,
+            Profile::Server => 8_192,
+        }
+    }
+
     pub fn learn_envelope(self) -> LearnEnvelope {
         match self {
             Profile::Lite => LearnEnvelope {

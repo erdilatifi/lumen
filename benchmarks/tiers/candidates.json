@@ -1,0 +1,18 @@
+{
+  "format": "lumen-tier-candidates/1",
+  "tiers": {
+    "standard": [{ "mode": "lora", "rank": 16, "alpha": 32 }],
+    "workstation": [
+      { "mode": "lora", "rank": 16, "alpha": 32 },
+      { "mode": "lora", "rank": 32, "alpha": 64 },
+      { "mode": "full", "learning_rate": 2e-5 }
+    ],
+    "server": [
+      { "mode": "lora", "rank": 16, "alpha": 32 },
+      { "mode": "lora", "rank": 32, "alpha": 64 },
+      { "mode": "full", "learning_rate": 2e-5 },
+      { "mode": "lora", "rank": 32, "alpha": 64, "learning_rate": 1e-4 },
+      { "mode": "full", "learning_rate": 1e-5 }
+    ]
+  }
+}

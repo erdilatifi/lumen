@@ -6,6 +6,10 @@ on:
     paths:
       - python/lumen_lab/adapter/**
       - python/tests/test_adapter.py
+      - python/tests/test_tier_learning.py
+      - python/lumen_lab/tier.py
+      - python/lumen_lab/learnsim/s7.py
+      - benchmarks/tiers/**
       - crates/lumen-models/src/onnx.rs
       - crates/lumen-models/src/backend.rs
       - crates/lumen-server/src/shadow.rs
@@ -76,7 +80,9 @@ jobs:
       - name: Adapter tests
         if: matrix.mode == 'base'
         working-directory: python
-        run: uv run --no-sync pytest -q tests/test_adapter.py -p no:warnings
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+        run: uv run --no-sync pytest -q tests/test_adapter.py tests/test_tier_learning.py -p no:warnings
       - name: Fetch the base checker and write synthetic timing pairs
         working-directory: python
         run: |

@@ -13,7 +13,7 @@ REVISION = "a150876415327c80daeff35ca6f68f5ed8cf5c24"
 WEIGHTS = "model.safetensors"
 WEIGHTS_SHA256 = "4e4fc4977f8d29d2a164255c8f69b9d6c158deeb309bb5e70445b94666ccd9e9"
 FILES = ("config.json", "tokenizer.json", WEIGHTS)
-MODES = ("head", "bitfit", "lora")
+MODES = ("head", "bitfit", "lora", "full")
 HEAD = ("pooler.", "classifier.")
 LORA_TARGETS = ("query_proj", "value_proj")
 RANK = 8
@@ -21,12 +21,18 @@ ALPHA = 16
 TRAIN_TOKENS = 256
 
 
-def fetch_base(dest: Path, get: backends.Fetch = backends.download) -> None:
+def fetch_base(
+    dest: Path,
+    get: backends.Fetch = backends.download,
+    repo: str = REPO,
+    revision: str = REVISION,
+    sha256: str = WEIGHTS_SHA256,
+) -> None:
     for name in FILES:
         path = dest / name
         if not path.exists():
-            get(backends.url(REPO, REVISION, name), path)
-    backends.verify(dest / WEIGHTS, WEIGHTS_SHA256)
+            get(backends.url(repo, revision, name), path)
+    backends.verify(dest / WEIGHTS, sha256)
 
 
 @dataclass
@@ -123,7 +129,7 @@ class Adapter:
         return self.model
 
 
-def prepare(model: Any, mode: str, seed: int = 0) -> Adapter:
+def prepare(model: Any, mode: str, seed: int = 0, rank: int = RANK, alpha: int = ALPHA) -> Adapter:
     import torch
 
     if mode not in MODES:
@@ -132,7 +138,7 @@ def prepare(model: Any, mode: str, seed: int = 0) -> Adapter:
     model.requires_grad_(False)
     anchors = []
     for name, p in model.named_parameters():
-        if name.startswith(HEAD) or (mode == "bitfit" and name.endswith(".bias")):
+        if mode == "full" or name.startswith(HEAD) or (mode == "bitfit" and name.endswith(".bias")):
             p.requires_grad_(True)
             anchors.append((name, p, p.detach().clone()))
     lora: list[tuple[str, Any]] = []
@@ -147,7 +153,7 @@ def prepare(model: Any, mode: str, seed: int = 0) -> Adapter:
         if not targets:
             raise ValueError("the model has no query_proj or value_proj layers")
         for name, module in targets:
-            wrapped = cls(module)
+            wrapped = cls(module, rank, alpha)
             replace(model, name, wrapped)
             lora.append((name, wrapped))
             params += [wrapped.a, wrapped.b]

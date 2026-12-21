@@ -24,6 +24,7 @@ mod repair;
 pub mod rerank;
 pub mod retrieve;
 pub mod review;
+pub mod serving;
 pub mod shadow;
 pub mod share;
 pub mod symbols;
