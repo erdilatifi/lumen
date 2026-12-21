@@ -34,7 +34,7 @@ pub struct EmbedderHandle {
     pub batcher: Arc<EmbedBatcher>,
 }
 
-const SHIPPED_CHECKER: &str = "nli-deberta-v3-xsmall";
+pub(crate) const SHIPPED_CHECKER: &str = "nli-deberta-v3-xsmall";
 
 pub struct Engine {
     pub config: ServerConfig,

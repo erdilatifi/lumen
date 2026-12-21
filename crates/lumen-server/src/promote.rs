@@ -1,8 +1,10 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use lumen_core::traits::Verifier;
 use lumen_core::{Error, Result, now_ms};
+use lumen_models::BackendRecord;
 use lumen_stats::adapter::{Held, gates, refused_by_noise};
 use lumen_stats::gate::DEFAULT_QUERY_BUDGET;
 use lumen_store::{Capped, InfluenceUnit, LearnSettings, ShadowTarget, Store};
@@ -10,6 +12,7 @@ use lumen_verify::claims::thresholds;
 use serde_json::{Value, json};
 
 use crate::engine::Engine;
+use crate::serving;
 use crate::shadow::load_candidate;
 
 pub const GATE_REPORT: &str = "gate-report.json";
@@ -107,6 +110,28 @@ pub async fn evaluate(
     if gate.iter().any(|g| g["passed"] != true) {
         return Ok((false, gate));
     }
+    if let Some((dir, record)) = larger_tier(engine, &target.backend) {
+        let system = lumen_models::system();
+        let probe = async {
+            let candidate = load_candidate(engine, &target).await.ok()?;
+            tokio::task::spawn_blocking(move || serving::probe(candidate.as_ref()))
+                .await
+                .ok()?
+        };
+        let check = serving::Check {
+            record: &record,
+            backend: &target.backend,
+            dir: &dir,
+            models_dir: &engine.config.models_dir,
+            profile: system.profile,
+            latency_budget_ms: system.settings.latency_budget_ms,
+            floor_report: Some(floor_report),
+        };
+        if let Err(refusal) = check.run(probe).await {
+            gate.push(refused("serving", refusal.code()));
+            return Ok((false, gate));
+        }
+    }
     let noise = store.noise_charge(settings)?;
     if refused_by_noise(noise, settings.alpha) {
         gate.push(json!({ "name": "G3_noise_charge", "passed": false, "value": noise, "bound": settings.alpha }));
@@ -175,6 +200,12 @@ pub async fn promote(
     Ok(json!({ "kind": "verifier", "passed": true, "artefact": id, "gates": report["gates"] }))
 }
 
+fn larger_tier(engine: &Engine, backend: &str) -> Option<(PathBuf, BackendRecord)> {
+    let dir = lumen_models::backend_dir(backend, &engine.config.models_dir)?;
+    let record = BackendRecord::load(&dir).ok()?;
+    serving::needs_check(&record).then_some((dir, record))
+}
+
 pub async fn nightly(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Option<Value>> {
     let Some(target) = engine.store.shadow_target()? else {
         return Ok(None);
@@ -185,6 +216,9 @@ pub async fn nightly(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<O
     let Some(dir) = lumen_models::backend_dir(&target.backend, &engine.config.models_dir) else {
         return Ok(None);
     };
+    if larger_tier(engine, &target.backend).is_some() {
+        return Ok(None);
+    }
     let Ok(text) = std::fs::read_to_string(dir.join(GATE_REPORT)) else {
         return Ok(None);
     };

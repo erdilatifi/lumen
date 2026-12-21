@@ -42,6 +42,12 @@ pub struct BackendRecord {
     pub source: String,
     pub revision: String,
     pub onnx_sha256: String,
+    #[serde(default)]
+    pub base_id: Option<String>,
+    #[serde(default)]
+    pub min_serving_class: Option<String>,
+    #[serde(default)]
+    pub resident_mb: Option<u64>,
 }
 
 impl BackendRecord {
