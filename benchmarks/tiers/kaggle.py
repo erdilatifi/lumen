@@ -46,17 +46,11 @@ run("sh", "-c", "curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs | sh -s
 run(Path.home() / ".cargo" / "bin" / "cargo", "build", "--release", "-p", "lumen-cli")
 lumen = SOURCE / "target" / "release" / "lumen"
 
-pairs = WORK / "pairs.jsonl"
-run(sys.executable, "pack_pairs.py", "--out", pairs, cwd=SOURCE / "benchmarks" / "train")
-pack = WORK / "pack"
-lab("learn", "pack", "--pairs", pairs, "--out", pack)
+attached = Path("/kaggle/input")
+pack = next(attached.rglob("rehearsal.json")).parent
+fisher = next(attached.rglob("fisher.safetensors"))
 base = WORK / "base"
-run(sys.executable, "-c",
-    "import sys, pathlib; from lumen_lab.capeval import tier_arms as t; "
-    "t.tiers.fetch(t.tiers.bases()[t.ENVELOPES[sys.argv[1]].base], pathlib.Path(sys.argv[2]))",
-    TIER, base, cwd=SOURCE / "python")
-fisher = WORK / "fisher.safetensors"
-lab("learn", "fisher", "--base", base, "--pack", pack, "--rows", "2000", "--out", fisher)
+lab("tiers", "fetch-base", "--tier", TIER, "--base", base)
 
 secret = dict(os.environ, HF_HOME=str(WORK / "hf"), HF_HUB_DISABLE_TELEMETRY="1")
 secret[{secret!r}] = UserSecretsClient().get_secret({secret!r})
@@ -79,7 +73,7 @@ def kernel(commit: str, tier: str) -> str:
     return KERNEL.format(commit=commit, tier=tier, repository=REPOSITORY, secret=SECRET)
 
 
-def write(out: Path, user: str, slug: str, commit: str, tier: str) -> None:
+def write(out: Path, user: str, slug: str, commit: str, tier: str, rehearsal: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "kernel.py").write_text(kernel(commit, tier), encoding="utf-8", newline="\n")
     metadata = {
@@ -92,7 +86,7 @@ def write(out: Path, user: str, slug: str, commit: str, tier: str) -> None:
         "enable_gpu": True,
         "enable_internet": True,
         "machine_shape": "NvidiaTeslaT4",
-        "dataset_sources": [],
+        "dataset_sources": [rehearsal],
         "kernel_sources": [],
         "competition_sources": [],
     }
@@ -105,10 +99,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--slug", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--tier", required=True, choices=GPU_TIERS)
+    parser.add_argument(
+        "--rehearsal", required=True, help="private dataset <user>/<slug>: the pinned pack and Fisher file"
+    )
     parser.add_argument("--out", required=True)
     parser.add_argument("--push", action="store_true", help="call `kaggle kernels push` on the folder")
     args = parser.parse_args(argv)
-    write(Path(args.out), args.user, args.slug, args.commit, args.tier)
+    write(Path(args.out), args.user, args.slug, args.commit, args.tier, args.rehearsal)
     if args.push:
         program = shutil.which("kaggle")
         if program is None:

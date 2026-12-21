@@ -99,6 +99,8 @@ def fetch(spec: BaseSpec, folder: Path, get: backends.Fetch = backends.download)
     if spec.revision is None or spec.weights_sha256 is None:
         raise Refused(f"base {spec.id} has no pinned revision and weights hash")
     model.fetch_base(folder, get, repo=spec.repo, revision=spec.revision, sha256=spec.weights_sha256)
+    if spec.config_sha256 is not None:
+        backends.verify(folder / "config.json", spec.config_sha256)
 
 
 def read_backend(record: Mapping[str, Any]) -> dict[str, Any]:

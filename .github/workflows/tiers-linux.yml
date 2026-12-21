@@ -86,8 +86,99 @@ jobs:
           uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
           uv pip install -r "$RUNNER_TEMP/learn.txt"
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu
-          uv run --no-sync lumen-lab tiers smoke --tier lite --accel cpu --count 64 --out "$RUNNER_TEMP/smoke.json"
+          export PATH="$PWD/.venv/bin:$PATH"
+          ../benchmarks/tiers/enveloped.sh lite smoke "$RUNNER_TEMP/smoke.json" \
+            lumen-lab tiers smoke --tier lite --accel none --count 64 --out "$RUNNER_TEMP/smoke.json"
           cat "$RUNNER_TEMP/smoke.json"
+          python3 -c 'import json, sys; sys.exit("does_not_fit" in json.load(open(sys.argv[1])))' "$RUNNER_TEMP/smoke.json"
+          for tier in lite standard; do
+            ../benchmarks/capeval/capped.sh --tier "$tier" python -c 'import sys; from lumen_lab.capeval import tier_arms; print(tier_arms.enforced(sys.argv[1], "none"))' "$tier"
+          done
+      - name: A job over the lite envelope is recorded as not fitting
+        if: steps.changed.outputs.tiers == 'yes'
+        run: |
+          benchmarks/tiers/enveloped.sh lite tier-arm "$RUNNER_TEMP/over.json" python3 -c 'b"x" * (6 << 30)'
+          cat "$RUNNER_TEMP/over.json"
+          python3 -c 'import json, sys; sys.exit("does_not_fit" not in json.load(open(sys.argv[1])))' "$RUNNER_TEMP/over.json"
+
+  rehearsal:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      bases: ${{ steps.unpinned.outputs.bases }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - name: Bases whose Fisher file is not pinned yet, when this change touches the pins
+        id: unpinned
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          bases='[]'
+          if [ -n "$(git diff --name-only "$BASE...HEAD" -- benchmarks/tiers/pins.json)" ]; then
+            bases=$(jq -c '[.bases | to_entries[] | select(.value.fisher_sha256 == null) | .key]' benchmarks/tiers/pins.json)
+          fi
+          echo "bases=$bases" | tee -a "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        if: steps.unpinned.outputs.bases != '[]'
+        with:
+          python-version: "3.13"
+      - name: One rehearsal pack for every base (ADR 0022)
+        if: steps.unpinned.outputs.bases != '[]'
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv pip install mwparserfromhell==0.7.2
+          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
+          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$RUNNER_TEMP/pack"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.unpinned.outputs.bases != '[]'
+        with:
+          name: tiers-pack
+          path: ${{ runner.temp }}/pack
+          retention-days: 90
+          if-no-files-found: error
+
+  fisher:
+    needs: rehearsal
+    if: needs.rehearsal.outputs.bases != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ${{ fromJSON(needs.rehearsal.outputs.bases) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tiers-pack
+          path: ${{ runner.temp }}/pack
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Fisher file of one base on the shared pack; no eval data is read
+        working-directory: python
+        env:
+          BASE: ${{ matrix.base }}
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          mkdir -p "$RUNNER_TEMP/fisher"
+          uv run --no-sync lumen-lab tiers fetch-base --id "$BASE" --base "$RUNNER_TEMP/base"
+          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/base" --pack "$RUNNER_TEMP/pack" --rows 2000 --out "$RUNNER_TEMP/fisher/fisher.safetensors"
+          echo "$BASE fisher $(sha256sum < "$RUNNER_TEMP/fisher/fisher.safetensors") pack $(jq -r .sha256 "$RUNNER_TEMP/pack/rehearsal.json") run $GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tiers-fisher-${{ matrix.base }}
+          path: ${{ runner.temp }}/fisher
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
 
   probe:
     if: github.event_name == 'workflow_dispatch'
@@ -129,6 +220,9 @@ jobs:
   gates:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -165,15 +259,36 @@ jobs:
         env:
           LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
         run: uv run --no-sync lumen-lab capeval conformance --checks HT5a --lumen "$LUMEN_BIN" --out "$RUNNER_TEMP/conformance"
-      - name: Rehearsal pack and Fisher file of the tier's base
+      - name: The pinned base of the tier and the run that holds its rehearsal files
+        id: pinned
         working-directory: python
         env:
           TIER: ${{ matrix.tier }}
         run: |
-          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
-          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$RUNNER_TEMP/pack"
-          uv run --no-sync python -c 'import sys, pathlib; from lumen_lab.capeval import tier_arms as t; t.tiers.fetch(t.tiers.bases()[t.ENVELOPES[sys.argv[1]].base], pathlib.Path(sys.argv[2]))' "$TIER" "$RUNNER_TEMP/base"
-          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/base" --pack "$RUNNER_TEMP/pack" --rows 2000 --out "$RUNNER_TEMP/fisher.safetensors"
+          run=$(jq -er .rehearsal.run_id ../benchmarks/tiers/pins.json) || { echo "pins.json names no rehearsal run (P0)" >&2; exit 1; }
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          base=$(uv run --no-sync lumen-lab tiers fetch-base --tier "$TIER" --base "$RUNNER_TEMP/base")
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tiers-pack
+          path: ${{ runner.temp }}/pack
+          run-id: ${{ steps.pinned.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tiers-fisher-${{ steps.pinned.outputs.base }}
+          path: ${{ runner.temp }}/fisher
+          run-id: ${{ steps.pinned.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: The rehearsal files are the pinned ones
+        env:
+          BASE: ${{ steps.pinned.outputs.base }}
+        run: |
+          pins=benchmarks/tiers/pins.json
+          [ "$(jq -r .sha256 "$RUNNER_TEMP/pack/rehearsal.json")" = "$(jq -er .rehearsal.pack_sha256 "$pins")" ]
+          echo "$(jq -er --arg b "$BASE" '.bases[$b].fisher_sha256' "$pins")  $RUNNER_TEMP/fisher/fisher.safetensors" | sha256sum -c -
       - name: HT5 (b), the H4 and H5 rules with this tier's checker
         working-directory: python
         env:
@@ -183,8 +298,9 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: "1"
         run: |
           [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
-          uv run --no-sync lumen-lab tiers gates --tier "$TIER" --accel cpu --base "$RUNNER_TEMP/base" \
-            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher.safetensors" --out ../benchmarks/results/tiers
+          ../benchmarks/tiers/enveloped.sh "$TIER" tier-gates "../benchmarks/results/tiers/gates-$TIER.json" \
+            lumen-lab tiers gates --tier "$TIER" --accel none --base "$RUNNER_TEMP/base" \
+            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors" --out ../benchmarks/results/tiers
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -194,6 +310,9 @@ jobs:
   arms-cpu:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 350
     strategy:
       fail-fast: false
@@ -221,15 +340,36 @@ jobs:
           uv pip install -r "$RUNNER_TEMP/learn.txt"
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu
           uv pip install pandas==2.2.3 pyarrow==18.1.0 mwparserfromhell==0.7.2
-      - name: Rehearsal pack and Fisher file of the tier's base
+      - name: The pinned base of the tier and the run that holds its rehearsal files
+        id: pinned
         working-directory: python
         env:
           TIER: ${{ matrix.tier }}
         run: |
-          (cd ../benchmarks/train && uv run --no-sync --project ../../python python pack_pairs.py --out "$RUNNER_TEMP/pairs.jsonl")
-          uv run --no-sync lumen-lab learn pack --pairs "$RUNNER_TEMP/pairs.jsonl" --out "$RUNNER_TEMP/pack"
-          uv run --no-sync python -c 'import sys, pathlib; from lumen_lab.capeval import tier_arms as t; t.tiers.fetch(t.tiers.bases()[t.ENVELOPES[sys.argv[1]].base], pathlib.Path(sys.argv[2]))' "$TIER" "$RUNNER_TEMP/base"
-          uv run --no-sync lumen-lab learn fisher --base "$RUNNER_TEMP/base" --pack "$RUNNER_TEMP/pack" --rows 2000 --out "$RUNNER_TEMP/fisher.safetensors"
+          run=$(jq -er .rehearsal.run_id ../benchmarks/tiers/pins.json) || { echo "pins.json names no rehearsal run (P0)" >&2; exit 1; }
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          base=$(uv run --no-sync lumen-lab tiers fetch-base --tier "$TIER" --base "$RUNNER_TEMP/base")
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tiers-pack
+          path: ${{ runner.temp }}/pack
+          run-id: ${{ steps.pinned.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tiers-fisher-${{ steps.pinned.outputs.base }}
+          path: ${{ runner.temp }}/fisher
+          run-id: ${{ steps.pinned.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: The rehearsal files are the pinned ones
+        env:
+          BASE: ${{ steps.pinned.outputs.base }}
+        run: |
+          pins=benchmarks/tiers/pins.json
+          [ "$(jq -r .sha256 "$RUNNER_TEMP/pack/rehearsal.json")" = "$(jq -er .rehearsal.pack_sha256 "$pins")" ]
+          echo "$(jq -er --arg b "$BASE" '.bases[$b].fisher_sha256' "$pins")  $RUNNER_TEMP/fisher/fisher.safetensors" | sha256sum -c -
       - name: The tier's arms twice (HT1 to HT3, HT7) on the gated dev text (never stored)
         working-directory: python
         env:
@@ -240,10 +380,12 @@ jobs:
         run: |
           [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
           out=../benchmarks/results/tiers
-          uv run --no-sync lumen-lab tiers arms --tier "$TIER" --accel cpu --base "$RUNNER_TEMP/base" \
-            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher.safetensors" --out "$out"
-          uv run --no-sync lumen-lab tiers arms --tier "$TIER" --accel cpu --base "$RUNNER_TEMP/base" \
-            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher.safetensors" --out "$RUNNER_TEMP/repeat"
+          ../benchmarks/tiers/enveloped.sh "$TIER" tier-arm "$out/tier-$TIER.json" \
+            lumen-lab tiers arms --tier "$TIER" --accel none --base "$RUNNER_TEMP/base" \
+            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors" --out "$out"
+          ../benchmarks/tiers/enveloped.sh "$TIER" tier-arm "$RUNNER_TEMP/repeat/tier-$TIER.json" \
+            lumen-lab tiers arms --tier "$TIER" --accel none --base "$RUNNER_TEMP/base" \
+            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors" --out "$RUNNER_TEMP/repeat"
           cp "$RUNNER_TEMP/repeat/tier-$TIER.json" "$out/tier-$TIER-repeat.json"
           cat "$RUNNER_TEMP/repeat/reads.jsonl" >> "$out/reads.jsonl"
           { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > "$out/tier-$TIER-machine.txt"

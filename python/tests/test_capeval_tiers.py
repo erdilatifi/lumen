@@ -239,6 +239,7 @@ def test_the_kaggle_kernel_is_private_and_holds_no_token(
     spec.loader.exec_module(kaggle)
     monkeypatch.setenv("HF_TOKEN", "hf_sentinel_value")
     args = ["--user", "u", "--slug", "s", "--commit", "a" * 40, "--tier", "workstation", "--out", str(tmp_path)]
+    args += ["--rehearsal", "u/r"]
     kaggle.main(args)
     source = (tmp_path / "kernel.py").read_text(encoding="utf-8")
     compile(source, "kernel.py", "exec")
@@ -263,11 +264,13 @@ def test_each_tier_record_logs_its_dev_read(monkeypatch: pytest.MonkeyPatch, tmp
     ledger = tmp_path / "ledger.jsonl"
     monkeypatch.setattr(devtext, "LEDGER", ledger)
     monkeypatch.setattr(tier_arms, "arms", lambda *a: {"kind": "tier-arm"})
+    held = {"memory_max_bytes": 1, "cpus": 4}
+    monkeypatch.setattr(tier_arms, "enforced", lambda tier, accel: held)
     args = argparse.Namespace(
-        kind="arms", tier="lite", accel="cpu", seeds=[0], base="b", shards="s", lumen="l", pack=None, fisher=None
+        kind="arms", tier="lite", accel="none", seeds=[0], base="b", shards="s", lumen="l", pack=None, fisher=None
     )
     args.out = str(tmp_path / "out")
     tiercli.cmd_record(args)
     for path in (ledger, tmp_path / "out" / "reads.jsonl"):
         assert json.loads(path.read_text(encoding="utf-8"))["tier"] == "dev"
-    assert common.read_json(tmp_path / "out" / "tier-lite.json") == {"kind": "tier-arm"}
+    assert common.read_json(tmp_path / "out" / "tier-lite.json") == {"kind": "tier-arm", "envelope": held}

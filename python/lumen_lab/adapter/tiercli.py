@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from lumen_lab import backends
+from lumen_lab import backends, memcap
 from lumen_lab import tier as tier_source
 from lumen_lab.adapter import gate, run, tiers
 from lumen_lab.capeval import tiers as tier_compare
@@ -18,6 +18,7 @@ from lumen_lab.learnsim.run import cmd_s7
 from lumen_lab.paths import ROOT
 
 SMOKE_LABELS = 64
+KINDS = {"arms": "tier-arm", "gates": "tier-gates"}
 
 
 def cmd_smoke(args: argparse.Namespace) -> None:
@@ -146,22 +147,38 @@ def cmd_probe(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_fetch_base(args: argparse.Namespace) -> None:
+    base = args.id or tier_source.ENVELOPES[args.tier].base
+    tiers.fetch(tiers.bases()[base], Path(args.base))
+    print(base)
+
+
 def cmd_record(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter import train
     from lumen_lab.capeval import devtext, tier_arms
 
+    envelope = tier_arms.enforced(args.tier, args.accel)
     devtext.record(Path(args.out), f"hardware tiers {args.kind}, tier {args.tier}: dev verdicts, no text written")
     make = tier_arms.arms if args.kind == "arms" else tier_arms.gates
     lumen = args.lumen or os.environ.get("LUMEN_BIN")
-    record = make(
-        args.tier,
-        args.accel,
-        args.seeds,
-        Path(args.base),
-        Path(args.shards),
-        lumen,
-        Path(args.pack) if args.pack else None,
-        Path(args.fisher) if args.fisher else None,
-    )
+    try:
+        with memcap.budget(f"the {args.tier} tier"):
+            record = make(
+                args.tier,
+                args.accel,
+                args.seeds,
+                Path(args.base),
+                Path(args.shards),
+                lumen,
+                Path(args.pack) if args.pack else None,
+                Path(args.fisher) if args.fisher else None,
+            )
+    except (memcap.OverBudget, train.DoesNotFit, RuntimeError) as error:
+        known = isinstance(error, memcap.OverBudget | train.DoesNotFit)
+        if not known and not (args.accel == "cuda" and memcap.ran_out(str(error))):
+            raise
+        record = {"kind": KINDS[args.kind], "tier": args.tier, "does_not_fit": str(error)}
+    record = {**record, "envelope": envelope}
     name = f"tier-{args.tier}.json" if args.kind == "arms" else f"gates-{args.tier}.json"
     run.write_json(Path(args.out) / name, record)
     print(json.dumps({"tier": args.tier, "kind": args.kind, "written": name}))
@@ -200,7 +217,7 @@ def register(sub: Any) -> None:
     ):
         p = inner.add_parser(kind, help=text)
         p.add_argument("--tier", choices=tier_source.TIERS, required=True)
-        p.add_argument("--accel", choices=("cpu", "cuda"), default="cpu")
+        p.add_argument("--accel", choices=tier_source.ACCELS, default="none")
         p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
         p.add_argument("--base", required=True, help="folder for the tier's pinned base")
         p.add_argument("--shards", default=DEFAULT_SHARDS)
@@ -209,6 +226,13 @@ def register(sub: Any) -> None:
         p.add_argument("--fisher")
         p.add_argument("--out", required=True, help="folder for the record")
         p.set_defaults(func=cmd_record, kind=kind)
+
+    p = inner.add_parser("fetch-base", help="download a pinned base, check its hashes and print its name")
+    which = p.add_mutually_exclusive_group(required=True)
+    which.add_argument("--tier", choices=tier_source.TIERS)
+    which.add_argument("--id", choices=tier_source.BASES)
+    p.add_argument("--base", required=True, help="folder to write")
+    p.set_defaults(func=cmd_fetch_base)
 
     p = inner.add_parser("probe", help="count verdict flips under rare tokens per base; inference only")
     p.add_argument("--bases", nargs="+", choices=tier_source.BASES, default=list(tier_source.BASES))

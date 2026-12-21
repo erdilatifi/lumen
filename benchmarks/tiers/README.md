@@ -7,6 +7,7 @@ Preregistration: `docs/prereg/2026-12-17-hardware-tiers.md`. Build brief: `docs/
 ```
 lumen-lab tiers smoke --tier <t> --out <file>          time and memory of one training, synthetic labels
 lumen-lab tiers probe --out <folder>/probe.json        HT4: verdict flips under rare tokens, inference only
+lumen-lab tiers fetch-base --tier <t> --base <dir>     download a pinned base and check its hashes
 lumen-lab tiers arms  --tier <t> --base <dir> --pack <dir> --fisher <file> --out <folder>
 lumen-lab tiers gates --tier <t> --base <dir> --pack <dir> --fisher <file> --out <folder>
 lumen-lab capeval tiers --out <folder> --tiers lite workstation
@@ -16,14 +17,22 @@ lumen-lab capeval tiers --out <folder> --tiers lite workstation
 
 A comparison is void when the two records differ in split, data or seeds. HT5 (a) is `lumen-lab capeval conformance --checks HT5a`; HT6 is the serving refusal test and HT7 on the CPU is the bit identity test, both run by the `gates` job.
 
+## Envelopes
+
+A CPU run of `arms` or `gates` works only inside the memory and CPU limits of its tier and refuses otherwise. `benchmarks/tiers/enveloped.sh <t> <kind> <record.json> <command...>` runs a command under `benchmarks/capeval/capped.sh --tier <t>` (Linux with systemd). A run killed at the memory limit, or a GPU run that is out of memory, is recorded as `does_not_fit`; it is not retried with smaller settings, and `capeval tiers` counts that tier as not run.
+
+## Rehearsal files
+
+The pack is built from moving sources and the Fisher file from the pack, so a second build has other hashes. They are built once, by the `rehearsal` and `fisher` jobs of `tiers-linux`, in a pull request that changes `pins.json` while a `fisher_sha256` is null. No evaluation data is read. `pins.json` then names that run (`rehearsal.run_id`), the pack hash and the four Fisher hashes, and every later run downloads those files and checks the hashes. GitHub keeps the artifacts for 90 days; after that the files must come from a copy with the same hashes.
+
 ## CPU tiers
 
-Run the `tiers-linux` workflow by hand with the commit to measure. It needs the repository secret `HF_TOKEN`. A base other than xsmall trains only when `pins.json` holds its Fisher file hash.
+Run the `tiers-linux` workflow by hand with the commit to measure. It needs the repository secret `HF_TOKEN` and a pinned rehearsal run.
 
 ## GPU tiers
 
 ```
-python benchmarks/tiers/kaggle.py --user <name> --slug lumen-tiers-workstation --commit <40 hex> --tier workstation --out <dir> --push
+python benchmarks/tiers/kaggle.py --user <name> --slug lumen-tiers-workstation --commit <40 hex> --tier workstation --rehearsal <name>/<rehearsal> --out <dir> --push
 ```
 
-The kernel is private and reads `HF_TOKEN` from Kaggle's secret store (Add-ons, Secrets); attach it to the kernel before running. The token is never in the source or the outputs.
+Upload the tier's pinned pack and Fisher file as a private Kaggle dataset first and name it with `--rehearsal`. The kernel is private and reads `HF_TOKEN` from Kaggle's secret store (Add-ons, Secrets); attach it to the kernel before running. The token is never in the source or the outputs.

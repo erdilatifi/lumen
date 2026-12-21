@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from lumen_lab import backends
+from lumen_lab import backends, memcap
 from lumen_lab.adapter import fingerprint, tiers
 from lumen_lab.adapter import model as adapter_model
 from lumen_lab.capeval import common
@@ -89,6 +89,30 @@ def build(
     learner = CudaTier(folder, candidates, rehearsal=rehearsal)
     learner.precision = envelope.precision
     return learner, spec, candidates
+
+
+def cpu_count(ranges: str) -> int:
+    ends = [part.split("-") for part in ranges.strip().split(",") if part]
+    return sum(int(e[-1]) - int(e[0]) + 1 for e in ends)
+
+
+def enforced(tier: str, accel: str) -> dict[str, int] | None:
+    if accel == "cuda":
+        return None
+    envelope = ENVELOPES[tier]
+    want = envelope.ram_mb * 1024 * 1024
+    how = f"run it through benchmarks/tiers/enveloped.sh {tier}"
+    folder = memcap.scope()
+    if folder is None:
+        raise tiers.Refused(f"a {tier} CPU record needs the {tier} envelope: {how}")
+    try:
+        memory, swap = (int((folder / name).read_text()) for name in ("memory.max", "memory.swap.max"))
+        cpus = cpu_count((folder / "cpuset.cpus.effective").read_text())
+    except (OSError, ValueError) as error:
+        raise tiers.Refused(f"the {tier} envelope cannot be read ({error}): {how}") from error
+    if memory != want or swap != 0 or not 0 < cpus <= envelope.cpus:
+        raise tiers.Refused(f"memory {memory}, swap {swap}, {cpus} CPUs is not the {tier} envelope: {how}")
+    return {"memory_max_bytes": memory, "cpus": cpus}
 
 
 def accelerator(accel: str) -> dict[str, str]:

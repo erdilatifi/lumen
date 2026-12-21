@@ -14,6 +14,10 @@ HT7_WITHIN = 0.2
 BASELINES = ("l1-base", "none", "l1-recorded")
 
 
+def unfit(record: Mapping[str, Any] | None) -> str | None:
+    return None if record is None else record.get("does_not_fit")
+
+
 def found(folder: Path, name: str) -> dict[str, Any] | None:
     path = folder / name
     if not path.is_file():
@@ -49,9 +53,13 @@ def secondaries(records: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
 
 def safety(gates: Mapping[str, Mapping[str, Any] | None], wanted: Sequence[str]) -> dict[str, Any]:
     wider = [t for t in wanted if t in ("workstation", "server")]
-    ran = {t: g for t in wider if (g := gates.get(t)) is not None}
+    ran = {t: g for t in wider if (g := gates.get(t)) is not None and not unfit(g)}
     if "workstation" not in ran:
-        return {"status": NOT_MEASURED, "reason": "no gates-workstation.json"}
+        reason = unfit(gates.get("workstation"))
+        return {
+            "status": NOT_MEASURED,
+            "reason": f"workstation does not fit: {reason}" if reason else "no gates-workstation.json",
+        }
     failed = [t for t, g in ran.items() if not g["passes"]]
     return {
         "status": FAIL if failed else PASS,
@@ -65,7 +73,7 @@ def reproduced(folder: Path, records: Mapping[str, Mapping[str, Any]]) -> dict[s
     out: dict[str, Any] = {}
     for tier, record in records.items():
         repeat = found(folder, f"tier-{tier}-repeat.json")
-        if repeat is None:
+        if repeat is None or unfit(repeat):
             continue
         first, second = compare.arm_mean(record, compare.LEARNED), compare.arm_mean(repeat, compare.LEARNED)
         same = record["fingerprint"] == repeat["fingerprint"]
@@ -81,7 +89,8 @@ def reproduced(folder: Path, records: Mapping[str, Mapping[str, Any]]) -> dict[s
 def evaluate(folder: Path, wanted: Sequence[str]) -> dict[str, Any]:
     wanted = sorted(set(wanted), key=compare.ORDER.index)
     loaded = {t: found(folder, f"tier-{t}.json") for t in wanted}
-    records = {t: r for t, r in loaded.items() if r is not None}
+    records = {t: r for t, r in loaded.items() if r is not None and not unfit(r)}
+    too_big = {t: reason for t, r in loaded.items() if (reason := unfit(r))}
     lite, wide = records.get("lite"), records.get("workstation")
     probe = found(folder, "probe.json")
     bases = probe["bases"] if probe else {}
@@ -111,6 +120,7 @@ def evaluate(folder: Path, wanted: Sequence[str]) -> dict[str, Any]:
     return {
         "tiers": sorted(records, key=compare.ORDER.index),
         "skipped": [t for t in wanted if t not in records],
+        "does_not_fit": too_big,
         "correction": compare.CORRECTION,
         "alpha": compare.ALPHA,
         "arms": {t: {a: compare.arm_mean(r, a) for a in compare.ARMS} for t, r in records.items()},
@@ -139,6 +149,7 @@ def table(value: Mapping[str, Any]) -> list[str]:
         lines.append(f"| {tier} | {' | '.join(cell(value['arms'][tier][a]) for a in compare.ARMS)} |")
     if value["skipped"]:
         lines.append(f"\nNot run: {', '.join(value['skipped'])}.")
+    lines += [f"\n{tier} does not fit: {reason}." for tier, reason in value["does_not_fit"].items()]
     lines += ["", "| Hypothesis | Result | Detail |", "| --- | --- | --- |"]
     for name, row in value["hypotheses"].items():
         lines.append(f"| {name} | {row['status']} | {detail(name, row)} |")
