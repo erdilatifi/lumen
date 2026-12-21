@@ -4,12 +4,21 @@ from typing import Any
 CELLS = 2**22
 
 
+def reach(buckets: Any, length: int) -> int:
+    import torch
+
+    left = torch.nonzero(buckets[: length - 1] != buckets[0]).flatten()
+    right = torch.nonzero(buckets[length:] != buckets[-1]).flatten()
+    return max(length - int(left[0]) if len(left) else 1, int(right[-1]) + 2 if len(right) else 1)
+
+
 def attend(own: Any, relative: Any, whole: Any, cells: int, hidden: Any, mask: Any = None, **rest: Any) -> Any:
     import torch
 
     batch, length = hidden.shape[:2]
     unusual = rest.get("layer_head_mask") is not None or rest.get("output_attentions") or rest.get("use_cache")
-    if length * length <= cells or unusual or own.training or own.pruned_heads:
+    keyed = mask is None or (mask.dim() == 4 and mask.shape[1] == mask.shape[2] == 1)
+    if length * length <= cells or unusual or own.training or own.pruned_heads or not keyed:
         return whole(hidden, mask=mask, **rest)
     query, key, value = (
         part(hidden).view(batch, -1, own.n_heads, own.key_value_proj_dim).transpose(1, 2)
@@ -22,17 +31,32 @@ def attend(own: Any, relative: Any, whole: Any, cells: int, hidden: Any, mask: A
         num_buckets=relative.relative_attention_num_buckets,
         max_distance=relative.relative_attention_max_distance,
     )
-    windows = relative.relative_attention_bias(buckets).transpose(0, 1).unfold(1, length, 1)
+    line = relative.relative_attention_bias(buckets).transpose(0, 1).to(query.dtype)
+    far = reach(buckets, length)
+    keys = torch.zeros(batch, 1, length, dtype=query.dtype) if mask is None else mask[:, :, 0, :length].to(query.dtype)
+    shape = (batch, own.n_heads, length, 1)
+    asked = torch.cat([query, torch.ones(shape, dtype=query.dtype, device=hidden.device)], -1)
+    given = torch.cat([key, torch.empty(shape, dtype=query.dtype, device=hidden.device)], -1)
+    column = given[..., -1]
     attended = torch.empty_like(query)
     rows = max(1, cells // length)
+    buffers: dict[int, tuple[Any, Any]] = {}
     for start in range(0, length, rows):
         stop = min(length, start + rows)
-        scores = torch.matmul(query[:, :, start:stop], key.transpose(3, 2))
-        bias = windows[:, length - 1 - torch.arange(start, stop, device=hidden.device)].unsqueeze(0)
-        if mask is not None:
-            bias = bias + mask[:, :, :, :length]
-        scores += bias
-        weights = torch.nn.functional.softmax(scores.float(), dim=-1).type_as(scores)
+        if stop - start not in buffers:
+            made = torch.empty(batch, own.n_heads, stop - start, length, dtype=query.dtype, device=hidden.device)
+            buffers[stop - start] = (made, torch.empty_like(made))
+        scores, weights = buffers[stop - start]
+        low, high = max(0, start - far + 1), min(length, stop - 1 + far)
+        column[..., :low] = line[:, :1] + keys[..., :low]
+        column[..., low:high] = keys[..., low:high]
+        column[..., high:] = line[:, -1:] + keys[..., high:]
+        torch.matmul(asked[:, :, start:stop], given.transpose(3, 2), out=scores)
+        across = (
+            torch.arange(low, high, device=hidden.device) - torch.arange(start, stop, device=hidden.device)[:, None]
+        )
+        scores[..., low:high] += line[:, across + length - 1]
+        torch.ops.aten._softmax.out(scores, -1, False, out=weights)
         attended[:, :, start:stop] = torch.matmul(weights, value)
     joined = attended.transpose(1, 2).contiguous().view(batch, -1, own.inner_dim)
     return own.o(joined), None, None
