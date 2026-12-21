@@ -1,10 +1,12 @@
 import ast
 import hashlib
 import os
+import random
 import re
 import subprocess
 import sys
 from collections.abc import Iterable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -192,7 +194,7 @@ def test_no_eight_word_shingle_value_or_pool_is_shared_between_splits() -> None:
 
 
 def test_surname_and_street_pools_are_disjoint() -> None:
-    pools = [generator.Pools(s, generator.random.Random(1)) for s in generator.SPLITS]
+    pools = [generator.Pools(s, random.Random(1)) for s in generator.SPLITS]
     for locale in generator.LOCALES:
         a, b, c = (set(p.surnames[locale]) for p in pools)
         assert a and b and c and not a & b and not a & c and not b & c
@@ -201,7 +203,7 @@ def test_surname_and_street_pools_are_disjoint() -> None:
 
 
 def test_generated_checksums_hold() -> None:
-    pools = generator.Pools("validation", generator.random.Random(2))
+    pools = generator.Pools("validation", random.Random(2))
     for _ in range(50):
         number = generator.card(pools).replace(" ", "")
         assert generator.luhn_complete(number[:-1]) == number
@@ -219,6 +221,17 @@ def test_markers_become_spans() -> None:
     assert [s[:2] for s in lumen.spans_from_markers("a sk-1 jo@x.io", "a [SECRET] [EMAIL]")] == [(2, 6), (7, 14)]
     with pytest.raises(ValueError, match="align"):
         lumen.spans_from_markers("abc", "x[NAME]")
+
+
+def test_markers_that_split_only_on_punctuation_are_accepted() -> None:
+    original = "ref 898.127.849.583.039.209.517 end"
+    spans = lumen.spans_from_markers(original, "ref [PHONE].[PHONE] end")
+    assert lumen.covered(original, spans) == {i for i in range(4, 31) if original[i].isalnum()}
+
+
+def test_markers_that_fit_two_ways_with_different_cover_are_refused() -> None:
+    with pytest.raises(ValueError, match="more than one way"):
+        lumen.spans_from_markers("Dr Ann x Lee x 123 456", "[NAME] x [PHONE]")
 
 
 def test_tab_entities_follow_tab_rules() -> None:
@@ -337,6 +350,29 @@ def test_paired_interval_holm_and_power() -> None:
     power = operate.power(pair, [1260])
     assert 0 <= power["0.03"]["and_point_at_least_minimum"] <= power["0.03"]["lower_bound_above_zero"] <= 1
     assert operate.holm({"a": 0.01, "b": 0.04, "c": 0.03}) == {"a": 0.03, "c": 0.06, "b": 0.06}
+
+
+def test_power_sensitivity_covers_sizes_halves_and_pairs() -> None:
+    def halves(scores: list[score.DocScore]) -> list[score.DocScore]:
+        return [
+            replace(s, half="tab", entities=[replace(e, direct=True) for e in s.entities]) if i % 2 else s
+            for i, s in enumerate(scores)
+        ]
+
+    docs = [prepare(d) for d in corpus.g_validation(150)]
+    systems = {
+        name: halves(score.score_all(docs, {p.doc.id: found(*p.doc.allowed[::step]) for p in docs}))
+        for name, step in (("a", 1), ("b", 2), ("c", 3))
+    }
+    table = run.sensitivity(systems, "a", ["b", "c"], 1260)
+    assert list(table["g_documents"]) == ["1260", "5040", "20000"]
+    pair = operate.Pair(systems["a"], systems["b"])
+    assert table["best_with"]["b"] == operate.power(pair, [1260, run.TAB_TEST_DOCUMENTS])
+    assert table["g_documents"]["1260"] == table["best_with"]["b"]["0.03"]
+    alone = table["half_alone_standard_error"]
+    combined = table["best_with"]["b"]["standard_error"]
+    assert alone["g"] > 0 and alone["tab"] > 0
+    assert combined == pytest.approx((alone["g"] ** 2 + alone["tab"] ** 2) ** 0.5 / 2, rel=0.1)
 
 
 def test_the_preregistration_pins_the_code_it_covers() -> None:

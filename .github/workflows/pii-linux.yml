@@ -49,6 +49,12 @@ jobs:
           python-version: "3.13"
       - run: uv sync --frozen
         working-directory: python
+      - name: Lint and types
+        working-directory: python
+        run: |
+          uv run --no-sync ruff check lumen_lab/pii tests/test_pii.py
+          uv run --no-sync ruff format --check lumen_lab/pii tests/test_pii.py
+          uv run --no-sync mypy lumen_lab/pii tests/test_pii.py
       - run: uv run --no-sync pytest -q tests/test_pii.py
         working-directory: python
       - name: Lumen at this commit
@@ -135,7 +141,7 @@ jobs:
             https://raw.githubusercontent.com/NorskRegnesentral/text-anonymization-benchmark/558e09e26d6b36f5f78440074e6a233946d98bd9/evaluation.py
           "$RUNNER_TEMP/tab/bin/python" python/lumen_lab/pii/tab_check.py --evaluation "$RUNNER_TEMP/evaluation.py" \
             --cache "$RUNNER_TEMP/cache" --predictions "$RUNNER_TEMP/predictions" --system presidio-sm \
-            | tee "$RUNNER_TEMP/tab-check.json"
+            --out "$RUNNER_TEMP/tab-check.json"
       - name: Scores
         working-directory: python
         run: |

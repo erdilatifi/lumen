@@ -55,3 +55,5 @@ The GLiNER source repository scored critical: every high finding read by hand is
 | `nvidia/gliner-PII` | bd23e8e | NVIDIA Open Model License; its text has no limit on evaluation or on publishing results |
 | `openai/privacy-filter` | 7ffa9a0 | Apache-2.0 |
 | `OpenMed/OpenMed-PII-SuperClinical-Small-44M-v1` | a2360d3 | Apache-2.0 |
+| PyTorch, CPU build (rival environments) | 2.9.1, 2.16.0 | BSD-3-Clause |
+| Transformers (rival environments) | 5.22.2, 5.27.1 | Apache-2.0 |

@@ -1,4 +1,5 @@
 import argparse
+import copy
 import json
 import math
 from collections.abc import Sequence
@@ -102,7 +103,34 @@ def compare(systems: dict[str, Any], scores: dict[str, list[score.DocScore]]) ->
         pair = operate.Pair(scores[best], scores[rivals[1]])
         g_test = round(generator.TEST_DOCUMENTS * (1 - 1 / generator.FOREIGN_EVERY))
         out["power"] = {"proxy_pair": [best, rivals[1]]} | operate.power(pair, [g_test, TAB_TEST_DOCUMENTS])
+        out["power_sensitivity"] = sensitivity(scores, best, rivals[1:4], g_test)
     return out
+
+
+def half_alone(pair: operate.Pair, index: int) -> operate.Pair:
+    half = copy.copy(pair)
+    half.parts = [pair.parts[index]]
+    return half
+
+
+def sensitivity(
+    scores: dict[str, list[score.DocScore]], best: str, others: Sequence[str], g_test: int
+) -> dict[str, Any]:
+    pair = operate.Pair(scores[best], scores[others[0]])
+    sizes = (g_test, 4 * g_test, 20_000)
+    return {
+        "g_documents": {
+            str(n): operate.power(pair, [n, TAB_TEST_DOCUMENTS])[f"{operate.MIN_DIFFERENCE:.2f}"] for n in sizes
+        },
+        "half_alone_standard_error": {
+            half: operate.power(half_alone(pair, i), [n])["standard_error"]
+            for i, (half, n) in enumerate((("g", g_test), ("tab", TAB_TEST_DOCUMENTS)))
+        },
+        "best_with": {
+            other: operate.power(operate.Pair(scores[best], scores[other]), [g_test, TAB_TEST_DOCUMENTS])
+            for other in others
+        },
+    }
 
 
 def number(value: Any) -> str:

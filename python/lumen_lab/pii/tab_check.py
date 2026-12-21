@@ -39,6 +39,7 @@ def main() -> None:
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--predictions", type=Path, required=True)
     parser.add_argument("--system", required=True)
+    parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     evaluation = load_tab(args.evaluation)
     docs = corpus.tab_docs("dev", args.cache)
@@ -51,7 +52,10 @@ def main() -> None:
     evaluation.CHARACTERS_TO_IGNORE = "".join({c for c in text if not c.isalnum()})
     evaluation.TOKENS_TO_IGNORE |= {f"{t}." for t in evaluation.TOKENS_TO_IGNORE}
     same = compare(evaluation, gold, docs, spans)
-    print(json.dumps({"tab_default_rules": defaults, "tab_same_rules": same}, indent=2))
+    result = json.dumps({"tab_default_rules": defaults, "tab_same_rules": same}, indent=2)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(result + "\n", encoding="utf-8")
+    print(result)
     wrong = [k for k, v in same.items() if abs(v["ours"] - v["tab"]) > 1e-9]
     if wrong:
         raise SystemExit(f"entity recall differs from TAB evaluation.py under the same ignore rules: {wrong}")

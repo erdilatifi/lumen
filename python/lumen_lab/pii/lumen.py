@@ -36,7 +36,24 @@ def spans_from_markers(original: str, redacted: str) -> list[Found]:
             raise ValueError("the redacted text does not align with the original")
         out.append((cursor, end, 1.0, kind.lower()))
         cursor = end + len(following)
+    if covered(original, out) != covered(original, latest(original, literals, out)):
+        raise ValueError("the redacted text aligns with the original in more than one way")
     return out
+
+
+def latest(original: str, literals: Sequence[str], earliest: Sequence[Found]) -> list[Found]:
+    out: list[Found] = []
+    end = len(original) - len(literals[-1])
+    for i in range(len(earliest) - 1, -1, -1):
+        before = literals[i]
+        start = len(before) if i == 0 else original.rfind(before, earliest[i][0] - len(before), end - 1) + len(before)
+        out.append((start, end, 1.0, earliest[i][3]))
+        end = start - len(before)
+    return out[::-1]
+
+
+def covered(text: str, spans: Sequence[Found]) -> set[int]:
+    return {i for start, end, _, _ in spans for i in range(start, end) if text[i].isalnum()}
 
 
 def predict(binary: Path, docs: Sequence[Doc]) -> dict[str, Any]:
