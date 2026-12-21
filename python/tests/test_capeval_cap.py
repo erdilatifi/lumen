@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -25,6 +26,17 @@ if __name__ == "__main__":
 HOG_TASK = f"operator.mul, (b'\\x01', {SIZE})"
 TRAIN = [{"premise": "p", "claim": "c", "label": 1.0}]
 CRASH_TASK = "signal.raise_signal, (signal.SIGSEGV,)"
+RECLAIMED = 1024**3
+
+
+@pytest.fixture(autouse=True)
+def reclaimed() -> None:
+    folder = memcap.scope()
+    if folder is None:
+        return
+    deadline = time.monotonic() + 60
+    while int((folder / "memory.current").read_text()) > RECLAIMED and time.monotonic() < deadline:
+        time.sleep(0.1)
 
 
 def worker(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> rivals.Rival:
