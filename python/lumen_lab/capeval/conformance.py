@@ -47,6 +47,8 @@ class Context:
 
 
 def cargo(crate: str, name: str, target: str = "--lib") -> Step:
+    title = f"cargo test -p {crate} {name}"
+
     def run(context: Context) -> Outcome:
         profile = os.environ.get("CAPEVAL_CARGO_PROFILE", "release")
         command = ["cargo", "test", "-p", crate, *target.split(), name]
@@ -57,15 +59,14 @@ def cargo(crate: str, name: str, target: str = "--lib") -> Step:
         if done.returncode != 0:
             output = (done.stdout + done.stderr).strip()
             if re.search(r"process didn't exit successfully:.*\(signal: 9\b", output):
-                return Outcome(
-                    OVER_BUDGET, f"{crate} {name}: the compiler or the test binary was killed: {output[-200:]}"
-                )
+                detail = f"{crate} {name}: the compiler or the test binary was killed: {output[-200:]}"
+                return Outcome(OVER_BUDGET, detail, f"{title}: {OVER_BUDGET}: {detail[:200]}")
             return Outcome(FAIL, f"{crate} {name}: {output[-300:]}")
         if passed == 0:
             return Outcome(NOT_CHECKABLE, f"no test matched {crate} {name}")
         return Outcome(PASS, f"{passed} passed")
 
-    return Step(f"cargo test -p {crate} {name}", run)
+    return Step(title, run)
 
 
 def pytest(node: str) -> Step:

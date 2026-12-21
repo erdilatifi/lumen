@@ -6,7 +6,7 @@ import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
 import { sendSignal } from "@/lib/source-signal";
-import type { ClaimCheck, Hit, Source } from "@/api/types";
+import type { ClaimCheck, Hit, RepairRecord, Source } from "@/api/types";
 import { AnswerText } from "@/components/answer";
 import { ClaimJudge } from "@/components/claim-judge";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +18,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { tilt } from "@/lib/tilt";
 import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
-import { withheldCount } from "@/lib/verified";
+import { correctedPieces, repairedOnly, withheldCount } from "@/lib/verified";
 import { fallbackHint, hintParts } from "@/lib/fallback";
 import { submitsQuestion, listedChoice } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
@@ -158,6 +158,48 @@ function Unverified({ label, children }: { label: string; children: ReactNode })
   );
 }
 
+function CorrectedText({ text, repairs }: { text: string; repairs: RepairRecord[] | undefined }) {
+  return (
+    <>
+      {correctedPieces(text, repairs).map((p, i) =>
+        p.repair ? (
+          <span
+            key={i}
+            data-corrected
+            title="Corrected from the source: the original sentence was not supported"
+            className="underline decoration-1 decoration-dotted underline-offset-[5px]"
+          >
+            {p.text}
+            <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">corrected</span>
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function Originals({ repairs }: { repairs: RepairRecord[] }) {
+  return (
+    <details className="text-xs text-muted">
+      <summary className="cursor-pointer">
+        {repairs.length === 1
+          ? "1 sentence was corrected from the source"
+          : `${repairs.length} sentences were corrected from the source`}
+      </summary>
+      <ul className="mt-2 space-y-2 border-l-2 border-dashed border-line pl-4">
+        {repairs.map((r) => (
+          <li key={r.sentence_index}>
+            <span className="label-mono">original, not supported</span>
+            <p className="mt-0.5 text-faint line-through decoration-1">{r.original}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function AnswerPanel({
   state,
   activeTag,
@@ -179,7 +221,9 @@ export function AnswerPanel({
   claims.forEach((c) => counts[c.verdict]++);
   const traceId = state.done?.trace_id ?? state.retrieval?.trace_id;
   const final = state.final?.ok ? state.final : null;
-  const withheld = final?.status === "verified" ? withheldCount(claims) : 0;
+  const repairs = final?.status === "verified" ? state.done?.repairs : undefined;
+  const corrected = repairedOnly(repairs);
+  const withheld = final?.status === "verified" ? withheldCount(claims, repairs) : 0;
   const draft = (
     <AnswerText
       answer={state.answer}
@@ -221,17 +265,22 @@ export function AnswerPanel({
           {draft}
         </div>
       )}
-      {final?.status === "verified" && withheld === 0 && draft}
-      {final?.status === "verified" && withheld > 0 && (
+      {final?.status === "verified" && withheld === 0 && corrected.length === 0 && draft}
+      {final?.status === "verified" && (withheld > 0 || corrected.length > 0) && (
         <>
           <p className="whitespace-pre-wrap leading-7" data-testid="verified-answer">
-            {final.text}
+            <CorrectedText text={final.text} repairs={repairs} />
           </p>
-          <p className="text-xs text-muted">
-            {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
-            {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
-          </p>
-          <Unverified label={`Show ${withheld} withheld ${withheld === 1 ? "sentence" : "sentences"} (unverified)`}>{draft}</Unverified>
+          {corrected.length > 0 && <Originals repairs={corrected} />}
+          {withheld > 0 && (
+            <>
+              <p className="text-xs text-muted">
+                {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
+                {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
+              </p>
+              <Unverified label={`Show ${withheld} withheld ${withheld === 1 ? "sentence" : "sentences"} (unverified)`}>{draft}</Unverified>
+            </>
+          )}
         </>
       )}
       {final?.status === "provisional" && (

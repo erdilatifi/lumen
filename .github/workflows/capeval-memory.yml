@@ -1,0 +1,98 @@
+name: capeval-memory
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["capeval-memory/**"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-cli
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lumen-bin
+          path: target/release/lumen
+
+  fit:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: hhem, envs: checkers }
+          - { shard: setfit, envs: finetune }
+          - { shard: alignscore, envs: align }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumen-bin
+          path: ${{ runner.temp }}/bin
+      - name: Install the harness
+        working-directory: python
+        run: uv sync --frozen
+      - name: Install the learn extra with CPU torch
+        if: contains(matrix.envs, 'finetune')
+        working-directory: python
+        run: |
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install the fine-tuning rivals
+        if: contains(matrix.envs, 'finetune')
+        run: |
+          uv venv "$RUNNER_TEMP/finetune" --python 3.12
+          if uv pip install --python "$RUNNER_TEMP/finetune/bin/python" --index-strategy unsafe-best-match --require-hashes -r benchmarks/capeval/requirements/finetune.txt; then
+            echo "CAPEVAL_PY_FINETUNE=$RUNNER_TEMP/finetune/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::the fine-tuning rivals did not install"
+          fi
+      - name: Install AlignScore, if it installs
+        if: contains(matrix.envs, 'align')
+        run: |
+          uv venv "$RUNNER_TEMP/align" --python 3.10
+          if uv pip install --python "$RUNNER_TEMP/align/bin/python" -r benchmarks/capeval/requirements/align.txt; then
+            "$RUNNER_TEMP/align/bin/python" -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+            echo "CAPEVAL_PY_ALIGN=$RUNNER_TEMP/align/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::AlignScore did not install"
+          fi
+      - name: Install the static checkers
+        if: contains(matrix.envs, 'checkers')
+        run: |
+          uv venv "$RUNNER_TEMP/checkers" --python 3.11
+          if uv pip install --python "$RUNNER_TEMP/checkers/bin/python" --index-strategy unsafe-best-match -r benchmarks/aggrefact/requirements.txt; then
+            "$RUNNER_TEMP/checkers/bin/python" -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+            echo "CAPEVAL_PY_CHECKERS=$RUNNER_TEMP/checkers/bin/python" >> "$GITHUB_ENV"
+          else
+            echo "::warning::the static checkers did not install"
+          fi
+      - name: Peak memory of ${{ matrix.shard }} at full size, scores discarded
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/lumen"
+          benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval memory-fit --shard "$SHARD" --lumen "$RUNNER_TEMP/bin/lumen"

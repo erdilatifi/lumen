@@ -289,9 +289,11 @@ pub fn verify_trace(
             .map(|(i, p)| source_of(i, p))
             .collect(),
         claims: Vec::new(),
+        repairs: Vec::new(),
         abstain: None,
         status: None,
         shown_answer: Some(report.verified_text.clone()),
+        completeness_note: None,
         created_at: now_ms(),
     };
     let claims = report

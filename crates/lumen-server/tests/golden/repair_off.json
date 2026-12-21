@@ -1,0 +1,1516 @@
+{
+  "abstained": {
+    "claim_checks": [
+      {
+        "cited": [
+          "S1"
+        ],
+        "end": 60,
+        "evidence": [],
+        "score": 0.2,
+        "sentence": "Lifetimes were introduced in 1850 by the Royal Society.",
+        "sentence_index": 0,
+        "start": 0,
+        "status": "unsupported",
+        "type": "claim_check",
+        "unmatched": [
+          "1850",
+          "Royal",
+          "Society"
+        ],
+        "verdict": "unsupported"
+      },
+      {
+        "cited": [
+          "S1"
+        ],
+        "end": 120,
+        "evidence": [],
+        "score": 0.16666667,
+        "sentence": "The Royal Society renamed lifetimes to scopes in 1851.",
+        "sentence_index": 1,
+        "start": 61,
+        "status": "unsupported",
+        "type": "claim_check",
+        "unmatched": [
+          "1851",
+          "Royal",
+          "Society"
+        ],
+        "verdict": "unsupported"
+      }
+    ],
+    "other": [
+      {
+        "hits": [
+          {
+            "chunk": {
+              "end": 269,
+              "heading_path": [
+                "Lifetimes"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+              "tokens": 48
+            },
+            "dense_rank": 0,
+            "dense_score": 0.59854376,
+            "document_title": "lifetimes.md",
+            "document_uri": "lifetimes.md",
+            "fused_rank": 0,
+            "fused_score": 0.18181819,
+            "in_context": true,
+            "keyword_rank": 0,
+            "keyword_score": 11.254531,
+            "rank": 0,
+            "rerank_score": null
+          },
+          {
+            "chunk": {
+              "end": 230,
+              "heading_path": [
+                "References and Borrowing"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+              "tokens": 43
+            },
+            "dense_rank": 1,
+            "dense_score": 0.38310686,
+            "document_title": "borrowing.md",
+            "document_uri": "borrowing.md",
+            "fused_rank": 1,
+            "fused_score": 0.16666667,
+            "in_context": true,
+            "keyword_rank": 1,
+            "keyword_score": 1.8617294,
+            "rank": 1,
+            "rerank_score": null
+          },
+          {
+            "chunk": {
+              "end": 220,
+              "heading_path": [
+                "Ownership"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+              "tokens": 49
+            },
+            "dense_rank": 2,
+            "dense_score": 0.16893446,
+            "document_title": "ownership.md",
+            "document_uri": "ownership.md",
+            "fused_rank": 2,
+            "fused_score": 0.15384616,
+            "in_context": true,
+            "keyword_rank": 2,
+            "keyword_score": 0.6496994,
+            "rank": 2,
+            "rerank_score": null
+          }
+        ],
+        "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+        "question": {
+          "class": "factoid",
+          "slots": [
+            {
+              "attribute": "lifetimes",
+              "kind": "boolean"
+            }
+          ]
+        },
+        "signals": {
+          "coverage": null,
+          "gap": 0.2154369,
+          "top_score": 0.59854376
+        },
+        "sources": [
+          {
+            "end": 269,
+            "revision": 1,
+            "score": 0.59854376,
+            "start": 0,
+            "tag": "S1",
+            "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+            "tokens": 48
+          },
+          {
+            "end": 230,
+            "revision": 1,
+            "score": 0.38310686,
+            "start": 0,
+            "tag": "S2",
+            "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+            "tokens": 43
+          },
+          {
+            "end": 220,
+            "revision": 1,
+            "score": 0.16893446,
+            "start": 0,
+            "tag": "S3",
+            "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+            "tokens": 49
+          }
+        ],
+        "type": "retrieval"
+      },
+      {
+        "confidence": 0.17552146,
+        "message": "Most of this answer is not supported by the retrieved evidence.",
+        "reason": "unsupported_answer",
+        "type": "abstain"
+      },
+      {
+        "abstained": true,
+        "answer": "Lifetimes were introduced in 1850 by the Royal Society [S1]. The Royal Society renamed lifetimes to scopes in 1851 [S1].",
+        "confidence": 0.17552146,
+        "coverage": 0.0,
+        "generator": "mock/lumen-mock",
+        "status": "abstained",
+        "support": "unsupported",
+        "type": "done",
+        "verified_answer": null
+      }
+    ],
+    "stream": [
+      {
+        "text": "Lifetimes ",
+        "type": "token"
+      },
+      {
+        "text": "were ",
+        "type": "token"
+      },
+      {
+        "text": "introduced ",
+        "type": "token"
+      },
+      {
+        "text": "in ",
+        "type": "token"
+      },
+      {
+        "text": "1850 ",
+        "type": "token"
+      },
+      {
+        "text": "by ",
+        "type": "token"
+      },
+      {
+        "text": "the ",
+        "type": "token"
+      },
+      {
+        "text": "Royal ",
+        "type": "token"
+      },
+      {
+        "text": "Society ",
+        "type": "token"
+      },
+      {
+        "text": "[S1]. ",
+        "type": "token"
+      },
+      {
+        "text": "The ",
+        "type": "token"
+      },
+      {
+        "sentence_index": 0,
+        "source_tags": [
+          "S1"
+        ],
+        "type": "citation"
+      },
+      {
+        "text": "Royal ",
+        "type": "token"
+      },
+      {
+        "text": "Society ",
+        "type": "token"
+      },
+      {
+        "text": "renamed ",
+        "type": "token"
+      },
+      {
+        "text": "lifetimes ",
+        "type": "token"
+      },
+      {
+        "text": "to ",
+        "type": "token"
+      },
+      {
+        "text": "scopes ",
+        "type": "token"
+      },
+      {
+        "text": "in ",
+        "type": "token"
+      },
+      {
+        "text": "1851 ",
+        "type": "token"
+      },
+      {
+        "text": "[S1].",
+        "type": "token"
+      },
+      {
+        "sentence_index": 1,
+        "source_tags": [
+          "S1"
+        ],
+        "type": "citation"
+      }
+    ],
+    "trace": {
+      "abstain": {
+        "message": "Most of this answer is not supported by the retrieved evidence.",
+        "reason": "unsupported_answer",
+        "stage": "verification"
+      },
+      "abstained": true,
+      "answer": "Lifetimes were introduced in 1850 by the Royal Society [S1]. The Royal Society renamed lifetimes to scopes in 1851 [S1].",
+      "claims": [
+        {
+          "cited": [
+            "S1"
+          ],
+          "end": 60,
+          "evidence": [],
+          "score": 0.20000000298023224,
+          "sentence": "Lifetimes were introduced in 1850 by the Royal Society.",
+          "sentence_index": 0,
+          "start": 0,
+          "status": "unsupported",
+          "unmatched": [
+            "1850",
+            "Royal",
+            "Society"
+          ],
+          "verdict": "unsupported"
+        },
+        {
+          "cited": [
+            "S1"
+          ],
+          "end": 120,
+          "evidence": [],
+          "score": 0.1666666716337204,
+          "sentence": "The Royal Society renamed lifetimes to scopes in 1851.",
+          "sentence_index": 1,
+          "start": 61,
+          "status": "unsupported",
+          "unmatched": [
+            "1851",
+            "Royal",
+            "Society"
+          ],
+          "verdict": "unsupported"
+        }
+      ],
+      "confidence": 0.17552146315574646,
+      "coverage": 0.0,
+      "generator": "mock/lumen-mock",
+      "hits": [
+        {
+          "chunk": {
+            "end": 269,
+            "heading_path": [
+              "Lifetimes"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+            "tokens": 48
+          },
+          "dense_rank": 0,
+          "dense_score": 0.5985437631607056,
+          "document_title": "lifetimes.md",
+          "document_uri": "lifetimes.md",
+          "fused_rank": 0,
+          "fused_score": 0.1818181872367859,
+          "in_context": true,
+          "keyword_rank": 0,
+          "keyword_score": 11.254530906677246,
+          "rank": 0,
+          "rerank_score": null
+        },
+        {
+          "chunk": {
+            "end": 230,
+            "heading_path": [
+              "References and Borrowing"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+            "tokens": 43
+          },
+          "dense_rank": 1,
+          "dense_score": 0.38310685753822327,
+          "document_title": "borrowing.md",
+          "document_uri": "borrowing.md",
+          "fused_rank": 1,
+          "fused_score": 0.1666666716337204,
+          "in_context": true,
+          "keyword_rank": 1,
+          "keyword_score": 1.861729383468628,
+          "rank": 1,
+          "rerank_score": null
+        },
+        {
+          "chunk": {
+            "end": 220,
+            "heading_path": [
+              "Ownership"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+            "tokens": 49
+          },
+          "dense_rank": 2,
+          "dense_score": 0.16893446445465088,
+          "document_title": "ownership.md",
+          "document_uri": "ownership.md",
+          "fused_rank": 2,
+          "fused_score": 0.1538461595773697,
+          "in_context": true,
+          "keyword_rank": 2,
+          "keyword_score": 0.6496993899345398,
+          "rank": 2,
+          "rerank_score": null
+        }
+      ],
+      "kind": "answer",
+      "origin": "api",
+      "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+      "shown_answer": "Most of this answer is not supported by the retrieved evidence.",
+      "sources": [
+        {
+          "end": 269,
+          "revision": 1,
+          "score": 0.5985437631607056,
+          "start": 0,
+          "tag": "S1",
+          "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+          "tokens": 48
+        },
+        {
+          "end": 230,
+          "revision": 1,
+          "score": 0.38310685753822327,
+          "start": 0,
+          "tag": "S2",
+          "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+          "tokens": 43
+        },
+        {
+          "end": 220,
+          "revision": 1,
+          "score": 0.16893446445465088,
+          "start": 0,
+          "tag": "S3",
+          "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+          "tokens": 49
+        }
+      ],
+      "status": "abstained",
+      "top_score": 0.5985437631607056
+    }
+  },
+  "partly_wrong": {
+    "claim_checks": [
+      {
+        "cited": [
+          "S1"
+        ],
+        "end": 78,
+        "evidence": [
+          {
+            "end": 86,
+            "revision": 1,
+            "score": 1.0,
+            "source_tag": "S1",
+            "start": 13,
+            "text": "Lifetimes ensure that references are valid as long as we need them to be."
+          }
+        ],
+        "score": 1.0,
+        "sentence": "Lifetimes ensure that references are valid as long as we need them to be.",
+        "sentence_index": 0,
+        "start": 0,
+        "status": "entailed",
+        "type": "claim_check",
+        "verdict": "supported"
+      },
+      {
+        "cited": [
+          "S1"
+        ],
+        "end": 177,
+        "evidence": [
+          {
+            "end": 180,
+            "revision": 1,
+            "score": 1.0,
+            "source_tag": "S1",
+            "start": 87,
+            "text": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid."
+          }
+        ],
+        "score": 1.0,
+        "sentence": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid.",
+        "sentence_index": 1,
+        "start": 79,
+        "status": "quoted",
+        "type": "claim_check",
+        "verdict": "supported"
+      },
+      {
+        "cited": [
+          "S1"
+        ],
+        "end": 238,
+        "evidence": [],
+        "score": 0.2,
+        "sentence": "Lifetimes were introduced in 1850 by the Royal Society.",
+        "sentence_index": 2,
+        "start": 178,
+        "status": "unsupported",
+        "type": "claim_check",
+        "unmatched": [
+          "1850",
+          "Royal",
+          "Society"
+        ],
+        "verdict": "unsupported"
+      }
+    ],
+    "other": [
+      {
+        "hits": [
+          {
+            "chunk": {
+              "end": 269,
+              "heading_path": [
+                "Lifetimes"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+              "tokens": 48
+            },
+            "dense_rank": 0,
+            "dense_score": 0.59854376,
+            "document_title": "lifetimes.md",
+            "document_uri": "lifetimes.md",
+            "fused_rank": 0,
+            "fused_score": 0.18181819,
+            "in_context": true,
+            "keyword_rank": 0,
+            "keyword_score": 11.254531,
+            "rank": 0,
+            "rerank_score": null
+          },
+          {
+            "chunk": {
+              "end": 230,
+              "heading_path": [
+                "References and Borrowing"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+              "tokens": 43
+            },
+            "dense_rank": 1,
+            "dense_score": 0.38310686,
+            "document_title": "borrowing.md",
+            "document_uri": "borrowing.md",
+            "fused_rank": 1,
+            "fused_score": 0.16666667,
+            "in_context": true,
+            "keyword_rank": 1,
+            "keyword_score": 1.8617294,
+            "rank": 1,
+            "rerank_score": null
+          },
+          {
+            "chunk": {
+              "end": 220,
+              "heading_path": [
+                "Ownership"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+              "tokens": 49
+            },
+            "dense_rank": 2,
+            "dense_score": 0.16893446,
+            "document_title": "ownership.md",
+            "document_uri": "ownership.md",
+            "fused_rank": 2,
+            "fused_score": 0.15384616,
+            "in_context": true,
+            "keyword_rank": 2,
+            "keyword_score": 0.6496994,
+            "rank": 2,
+            "rerank_score": null
+          }
+        ],
+        "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+        "question": {
+          "class": "factoid",
+          "slots": [
+            {
+              "attribute": "lifetimes",
+              "kind": "boolean"
+            }
+          ]
+        },
+        "signals": {
+          "coverage": null,
+          "gap": 0.2154369,
+          "top_score": 0.59854376
+        },
+        "sources": [
+          {
+            "end": 269,
+            "revision": 1,
+            "score": 0.59854376,
+            "start": 0,
+            "tag": "S1",
+            "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+            "tokens": 48
+          },
+          {
+            "end": 230,
+            "revision": 1,
+            "score": 0.38310686,
+            "start": 0,
+            "tag": "S2",
+            "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+            "tokens": 43
+          },
+          {
+            "end": 220,
+            "revision": 1,
+            "score": 0.16893446,
+            "start": 0,
+            "tag": "S3",
+            "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+            "tokens": 49
+          }
+        ],
+        "type": "retrieval"
+      },
+      {
+        "abstained": false,
+        "answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1]. Lifetimes were introduced in 1850 by the Royal Society [S1].",
+        "confidence": 0.7539288,
+        "coverage": 0.6666667,
+        "dropped": [
+          2
+        ],
+        "generator": "mock/lumen-mock",
+        "status": "verified",
+        "support": "partial",
+        "type": "done",
+        "verified_answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1]."
+      }
+    ],
+    "stream": [
+      {
+        "text": "Lifetimes ",
+        "type": "token"
+      },
+      {
+        "text": "ensure ",
+        "type": "token"
+      },
+      {
+        "text": "that ",
+        "type": "token"
+      },
+      {
+        "text": "references ",
+        "type": "token"
+      },
+      {
+        "text": "are ",
+        "type": "token"
+      },
+      {
+        "text": "valid ",
+        "type": "token"
+      },
+      {
+        "text": "as ",
+        "type": "token"
+      },
+      {
+        "text": "long ",
+        "type": "token"
+      },
+      {
+        "text": "as ",
+        "type": "token"
+      },
+      {
+        "text": "we ",
+        "type": "token"
+      },
+      {
+        "text": "need ",
+        "type": "token"
+      },
+      {
+        "text": "them ",
+        "type": "token"
+      },
+      {
+        "text": "to ",
+        "type": "token"
+      },
+      {
+        "text": "be ",
+        "type": "token"
+      },
+      {
+        "text": "[S1]. ",
+        "type": "token"
+      },
+      {
+        "text": "Every ",
+        "type": "token"
+      },
+      {
+        "sentence_index": 0,
+        "source_tags": [
+          "S1"
+        ],
+        "type": "citation"
+      },
+      {
+        "text": "reference ",
+        "type": "token"
+      },
+      {
+        "text": "in ",
+        "type": "token"
+      },
+      {
+        "text": "Rust ",
+        "type": "token"
+      },
+      {
+        "text": "has ",
+        "type": "token"
+      },
+      {
+        "text": "a ",
+        "type": "token"
+      },
+      {
+        "text": "lifetime, ",
+        "type": "token"
+      },
+      {
+        "text": "which ",
+        "type": "token"
+      },
+      {
+        "text": "is ",
+        "type": "token"
+      },
+      {
+        "text": "the ",
+        "type": "token"
+      },
+      {
+        "text": "scope ",
+        "type": "token"
+      },
+      {
+        "text": "for ",
+        "type": "token"
+      },
+      {
+        "text": "which ",
+        "type": "token"
+      },
+      {
+        "text": "that ",
+        "type": "token"
+      },
+      {
+        "text": "reference ",
+        "type": "token"
+      },
+      {
+        "text": "is ",
+        "type": "token"
+      },
+      {
+        "text": "valid ",
+        "type": "token"
+      },
+      {
+        "text": "[S1]. ",
+        "type": "token"
+      },
+      {
+        "text": "Lifetimes ",
+        "type": "token"
+      },
+      {
+        "sentence_index": 1,
+        "source_tags": [
+          "S1"
+        ],
+        "type": "citation"
+      },
+      {
+        "text": "were ",
+        "type": "token"
+      },
+      {
+        "text": "introduced ",
+        "type": "token"
+      },
+      {
+        "text": "in ",
+        "type": "token"
+      },
+      {
+        "text": "1850 ",
+        "type": "token"
+      },
+      {
+        "text": "by ",
+        "type": "token"
+      },
+      {
+        "text": "the ",
+        "type": "token"
+      },
+      {
+        "text": "Royal ",
+        "type": "token"
+      },
+      {
+        "text": "Society ",
+        "type": "token"
+      },
+      {
+        "text": "[S1].",
+        "type": "token"
+      },
+      {
+        "sentence_index": 2,
+        "source_tags": [
+          "S1"
+        ],
+        "type": "citation"
+      }
+    ],
+    "trace": {
+      "abstain": null,
+      "abstained": false,
+      "answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1]. Lifetimes were introduced in 1850 by the Royal Society [S1].",
+      "claims": [
+        {
+          "cited": [
+            "S1"
+          ],
+          "end": 78,
+          "evidence": [
+            {
+              "end": 86,
+              "revision": 1,
+              "score": 1.0,
+              "source_tag": "S1",
+              "start": 13,
+              "text": "Lifetimes ensure that references are valid as long as we need them to be."
+            }
+          ],
+          "score": 1.0,
+          "sentence": "Lifetimes ensure that references are valid as long as we need them to be.",
+          "sentence_index": 0,
+          "start": 0,
+          "status": "entailed",
+          "verdict": "supported"
+        },
+        {
+          "cited": [
+            "S1"
+          ],
+          "end": 177,
+          "evidence": [
+            {
+              "end": 180,
+              "revision": 1,
+              "score": 1.0,
+              "source_tag": "S1",
+              "start": 87,
+              "text": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid."
+            }
+          ],
+          "score": 1.0,
+          "sentence": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid.",
+          "sentence_index": 1,
+          "start": 79,
+          "status": "quoted",
+          "verdict": "supported"
+        },
+        {
+          "cited": [
+            "S1"
+          ],
+          "end": 238,
+          "evidence": [],
+          "score": 0.20000000298023224,
+          "sentence": "Lifetimes were introduced in 1850 by the Royal Society.",
+          "sentence_index": 2,
+          "start": 178,
+          "status": "unsupported",
+          "unmatched": [
+            "1850",
+            "Royal",
+            "Society"
+          ],
+          "verdict": "unsupported"
+        }
+      ],
+      "confidence": 0.7539287805557251,
+      "coverage": 0.6666666865348816,
+      "generator": "mock/lumen-mock",
+      "hits": [
+        {
+          "chunk": {
+            "end": 269,
+            "heading_path": [
+              "Lifetimes"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+            "tokens": 48
+          },
+          "dense_rank": 0,
+          "dense_score": 0.5985437631607056,
+          "document_title": "lifetimes.md",
+          "document_uri": "lifetimes.md",
+          "fused_rank": 0,
+          "fused_score": 0.1818181872367859,
+          "in_context": true,
+          "keyword_rank": 0,
+          "keyword_score": 11.254530906677246,
+          "rank": 0,
+          "rerank_score": null
+        },
+        {
+          "chunk": {
+            "end": 230,
+            "heading_path": [
+              "References and Borrowing"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+            "tokens": 43
+          },
+          "dense_rank": 1,
+          "dense_score": 0.38310685753822327,
+          "document_title": "borrowing.md",
+          "document_uri": "borrowing.md",
+          "fused_rank": 1,
+          "fused_score": 0.1666666716337204,
+          "in_context": true,
+          "keyword_rank": 1,
+          "keyword_score": 1.861729383468628,
+          "rank": 1,
+          "rerank_score": null
+        },
+        {
+          "chunk": {
+            "end": 220,
+            "heading_path": [
+              "Ownership"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+            "tokens": 49
+          },
+          "dense_rank": 2,
+          "dense_score": 0.16893446445465088,
+          "document_title": "ownership.md",
+          "document_uri": "ownership.md",
+          "fused_rank": 2,
+          "fused_score": 0.1538461595773697,
+          "in_context": true,
+          "keyword_rank": 2,
+          "keyword_score": 0.6496993899345398,
+          "rank": 2,
+          "rerank_score": null
+        }
+      ],
+      "kind": "answer",
+      "origin": "api",
+      "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+      "shown_answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1].",
+      "sources": [
+        {
+          "end": 269,
+          "revision": 1,
+          "score": 0.5985437631607056,
+          "start": 0,
+          "tag": "S1",
+          "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+          "tokens": 48
+        },
+        {
+          "end": 230,
+          "revision": 1,
+          "score": 0.38310685753822327,
+          "start": 0,
+          "tag": "S2",
+          "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+          "tokens": 43
+        },
+        {
+          "end": 220,
+          "revision": 1,
+          "score": 0.16893446445465088,
+          "start": 0,
+          "tag": "S3",
+          "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+          "tokens": 49
+        }
+      ],
+      "status": "verified",
+      "top_score": 0.5985437631607056
+    }
+  },
+  "supported": {
+    "claim_checks": [
+      {
+        "cited": [
+          "S1"
+        ],
+        "end": 78,
+        "evidence": [
+          {
+            "end": 86,
+            "revision": 1,
+            "score": 1.0,
+            "source_tag": "S1",
+            "start": 13,
+            "text": "Lifetimes ensure that references are valid as long as we need them to be."
+          }
+        ],
+        "score": 1.0,
+        "sentence": "Lifetimes ensure that references are valid as long as we need them to be.",
+        "sentence_index": 0,
+        "start": 0,
+        "status": "entailed",
+        "type": "claim_check",
+        "verdict": "supported"
+      },
+      {
+        "cited": [
+          "S1"
+        ],
+        "end": 177,
+        "evidence": [
+          {
+            "end": 180,
+            "revision": 1,
+            "score": 1.0,
+            "source_tag": "S1",
+            "start": 87,
+            "text": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid."
+          }
+        ],
+        "score": 1.0,
+        "sentence": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid.",
+        "sentence_index": 1,
+        "start": 79,
+        "status": "quoted",
+        "type": "claim_check",
+        "verdict": "supported"
+      }
+    ],
+    "other": [
+      {
+        "hits": [
+          {
+            "chunk": {
+              "end": 269,
+              "heading_path": [
+                "Lifetimes"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+              "tokens": 48
+            },
+            "dense_rank": 0,
+            "dense_score": 0.59854376,
+            "document_title": "lifetimes.md",
+            "document_uri": "lifetimes.md",
+            "fused_rank": 0,
+            "fused_score": 0.18181819,
+            "in_context": true,
+            "keyword_rank": 0,
+            "keyword_score": 11.254531,
+            "rank": 0,
+            "rerank_score": null
+          },
+          {
+            "chunk": {
+              "end": 230,
+              "heading_path": [
+                "References and Borrowing"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+              "tokens": 43
+            },
+            "dense_rank": 1,
+            "dense_score": 0.38310686,
+            "document_title": "borrowing.md",
+            "document_uri": "borrowing.md",
+            "fused_rank": 1,
+            "fused_score": 0.16666667,
+            "in_context": true,
+            "keyword_rank": 1,
+            "keyword_score": 1.8617294,
+            "rank": 1,
+            "rerank_score": null
+          },
+          {
+            "chunk": {
+              "end": 220,
+              "heading_path": [
+                "Ownership"
+              ],
+              "ordinal": 0,
+              "revision": 1,
+              "start": 0,
+              "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+              "tokens": 49
+            },
+            "dense_rank": 2,
+            "dense_score": 0.16893446,
+            "document_title": "ownership.md",
+            "document_uri": "ownership.md",
+            "fused_rank": 2,
+            "fused_score": 0.15384616,
+            "in_context": true,
+            "keyword_rank": 2,
+            "keyword_score": 0.6496994,
+            "rank": 2,
+            "rerank_score": null
+          }
+        ],
+        "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+        "question": {
+          "class": "factoid",
+          "slots": [
+            {
+              "attribute": "lifetimes",
+              "kind": "boolean"
+            }
+          ]
+        },
+        "signals": {
+          "coverage": null,
+          "gap": 0.2154369,
+          "top_score": 0.59854376
+        },
+        "sources": [
+          {
+            "end": 269,
+            "revision": 1,
+            "score": 0.59854376,
+            "start": 0,
+            "tag": "S1",
+            "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+            "tokens": 48
+          },
+          {
+            "end": 230,
+            "revision": 1,
+            "score": 0.38310686,
+            "start": 0,
+            "tag": "S2",
+            "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+            "tokens": 43
+          },
+          {
+            "end": 220,
+            "revision": 1,
+            "score": 0.16893446,
+            "start": 0,
+            "tag": "S3",
+            "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+            "tokens": 49
+          }
+        ],
+        "type": "retrieval"
+      },
+      {
+        "abstained": false,
+        "answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1].",
+        "confidence": 0.9207813,
+        "coverage": 1.0,
+        "generator": "mock/lumen-mock",
+        "status": "verified",
+        "support": "supported",
+        "type": "done",
+        "verified_answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1]."
+      }
+    ],
+    "stream": [
+      {
+        "text": "Lifetimes ",
+        "type": "token"
+      },
+      {
+        "text": "ensure ",
+        "type": "token"
+      },
+      {
+        "text": "that ",
+        "type": "token"
+      },
+      {
+        "text": "references ",
+        "type": "token"
+      },
+      {
+        "text": "are ",
+        "type": "token"
+      },
+      {
+        "text": "valid ",
+        "type": "token"
+      },
+      {
+        "text": "as ",
+        "type": "token"
+      },
+      {
+        "text": "long ",
+        "type": "token"
+      },
+      {
+        "text": "as ",
+        "type": "token"
+      },
+      {
+        "text": "we ",
+        "type": "token"
+      },
+      {
+        "text": "need ",
+        "type": "token"
+      },
+      {
+        "text": "them ",
+        "type": "token"
+      },
+      {
+        "text": "to ",
+        "type": "token"
+      },
+      {
+        "text": "be ",
+        "type": "token"
+      },
+      {
+        "text": "[S1]. ",
+        "type": "token"
+      },
+      {
+        "text": "Every ",
+        "type": "token"
+      },
+      {
+        "sentence_index": 0,
+        "source_tags": [
+          "S1"
+        ],
+        "type": "citation"
+      },
+      {
+        "text": "reference ",
+        "type": "token"
+      },
+      {
+        "text": "in ",
+        "type": "token"
+      },
+      {
+        "text": "Rust ",
+        "type": "token"
+      },
+      {
+        "text": "has ",
+        "type": "token"
+      },
+      {
+        "text": "a ",
+        "type": "token"
+      },
+      {
+        "text": "lifetime, ",
+        "type": "token"
+      },
+      {
+        "text": "which ",
+        "type": "token"
+      },
+      {
+        "text": "is ",
+        "type": "token"
+      },
+      {
+        "text": "the ",
+        "type": "token"
+      },
+      {
+        "text": "scope ",
+        "type": "token"
+      },
+      {
+        "text": "for ",
+        "type": "token"
+      },
+      {
+        "text": "which ",
+        "type": "token"
+      },
+      {
+        "text": "that ",
+        "type": "token"
+      },
+      {
+        "text": "reference ",
+        "type": "token"
+      },
+      {
+        "text": "is ",
+        "type": "token"
+      },
+      {
+        "text": "valid ",
+        "type": "token"
+      },
+      {
+        "text": "[S1].",
+        "type": "token"
+      },
+      {
+        "sentence_index": 1,
+        "source_tags": [
+          "S1"
+        ],
+        "type": "citation"
+      }
+    ],
+    "trace": {
+      "abstain": null,
+      "abstained": false,
+      "answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1].",
+      "claims": [
+        {
+          "cited": [
+            "S1"
+          ],
+          "end": 78,
+          "evidence": [
+            {
+              "end": 86,
+              "revision": 1,
+              "score": 1.0,
+              "source_tag": "S1",
+              "start": 13,
+              "text": "Lifetimes ensure that references are valid as long as we need them to be."
+            }
+          ],
+          "score": 1.0,
+          "sentence": "Lifetimes ensure that references are valid as long as we need them to be.",
+          "sentence_index": 0,
+          "start": 0,
+          "status": "entailed",
+          "verdict": "supported"
+        },
+        {
+          "cited": [
+            "S1"
+          ],
+          "end": 177,
+          "evidence": [
+            {
+              "end": 180,
+              "revision": 1,
+              "score": 1.0,
+              "source_tag": "S1",
+              "start": 87,
+              "text": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid."
+            }
+          ],
+          "score": 1.0,
+          "sentence": "Every reference in Rust has a lifetime, which is the scope for which that reference is valid.",
+          "sentence_index": 1,
+          "start": 79,
+          "status": "quoted",
+          "verdict": "supported"
+        }
+      ],
+      "confidence": 0.9207813143730164,
+      "coverage": 1.0,
+      "generator": "mock/lumen-mock",
+      "hits": [
+        {
+          "chunk": {
+            "end": 269,
+            "heading_path": [
+              "Lifetimes"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+            "tokens": 48
+          },
+          "dense_rank": 0,
+          "dense_score": 0.5985437631607056,
+          "document_title": "lifetimes.md",
+          "document_uri": "lifetimes.md",
+          "fused_rank": 0,
+          "fused_score": 0.1818181872367859,
+          "in_context": true,
+          "keyword_rank": 0,
+          "keyword_score": 11.254530906677246,
+          "rank": 0,
+          "rerank_score": null
+        },
+        {
+          "chunk": {
+            "end": 230,
+            "heading_path": [
+              "References and Borrowing"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+            "tokens": 43
+          },
+          "dense_rank": 1,
+          "dense_score": 0.38310685753822327,
+          "document_title": "borrowing.md",
+          "document_uri": "borrowing.md",
+          "fused_rank": 1,
+          "fused_score": 0.1666666716337204,
+          "in_context": true,
+          "keyword_rank": 1,
+          "keyword_score": 1.861729383468628,
+          "rank": 1,
+          "rerank_score": null
+        },
+        {
+          "chunk": {
+            "end": 220,
+            "heading_path": [
+              "Ownership"
+            ],
+            "ordinal": 0,
+            "revision": 1,
+            "start": 0,
+            "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+            "tokens": 49
+          },
+          "dense_rank": 2,
+          "dense_score": 0.16893446445465088,
+          "document_title": "ownership.md",
+          "document_uri": "ownership.md",
+          "fused_rank": 2,
+          "fused_score": 0.1538461595773697,
+          "in_context": true,
+          "keyword_rank": 2,
+          "keyword_score": 0.6496993899345398,
+          "rank": 2,
+          "rerank_score": null
+        }
+      ],
+      "kind": "answer",
+      "origin": "api",
+      "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+      "shown_answer": "Lifetimes ensure that references are valid as long as we need them to be [S1]. Every reference in Rust has a lifetime, which is the scope for which that reference is valid [S1].",
+      "sources": [
+        {
+          "end": 269,
+          "revision": 1,
+          "score": 0.5985437631607056,
+          "start": 0,
+          "tag": "S1",
+          "text": "# Lifetimes\n\nLifetimes ensure that references are valid as long as we need them to be. Every reference in Rust has a lifetime, which is the scope for which that reference is valid. Lifetime annotations describe the relationships of the lifetimes of multiple references.",
+          "tokens": 48
+        },
+        {
+          "end": 230,
+          "revision": 1,
+          "score": 0.38310685753822327,
+          "start": 0,
+          "tag": "S2",
+          "text": "# References and Borrowing\n\nA reference lets you refer to a value without taking ownership of it. At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.",
+          "tokens": 43
+        },
+        {
+          "end": 220,
+          "revision": 1,
+          "score": 0.16893446445465088,
+          "start": 0,
+          "tag": "S3",
+          "text": "# Ownership\n\nOwnership is a set of rules that govern how a Rust program manages memory. Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped.",
+          "tokens": 49
+        }
+      ],
+      "status": "verified",
+      "top_score": 0.5985437631607056
+    }
+  }
+}

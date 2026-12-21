@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
+use lumen_core::events::{AnswerStatus, QueryEvent, RepairOutcome, final_answer};
 use lumen_core::types::Verdict;
 use lumen_core::{Error, Result};
 use lumen_ingest::IngestSource;
@@ -349,6 +349,7 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     let mut sources = Vec::new();
     let mut summary = json!({});
     let mut reason = None;
+    let mut repairs = Vec::new();
     for ev in events {
         match ev {
             QueryEvent::Retrieval { sources: s, .. } => sources = s,
@@ -360,19 +361,29 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
                 abstained,
                 confidence,
                 coverage,
+                repairs: done,
                 ..
             } => {
+                repairs = done;
                 summary = json!({ "trace_id": trace_id, "status": status, "abstained": abstained, "confidence": confidence, "coverage": coverage });
             }
             _ => {}
         }
     }
     let abstained = shown.status == AnswerStatus::Abstained;
+    let repaired = match shown.status {
+        AnswerStatus::Verified => repairs
+            .iter()
+            .filter(|r| r.outcome == RepairOutcome::Repaired)
+            .count(),
+        _ => 0,
+    };
     let withheld = match shown.status {
         AnswerStatus::Verified => claims
             .iter()
             .filter(|c| c.verdict != Verdict::Supported)
-            .count(),
+            .count()
+            .saturating_sub(repaired),
         _ => 0,
     };
     let text = if abstained {
@@ -418,6 +429,10 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
         json!(shown.text)
     };
     summary["withheld_sentences"] = json!(withheld);
+    if repaired > 0 {
+        summary["repaired_sentences"] = json!(repaired);
+        summary["repairs"] = json!(repairs);
+    }
     summary["abstain_reason"] = json!(reason);
     summary["claims"] = json!(evidence);
     summary["sources"] = json!(sources);
