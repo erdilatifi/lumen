@@ -15,6 +15,8 @@ on:
       - python/tests/test_capeval.py
       - python/tests/test_capeval_cap.py
       - benchmarks/capeval/**
+      - benchmarks/aggrefact/run.py
+      - benchmarks/aggrefact/requirements.txt
       - .github/workflows/capeval-linux.yml
 
 permissions:
