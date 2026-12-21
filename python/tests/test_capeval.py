@@ -745,6 +745,34 @@ def test_the_memory_job_alone_runs_the_same_steps_as_the_full_run() -> None:
     assert "memory-alone" in jobs["verdict"]["needs"]
 
 
+def test_each_capeval_part_uploads_only_the_results_it_wrote(tmp_path: Path) -> None:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    parts = 0
+    for name, job in jobs.items():
+        steps = job["steps"]
+        uploads = [n for n, s in enumerate(steps) if s.get("with", {}).get("path") == "benchmarks/results/capeval/"]
+        if name == "verdict" or not uploads:
+            continue
+        parts += 1
+        names = [s.get("name") for s in steps]
+        checkout = next(n for n, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/checkout@"))
+        assert names[checkout + 1] == "Mark the committed results"
+        assert all(names[n - 1] == "Keep only the results this job wrote" for n in uploads)
+        mark, prune = steps[checkout + 1]["run"], steps[uploads[0] - 1]["run"]
+    assert parts == 4
+    results = tmp_path / "benchmarks" / "results" / "capeval"
+    results.mkdir(parents=True)
+    (results / "adapter-shard-lumen-head.json").write_text("{}", encoding="utf-8")
+    (results / "reads.jsonl").write_text("old\n", encoding="utf-8")
+    env = {**os.environ, "RUNNER_TEMP": str(tmp_path)}
+    subprocess.run(["bash", "-c", f"sleep 0.05; {mark}; sleep 0.05"], cwd=tmp_path, env=env, check=True)
+    (results / "reads.jsonl").write_text("old\nnew\n", encoding="utf-8")
+    (results / "adapter-shard-hhem.json").write_text("{}", encoding="utf-8")
+    subprocess.run(["bash", "-c", prune], cwd=tmp_path, env=env, check=True)
+    assert sorted(f.name for f in results.iterdir()) == ["adapter-shard-hhem.json", "reads.jsonl"]
+
+
 class Kills:
     def __init__(self) -> None:
         self.count = 0

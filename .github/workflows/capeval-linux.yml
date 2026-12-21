@@ -111,6 +111,8 @@ jobs:
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
@@ -151,6 +153,9 @@ jobs:
         run: |
           benchmarks/capeval/offline.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
             --checks C17 --tag offline
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -187,6 +192,8 @@ jobs:
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         if: contains(matrix.envs, 'cargo') || contains(matrix.envs, 'learn')
         with:
@@ -304,6 +311,9 @@ jobs:
           CHECK: ${{ matrix.check }}
           JOB: ${{ matrix.job }}
         run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks "$CHECK" --tag "$JOB"
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -333,6 +343,8 @@ jobs:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
@@ -381,6 +393,9 @@ jobs:
       - name: Conformance check C14
         run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks C14 --tag adapter
 
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
