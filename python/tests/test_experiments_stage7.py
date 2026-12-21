@@ -735,7 +735,6 @@ def test_backfill_expectations_cite_files_that_exist() -> None:
                 assert (ROOT / p).is_file(), p
 
 
-@PR73
 def test_every_backfill_row_is_present() -> None:
     rows = ex().load(LOG)
     unused = list(rows)
@@ -756,7 +755,6 @@ def test_every_backfill_row_is_present() -> None:
     assert [r["id"] for r in rows[:25]] == [f"E{i:04d}" for i in range(1, 26)]
 
 
-@PR73
 def test_backfill_rows_hold_no_guessed_promotion_or_config() -> None:
     rows = ex().load(LOG)[:25]
     assert len(rows) == 25
