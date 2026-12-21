@@ -745,7 +745,7 @@ def test_the_memory_job_alone_runs_the_same_steps_as_the_full_run() -> None:
     assert "memory-alone" in jobs["verdict"]["needs"]
 
 
-def test_each_capeval_part_uploads_only_the_results_it_wrote(tmp_path: Path) -> None:
+def test_each_capeval_part_uploads_only_the_results_it_wrote() -> None:
     path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
     jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
     parts = 0
@@ -759,8 +759,15 @@ def test_each_capeval_part_uploads_only_the_results_it_wrote(tmp_path: Path) -> 
         checkout = next(n for n, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/checkout@"))
         assert names[checkout + 1] == "Mark the committed results"
         assert all(names[n - 1] == "Keep only the results this job wrote" for n in uploads)
-        mark, prune = steps[checkout + 1]["run"], steps[uploads[0] - 1]["run"]
     assert parts == 4
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the workflow steps run in bash on Linux runners")
+def test_the_prune_step_drops_only_files_older_than_the_mark(tmp_path: Path) -> None:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["compare"]["steps"]
+    run = {s.get("name"): s.get("run") for s in steps}
+    mark, prune = run["Mark the committed results"], run["Keep only the results this job wrote"]
     results = tmp_path / "benchmarks" / "results" / "capeval"
     results.mkdir(parents=True)
     (results / "adapter-shard-lumen-head.json").write_text("{}", encoding="utf-8")
