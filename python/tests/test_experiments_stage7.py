@@ -746,6 +746,7 @@ def test_every_backfill_row_is_present() -> None:
 @PR73
 def test_backfill_rows_hold_no_guessed_promotion_or_config() -> None:
     rows = ex().load(LOG)[:25]
+    assert len(rows) == 25
     assert all(r["outcome"] != "promoted" for r in rows)
     assert all(r["config"] is None for r in rows)
     assert all(r["prereg"] or r["result_files"] for r in rows)
