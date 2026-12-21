@@ -1,0 +1,63 @@
+name: drift-recipe
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - python/lumen_lab/capeval/drift_suite.py
+      - python/lumen_lab/capeval/recipe_suite.py
+      - python/lumen_lab/recipe/**
+      - crates/lumen-stats/examples/drift_monitor.rs
+      - benchmarks/capeval/worker.py
+      - benchmarks/capeval/requirements/suite.*
+      - .github/workflows/drift-recipe.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SMOKE: ${{ github.event_name == 'pull_request' && '--smoke' || '' }}
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [drift, recipe]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Build
+        run: |
+          if [ "${{ matrix.suite }}" = drift ]; then
+            cargo build --release --locked -p lumen-stats --example drift_monitor
+          else
+            cargo build --release --locked -p lumen-cli
+          fi
+      - name: Install the rivals
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/suite"
+          uv pip install --python "$RUNNER_TEMP/suite/bin/python" --require-hashes --index-strategy unsafe-best-match -r benchmarks/capeval/requirements/suite.txt
+          echo "CAPEVAL_PY_SUITE=$RUNNER_TEMP/suite/bin/python" >> "$GITHUB_ENV"
+          (cd python && uv sync --frozen)
+      - name: Run the drift suite
+        if: matrix.suite == 'drift'
+        run: uv run --directory python --no-sync python -m lumen_lab.capeval.drift_suite $SMOKE --monitor "$GITHUB_WORKSPACE/target/release/examples/drift_monitor" --out "$RUNNER_TEMP/out"
+      - name: Run the recipe suite
+        if: matrix.suite == 'recipe'
+        run: uv run --directory python --no-sync python -m lumen_lab.capeval.recipe_suite $SMOKE --lumen "$GITHUB_WORKSPACE/target/release/lumen" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: drift-recipe-${{ matrix.suite }}
+          path: ${{ runner.temp }}/out

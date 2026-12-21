@@ -22,6 +22,7 @@ class Score:
     labels: float
     aulc: float
     start_met: bool
+    violated: bool = False
 
 
 def config(recipe: Recipe, seed: int) -> Config:
@@ -64,7 +65,7 @@ def score_curve(claims: list[Claim], snapshots: list[tuple[int, list[int]]], tar
     violated = any(metrics.violation(metrics.false_support_risk(truth, preds), baseline) for _, preds in snapshots)
     reached = metrics.labels_to_target(curve, target)
     labels = CAP_LABELS if violated or math.isinf(reached) else min(reached, CAP_LABELS)
-    return Score(labels, metrics.area_under(curve, int(CAP_LABELS)), not violated and start >= target)
+    return Score(labels, metrics.area_under(curve, int(CAP_LABELS)), not violated and start >= target, violated)
 
 
 class Fitness:

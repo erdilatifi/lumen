@@ -1,0 +1,10449 @@
+{
+ "cells": [
+  {
+   "design": [
+    1.6842105263157898,
+    2.666337028753728,
+    0.04969679854066586
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.0,
+      0.003682083897274424
+     ],
+     "rate": 0.0
+    },
+    "cusum": {
+     "interval": [
+      0.029580168533811957,
+      0.05521245931549856
+     ],
+     "rate": 0.041
+    },
+    "ddm": {
+     "interval": [
+      0.0,
+      0.003682083897274424
+     ],
+     "rate": 0.0
+    },
+    "lumen": {
+     "interval": [
+      0.005503594191850425,
+      0.019596628222188883
+     ],
+     "rate": 0.011
+    },
+    "page_hinkley": {
+     "interval": [
+      0.021158171970000694,
+      0.04371508500616983
+     ],
+     "rate": 0.031
+    }
+   },
+   "kind": "none",
+   "n": 15,
+   "p0": 0.05
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 9.395,
+     "detection": 0.382,
+     "early_alarms": 0.0,
+     "median_delay": 6.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.381,
+     "detection": 0.179,
+     "early_alarms": 0.001,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 9.185,
+     "detection": 0.336,
+     "early_alarms": 0.004,
+     "median_delay": 5.0
+    }
+   },
+   "kind": "sudden",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.619,
+      "interval": [
+       0.518,
+       0.723
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.179,
+      "interval": [
+       0.155,
+       0.204
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.986,
+      "interval": [
+       -1.119,
+       -0.8369500000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.203,
+      "interval": [
+       -0.234,
+       -0.17
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.619,
+      "interval": [
+       0.518,
+       0.723
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.179,
+      "interval": [
+       0.155,
+       0.204
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.196,
+      "interval": [
+       -1.38005,
+       -1.0209500000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.157,
+      "interval": [
+       -0.191,
+       -0.12497500000000014
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 7.176,
+     "detection": 0.787,
+     "early_alarms": 0.0,
+     "median_delay": 5.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 8.45,
+     "detection": 0.652,
+     "early_alarms": 0.001,
+     "median_delay": 7.0
+    },
+    "page_hinkley": {
+     "censored_delay": 6.285,
+     "detection": 0.75,
+     "early_alarms": 0.002,
+     "median_delay": 4.0
+    }
+   },
+   "kind": "sudden",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.55,
+      "interval": [
+       2.407975,
+       2.708025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.652,
+      "interval": [
+       0.624,
+       0.681
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.274,
+      "interval": [
+       -1.414,
+       -1.1209000000000005
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.135,
+      "interval": [
+       -0.165,
+       -0.106
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 2.55,
+      "interval": [
+       2.407975,
+       2.708025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.652,
+      "interval": [
+       0.624,
+       0.681
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.165,
+      "interval": [
+       -2.353,
+       -1.9549750000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.098,
+      "interval": [
+       -0.128,
+       -0.067
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 9.856,
+     "detection": 0.326,
+     "early_alarms": 0.0,
+     "median_delay": 7.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.81,
+     "detection": 0.081,
+     "early_alarms": 0.0,
+     "median_delay": 9.0
+    },
+    "page_hinkley": {
+     "censored_delay": 10.025,
+     "detection": 0.23,
+     "early_alarms": 0.003,
+     "median_delay": 7.0
+    }
+   },
+   "kind": "gradual",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.19,
+      "interval": [
+       0.143,
+       0.237
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.081,
+      "interval": [
+       0.064,
+       0.098
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.954,
+      "interval": [
+       -1.066025,
+       -0.843
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.245,
+      "interval": [
+       -0.274,
+       -0.21597500000000014
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.19,
+      "interval": [
+       0.143,
+       0.237
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.081,
+      "interval": [
+       0.064,
+       0.098
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.785,
+      "interval": [
+       -0.907,
+       -0.67
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.149,
+      "interval": [
+       -0.176,
+       -0.12097500000000014
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 8.044,
+     "detection": 0.741,
+     "early_alarms": 0.0,
+     "median_delay": 7.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 9.916,
+     "detection": 0.397,
+     "early_alarms": 0.003,
+     "median_delay": 9.0
+    },
+    "page_hinkley": {
+     "censored_delay": 8.364,
+     "detection": 0.61,
+     "early_alarms": 0.005,
+     "median_delay": 7.0
+    }
+   },
+   "kind": "gradual",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 1.084,
+      "interval": [
+       0.9809749999999999,
+       1.184
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.397,
+      "interval": [
+       0.367,
+       0.427
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.872,
+      "interval": [
+       -2.004,
+       -1.7389750000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.344,
+      "interval": [
+       -0.378025,
+       -0.31
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 1.084,
+      "interval": [
+       0.9809749999999999,
+       1.184
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.397,
+      "interval": [
+       0.367,
+       0.427
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.552,
+      "interval": [
+       -1.701,
+       -1.4
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.213,
+      "interval": [
+       -0.248,
+       -0.178
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 9.257,
+     "detection": 0.406,
+     "early_alarms": 0.0,
+     "median_delay": 6.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.324,
+     "detection": 0.191,
+     "early_alarms": 0.004,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 8.759,
+     "detection": 0.383,
+     "early_alarms": 0.006,
+     "median_delay": 5.0
+    }
+   },
+   "kind": "noisy",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.676,
+      "interval": [
+       0.577,
+       0.779
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.191,
+      "interval": [
+       0.166975,
+       0.215
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.067,
+      "interval": [
+       -1.205,
+       -0.9269750000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.215,
+      "interval": [
+       -0.246,
+       -0.18697500000000014
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.676,
+      "interval": [
+       0.577,
+       0.779
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.191,
+      "interval": [
+       0.166975,
+       0.215
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.565,
+      "interval": [
+       -1.752025,
+       -1.3789500000000003
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.192,
+      "interval": [
+       -0.222,
+       -0.162
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 7.164,
+     "detection": 0.784,
+     "early_alarms": 0.0,
+     "median_delay": 5.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 8.385,
+     "detection": 0.674,
+     "early_alarms": 0.005,
+     "median_delay": 7.0
+    },
+    "page_hinkley": {
+     "censored_delay": 6.238,
+     "detection": 0.756,
+     "early_alarms": 0.002,
+     "median_delay": 4.0
+    }
+   },
+   "kind": "noisy",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.615,
+      "interval": [
+       2.4619750000000002,
+       2.769
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.674,
+      "interval": [
+       0.645,
+       0.704
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.221,
+      "interval": [
+       -1.3760249999999998,
+       -1.0639750000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.11,
+      "interval": [
+       -0.139,
+       -0.081
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 2.615,
+      "interval": [
+       2.4619750000000002,
+       2.769
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.674,
+      "interval": [
+       0.645,
+       0.704
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.147,
+      "interval": [
+       -2.349075,
+       -1.935
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.082,
+      "interval": [
+       -0.113,
+       -0.05097500000000013
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 10.358,
+     "detection": 0.191,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.801,
+     "detection": 0.062,
+     "early_alarms": 0.001,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 9.796,
+     "detection": 0.211,
+     "early_alarms": 0.002,
+     "median_delay": 4.0
+    }
+   },
+   "kind": "recurring",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.199,
+      "interval": [
+       0.148,
+       0.2580249999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.062,
+      "interval": [
+       0.047,
+       0.077
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.443,
+      "interval": [
+       -0.5310250000000001,
+       -0.351
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.129,
+      "interval": [
+       -0.153,
+       -0.104
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.199,
+      "interval": [
+       0.148,
+       0.2580249999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.062,
+      "interval": [
+       0.047,
+       0.077
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.005,
+      "interval": [
+       -1.1640249999999999,
+       -0.8399750000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.149,
+      "interval": [
+       -0.17302499999999998,
+       -0.123
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 9.504,
+     "detection": 0.427,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 9.994,
+     "detection": 0.315,
+     "early_alarms": 0.001,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 7.558,
+     "detection": 0.533,
+     "early_alarms": 0.005,
+     "median_delay": 3.0
+    }
+   },
+   "kind": "recurring",
+   "n": 15,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 1.006,
+      "interval": [
+       0.898,
+       1.119
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.315,
+      "interval": [
+       0.287,
+       0.344
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.49,
+      "interval": [
+       -0.615025,
+       -0.3619750000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.112,
+      "interval": [
+       -0.143,
+       -0.079
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 1.006,
+      "interval": [
+       0.898,
+       1.119
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.315,
+      "interval": [
+       0.287,
+       0.344
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.436,
+      "interval": [
+       -2.6550249999999997,
+       -2.209975
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.218,
+      "interval": [
+       -0.254025,
+       -0.182
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.6842105263157898,
+    2.666337028753728,
+    0.04969679854066586
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.0,
+      0.003682083897274424
+     ],
+     "rate": 0.0
+    },
+    "cusum": {
+     "interval": [
+      0.010701947929646849,
+      0.02829904124928362
+     ],
+     "rate": 0.018
+    },
+    "ddm": {
+     "interval": [
+      0.13874499242729144,
+      0.1852708586825429
+     ],
+     "rate": 0.161
+    },
+    "lumen": {
+     "interval": [
+      0.017052786345175264,
+      0.037865122478706326
+     ],
+     "rate": 0.026
+    },
+    "page_hinkley": {
+     "interval": [
+      0.04257554968671684,
+      0.07210774628356376
+     ],
+     "rate": 0.056
+    }
+   },
+   "kind": "none",
+   "n": 50,
+   "p0": 0.05
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 24.799,
+     "detection": 0.665,
+     "early_alarms": 0.0,
+     "median_delay": 19.0
+    },
+    "ddm": {
+     "censored_delay": 34.551,
+     "detection": 0.036,
+     "early_alarms": 0.0,
+     "median_delay": 21.0
+    },
+    "lumen": {
+     "censored_delay": 24.738,
+     "detection": 0.675,
+     "early_alarms": 0.005,
+     "median_delay": 20.0
+    },
+    "page_hinkley": {
+     "censored_delay": 21.916,
+     "detection": 0.631,
+     "early_alarms": 0.023,
+     "median_delay": 12.0
+    }
+   },
+   "kind": "sudden",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 10.262,
+      "interval": [
+       9.645975,
+       10.87815
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.675,
+      "interval": [
+       0.647,
+       0.703
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 0.061,
+      "interval": [
+       -0.538,
+       0.6371249999999993
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.01,
+      "interval": [
+       -0.02,
+       0.039
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 9.813,
+      "interval": [
+       9.145950000000001,
+       10.445025
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.639,
+      "interval": [
+       0.6069749999999999,
+       0.67
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.822,
+      "interval": [
+       -3.557025,
+       -2.053
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.044,
+      "interval": [
+       0.01,
+       0.07702499999999986
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.775,
+     "detection": 0.013,
+     "early_alarms": 0.0,
+     "median_delay": 18.0
+    },
+    "cusum": {
+     "censored_delay": 11.424,
+     "detection": 0.99,
+     "early_alarms": 0.0,
+     "median_delay": 10.0
+    },
+    "ddm": {
+     "censored_delay": 34.919,
+     "detection": 0.011,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    },
+    "lumen": {
+     "censored_delay": 11.317,
+     "detection": 0.991,
+     "early_alarms": 0.008,
+     "median_delay": 10.0
+    },
+    "page_hinkley": {
+     "censored_delay": 10.227,
+     "detection": 0.938,
+     "early_alarms": 0.022,
+     "median_delay": 7.0
+    }
+   },
+   "kind": "sudden",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 23.458,
+      "interval": [
+       23.056925,
+       23.847075
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.978,
+      "interval": [
+       0.969,
+       0.987
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 0.107,
+      "interval": [
+       -0.24105,
+       0.4810999999999994
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.001,
+      "interval": [
+       -0.007,
+       0.009
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 23.602,
+      "interval": [
+       23.208925,
+       23.986
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.98,
+      "interval": [
+       0.97,
+       0.988
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.09,
+      "interval": [
+       -1.6530500000000001,
+       -0.5139750000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.053,
+      "interval": [
+       0.039,
+       0.06802499999999986
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 28.523,
+     "detection": 0.594,
+     "early_alarms": 0.001,
+     "median_delay": 25.0
+    },
+    "ddm": {
+     "censored_delay": 33.086,
+     "detection": 0.157,
+     "early_alarms": 0.0,
+     "median_delay": 21.0
+    },
+    "lumen": {
+     "censored_delay": 30.216,
+     "detection": 0.439,
+     "early_alarms": 0.011,
+     "median_delay": 24.0
+    },
+    "page_hinkley": {
+     "censored_delay": 27.767,
+     "detection": 0.492,
+     "early_alarms": 0.032,
+     "median_delay": 21.0
+    }
+   },
+   "kind": "gradual",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 4.784,
+      "interval": [
+       4.31295,
+       5.266
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.439,
+      "interval": [
+       0.406,
+       0.471
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.693,
+      "interval": [
+       -2.148075,
+       -1.2559250000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.155,
+      "interval": [
+       -0.187,
+       -0.123
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 2.87,
+      "interval": [
+       2.2558999999999996,
+       3.481025
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.282,
+      "interval": [
+       0.240975,
+       0.323
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.449,
+      "interval": [
+       -3.1043000000000003,
+       -1.8589250000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.053,
+      "interval": [
+       -0.09,
+       -0.018
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.968,
+     "detection": 0.009,
+     "early_alarms": 0.0,
+     "median_delay": 33.0
+    },
+    "cusum": {
+     "censored_delay": 19.826,
+     "detection": 0.972,
+     "early_alarms": 0.0,
+     "median_delay": 19.0
+    },
+    "ddm": {
+     "censored_delay": 33.299,
+     "detection": 0.183,
+     "early_alarms": 0.0,
+     "median_delay": 26.0
+    },
+    "lumen": {
+     "censored_delay": 21.316,
+     "detection": 0.951,
+     "early_alarms": 0.009,
+     "median_delay": 20.0
+    },
+    "page_hinkley": {
+     "censored_delay": 19.797,
+     "detection": 0.884,
+     "early_alarms": 0.023,
+     "median_delay": 17.0
+    }
+   },
+   "kind": "gradual",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 13.652,
+      "interval": [
+       13.2489,
+       14.053025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.942,
+      "interval": [
+       0.928,
+       0.956
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.49,
+      "interval": [
+       -1.853025,
+       -1.146975
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.021,
+      "interval": [
+       -0.035,
+       -0.008
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 11.983,
+      "interval": [
+       11.41895,
+       12.518125
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.768,
+      "interval": [
+       0.7399749999999999,
+       0.796
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.519,
+      "interval": [
+       -2.0610749999999998,
+       -0.9778250000000009
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.067,
+      "interval": [
+       0.046,
+       0.089
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 24.034,
+     "detection": 0.673,
+     "early_alarms": 0.001,
+     "median_delay": 18.0
+    },
+    "ddm": {
+     "censored_delay": 34.375,
+     "detection": 0.052,
+     "early_alarms": 0.0,
+     "median_delay": 21.0
+    },
+    "lumen": {
+     "censored_delay": 25.009,
+     "detection": 0.631,
+     "early_alarms": 0.031,
+     "median_delay": 19.0
+    },
+    "page_hinkley": {
+     "censored_delay": 22.011,
+     "detection": 0.634,
+     "early_alarms": 0.049,
+     "median_delay": 13.0
+    }
+   },
+   "kind": "noisy",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 9.991,
+      "interval": [
+       9.3899,
+       10.606174999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.631,
+      "interval": [
+       0.6019749999999999,
+       0.66
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.975,
+      "interval": [
+       -1.481025,
+       -0.445
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.042,
+      "interval": [
+       -0.069025,
+       -0.01597500000000014
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 9.366,
+      "interval": [
+       8.723925,
+       10.03
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.579,
+      "interval": [
+       0.546,
+       0.612
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.998,
+      "interval": [
+       -3.715,
+       -2.22995
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.003,
+      "interval": [
+       -0.036,
+       0.03
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.338,
+     "detection": 0.043,
+     "early_alarms": 0.0,
+     "median_delay": 18.0
+    },
+    "cusum": {
+     "censored_delay": 11.755,
+     "detection": 0.982,
+     "early_alarms": 0.0,
+     "median_delay": 10.0
+    },
+    "ddm": {
+     "censored_delay": 34.753,
+     "detection": 0.031,
+     "early_alarms": 0.0,
+     "median_delay": 28.0
+    },
+    "lumen": {
+     "censored_delay": 12.364,
+     "detection": 0.979,
+     "early_alarms": 0.014,
+     "median_delay": 10.0
+    },
+    "page_hinkley": {
+     "censored_delay": 10.501,
+     "detection": 0.928,
+     "early_alarms": 0.027,
+     "median_delay": 7.0
+    }
+   },
+   "kind": "noisy",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 21.974,
+      "interval": [
+       21.51,
+       22.436049999999998
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.936,
+      "interval": [
+       0.92,
+       0.951
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.609,
+      "interval": [
+       -0.98005,
+       -0.20697500000000013
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.003,
+      "interval": [
+       -0.013024999999999998,
+       0.007
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 22.389,
+      "interval": [
+       21.892975,
+       22.85205
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.948,
+      "interval": [
+       0.934,
+       0.961
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.863,
+      "interval": [
+       -2.465025,
+       -1.266
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.051,
+      "interval": [
+       0.035,
+       0.067
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 30.024,
+     "detection": 0.377,
+     "early_alarms": 0.0,
+     "median_delay": 26.0
+    },
+    "ddm": {
+     "censored_delay": 34.527,
+     "detection": 0.055,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    },
+    "lumen": {
+     "censored_delay": 29.822,
+     "detection": 0.367,
+     "early_alarms": 0.006,
+     "median_delay": 24.0
+    },
+    "page_hinkley": {
+     "censored_delay": 25.055,
+     "detection": 0.443,
+     "early_alarms": 0.022,
+     "median_delay": 9.0
+    }
+   },
+   "kind": "recurring",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 5.178,
+      "interval": [
+       4.604,
+       5.745125
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.367,
+      "interval": [
+       0.337,
+       0.395
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 0.202,
+      "interval": [
+       -0.3401,
+       0.766
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.01,
+      "interval": [
+       -0.041025,
+       0.021
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 4.705,
+      "interval": [
+       4.090925,
+       5.305
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.312,
+      "interval": [
+       0.276,
+       0.346
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -4.767,
+      "interval": [
+       -5.600124999999999,
+       -3.9189000000000007
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.076,
+      "interval": [
+       -0.111,
+       -0.042
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 16.231,
+     "detection": 0.895,
+     "early_alarms": 0.0,
+     "median_delay": 9.0
+    },
+    "ddm": {
+     "censored_delay": 34.928,
+     "detection": 0.012,
+     "early_alarms": 0.0,
+     "median_delay": 30.0
+    },
+    "lumen": {
+     "censored_delay": 15.68,
+     "detection": 0.917,
+     "early_alarms": 0.011,
+     "median_delay": 10.0
+    },
+    "page_hinkley": {
+     "censored_delay": 13.23,
+     "detection": 0.839,
+     "early_alarms": 0.023,
+     "median_delay": 6.0
+    }
+   },
+   "kind": "recurring",
+   "n": 50,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 19.32,
+      "interval": [
+       18.63495,
+       19.9921
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.917,
+      "interval": [
+       0.9,
+       0.934
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 0.551,
+      "interval": [
+       -0.07107499999999999,
+       1.1500249999999999
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.022,
+      "interval": [
+       0.001,
+       0.042
+      ],
+      "outcome": "win"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 19.248,
+      "interval": [
+       18.567675,
+       19.931075
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.905,
+      "interval": [
+       0.886,
+       0.924
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.45,
+      "interval": [
+       -3.25405,
+       -1.5829250000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.078,
+      "interval": [
+       0.052,
+       0.104
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.6842105263157898,
+    2.666337028753728,
+    0.04969679854066586
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.0002423011169412348,
+      0.007205838911886531
+     ],
+     "rate": 0.002
+    },
+    "cusum": {
+     "interval": [
+      0.027028815983157983,
+      0.05178710362224592
+     ],
+     "rate": 0.038
+    },
+    "ddm": {
+     "interval": [
+      0.1994588714510428,
+      0.2521710001651627
+     ],
+     "rate": 0.225
+    },
+    "lumen": {
+     "interval": [
+      0.03214949701077785,
+      0.058620419206363295
+     ],
+     "rate": 0.044
+    },
+    "page_hinkley": {
+     "interval": [
+      0.021158171970000694,
+      0.04371508500616983
+     ],
+     "rate": 0.031
+    }
+   },
+   "kind": "none",
+   "n": 100,
+   "p0": 0.05
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 65.847,
+     "detection": 0.07,
+     "early_alarms": 0.0,
+     "median_delay": 36.0
+    },
+    "cusum": {
+     "censored_delay": 33.505,
+     "detection": 0.909,
+     "early_alarms": 0.0,
+     "median_delay": 28.0
+    },
+    "ddm": {
+     "censored_delay": 50.401,
+     "detection": 0.369,
+     "early_alarms": 0.022,
+     "median_delay": 12.0
+    },
+    "lumen": {
+     "censored_delay": 33.768,
+     "detection": 0.906,
+     "early_alarms": 0.018,
+     "median_delay": 28.0
+    },
+    "page_hinkley": {
+     "censored_delay": 39.59,
+     "detection": 0.78,
+     "early_alarms": 0.0,
+     "median_delay": 29.0
+    }
+   },
+   "kind": "sudden",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 32.079,
+      "interval": [
+       30.815925,
+       33.25005
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.836,
+      "interval": [
+       0.813,
+       0.858
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.263,
+      "interval": [
+       -1.419025,
+       0.9210999999999995
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.003,
+      "interval": [
+       -0.024,
+       0.017024999999999863
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 16.633,
+      "interval": [
+       14.5249,
+       18.729074999999998
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.537,
+      "interval": [
+       0.504,
+       0.5720249999999998
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 5.822,
+      "interval": [
+       4.399625,
+       7.2010749999999994
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.126,
+      "interval": [
+       0.099,
+       0.154
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 43.078,
+     "detection": 0.716,
+     "early_alarms": 0.0,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 13.156,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 12.0
+    },
+    "ddm": {
+     "censored_delay": 30.548,
+     "detection": 0.785,
+     "early_alarms": 0.039,
+     "median_delay": 17.0
+    },
+    "lumen": {
+     "censored_delay": 14.374,
+     "detection": 0.979,
+     "early_alarms": 0.021,
+     "median_delay": 13.0
+    },
+    "page_hinkley": {
+     "censored_delay": 16.042,
+     "detection": 0.998,
+     "early_alarms": 0.0,
+     "median_delay": 14.0
+    }
+   },
+   "kind": "sudden",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 28.704,
+      "interval": [
+       27.556849999999997,
+       29.75
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.263,
+      "interval": [
+       0.235,
+       0.29
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.218,
+      "interval": [
+       -1.7660500000000001,
+       -0.7099250000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.021,
+      "interval": [
+       -0.03,
+       -0.013
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 16.174,
+      "interval": [
+       14.512974999999999,
+       17.858324999999997
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.194,
+      "interval": [
+       0.169,
+       0.219
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 1.668,
+      "interval": [
+       1.018975,
+       2.296
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.019,
+      "interval": [
+       -0.028,
+       -0.01
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 67.322,
+     "detection": 0.032,
+     "early_alarms": 0.0,
+     "median_delay": 41.5
+    },
+    "cusum": {
+     "censored_delay": 47.109,
+     "detection": 0.841,
+     "early_alarms": 0.0,
+     "median_delay": 42.0
+    },
+    "ddm": {
+     "censored_delay": 55.69,
+     "detection": 0.308,
+     "early_alarms": 0.032,
+     "median_delay": 22.0
+    },
+    "lumen": {
+     "censored_delay": 51.041,
+     "detection": 0.711,
+     "early_alarms": 0.019,
+     "median_delay": 43.0
+    },
+    "page_hinkley": {
+     "censored_delay": 52.196,
+     "detection": 0.678,
+     "early_alarms": 0.0,
+     "median_delay": 44.0
+    }
+   },
+   "kind": "gradual",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 16.281,
+      "interval": [
+       15.30195,
+       17.235225
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.679,
+      "interval": [
+       0.649,
+       0.707
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -3.932,
+      "interval": [
+       -4.82905,
+       -2.993800000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.13,
+      "interval": [
+       -0.16,
+       -0.102
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 4.649,
+      "interval": [
+       2.83595,
+       6.394374999999998
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.403,
+      "interval": [
+       0.36,
+       0.4440249999999999
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 1.155,
+      "interval": [
+       0.156,
+       2.2233749999999977
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.033,
+      "interval": [
+       -0.001,
+       0.066
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 58.944,
+     "detection": 0.401,
+     "early_alarms": 0.0,
+     "median_delay": 41.0
+    },
+    "cusum": {
+     "censored_delay": 29.679,
+     "detection": 0.999,
+     "early_alarms": 0.0,
+     "median_delay": 29.0
+    },
+    "ddm": {
+     "censored_delay": 43.885,
+     "detection": 0.712,
+     "early_alarms": 0.028,
+     "median_delay": 36.0
+    },
+    "lumen": {
+     "censored_delay": 31.935,
+     "detection": 0.981,
+     "early_alarms": 0.018,
+     "median_delay": 30.0
+    },
+    "page_hinkley": {
+     "censored_delay": 33.299,
+     "detection": 0.989,
+     "early_alarms": 0.0,
+     "median_delay": 32.0
+    }
+   },
+   "kind": "gradual",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 27.009,
+      "interval": [
+       26.025975,
+       27.969125000000002
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.58,
+      "interval": [
+       0.55,
+       0.612
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -2.256,
+      "interval": [
+       -2.834025,
+       -1.7018750000000007
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.018,
+      "interval": [
+       -0.027,
+       -0.009
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 11.95,
+      "interval": [
+       10.343974999999999,
+       13.454025
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.269,
+      "interval": [
+       0.242,
+       0.29602499999999987
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 1.364,
+      "interval": [
+       0.712,
+       2.0610999999999993
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.008,
+      "interval": [
+       -0.018,
+       0.002
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 64.437,
+     "detection": 0.125,
+     "early_alarms": 0.0,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 34.46,
+     "detection": 0.888,
+     "early_alarms": 0.004,
+     "median_delay": 29.0
+    },
+    "ddm": {
+     "censored_delay": 46.761,
+     "detection": 0.429,
+     "early_alarms": 0.036,
+     "median_delay": 10.0
+    },
+    "lumen": {
+     "censored_delay": 36.747,
+     "detection": 0.853,
+     "early_alarms": 0.046,
+     "median_delay": 29.0
+    },
+    "page_hinkley": {
+     "censored_delay": 39.812,
+     "detection": 0.781,
+     "early_alarms": 0.003,
+     "median_delay": 30.0
+    }
+   },
+   "kind": "noisy",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 27.69,
+      "interval": [
+       26.4129,
+       28.904025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.728,
+      "interval": [
+       0.701,
+       0.755
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -2.287,
+      "interval": [
+       -3.3890499999999997,
+       -1.218825000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.035,
+      "interval": [
+       -0.057,
+       -0.013
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 10.014,
+      "interval": [
+       7.845775,
+       11.958025
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.424,
+      "interval": [
+       0.387,
+       0.46
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 3.065,
+      "interval": [
+       1.7399499999999999,
+       4.373224999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.072,
+      "interval": [
+       0.046,
+       0.098
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 42.374,
+     "detection": 0.724,
+     "early_alarms": 0.0,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 13.77,
+     "detection": 0.996,
+     "early_alarms": 0.004,
+     "median_delay": 12.0
+    },
+    "ddm": {
+     "censored_delay": 30.332,
+     "detection": 0.75,
+     "early_alarms": 0.036,
+     "median_delay": 13.0
+    },
+    "lumen": {
+     "censored_delay": 16.809,
+     "detection": 0.953,
+     "early_alarms": 0.047,
+     "median_delay": 13.0
+    },
+    "page_hinkley": {
+     "censored_delay": 16.979,
+     "detection": 0.989,
+     "early_alarms": 0.003,
+     "median_delay": 14.0
+    }
+   },
+   "kind": "noisy",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 25.565,
+      "interval": [
+       24.4329,
+       26.733175
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.229,
+      "interval": [
+       0.202,
+       0.257
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -3.039,
+      "interval": [
+       -3.8770499999999997,
+       -2.25095
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.043,
+      "interval": [
+       -0.057,
+       -0.031
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 13.523,
+      "interval": [
+       11.8609,
+       15.260024999999999
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.203,
+      "interval": [
+       0.179,
+       0.23
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 0.17,
+      "interval": [
+       -0.6580250000000001,
+       1.0080499999999997
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.036,
+      "interval": [
+       -0.049,
+       -0.02397500000000014
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 67.664,
+     "detection": 0.013,
+     "early_alarms": 0.0,
+     "median_delay": 43.0
+    },
+    "cusum": {
+     "censored_delay": 47.248,
+     "detection": 0.648,
+     "early_alarms": 0.001,
+     "median_delay": 28.5
+    },
+    "ddm": {
+     "censored_delay": 55.689,
+     "detection": 0.219,
+     "early_alarms": 0.029,
+     "median_delay": 6.0
+    },
+    "lumen": {
+     "censored_delay": 46.878,
+     "detection": 0.646,
+     "early_alarms": 0.024,
+     "median_delay": 28.0
+    },
+    "page_hinkley": {
+     "censored_delay": 53.027,
+     "detection": 0.493,
+     "early_alarms": 0.0,
+     "median_delay": 44.0
+    }
+   },
+   "kind": "recurring",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 20.786,
+      "interval": [
+       19.343875,
+       22.3081
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.633,
+      "interval": [
+       0.6029749999999999,
+       0.662
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 0.37,
+      "interval": [
+       -0.97525,
+       1.7620749999999996
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.002,
+      "interval": [
+       -0.035,
+       0.035
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 8.811,
+      "interval": [
+       6.622175,
+       11.008124999999998
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.427,
+      "interval": [
+       0.387,
+       0.466
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 6.149,
+      "interval": [
+       4.6998750000000005,
+       7.65905
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.153,
+      "interval": [
+       0.119,
+       0.189
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 62.148,
+     "detection": 0.161,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    },
+    "cusum": {
+     "censored_delay": 15.618,
+     "detection": 0.995,
+     "early_alarms": 0.0,
+     "median_delay": 12.0
+    },
+    "ddm": {
+     "censored_delay": 39.098,
+     "detection": 0.549,
+     "early_alarms": 0.029,
+     "median_delay": 12.0
+    },
+    "lumen": {
+     "censored_delay": 16.782,
+     "detection": 0.975,
+     "early_alarms": 0.024,
+     "median_delay": 13.0
+    },
+    "page_hinkley": {
+     "censored_delay": 21.463,
+     "detection": 0.945,
+     "early_alarms": 0.0,
+     "median_delay": 13.0
+    }
+   },
+   "kind": "recurring",
+   "n": 100,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 45.366,
+      "interval": [
+       44.187975,
+       46.54015
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.814,
+      "interval": [
+       0.789,
+       0.838
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.164,
+      "interval": [
+       -2.116,
+       -0.20290000000000055
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.02,
+      "interval": [
+       -0.031,
+       -0.01
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 22.316,
+      "interval": [
+       20.34885,
+       24.391049999999996
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.426,
+      "interval": [
+       0.395975,
+       0.457
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 4.681,
+      "interval": [
+       3.46395,
+       5.9091249999999995
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.03,
+      "interval": [
+       0.015975000000000003,
+       0.044
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.6842105263157898,
+    2.666337028753728,
+    0.04969679854066586
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.00480551069131252,
+      0.018313243055217754
+     ],
+     "rate": 0.01
+    },
+    "cusum": {
+     "interval": [
+      0.006215525559582602,
+      0.020867679591447086
+     ],
+     "rate": 0.012
+    },
+    "ddm": {
+     "interval": [
+      0.18228090285765575,
+      0.23345695036960024
+     ],
+     "rate": 0.207
+    },
+    "lumen": {
+     "interval": [
+      0.0347350622664635,
+      0.06201263069351626
+     ],
+     "rate": 0.047
+    },
+    "page_hinkley": {
+     "interval": [
+      0.023658648107357294,
+      0.047189438615987456
+     ],
+     "rate": 0.034
+    }
+   },
+   "kind": "none",
+   "n": 200,
+   "p0": 0.05
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 97.343,
+     "detection": 0.54,
+     "early_alarms": 0.0,
+     "median_delay": 74.0
+    },
+    "cusum": {
+     "censored_delay": 51.722,
+     "detection": 0.92,
+     "early_alarms": 0.001,
+     "median_delay": 37.0
+    },
+    "ddm": {
+     "censored_delay": 102.878,
+     "detection": 0.388,
+     "early_alarms": 0.186,
+     "median_delay": 44.0
+    },
+    "lumen": {
+     "censored_delay": 48.297,
+     "detection": 0.963,
+     "early_alarms": 0.028,
+     "median_delay": 41.0
+    },
+    "page_hinkley": {
+     "censored_delay": 51.194,
+     "detection": 0.952,
+     "early_alarms": 0.0,
+     "median_delay": 39.0
+    }
+   },
+   "kind": "sudden",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 49.046,
+      "interval": [
+       46.272800000000004,
+       51.723425
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.423,
+      "interval": [
+       0.39,
+       0.4530249999999999
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 3.425,
+      "interval": [
+       1.062,
+       5.767174999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.043,
+      "interval": [
+       0.024,
+       0.062
+      ],
+      "outcome": "win"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 54.581,
+      "interval": [
+       51.054875,
+       58.015025
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.575,
+      "interval": [
+       0.543,
+       0.607
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 2.897,
+      "interval": [
+       0.724675,
+       5.0840499999999995
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.011,
+      "interval": [
+       -0.003,
+       0.025
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 36.824,
+     "detection": 0.997,
+     "early_alarms": 0.0,
+     "median_delay": 34.0
+    },
+    "cusum": {
+     "censored_delay": 14.713,
+     "detection": 0.999,
+     "early_alarms": 0.001,
+     "median_delay": 13.0
+    },
+    "ddm": {
+     "censored_delay": 52.937,
+     "detection": 0.801,
+     "early_alarms": 0.18,
+     "median_delay": 26.0
+    },
+    "lumen": {
+     "censored_delay": 20.158,
+     "detection": 0.972,
+     "early_alarms": 0.028,
+     "median_delay": 16.0
+    },
+    "page_hinkley": {
+     "censored_delay": 18.989,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 17.0
+    }
+   },
+   "kind": "sudden",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 16.666,
+      "interval": [
+       15.286975,
+       18.103025000000002
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.025,
+      "interval": [
+       -0.035,
+       -0.016
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -5.445,
+      "interval": [
+       -6.794225,
+       -4.2359
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.027,
+      "interval": [
+       -0.038,
+       -0.017
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 32.779,
+      "interval": [
+       29.9736,
+       35.740725
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.171,
+      "interval": [
+       0.146,
+       0.198
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.169,
+      "interval": [
+       -2.4552,
+       0.05922499999999877
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.028,
+      "interval": [
+       -0.038,
+       -0.019
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 117.826,
+     "detection": 0.343,
+     "early_alarms": 0.0,
+     "median_delay": 80.0
+    },
+    "cusum": {
+     "censored_delay": 86.145,
+     "detection": 0.88,
+     "early_alarms": 0.002,
+     "median_delay": 77.0
+    },
+    "ddm": {
+     "censored_delay": 119.387,
+     "detection": 0.287,
+     "early_alarms": 0.177,
+     "median_delay": 85.0
+    },
+    "lumen": {
+     "censored_delay": 88.986,
+     "detection": 0.881,
+     "early_alarms": 0.036,
+     "median_delay": 81.0
+    },
+    "page_hinkley": {
+     "censored_delay": 83.277,
+     "detection": 0.894,
+     "early_alarms": 0.001,
+     "median_delay": 75.0
+    }
+   },
+   "kind": "gradual",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 28.84,
+      "interval": [
+       26.4846,
+       31.162125
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.538,
+      "interval": [
+       0.504975,
+       0.572
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -2.841,
+      "interval": [
+       -4.787325,
+       -0.6997000000000015
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.001,
+      "interval": [
+       -0.021,
+       0.026
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 30.401,
+      "interval": [
+       27.5587,
+       33.00345
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.594,
+      "interval": [
+       0.56,
+       0.626
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -5.709,
+      "interval": [
+       -7.814375,
+       -3.668975
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.013,
+      "interval": [
+       -0.035,
+       0.01
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 69.089,
+     "detection": 0.972,
+     "early_alarms": 0.0,
+     "median_delay": 66.0
+    },
+    "cusum": {
+     "censored_delay": 47.592,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 47.0
+    },
+    "ddm": {
+     "censored_delay": 85.417,
+     "detection": 0.773,
+     "early_alarms": 0.18,
+     "median_delay": 70.0
+    },
+    "lumen": {
+     "censored_delay": 52.782,
+     "detection": 0.968,
+     "early_alarms": 0.032,
+     "median_delay": 51.0
+    },
+    "page_hinkley": {
+     "censored_delay": 50.273,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 49.0
+    }
+   },
+   "kind": "gradual",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 16.307,
+      "interval": [
+       14.536850000000001,
+       17.999174999999997
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.004,
+      "interval": [
+       -0.019,
+       0.01
+      ],
+      "outcome": "tie"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -5.19,
+      "interval": [
+       -6.483124999999999,
+       -3.949800000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.032,
+      "interval": [
+       -0.043,
+       -0.021
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 32.635,
+      "interval": [
+       30.0389,
+       35.1592
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.195,
+      "interval": [
+       0.168,
+       0.223
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -2.509,
+      "interval": [
+       -3.831175,
+       -1.1888500000000009
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.032,
+      "interval": [
+       -0.043,
+       -0.021
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 90.494,
+     "detection": 0.632,
+     "early_alarms": 0.0,
+     "median_delay": 73.0
+    },
+    "cusum": {
+     "censored_delay": 52.36,
+     "detection": 0.924,
+     "early_alarms": 0.009,
+     "median_delay": 38.0
+    },
+    "ddm": {
+     "censored_delay": 101.389,
+     "detection": 0.381,
+     "early_alarms": 0.229,
+     "median_delay": 39.0
+    },
+    "lumen": {
+     "censored_delay": 55.247,
+     "detection": 0.916,
+     "early_alarms": 0.066,
+     "median_delay": 44.0
+    },
+    "page_hinkley": {
+     "censored_delay": 54.28,
+     "detection": 0.92,
+     "early_alarms": 0.004,
+     "median_delay": 41.0
+    }
+   },
+   "kind": "noisy",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 35.247,
+      "interval": [
+       32.444925,
+       38.133225
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.284,
+      "interval": [
+       0.251975,
+       0.317
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -2.887,
+      "interval": [
+       -5.3126500000000005,
+       -0.5419750000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.008,
+      "interval": [
+       -0.03,
+       0.012
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 46.142,
+      "interval": [
+       42.61885,
+       49.500025
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.535,
+      "interval": [
+       0.504,
+       0.566
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.967,
+      "interval": [
+       -3.3633,
+       1.330025
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.004,
+      "interval": [
+       -0.023,
+       0.014
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 36.242,
+     "detection": 0.997,
+     "early_alarms": 0.001,
+     "median_delay": 34.0
+    },
+    "cusum": {
+     "censored_delay": 15.786,
+     "detection": 0.987,
+     "early_alarms": 0.013,
+     "median_delay": 13.0
+    },
+    "ddm": {
+     "censored_delay": 58.171,
+     "detection": 0.738,
+     "early_alarms": 0.226,
+     "median_delay": 25.0
+    },
+    "lumen": {
+     "censored_delay": 25.849,
+     "detection": 0.929,
+     "early_alarms": 0.071,
+     "median_delay": 16.0
+    },
+    "page_hinkley": {
+     "censored_delay": 19.528,
+     "detection": 0.993,
+     "early_alarms": 0.007,
+     "median_delay": 16.0
+    }
+   },
+   "kind": "noisy",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 10.393,
+      "interval": [
+       8.370650000000001,
+       12.339549999999997
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.068,
+      "interval": [
+       -0.084,
+       -0.05297500000000013
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -10.063,
+      "interval": [
+       -11.974075000000001,
+       -8.128675000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.058,
+      "interval": [
+       -0.074,
+       -0.042
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 32.322,
+      "interval": [
+       29.195400000000003,
+       35.770525
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.191,
+      "interval": [
+       0.162,
+       0.22202499999999986
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -6.321,
+      "interval": [
+       -8.234425,
+       -4.541825000000006
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.064,
+      "interval": [
+       -0.08,
+       -0.048
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 121.334,
+     "detection": 0.191,
+     "early_alarms": 0.0,
+     "median_delay": 43.0
+    },
+    "cusum": {
+     "censored_delay": 70.836,
+     "detection": 0.769,
+     "early_alarms": 0.001,
+     "median_delay": 33.0
+    },
+    "ddm": {
+     "censored_delay": 114.19,
+     "detection": 0.22,
+     "early_alarms": 0.184,
+     "median_delay": 30.0
+    },
+    "lumen": {
+     "censored_delay": 69.676,
+     "detection": 0.796,
+     "early_alarms": 0.045,
+     "median_delay": 34.0
+    },
+    "page_hinkley": {
+     "censored_delay": 74.299,
+     "detection": 0.759,
+     "early_alarms": 0.002,
+     "median_delay": 37.0
+    }
+   },
+   "kind": "recurring",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 51.658,
+      "interval": [
+       48.560075,
+       54.81589999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.605,
+      "interval": [
+       0.573,
+       0.637
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 1.16,
+      "interval": [
+       -1.903275,
+       4.179025
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.027,
+      "interval": [
+       -0.002,
+       0.056
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 44.514,
+      "interval": [
+       40.861425000000004,
+       48.156375
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.576,
+      "interval": [
+       0.542,
+       0.609
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 4.623,
+      "interval": [
+       1.224525,
+       7.882549999999997
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.037,
+      "interval": [
+       0.007,
+       0.066
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 51.594,
+     "detection": 0.855,
+     "early_alarms": 0.0,
+     "median_delay": 34.0
+    },
+    "cusum": {
+     "censored_delay": 15.313,
+     "detection": 0.997,
+     "early_alarms": 0.003,
+     "median_delay": 14.0
+    },
+    "ddm": {
+     "censored_delay": 65.762,
+     "detection": 0.663,
+     "early_alarms": 0.161,
+     "median_delay": 23.0
+    },
+    "lumen": {
+     "censored_delay": 22.164,
+     "detection": 0.958,
+     "early_alarms": 0.042,
+     "median_delay": 16.0
+    },
+    "page_hinkley": {
+     "censored_delay": 20.746,
+     "detection": 0.999,
+     "early_alarms": 0.0,
+     "median_delay": 18.0
+    }
+   },
+   "kind": "recurring",
+   "n": 200,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 29.43,
+      "interval": [
+       26.718825000000002,
+       32.090225000000004
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.103,
+      "interval": [
+       0.079,
+       0.127
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -6.851,
+      "interval": [
+       -8.57005,
+       -5.27695
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.039,
+      "interval": [
+       -0.053,
+       -0.027
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 43.598,
+      "interval": [
+       40.22275,
+       47.04615
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.295,
+      "interval": [
+       0.266,
+       0.324
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.418,
+      "interval": [
+       -3.0413,
+       0.20502499999999985
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.041,
+      "interval": [
+       -0.055,
+       -0.029
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.6842105263157898,
+    2.666337028753728,
+    0.04969679854066586
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.014634582325470546,
+      0.03431233761284602
+     ],
+     "rate": 0.023
+    },
+    "cusum": {
+     "interval": [
+      0.023658648107357294,
+      0.047189438615987456
+     ],
+     "rate": 0.034
+    },
+    "ddm": {
+     "interval": [
+      0.19659092626397978,
+      0.24905691838148414
+     ],
+     "rate": 0.222
+    },
+    "lumen": {
+     "interval": [
+      0.027877148795141693,
+      0.05293093578575281
+     ],
+     "rate": 0.039
+    },
+    "page_hinkley": {
+     "interval": [
+      0.006215525559582602,
+      0.020867679591447086
+     ],
+     "rate": 0.012
+    }
+   },
+   "kind": "none",
+   "n": 400,
+   "p0": 0.05
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 123.67,
+     "detection": 0.889,
+     "early_alarms": 0.0,
+     "median_delay": 102.0
+    },
+    "cusum": {
+     "censored_delay": 59.218,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 54.0
+    },
+    "ddm": {
+     "censored_delay": 185.169,
+     "detection": 0.521,
+     "early_alarms": 0.224,
+     "median_delay": 93.0
+    },
+    "lumen": {
+     "censored_delay": 74.392,
+     "detection": 0.959,
+     "early_alarms": 0.041,
+     "median_delay": 60.0
+    },
+    "page_hinkley": {
+     "censored_delay": 81.193,
+     "detection": 0.99,
+     "early_alarms": 0.0,
+     "median_delay": 71.0
+    }
+   },
+   "kind": "sudden",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 49.278,
+      "interval": [
+       44.881,
+       53.722975
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.07,
+      "interval": [
+       0.051,
+       0.09
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -15.174,
+      "interval": [
+       -18.095074999999998,
+       -12.41775
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.041,
+      "interval": [
+       -0.053,
+       -0.029
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 110.777,
+      "interval": [
+       104.7378,
+       116.67654999999999
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.438,
+      "interval": [
+       0.408,
+       0.469
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 6.801,
+      "interval": [
+       3.49985,
+       10.27615
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.031,
+      "interval": [
+       -0.043,
+       -0.019
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 37.031,
+     "detection": 0.999,
+     "early_alarms": 0.001,
+     "median_delay": 38.0
+    },
+    "cusum": {
+     "censored_delay": 22.14,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 21.5
+    },
+    "ddm": {
+     "censored_delay": 90.919,
+     "detection": 0.794,
+     "early_alarms": 0.204,
+     "median_delay": 41.0
+    },
+    "lumen": {
+     "censored_delay": 35.027,
+     "detection": 0.955,
+     "early_alarms": 0.045,
+     "median_delay": 23.0
+    },
+    "page_hinkley": {
+     "censored_delay": 28.949,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    }
+   },
+   "kind": "sudden",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.004,
+      "interval": [
+       -1.3777249999999999,
+       5.125174999999999
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.044,
+      "interval": [
+       -0.057,
+       -0.032
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -12.887,
+      "interval": [
+       -16.0941,
+       -9.864975000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.045,
+      "interval": [
+       -0.058,
+       -0.033
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 55.892,
+      "interval": [
+       49.4843,
+       62.597925
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.161,
+      "interval": [
+       0.132975,
+       0.192
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -6.078,
+      "interval": [
+       -9.255500000000001,
+       -3.1746750000000015
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.045,
+      "interval": [
+       -0.058,
+       -0.033
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 187.239,
+     "detection": 0.718,
+     "early_alarms": 0.0,
+     "median_delay": 151.0
+    },
+    "cusum": {
+     "censored_delay": 124.273,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 123.0
+    },
+    "ddm": {
+     "censored_delay": 231.414,
+     "detection": 0.39,
+     "early_alarms": 0.219,
+     "median_delay": 173.5
+    },
+    "lumen": {
+     "censored_delay": 158.872,
+     "detection": 0.942,
+     "early_alarms": 0.045,
+     "median_delay": 150.0
+    },
+    "page_hinkley": {
+     "censored_delay": 148.007,
+     "detection": 0.98,
+     "early_alarms": 0.0,
+     "median_delay": 141.0
+    }
+   },
+   "kind": "gradual",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 28.367,
+      "interval": [
+       23.727825000000003,
+       33.028099999999995
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.224,
+      "interval": [
+       0.194,
+       0.255
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -34.599,
+      "interval": [
+       -37.414025,
+       -31.914
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.058,
+      "interval": [
+       -0.072,
+       -0.044
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 72.542,
+      "interval": [
+       67.847375,
+       77.125225
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.552,
+      "interval": [
+       0.521,
+       0.585
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -10.865,
+      "interval": [
+       -13.95995,
+       -7.72895
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.038,
+      "interval": [
+       -0.053,
+       -0.023
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 105.874,
+     "detection": 0.999,
+     "early_alarms": 0.001,
+     "median_delay": 105.0
+    },
+    "cusum": {
+     "censored_delay": 78.037,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 78.0
+    },
+    "ddm": {
+     "censored_delay": 155.785,
+     "detection": 0.783,
+     "early_alarms": 0.211,
+     "median_delay": 124.0
+    },
+    "lumen": {
+     "censored_delay": 97.232,
+     "detection": 0.951,
+     "early_alarms": 0.049,
+     "median_delay": 90.0
+    },
+    "page_hinkley": {
+     "censored_delay": 89.752,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 90.0
+    }
+   },
+   "kind": "gradual",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 8.642,
+      "interval": [
+       5.937975,
+       11.36115
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.048,
+      "interval": [
+       -0.062,
+       -0.035
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -19.195,
+      "interval": [
+       -21.773325,
+       -16.757925
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.049,
+      "interval": [
+       -0.063,
+       -0.036
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 58.553,
+      "interval": [
+       53.82515,
+       63.202524999999994
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.168,
+      "interval": [
+       0.138,
+       0.198
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -7.48,
+      "interval": [
+       -9.934474999999999,
+       -5.055450000000003
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.049,
+      "interval": [
+       -0.063,
+       -0.036
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 116.389,
+     "detection": 0.906,
+     "early_alarms": 0.001,
+     "median_delay": 88.5
+    },
+    "cusum": {
+     "censored_delay": 60.51,
+     "detection": 0.996,
+     "early_alarms": 0.001,
+     "median_delay": 53.0
+    },
+    "ddm": {
+     "censored_delay": 193.422,
+     "detection": 0.457,
+     "early_alarms": 0.305,
+     "median_delay": 90.0
+    },
+    "lumen": {
+     "censored_delay": 88.409,
+     "detection": 0.904,
+     "early_alarms": 0.095,
+     "median_delay": 61.0
+    },
+    "page_hinkley": {
+     "censored_delay": 84.412,
+     "detection": 0.981,
+     "early_alarms": 0.001,
+     "median_delay": 68.0
+    }
+   },
+   "kind": "noisy",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 27.98,
+      "interval": [
+       22.923325000000002,
+       33.049275
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.002,
+      "interval": [
+       -0.025,
+       0.021
+      ],
+      "outcome": "tie"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -27.899,
+      "interval": [
+       -31.87475,
+       -24.0399
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.092,
+      "interval": [
+       -0.111,
+       -0.074
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 105.013,
+      "interval": [
+       98.58855,
+       111.451825
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.447,
+      "interval": [
+       0.414,
+       0.479
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -3.997,
+      "interval": [
+       -7.9944,
+       -0.08552500000000259
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.077,
+      "interval": [
+       -0.096,
+       -0.06
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 36.462,
+     "detection": 0.993,
+     "early_alarms": 0.007,
+     "median_delay": 32.0
+    },
+    "cusum": {
+     "censored_delay": 22.119,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 21.0
+    },
+    "ddm": {
+     "censored_delay": 110.612,
+     "detection": 0.701,
+     "early_alarms": 0.296,
+     "median_delay": 36.0
+    },
+    "lumen": {
+     "censored_delay": 44.059,
+     "detection": 0.922,
+     "early_alarms": 0.078,
+     "median_delay": 24.0
+    },
+    "page_hinkley": {
+     "censored_delay": 29.08,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 26.0
+    }
+   },
+   "kind": "noisy",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -7.597,
+      "interval": [
+       -11.6005,
+       -3.7148750000000006
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.071,
+      "interval": [
+       -0.088,
+       -0.055
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -21.94,
+      "interval": [
+       -25.99435,
+       -18.155700000000007
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.078,
+      "interval": [
+       -0.095,
+       -0.062
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 66.553,
+      "interval": [
+       58.8989,
+       73.8524
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.221,
+      "interval": [
+       0.187,
+       0.254
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -14.979,
+      "interval": [
+       -18.818325,
+       -11.265625000000007
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.078,
+      "interval": [
+       -0.095,
+       -0.062
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 177.453,
+     "detection": 0.531,
+     "early_alarms": 0.0,
+     "median_delay": 86.0
+    },
+    "cusum": {
+     "censored_delay": 70.498,
+     "detection": 0.99,
+     "early_alarms": 0.0,
+     "median_delay": 54.0
+    },
+    "ddm": {
+     "censored_delay": 212.771,
+     "detection": 0.304,
+     "early_alarms": 0.225,
+     "median_delay": 63.0
+    },
+    "lumen": {
+     "censored_delay": 98.654,
+     "detection": 0.925,
+     "early_alarms": 0.038,
+     "median_delay": 59.0
+    },
+    "page_hinkley": {
+     "censored_delay": 112.877,
+     "detection": 0.89,
+     "early_alarms": 0.0,
+     "median_delay": 65.0
+    }
+   },
+   "kind": "recurring",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 78.799,
+      "interval": [
+       72.231875,
+       85.42629999999998
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.394,
+      "interval": [
+       0.359,
+       0.427
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -28.156,
+      "interval": [
+       -32.999525000000006,
+       -23.302450000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.065,
+      "interval": [
+       -0.083,
+       -0.048
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 114.117,
+      "interval": [
+       106.66795,
+       121.432625
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.621,
+      "interval": [
+       0.589,
+       0.652
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 14.223,
+      "interval": [
+       8.207975,
+       20.610049999999998
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.035,
+      "interval": [
+       0.013,
+       0.056
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 37.496,
+     "detection": 0.999,
+     "early_alarms": 0.001,
+     "median_delay": 37.0
+    },
+    "cusum": {
+     "censored_delay": 22.171,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 21.0
+    },
+    "ddm": {
+     "censored_delay": 100.93,
+     "detection": 0.75,
+     "early_alarms": 0.226,
+     "median_delay": 37.0
+    },
+    "lumen": {
+     "censored_delay": 35.49,
+     "detection": 0.954,
+     "early_alarms": 0.046,
+     "median_delay": 23.0
+    },
+    "page_hinkley": {
+     "censored_delay": 29.207,
+     "detection": 0.999,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    }
+   },
+   "kind": "recurring",
+   "n": 400,
+   "p0": 0.05,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.006,
+      "interval": [
+       -1.460025,
+       5.1942499999999985
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.045,
+      "interval": [
+       -0.058,
+       -0.032
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -13.319,
+      "interval": [
+       -16.578225,
+       -10.133150000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.046,
+      "interval": [
+       -0.059,
+       -0.033
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 65.44,
+      "interval": [
+       58.232949999999995,
+       72.470175
+      ],
+      "outcome": "over budget"
+     },
+     "detection": {
+      "difference": 0.204,
+      "interval": [
+       0.173,
+       0.235
+      ],
+      "outcome": "over budget"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -6.283,
+      "interval": [
+       -9.41935,
+       -3.2637000000000014
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.045,
+      "interval": [
+       -0.058,
+       -0.033
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.777777777777778,
+    2.647595417545275,
+    0.04894591299092977
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.0,
+      0.003682083897274424
+     ],
+     "rate": 0.0
+    },
+    "cusum": {
+     "interval": [
+      0.017052786345175264,
+      0.037865122478706326
+     ],
+     "rate": 0.026
+    },
+    "ddm": {
+     "interval": [
+      0.0,
+      0.003682083897274424
+     ],
+     "rate": 0.0
+    },
+    "lumen": {
+     "interval": [
+      0.009933512592851912,
+      0.027079496865098918
+     ],
+     "rate": 0.017
+    },
+    "page_hinkley": {
+     "interval": [
+      0.013837414172030549,
+      0.033119664515197655
+     ],
+     "rate": 0.022
+    }
+   },
+   "kind": "none",
+   "n": 15,
+   "p0": 0.1
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 10.46,
+     "detection": 0.138,
+     "early_alarms": 0.0,
+     "median_delay": 7.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.621,
+     "detection": 0.092,
+     "early_alarms": 0.002,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 10.534,
+     "detection": 0.117,
+     "early_alarms": 0.0,
+     "median_delay": 7.0
+    }
+   },
+   "kind": "sudden",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.379,
+      "interval": [
+       0.292975,
+       0.47102499999999986
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.092,
+      "interval": [
+       0.075,
+       0.11
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.161,
+      "interval": [
+       -0.271,
+       -0.044
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.046,
+      "interval": [
+       -0.068,
+       -0.023
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.379,
+      "interval": [
+       0.292975,
+       0.47102499999999986
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.092,
+      "interval": [
+       0.075,
+       0.11
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.087,
+      "interval": [
+       -0.195,
+       0.029024999999999863
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.025,
+      "interval": [
+       -0.047,
+       -0.001
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 8.537,
+     "detection": 0.552,
+     "early_alarms": 0.0,
+     "median_delay": 6.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 9.248,
+     "detection": 0.479,
+     "early_alarms": 0.008,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 8.735,
+     "detection": 0.502,
+     "early_alarms": 0.0,
+     "median_delay": 6.0
+    }
+   },
+   "kind": "sudden",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 1.752,
+      "interval": [
+       1.6039750000000002,
+       1.9060249999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.479,
+      "interval": [
+       0.448,
+       0.51
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.711,
+      "interval": [
+       -0.8860250000000001,
+       -0.5349750000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.073,
+      "interval": [
+       -0.106,
+       -0.04
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 1.752,
+      "interval": [
+       1.6039750000000002,
+       1.9060249999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.479,
+      "interval": [
+       0.448,
+       0.51
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.513,
+      "interval": [
+       -0.688,
+       -0.327
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.023,
+      "interval": [
+       -0.057,
+       0.01
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 10.574,
+     "detection": 0.127,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.844,
+     "detection": 0.05,
+     "early_alarms": 0.007,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 10.628,
+     "detection": 0.109,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    }
+   },
+   "kind": "gradual",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.156,
+      "interval": [
+       0.109,
+       0.21
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.05,
+      "interval": [
+       0.037,
+       0.064
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.27,
+      "interval": [
+       -0.352025,
+       -0.185
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.077,
+      "interval": [
+       -0.098,
+       -0.056
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.156,
+      "interval": [
+       0.109,
+       0.21
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.05,
+      "interval": [
+       0.037,
+       0.064
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.216,
+      "interval": [
+       -0.297025,
+       -0.13597500000000015
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.059,
+      "interval": [
+       -0.079025,
+       -0.039
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 9.594,
+     "detection": 0.44,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.286,
+     "detection": 0.266,
+     "early_alarms": 0.002,
+     "median_delay": 9.0
+    },
+    "page_hinkley": {
+     "censored_delay": 9.748,
+     "detection": 0.388,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    }
+   },
+   "kind": "gradual",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.714,
+      "interval": [
+       0.622,
+       0.8090249999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.266,
+      "interval": [
+       0.239,
+       0.29402499999999987
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.692,
+      "interval": [
+       -0.812,
+       -0.571
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.174,
+      "interval": [
+       -0.209,
+       -0.141
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.714,
+      "interval": [
+       0.622,
+       0.8090249999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.266,
+      "interval": [
+       0.239,
+       0.29402499999999987
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.538,
+      "interval": [
+       -0.6640250000000001,
+       -0.4099750000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.122,
+      "interval": [
+       -0.158,
+       -0.085
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 10.289,
+     "detection": 0.184,
+     "early_alarms": 0.0,
+     "median_delay": 7.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.516,
+     "detection": 0.113,
+     "early_alarms": 0.005,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 10.346,
+     "detection": 0.171,
+     "early_alarms": 0.0,
+     "median_delay": 7.0
+    }
+   },
+   "kind": "noisy",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.484,
+      "interval": [
+       0.384,
+       0.588
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.113,
+      "interval": [
+       0.095,
+       0.13202499999999986
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.227,
+      "interval": [
+       -0.346,
+       -0.10197500000000013
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.071,
+      "interval": [
+       -0.097,
+       -0.046
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.484,
+      "interval": [
+       0.384,
+       0.588
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.113,
+      "interval": [
+       0.095,
+       0.13202499999999986
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.17,
+      "interval": [
+       -0.288025,
+       -0.044
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.058,
+      "interval": [
+       -0.084,
+       -0.032
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 8.286,
+     "detection": 0.576,
+     "early_alarms": 0.0,
+     "median_delay": 6.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 8.985,
+     "detection": 0.485,
+     "early_alarms": 0.009,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 8.522,
+     "detection": 0.525,
+     "early_alarms": 0.0,
+     "median_delay": 6.0
+    }
+   },
+   "kind": "noisy",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.015,
+      "interval": [
+       1.839,
+       2.198
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.485,
+      "interval": [
+       0.454,
+       0.517
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.699,
+      "interval": [
+       -0.89105,
+       -0.503
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.091,
+      "interval": [
+       -0.126,
+       -0.057
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 2.015,
+      "interval": [
+       1.839,
+       2.198
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.485,
+      "interval": [
+       0.454,
+       0.517
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.463,
+      "interval": [
+       -0.6700250000000001,
+       -0.2599750000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.04,
+      "interval": [
+       -0.076,
+       -0.004
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 10.759,
+     "detection": 0.064,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.784,
+     "detection": 0.049,
+     "early_alarms": 0.001,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 10.772,
+     "detection": 0.058,
+     "early_alarms": 0.0,
+     "median_delay": 7.0
+    }
+   },
+   "kind": "recurring",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.216,
+      "interval": [
+       0.151,
+       0.29202499999999987
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.049,
+      "interval": [
+       0.036,
+       0.063
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.025,
+      "interval": [
+       -0.112025,
+       0.072
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.015,
+      "interval": [
+       -0.032,
+       0.001
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.216,
+      "interval": [
+       0.151,
+       0.29202499999999987
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.049,
+      "interval": [
+       0.036,
+       0.063
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.012,
+      "interval": [
+       -0.103,
+       0.082
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.009,
+      "interval": [
+       -0.026,
+       0.007
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 9.871,
+     "detection": 0.279,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    },
+    "ddm": {
+     "censored_delay": 11.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "lumen": {
+     "censored_delay": 10.155,
+     "detection": 0.202,
+     "early_alarms": 0.005,
+     "median_delay": 8.0
+    },
+    "page_hinkley": {
+     "censored_delay": 9.955,
+     "detection": 0.246,
+     "early_alarms": 0.0,
+     "median_delay": 8.0
+    }
+   },
+   "kind": "recurring",
+   "n": 15,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.845,
+      "interval": [
+       0.7169749999999999,
+       0.974
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.202,
+      "interval": [
+       0.178,
+       0.227
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.284,
+      "interval": [
+       -0.445,
+       -0.121
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.077,
+      "interval": [
+       -0.108,
+       -0.047
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.845,
+      "interval": [
+       0.7169749999999999,
+       0.974
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.202,
+      "interval": [
+       0.178,
+       0.227
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.2,
+      "interval": [
+       -0.364025,
+       -0.037
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.044,
+      "interval": [
+       -0.075,
+       -0.014
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.777777777777778,
+    2.647595417545275,
+    0.04894591299092977
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.0,
+      0.003682083897274424
+     ],
+     "rate": 0.0
+    },
+    "cusum": {
+     "interval": [
+      0.01950593732408379,
+      0.0413847191161949
+     ],
+     "rate": 0.029
+    },
+    "ddm": {
+     "interval": [
+      0.033871498547796364,
+      0.06088355271413093
+     ],
+     "rate": 0.046
+    },
+    "lumen": {
+     "interval": [
+      0.03214949701077785,
+      0.058620419206363295
+     ],
+     "rate": 0.044
+    },
+    "page_hinkley": {
+     "interval": [
+      0.01950593732408379,
+      0.0413847191161949
+     ],
+     "rate": 0.029
+    }
+   },
+   "kind": "none",
+   "n": 50,
+   "p0": 0.1
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 30.464,
+     "detection": 0.3,
+     "early_alarms": 0.0,
+     "median_delay": 20.0
+    },
+    "ddm": {
+     "censored_delay": 34.764,
+     "detection": 0.02,
+     "early_alarms": 0.0,
+     "median_delay": 23.0
+    },
+    "lumen": {
+     "censored_delay": 30.69,
+     "detection": 0.276,
+     "early_alarms": 0.017,
+     "median_delay": 20.0
+    },
+    "page_hinkley": {
+     "censored_delay": 30.402,
+     "detection": 0.268,
+     "early_alarms": 0.006,
+     "median_delay": 18.0
+    }
+   },
+   "kind": "sudden",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 4.31,
+      "interval": [
+       3.770975,
+       4.827199999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.276,
+      "interval": [
+       0.247,
+       0.304
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.226,
+      "interval": [
+       -0.84,
+       0.3660249999999999
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.024,
+      "interval": [
+       -0.058,
+       0.009
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 4.074,
+      "interval": [
+       3.523975,
+       4.615
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.256,
+      "interval": [
+       0.226,
+       0.285
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.288,
+      "interval": [
+       -0.96805,
+       0.3730249999999999
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.008,
+      "interval": [
+       -0.026,
+       0.042
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.697,
+     "detection": 0.019,
+     "early_alarms": 0.0,
+     "median_delay": 19.0
+    },
+    "cusum": {
+     "censored_delay": 16.132,
+     "detection": 0.904,
+     "early_alarms": 0.001,
+     "median_delay": 12.0
+    },
+    "ddm": {
+     "censored_delay": 34.938,
+     "detection": 0.012,
+     "early_alarms": 0.0,
+     "median_delay": 32.0
+    },
+    "lumen": {
+     "censored_delay": 17.267,
+     "detection": 0.918,
+     "early_alarms": 0.022,
+     "median_delay": 15.0
+    },
+    "page_hinkley": {
+     "censored_delay": 17.069,
+     "detection": 0.828,
+     "early_alarms": 0.005,
+     "median_delay": 12.0
+    }
+   },
+   "kind": "sudden",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 17.43,
+      "interval": [
+       16.8569,
+       17.993074999999997
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.899,
+      "interval": [
+       0.88,
+       0.917
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.135,
+      "interval": [
+       -1.74605,
+       -0.5079750000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.014,
+      "interval": [
+       -0.007,
+       0.035
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 17.671,
+      "interval": [
+       17.083975,
+       18.26205
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.906,
+      "interval": [
+       0.887,
+       0.924
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.198,
+      "interval": [
+       -0.9361,
+       0.5481749999999991
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.09,
+      "interval": [
+       0.062,
+       0.116
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.983,
+     "detection": 0.001,
+     "early_alarms": 0.0,
+     "median_delay": 18.0
+    },
+    "cusum": {
+     "censored_delay": 32.377,
+     "detection": 0.229,
+     "early_alarms": 0.001,
+     "median_delay": 24.0
+    },
+    "ddm": {
+     "censored_delay": 34.553,
+     "detection": 0.034,
+     "early_alarms": 0.0,
+     "median_delay": 18.5
+    },
+    "lumen": {
+     "censored_delay": 33.201,
+     "detection": 0.15,
+     "early_alarms": 0.01,
+     "median_delay": 23.0
+    },
+    "page_hinkley": {
+     "censored_delay": 32.774,
+     "detection": 0.168,
+     "early_alarms": 0.004,
+     "median_delay": 22.0
+    }
+   },
+   "kind": "gradual",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 1.782,
+      "interval": [
+       1.464,
+       2.1190749999999996
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.149,
+      "interval": [
+       0.128,
+       0.171
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.824,
+      "interval": [
+       -1.219025,
+       -0.423
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.079,
+      "interval": [
+       -0.108,
+       -0.051
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 1.352,
+      "interval": [
+       0.9759749999999999,
+       1.7430749999999997
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.116,
+      "interval": [
+       0.091,
+       0.142
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.427,
+      "interval": [
+       -0.85605,
+       0.007074999999999591
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.018,
+      "interval": [
+       -0.047,
+       0.01
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.979,
+     "detection": 0.005,
+     "early_alarms": 0.0,
+     "median_delay": 32.0
+    },
+    "cusum": {
+     "censored_delay": 22.802,
+     "detection": 0.842,
+     "early_alarms": 0.0,
+     "median_delay": 20.0
+    },
+    "ddm": {
+     "censored_delay": 34.395,
+     "detection": 0.085,
+     "early_alarms": 0.0,
+     "median_delay": 29.0
+    },
+    "lumen": {
+     "censored_delay": 25.901,
+     "detection": 0.76,
+     "early_alarms": 0.013,
+     "median_delay": 23.0
+    },
+    "page_hinkley": {
+     "censored_delay": 24.695,
+     "detection": 0.692,
+     "early_alarms": 0.002,
+     "median_delay": 20.0
+    }
+   },
+   "kind": "gradual",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 9.078,
+      "interval": [
+       8.566975,
+       9.558024999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.755,
+      "interval": [
+       0.727,
+       0.781
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -3.099,
+      "interval": [
+       -3.597,
+       -2.5609000000000006
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.082,
+      "interval": [
+       -0.111025,
+       -0.054
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 8.494,
+      "interval": [
+       7.929925,
+       9.0351
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.675,
+      "interval": [
+       0.642975,
+       0.707
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.206,
+      "interval": [
+       -1.816025,
+       -0.6119750000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.068,
+      "interval": [
+       0.036,
+       0.1
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 29.375,
+     "detection": 0.382,
+     "early_alarms": 0.002,
+     "median_delay": 20.0
+    },
+    "ddm": {
+     "censored_delay": 34.592,
+     "detection": 0.036,
+     "early_alarms": 0.0,
+     "median_delay": 22.5
+    },
+    "lumen": {
+     "censored_delay": 30.791,
+     "detection": 0.262,
+     "early_alarms": 0.041,
+     "median_delay": 19.0
+    },
+    "page_hinkley": {
+     "censored_delay": 29.454,
+     "detection": 0.327,
+     "early_alarms": 0.007,
+     "median_delay": 18.0
+    }
+   },
+   "kind": "noisy",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 4.209,
+      "interval": [
+       3.670975,
+       4.71505
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.262,
+      "interval": [
+       0.235,
+       0.29
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.416,
+      "interval": [
+       -2.03905,
+       -0.7999000000000006
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.12,
+      "interval": [
+       -0.153,
+       -0.088
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 3.801,
+      "interval": [
+       3.23685,
+       4.349
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.226,
+      "interval": [
+       0.195,
+       0.256
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.337,
+      "interval": [
+       -1.984125,
+       -0.702
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.065,
+      "interval": [
+       -0.097025,
+       -0.034
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.684,
+     "detection": 0.02,
+     "early_alarms": 0.0,
+     "median_delay": 17.0
+    },
+    "cusum": {
+     "censored_delay": 16.409,
+     "detection": 0.885,
+     "early_alarms": 0.002,
+     "median_delay": 12.0
+    },
+    "ddm": {
+     "censored_delay": 34.914,
+     "detection": 0.014,
+     "early_alarms": 0.0,
+     "median_delay": 28.5
+    },
+    "lumen": {
+     "censored_delay": 18.267,
+     "detection": 0.863,
+     "early_alarms": 0.044,
+     "median_delay": 15.0
+    },
+    "page_hinkley": {
+     "censored_delay": 17.224,
+     "detection": 0.813,
+     "early_alarms": 0.01,
+     "median_delay": 11.0
+    }
+   },
+   "kind": "noisy",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 16.417,
+      "interval": [
+       15.789974999999998,
+       17.036025000000002
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.843,
+      "interval": [
+       0.821,
+       0.864
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -1.858,
+      "interval": [
+       -2.49115,
+       -1.2249500000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.022,
+      "interval": [
+       -0.046,
+       0.002
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 16.647,
+      "interval": [
+       16.030974999999998,
+       17.300175
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.849,
+      "interval": [
+       0.827,
+       0.871
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -1.043,
+      "interval": [
+       -1.78035,
+       -0.3418500000000008
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.05,
+      "interval": [
+       0.024,
+       0.076
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 35.0,
+     "detection": 0.0,
+     "early_alarms": 0.0,
+     "median_delay": null
+    },
+    "cusum": {
+     "censored_delay": 32.763,
+     "detection": 0.166,
+     "early_alarms": 0.0,
+     "median_delay": 25.0
+    },
+    "ddm": {
+     "censored_delay": 34.74,
+     "detection": 0.023,
+     "early_alarms": 0.0,
+     "median_delay": 24.0
+    },
+    "lumen": {
+     "censored_delay": 32.509,
+     "detection": 0.131,
+     "early_alarms": 0.013,
+     "median_delay": 11.0
+    },
+    "page_hinkley": {
+     "censored_delay": 32.143,
+     "detection": 0.162,
+     "early_alarms": 0.004,
+     "median_delay": 14.0
+    }
+   },
+   "kind": "recurring",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.491,
+      "interval": [
+       2.0308,
+       2.953099999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.131,
+      "interval": [
+       0.11,
+       0.152
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": 0.254,
+      "interval": [
+       -0.218075,
+       0.7530499999999998
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.035,
+      "interval": [
+       -0.061,
+       -0.009
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 2.231,
+      "interval": [
+       1.745,
+       2.726025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.108,
+      "interval": [
+       0.084,
+       0.131
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.366,
+      "interval": [
+       -0.865025,
+       0.182
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.031,
+      "interval": [
+       -0.057,
+       -0.005
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 34.995,
+     "detection": 0.001,
+     "early_alarms": 0.0,
+     "median_delay": 30.0
+    },
+    "cusum": {
+     "censored_delay": 22.659,
+     "detection": 0.674,
+     "early_alarms": 0.0,
+     "median_delay": 11.0
+    },
+    "ddm": {
+     "censored_delay": 34.977,
+     "detection": 0.008,
+     "early_alarms": 0.0,
+     "median_delay": 33.0
+    },
+    "lumen": {
+     "censored_delay": 23.057,
+     "detection": 0.663,
+     "early_alarms": 0.026,
+     "median_delay": 11.0
+    },
+    "page_hinkley": {
+     "censored_delay": 22.681,
+     "detection": 0.578,
+     "early_alarms": 0.005,
+     "median_delay": 9.0
+    }
+   },
+   "kind": "recurring",
+   "n": 50,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 11.938,
+      "interval": [
+       11.1719,
+       12.727174999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.662,
+      "interval": [
+       0.632975,
+       0.69
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.398,
+      "interval": [
+       -1.2162,
+       0.439
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.011,
+      "interval": [
+       -0.043,
+       0.022
+      ],
+      "outcome": "tie"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 11.92,
+      "interval": [
+       11.152975,
+       12.70805
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.655,
+      "interval": [
+       0.625,
+       0.6840249999999999
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.376,
+      "interval": [
+       -1.2730249999999999,
+       0.5580749999999997
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.085,
+      "interval": [
+       0.048975000000000005,
+       0.122
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.777777777777778,
+    2.647595417545275,
+    0.04894591299092977
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.00480551069131252,
+      0.018313243055217754
+     ],
+     "rate": 0.01
+    },
+    "cusum": {
+     "interval": [
+      0.02198884960534997,
+      0.04487590283542886
+     ],
+     "rate": 0.032
+    },
+    "ddm": {
+     "interval": [
+      0.04433286025277994,
+      0.07433649538279496
+     ],
+     "rate": 0.058
+    },
+    "lumen": {
+     "interval": [
+      0.03560026534296412,
+      0.06314011540189313
+     ],
+     "rate": 0.048
+    },
+    "page_hinkley": {
+     "interval": [
+      0.004123395660371898,
+      0.017015783070291945
+     ],
+     "rate": 0.009
+    }
+   },
+   "kind": "none",
+   "n": 100,
+   "p0": 0.1
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 66.927,
+     "detection": 0.038,
+     "early_alarms": 0.0,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 55.181,
+     "detection": 0.393,
+     "early_alarms": 0.001,
+     "median_delay": 33.0
+    },
+    "ddm": {
+     "censored_delay": 61.642,
+     "detection": 0.155,
+     "early_alarms": 0.013,
+     "median_delay": 26.0
+    },
+    "lumen": {
+     "censored_delay": 58.317,
+     "detection": 0.304,
+     "early_alarms": 0.037,
+     "median_delay": 35.0
+    },
+    "page_hinkley": {
+     "censored_delay": 60.896,
+     "detection": 0.215,
+     "early_alarms": 0.001,
+     "median_delay": 34.0
+    }
+   },
+   "kind": "sudden",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 8.61,
+      "interval": [
+       7.508,
+       9.76525
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.266,
+      "interval": [
+       0.235,
+       0.296
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -3.136,
+      "interval": [
+       -4.416075,
+       -1.8539500000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.089,
+      "interval": [
+       -0.123025,
+       -0.054
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 3.325,
+      "interval": [
+       1.7199499999999999,
+       4.908224999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.149,
+      "interval": [
+       0.111,
+       0.186
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 2.579,
+      "interval": [
+       1.3818499999999998,
+       3.772324999999998
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.089,
+      "interval": [
+       0.057,
+       0.12202499999999986
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 51.616,
+     "detection": 0.486,
+     "early_alarms": 0.0,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 19.746,
+     "detection": 0.989,
+     "early_alarms": 0.0,
+     "median_delay": 17.0
+    },
+    "ddm": {
+     "censored_delay": 43.52,
+     "detection": 0.599,
+     "early_alarms": 0.013,
+     "median_delay": 24.0
+    },
+    "lumen": {
+     "censored_delay": 22.812,
+     "detection": 0.974,
+     "early_alarms": 0.026,
+     "median_delay": 20.0
+    },
+    "page_hinkley": {
+     "censored_delay": 29.703,
+     "detection": 0.885,
+     "early_alarms": 0.0,
+     "median_delay": 21.0
+    }
+   },
+   "kind": "sudden",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 28.804,
+      "interval": [
+       27.51765,
+       30.118199999999998
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.488,
+      "interval": [
+       0.457,
+       0.519
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -3.066,
+      "interval": [
+       -3.9650749999999997,
+       -2.2159750000000003
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.015,
+      "interval": [
+       -0.026,
+       -0.005
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 20.708,
+      "interval": [
+       18.862925,
+       22.488225
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.375,
+      "interval": [
+       0.345,
+       0.405
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 6.891,
+      "interval": [
+       5.656875,
+       8.18
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.089,
+      "interval": [
+       0.07,
+       0.109
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 67.657,
+     "detection": 0.022,
+     "early_alarms": 0.0,
+     "median_delay": 52.5
+    },
+    "cusum": {
+     "censored_delay": 60.057,
+     "detection": 0.357,
+     "early_alarms": 0.0,
+     "median_delay": 46.0
+    },
+    "ddm": {
+     "censored_delay": 63.115,
+     "detection": 0.148,
+     "early_alarms": 0.008,
+     "median_delay": 34.5
+    },
+    "lumen": {
+     "censored_delay": 64.324,
+     "detection": 0.152,
+     "early_alarms": 0.038,
+     "median_delay": 47.0
+    },
+    "page_hinkley": {
+     "censored_delay": 65.215,
+     "detection": 0.135,
+     "early_alarms": 0.001,
+     "median_delay": 48.0
+    }
+   },
+   "kind": "gradual",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 3.333,
+      "interval": [
+       2.6759250000000003,
+       4.053025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.13,
+      "interval": [
+       0.107,
+       0.153
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -4.267,
+      "interval": [
+       -5.18205,
+       -3.314
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.205,
+      "interval": [
+       -0.238,
+       -0.173
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": -1.209,
+      "interval": [
+       -2.303025,
+       -0.09195000000000027
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": 0.004,
+      "interval": [
+       -0.028,
+       0.037
+      ],
+      "outcome": "tie"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 0.891,
+      "interval": [
+       0.12057500000000002,
+       1.7621499999999992
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.017,
+      "interval": [
+       -0.011,
+       0.044
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 61.65,
+     "detection": 0.294,
+     "early_alarms": 0.0,
+     "median_delay": 42.0
+    },
+    "cusum": {
+     "censored_delay": 36.54,
+     "detection": 0.968,
+     "early_alarms": 0.002,
+     "median_delay": 35.0
+    },
+    "ddm": {
+     "censored_delay": 53.071,
+     "detection": 0.528,
+     "early_alarms": 0.011,
+     "median_delay": 40.0
+    },
+    "lumen": {
+     "censored_delay": 44.653,
+     "detection": 0.882,
+     "early_alarms": 0.032,
+     "median_delay": 41.0
+    },
+    "page_hinkley": {
+     "censored_delay": 46.71,
+     "detection": 0.803,
+     "early_alarms": 0.003,
+     "median_delay": 41.0
+    }
+   },
+   "kind": "gradual",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 16.997,
+      "interval": [
+       15.895900000000001,
+       18.050375
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.588,
+      "interval": [
+       0.555,
+       0.622
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -8.113,
+      "interval": [
+       -9.022125,
+       -7.217850000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.086,
+      "interval": [
+       -0.107,
+       -0.067
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 8.418,
+      "interval": [
+       6.75785,
+       9.937274999999998
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.354,
+      "interval": [
+       0.318,
+       0.39
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 2.057,
+      "interval": [
+       0.917975,
+       3.1386249999999967
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.079,
+      "interval": [
+       0.052,
+       0.106
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 65.702,
+     "detection": 0.091,
+     "early_alarms": 0.0,
+     "median_delay": 39.0
+    },
+    "cusum": {
+     "censored_delay": 51.438,
+     "detection": 0.507,
+     "early_alarms": 0.005,
+     "median_delay": 34.0
+    },
+    "ddm": {
+     "censored_delay": 58.178,
+     "detection": 0.229,
+     "early_alarms": 0.022,
+     "median_delay": 23.0
+    },
+    "lumen": {
+     "censored_delay": 57.404,
+     "detection": 0.312,
+     "early_alarms": 0.07,
+     "median_delay": 34.0
+    },
+    "page_hinkley": {
+     "censored_delay": 58.517,
+     "detection": 0.289,
+     "early_alarms": 0.008,
+     "median_delay": 34.0
+    }
+   },
+   "kind": "noisy",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 8.298,
+      "interval": [
+       7.171,
+       9.470025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.221,
+      "interval": [
+       0.191,
+       0.252
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -5.966,
+      "interval": [
+       -7.274675,
+       -4.633600000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.195,
+      "interval": [
+       -0.226025,
+       -0.159
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.774,
+      "interval": [
+       -0.881175,
+       2.4812749999999983
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.083,
+      "interval": [
+       0.045975,
+       0.121
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 1.113,
+      "interval": [
+       -0.137,
+       2.3680749999999993
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.023,
+      "interval": [
+       -0.01,
+       0.055
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 48.607,
+     "detection": 0.559,
+     "early_alarms": 0.0,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 19.871,
+     "detection": 0.979,
+     "early_alarms": 0.002,
+     "median_delay": 16.0
+    },
+    "ddm": {
+     "censored_delay": 40.218,
+     "detection": 0.624,
+     "early_alarms": 0.02,
+     "median_delay": 20.0
+    },
+    "lumen": {
+     "censored_delay": 26.861,
+     "detection": 0.92,
+     "early_alarms": 0.071,
+     "median_delay": 22.0
+    },
+    "page_hinkley": {
+     "censored_delay": 28.967,
+     "detection": 0.882,
+     "early_alarms": 0.002,
+     "median_delay": 20.0
+    }
+   },
+   "kind": "noisy",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 21.746,
+      "interval": [
+       20.413975,
+       23.152125
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.361,
+      "interval": [
+       0.33,
+       0.395
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -6.99,
+      "interval": [
+       -8.010275,
+       -5.973925
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.059,
+      "interval": [
+       -0.076,
+       -0.042
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 13.357,
+      "interval": [
+       11.536775,
+       15.234124999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.296,
+      "interval": [
+       0.267,
+       0.326
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 2.106,
+      "interval": [
+       0.887575,
+       3.3861749999999993
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.038,
+      "interval": [
+       0.018,
+       0.058
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 67.639,
+     "detection": 0.016,
+     "early_alarms": 0.0,
+     "median_delay": 47.0
+    },
+    "cusum": {
+     "censored_delay": 61.648,
+     "detection": 0.219,
+     "early_alarms": 0.001,
+     "median_delay": 44.0
+    },
+    "ddm": {
+     "censored_delay": 63.151,
+     "detection": 0.107,
+     "early_alarms": 0.016,
+     "median_delay": 17.0
+    },
+    "lumen": {
+     "censored_delay": 62.6,
+     "detection": 0.137,
+     "early_alarms": 0.04,
+     "median_delay": 18.0
+    },
+    "page_hinkley": {
+     "censored_delay": 64.906,
+     "detection": 0.085,
+     "early_alarms": 0.002,
+     "median_delay": 21.0
+    }
+   },
+   "kind": "recurring",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 5.039,
+      "interval": [
+       4.111675,
+       6.062199999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.121,
+      "interval": [
+       0.099,
+       0.144
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -0.952,
+      "interval": [
+       -2.17005,
+       0.2440749999999996
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.082,
+      "interval": [
+       -0.112,
+       -0.053
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 0.551,
+      "interval": [
+       -0.873025,
+       1.969549999999997
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.03,
+      "interval": [
+       0.001,
+       0.06
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 2.306,
+      "interval": [
+       1.22655,
+       3.4454249999999975
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.052,
+      "interval": [
+       0.027,
+       0.079
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 63.108,
+     "detection": 0.144,
+     "early_alarms": 0.0,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 26.742,
+     "detection": 0.903,
+     "early_alarms": 0.001,
+     "median_delay": 16.0
+    },
+    "ddm": {
+     "censored_delay": 51.082,
+     "detection": 0.344,
+     "early_alarms": 0.014,
+     "median_delay": 14.0
+    },
+    "lumen": {
+     "censored_delay": 32.59,
+     "detection": 0.84,
+     "early_alarms": 0.042,
+     "median_delay": 18.0
+    },
+    "page_hinkley": {
+     "censored_delay": 40.625,
+     "detection": 0.618,
+     "early_alarms": 0.003,
+     "median_delay": 16.5
+    }
+   },
+   "kind": "recurring",
+   "n": 100,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 30.518,
+      "interval": [
+       28.917949999999998,
+       32.068075
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.696,
+      "interval": [
+       0.666,
+       0.726
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -5.848,
+      "interval": [
+       -7.3561499999999995,
+       -4.35095
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.063,
+      "interval": [
+       -0.087,
+       -0.04
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 18.492,
+      "interval": [
+       16.160800000000002,
+       20.650574999999996
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.496,
+      "interval": [
+       0.459,
+       0.5320249999999999
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 8.035,
+      "interval": [
+       6.282775,
+       9.831024999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.222,
+      "interval": [
+       0.191,
+       0.255
+      ],
+      "outcome": "win"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.777777777777778,
+    2.647595417545275,
+    0.04894591299092977
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.048746927556294395,
+      0.07988804187380083
+     ],
+     "rate": 0.063
+    },
+    "cusum": {
+     "interval": [
+      0.021158171970000694,
+      0.04371508500616983
+     ],
+     "rate": 0.031
+    },
+    "ddm": {
+     "interval": [
+      0.041698795079810225,
+      0.07099151554166383
+     ],
+     "rate": 0.055
+    },
+    "lumen": {
+     "interval": [
+      0.0261827088438622,
+      0.05064112306035895
+     ],
+     "rate": 0.037
+    },
+    "page_hinkley": {
+     "interval": [
+      0.011477036993255751,
+      0.029512401625197526
+     ],
+     "rate": 0.019
+    }
+   },
+   "kind": "none",
+   "n": 200,
+   "p0": 0.1
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 116.778,
+     "detection": 0.272,
+     "early_alarms": 0.001,
+     "median_delay": 74.0
+    },
+    "cusum": {
+     "censored_delay": 93.158,
+     "detection": 0.691,
+     "early_alarms": 0.0,
+     "median_delay": 72.0
+    },
+    "ddm": {
+     "censored_delay": 125.777,
+     "detection": 0.124,
+     "early_alarms": 0.038,
+     "median_delay": 53.0
+    },
+    "lumen": {
+     "censored_delay": 113.749,
+     "detection": 0.372,
+     "early_alarms": 0.044,
+     "median_delay": 80.0
+    },
+    "page_hinkley": {
+     "censored_delay": 106.152,
+     "detection": 0.491,
+     "early_alarms": 0.0,
+     "median_delay": 75.0
+    }
+   },
+   "kind": "sudden",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 3.029,
+      "interval": [
+       0.18295,
+       5.873199999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.1,
+      "interval": [
+       0.063,
+       0.137
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -20.591,
+      "interval": [
+       -23.269399999999997,
+       -17.785
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.319,
+      "interval": [
+       -0.355,
+       -0.283
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 12.028,
+      "interval": [
+       9.3506,
+       14.779624999999996
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.248,
+      "interval": [
+       0.212,
+       0.284
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -7.597,
+      "interval": [
+       -10.338049999999999,
+       -4.806450000000003
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.119,
+      "interval": [
+       -0.157025,
+       -0.08
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 48.964,
+     "detection": 0.956,
+     "early_alarms": 0.0,
+     "median_delay": 42.0
+    },
+    "cusum": {
+     "censored_delay": 28.851,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    },
+    "ddm": {
+     "censored_delay": 79.619,
+     "detection": 0.683,
+     "early_alarms": 0.042,
+     "median_delay": 49.0
+    },
+    "lumen": {
+     "censored_delay": 36.621,
+     "detection": 0.958,
+     "early_alarms": 0.042,
+     "median_delay": 30.0
+    },
+    "page_hinkley": {
+     "censored_delay": 38.363,
+     "detection": 0.994,
+     "early_alarms": 0.0,
+     "median_delay": 33.0
+    }
+   },
+   "kind": "sudden",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 12.343,
+      "interval": [
+       10.4276,
+       14.459024999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.002,
+      "interval": [
+       -0.013,
+       0.018
+      ],
+      "outcome": "tie"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -7.77,
+      "interval": [
+       -9.293025,
+       -6.2219500000000005
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.042,
+      "interval": [
+       -0.054,
+       -0.03
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 42.998,
+      "interval": [
+       39.861975,
+       46.091274999999996
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.275,
+      "interval": [
+       0.248,
+       0.304
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 1.742,
+      "interval": [
+       0.20285000000000003,
+       3.428025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.036,
+      "interval": [
+       -0.048,
+       -0.025
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 123.428,
+     "detection": 0.215,
+     "early_alarms": 0.0,
+     "median_delay": 77.0
+    },
+    "cusum": {
+     "censored_delay": 110.122,
+     "detection": 0.605,
+     "early_alarms": 0.0,
+     "median_delay": 93.0
+    },
+    "ddm": {
+     "censored_delay": 131.294,
+     "detection": 0.069,
+     "early_alarms": 0.036,
+     "median_delay": 82.0
+    },
+    "lumen": {
+     "censored_delay": 130.221,
+     "detection": 0.121,
+     "early_alarms": 0.042,
+     "median_delay": 102.0
+    },
+    "page_hinkley": {
+     "censored_delay": 119.313,
+     "detection": 0.409,
+     "early_alarms": 0.0,
+     "median_delay": 98.0
+    }
+   },
+   "kind": "gradual",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -6.793,
+      "interval": [
+       -8.653125000000001,
+       -5.0329250000000005
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.094,
+      "interval": [
+       -0.124,
+       -0.065
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -20.099,
+      "interval": [
+       -21.8245,
+       -18.3898
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.484,
+      "interval": [
+       -0.518,
+       -0.453
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 1.073,
+      "interval": [
+       -0.333025,
+       2.549025
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.052,
+      "interval": [
+       0.026,
+       0.079
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -10.908,
+      "interval": [
+       -12.480275,
+       -9.2879
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.288,
+      "interval": [
+       -0.32,
+       -0.255
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 80.312,
+     "detection": 0.89,
+     "early_alarms": 0.0,
+     "median_delay": 74.0
+    },
+    "cusum": {
+     "censored_delay": 60.469,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 60.0
+    },
+    "ddm": {
+     "censored_delay": 109.562,
+     "detection": 0.517,
+     "early_alarms": 0.047,
+     "median_delay": 86.0
+    },
+    "lumen": {
+     "censored_delay": 78.274,
+     "detection": 0.947,
+     "early_alarms": 0.047,
+     "median_delay": 75.0
+    },
+    "page_hinkley": {
+     "censored_delay": 70.74,
+     "detection": 0.983,
+     "early_alarms": 0.0,
+     "median_delay": 68.0
+    }
+   },
+   "kind": "gradual",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.038,
+      "interval": [
+       -0.0003249999999999815,
+       4.214349999999999
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.057,
+      "interval": [
+       0.034,
+       0.08
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -17.805,
+      "interval": [
+       -19.162425,
+       -16.496925
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.053,
+      "interval": [
+       -0.067,
+       -0.04
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 31.288,
+      "interval": [
+       28.792625,
+       33.496
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.43,
+      "interval": [
+       0.396,
+       0.461
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -7.534,
+      "interval": [
+       -8.9801,
+       -6.038850000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.036,
+      "interval": [
+       -0.05,
+       -0.023
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 103.974,
+     "detection": 0.46,
+     "early_alarms": 0.002,
+     "median_delay": 71.5
+    },
+    "cusum": {
+     "censored_delay": 88.494,
+     "detection": 0.713,
+     "early_alarms": 0.0,
+     "median_delay": 66.0
+    },
+    "ddm": {
+     "censored_delay": 122.922,
+     "detection": 0.15,
+     "early_alarms": 0.071,
+     "median_delay": 50.0
+    },
+    "lumen": {
+     "censored_delay": 112.431,
+     "detection": 0.358,
+     "early_alarms": 0.095,
+     "median_delay": 70.0
+    },
+    "page_hinkley": {
+     "censored_delay": 102.05,
+     "detection": 0.535,
+     "early_alarms": 0.0,
+     "median_delay": 72.0
+    }
+   },
+   "kind": "noisy",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -8.457,
+      "interval": [
+       -11.433275,
+       -5.5169500000000005
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.102,
+      "interval": [
+       -0.141,
+       -0.061
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -23.937,
+      "interval": [
+       -26.6515,
+       -21.183975
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.355,
+      "interval": [
+       -0.389,
+       -0.32
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 10.491,
+      "interval": [
+       7.505825000000001,
+       13.458624999999996
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.208,
+      "interval": [
+       0.171975,
+       0.244
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -10.381,
+      "interval": [
+       -13.22105,
+       -7.468525000000003
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.177,
+      "interval": [
+       -0.215,
+       -0.141
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 45.773,
+     "detection": 0.971,
+     "early_alarms": 0.003,
+     "median_delay": 42.0
+    },
+    "cusum": {
+     "censored_delay": 29.324,
+     "detection": 0.999,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    },
+    "ddm": {
+     "censored_delay": 78.021,
+     "detection": 0.678,
+     "early_alarms": 0.072,
+     "median_delay": 44.0
+    },
+    "lumen": {
+     "censored_delay": 43.099,
+     "detection": 0.909,
+     "early_alarms": 0.091,
+     "median_delay": 31.0
+    },
+    "page_hinkley": {
+     "censored_delay": 39.196,
+     "detection": 0.985,
+     "early_alarms": 0.0,
+     "median_delay": 32.0
+    }
+   },
+   "kind": "noisy",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 2.674,
+      "interval": [
+       0.33272500000000005,
+       4.810224999999998
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": -0.062,
+      "interval": [
+       -0.082,
+       -0.044
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -13.775,
+      "interval": [
+       -15.5692,
+       -12.015975000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.09,
+      "interval": [
+       -0.108,
+       -0.074
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 34.922,
+      "interval": [
+       31.82085,
+       37.865525
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.231,
+      "interval": [
+       0.204,
+       0.258
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -3.903,
+      "interval": [
+       -5.6871,
+       -2.2476000000000025
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.076,
+      "interval": [
+       -0.093,
+       -0.06
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 125.163,
+     "detection": 0.158,
+     "early_alarms": 0.003,
+     "median_delay": 74.0
+    },
+    "cusum": {
+     "censored_delay": 114.467,
+     "detection": 0.385,
+     "early_alarms": 0.0,
+     "median_delay": 97.0
+    },
+    "ddm": {
+     "censored_delay": 129.613,
+     "detection": 0.07,
+     "early_alarms": 0.04,
+     "median_delay": 38.5
+    },
+    "lumen": {
+     "censored_delay": 124.578,
+     "detection": 0.128,
+     "early_alarms": 0.041,
+     "median_delay": 36.5
+    },
+    "page_hinkley": {
+     "censored_delay": 123.651,
+     "detection": 0.244,
+     "early_alarms": 0.0,
+     "median_delay": 104.5
+    }
+   },
+   "kind": "recurring",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 0.585,
+      "interval": [
+       -1.689325,
+       2.925349999999998
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.03,
+      "interval": [
+       -0.059,
+       -0.002
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -10.111,
+      "interval": [
+       -12.896675,
+       -7.49395
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.257,
+      "interval": [
+       -0.292,
+       -0.223
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 5.035,
+      "interval": [
+       2.5915250000000003,
+       7.381324999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.058,
+      "interval": [
+       0.029,
+       0.084
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -0.927,
+      "interval": [
+       -3.32335,
+       1.5010749999999995
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.116,
+      "interval": [
+       -0.15,
+       -0.08297500000000015
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 70.708,
+     "detection": 0.695,
+     "early_alarms": 0.001,
+     "median_delay": 35.0
+    },
+    "cusum": {
+     "censored_delay": 34.708,
+     "detection": 0.993,
+     "early_alarms": 0.0,
+     "median_delay": 27.0
+    },
+    "ddm": {
+     "censored_delay": 98.701,
+     "detection": 0.376,
+     "early_alarms": 0.047,
+     "median_delay": 30.0
+    },
+    "lumen": {
+     "censored_delay": 47.896,
+     "detection": 0.925,
+     "early_alarms": 0.054,
+     "median_delay": 31.0
+    },
+    "page_hinkley": {
+     "censored_delay": 52.876,
+     "detection": 0.911,
+     "early_alarms": 0.0,
+     "median_delay": 32.0
+    }
+   },
+   "kind": "recurring",
+   "n": 200,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 22.812,
+      "interval": [
+       19.470925,
+       26.1532
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.23,
+      "interval": [
+       0.198,
+       0.261
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -13.188,
+      "interval": [
+       -15.541875000000001,
+       -10.937775000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.068,
+      "interval": [
+       -0.085,
+       -0.052
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 50.805,
+      "interval": [
+       46.931875000000005,
+       54.744025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.549,
+      "interval": [
+       0.517975,
+       0.58
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": 4.98,
+      "interval": [
+       2.126525,
+       7.738249999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.014,
+      "interval": [
+       -0.004,
+       0.032
+      ],
+      "outcome": "tie"
+     }
+    }
+   }
+  },
+  {
+   "design": [
+    1.777777777777778,
+    2.647595417545275,
+    0.04894591299092977
+   ],
+   "false_alarms": {
+    "adwin": {
+     "interval": [
+      0.023658648107357294,
+      0.047189438615987456
+     ],
+     "rate": 0.034
+    },
+    "cusum": {
+     "interval": [
+      0.011477036993255751,
+      0.029512401625197526
+     ],
+     "rate": 0.019
+    },
+    "ddm": {
+     "interval": [
+      0.04345358193722859,
+      0.07322272946066732
+     ],
+     "rate": 0.057
+    },
+    "lumen": {
+     "interval": [
+      0.037335397604238096,
+      0.06539048791591995
+     ],
+     "rate": 0.05
+    },
+    "page_hinkley": {
+     "interval": [
+      0.006215525559582602,
+      0.020867679591447086
+     ],
+     "rate": 0.012
+    }
+   },
+   "kind": "none",
+   "n": 400,
+   "p0": 0.1
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 226.136,
+     "detection": 0.326,
+     "early_alarms": 0.002,
+     "median_delay": 151.0
+    },
+    "cusum": {
+     "censored_delay": 153.761,
+     "detection": 0.862,
+     "early_alarms": 0.0,
+     "median_delay": 125.0
+    },
+    "ddm": {
+     "censored_delay": 251.627,
+     "detection": 0.122,
+     "early_alarms": 0.056,
+     "median_delay": 127.5
+    },
+    "lumen": {
+     "censored_delay": 230.546,
+     "detection": 0.361,
+     "early_alarms": 0.049,
+     "median_delay": 174.0
+    },
+    "page_hinkley": {
+     "censored_delay": 188.452,
+     "detection": 0.675,
+     "early_alarms": 0.0,
+     "median_delay": 145.0
+    }
+   },
+   "kind": "sudden",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -4.41,
+      "interval": [
+       -9.784725,
+       0.6632499999999987
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.035,
+      "interval": [
+       -0.005,
+       0.074
+      ],
+      "outcome": "tie"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -76.785,
+      "interval": [
+       -81.929425,
+       -71.861625
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.501,
+      "interval": [
+       -0.535,
+       -0.465
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 21.081,
+      "interval": [
+       15.912275000000001,
+       25.954974999999994
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.239,
+      "interval": [
+       0.203,
+       0.274
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -42.094,
+      "interval": [
+       -47.440349999999995,
+       -37.06235000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.314,
+      "interval": [
+       -0.35,
+       -0.277
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 64.673,
+     "detection": 0.997,
+     "early_alarms": 0.001,
+     "median_delay": 66.0
+    },
+    "cusum": {
+     "censored_delay": 40.435,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 39.0
+    },
+    "ddm": {
+     "censored_delay": 113.041,
+     "detection": 0.878,
+     "early_alarms": 0.052,
+     "median_delay": 77.0
+    },
+    "lumen": {
+     "censored_delay": 65.03,
+     "detection": 0.946,
+     "early_alarms": 0.054,
+     "median_delay": 52.0
+    },
+    "page_hinkley": {
+     "censored_delay": 54.26,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 50.0
+    }
+   },
+   "kind": "sudden",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -0.357,
+      "interval": [
+       -3.874275,
+       3.062174999999999
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": -0.051,
+      "interval": [
+       -0.067,
+       -0.037
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -24.595,
+      "interval": [
+       -27.778499999999998,
+       -21.6037
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.054,
+      "interval": [
+       -0.069,
+       -0.041
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 48.011,
+      "interval": [
+       42.672125,
+       52.80994999999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.068,
+      "interval": [
+       0.044,
+       0.089
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -10.77,
+      "interval": [
+       -13.544525,
+       -8.016875
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.054,
+      "interval": [
+       -0.069,
+       -0.041
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 242.813,
+     "detection": 0.243,
+     "early_alarms": 0.0,
+     "median_delay": 155.0
+    },
+    "cusum": {
+     "censored_delay": 198.0,
+     "detection": 0.776,
+     "early_alarms": 0.0,
+     "median_delay": 175.5
+    },
+    "ddm": {
+     "censored_delay": 260.446,
+     "detection": 0.067,
+     "early_alarms": 0.058,
+     "median_delay": 164.0
+    },
+    "lumen": {
+     "censored_delay": 262.091,
+     "detection": 0.1,
+     "early_alarms": 0.059,
+     "median_delay": 216.5
+    },
+    "page_hinkley": {
+     "censored_delay": 224.034,
+     "detection": 0.542,
+     "early_alarms": 0.0,
+     "median_delay": 189.0
+    }
+   },
+   "kind": "gradual",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -19.278,
+      "interval": [
+       -22.614025,
+       -15.807875000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.143,
+      "interval": [
+       -0.173,
+       -0.111
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -64.091,
+      "interval": [
+       -67.587,
+       -60.618825
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.676,
+      "interval": [
+       -0.706,
+       -0.644
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": -1.645,
+      "interval": [
+       -4.27725,
+       0.7857749999999958
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.033,
+      "interval": [
+       0.009,
+       0.05702499999999987
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -38.057,
+      "interval": [
+       -41.440025,
+       -34.755925
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.442,
+      "interval": [
+       -0.476025,
+       -0.409
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 132.928,
+     "detection": 0.984,
+     "early_alarms": 0.002,
+     "median_delay": 128.0
+    },
+    "cusum": {
+     "censored_delay": 104.949,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 105.0
+    },
+    "ddm": {
+     "censored_delay": 195.994,
+     "detection": 0.722,
+     "early_alarms": 0.047,
+     "median_delay": 170.0
+    },
+    "lumen": {
+     "censored_delay": 144.936,
+     "detection": 0.948,
+     "early_alarms": 0.052,
+     "median_delay": 139.0
+    },
+    "page_hinkley": {
+     "censored_delay": 120.811,
+     "detection": 0.998,
+     "early_alarms": 0.0,
+     "median_delay": 120.0
+    }
+   },
+   "kind": "gradual",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -12.008,
+      "interval": [
+       -15.135525,
+       -8.924700000000003
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.036,
+      "interval": [
+       -0.053,
+       -0.02097500000000014
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -39.987,
+      "interval": [
+       -42.436075,
+       -37.5887
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.052,
+      "interval": [
+       -0.066,
+       -0.039
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 51.058,
+      "interval": [
+       46.693,
+       55.380075000000005
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.226,
+      "interval": [
+       0.196,
+       0.254
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -24.125,
+      "interval": [
+       -26.50155,
+       -21.702825
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.05,
+      "interval": [
+       -0.064,
+       -0.037
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 197.612,
+     "detection": 0.487,
+     "early_alarms": 0.006,
+     "median_delay": 126.0
+    },
+    "cusum": {
+     "censored_delay": 147.478,
+     "detection": 0.841,
+     "early_alarms": 0.0,
+     "median_delay": 118.0
+    },
+    "ddm": {
+     "censored_delay": 240.374,
+     "detection": 0.183,
+     "early_alarms": 0.089,
+     "median_delay": 113.0
+    },
+    "lumen": {
+     "censored_delay": 230.503,
+     "detection": 0.326,
+     "early_alarms": 0.104,
+     "median_delay": 153.0
+    },
+    "page_hinkley": {
+     "censored_delay": 185.302,
+     "detection": 0.645,
+     "early_alarms": 0.0,
+     "median_delay": 134.0
+    }
+   },
+   "kind": "noisy",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -32.891,
+      "interval": [
+       -39.127250000000004,
+       -26.6019
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.161,
+      "interval": [
+       -0.200025,
+       -0.122
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -83.025,
+      "interval": [
+       -88.63985,
+       -77.58705
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.515,
+      "interval": [
+       -0.55,
+       -0.4819750000000001
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 9.871,
+      "interval": [
+       3.893775,
+       15.67087499999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.143,
+      "interval": [
+       0.103975,
+       0.179
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -45.201,
+      "interval": [
+       -50.713025,
+       -39.48465
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.319,
+      "interval": [
+       -0.356,
+       -0.283
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 62.372,
+     "detection": 0.987,
+     "early_alarms": 0.01,
+     "median_delay": 55.0
+    },
+    "cusum": {
+     "censored_delay": 39.786,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 38.0
+    },
+    "ddm": {
+     "censored_delay": 114.497,
+     "detection": 0.845,
+     "early_alarms": 0.077,
+     "median_delay": 71.0
+    },
+    "lumen": {
+     "censored_delay": 76.789,
+     "detection": 0.897,
+     "early_alarms": 0.103,
+     "median_delay": 52.0
+    },
+    "page_hinkley": {
+     "censored_delay": 55.041,
+     "detection": 0.999,
+     "early_alarms": 0.0,
+     "median_delay": 49.0
+    }
+   },
+   "kind": "noisy",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -14.417,
+      "interval": [
+       -19.0324,
+       -9.730725000000001
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.09,
+      "interval": [
+       -0.109,
+       -0.071
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -37.003,
+      "interval": [
+       -40.79715,
+       -33.073475
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.103,
+      "interval": [
+       -0.122,
+       -0.085
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 37.708,
+      "interval": [
+       31.64725,
+       43.48722499999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.052,
+      "interval": [
+       0.025,
+       0.08
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -21.748,
+      "interval": [
+       -25.20745,
+       -18.169800000000002
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.102,
+      "interval": [
+       -0.12,
+       -0.084
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 250.02,
+     "detection": 0.131,
+     "early_alarms": 0.001,
+     "median_delay": 119.0
+    },
+    "cusum": {
+     "censored_delay": 209.04,
+     "detection": 0.507,
+     "early_alarms": 0.0,
+     "median_delay": 152.0
+    },
+    "ddm": {
+     "censored_delay": 258.262,
+     "detection": 0.055,
+     "early_alarms": 0.053,
+     "median_delay": 75.0
+    },
+    "lumen": {
+     "censored_delay": 254.848,
+     "detection": 0.088,
+     "early_alarms": 0.041,
+     "median_delay": 75.0
+    },
+    "page_hinkley": {
+     "censored_delay": 232.255,
+     "detection": 0.335,
+     "early_alarms": 0.0,
+     "median_delay": 198.0
+    }
+   },
+   "kind": "recurring",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.2,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": -4.828,
+      "interval": [
+       -9.25025,
+       -0.5081500000000047
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.043,
+      "interval": [
+       -0.070025,
+       -0.016
+      ],
+      "outcome": "loss"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -45.808,
+      "interval": [
+       -51.328125,
+       -40.299775
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.419,
+      "interval": [
+       -0.454,
+       -0.3849750000000001
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 3.414,
+      "interval": [
+       -0.748375,
+       7.6486249999999965
+      ],
+      "outcome": "tie"
+     },
+     "detection": {
+      "difference": 0.033,
+      "interval": [
+       0.01,
+       0.056
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -22.593,
+      "interval": [
+       -27.630225,
+       -17.8338
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.247,
+      "interval": [
+       -0.28,
+       -0.215
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  },
+  {
+   "arms": {
+    "adwin": {
+     "censored_delay": 79.087,
+     "detection": 0.923,
+     "early_alarms": 0.003,
+     "median_delay": 58.0
+    },
+    "cusum": {
+     "censored_delay": 40.906,
+     "detection": 1.0,
+     "early_alarms": 0.0,
+     "median_delay": 38.5
+    },
+    "ddm": {
+     "censored_delay": 161.052,
+     "detection": 0.567,
+     "early_alarms": 0.062,
+     "median_delay": 63.0
+    },
+    "lumen": {
+     "censored_delay": 67.77,
+     "detection": 0.957,
+     "early_alarms": 0.041,
+     "median_delay": 51.0
+    },
+    "page_hinkley": {
+     "censored_delay": 60.624,
+     "detection": 0.994,
+     "early_alarms": 0.0,
+     "median_delay": 49.0
+    }
+   },
+   "kind": "recurring",
+   "n": 400,
+   "p0": 0.1,
+   "p1": 0.4,
+   "versus": {
+    "adwin": {
+     "delay": {
+      "difference": 11.317,
+      "interval": [
+       6.327575,
+       16.502025
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.034,
+      "interval": [
+       0.016,
+       0.054
+      ],
+      "outcome": "win"
+     }
+    },
+    "cusum": {
+     "delay": {
+      "difference": -26.864,
+      "interval": [
+       -30.498450000000002,
+       -23.347974999999998
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.043,
+      "interval": [
+       -0.056,
+       -0.031
+      ],
+      "outcome": "loss"
+     }
+    },
+    "ddm": {
+     "delay": {
+      "difference": 93.282,
+      "interval": [
+       86.073975,
+       100.60127499999999
+      ],
+      "outcome": "win"
+     },
+     "detection": {
+      "difference": 0.39,
+      "interval": [
+       0.358,
+       0.42102499999999987
+      ],
+      "outcome": "win"
+     }
+    },
+    "page_hinkley": {
+     "delay": {
+      "difference": -7.146,
+      "interval": [
+       -10.95905,
+       -3.398325000000004
+      ],
+      "outcome": "loss"
+     },
+     "detection": {
+      "difference": -0.037,
+      "interval": [
+       -0.05,
+       -0.026
+      ],
+      "outcome": "loss"
+     }
+    }
+   }
+  }
+ ],
+ "commit": "a13306713977f504d93bb547dc2df647da3fdd62",
+ "prereg": "docs/prereg/2026-12-21-drift-recipe.md",
+ "run_id": "50831079518",
+ "smallest_change": [
+  {
+   "claims": 750,
+   "detection": {
+    "0.10": 0.027,
+    "0.15": 0.077,
+    "0.20": 0.179,
+    "0.25": 0.284,
+    "0.30": 0.41,
+    "0.35": 0.554,
+    "0.40": 0.652,
+    "0.45": 0.761,
+    "0.50": 0.846,
+    "0.55": 0.915,
+    "0.60": 0.95
+   },
+   "n": 15,
+   "p0": 0.05,
+   "smallest": 0.55
+  },
+  {
+   "claims": 2500,
+   "detection": {
+    "0.10": 0.144,
+    "0.15": 0.404,
+    "0.20": 0.675,
+    "0.25": 0.866,
+    "0.30": 0.943,
+    "0.35": 0.986,
+    "0.40": 0.991,
+    "0.45": 0.993,
+    "0.50": 0.994,
+    "0.55": 0.991,
+    "0.60": 0.997
+   },
+   "n": 50,
+   "p0": 0.05,
+   "smallest": 0.3
+  },
+  {
+   "claims": 5000,
+   "detection": {
+    "0.10": 0.255,
+    "0.15": 0.687,
+    "0.20": 0.906,
+    "0.25": 0.966,
+    "0.30": 0.976,
+    "0.35": 0.978,
+    "0.40": 0.979,
+    "0.45": 0.991,
+    "0.50": 0.979,
+    "0.55": 0.987,
+    "0.60": 0.985
+   },
+   "n": 100,
+   "p0": 0.05,
+   "smallest": 0.2
+  },
+  {
+   "claims": 10000,
+   "detection": {
+    "0.10": 0.299,
+    "0.15": 0.811,
+    "0.20": 0.963,
+    "0.25": 0.976,
+    "0.30": 0.973,
+    "0.35": 0.968,
+    "0.40": 0.972,
+    "0.45": 0.958,
+    "0.50": 0.971,
+    "0.55": 0.961,
+    "0.60": 0.97
+   },
+   "n": 200,
+   "p0": 0.05,
+   "smallest": 0.2
+  },
+  {
+   "claims": 20000,
+   "detection": {
+    "0.10": 0.359,
+    "0.15": 0.923,
+    "0.20": 0.959,
+    "0.25": 0.957,
+    "0.30": 0.932,
+    "0.35": 0.962,
+    "0.40": 0.955,
+    "0.45": 0.95,
+    "0.50": 0.95,
+    "0.55": 0.956,
+    "0.60": 0.945
+   },
+   "n": 400,
+   "p0": 0.05,
+   "smallest": 0.15
+  },
+  {
+   "claims": 750,
+   "detection": {
+    "0.15": 0.037,
+    "0.20": 0.092,
+    "0.25": 0.149,
+    "0.30": 0.283,
+    "0.35": 0.366,
+    "0.40": 0.479,
+    "0.45": 0.604,
+    "0.50": 0.721,
+    "0.55": 0.817,
+    "0.60": 0.863
+   },
+   "n": 15,
+   "p0": 0.1,
+   "smallest": null
+  },
+  {
+   "claims": 2500,
+   "detection": {
+    "0.15": 0.091,
+    "0.20": 0.276,
+    "0.25": 0.448,
+    "0.30": 0.69,
+    "0.35": 0.827,
+    "0.40": 0.918,
+    "0.45": 0.961,
+    "0.50": 0.975,
+    "0.55": 0.985,
+    "0.60": 0.987
+   },
+   "n": 50,
+   "p0": 0.1,
+   "smallest": 0.4
+  },
+  {
+   "claims": 5000,
+   "detection": {
+    "0.15": 0.077,
+    "0.20": 0.304,
+    "0.25": 0.624,
+    "0.30": 0.842,
+    "0.35": 0.939,
+    "0.40": 0.974,
+    "0.45": 0.959,
+    "0.50": 0.969,
+    "0.55": 0.958,
+    "0.60": 0.973
+   },
+   "n": 100,
+   "p0": 0.1,
+   "smallest": 0.35
+  },
+  {
+   "claims": 10000,
+   "detection": {
+    "0.15": 0.058,
+    "0.20": 0.372,
+    "0.25": 0.774,
+    "0.30": 0.931,
+    "0.35": 0.947,
+    "0.40": 0.958,
+    "0.45": 0.96,
+    "0.50": 0.954,
+    "0.55": 0.954,
+    "0.60": 0.951
+   },
+   "n": 200,
+   "p0": 0.1,
+   "smallest": 0.3
+  },
+  {
+   "claims": 20000,
+   "detection": {
+    "0.15": 0.028,
+    "0.20": 0.361,
+    "0.25": 0.852,
+    "0.30": 0.949,
+    "0.35": 0.958,
+    "0.40": 0.946,
+    "0.45": 0.951,
+    "0.50": 0.959,
+    "0.55": 0.946,
+    "0.60": 0.964
+   },
+   "n": 400,
+   "p0": 0.1,
+   "smallest": 0.3
+  }
+ ],
+ "smoke": false,
+ "tally": [
+  {
+   "loss": 15,
+   "metric": "detection",
+   "n": 15,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 1,
+   "win": 0
+  },
+  {
+   "loss": 15,
+   "metric": "delay",
+   "n": 15,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 1,
+   "win": 0
+  },
+  {
+   "loss": 7,
+   "metric": "detection",
+   "n": 50,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 8,
+   "win": 1
+  },
+  {
+   "loss": 9,
+   "metric": "delay",
+   "n": 50,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 7,
+   "win": 0
+  },
+  {
+   "loss": 14,
+   "metric": "detection",
+   "n": 100,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 2,
+   "win": 0
+  },
+  {
+   "loss": 13,
+   "metric": "delay",
+   "n": 100,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 3,
+   "win": 0
+  },
+  {
+   "loss": 12,
+   "metric": "detection",
+   "n": 200,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 3,
+   "win": 1
+  },
+  {
+   "loss": 14,
+   "metric": "delay",
+   "n": 200,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 1,
+   "win": 1
+  },
+  {
+   "loss": 16,
+   "metric": "detection",
+   "n": 400,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 0,
+   "win": 0
+  },
+  {
+   "loss": 16,
+   "metric": "delay",
+   "n": 400,
+   "over budget": 0,
+   "rival": "cusum",
+   "tie": 0,
+   "win": 0
+  },
+  {
+   "loss": 14,
+   "metric": "detection",
+   "n": 15,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 2,
+   "win": 0
+  },
+  {
+   "loss": 14,
+   "metric": "delay",
+   "n": 15,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 2,
+   "win": 0
+  },
+  {
+   "loss": 4,
+   "metric": "detection",
+   "n": 50,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 3,
+   "win": 9
+  },
+  {
+   "loss": 11,
+   "metric": "delay",
+   "n": 50,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 5,
+   "win": 0
+  },
+  {
+   "loss": 2,
+   "metric": "detection",
+   "n": 100,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 4,
+   "win": 10
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 100,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 2,
+   "win": 14
+  },
+  {
+   "loss": 11,
+   "metric": "detection",
+   "n": 200,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 4,
+   "win": 1
+  },
+  {
+   "loss": 8,
+   "metric": "delay",
+   "n": 200,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 4,
+   "win": 4
+  },
+  {
+   "loss": 15,
+   "metric": "detection",
+   "n": 400,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 0,
+   "win": 1
+  },
+  {
+   "loss": 14,
+   "metric": "delay",
+   "n": 400,
+   "over budget": 0,
+   "rival": "page_hinkley",
+   "tie": 0,
+   "win": 2
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 15,
+   "over budget": 0,
+   "rival": "ddm",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 15,
+   "over budget": 0,
+   "rival": "ddm",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 50,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 0,
+   "win": 8
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 50,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 0,
+   "win": 8
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 100,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 1,
+   "win": 7
+  },
+  {
+   "loss": 1,
+   "metric": "delay",
+   "n": 100,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 2,
+   "win": 5
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 200,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 0,
+   "win": 8
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 200,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 1,
+   "win": 7
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 400,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 0,
+   "win": 8
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 400,
+   "over budget": 8,
+   "rival": "ddm",
+   "tie": 2,
+   "win": 6
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 15,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 15,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 50,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 50,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 0,
+   "metric": "detection",
+   "n": 100,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 0,
+   "metric": "delay",
+   "n": 100,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 0,
+   "win": 16
+  },
+  {
+   "loss": 6,
+   "metric": "detection",
+   "n": 200,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 2,
+   "win": 8
+  },
+  {
+   "loss": 2,
+   "metric": "delay",
+   "n": 200,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 2,
+   "win": 12
+  },
+  {
+   "loss": 10,
+   "metric": "detection",
+   "n": 400,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 2,
+   "win": 4
+  },
+  {
+   "loss": 6,
+   "metric": "delay",
+   "n": 400,
+   "over budget": 0,
+   "rival": "adwin",
+   "tie": 4,
+   "win": 6
+  }
+ ],
+ "tuning": [
+  {
+   "detector": "cusum",
+   "n": 15,
+   "p0": 0.05,
+   "setting": {
+    "delta": 0.1,
+    "lambda_": 1,
+    "min_num_instances": 10
+   },
+   "tuning_false_alarm": 0.048
+  },
+  {
+   "detector": "cusum",
+   "n": 50,
+   "p0": 0.05,
+   "setting": {
+    "delta": 0.005,
+    "lambda_": 3,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.018
+  },
+  {
+   "detector": "cusum",
+   "n": 100,
+   "p0": 0.05,
+   "setting": {
+    "delta": 0.005,
+    "lambda_": 4,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.022
+  },
+  {
+   "detector": "cusum",
+   "n": 200,
+   "p0": 0.05,
+   "setting": {
+    "delta": 0.05,
+    "lambda_": 4,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.012
+  },
+  {
+   "detector": "cusum",
+   "n": 400,
+   "p0": 0.05,
+   "setting": {
+    "delta": 0.005,
+    "lambda_": 8,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.046
+  },
+  {
+   "detector": "cusum",
+   "n": 15,
+   "p0": 0.1,
+   "setting": {
+    "delta": 0.005,
+    "lambda_": 2,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.04
+  },
+  {
+   "detector": "cusum",
+   "n": 50,
+   "p0": 0.1,
+   "setting": {
+    "delta": 0.05,
+    "lambda_": 3,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.028
+  },
+  {
+   "detector": "cusum",
+   "n": 100,
+   "p0": 0.1,
+   "setting": {
+    "delta": 0.05,
+    "lambda_": 4,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.034
+  },
+  {
+   "detector": "cusum",
+   "n": 200,
+   "p0": 0.1,
+   "setting": {
+    "delta": 0.005,
+    "lambda_": 8,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.022
+  },
+  {
+   "detector": "cusum",
+   "n": 400,
+   "p0": 0.1,
+   "setting": {
+    "delta": 0.005,
+    "lambda_": 12,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.032
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 15,
+   "p0": 0.05,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.05,
+    "lambda_": 1,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.038
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 50,
+   "p0": 0.05,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.05,
+    "lambda_": 1,
+    "min_num_instances": 10
+   },
+   "tuning_false_alarm": 0.044
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 100,
+   "p0": 0.05,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.005,
+    "lambda_": 4,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.016
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 200,
+   "p0": 0.05,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.005,
+    "lambda_": 5,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.034
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 400,
+   "p0": 0.05,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.005,
+    "lambda_": 8,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.024
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 15,
+   "p0": 0.1,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.005,
+    "lambda_": 2,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.034
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 50,
+   "p0": 0.1,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.05,
+    "lambda_": 2,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.024
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 100,
+   "p0": 0.1,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.05,
+    "lambda_": 3,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.008
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 200,
+   "p0": 0.1,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.005,
+    "lambda_": 8,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.016
+  },
+  {
+   "detector": "page_hinkley",
+   "n": 400,
+   "p0": 0.1,
+   "setting": {
+    "alpha": 0.9999,
+    "delta": 0.005,
+    "lambda_": 12,
+    "min_num_instances": 1
+   },
+   "tuning_false_alarm": 0.018
+  },
+  {
+   "detector": "ddm",
+   "n": 15,
+   "p0": 0.05,
+   "setting": {
+    "drift_level": 1.5,
+    "min_num_instances": 30,
+    "warning_level": 1.0
+   },
+   "tuning_false_alarm": 0.0
+  },
+  {
+   "detector": "ddm",
+   "n": 50,
+   "p0": 0.05,
+   "setting": {
+    "drift_level": 5.0,
+    "min_num_instances": 30,
+    "warning_level": 4.5
+   },
+   "tuning_false_alarm": 0.166
+  },
+  {
+   "detector": "ddm",
+   "n": 100,
+   "p0": 0.05,
+   "setting": {
+    "drift_level": 6.0,
+    "min_num_instances": 30,
+    "warning_level": 5.5
+   },
+   "tuning_false_alarm": 0.214
+  },
+  {
+   "detector": "ddm",
+   "n": 200,
+   "p0": 0.05,
+   "setting": {
+    "drift_level": 6.0,
+    "min_num_instances": 30,
+    "warning_level": 5.5
+   },
+   "tuning_false_alarm": 0.216
+  },
+  {
+   "detector": "ddm",
+   "n": 400,
+   "p0": 0.05,
+   "setting": {
+    "drift_level": 6.0,
+    "min_num_instances": 30,
+    "warning_level": 5.5
+   },
+   "tuning_false_alarm": 0.216
+  },
+  {
+   "detector": "ddm",
+   "n": 15,
+   "p0": 0.1,
+   "setting": {
+    "drift_level": 1.5,
+    "min_num_instances": 30,
+    "warning_level": 1.0
+   },
+   "tuning_false_alarm": 0.0
+  },
+  {
+   "detector": "ddm",
+   "n": 50,
+   "p0": 0.1,
+   "setting": {
+    "drift_level": 5.0,
+    "min_num_instances": 30,
+    "warning_level": 4.5
+   },
+   "tuning_false_alarm": 0.046
+  },
+  {
+   "detector": "ddm",
+   "n": 100,
+   "p0": 0.1,
+   "setting": {
+    "drift_level": 5.0,
+    "min_num_instances": 30,
+    "warning_level": 4.5
+   },
+   "tuning_false_alarm": 0.044
+  },
+  {
+   "detector": "ddm",
+   "n": 200,
+   "p0": 0.1,
+   "setting": {
+    "drift_level": 6.0,
+    "min_num_instances": 30,
+    "warning_level": 5.5
+   },
+   "tuning_false_alarm": 0.038
+  },
+  {
+   "detector": "ddm",
+   "n": 400,
+   "p0": 0.1,
+   "setting": {
+    "drift_level": 6.0,
+    "min_num_instances": 30,
+    "warning_level": 5.5
+   },
+   "tuning_false_alarm": 0.054
+  },
+  {
+   "detector": "adwin",
+   "n": 15,
+   "p0": 0.05,
+   "setting": {
+    "clock": 1,
+    "delta": 0.002,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.0
+  },
+  {
+   "detector": "adwin",
+   "n": 50,
+   "p0": 0.05,
+   "setting": {
+    "clock": 1,
+    "delta": 0.9,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.0
+  },
+  {
+   "detector": "adwin",
+   "n": 100,
+   "p0": 0.05,
+   "setting": {
+    "clock": 1,
+    "delta": 0.9,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.0
+  },
+  {
+   "detector": "adwin",
+   "n": 200,
+   "p0": 0.05,
+   "setting": {
+    "clock": 1,
+    "delta": 0.9,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.024
+  },
+  {
+   "detector": "adwin",
+   "n": 400,
+   "p0": 0.05,
+   "setting": {
+    "clock": 1,
+    "delta": 0.6,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.02
+  },
+  {
+   "detector": "adwin",
+   "n": 15,
+   "p0": 0.1,
+   "setting": {
+    "clock": 1,
+    "delta": 0.002,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.0
+  },
+  {
+   "detector": "adwin",
+   "n": 50,
+   "p0": 0.1,
+   "setting": {
+    "clock": 1,
+    "delta": 0.9,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.0
+  },
+  {
+   "detector": "adwin",
+   "n": 100,
+   "p0": 0.1,
+   "setting": {
+    "clock": 1,
+    "delta": 0.9,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.004
+  },
+  {
+   "detector": "adwin",
+   "n": 200,
+   "p0": 0.1,
+   "setting": {
+    "clock": 1,
+    "delta": 0.9,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.048
+  },
+  {
+   "detector": "adwin",
+   "n": 400,
+   "p0": 0.1,
+   "setting": {
+    "clock": 1,
+    "delta": 0.4,
+    "min_num_instances": 5,
+    "min_window_size": 5
+   },
+   "tuning_false_alarm": 0.036
+  }
+ ]
+}
