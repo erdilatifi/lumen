@@ -1441,6 +1441,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             })
         }
         Command::Learn {
+            action: learn::LearnAction::Failures { collection },
+        } => learn::print(learn::failures(&config.db_path(), collection.as_deref())),
+        Command::Learn {
             action: learn::LearnAction::Shadow { action },
         } => {
             let db = config.db_path();

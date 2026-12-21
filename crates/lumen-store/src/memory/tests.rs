@@ -471,3 +471,147 @@ fn one_consolidation_lease_is_held_at_a_time_across_processes() {
     assert!(s.try_lease("consolidation", "a", 150, 100).unwrap());
     assert!(!s.heavy_work_running().unwrap());
 }
+
+fn disagreement(
+    s: &Store,
+    n: usize,
+    supported: bool,
+    shown: Option<crate::EvidenceShown>,
+    several_claims: bool,
+    near: bool,
+) {
+    let verdict = if supported {
+        "unsupported"
+    } else {
+        "supported"
+    };
+    let text = format!("Claim {n}.");
+    let claim = make(s, Made::new(n, &text, verdict, Some(supported)));
+    if near {
+        s.write()
+            .execute(
+                "UPDATE claims SET score = 0.5 WHERE id = ?1",
+                params![claim.id],
+            )
+            .unwrap();
+    }
+    let labeller = s.labeller_for_principal("key:a").unwrap();
+    let label = if supported {
+        Label::Supported
+    } else {
+        Label::Unsupported
+    };
+    let mut j = Judgement::new(
+        &claim.id,
+        &labeller.id,
+        label,
+        ReviewMode::Blind,
+        LabelStream::Audit,
+        json!({}),
+    );
+    j.evidence_shown = shown;
+    j.reason = several_claims.then(|| "several_claims".into());
+    s.insert_judgement(&j).unwrap();
+}
+
+fn abstained_trace(s: &Store, id: &str, collection: &str, abstained: bool, reason: Option<&str>) {
+    let trace: TraceRecord = serde_json::from_value(json!({
+        "id": id, "collection_id": collection, "index_id": null, "kind": "answer",
+        "origin": "api", "query": "", "answer": null, "abstained": abstained,
+        "confidence": null, "coverage": null, "top_score": null, "generator": null,
+        "timings": lumen_core::events::StageTimings::default(), "hits": [],
+        "sources": [], "claims": [], "abstain": reason.map(|r| json!({ "reason": r })),
+        "status": null, "shown_answer": null, "created_at": 1
+    }))
+    .unwrap();
+    s.insert_trace(&trace).unwrap();
+}
+
+#[test]
+fn failure_counts_match_routed_counts_for_disagreements() {
+    use crate::EvidenceShown::{No, Partly, Yes};
+    let (_dir, s) = store();
+    disagreement(&s, 1, true, Some(No), false, false);
+    disagreement(&s, 2, true, Some(Partly), false, false);
+    disagreement(&s, 3, false, None, true, false);
+    disagreement(&s, 4, true, None, false, true);
+    disagreement(&s, 5, true, Some(Yes), false, false);
+    disagreement(&s, 6, true, None, false, false);
+    let routed = s.routed_counts().unwrap();
+    let counts = s.failure_counts(None).unwrap();
+    assert_eq!(counts.disagreements, 6);
+    assert_eq!(routed.disagreements, counts.disagreements);
+    assert_eq!(
+        counts.routed,
+        RoutedTargets {
+            calibration: routed.calibration,
+            retrieval: routed.retrieval,
+            alignment: routed.alignment,
+            decomposition: routed.decomposition,
+            checker: routed.checker,
+        }
+    );
+    assert_eq!(
+        (
+            routed.calibration,
+            routed.retrieval,
+            routed.alignment,
+            routed.decomposition,
+            routed.checker
+        ),
+        (3, 2, 1, 1, 1)
+    );
+}
+
+#[test]
+fn failure_counts_split_rejected_claims_by_label() {
+    let (_dir, s) = store();
+    make(&s, Made::new(1, "A.", "unsupported", Some(false)));
+    make(&s, Made::new(2, "B.", "unsupported", Some(true)));
+    make(&s, Made::new(3, "C.", "unsupported", None));
+    make(&s, Made::new(4, "D.", "contradicted", None));
+    make(&s, Made::new(5, "E.", "supported", Some(true)));
+    let rejected = s.failure_counts(None).unwrap().rejected_claims;
+    assert_eq!(
+        rejected,
+        RejectedClaims {
+            total: 4,
+            label_agrees: 1,
+            label_disagrees: 1,
+            unlabelled: 2,
+        }
+    );
+}
+
+#[test]
+fn failure_counts_count_abstentions_by_reason() {
+    let (_dir, s) = store();
+    for reason in AbstainReason::all() {
+        abstained_trace(&s, reason.name(), "c", true, Some(reason.name()));
+    }
+    abstained_trace(&s, "silent", "c", true, None);
+    abstained_trace(&s, "answered", "c", false, None);
+    let abstentions = s.failure_counts(None).unwrap().abstentions;
+    assert_eq!(abstentions.total, 7);
+    assert_eq!(abstentions.reasons.len(), 6);
+    assert!(abstentions.reasons.values().all(|&count| count == 1));
+}
+
+#[test]
+fn failure_counts_respect_the_collection_filter() {
+    let (_dir, s) = store();
+    disagreement(&s, 1, true, None, false, false);
+    make(&s, Made::new(2, "B.", "unsupported", None));
+    abstained_trace(&s, "one", "c", true, Some("off_topic"));
+    abstained_trace(&s, "two", "d", true, Some("off_topic"));
+    let mine = s.failure_counts(Some("c")).unwrap();
+    assert_eq!(mine.disagreements, 1);
+    assert_eq!(mine.rejected_claims.total, 2);
+    assert_eq!(mine.abstentions.total, 1);
+    let other = s.failure_counts(Some("d")).unwrap();
+    assert_eq!(other.disagreements, 0);
+    assert_eq!(other.rejected_claims, RejectedClaims::default());
+    assert_eq!(other.abstentions.total, 1);
+    assert_eq!(other.abstentions.reasons["off_topic"], 1);
+    assert_eq!(s.failure_counts(None).unwrap().abstentions.total, 2);
+}
