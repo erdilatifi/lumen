@@ -5,10 +5,20 @@ import os
 import random
 import shutil
 import signal
+import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+_PORTABLE = Path(globals().get("__file__", ".")).parent.parent / "portable"
+if _PORTABLE.is_dir():
+    sys.path += [str(_PORTABLE), str(_PORTABLE.parents[2] / "python" / "lumen_lab" / "trainmcp")]
+
+import jobside
+import checkpoint
+import env
+import store
 
 SEED_DATA = 0
 SEED_FLIP = 100
@@ -28,8 +38,13 @@ MODELS = {
     "modernbert": ("answerdotai/ModernBERT-base", "8949b909ec900327062f0ebf497f51aef5e6f0c8", "Apache-2.0", 32, 6000, 3e-5),
     "large": ("microsoft/deberta-v3-large", "64a8c8eab3e352a784c658aef62be1662607476f", "MIT", 16, 3200, 1e-5),
 }
-OUT = Path("/kaggle/working")
-INPUT = Path("/kaggle/input")
+FOUND = env.detect()
+OUT = FOUND.work
+INPUT = FOUND.inputs or FOUND.work / "input"
+STATE_REPO = "LUMEN_TRAIN_STATE_REPO"
+INTERRUPTED = 75
+STOPPED: list[int] = []
+EXPORT_WAIT = 10
 CGROUP = Path("/sys/fs/cgroup")
 PARITY_PAIRS = 136
 RUNNING = "running"
@@ -129,21 +144,11 @@ def check_states(jobs: list[dict[str, Any]]) -> None:
             continue
         if job.get("finished"):
             raise SystemExit(f"{job['name']}: finished in an earlier kernel, attach its output to skip it")
+        if os.environ.get(STATE_REPO):
+            print(job["name"], "start", job.get("start", "any"), "state read from the store first", flush=True)
+            continue
         path = state_of(job)
         print(job["name"], "start", job.get("start", "any"), "state", path, flush=True)
-
-
-def save_state(path: Path, holders: dict[str, Any], plan: str, step: int) -> None:
-    import torch
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    rng = {"cpu": torch.get_rng_state()}
-    if torch.cuda.is_available():
-        rng["cuda"] = torch.cuda.get_rng_state_all()
-    kept = {key: holder.state_dict() for key, holder in holders.items()}
-    partial = path.with_name(path.name + ".partial")
-    torch.save({**kept, "plan": plan, "step": step, "rng": rng}, partial)
-    os.replace(partial, path)
 
 
 def model_of(repo: str, revision: str) -> Any:
@@ -163,12 +168,18 @@ def tokenizer_of(repo: str, revision: str) -> Any:
     return AutoTokenizer.from_pretrained(repo, revision=revision)
 
 
-def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[tuple[str, str, float]]) -> None:
+def train(
+    job: dict[str, Any],
+    pairs: list[tuple[str, str, float]],
+    check: list[tuple[str, str, float]],
+    session: Any = None,
+) -> None:
     import numpy as np
     import torch
     from transformers import get_linear_schedule_with_warmup
 
     started = time.time()
+    checkpoint.deterministic()
     name = job["name"]
     repo, revision, _, batch_size, batch_tokens, rate = MODELS[job["size"]]
     seed = job["seed"]
@@ -214,22 +225,19 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
     plan = hashlib.sha256(json.dumps([repo, revision, rate, batches, targets]).encode()).hexdigest()
     print(name, "plan", plan, "steps", len(batches), flush=True)
     holders = {"model": model, "optimiser": optimiser, "schedule": schedule, "scaler": scaler}
-    done = 0
+    meta = {"research_only": bool(job.get("research_only"))}
+    checkpoints = checkpoint.Checkpointer(OUT / name, plan, holders, session, every=SAVE_SECONDS, meta=meta)
+    latest = session.latest() if session else None
+    local = None if latest else state_of(job)
+    done = checkpoints.resume([local] if local else [])
+    checkpoints.signalled = checkpoints.signalled or bool(STOPPED)
+    if done < job.get("start", 0):
+        raise SystemExit(f"{name}: planned to resume at step {job['start']}, but the store holds step {done}")
     digest = None
-    restore = None
-    saved = state_of(job)
-    if saved is not None:
-        digest = sha256(saved)
-        print(name, "state", saved, "sha256", digest, flush=True)
-        state = torch.load(saved, map_location="cpu", weights_only=True)
-        if state["plan"] != plan:
-            raise SystemExit(f"{name}: {saved} was made with other data or settings")
-        for key, holder in holders.items():
-            holder.load_state_dict(state[key])
-        done = state["step"]
-        restore = state.get("rng")
-        del state
-        kind = "restored" if restore else "not saved"
+    if checkpoints.source is not None:
+        digest = sha256(checkpoints.source)
+        print(name, "state", checkpoints.source, "sha256", digest, flush=True)
+        kind = "restored" if checkpoints.rng_restored else "not saved"
         print(name, "resumed at step", done, "of", len(batches), "random state", kind, flush=True)
 
     def tensors(rows: list[list[int]]) -> dict[str, Any]:
@@ -253,23 +261,11 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
                 print(f"{name} loss check step {step} without dropout {value:.3f} logged in training {logged:.3f}",
                       flush=True)
         model.train()
-    if restore is not None:
-        torch.set_rng_state(restore["cpu"])
-        if device == "cuda" and "cuda" in restore:
-            torch.cuda.set_rng_state_all(restore["cuda"])
-    path = OUT / name / "state.pt"
-    last_save = time.time()
     window: list[float] = []
     for step, batch in enumerate(batches[done:], done):
-        if (job.get("stop_at") and time.time() > job["stop_at"]) or step == job.get("stop_step"):
-            if step:
-                save_state(path, holders, plan, step)
+        if checkpoints.maybe(step, job.get("stop_at") or 0.0, pause=step == job.get("stop_step")):
             print(name, "paused at step", step, "of", len(batches), flush=True)
             return
-        if step > done and time.time() - last_save >= SAVE_SECONDS:
-            save_state(path, holders, plan, step)
-            last_save = time.time()
-            print(name, "saved at step", step, flush=True)
         loss = batch_loss(batch)
         scaler.scale(loss).backward()
         scaler.unscale_(optimiser)
@@ -302,7 +298,7 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
     labels = np.array([y >= 0.5 for _, _, y in check])
     accuracy = float((np.array(scores) >= 0.5).astype(int).__eq__(labels).mean())
     model = model.float().cpu()
-    job = {**job, "resumed_from": done, "plan": plan, "state_sha256": digest}
+    job = {**job, "resumed_from": done, "plan": plan, "state_sha256": digest, "rng_restored": checkpoints.rng_restored}
     keep_weights(job, model, tokenizer, check_ids[:PARITY_PAIRS], scores[:PARITY_PAIRS], accuracy)
     print(f"{name} trained accuracy {accuracy:.4f} {time.time() - started:.0f}s", flush=True)
 
@@ -461,40 +457,73 @@ def export(name: str) -> None:
     print(f"{name} done accuracy {record['accuracy']:.4f}", flush=True)
 
 
-def teach(job: dict[str, Any], path: Path) -> None:
+def teach(job: dict[str, Any], path: Path, session: Any = None) -> None:
     rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
     pairs = [(r[0], r[1], r[2]) for r in rows[VALIDATION:]]
     check = [(r[0], r[1], r[2]) for r in rows[:VALIDATION]]
-    train(job, pairs, check)
-
-
-def guarded(note: Path, target: Any, *args: Any) -> None:
+    if session is None:
+        train(job, pairs, check)
+        return
     try:
+        train(job, pairs, check, session)
+    finally:
+        session.wait(strict=False)
+
+
+def guarded(note: Path, session: Any, target: Any, *args: Any) -> None:
+    try:
+        if session:
+            session.start()
         target(*args)
+    except checkpoint.Interrupted as error:
+        print(error, flush=True)
+        raise SystemExit(INTERRUPTED) from error
     except BaseException as error:
         note.write_text(repr(error), encoding="utf-8")
         raise
 
 
-def stage(label: str, note: Path, target: Any, *args: Any) -> None:
+def stage(label: str, note: Path, session: Any, target: Any, *args: Any) -> None:
     import multiprocessing
 
     note.unlink(missing_ok=True)
-    process = multiprocessing.get_context("fork").Process(target=guarded, args=(note, target, *args))
+    context = multiprocessing.get_context("fork")
+    process = context.Process(target=guarded, args=(note, session, target, *args))
     process.start()
     process.join()
+    if process.exitcode == INTERRUPTED:
+        STOPPED.append(INTERRUPTED)
+        return
     if process.exitcode:
         reason = note.read_text(encoding="utf-8") if note.exists() else ending(process.exitcode)
         raise RuntimeError(f"{label} failed: {reason}")
 
 
 def attempt(job: dict[str, Any], data: dict[str, Path], notes: Path) -> str:
+    name = job["name"]
+    if finished(name):
+        return "already finished in an earlier run"
+    if not os.environ.get(STATE_REPO):
+        return produce(job, data, notes, None)
+    session = store.open_run(name, FOUND.service, heartbeat=None)
+    if session is None:
+        return "held by another job"
+    try:
+        if session.finished():
+            return "already finished in the store"
+        outcome = produce(job, data, notes, session)
+        if outcome == "finished":
+            session.done(OUT / name)
+        return outcome
+    finally:
+        session.close()
+
+
+def produce(job: dict[str, Any], data: dict[str, Path], notes: Path, session: Any) -> str:
     import fcntl
 
     name = job["name"]
     dest = OUT / name
-    if finished(name):
-        return "already finished in an earlier run"
     kept = weights_of(name)
     if kept is not None:
         shutil.copytree(kept / "fp32", dest / "fp32")
@@ -502,16 +531,25 @@ def attempt(job: dict[str, Any], data: dict[str, Path], notes: Path) -> str:
     else:
         if job.get("stop_at") and time.time() > job["stop_at"]:
             return "not started, out of time"
-        stage("training", notes / f"{name}.error", teach, job, data[job["arm"]])
+        stage("training", notes / f"{name}.error", session, teach, job, data[job["arm"]], session)
         if not (dest / "fp32" / "record.json").exists():
             if (dest / "state.pt").exists():
                 return "paused"
+            if STOPPED:
+                return "stopped by a signal before the first checkpoint"
             if job.get("stop_at"):
                 return "not started, out of time"
             raise RuntimeError("training ended with neither weights nor a saved state")
     with (notes / "export.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        stage("export", notes / f"{name}.error", export, name)
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if session:
+                    session.keep()
+                time.sleep(EXPORT_WAIT)
+        stage("export", notes / f"{name}.error", session, export, name)
     if not (dest / "train.json").exists():
         raise RuntimeError("the export ended without train.json")
     return "finished"
@@ -533,7 +571,7 @@ def worker(gpu: int, jobs: Any, data: dict[str, Path], notes: Path) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
     while True:
         job = jobs.get()
-        if job is None:
+        if job is None or STOPPED:
             return
         name = job["name"]
         note = notes / f"{name}.outcome"
@@ -558,10 +596,12 @@ def run(jobs: list[dict[str, Any]], data: dict[str, Path]) -> None:
         queue.put(None)
     notes = Path(tempfile.mkdtemp(prefix="btm-run-"))
     workers = [context.Process(target=worker, args=(g, queue, data, notes)) for g in range(gpus)]
+    before = signal.signal(signal.SIGTERM, lambda number, _: STOPPED.append(number))
     for process in workers:
         process.start()
     for process in workers:
         process.join()
+    signal.signal(signal.SIGTERM, before)
     lost = [f"worker {gpu} {ending(process.exitcode)}" for gpu, process in enumerate(workers) if process.exitcode]
     bad = []
     for job in jobs:
@@ -574,6 +614,7 @@ def run(jobs: list[dict[str, Any]], data: dict[str, Path]) -> None:
         if outcome in (RUNNING, NEVER, FAILED):
             bad.append(name)
     shutil.rmtree(notes)
-    if bad or lost:
+    if bad or lost or STOPPED:
         queue.cancel_join_thread()
-        raise SystemExit(f"failed jobs: {bad}, lost workers: {lost}")
+        stopped = ", stopped by a signal" if STOPPED else ""
+        raise SystemExit(f"failed jobs: {bad}, lost workers: {lost}{stopped}")

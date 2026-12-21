@@ -7,6 +7,15 @@ import time
 import urllib.request
 from pathlib import Path
 
+_PORTABLE = Path(globals().get("__file__", ".")).parent.parent / "portable"
+if _PORTABLE.is_dir():
+    sys.path += [str(_PORTABLE), str(_PORTABLE.parents[2] / "python" / "lumen_lab" / "trainmcp")]
+
+import jobside
+import checkpoint
+import env
+import store
+import data
 import student
 import distil
 
@@ -47,7 +56,7 @@ def nli() -> list[tuple[str, str, float]]:
     rng = random.Random(student.SEED_DATA)
     out = []
     for repo, revision, size in (SNLI, MNLI):
-        rows = load_dataset(repo, split="train", revision=revision)
+        rows = load_dataset(repo, split=data.check_split(repo, "train"), revision=revision)
         keep = [i for i, label in enumerate(rows["label"]) if label >= 0]
         chosen = rows.select(rng.sample(keep, size))
         out += [(r["premise"], r["hypothesis"], float(r["label"] == 0)) for r in chosen]
@@ -58,7 +67,8 @@ def vitaminc() -> list[tuple[str, str, float]]:
     from huggingface_hub import hf_hub_download
 
     repo, revision, size = VITAMINC
-    path = hf_hub_download(repo, "train.jsonl", repo_type="dataset", revision=revision)
+    split = data.check_split(repo, "train")
+    path = hf_hub_download(repo, f"{split}.jsonl", repo_type="dataset", revision=revision)
     rows = [json.loads(x) for x in open(path, encoding="utf-8")]
     rows = random.Random(student.SEED_DATA).sample(rows, size)
     return [(r["evidence"], r["claim"], float(r["label"] == "SUPPORTS")) for r in rows]
@@ -228,7 +238,13 @@ def jobs(group: str) -> list[dict]:
 
 def planned(group: str, stop_at: float) -> list[dict]:
     return [
-        {"start": RESUME.get(job["name"], 0), "finished": job["name"] in FINISHED, **job, "stop_at": stop_at}
+        {
+            "start": RESUME.get(job["name"], 0),
+            "finished": job["name"] in FINISHED,
+            "research_only": job["arm"] == "t",
+            **job,
+            "stop_at": stop_at,
+        }
         for job in jobs(group)
     ]
 

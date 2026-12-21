@@ -57,6 +57,7 @@ class Kaggle:
             current = ""
         if any(state in current for state in ("running", "queued", "new_script", "cancel_requested")):
             raise ValueError(f"kernel {ref} is still {current}; a push would replace it")
+        gpu = bool(options.get("gpu", True))
         metadata = {
             "id": ref,
             "title": ref.split("/", 1)[1],
@@ -64,9 +65,9 @@ class Kaggle:
             "language": "python",
             "kernel_type": "script",
             "is_private": True,
-            "enable_gpu": True,
+            "enable_gpu": gpu,
             "enable_internet": True,
-            "machine_shape": "NvidiaTeslaT4",
+            **({"machine_shape": "NvidiaTeslaT4"} if gpu else {}),
             "dataset_sources": list(options.get("datasets") or []),
             "kernel_sources": list(options.get("kernel_sources") or []),
             "competition_sources": [],

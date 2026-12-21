@@ -37,8 +37,16 @@ class FakeStore:
             self.race = None
         if parent != self.head():
             raise jobside.Conflict(message)
-        data = {k: v if isinstance(v, bytes) else v.read_bytes() for k, v in files.items()}
-        self.versions.append({**self.versions[-1], **data})
+        data = {**self.versions[-1]}
+        for k, v in files.items():
+            if v is None:
+                del data[k]
+            else:
+                data[k] = v if isinstance(v, bytes) else v.read_bytes()
+        self.versions.append(data)
+
+    def prepare(self, files: jobside.Files) -> None:
+        pass
 
 
 class Clock:
@@ -65,6 +73,53 @@ def test_a_public_state_repository_is_refused() -> None:
         store.head()
     info.private = True
     assert store.head() == "abc"
+
+
+class HubError(Exception):
+    def __init__(self, status: int) -> None:
+        super().__init__(status)
+        self.response = SimpleNamespace(status_code=status)
+
+
+def test_a_preuploaded_file_is_committed_once_and_forgotten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def add(path_in_repo: str, path_or_fileobj: Any) -> SimpleNamespace:
+        return SimpleNamespace(kind="add", path=path_in_repo, body=path_or_fileobj)
+
+    def delete(path_in_repo: str) -> SimpleNamespace:
+        return SimpleNamespace(kind="delete", path=path_in_repo)
+
+    hub = SimpleNamespace(CommitOperationAdd=add, CommitOperationDelete=delete)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.errors", SimpleNamespace(HfHubHTTPError=HubError))
+    uploaded: list[Any] = []
+    committed: list[list[Any]] = []
+    refuse: list[int] = []
+
+    def create_commit(repo: str, operations: list[Any], **_: Any) -> None:
+        if refuse:
+            raise HubError(refuse.pop())
+        committed.append(operations)
+
+    store = jobside.HubStore.__new__(jobside.HubStore)
+    store.repo_id, store.prepared = "o/s", {}
+    store.api = SimpleNamespace(
+        preupload_lfs_files=lambda repo, operations: uploaded.extend(operations), create_commit=create_commit
+    )
+    state = tmp_path / "state.pt"
+    state.write_bytes(b"s")
+    files: dict[str, bytes | Path | None] = {"runs/r/state-2.pt": state, "runs/r/state-1.pt": None, "lock": b"l"}
+    store.prepare(files)
+    refuse.append(412)
+    with pytest.raises(jobside.Conflict):
+        store.commit(files, "0", "m")
+    assert set(store.prepared) == {"runs/r/state-2.pt"}
+    store.commit(files, "1", "m")
+    assert committed[0][0] is uploaded[0]
+    assert [op.kind for op in committed[0]] == ["add", "delete", "add"]
+    assert store.prepared == {}
+    refuse.append(500)
+    with pytest.raises(HubError):
+        store.commit({"lock": b"l"}, "2", "m")
 
 
 def test_one_holder_at_a_time_and_an_expired_lock_is_taken() -> None:
@@ -300,6 +355,8 @@ def test_kaggle_pushes_a_private_t4_kernel_and_never_replaces_a_running_one(monk
     kaggle.submit(ref, "pass\n", 60, {"datasets": ["me/data"]})
     assert api.pushed["is_private"] and api.pushed["machine_shape"] == "NvidiaTeslaT4"
     assert api.pushed["dataset_sources"] == ["me/data"]
+    Kaggle(api).submit("o/k", "print()", 60, {"gpu": False})
+    assert not api.pushed["enable_gpu"] and "machine_shape" not in api.pushed
     assert kaggle.quota().startswith("18.0 of 30")
     assert kaggle.outputs(ref, Path(".")) == ["page-None", "page-2"]
     assert not kaggle.stop(ref)
