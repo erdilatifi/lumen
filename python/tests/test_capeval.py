@@ -780,6 +780,58 @@ def test_the_prune_step_drops_only_files_older_than_the_mark(tmp_path: Path) -> 
     assert sorted(f.name for f in results.iterdir()) == ["adapter-shard-hhem.json", "reads.jsonl"]
 
 
+def workflow_step(job: str, name: str) -> dict[str, Any]:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"][job]["steps"]
+    found: dict[str, Any] = next(s for s in steps if s.get("name") == name)
+    return found
+
+
+def test_the_verdict_step_clears_every_file_the_run_should_replace() -> None:
+    rerun = workflow_step("verdict", "Render the verdict")["env"]["RERUN"]
+    assert rerun == "${{ inputs.only == 'memory' && 'memory*.json' || '*.json' }}"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the workflow steps run in bash on Linux runners")
+@pytest.mark.parametrize(
+    ("job", "name", "stop", "rerun", "gone"),
+    [
+        ("adapter-combine", "Combine the adapter shards", "uv run", "", {"adapter-shard-hhem.json"}),
+        (
+            "verdict",
+            "Render the verdict",
+            "uv sync",
+            "*.json",
+            {"adapter-shard-hhem.json", "drift.json", "memory.json"},
+        ),
+        ("verdict", "Render the verdict", "uv sync", "memory*.json", {"memory.json"}),
+    ],
+)
+def test_a_part_that_wrote_nothing_does_not_fall_back_to_its_committed_result(
+    tmp_path: Path, job: str, name: str, stop: str, rerun: str, gone: set[str]
+) -> None:
+    step = workflow_step(job, name)
+    results = tmp_path / "benchmarks" / "results" / "capeval"
+    results.mkdir(parents=True)
+    old = {"adapter-shard-hhem.json", "drift.json", "memory.json"}
+    kept = {"adapter-shard-hhem-first.json", "memory-first.json", "README.md"}
+    for file in old | kept:
+        (results / file).write_text("old", encoding="utf-8")
+    (results / "reads.jsonl").write_text("a\n", encoding="utf-8")
+    part = tmp_path / ("shards" if job == "adapter-combine" else "parts") / "capeval-adapter-shipped"
+    part.mkdir(parents=True)
+    (part / "adapter-shard-shipped.json").write_text("new", encoding="utf-8")
+    (part / "reads.jsonl").write_text("a\nb\n", encoding="utf-8")
+    cwd = tmp_path / step.get("working-directory", ".")
+    cwd.mkdir(exist_ok=True)
+    env = {**os.environ, "RUNNER_TEMP": str(tmp_path), "RERUN": rerun}
+    subprocess.run(["bash", "-e", "-c", step["run"].split(stop)[0]], cwd=cwd, env=env, check=True)
+    assert {f.name for f in results.iterdir()} == (old - gone) | kept | {"adapter-shard-shipped.json", "reads.jsonl"}
+    assert (results / "adapter-shard-shipped.json").read_text(encoding="utf-8") == "new"
+    if job == "verdict":
+        assert (results / "reads.jsonl").read_text(encoding="utf-8") == "a\nb\n"
+
+
 class Kills:
     def __init__(self) -> None:
         self.count = 0

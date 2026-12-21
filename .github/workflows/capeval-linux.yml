@@ -387,6 +387,7 @@ jobs:
         run: |
           out=benchmarks/results/capeval
           mkdir -p "$out"
+          find "$out" -maxdepth 1 -name 'adapter-shard-*.json' ! -name '*-first.json' -delete
           find "$RUNNER_TEMP/shards" -name 'adapter-shard-*.json' -exec cp {} "$out/" \;
           uv run --directory python --no-sync lumen-lab capeval adapter $SMOKE --combine --lumen "$LUMEN_BIN"
 
@@ -421,8 +422,11 @@ jobs:
           path: ${{ runner.temp }}/parts
       - name: Render the verdict
         working-directory: python
+        env:
+          RERUN: ${{ inputs.only == 'memory' && 'memory*.json' || '*.json' }}
         run: |
           out=../benchmarks/results/capeval
+          find "$out" -maxdepth 1 -name "$RERUN" ! -name '*-first.json' -delete
           for part in "$RUNNER_TEMP"/parts/*/; do
             find "$part" -maxdepth 1 -name '*.json' -exec cp {} "$out/" \;
             if [ -f "${part}reads.jsonl" ]; then
