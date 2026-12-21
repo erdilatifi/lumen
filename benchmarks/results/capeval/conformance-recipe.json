@@ -1,0 +1,47 @@
+{
+ "checks": {
+  "C19": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "10 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store artefacts::recipes::"
+    },
+    {
+     "detail": "10 passed in 0.17s",
+     "finding": "",
+     "status": "pass",
+     "step": "pytest tests/test_recipe.py"
+    }
+   ],
+   "title": "Recipe evolution"
+  }
+ },
+ "guarded_hashes_unchanged": true,
+ "provenance": {
+  "commit": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb",
+  "inputs": [],
+  "job": "conformance",
+  "oom_kills": 0,
+  "peak_rss_mb": {
+   "largest_child": 1238.8,
+   "python": 73.5,
+   "scope": 3213.1
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50780878105",
+  "smoke": false,
+  "stage_seconds": {
+   "C19": 138.3
+  },
+  "versions": {
+   "lumen-lab": "0.1.0"
+  },
+  "wall_seconds": 138.3
+ }
+}

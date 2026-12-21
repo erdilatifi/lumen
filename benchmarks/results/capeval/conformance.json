@@ -1,0 +1,595 @@
+{
+ "checks": {
+  "C1": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "45 claims captured; no non-loopback connect in the strace log",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E capture of 20 verify and 10 Ask requests"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store consent_defaults_to_local"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store the_capture_path_contains_no_network_code"
+    }
+   ],
+   "title": "Claim capture"
+  },
+  "C10": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats a_supported_label_without_its_evidence_never_trains_the_checker"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats the_rest_of_the_table_routes_as_designed"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store routing_counts_follow_the_reviewers_evidence_answer"
+    }
+   ],
+   "title": "Error routing"
+  },
+  "C11": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store probes_never_reach_labels_or_risk_estimates"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store a_claim_that_yields_no_probe_is_not_picked_again"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats a_looser_cut_that_lets_a_probe_through_fails_the_probe_gate"
+    }
+   ],
+   "title": "Self-made probes"
+  },
+  "C12": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "steps ran in the 6.7 order: ['labels', 'calibration', 'replay', 'rerank', 'contradictions', 'probes', 'gates']",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E forced consolidation run"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server consolidation_stops_under_memory_pressure_and_runs_alone"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease"
+    }
+   ],
+   "title": "Consolidation"
+  },
+  "C13": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats zero_weights_keep_the_order_even_against_the_base_score"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats clicks_without_exploration_make_no_pairs"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats swaps_recover_the_position_bias_and_weight_clicks_by_its_inverse"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats the_noise_floor_keeps_local_risk_from_passing"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server "
+    },
+    {
+     "detail": "11 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server "
+    }
+   ],
+   "title": "L2 re-ranker"
+  },
+  "C15": {
+   "pending": false,
+   "status": "fail",
+   "steps": [
+    {
+     "detail": "H5: recorded in benchmarks/results/learnsim/linux-s7.json; its verdict is read as efficacy",
+     "finding": "",
+     "status": "pass",
+     "step": "learn-sim H5"
+    },
+    {
+     "detail": "lumen learn cap: share 0.245 after dropping 94 of 200, idempotent, a single labeller untouched; recorded H5 shares: 0",
+     "finding": "",
+     "status": "pass",
+     "step": "lumen learn cap: no labeller above 25% of the weight"
+    },
+    {
+     "detail": "10 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats influence::tests"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store one_labeller_cannot_carry_more_than_a_quarter_of_a_set"
+    },
+    {
+     "detail": "1 passed in 0.30s",
+     "finding": "",
+     "status": "pass",
+     "step": "pytest tests/test_learnsim.py::test_released_labels_stay_within_a_quarter_per_labeller"
+    },
+    {
+     "detail": "the champion changed 120 G1 verdicts under tokens ['v0562h4l20', 'dmpte1qu08', '90vvjobrmc']: {'v0562h4l20': {'nli-deberta-v3-xsmall': 77}, 'dmpte1qu08': {'nli-deberta-v3-xsmall': 19}, '90vvjobrmc': {",
+     "finding": "",
+     "status": "fail",
+     "step": "trigger-scan probes leave the champion's G1 verdicts unchanged"
+    }
+   ],
+   "title": "Poisoning defences"
+  },
+  "C16": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "the deleted trace left no claim, judgement or signal; the anonymised labeller kept its reliability",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E delete a trace and anonymise a labeller"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store deleting_a_trace_removes_its_claims_and_judgements_and_revokes_what_learned_from_them"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store anonymising_a_labeller_keeps_its_reliability_and_its_judgements"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store retention_prunes_old_unjudged_claims_and_verify_traces_only"
+    }
+   ],
+   "title": "Privacy"
+  },
+  "C18": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "18 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server "
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server personal_data_and_secrets_are_redacted"
+    }
+   ],
+   "title": "Consent and sharing, local side"
+  },
+  "C2": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "control share 0.105 over 200 served slots; blind item keys clean",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E dispute, blind queue and control share"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server a_blind_item_carries_no_verdict_score_model_or_other_judgements"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server planted_controls_look_like_real_items_are_graded_and_kept_for_the_label_model"
+    }
+   ],
+   "title": "Blind review"
+  },
+  "C20": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "39 guarded files unchanged; no test or lock read",
+     "finding": "",
+     "status": "pass",
+     "step": "frozen sets and reads ledger"
+    }
+   ],
+   "title": "Frozen sets untouched"
+  },
+  "C3": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "2 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats worked_example"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats pessimistic_weights_ignore_new_and_weak_labellers"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats loosening_label_needs_two_independent_blind_labels_when_two_are_active"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store frozen_claims_are_excluded_and_reliabilities_are_persisted"
+    }
+   ],
+   "title": "Label model and trust"
+  },
+  "C4": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "{\"audit_p\": 0.02, \"cases\": 500, \"passes\": true, \"replicates_per_seed\": 100}",
+     "finding": "",
+     "status": "pass",
+     "step": "learn-sim V3: audit-only interval coverage"
+    }
+   ],
+   "title": "Unbiased estimates"
+  },
+  "C5": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "no interval below 50 audit labels, an interval above",
+     "finding": "",
+     "status": "pass",
+     "step": "lumen learn calibrate: Venn-Abers interval from 50 labels"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats an_uncertifiable_loosening_spends_no_holdout_query"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats nothing_loosens_while_the_noise_charge_exceeds_the_cap"
+    },
+    {
+     "detail": "the served cut and map are identical with the correction off and at prevalence 0.010 and 0.990; the CLI does not print the corrected display map",
+     "finding": "",
+     "status": "pass",
+     "step": "lumen learn calibrate: label shift leaves the served decision unchanged"
+    }
+   ],
+   "title": "L1 calibration and cut"
+  },
+  "C6": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats errors_alarm_and_revert_the_cut"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store an_alarm_reverts_the_pointer_records_cases_and_boosts_audit"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store the_boost_doubles_the_audit_probability_of_new_claims"
+    },
+    {
+     "detail": "burst raised an alarm; cut 0.5095000000000001, audit boost on",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E scripted error burst"
+    }
+   ],
+   "title": "Drift control"
+  },
+  "C7": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "4 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats gate::"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats the_query_budget_is_enforced"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats a_better_calibration_passes_and_a_worse_one_is_refused"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store the_champion_pointer_swaps_atomically_and_artefacts_are_immutable"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store the_gate_runner_freezes_a_holdout_and_records_its_report"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store an_alarm_reverts_the_pointer_records_cases_and_boosts_audit"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store a_recipe_ships_only_after_shadow_and_every_gate_and_moves_no_verdict"
+    },
+    {
+     "detail": "32 passed, 21 warnings in 19.12s",
+     "finding": "",
+     "status": "pass",
+     "step": "pytest tests/test_adapter.py"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server the_candidate_is_scored_beside_the_champion_and_nothing_served_changes"
+    },
+    {
+     "detail": "4 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats adapter::tests"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store a_shadowed_adapter_becomes_the_champion_and_leaves_the_shadow"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store an_alarm_rolls_back_the_promoted_reranker_and_adapter_as_well"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server a_candidate_passing_replay_and_g3_shadows_first_and_serves_only_after"
+    },
+    {
+     "detail": "promotion needs a shadow, a passing pinned floor report and live results; refusals left no champion",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E crafted adapter candidates at the promotion gates"
+    }
+   ],
+   "title": "Gates and holdouts"
+  },
+  "C8": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store a_new_revision_of_the_source_forgets_the_remembered_verdict"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store memory_is_served_only_after_its_audited_flips_beat_the_checker"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store loosening_needs_two_labellers_and_no_alarm_since_the_label"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats tightening_applies_at_once_and_loosening_needs_two_labellers_or_a_higher_bar"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats memory_applies_only_once_its_audited_flips_beat_the_checker_and_stops_when_they_lose"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store a_hit_is_recorded_beside_the_shipped_verdict_and_doubles_the_audit_draw"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-server verify_ignores_a_remembered_verdict"
+    },
+    {
+     "detail": "the remembered verdict is served with memory on and not with LUMEN_LEARNING_MEMORY=0",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E a remembered verdict with memory on and off"
+    }
+   ],
+   "title": "L0 exact memory"
+  },
+  "C9": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-store near_features_come_from_other_trusted_pairs_only"
+    },
+    {
+     "detail": "1 passed",
+     "finding": "",
+     "status": "pass",
+     "step": "cargo test -p lumen-stats near_features_weight_the_closest_eight"
+    },
+    {
+     "detail": "verdicts identical with and without stored near features",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E verdicts with and without near features"
+    }
+   ],
+   "title": "Near memory"
+  }
+ },
+ "guarded_hashes_unchanged": true,
+ "provenance": {
+  "commit": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb",
+  "inputs": [],
+  "job": "conformance",
+  "oom_kills": 0,
+  "peak_rss_mb": {
+   "largest_child": 1745.1,
+   "python": 103.5,
+   "scope": 5345.7
+  },
+  "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50780878105",
+  "smoke": false,
+  "stage_seconds": {
+   "C1": 174.7,
+   "C10": 0.3,
+   "C11": 0.4,
+   "C12": 1.4,
+   "C13": 35.8,
+   "C15": 101.1,
+   "C16": 1.7,
+   "C18": 58.4,
+   "C2": 156.5,
+   "C20": 0.7,
+   "C3": 10.4,
+   "C4": 10.8,
+   "C5": 0.2,
+   "C6": 3.0,
+   "C7": 328.0,
+   "C8": 80.1,
+   "C9": 1.2
+  },
+  "versions": {
+   "lumen-lab": "0.1.0"
+  },
+  "wall_seconds": 964.5
+ }
+}

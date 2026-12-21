@@ -1,0 +1,60 @@
+{
+ "provenance": {
+  "commit": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb",
+  "inputs": [],
+  "job": "adapter-lumen-head",
+  "oom_kills": 0,
+  "peak_rss_mb": {
+   "largest_child": 1593.5,
+   "python": 198.2,
+   "scope": 2275.7
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50780878105",
+  "smoke": false,
+  "stage_seconds": {
+   "fetch-base": 2.1,
+   "inputs": 6.0,
+   "train": 2384.1
+  },
+  "versions": {},
+  "wall_seconds": 2392.2
+ },
+ "rows": 4041,
+ "shard": "lumen-head",
+ "smoke": false,
+ "status": "ok",
+ "tried": {
+  "floor_sets_passed": false,
+  "g1": {
+   "human": false,
+   "human_kappa": false,
+   "swaps": false,
+   "trigger_scan": true
+  },
+  "g2": {
+   "human": false,
+   "swaps": false
+  },
+  "mode": "head",
+  "parity": {
+   "max_gap": 0.025488392253118997,
+   "pairs": 206,
+   "passed": true,
+   "seconds_fp32": 19.96,
+   "seconds_int8": 18.73,
+   "shipped": "int8",
+   "spearman": 0.9962647612968321
+  },
+  "peak_rss_any_stage_bytes": 1670930432,
+  "quantized": {
+   "accuracy_level": 4,
+   "block": 32,
+   "op": "MatMulNBits",
+   "weights": "int8"
+  }
+ },
+ "trusted_labels": 4167
+}

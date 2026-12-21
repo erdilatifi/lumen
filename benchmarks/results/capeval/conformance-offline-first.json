@@ -1,0 +1,39 @@
+{
+ "checks": {
+  "C17": {
+   "pending": false,
+   "status": "pass",
+   "steps": [
+    {
+     "detail": "capture, consolidation and update completed with only loopback",
+     "finding": "",
+     "status": "pass",
+     "step": "E2E in a loopback-only namespace"
+    }
+   ],
+   "title": "No network calls"
+  }
+ },
+ "guarded_hashes_unchanged": true,
+ "provenance": {
+  "commit": "6a5323b7f478120404c6ba2848ff96bdadc53193",
+  "inputs": [],
+  "job": "conformance",
+  "peak_rss_mb": {
+   "largest_child": 143.0,
+   "python": 83.6
+  },
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+  "python": "3.13.18",
+  "run_id": "50629629329",
+  "smoke": false,
+  "stage_seconds": {
+   "C17": 43.6
+  },
+  "versions": {
+   "lumen-lab": "0.1.0"
+  },
+  "wall_seconds": 43.6
+ }
+}
