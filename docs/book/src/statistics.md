@@ -84,6 +84,17 @@ Every certificate carries a sensitivity table: the same procedure with the miss 
 - `EProcess` tests "the mean is at most θ₀" over a stream and raises an alarm when its wealth reaches 1/δ. Under the null it alarms with probability at most δ, however long it runs.
 - The certificate monitor (`lumen certify monitor`) is a fixed-bet e-process W = Π(1 + λ(x − θ₀)) on the flagged-sentence outcomes of a sampled label stream. θ₀ = α(1 − m_u) is the certificate's own target, with the same miss-rate correction, so a stream that looks like the certified data does not alarm. `Design` picks λ from fractions of the Kelly bet for the alternative 3θ₀ and calibrates the alarm level c exactly: the lifetime probability of ever crossing c under θ₀ is computed by first passage and kept at or below δ. This gives a lower alarm level than Ville's 1/δ (14.93 against 20 at `certified`) and a shorter window. The window is the first label count at which the alarm has fired with probability 0.9 under 3θ₀ (93 labels at `certified`, 712 at `high`); at a stated rate of r labels per day the stated delay is window / r days. A stream with no batch inside that delay is `unmonitored` again.
 - Limits. Reviewers who miss fewer flagged sentences than m_u make the stream look worse than the certificate assumed, so a stream at α with good reviewers can alarm, and that alarm is correct for the flagged rate. A fixed bet loses wealth on every healthy label, so a shift after a long healthy stretch is caught late: after 200 healthy labels only 34% of shifts to 3θ₀ were caught within 100 labels in simulation (ledger row 65). Start a new stream epoch (a new `monitor init` after each re-certification) rather than running one monitor for ever. Results of the T4 simulation are ledger rows 62 to 65.
+- Smallest detectable change. Measured on constructed streams (run 50831079518, `benchmarks/results/drift-recipe/`): the smallest raised flagged rate the monitor catches in at least 90% of streams, for a sudden change after the first third of N labels. At the default audit rate of 0.02, and only if every audited claim gets a label, N labels take N / 0.02 claims.
+
+| Labels N | Claims | From a base rate of 0.05 | From a base rate of 0.10 |
+| --- | --- | --- | --- |
+| 15 | 750 | 0.55 | none up to 0.60 |
+| 50 | 2,500 | 0.30 | 0.40 |
+| 100 | 5,000 | 0.20 | 0.35 |
+| 200 | 10,000 | 0.20 | 0.30 |
+| 400 | 20,000 | 0.15 | 0.30 |
+
+- Against other detectors. In the same run, CUSUM tuned per setting with the same false-alarm budget detected more often than the monitor in 64 of 80 changed cells, tied in 14 and won 2. The monitor is untuned.
 
 ## How far it was checked
 
