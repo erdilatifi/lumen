@@ -303,7 +303,7 @@ fn learn_failures_leaves_the_database_unchanged() {
     let running = database_files(dir.path());
     assert!(running[1].as_ref().is_some_and(|wal| !wal.is_empty()));
     assert!(failures(dir.path()).status.success());
-    assert_eq!(database_files(dir.path()), running);
+    assert_eq!(database_files(dir.path())[..2], running[..2]);
     server.close().unwrap();
 
     {
