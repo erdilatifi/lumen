@@ -1,6 +1,16 @@
 # Capability evaluation, addendum 6: H-E selection without report data
 
-Dated 2026-12-21. Fixed before any code for it exists and before the run it describes. It covers H-E (verdict memory against GPTCache) and one scored run of H-E alone. The [preregistration](2026-12-16-capability-eval.md) and addenda 1 to 5 stay in force wherever this file does not say otherwise.
+Dated 2026-12-21, amended 2026-12-22 (see "Amendment of 2026-12-22: one fixed split"). Fixed before any code for it exists and before the run it describes. It covers H-E (verdict memory against GPTCache) and one scored run of H-E alone. The [preregistration](2026-12-16-capability-eval.md) and addenda 1 to 5 stay in force wherever this file does not say otherwise.
+
+## Amendment of 2026-12-22: one fixed split
+
+The first version of this file kept the per-seed split: seed s used `split(pool, s)`, and the selection side pooled the sim-holdout slices of all five seeds. Each seed draws its own slices, so a claim in seed 0's sim-holdout slice is usually in the stream slice of another seed. A review of PR #102 counted about 1,900 selection claims per seed, of which about 98% are report claims in another seed, and found that changing seed 0's report labels changed the chosen arm. "Changing report labels cannot change the chosen arm" did not hold.
+
+H-E therefore uses `split(pool, 0)` for every seed. Seeds vary only the repeats (`repeat_stream`), the edits and the simulation, all of which already took the seed on their own. No claim is then on the selection side in one seed and on the report side in another.
+
+This was changed before any scored run of the new design. No H-E outcome on report data has been seen since "What was already seen" below: no GPTCache error rate, selection score, difference or interval. The counts in "Sample size" were redone by claim index and by label count on the selection side only; no error rate was computed and no report label was read.
+
+Every bar, margin, seed, test and rule is otherwise unchanged. The sections below are corrected where they depended on per-seed splits: "Slices", "Seeds and the independent unit" (new), "Sample size" and "Test".
 
 ## What was already seen
 
@@ -11,7 +21,7 @@ This is written after run 50780878105 (commit `a93a9c0`) was read. That run repo
 | Lumen, error rate on repeats with a trusted label | 0.2942 |
 | Lumen, stale-serve rate | 0 |
 | GPTCache stale-serve rate: `exact_claim`, `exact_claim_evidence`, `similar_0.8`, `similar_0.9` | 0.0893, 0, 0.1113, 0.0948 |
-| Repeats, edited repeats | 28,754 and 5,452 |
+| Repeats, edited repeats | 28,754 and 5,452 (per-seed splits) |
 
 No GPTCache error rate, selection score, difference, bootstrap draw or interval was written, because the selection side had no trusted label. No H-E outcome was therefore seen.
 
@@ -39,14 +49,22 @@ Unchanged: Lumen `l0` at its shipped defaults, and GPTCache `exact_claim`, `exac
 
 | Side | Data | Simulation |
 | --- | --- | --- |
-| Selection | the sim-holdout slices of all 11 collections, repeats built per collection as before | one simulation per seed holding all 11 collections; its stream and eval slices are empty |
-| Report | the stream slices, repeats built as before | one simulation per seed and collection, exactly as before |
+| Selection | the sim-holdout slices of `split(pool, 0)` for all 11 collections, the same slices for every seed; repeats built per seed and collection | one simulation per seed holding all 11 collections; its stream and eval slices are empty |
+| Report | the stream slices of `split(pool, 0)`, the same slices for every seed; repeats built per seed and collection | one simulation per seed and collection, as in run 50780878105 except that the split no longer changes with the seed |
 
-The selection simulation is given no claim of the report slice. The split is by document group within each collection and uses no label. Each GPTCache cache is still built per seed, side and collection, so no cache holds labels of two sides or two collections. Only reviewer trust is shared, and only among the sim-holdout slices of one seed.
+No simulation of either side is given a claim of the other side's slice, in any seed. The split is by document group within each collection and uses no label. Each GPTCache cache is still built per seed, side and collection, so no cache holds labels of two sides or two collections. Only reviewer trust is shared, and only among the sim-holdout slices of one seed.
 
 This was chosen over warming up on a slice that is neither side. The only such slice is eval, which would then no longer be unused for H-E, and a warm-up slice would still need all collections together to be long enough. The joint simulation uses no new data and is how H-B already builds its selection side.
 
 One difference between the sides remains: reviewer trust is learned across collections on the selection side and within one collection on the report side. It affects which labels are released, equally for all four GPTCache arms, and it does not touch the report numbers.
+
+## Seeds and the independent unit
+
+The five seeds share one split. They differ in which claims are repeated and when, which repeats are edited, and the simulated reviewers, so they average over those sources of variation and not over splits.
+
+Seeds that share a split are not independent samples, and the analysis does not treat them as such. The primary metric pools all repeats of all seeds, and the interval resamples whole collections with all their seeds together (`compare.by_collection`, one cluster per collection, 11 clusters). The independent unit stays the collection. The test, the clustering and the Holm family need no change.
+
+The cost: the result rests on this one split and is no longer averaged over splits. The interval covers the variation between collections and, within them, between seeds; it does not cover the variation from choosing this split rather than another. That limit is stated with the result.
 
 ## Selection rule
 
@@ -56,7 +74,7 @@ One difference between the sides remains: reviewer trust is learned across colle
 
 The chosen arm's error rate and stale-serve rate are then reported from the report slice. Its report stale-serve rate still decides whether it passes safety, by the unchanged bar of 0.01. An arm that was eligible on selection data and fails on report data stays the chosen arm and is reported as failing safety.
 
-Changing report labels cannot change the chosen arm. There is one limit: if the report slice has no trusted label or no edited repeat at all, no arm has a value and H-E is `not run (not measured)` under addendum 3. That holds for all arms alike.
+Changing report labels, of any seed, cannot change the chosen arm. There is one limit: if the report slice has no trusted label or no edited repeat at all, no arm has a value and H-E is `not run (not measured)` under addendum 3. That holds for all arms alike.
 
 If no selection repeat has a trusted label, H-E is `not run (not measured)`. There is no fallback to another slice.
 
@@ -66,24 +84,24 @@ Seeds 0 to 4; re-draw probability 0.5 and Zipf 1/rank; edit probability 0.2; pri
 
 ## Sample size
 
-Report side: the same 28,754 repeats, of which 5,452 are edited, if the simulation is unchanged at the evaluated commit.
+Report side: 28,729 repeats over the five seeds (5,810, 5,726, 5,624, 5,690 and 5,879), counted from the repeat streams by claim index alone. The same count under per-seed splits gives 28,754, the number of run 50780878105, so the method reproduces it. The number of edited repeats depends on the evidence text and is not recounted here; the run reports it.
 
-Selection side, counted with the engine on the sim-holdout slices alone (a count of labels, not of errors):
+Selection side, `split(pool, 0)` for every seed, counted with the engine on the sim-holdout slices alone (a count of labels, not of errors):
 
 | Seed | Repeats | Repeats with a trusted label | Controls answered per reviewer: least, median, most |
 | --- | --- | --- | --- |
 | 0 | 2,029 | 245 | 69, 85, 105 |
-| 1 | 1,824 | 298 | 69, 85, 96 |
-| 2 | 1,792 | 105 | 75, 91, 100 |
-| 3 | 1,861 | 211 | 54, 87, 101 |
-| 4 | 1,908 | 251 | 66, 76, 97 |
-| All | 9,414 | 1,110 | |
+| 1 | 1,875 | 357 | 71, 85, 100 |
+| 2 | 1,855 | 197 | 76, 91, 100 |
+| 3 | 1,895 | 182 | 60, 91, 104 |
+| 4 | 1,938 | 227 | 64, 82, 96 |
+| All | 9,592 | 1,208 | |
 
-Every reviewer passes the 20-control minimum in every seed. AggreFact-CNN and Wice contribute no trusted-label repeat in any seed, so the choice rests on the other nine collections. The choice between two arms with close error rates is therefore noisy; a wrong choice makes the rival weaker than the best variant, never stronger, and this is stated with the result.
+Seed 0 is unchanged, as its split is the same. Every reviewer passes the 20-control minimum in every seed. Wice contributes no trusted-label repeat in any seed and AggreFact-CNN contributes 2, in seed 4, so the choice rests almost entirely on the other nine collections. The choice between two arms with close error rates is therefore noisy; a wrong choice makes the rival weaker than the best variant, never stronger, and this is stated with the result.
 
 ## Test
 
-Unchanged: paired bootstrap, 10,000 draws, whole collections resampled with all their seeds together, one stratum, 11 clusters, percentile interval. H-E stays one of a family of nine at level 0.05 with Holm's procedure.
+Unchanged: paired bootstrap, 10,000 draws, whole collections resampled with all their seeds together, one stratum, 11 clusters, percentile interval. Because the seeds of a collection are resampled together, sharing one split across seeds does not change the test (see "Seeds and the independent unit"). H-E stays one of a family of nine at level 0.05 with Holm's procedure.
 
 ## Power
 
@@ -126,3 +144,9 @@ Adding H-E's draws can move another comparison to a later Holm rank and so to a 
 ## Outputs
 
 The run also writes `memory-items.json`, with one entry per repeat on both sides: seed, collection, claim index, whether it was edited, whether a trusted label existed, and for each arm whether it served a remembered verdict and whether its answer was wrong. Lumen appears on the report side only, because nothing is selected for it. The file holds no claim or evidence text. The chosen arm, both error rates, the stale-serve rates, the difference and the interval can be recomputed from it.
+
+## Other comparisons that pool over per-seed splits
+
+H-B (label model), H-C (L1 calibration) and H-F (L2 re-ranker) also draw `split(pool, seed)` per seed and pool their selection over the sim-holdout slices of all seeds. Their choice of rival is therefore not independent of the report data either, as with H-E before this amendment. The effect on their choices was not measured.
+
+Their published numbers and verdicts stay as they are, and nothing is rerun. Any future run of H-B, H-C or H-F needs a fixed split, set in its own addendum before that run.
