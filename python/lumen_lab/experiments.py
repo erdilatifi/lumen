@@ -482,6 +482,21 @@ def _commit_problems(root: Path, head: str, commit: str) -> list[str]:
     ]
 
 
+def _merge_problems(root: Path, merge: str) -> list[str]:
+    parents = _git_lines(root, "rev-list", "--parents", "-n", "1", merge)[1:]
+    inherited = {content for parent in parents for content in _log_at(root, parent).split("\n")}
+    log = _log_at(root, merge)
+    try:
+        rows = _parse_log(log)
+    except ExperimentError as e:
+        return [str(e)]
+    return [
+        f"{row['id']} is promoted by a merge commit; add the row in a commit of its own"
+        for row, content in zip(rows, log.split("\n"), strict=False)
+        if row["outcome"] == "promoted" and content not in inherited
+    ]
+
+
 def verify_commits(root: Path, base: str, head: str = "HEAD") -> list[str]:
     base, head = (
         _git_bytes(root, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}").decode().strip()
@@ -491,6 +506,11 @@ def verify_commits(root: Path, base: str, head: str = "HEAD") -> list[str]:
         f"{commit[:7]}: {problem}"
         for commit in _git_lines(root, "rev-list", "--reverse", "--no-merges", f"{base}..{head}")
         for problem in _commit_problems(root, head, commit)
+    ]
+    messages += [
+        f"{merge[:7]}: {problem}"
+        for merge in _git_lines(root, "rev-list", "--reverse", "--merges", f"{base}..{head}")
+        for problem in _merge_problems(root, merge)
     ]
     try:
         check_append_only(_log_at(root, base), _log_at(root, head))
