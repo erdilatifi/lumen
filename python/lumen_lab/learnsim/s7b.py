@@ -291,10 +291,10 @@ def recompute(
     means = {arm: mean_of(found, arm) for arm in ARMS}
     risks = {arm: [c[arm]["risk"] or 0.0 for c in found.values()] for arm in ARMS}
     over = {arm: sum(r > s7.RISK_CAP for r in values) for arm, values in risks.items()}
-    if not complete(found, seeds, collections):
-        verdict = "inconclusive"
-    elif over["l1+l3"]:
+    if over["l1+l3"]:
         verdict = "loss"
+    elif not complete(found, seeds, collections):
+        verdict = "inconclusive"
     else:
         verdict = "win" if means["l1+l3"] >= means["none"] and not over_memory else "tie"
     out["h5"] = {

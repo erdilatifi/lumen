@@ -139,7 +139,8 @@ def test_the_item_file_reproduces_the_headline(tmp_path: Path) -> None:
     assert out["h5"]["collection_seeds"] == 6
     missing = [i for i in loaded if not (i["collection"] == "a" and i["seed"] == 1)]
     short = s7b.recompute(missing, [0, 1], list(pool), 1)
-    assert short["h2"]["verdict"] == short["h5"]["verdict"] == "inconclusive"
+    assert short["h2"]["verdict"] == "inconclusive"
+    assert short["h5"]["verdict"] == ("loss" if short["h5"]["collection_seeds_over_cap"]["l1+l3"] else "inconclusive")
 
 
 def test_the_sign_flip_test_is_exact() -> None:
@@ -180,6 +181,34 @@ def test_a_run_over_the_memory_limit_cannot_win() -> None:
     over = s7b.recompute(items, [0], names, s7b.MEMORY_LIMIT + 1)
     assert (within["h2"]["verdict"], within["h5"]["verdict"]) == ("win", "win")
     assert (over["h2"]["verdict"], over["h5"]["verdict"]) == ("tie", "tie")
+
+
+def test_an_h5_loss_is_not_hidden_by_a_missing_cell() -> None:
+    items = [
+        {
+            "hypothesis": h,
+            "seed": 0,
+            "collection": f"c{n}",
+            "index": i,
+            "label": 0 if n == 0 else i % 2,
+            "preds": {a: 1 if n == 0 else i % 2 for a in s7b.ARMS},
+        }
+        for h in ("h2", "h5")
+        for n in range(11)
+        for i in range(4)
+    ]
+    names = [f"c{n}" for n in range(11)]
+    assert s7b.recompute(items, [0], names, 0)["h5"]["verdict"] == "loss"
+    safe = [i for i in items if i["collection"] != "c0"]
+    assert s7b.recompute(safe, [0], names, 0)["h5"]["verdict"] == "inconclusive"
+
+
+def test_the_scored_run_starts_from_main_only() -> None:
+    text = (Path(__file__).parents[2] / ".github" / "workflows" / "learnsim-linux.yml").read_text(encoding="utf-8")
+    job = text[text.index("\n  s7b:\n") :]
+    guard = job.index('[ "$GITHUB_REF" = refs/heads/main ]')
+    assert guard < job.index("experiments check") < job.index("learnsim s7b")
+    assert "if: github.event_name == 'workflow_dispatch' && inputs.s7b" in job
 
 
 @pytest.fixture

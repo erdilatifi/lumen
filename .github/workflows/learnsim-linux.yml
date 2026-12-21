@@ -195,6 +195,8 @@ jobs:
           uv pip install -r "$RUNNER_TEMP/learn.txt"
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu
           uv pip install pandas==2.2.3 pyarrow==18.1.0
+      - name: Refuse a run from any ref but main
+        run: '[ "$GITHUB_REF" = refs/heads/main ] || { echo "the scored Stage 7b run starts from main only" >&2; exit 1; }'
       - name: Refuse a repeat of a rejected experiment
         working-directory: python
         run: |
