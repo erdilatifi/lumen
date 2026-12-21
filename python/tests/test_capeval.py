@@ -1,3 +1,4 @@
+import contextlib
 import json
 import math
 import os
@@ -537,6 +538,59 @@ def test_the_label_clusters_line_up_with_the_flags() -> None:
 def test_a_memory_run_with_no_edited_repeat_is_not_measured() -> None:
     assert math.isnan(h2h_memory.summary({"k": [0.0, 1.0]}, [])["value"])
     assert h2h_memory.summary({"k": [0.0, 1.0]}, [0, 0]) == {"value": 0.5, "safe": True, "safety": {"stale": 0.0}}
+
+
+class WarmUpCli:
+    def fit(self, payload: dict[str, Any]) -> dict[str, Any]:
+        planted = sum(row[cell] for row in payload["controls"] for cell in ("tp", "fn", "tn", "fp"))
+        status = "trusted" if planted >= 60 else "pending"
+        return {"decisions": [{"status": status, "supported": True} for _ in payload["items"]]}
+
+    def cap(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"keep": [True] * len(items)}
+
+    def memory(
+        self, entries: list[dict[str, Any]], routes: list[dict[str, Any]], gates: list[list[bool]] | None = None
+    ) -> dict[str, Any]:
+        return {"entries": [None] * len(entries), "gates": [{"applies": False} for _ in gates or []]}
+
+
+def exact_cache(task: str, request: dict[str, Any]) -> dict[str, Any]:
+    def replay(one: dict[str, Any]) -> dict[str, Any]:
+        cache: dict[str, int] = {}
+        answers: dict[str, list[int | None]] = {arm: [] for arm in one["arms"]}
+        for event in one["events"]:
+            if event["op"] == "put":
+                cache[event["claim"]] = event["label"]
+                continue
+            for arm in one["arms"]:
+                answers[arm].append(cache.get(event["claim"]))
+        return {"answers": answers}
+
+    if task == "memory_batch":
+        return {"replies": [replay(one) for one in request["requests"]]}
+    return replay(request)
+
+
+def test_the_memory_rivals_are_selected_on_a_slice_too_small_to_earn_trust_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    claims = [Claim("a", n, n % 2, n % 2, 0.9 if n % 2 else 0.1, n) for n in range(600)]
+    monkeypatch.setattr(compare, "pool", lambda smoke: {"a": claims})
+    monkeypatch.setattr(compare, "seeds_for", lambda smoke: (0,))
+    rows = {("a", c.index): (f"Row {c.index} is open.", f"claim {c.index}") for c in claims}
+    monkeypatch.setattr(devtext, "load", lambda *args: rows)
+    monkeypatch.setattr(h2h_memory, "LumenCli", lambda binary: WarmUpCli())
+    monkeypatch.setattr(h2h_memory, "lumen_server", lambda binary, ingest: contextlib.nullcontext())
+    monkeypatch.setattr(h2h_memory, "Checker", lambda server: lambda claim, evidence: 0)
+
+    rival: Any = exact_cache
+
+    result = h2h_memory.run("lumen", tmp_path, False, rival)["comparisons"][0]
+
+    assert [r["status"] for r in result["rivals"]] == ["ok"] * len(h2h_memory.ARMS)
+    assert all(r["selection"] is not None for r in result["rivals"])
+    assert result["best_rival"] is not None
 
 
 class Kills:

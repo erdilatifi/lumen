@@ -3,13 +3,12 @@ import random
 import re
 import tempfile
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from lumen_lab import mutate
 from lumen_lab.capeval import common, compare, devtext, rivals, stats
-from lumen_lab.capeval.h2h_labels import holdout_stream
 from lumen_lab.capeval.server import Server, lumen_server
 from lumen_lab.learnsim import s5b
 from lumen_lab.learnsim.cli_runner import LumenCli
@@ -113,6 +112,12 @@ def arrivals(
     return out
 
 
+def selection_stream(col: Collection, seed: int) -> tuple[Collection, set[str]]:
+    report = s5b.repeat_stream(col, seed)
+    held = s5b.repeat_stream(replace(col, stream=col.holdout), seed)
+    return replace(report, stream=[*report.stream, *held.stream]), {f"{claim.index}" for claim in col.holdout}
+
+
 def events(col: Collection, trace: Trace, rows: list[tuple[int, Arrival]], text: devtext.Text) -> list[dict[str, Any]]:
     releases: dict[int, list[dict[str, Any]]] = {}
     for item in trace.items:
@@ -182,11 +187,16 @@ def run(binary: str, out: Path, smoke: bool, rival: rivals.Rival | None = None) 
         check = Checker(server)
         for seed in seeds:
             plain = split(pool, seed)
-            for part, collections in (("stream", plain), ("holdout", holdout_stream(plain))):
-                repeated = [s5b.repeat_stream(c, seed) for c in collections]
-                for col in repeated:
+            for part in ("stream", "holdout"):
+                for slice_ in plain:
+                    if part == "stream":
+                        col, held = s5b.repeat_stream(slice_, seed), None
+                    else:
+                        col, held = selection_stream(slice_, seed)
                     trace = simulate([col], s5b.base(seed, None), cli)
                     found = arrivals(cli, col, seed, trace, text, check)
+                    if held is not None:
+                        found = [(day, row) for day, row in found if row.key in held]
                     rows = [row for _, row in found]
                     key = f"seed={seed}|{col.name}"
                     if part == "stream":
