@@ -517,7 +517,6 @@ def staged_history(repo: Path) -> str:
     return base
 
 
-@PR72
 def test_a_promotion_commit_may_not_change_an_evaluation_file(repo: Path) -> None:
     m = ex()
     base = staged_history(repo)
@@ -532,7 +531,6 @@ def test_a_promotion_commit_may_not_change_an_evaluation_file(repo: Path) -> Non
     assert errors[0].startswith(head[:7])
 
 
-@PR72
 def test_the_preregistration_must_precede_the_holdout(repo: Path) -> None:
     m = ex()
     git(repo, "init", "-q")
@@ -550,7 +548,6 @@ def test_the_preregistration_must_precede_the_holdout(repo: Path) -> None:
     assert m.verify_commits(repo, base)
 
 
-@PR72
 def test_a_prereg_in_the_same_commit_as_the_holdout_is_refused(repo: Path) -> None:
     m = ex()
     git(repo, "init", "-q")
@@ -561,7 +558,6 @@ def test_a_prereg_in_the_same_commit_as_the_holdout_is_refused(repo: Path) -> No
     assert m.verify_commits(repo, base)
 
 
-@PR72
 def test_a_clean_promotion_passes(repo: Path) -> None:
     m = ex()
     base = staged_history(repo)
@@ -571,7 +567,6 @@ def test_a_clean_promotion_passes(repo: Path) -> None:
     assert m.main(["verify-commits", "--base", base, "--root", str(repo)]) == 0
 
 
-@PR72
 def test_a_merge_commit_is_not_read_as_the_promotion_commit(repo: Path) -> None:
     m = ex()
     git(repo, "init", "-q")
@@ -590,7 +585,6 @@ def test_a_merge_commit_is_not_read_as_the_promotion_commit(repo: Path) -> None:
     assert m.verify_commits(repo, base) == []
 
 
-@PR72
 def test_an_edited_row_is_refused_across_commits(repo: Path) -> None:
     m = ex()
     base = history(repo)
@@ -602,6 +596,46 @@ def test_an_edited_row_is_refused_across_commits(repo: Path) -> None:
     assert len(errors) == 1
     assert m.main(["verify-commits", "--base", base, "--root", str(repo)]) == 1
     assert m.main(["verify-commits", "--base", "no-such-rev", "--root", str(repo)]) == 2
+
+
+def merge_with_log(repo: Path, branch_rows: list[dict[str, Any]], merged_rows: list[dict[str, Any]]) -> str:
+    git(repo, "checkout", "-q", "-b", "branch")
+    write_log(repo, branch_rows)
+    (repo / "note.txt").write_text("branch\n", encoding="utf-8")
+    commit_all(repo, "branch")
+    git(repo, "checkout", "-q", "-")
+    git(repo, "merge", "-q", "--no-ff", "--no-commit", "branch")
+    write_log(repo, merged_rows)
+    return commit_all(repo, "merge")
+
+
+def test_a_promotion_added_by_a_merge_commit_is_refused(repo: Path) -> None:
+    m = ex()
+    base = staged_history(repo)
+    merge = merge_with_log(repo, [], [promoted()])
+    errors = m.verify_commits(repo, base)
+    assert len(errors) == 1
+    assert errors[0].startswith(f"{merge[:7]}: E0001 ")
+
+
+def test_a_row_that_a_merge_turns_into_a_promotion_is_refused(repo: Path) -> None:
+    m = ex()
+    base = staged_history(repo)
+    merge = merge_with_log(repo, [row()], [promoted()])
+    errors = m.verify_commits(repo, base)
+    assert len(errors) == 1
+    assert errors[0].startswith(f"{merge[:7]}: E0001 ")
+
+
+def test_an_edit_hidden_in_a_merge_commit_is_refused(repo: Path) -> None:
+    m = ex()
+    git(repo, "init", "-q")
+    write_log(repo, [row()])
+    base = commit_all(repo, "base")
+    merge = merge_with_log(repo, [row()], [row(reason="rewritten")])
+    errors = m.verify_commits(repo, base)
+    assert len(errors) == 1
+    assert errors[0].startswith(merge[:7])
 
 
 BACKFILL: list[tuple[str, str | None, str | None, tuple[str, ...]]] = [
