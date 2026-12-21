@@ -1,0 +1,611 @@
+{
+ "cut": 0.633825,
+ "seed": 0,
+ "frame": 899,
+ "frame_directions": {
+  "false_rejection": 601,
+  "false_acceptance": 298
+ },
+ "sample": [
+  {
+   "subset": "Wice",
+   "i": 22,
+   "label": 1,
+   "score": 0.0455
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 2844,
+   "label": 1,
+   "score": 0.0034
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 1641,
+   "label": 0,
+   "score": 0.9996
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 3541,
+   "label": 0,
+   "score": 0.9911
+  },
+  {
+   "subset": "AggreFact-CNN",
+   "i": 351,
+   "label": 1,
+   "score": 0.0378
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 525,
+   "label": 1,
+   "score": 0.1951
+  },
+  {
+   "subset": "Lfqa",
+   "i": 711,
+   "label": 1,
+   "score": 0.0025
+  },
+  {
+   "subset": "Lfqa",
+   "i": 101,
+   "label": 1,
+   "score": 0.0284
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 3142,
+   "label": 1,
+   "score": 0.0028
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 396,
+   "label": 0,
+   "score": 0.9931
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 1283,
+   "label": 0,
+   "score": 0.9986
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1266,
+   "label": 0,
+   "score": 0.8603
+  },
+  {
+   "subset": "FactCheck-GPT",
+   "i": 1465,
+   "label": 0,
+   "score": 0.719
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 2363,
+   "label": 1,
+   "score": 0.0047
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 7450,
+   "label": 1,
+   "score": 0.0359
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 1019,
+   "label": 1,
+   "score": 0.0049
+  },
+  {
+   "subset": "Lfqa",
+   "i": 561,
+   "label": 0,
+   "score": 0.9982
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 58,
+   "label": 1,
+   "score": 0.0537
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 809,
+   "label": 1,
+   "score": 0.0236
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 64,
+   "label": 0,
+   "score": 0.9651
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 1535,
+   "label": 0,
+   "score": 0.8528
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 387,
+   "label": 0,
+   "score": 0.9968
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 12439,
+   "label": 1,
+   "score": 0.1145
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 673,
+   "label": 1,
+   "score": 0.161
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 389,
+   "label": 0,
+   "score": 0.8545
+  },
+  {
+   "subset": "Lfqa",
+   "i": 1303,
+   "label": 1,
+   "score": 0.04
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 429,
+   "label": 0,
+   "score": 0.9997
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 886,
+   "label": 0,
+   "score": 0.9863
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 10245,
+   "label": 0,
+   "score": 0.9293
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 176,
+   "label": 0,
+   "score": 0.8573
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1395,
+   "label": 1,
+   "score": 0.0139
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 417,
+   "label": 1,
+   "score": 0.0262
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 930,
+   "label": 1,
+   "score": 0.0498
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 179,
+   "label": 0,
+   "score": 0.9358
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 76,
+   "label": 0,
+   "score": 0.9545
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1772,
+   "label": 1,
+   "score": 0.6183
+  },
+  {
+   "subset": "FactCheck-GPT",
+   "i": 1369,
+   "label": 1,
+   "score": 0.0077
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 3371,
+   "label": 1,
+   "score": 0.0483
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 442,
+   "label": 1,
+   "score": 0.0062
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 2273,
+   "label": 1,
+   "score": 0.0394
+  },
+  {
+   "subset": "FactCheck-GPT",
+   "i": 61,
+   "label": 1,
+   "score": 0.0727
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1537,
+   "label": 0,
+   "score": 0.7683
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 11226,
+   "label": 1,
+   "score": 0.0108
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 15288,
+   "label": 1,
+   "score": 0.0398
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 900,
+   "label": 0,
+   "score": 0.6945
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 1006,
+   "label": 0,
+   "score": 0.9525
+  },
+  {
+   "subset": "Wice",
+   "i": 252,
+   "label": 0,
+   "score": 0.9982
+  },
+  {
+   "subset": "FactCheck-GPT",
+   "i": 307,
+   "label": 0,
+   "score": 0.9931
+  },
+  {
+   "subset": "Lfqa",
+   "i": 1035,
+   "label": 1,
+   "score": 0.0146
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 526,
+   "label": 1,
+   "score": 0.5877
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 35,
+   "label": 0,
+   "score": 0.9992
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 790,
+   "label": 1,
+   "score": 0.0474
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 78,
+   "label": 1,
+   "score": 0.0116
+  },
+  {
+   "subset": "AggreFact-CNN",
+   "i": 82,
+   "label": 1,
+   "score": 0.0192
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 375,
+   "label": 0,
+   "score": 0.9631
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 588,
+   "label": 0,
+   "score": 0.9975
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 3084,
+   "label": 1,
+   "score": 0.0121
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 467,
+   "label": 0,
+   "score": 0.9997
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 420,
+   "label": 1,
+   "score": 0.0428
+  },
+  {
+   "subset": "Reveal",
+   "i": 1191,
+   "label": 0,
+   "score": 0.7065
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 13238,
+   "label": 1,
+   "score": 0.0316
+  },
+  {
+   "subset": "AggreFact-CNN",
+   "i": 3,
+   "label": 1,
+   "score": 0.0
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 11329,
+   "label": 1,
+   "score": 0.0765
+  },
+  {
+   "subset": "Lfqa",
+   "i": 311,
+   "label": 0,
+   "score": 0.9964
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1831,
+   "label": 0,
+   "score": 0.9963
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 305,
+   "label": 1,
+   "score": 0.455
+  },
+  {
+   "subset": "Wice",
+   "i": 45,
+   "label": 0,
+   "score": 0.9828
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1675,
+   "label": 1,
+   "score": 0.0082
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 409,
+   "label": 1,
+   "score": 0.052
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 39,
+   "label": 0,
+   "score": 0.9449
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 702,
+   "label": 0,
+   "score": 0.9171
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 5309,
+   "label": 1,
+   "score": 0.0917
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 1053,
+   "label": 1,
+   "score": 0.0432
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 196,
+   "label": 1,
+   "score": 0.0151
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 743,
+   "label": 1,
+   "score": 0.1377
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 88,
+   "label": 1,
+   "score": 0.3123
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 1267,
+   "label": 1,
+   "score": 0.0018
+  },
+  {
+   "subset": "Lfqa",
+   "i": 1860,
+   "label": 1,
+   "score": 0.0898
+  },
+  {
+   "subset": "FactCheck-GPT",
+   "i": 457,
+   "label": 0,
+   "score": 0.9913
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 357,
+   "label": 1,
+   "score": 0.0177
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 283,
+   "label": 1,
+   "score": 0.0022
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1609,
+   "label": 0,
+   "score": 0.9914
+  },
+  {
+   "subset": "Lfqa",
+   "i": 636,
+   "label": 0,
+   "score": 0.8872
+  },
+  {
+   "subset": "Lfqa",
+   "i": 216,
+   "label": 1,
+   "score": 0.0056
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 512,
+   "label": 0,
+   "score": 0.997
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1231,
+   "label": 1,
+   "score": 0.0109
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 978,
+   "label": 1,
+   "score": 0.0062
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 997,
+   "label": 1,
+   "score": 0.019
+  },
+  {
+   "subset": "TofuEval-MediaS",
+   "i": 434,
+   "label": 1,
+   "score": 0.5853
+  },
+  {
+   "subset": "AggreFact-XSum",
+   "i": 691,
+   "label": 0,
+   "score": 0.9972
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 39,
+   "label": 0,
+   "score": 0.9201
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 1816,
+   "label": 1,
+   "score": 0.0045
+  },
+  {
+   "subset": "Lfqa",
+   "i": 1811,
+   "label": 1,
+   "score": 0.0
+  },
+  {
+   "subset": "ClaimVerify",
+   "i": 893,
+   "label": 1,
+   "score": 0.3212
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 10416,
+   "label": 1,
+   "score": 0.0182
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 574,
+   "label": 1,
+   "score": 0.0282
+  },
+  {
+   "subset": "RAGTruth",
+   "i": 7812,
+   "label": 1,
+   "score": 0.4166
+  },
+  {
+   "subset": "ExpertQA",
+   "i": 900,
+   "label": 1,
+   "score": 0.106
+  },
+  {
+   "subset": "FactCheck-GPT",
+   "i": 436,
+   "label": 0,
+   "score": 0.9469
+  },
+  {
+   "subset": "TofuEval-MeetB",
+   "i": 699,
+   "label": 1,
+   "score": 0.0074
+  }
+ ]
+}
