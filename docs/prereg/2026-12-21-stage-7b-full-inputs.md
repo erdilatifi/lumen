@@ -19,7 +19,7 @@ The recorded arm read one window of at most 180 words of each document (`learnsi
 
 - A document is cut into consecutive windows that do not overlap, at sentence ends. A window takes as many sentences as fit, with the claim and the special tokens, in 512 tokens of the pinned tokenizer. A sentence that does not fit alone is cut between words, and a word that does not fit alone is cut between characters. Every part of the document is in exactly one window and the tokenizer cuts nothing. A pair longer than 512 tokens stops the run.
 - 512 tokens is the maximum input length of the pinned base checker and the export length of the product (`adapter/export.py`, `MAX_TOKENS`).
-- A claim that leaves fewer than 32 tokens for the document gets score 0 (not supported) in every arm that uses the base checker, and the count is reported.
+- A claim that leaves fewer than 32 tokens for the document gets score 0 (not supported) in every arm that uses the base checker, is left out of training, and the count is reported.
 - A claim's score is the highest probability of `supported` over its windows.
 - Training (mode `head`) picks, for each labelled claim, the window with the highest supported log-odds under the head as it is at that step, and applies the loss to that window alone.
 - Limit, stated in advance: evidence spread over two windows is not combined, and a claim with more windows has more chances to be scored as supported. The second point applies to the adapter arm and to its rival alike.
