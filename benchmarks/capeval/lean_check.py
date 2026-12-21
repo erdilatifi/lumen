@@ -12,6 +12,7 @@ import worker
 
 SCORE_BOUND = 1e-4
 LOGIT_BOUND = 1e-3
+LAYER_BOUND = 1e-5
 WORDS = (
     "the council measured 4127 river stations before winter while engineers denied that prelvost turbines had failed"
 )
@@ -70,6 +71,22 @@ def hhem() -> None:
     worst([(words, None, cells) for words in (40, 200, 700) for cells in (2**6, 2**9, 2**12)])
     worst([(words, None, lean.CELLS) for words in (1800, 2400, 3200)])
     worst([(9000, lean.CELLS, lean.CELLS // 3)])
+
+    def layer(length: int, cells: int, padded: int) -> float:
+        own, forward = attention[0], whole[0]
+        hidden = torch.randn(1, length, own.d_model, generator=torch.Generator().manual_seed(length)) / 2
+        mask = torch.zeros(1, 1, 1, length)
+        mask[..., length - padded :] = torch.finfo(mask.dtype).min
+        with torch.no_grad():
+            before = forward(hidden, mask=mask, query_length=length)[0]
+            after = lean.attend(own, own, forward, cells, hidden, mask=mask)[0]
+        return float((before - after).abs().max())
+
+    cases = [(length, cells, padded) for length in (150, 400, 2100) for cells in (2**8, 2**14) for padded in (0, 9)]
+    largest = max(layer(*case) for case in cases)
+    print(f"lean-check hhem layer cases={len(cases)} largest_gap={largest:.3g}", flush=True)
+    if largest > LAYER_BOUND:
+        raise SystemExit(f"blockwise attention passed the layer bound of {LAYER_BOUND}")
     text = (prose(700, 7), prose(12, 8))
     reference = score(text, None)[0]
     with torch.no_grad():
