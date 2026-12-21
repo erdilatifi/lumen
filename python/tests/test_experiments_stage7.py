@@ -763,6 +763,17 @@ def test_backfill_rows_hold_no_guessed_promotion_or_config() -> None:
     assert all(r["prereg"] or r["result_files"] for r in rows)
 
 
+def test_backfill_code_and_runs_are_stated_in_the_cited_files() -> None:
+    rows = ex().load(LOG)[:25]
+    for r in rows:
+        cited = "\n".join((ROOT / p).read_text(encoding="utf-8") for p in r["result_files"])
+        for value in (r["code"], *re.findall(r"\d{11}", r["budget"] or "")):
+            assert value is None or value in cited, (r["id"], value)
+    teacher = rows[23]
+    assert teacher["code"] == "c81c265d090c27bbaa1bcb0dad9fac9d3146d8d8"
+    assert teacher["budget"] == "run 50700329918, 9585 claims"
+
+
 SCORED_WORKFLOWS = (
     "adapter-linux.yml",
     "aggrefact.yml",
