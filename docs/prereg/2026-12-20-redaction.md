@@ -65,7 +65,40 @@ At least 4,000 G test entities in the English stratum and all of TAB test. Befor
 
 Power here means the chance that the lower bound is above 0 when the true difference is 0.03. The full rule also asks for a point difference of at least 0.03, and at a true difference of exactly 0.03 the estimate falls below it about half the time, whatever the sample size. Both probabilities are reported for true differences of 0.03, 0.04 and 0.05.
 
-The engine does not exist, so the discordance is taken between the two strongest rivals. TAB test has 127 documents and cannot be enlarged.
+The engine does not exist, so the discordance is taken between two rivals. TAB test has 127 documents and cannot be enlarged.
+
+### Result on validation
+
+Measured on validation only, run 50832227319 at commit ff80d68. No test data exists yet.
+
+The requirement is not met. With the two strongest rivals, 1,260 English G test documents and 127 TAB documents, the standard error of the primary difference is 0.0205.
+
+| True difference | Power |
+| --- | --- |
+| 0.03 | 33% |
+| 0.04 | 52% |
+| 0.05 | 70% |
+
+TAB sets the limit, so enlarging G does not repair it. With the same pair the standard error is 0.0045 on the G half alone and 0.0406 on the TAB half alone, and G sizes of 1,260, 5,040 and 20,000 documents give power of 33%, 34% and 34% at 0.03. Pairing the strongest rival with each of the next three gives 44% to 62% at 1,260 documents. G therefore stays at 1,400 documents.
+
+The primary metric and the thresholds are unchanged. A true difference of about 0.06 is needed for 80% power with the strongest pair. A smaller true difference is likely to be reported as a miss.
+
+### Rivals on validation
+
+The primary column is the mean of G and TAB recall at the operating point of each system. Every system reached the precision floor. The best rival by this measure is `gliner2-fastino`.
+
+| System | Primary | G recall | G precision | TAB direct | TAB precision | Trap false positives per 1,000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| gliner2-fastino | 0.883 | 0.869 | 0.800 | 0.896 | 0.801 | 539 |
+| nvidia-gliner-pii | 0.741 | 0.878 | 0.800 | 0.605 | 0.811 | 595 |
+| openmed-pii-small | 0.619 | 0.757 | 0.916 | 0.480 | 0.906 | 390 |
+| gliner-pii-edge | 0.604 | 0.747 | 0.801 | 0.462 | 0.801 | 453 |
+| openai-privacy-filter | 0.447 | 0.553 | 0.819 | 0.341 | 0.935 | 180 |
+| gliner-pii-base | 0.424 | 0.688 | 0.800 | 0.160 | 0.800 | 673 |
+| gliner-multi-pii | 0.376 | 0.738 | 0.800 | 0.013 | 0.859 | 241 |
+| presidio-lg | 0.356 | 0.264 | 0.908 | 0.448 | 0.814 | 128 |
+| presidio-sm | 0.346 | 0.274 | 0.841 | 0.419 | 0.819 | 159 |
+| lumen-main | 0.294 | 0.215 | 0.966 | 0.373 | 0.968 | 0 |
 
 ## One run
 
