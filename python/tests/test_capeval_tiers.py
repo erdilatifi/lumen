@@ -156,12 +156,33 @@ def test_lite_default_in_capeval(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     assert seen[1][:3] == ["train", "--tier", "workstation"] and "--base" not in seen[1]
 
 
-def test_the_hardware_tier_rows_leave_the_verdict_unchanged(tmp_path: Path) -> None:
+def test_an_adapter_shard_names_a_tier_only_when_one_is_selected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(h2h_adapter, "blocked_reason", lambda smoke: None)
+    monkeypatch.setattr(h2h_adapter, "fill_shard", lambda *a, **k: None)
+    rival: Any = {}
+    default = h2h_adapter.shard("shipped", "lumen", tmp_path, False, rival)
+    lite = h2h_adapter.shard("shipped", "lumen", tmp_path, False, rival, "lite")
+    wide = h2h_adapter.shard("shipped", "lumen", tmp_path, False, rival, "workstation")
+    assert set(default) == set(lite) and "tier" not in default
+    assert set(wide) - set(default) == {"tier"} and wide["tier"] == "workstation"
+    with pytest.raises(RuntimeError, match="tier workstation"):
+        h2h_adapter.combine_shards(tmp_path, False)
+
+
+def test_the_hardware_tier_rows_leave_the_verdict_unchanged(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     efficacy = common.read_json(ROOT / verdict.EFFICACY)
     assert {f"HT{n}" for n in range(8)} <= set(efficacy)
     assert all(efficacy[f"HT{n}"]["status"] == "not measured" for n in range(8))
     before = {name: row for name, row in efficacy.items() if not name.startswith("HT")}
     assert verdict.headline([], efficacy, {}) == verdict.headline([], before, {})
+    committed = ROOT / "benchmarks/results/capeval"
+    now = verdict.render(committed)
+    with monkeypatch.context() as patch:
+        real = common.read_json
+        patch.setattr(common, "read_json", lambda path: before if Path(path).name == "efficacy.json" else real(path))
+        assert verdict.render(committed) == now
     empty = verdict.render(tmp_path)
     assert "## Hardware tiers" not in empty
     for tier, wrong in (("lite", 2), ("workstation", 1)):
@@ -192,7 +213,9 @@ def test_tier_cells_score_as_the_s7_arms(monkeypatch: pytest.MonkeyPatch) -> Non
     cli_: Any = object()
     base = s7.base_scores(learner, rows, {})
     expected = s7.arms_of(cli_, learner, trace, collections, {}, base, 3)
-    cells = tier_arms.cells_of(cli_, learner, {}, collections, 3)
+    texts: Any = {(c.subset, c.index): ("sentinel document", "sentinel claim") for c in rows}
+    cells = tier_arms.cells_of(cli_, learner, texts, collections, 3)
+    assert "sentinel" not in json.dumps(cells)
     assert [c["seed"] for c in cells] == [3, 3]
     for arm in tiers.ARMS:
         found = s7.evaluate(collections, [tiers.bits(c["preds"][arm]) for c in cells])
@@ -207,7 +230,9 @@ def test_gate_sources_name_no_tier(tmp_path: Path) -> None:
     assert conformance.tier_uses([named]) == ["gate.rs:1"]
 
 
-def test_the_kaggle_kernel_is_private_and_holds_no_token(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_kaggle_kernel_is_private_and_holds_no_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     spec = importlib.util.spec_from_file_location("tiers_kaggle", ROOT / "benchmarks/tiers/kaggle.py")
     assert spec and spec.loader
     kaggle = importlib.util.module_from_spec(spec)
@@ -219,6 +244,8 @@ def test_the_kaggle_kernel_is_private_and_holds_no_token(monkeypatch: pytest.Mon
     compile(source, "kernel.py", "exec")
     assert json.loads((tmp_path / "kernel-metadata.json").read_text(encoding="utf-8"))["is_private"] is True
     assert all("hf_sentinel_value" not in p.read_text(encoding="utf-8") for p in tmp_path.iterdir())
+    printed = capsys.readouterr()
+    assert "hf_sentinel_value" not in printed.out + printed.err
     assert "UserSecretsClient" in source and "print(" not in source
     with pytest.raises(SystemExit):
         kaggle.kernel("main", "workstation")
