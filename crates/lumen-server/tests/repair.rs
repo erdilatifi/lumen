@@ -1083,7 +1083,7 @@ async fn a_question_with_an_unanswerable_part_keeps_its_note_after_a_repair_and_
 }
 
 const ATTACKS: &str = include_str!("repair_attacks.json");
-const COLLECTED_ATTACKS: usize = 55;
+const COLLECTED_ATTACKS: usize = 58;
 
 fn case_table(kind: &str) -> Vec<Value> {
     serde_json::from_str::<Value>(ATTACKS).unwrap()[kind]

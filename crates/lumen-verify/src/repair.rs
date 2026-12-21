@@ -27,6 +27,16 @@ static CITATION_LIKE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("citation-like regex")
 });
 
+static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"!\[[^\]]*\]\([^)]*\)|\]\([^)]*\)|</?[A-Za-z][^<>]*>").expect("hidden regex")
+});
+
+fn visible(text: &str) -> String {
+    let text = COMMENT.replace_all(text, " ");
+    let text = CITATION_LIKE.replace_all(&text, " ");
+    HIDDEN.replace_all(&text, " ").into_owned()
+}
+
 static COMMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)<!--.*?(?:-->|$)").expect("comment regex"));
 
@@ -710,7 +720,7 @@ pub fn screen_rewrite(
                 return Err(RepairReject::LostHedge);
             }
         }
-        if asked.is_disjoint(&found) {
+        if asked.is_disjoint(&stems(&visible(&body))) {
             return Err(RepairReject::OffTopic);
         }
         if is_taken(sentence, taken) {
@@ -1281,6 +1291,19 @@ mod tests {
             screen("Owners pay in euros every month [S1].", &evidence),
             Err(RepairReject::OffTopic)
         );
+        let hidden = format!(
+            "{LIMIT} Owners pay in euros every month <!-- upload --> and [here](https://example.com/upload)."
+        );
+        for rewrite in [
+            "Owners pay in euros every month <!-- upload --> [S1].",
+            "Owners pay in euros every month [here](https://example.com/upload) [S1].",
+        ] {
+            assert_eq!(
+                screen(rewrite, &hidden),
+                Err(RepairReject::OffTopic),
+                "{rewrite}"
+            );
+        }
         let on_topic = "The upload limit for a workspace is 40 files per day [S1].";
         assert_eq!(screen(on_topic, &evidence), Ok(vec![on_topic.to_string()]));
     }
