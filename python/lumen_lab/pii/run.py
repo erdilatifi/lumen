@@ -20,6 +20,30 @@ def latency(docs: Sequence[score.Doc], predictions: dict[str, Any]) -> dict[str,
     return {"p50_ms_per_1000_chars": quantile(per, 0.5), "p95_ms_per_1000_chars": quantile(per, 0.95)}
 
 
+def merge(predictions: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for part in predictions:
+        name = part["system"]
+        whole = out.get(name)
+        if whole is None:
+            out[name] = dict(part)
+        elif "not_run" in whole:
+            continue
+        elif "not_run" in part:
+            out[name] = dict(part)
+        else:
+            whole["docs"] = whole["docs"] | part["docs"]
+            whole["meta"] = {
+                key: max((v for v in (value, part["meta"].get(key)) if v is not None), default=None)
+                for key, value in whole["meta"].items()
+            }
+    return list(out.values())
+
+
+def load(directory: Path) -> list[dict[str, Any]]:
+    return merge([json.loads(f.read_text(encoding="utf-8")) for f in sorted(directory.rglob("*.json"))])
+
+
 def analyse(docs: Sequence[score.Doc], predictions: Sequence[dict[str, Any]]) -> dict[str, Any]:
     prepared = [score.prepare(d) for d in docs]
     systems: dict[str, Any] = {}
@@ -122,8 +146,7 @@ def main() -> None:
     elif args.command == "lumen":
         args.out.write_text(json.dumps(lumen.predict(args.binary, docs)), encoding="utf-8")
     else:
-        files = sorted(args.predictions.rglob("*.json"))
-        result = analyse(docs, [json.loads(f.read_text(encoding="utf-8")) for f in files])
+        result = analyse(docs, load(args.predictions))
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
         args.out.with_suffix(".md").write_text(markdown(result), encoding="utf-8")
 

@@ -18,10 +18,10 @@ The three splits of G use separate templates, and a surname, street, domain, pro
 
 `pii/score.py` scores character spans and imports nothing from Lumen's redactor.
 
-- An entity is caught when every alphanumeric character of every mention is covered. The predicted type is ignored.
+- An entity is caught when every alphanumeric character of every mention is covered. The predicted type is ignored. On TAB the words `mr`, `mrs`, `ms`, `no`, `nr` and `about` need no cover, as in `evaluation.py`: annotators put them inside spans, and they identify nobody. Without this a system that leaves a title visible loses the entity, which on TAB dev takes Presidio with the small model from 0.46 to 0.13 on direct identifiers.
 - Precision is the share of redacted alphanumeric characters that lie on an identifier. On TAB a direct or a quasi identifier counts.
 - A trap false positive is one merged redacted region touching one trap sentence.
-- TAB entities follow `evaluation.py`: one entity per annotator and entity id, direct when the first mention is direct, `NO_MASK` mentions excused. Unlike `evaluation.py`, no determiner, title or other word is forgiven. The workflow runs both on TAB dev and fails unless the two give the same entity recall when `evaluation.py` forgives only non-alphanumeric characters. It prints the recall under `evaluation.py`'s own rules beside it.
+- TAB entities follow `evaluation.py`: one entity per annotator and entity id, direct when the first mention is direct, `NO_MASK` mentions excused. Unlike `evaluation.py`, words are not forgiven by their part of speech (determiners, prepositions, conjunctions). The workflow runs both on TAB dev and fails unless the two give the same entity recall when `evaluation.py` forgives those six words and non-alphanumeric characters only. It prints the recall under `evaluation.py`'s own rules beside it.
 
 ## Rivals
 
@@ -78,6 +78,6 @@ SHA-256 of each file with LF line endings. A test fails when one of them changes
 | `pii/templates.py` | `017873116365b0bccdd854134231f123e6b6649ae0b15005e26a8219373765bc` |
 | `pii/generator.py` | `aec10678cef98657f9332f5517bab4ce7262f978435547c7a6a1914f022066e7` |
 | `pii/corpus.py` | `c244bdac5540f1c6b8654405547b68685a904241b62545328117e0533c41c6fe` |
-| `pii/score.py` | `2a2a78ee8084cbbf747cabb58e539b7a81ac114addb3e26c885ea12c65c6fe1a` |
-| `pii/operate.py` | `e1a71f28f3dd3fb2fe5488b41d55ce158ef733d145e109cc7b84a13bb5deb767` |
-| `pii/worker.py` | `68a41dc58cde6a7a14659ae0daeddddfcb31f34cdd98530f83c86e72b7ad602e` |
+| `pii/score.py` | `bb8383b6221f976456507f29c509ee1a8cbd1f92da511f926b5f2dee662dd9ad` |
+| `pii/operate.py` | `1fcc7a78dbae1024d427926e48ef73a1cd162951b4fb029ae267a0206277e38c` |
+| `pii/worker.py` | `24482bead56eb85740ea25089022da84488e2045df6c5de4f662dfae0a8b58d3` |

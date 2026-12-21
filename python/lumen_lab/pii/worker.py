@@ -271,12 +271,26 @@ def size_mb(root: Path, suffixes: tuple[str, ...] = ()) -> float:
     return float(sum(f.stat().st_size for f in files)) / 1e6
 
 
+def patient(fetch: Callable[[], str], attempts: int = 6) -> str:
+    for attempt in range(attempts - 1):
+        try:
+            return fetch()
+        except Exception as error:
+            print(f"download attempt {attempt + 1} failed: {type(error).__name__}", flush=True)
+            time.sleep(30 * 2**attempt)
+    return fetch()
+
+
 def snapshot(spec: dict[str, Any]) -> tuple[str, float]:
     hub = importlib.import_module("huggingface_hub")
-    path = hub.snapshot_download(
-        spec["repo"],
-        revision=spec["revision"],
-        ignore_patterns=["onnx/*", "*.onnx", "*.onnx_data*", "original/*", "*.h5", "*.msgpack"],
+    path = patient(
+        lambda: str(
+            hub.snapshot_download(
+                spec["repo"],
+                revision=spec["revision"],
+                ignore_patterns=["onnx/*", "*.onnx", "*.onnx_data*", "original/*", "*.h5", "*.msgpack"],
+            )
+        )
     )
     return path, size_mb(Path(path), (".bin", ".safetensors", ".pt"))
 
@@ -359,8 +373,10 @@ def main() -> None:
     parser.add_argument("system", choices=sorted(SYSTEMS))
     parser.add_argument("--docs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--shard", default="0/1")
     args = parser.parse_args()
-    rows = [json.loads(line) for line in args.docs.read_text(encoding="utf-8").splitlines()]
+    index, count = (int(n) for n in args.shard.split("/"))
+    rows = [json.loads(line) for line in args.docs.read_text(encoding="utf-8").splitlines()][index::count]
     try:
         result = run(args.system, rows)
     except Exception as error:

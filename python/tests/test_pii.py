@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from lumen_lab.paths import ROOT
-from lumen_lab.pii import corpus, generator, lumen, operate, score
+from lumen_lab.pii import corpus, generator, lumen, operate, run, score
 from lumen_lab.pii.score import Doc, Gold, prepare, score_doc
 
 PII = Path(score.__file__).parent
@@ -231,6 +231,37 @@ def test_tab_entities_follow_tab_rules() -> None:
     assert document.allowed == ((0, 3), (4, 7))
     result = scored(document, found((0, 3), (8, 11)))
     assert (result.right, result.redacted) == (3, 6)
+
+
+def test_tab_titles_need_no_cover_and_generated_data_has_no_exception() -> None:
+    text = "Mr Doe no. 12"
+    assert scored(doc(text, [Gold("PERSON", ((0, 6),))], half="tab"), found((3, 6))).entities[0].caught
+    assert not scored(doc(text, [Gold("name", ((0, 6),))]), found((3, 6))).entities[0].caught
+
+
+def test_the_search_agrees_with_the_scorer() -> None:
+    docs = [prepare(d) for d in corpus.g_validation(80)]
+    spans = {
+        p.doc.id: [
+            (s, e, 0.2 + 0.1 * (i % 7), ("name", "date", "organization")[i % 3])
+            for i, (s, e) in enumerate((*p.doc.allowed, *p.doc.traps))
+        ]
+        for p in docs
+    }
+    point = operate.operating_point(docs, spans)
+    again = operate.evaluate(docs, spans, point.setting)
+    assert again.recall == pytest.approx(point.recall)
+    assert again.precision == pytest.approx(point.precision)
+
+
+def test_shards_merge_and_one_failure_marks_the_system() -> None:
+    def part(doc_id: str, peak: float) -> dict[str, object]:
+        return {"system": "a", "meta": {"peak_mb": peak, "model_mb": None}, "docs": {doc_id: {}}}
+
+    merged = run.merge([part("x", 2.0), part("y", 5.0)])
+    assert merged == [{"system": "a", "meta": {"peak_mb": 5.0, "model_mb": None}, "docs": {"x": {}, "y": {}}}]
+    failed = {"system": "a", "not_run": "boom"}
+    assert run.merge([part("x", 2.0), failed, part("y", 5.0)]) == [failed]
 
 
 def test_tab_test_split_is_refused(tmp_path: Path) -> None:

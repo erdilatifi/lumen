@@ -142,17 +142,153 @@ def evaluate(docs: Sequence[Prepared], found: Mapping[str, Sequence[Found]], set
     return Point(setting, score.mean(list(score.primary_halves(scores).values())), worst_precision(scores))
 
 
+class Search:
+    def __init__(self, docs: Sequence[Prepared], found: Mapping[str, Sequence[Found]]) -> None:
+        self.docs = [p for p in docs if p.doc.stratum == "en"]
+        self.spans: list[dict[str, list[tuple[float, int]]]] = []
+        self.holders: dict[str, list[int]] = {}
+        for i, prepared in enumerate(self.docs):
+            own: dict[str, list[tuple[float, int]]] = {}
+            for start, end, value, label in found.get(prepared.doc.id, ()):
+                own.setdefault(label, []).append((value, score.mask([(start, end)]) & prepared.alnum))
+            self.spans.append(own)
+            for label in own:
+                self.holders.setdefault(label, []).append(i)
+        self.groups: list[tuple[str, str]] = []
+        index: dict[tuple[str, str], int] = {}
+        self.entities: list[list[tuple[int, int]]] = []
+        for prepared in self.docs:
+            rows = []
+            for entity, masks in prepared.entities:
+                half = prepared.doc.half
+                if half == "tab" and not entity.direct:
+                    continue
+                key = (half, "direct" if half == "tab" else entity.kind)
+                if key not in index:
+                    index[key] = len(self.groups)
+                    self.groups.append(key)
+                whole = 0
+                for m in masks:
+                    whole |= m
+                if all(masks):
+                    rows.append((index[key], whole))
+                else:
+                    rows.append((index[key], -1))
+            self.entities.append(rows)
+        self.total = [0] * len(self.groups)
+        for rows in self.entities:
+            for group, _ in rows:
+                self.total[group] += 1
+        self.reset({})
+
+    def contribution(self, i: int, pred: int) -> tuple[int, int, list[int]]:
+        hits = [group for group, whole in self.entities[i] if whole >= 0 and whole & ~pred == 0]
+        return (pred & self.docs[i].allowed).bit_count(), pred.bit_count(), hits
+
+    def reset(self, thresholds: Mapping[str, float]) -> None:
+        self.masks: list[dict[str, int]] = []
+        self.parts: list[tuple[int, int, list[int]]] = []
+        self.caught = [0] * len(self.groups)
+        self.right = {"g": 0, "tab": 0}
+        self.redacted = {"g": 0, "tab": 0}
+        for i, own in enumerate(self.spans):
+            masks = {label: self.chosen(spans, thresholds.get(label, math.inf)) for label, spans in own.items()}
+            self.masks.append(masks)
+            part = self.contribution(i, self.union(masks))
+            self.parts.append(part)
+            self.add(i, part, 1)
+
+    @staticmethod
+    def chosen(spans: Sequence[tuple[float, int]], threshold: float) -> int:
+        out = 0
+        for value, bits in spans:
+            if value >= threshold:
+                out |= bits
+        return out
+
+    @staticmethod
+    def union(masks: Mapping[str, int]) -> int:
+        out = 0
+        for bits in masks.values():
+            out |= bits
+        return out
+
+    def add(self, i: int, part: tuple[int, int, list[int]], sign: int) -> None:
+        half = self.docs[i].doc.half
+        right, redacted, hits = part
+        self.right[half] += sign * right
+        self.redacted[half] += sign * redacted
+        for group in hits:
+            self.caught[group] += sign
+
+    def move(self, label: str, threshold: float) -> list[tuple[int, int, tuple[int, int, list[int]]]]:
+        undo = []
+        for i in self.holders.get(label, ()):
+            bits = self.chosen(self.spans[i][label], threshold)
+            if bits == self.masks[i][label]:
+                continue
+            undo.append((i, self.masks[i][label], self.parts[i]))
+            self.masks[i][label] = bits
+            self.replace(i, self.contribution(i, self.union(self.masks[i])))
+        return undo
+
+    def replace(self, i: int, part: tuple[int, int, list[int]]) -> None:
+        self.add(i, self.parts[i], -1)
+        self.parts[i] = part
+        self.add(i, part, 1)
+
+    def restore(self, label: str, undo: list[tuple[int, int, tuple[int, int, list[int]]]]) -> None:
+        for i, bits, part in undo:
+            self.masks[i][label] = bits
+            self.replace(i, part)
+
+    def point(self, setting: Setting) -> Point:
+        halves = []
+        precisions = []
+        for half in ("g", "tab"):
+            groups = [n for n, (h, _) in enumerate(self.groups) if h == half]
+            if groups:
+                halves.append(
+                    score.mean(
+                        [self.caught[n] / self.total[n] for n in sorted(groups, key=lambda n: self.groups[n][1])]
+                    )
+                )
+            if any(p.doc.half == half for p in self.docs):
+                redacted = self.redacted[half]
+                precisions.append(self.right[half] / redacted if redacted else 1.0)
+        return Point(setting, score.mean(halves), min(precisions) if precisions else 0.0)
+
+
+def thresholds_of(labels: Sequence[str], setting: Setting) -> dict[str, float]:
+    dropped = VARIANTS[setting.variant]
+    own = dict(setting.per_label)
+    return {label: own.get(label, setting.threshold) for label in labels if plain(label) not in dropped}
+
+
 def operating_point(docs: Sequence[Prepared], found: Mapping[str, Sequence[Found]]) -> Point:
     labels = sorted({s[3] for spans in found.values() for s in spans})
     scored = sorted({s[2] for spans in found.values() for s in spans})
     grid = GRID if len(scored) > 1 else (0.0,)
-    best = max((evaluate(docs, found, Setting(variant, t)) for variant in VARIANTS for t in grid), key=Point.rank)
+    search = Search(docs, found)
+    candidates = []
+    for variant in VARIANTS:
+        for threshold in grid:
+            setting = Setting(variant, threshold)
+            search.reset(thresholds_of(labels, setting))
+            candidates.append(search.point(setting))
+    best = max(candidates, key=Point.rank)
+    search.reset(thresholds_of(labels, best.setting))
     for label in labels if len(grid) > 1 else []:
+        if label not in search.holders or plain(label) in VARIANTS[best.setting.variant]:
+            continue
         for threshold in (*grid, 1.01):
             own = dict(best.setting.per_label) | {label: threshold}
-            trial = evaluate(docs, found, Setting(best.setting.variant, best.setting.threshold, tuple(own.items())))
+            undo = search.move(label, threshold)
+            trial = search.point(Setting(best.setting.variant, best.setting.threshold, tuple(own.items())))
             if trial.rank() > best.rank():
                 best = trial
+            else:
+                search.restore(label, undo)
     return best
 
 

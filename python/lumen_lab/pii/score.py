@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -7,6 +8,7 @@ import numpy as np
 Span = tuple[int, int]
 Found = tuple[int, int, float, str]
 
+TAB_TITLES = re.compile(r"\b(?:mr|mrs|ms|no|nr|about)\b", re.IGNORECASE)
 TYPE_WORDS = (
     ("email", "email"),
     ("iban", "iban"),
@@ -118,7 +120,10 @@ class Prepared:
 
 def prepare(doc: Doc) -> Prepared:
     alnum = alnum_mask(doc.text)
-    entities = tuple((e, tuple(mask([m]) & alnum for m in e.mentions)) for e in doc.entities)
+    wanted = alnum
+    if doc.half == "tab":
+        wanted &= ~mask(m.span() for m in TAB_TITLES.finditer(doc.text))
+    entities = tuple((e, tuple(mask([m]) & wanted for m in e.mentions)) for e in doc.entities)
     gold = 0
     for _, masks in entities:
         for m in masks:

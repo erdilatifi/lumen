@@ -64,6 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         system: ${{ fromJSON(github.event_name == 'pull_request' && '["presidio-sm","gliner-pii-edge"]' || '["presidio-lg","presidio-sm","gliner-multi-pii","gliner-pii-edge","gliner-pii-base","gliner2-fastino","nvidia-gliner-pii","openai-privacy-filter","openmed-pii-small"]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[0]' || '[0,1,2,3]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -94,12 +95,14 @@ jobs:
       - name: Predictions
         env:
           SYSTEM: ${{ matrix.system }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ github.event_name == 'pull_request' && '1' || '4' }}
         run: |
           "$RUNNER_TEMP/venv/bin/python" -I python/lumen_lab/pii/worker.py "$SYSTEM" \
-            --docs "$RUNNER_TEMP/docs.jsonl" --out "$RUNNER_TEMP/out/$SYSTEM.json"
+            --docs "$RUNNER_TEMP/docs.jsonl" --out "$RUNNER_TEMP/out/$SYSTEM.json" --shard "$SHARD/$SHARDS"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: predictions-${{ matrix.system }}
+          name: predictions-${{ matrix.system }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/out/${{ matrix.system }}.json
 
   score:
@@ -120,7 +123,6 @@ jobs:
         with:
           pattern: predictions-*
           path: ${{ runner.temp }}/predictions
-          merge-multiple: true
       - name: Scorer against TAB's evaluation.py on dev
         run: |
           uv venv "$RUNNER_TEMP/tab" --python 3.12
@@ -128,7 +130,7 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/evaluation.py" \
             https://raw.githubusercontent.com/NorskRegnesentral/text-anonymization-benchmark/558e09e26d6b36f5f78440074e6a233946d98bd9/evaluation.py
           "$RUNNER_TEMP/tab/bin/python" python/lumen_lab/pii/tab_check.py --evaluation "$RUNNER_TEMP/evaluation.py" \
-            --cache "$RUNNER_TEMP/cache" --predictions "$RUNNER_TEMP/predictions/presidio-sm.json" \
+            --cache "$RUNNER_TEMP/cache" --predictions "$RUNNER_TEMP/predictions" --system presidio-sm \
             | tee "$RUNNER_TEMP/tab-check.json"
       - name: Scores
         working-directory: python

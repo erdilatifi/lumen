@@ -7,7 +7,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from lumen_lab.pii import corpus, score
+from lumen_lab.pii import corpus, run, score
 
 
 def load_tab(path: Path) -> Any:
@@ -38,20 +38,20 @@ def main() -> None:
     parser.add_argument("--evaluation", type=Path, required=True)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--predictions", type=Path, required=True)
+    parser.add_argument("--system", required=True)
     args = parser.parse_args()
     evaluation = load_tab(args.evaluation)
     docs = corpus.tab_docs("dev", args.cache)
-    found = json.loads(args.predictions.read_text(encoding="utf-8"))["docs"]
+    found = next(p for p in run.load(args.predictions) if p["system"] == args.system)["docs"]
     spans = {d.id: [tuple(s) for s in found[d.id]["spans"]] for d in docs}
     gold = evaluation.GoldCorpus(str(corpus.tab_file("dev", args.cache)))
     defaults = compare(evaluation, gold, docs, spans)
     text = "".join(d.text for d in docs)
     evaluation.POS_TO_IGNORE.clear()
-    evaluation.TOKENS_TO_IGNORE.clear()
     evaluation.CHARACTERS_TO_IGNORE = "".join({c for c in text if not c.isalnum()})
-    strict = compare(evaluation, gold, docs, spans)
-    print(json.dumps({"tab_default_rules": defaults, "tab_alnum_only_rules": strict}, indent=2))
-    wrong = [k for k, v in strict.items() if abs(v["ours"] - v["tab"]) > 1e-9]
+    same = compare(evaluation, gold, docs, spans)
+    print(json.dumps({"tab_default_rules": defaults, "tab_same_rules": same}, indent=2))
+    wrong = [k for k, v in same.items() if abs(v["ours"] - v["tab"]) > 1e-9]
     if wrong:
         raise SystemExit(f"entity recall differs from TAB evaluation.py under the same ignore rules: {wrong}")
 
