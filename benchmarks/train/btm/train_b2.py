@@ -1,4 +1,5 @@
 import json
+import os
 import random
 import re
 import subprocess
@@ -32,6 +33,8 @@ SIZES = ("small", "base", "modernbert", "large")
 GROUP = "main"
 ARMS = ("g", "t")
 STOP_HOURS = 0.0
+NLI_CLASSES = (1.0, student.NEUTRAL, student.CONTRADICTED)
+VITAMINC_CLASSES = {"SUPPORTS": 1.0, "NOT ENOUGH INFO": student.NEUTRAL, "REFUTES": student.CONTRADICTED}
 RESUME = {"btm-b4-teacher-s0": 23191}
 FINISHED = ("btm-b4-teacher-s0",) + tuple(f"btm-g-base{flip}-s{seed}" for flip in ("", "-f3", "-f6") for seed in (2, 3))
 LOSS_CHECK = {"btm-b4-teacher-s0": {16000: 0.035, 17000: 0.010, 18000: 0.401}}
@@ -50,7 +53,7 @@ def nli() -> list[tuple[str, str, float]]:
         rows = load_dataset(repo, split="train", revision=revision)
         keep = [i for i, label in enumerate(rows["label"]) if label >= 0]
         chosen = rows.select(rng.sample(keep, size))
-        out += [(r["premise"], r["hypothesis"], float(r["label"] == 0)) for r in chosen]
+        out += [(r["premise"], r["hypothesis"], NLI_CLASSES[r["label"]]) for r in chosen]
     return out
 
 
@@ -61,7 +64,11 @@ def vitaminc() -> list[tuple[str, str, float]]:
     path = hf_hub_download(repo, "train.jsonl", repo_type="dataset", revision=revision)
     rows = [json.loads(x) for x in open(path, encoding="utf-8")]
     rows = random.Random(student.SEED_DATA).sample(rows, size)
-    return [(r["evidence"], r["claim"], float(r["label"] == "SUPPORTS")) for r in rows]
+    return [(r["evidence"], r["claim"], VITAMINC_CLASSES[r["label"]]) for r in rows]
+
+
+def binary(pairs: list[tuple[str, str, float]]) -> list[tuple[str, str, float]]:
+    return [(p, c, max(y, 0.0)) for p, c, y in pairs]
 
 
 def english(text: str) -> bool:
@@ -184,12 +191,17 @@ def write(name: str, pairs: list[tuple[str, str, float]]) -> Path:
     with path.open("w", encoding="utf-8") as handle:
         for row in pairs:
             handle.write(json.dumps(row) + "\n")
-    share = sum(y for _, _, y in pairs) / len(pairs)
+    share = sum(max(y, 0.0) for _, _, y in pairs) / len(pairs)
     print("arm", name, len(pairs), "pairs, supported share", round(share, 3), flush=True)
     return path
 
 
 def jobs(group: str) -> list[dict]:
+    if group == "c2b-pilot":
+        return [{"name": f"btm-c2b-base-s{seed}", "arm": "cg", "size": "base", "seed": seed, "flip": 0.0, "heads": 3}
+                for seed in (0, 1)]
+    if group == "c2b-teacher":
+        return [{"name": "btm-c2b-teacher-s0", "arm": "cb4", "size": "large", "seed": 0, "flip": 0.0, "heads": 3}]
     if group == "teacher":
         return [{"name": "btm-b4-teacher-s0", "arm": "b4", "size": "large", "seed": 0, "flip": 0.0}]
     if group == "leftover":
@@ -233,22 +245,33 @@ def planned(group: str, stop_at: float) -> list[dict]:
     ]
 
 
+def settings() -> dict:
+    path = os.environ.get("LUMEN_CONFIG")
+    return json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+
+
 def main() -> None:
-    stop_at = time.time() + STOP_HOURS * 3600 if STOP_HOURS else 0.0
-    chosen = planned(GROUP, stop_at)
+    config = settings()
+    hours = float(config.get("stop_hours", STOP_HOURS))
+    stop_at = time.time() + hours * 3600 if hours else 0.0
+    chosen = planned(config.get("group", GROUP), stop_at)
     student.check_states(chosen)
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "onnx", "onnxruntime", "sentencepiece"], check=True)
     base = nli()
     arms = {job["arm"] for job in chosen}
     data = {}
     if "g" in arms:
-        data["g"] = write("g", base + vitaminc() + openjev() + clean_items())
+        data["g"] = write("g", binary(base + vitaminc()) + openjev() + clean_items())
     if "b4" in arms:
-        data["b4"] = write("b4", base + vitaminc() + openjev() + clean_items(full=True))
+        data["b4"] = write("b4", binary(base + vitaminc()) + openjev() + clean_items(full=True))
     if "d" in arms:
-        data["d"] = write("d", base + vitaminc() + openjev() + clean_items(full=True) + distil.soft_pairs())
+        data["d"] = write("d", binary(base + vitaminc()) + openjev() + clean_items(full=True) + distil.soft_pairs())
     if "t" in arms:
-        data["t"] = write("t", base + teacher_items() * TEACHER_REPEAT)
+        data["t"] = write("t", binary(base) + teacher_items() * TEACHER_REPEAT)
+    if "cg" in arms:
+        data["cg"] = write("cg", base + vitaminc() + openjev() + clean_items())
+    if "cb4" in arms:
+        data["cb4"] = write("cb4", base + vitaminc() + openjev() + clean_items(full=True))
     student.run(chosen, data)
 
 

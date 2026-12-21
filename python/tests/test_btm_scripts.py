@@ -1,13 +1,17 @@
 import json
+import random
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "train" / "btm"))
 
+import draw_c2b
 import fetch_checkpoint
 import push
+import score_b2
 import train_b2
 
 SEEDS = [f"btm-g-base{flip}-s{seed}" for flip in ("", "-f3", "-f6") for seed in (2, 3)]
@@ -199,3 +203,114 @@ def test_fetch_accepts_a_teacher_that_matches_the_pinned_hashes(
     (teacher / "fp32" / "model.onnx").unlink()
     (teacher / "train.json").write_text(json.dumps({"parity": {}}), encoding="utf-8")
     assert fetch_checkpoint.problems(teacher, fp32) == (["fp32/model.onnx is missing"] if fp32 else [])
+
+
+def test_c2b_groups_train_the_three_way_head_on_the_preregistered_arms() -> None:
+    pilot, teacher = train_b2.jobs("c2b-pilot"), train_b2.jobs("c2b-teacher")
+    assert [(j["name"], j["arm"], j["size"], j["heads"]) for j in pilot] == [
+        ("btm-c2b-base-s0", "cg", "base", 3),
+        ("btm-c2b-base-s1", "cg", "base", 3),
+    ]
+    assert [(j["name"], j["arm"], j["size"], j["seed"], j["heads"]) for j in teacher] == [
+        ("btm-c2b-teacher-s0", "cb4", "large", 0, 3)
+    ]
+    assert all(j["flip"] == 0.0 for j in pilot + teacher)
+
+
+def test_binary_arms_see_the_labels_they_saw_before() -> None:
+    pairs = [("p", "c", y) for y in (*train_b2.NLI_CLASSES, *train_b2.VITAMINC_CLASSES.values(), 0.37)]
+    assert [y for _, _, y in train_b2.binary(pairs)] == [1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.37]
+
+
+def test_the_trainer_reads_its_group_from_the_job_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"group": "c2b-pilot", "stop_hours": 11}), encoding="utf-8")
+    monkeypatch.setenv("LUMEN_CONFIG", str(config))
+    assert train_b2.settings() == {"group": "c2b-pilot", "stop_hours": 11}
+    monkeypatch.delenv("LUMEN_CONFIG")
+    assert train_b2.settings() == {}
+
+
+@pytest.mark.parametrize(
+    ("name", "kernel"), [("btm-c2b-base-s0", "lumen-btm-c2b-pilot"), ("btm-c2b-base-s1", "lumen-btm-c2b-pilot")]
+)
+def test_fetch_finds_the_c2b_pilot(name: str, kernel: str) -> None:
+    assert fetch_checkpoint.kernel_of(name) == kernel
+
+
+def test_fetch_refuses_the_c2b_teacher_until_a_kernel_is_named() -> None:
+    with pytest.raises(SystemExit):
+        fetch_checkpoint.kernel_of("btm-c2b-teacher-s0")
+
+
+SIZES = {
+    "AggreFact-CNN": 459,
+    "AggreFact-XSum": 777,
+    "ClaimVerify": 1093,
+    "ExpertQA": 3773,
+    "FactCheck-GPT": 1537,
+    "Lfqa": 2029,
+    "RAGTruth": 15340,
+    "Reveal": 1656,
+    "TofuEval-MediaS": 1800,
+    "TofuEval-MeetB": 1607,
+    "Wice": 349,
+}
+
+
+def drawn() -> tuple[dict[str, Any], dict[str, list[int]], list[dict[str, Any]]]:
+    labels = {k: [int(i % 7 < 5) for i in range(n)] for k, n in SIZES.items()}
+    items = [json.loads(line) for line in draw_c2b.ITEMS.read_text(encoding="utf-8").splitlines()]
+    return draw_c2b.sets(labels, items), labels, items
+
+
+def test_c2b_fresh_claims_were_never_in_a_read_draw_nor_in_the_decido_check() -> None:
+    sets, labels, _ = drawn()
+    skip = draw_c2b.decido(SIZES)
+    assert sum(map(len, skip.values())) == 300
+    for name in draw_c2b.FRESH:
+        order = list(range(SIZES[name]))
+        random.Random(0).shuffle(order)
+        read = set(order[:1000])
+        chosen = [i for i, _ in sets["measure"][name]]
+        assert not read & set(chosen) and not skip[name] & set(chosen)
+        assert all(labels[name][i] == y for i, y in sets["measure"][name])
+        for value in (0, 1):
+            count = sum(y == value for _, y in sets["measure"][name])
+            pool = [i for i in order[1000:] if i not in skip[name] and labels[name][i] == value]
+            assert count == min(400, len(pool))
+
+
+def test_c2b_sets_split_the_c2_draw_as_preregistered() -> None:
+    sets, _, items = drawn()
+    fit = {(s, i) for s, pairs in sets["fit"].items() for i, _ in pairs}
+    measure = {(s, i) for s, pairs in sets["measure"].items() for i, _ in pairs}
+    old_a = {(r["subset"], r["i"]) for r in items if not r["dev_b"] and r["subset"] in draw_c2b.OLD_DEV_A}
+    assert len(fit) == 8035 and len(old_a) == 1550
+    assert old_a <= measure and not fit & measure
+    assert fit | old_a == {(r["subset"], r["i"]) for r in items}
+    assert {(r["subset"], r["i"]) for r in items if r["dev_b"]} <= fit
+
+
+def test_score_b2_fits_on_the_fit_set_and_holds_the_measure_set() -> None:
+    sets = {"fit": {"A": [[0, 1], [1, 0]]}, "measure": {"A": [[2, 1], [3, 0]]}}
+    keys = [("A", 0), ("A", 1), ("A", 2), ("A", 3)]
+    fit, hold = score_b2.masks(keys, sets, "measure")
+    assert fit.tolist() == [True, True, False, False] and hold.tolist() == [False, False, True, True]
+    with pytest.raises(SystemExit, match="inconclusive"):
+        score_b2.masks(keys[:3], sets, "measure")
+
+
+def test_the_scorer_takes_only_the_listed_claims_and_checks_their_labels(tmp_path: Path) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "aggrefact"))
+    import run
+
+    rows = [{"label": y} for y in (1, 0, 1, 0, 1)]
+    path = tmp_path / "sets.json"
+    path.write_text(json.dumps({"fit": {"A": [[4, 1], [0, 1]]}, "measure": {"A": [[1, 0]], "B": [[3, 0]]}}), "utf-8")
+    assert run.listed(rows, "A", f"{path}:fit") == [0, 4]
+    assert run.listed(rows, "A", f"{path}:fit,measure") == [0, 1, 4]
+    assert run.listed(rows, "C", f"{path}:measure") == []
+    path.write_text(json.dumps({"fit": {"A": [[2, 0]]}}), "utf-8")
+    with pytest.raises(SystemExit, match="differ"):
+        run.listed(rows, "A", f"{path}:fit")

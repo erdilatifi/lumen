@@ -15,6 +15,23 @@ from absence_eval import bacc, fit_rule, split
 
 ROUNDS = 2000
 SEED = 0
+ITEMS = ROOT / "benchmarks" / "results" / "btm-c2-teacher-items.jsonl"
+OLD_DEV_B = "old-dev-b"
+
+
+def keyset(sets: dict, side: str) -> set[tuple[str, int]]:
+    if side == OLD_DEV_B:
+        items = [json.loads(line) for line in ITEMS.read_text(encoding="utf-8").splitlines()]
+        return {(r["subset"], int(r["i"])) for r in items if r["dev_b"]}
+    return {(subset, int(i)) for subset, pairs in sets[side].items() for i, _ in pairs}
+
+
+def masks(keys: list[tuple[str, int]], sets: dict, hold: str) -> tuple[np.ndarray, np.ndarray]:
+    fit, held = keyset(sets, "fit"), keyset(sets, hold)
+    missing = len(held - set(keys)) + len(fit - set(keys))
+    if missing:
+        raise SystemExit(f"{missing} claims of the sets have no score: the read is inconclusive")
+    return np.array([k in fit for k in keys]), np.array([k in held for k in keys])
 
 
 def auroc(labels: np.ndarray, score: np.ndarray, subsets: np.ndarray) -> float:
@@ -65,12 +82,15 @@ def rows_of(subsets: dict, system: str) -> tuple[dict[str, np.ndarray], list[tup
     return {k: np.array(v) for k, v in out.items()}, keys
 
 
-def measure(subsets: dict, system: str) -> dict:
+def measure(subsets: dict, system: str, sets: dict | None = None, side: str = "measure") -> dict:
     rows, keys = rows_of(subsets, system)
-    fit = split(rows["subset"])
+    if sets is None:
+        fit = split(rows["subset"])
+        hold = ~fit
+    else:
+        fit, hold = masks(keys, sets, side)
     threshold = fit_rule(rows, fit, False)[0]
     preds = (rows["score"] >= threshold).astype(float)
-    hold = ~fit
     return {
         "threshold": threshold,
         "claims": int(hold.sum()),
@@ -106,10 +126,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Dev-B scores of the B2 runs from aggrefact shards")
     parser.add_argument("--shards", nargs="+", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--sets", type=Path, help="fit and measure lists; the cut is fitted on fit")
+    parser.add_argument("--hold", default="measure", choices=("measure", OLD_DEV_B))
     args = parser.parse_args()
     subsets = read(args.shards)
+    sets = json.loads(args.sets.read_text(encoding="utf-8")) if args.sets else None
     systems = {name for by_index in subsets.values() for r in by_index.values() for name in r["systems"]}
-    runs = {short(s): measure(subsets, s) for s in sorted(systems) if short(s).startswith("btm-")}
+    runs = {short(s): measure(subsets, s, sets, args.hold) for s in sorted(systems) if short(s).startswith("btm-")}
     groups: dict[str, list[str]] = {}
     for name in runs:
         groups.setdefault(re.sub(r"-s\d+$", "", name), []).append(name)

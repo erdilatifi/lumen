@@ -328,6 +328,16 @@ def sample(rows: list[dict[str, Any]], limit: int, seed: int) -> list[int]:
     return order[:limit] if limit else order
 
 
+def listed(rows: list[dict[str, Any]], subset: str, spec: str) -> list[int]:
+    path, _, sides = spec.rpartition(":")
+    sets = json.loads(Path(path).read_text(encoding="utf-8"))
+    pairs = sorted({(int(i), int(y)) for side in sides.split(",") for i, y in sets[side].get(subset, [])})
+    wrong = [i for i, y in pairs if int(rows[i]["label"]) != y]
+    if wrong:
+        raise SystemExit(f"{subset}: {len(wrong)} listed labels differ from the split")
+    return [i for i, _ in pairs]
+
+
 def peak_rss_mb() -> int:
     import resource
 
@@ -385,7 +395,8 @@ def run(args: argparse.Namespace) -> None:
 
     resource.setrlimit(resource.RLIMIT_DATA, (MEMORY_CAP_BYTES, MEMORY_CAP_BYTES))
     rows = load_subset(args.subset, args.split, os.environ.get("HF_TOKEN"))
-    chosen = sample(rows, args.max_per_subset, args.seed)[args.chunk :: args.chunks]
+    order = listed(rows, args.subset, args.indices) if args.indices else sample(rows, args.max_per_subset, args.seed)
+    chosen = order[args.chunk :: args.chunks]
     systems = build(args.systems) if rows else {}
     for system in systems.values():
         if isinstance(system, Probe):
@@ -421,6 +432,7 @@ def run(args: argparse.Namespace) -> None:
             "commit": os.environ.get("GITHUB_SHA", "local"),
             "hardware": hardware(),
             "max_per_subset": args.max_per_subset,
+            "indices": args.indices,
             "time_budget_minutes": args.time_budget_minutes,
             "peak_rss_mb": peak_rss_mb(),
             "checker_peak_rss_mb": children_peak_kb() // 1024,
@@ -445,6 +457,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--chunk", type=int, default=0)
     parser.add_argument("--chunks", type=int, default=1)
+    parser.add_argument("--indices", default="", help="score only the claims of a sets file, as path:side[,side]")
     parser.add_argument("--time-budget-minutes", type=float, default=300)
     parser.add_argument("--out", required=True)
     run(parser.parse_args())

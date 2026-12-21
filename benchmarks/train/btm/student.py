@@ -32,6 +32,8 @@ OUT = Path("/kaggle/working")
 INPUT = Path("/kaggle/input")
 CGROUP = Path("/sys/fs/cgroup")
 PARITY_PAIRS = 136
+NEUTRAL = -1.0
+CONTRADICTED = -2.0
 RUNNING = "running"
 FAILED = "failed"
 NEVER = "never started"
@@ -146,13 +148,23 @@ def save_state(path: Path, holders: dict[str, Any], plan: str, step: int) -> Non
     os.replace(partial, path)
 
 
-def model_of(repo: str, revision: str) -> Any:
+def model_of(repo: str, revision: str, heads: int = 2) -> Any:
     import torch
     from transformers import AutoModelForSequenceClassification
 
     return AutoModelForSequenceClassification.from_pretrained(
-        repo, revision=revision, num_labels=2, torch_dtype=torch.float32
+        repo, revision=revision, num_labels=heads, torch_dtype=torch.float32
     )
+
+
+def pair_loss(logp: Any, target: Any) -> Any:
+    import torch
+
+    if logp.shape[1] == 2:
+        return -(target * logp[:, 1] + (1 - target) * logp[:, 0])
+    y = target.clamp(0, 1)
+    binary = -(y * logp[:, 1] + (1 - y) * torch.logsumexp(logp[:, [0, 2]], -1))
+    return torch.where(target == NEUTRAL, -logp[:, 0], torch.where(target == CONTRADICTED, -logp[:, 2], binary))
 
 
 def tokenizer_of(repo: str, revision: str) -> Any:
@@ -202,7 +214,7 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
     if job["size"] == "large":
         worst = max(range(len(batches)), key=lambda k: len(batches[k]) * max(len(encoded[i]) for i in batches[k]) ** 2)
         batches.insert(1, batches.pop(worst))
-    model = model_of(repo, revision).to(device)
+    model = model_of(repo, revision, job.get("heads", 2)).to(device)
     model.train()
     if job["size"] == "large":
         model.gradient_checkpointing_enable()
@@ -242,8 +254,7 @@ def train(job: dict[str, Any], pairs: list[tuple[str, str, float]], check: list[
         target = torch.tensor([pairs[i][2] for i in batch], dtype=torch.float32).to(device)
         with torch.amp.autocast(device, dtype=torch.float16, enabled=device == "cuda"):
             logits = model(**tensors([encoded[i] for i in batch])).logits
-        logp = torch.log_softmax(logits.float(), -1)
-        return -(target * logp[:, 1] + (1 - target) * logp[:, 0]).mean()
+        return pair_loss(torch.log_softmax(logits.float(), -1), target).mean()
 
     if done and job.get("check"):
         model.eval()
@@ -357,6 +368,27 @@ def check_weights(name: str) -> dict[str, Any]:
     return record
 
 
+def entailment_logits(logits: Any) -> Any:
+    import torch
+
+    logp = torch.log_softmax(logits, -1)
+    return torch.stack([torch.logsumexp(logp[:, [0, 2]], -1), logp[:, 1]], -1)
+
+
+def entailment_module(inner: Any) -> Any:
+    import torch
+
+    class Wrapped(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.inner = inner
+
+        def forward(self, input_ids: Any, attention_mask: Any) -> Any:
+            return entailment_logits(self.inner(input_ids=input_ids, attention_mask=attention_mask)[0])
+
+    return Wrapped().eval()
+
+
 def export(name: str) -> None:
     import gc
 
@@ -380,11 +412,12 @@ def export(name: str) -> None:
     model.config.return_dict = "deberta" not in repo
     model.eval()
     memory(name, "weights loaded")
+    graph_model = entailment_module(model) if model.config.num_labels == 3 else model
     temp = Path(tempfile.mkdtemp(prefix=f"{name}-onnx-"))
     full = temp / "model.onnx"
     dummy = torch.ones((1, 16), dtype=torch.long)
     torch.onnx.export(
-        model,
+        graph_model,
         (dummy, torch.ones_like(dummy)),
         str(full),
         input_names=["input_ids", "attention_mask"],
@@ -394,7 +427,7 @@ def export(name: str) -> None:
         dynamo=False,
     )
     model.config.to_json_file(dest / "config.json")
-    del model
+    del model, graph_model
     gc.collect()
     memory(name, "ONNX written")
     small = dest / "model.onnx"

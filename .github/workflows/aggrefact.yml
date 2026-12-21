@@ -31,6 +31,9 @@ on:
       judge:
         description: 'Endpoint for lumen@<ref>+judge and probe@<ref>+cascade, as JSON {"kind", "base_url", "model"}; the key comes from the secret JUDGE_API_KEY'
         default: ""
+      indices:
+        description: 'Score only the claims of a committed sets file, as path:side[,side] (dev only); overrides max_per_subset'
+        default: ""
       premises:
         description: 'Run premises.py (B5 premise variants, dev only) for this backend instead of scoring systems: nli-deberta-v3-xsmall, lumen-ground-<name> or a backend-export name'
         default: ""
@@ -252,7 +255,9 @@ jobs:
           CHUNK: ${{ matrix.chunk }}
           CHUNKS: ${{ inputs.chunks }}
           BUDGET: ${{ inputs.time_budget_minutes }}
+          INDICES: ${{ inputs.indices }}
         run: |
+          if [ -n "$INDICES" ] && [ "$SPLIT" != dev ]; then echo "indices are for dev only"; exit 1; fi
           .venv-aggrefact/bin/python benchmarks/aggrefact/run.py \
             --subset "$SUBSET" \
             --split "$SPLIT" \
@@ -261,6 +266,7 @@ jobs:
             --systems "$SYSTEM" \
             --chunk "$CHUNK" \
             --chunks "$CHUNKS" \
+            --indices "$INDICES" \
             --time-budget-minutes "$BUDGET" \
             --out shards
       - if: ${{ startsWith(matrix.system, 'probe@') && strategy.job-index == 0 }}

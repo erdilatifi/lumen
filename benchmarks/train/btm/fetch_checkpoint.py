@@ -33,7 +33,9 @@ PINNED = {
 def kernel_of(name: str) -> str:
     if name in HELD:
         return HELD[name]
-    if name.startswith("btm-b4-") or "-large-" in name:
+    if name.startswith("btm-c2b-base-"):
+        return "lumen-btm-c2b-pilot"
+    if name.startswith(("btm-b4-", "btm-c2b-")) or "-large-" in name:
         raise SystemExit(f"no kernel holds {name}")
     if name.startswith("btm-d-"):
         return "lumen-btm-b4-students"
