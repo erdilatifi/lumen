@@ -269,16 +269,36 @@ impl Store {
         };
         let mut ids: Vec<&str> = newest.iter().map(|l| l.claim.as_str()).collect();
         ids.sort_unstable();
-        let payload = serde_json::to_value(&fit).map_err(|e| Error::Storage(e.to_string()))?;
+        self.store_display(scope, &fit, &ids, now)
+    }
+
+    fn store_display(
+        &self,
+        scope: &str,
+        fit: &DisplayFit,
+        claims: &[&str],
+        now: i64,
+    ) -> Result<()> {
+        let payload = serde_json::to_value(fit).map_err(|e| Error::Storage(e.to_string()))?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
+        let kept: usize = tx
+            .query_row(
+                "SELECT count(*) FROM claims WHERE id IN (SELECT value FROM json_each(?1))",
+                [to_json(&claims)],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(db)? as usize;
+        if kept != claims.len() {
+            return Ok(());
+        }
         promote_in(
             &tx,
             &NewArtefact {
                 kind: DISPLAY,
                 scope,
                 base_model: "lumen-verify",
-                train_labels_hash: &hash(ids.join("\0").as_bytes()),
+                train_labels_hash: &hash(claims.join("\0").as_bytes()),
                 payload,
                 gate_report: None,
             },
@@ -292,11 +312,16 @@ impl Store {
         let event = hash(format!("{scope}\0display_withdrawn\0{now}\0{detail}").as_bytes());
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        tx.execute(
-            "UPDATE artefacts SET status = 'rolled_back', status_at = ?2 WHERE id = ?1",
-            params![id, now],
-        )
-        .map_err(db)?;
+        let changed = tx
+            .execute(
+                "UPDATE artefacts SET status = 'rolled_back', status_at = ?2
+                 WHERE id = ?1 AND status = 'champion'",
+                params![id, now],
+            )
+            .map_err(db)?;
+        if changed == 0 {
+            return Ok(());
+        }
         tx.execute(
             "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
             params![scope, DISPLAY],
@@ -318,9 +343,10 @@ impl Store {
         since: Option<i64>,
         now: i64,
     ) -> Result<Option<DisplayFit>> {
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
         let earlier: Vec<StoredArtefact> = {
-            let conn = self.read();
-            let mut stmt = conn
+            let mut stmt = tx
                 .prepare(&format!(
                     "{ARTEFACT_SELECT} WHERE a.scope = ?1 AND a.kind = ?2 AND a.status = 'rolled_back'
                      ORDER BY a.created_at, a.id"
@@ -341,8 +367,6 @@ impl Store {
         };
         let detail = to_json(&json!({ "artefact": id }));
         let event = hash(format!("{scope}\0display_restored\0{now}\0{detail}").as_bytes());
-        let mut conn = self.write();
-        let tx = conn.transaction().map_err(db)?;
         point_in(&tx, scope, DISPLAY, &id, "retired", now)?;
         tx.execute(
             "INSERT OR IGNORE INTO learn_events (id, scope, kind, detail, created_at)

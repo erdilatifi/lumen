@@ -279,6 +279,62 @@ fn a_withdrawn_fit_made_with_a_deleted_label_does_not_return() -> Result<()> {
 }
 
 #[test]
+fn a_label_deleted_while_a_refresh_runs_leaves_no_fit_behind() -> Result<()> {
+    let (_dir, s) = store();
+    underrated(&s, 1..=60);
+    let made = fit(&s, NOW).unwrap();
+    let id = s.champion_artefact(SCOPE, DISPLAY)?.unwrap().id;
+    s.write()
+        .execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+            [],
+        )
+        .unwrap();
+    let gone = s.claims_for_trace("trace-10")?.remove(0).id;
+    let kept = s.claims_for_trace("trace-11")?.remove(0).id;
+    s.write()
+        .execute(
+            "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+             VALUES ('j', ?1, 'r', 'supported', 'human', 'blind', 'audit', '{}', 5)",
+            [&gone],
+        )
+        .unwrap();
+    assert_eq!(
+        s.forget_trace("trace-10", NOW + 1)?.unwrap().revoked,
+        std::slice::from_ref(&id)
+    );
+
+    s.withdraw_display(SCOPE, &id, NOW + 2)?;
+    let stored = s.stored_artefacts()?;
+    assert_eq!(
+        stored.iter().find(|a| a.id == id).unwrap().status,
+        "revoked"
+    );
+    assert_eq!(withdrawn(&s), 0);
+    let checker = Checker::new("fast", OLD);
+    assert_eq!(s.restore_display(SCOPE, &checker, None, NOW + 2)?, None);
+
+    s.store_display(SCOPE, &made, &[&gone, &kept], NOW + 3)?;
+    assert_eq!(s.display_fit("c")?, None);
+    s.store_display(SCOPE, &made, &[&kept], NOW + 3)?;
+    assert_eq!(s.display_fit("c")?, Some(made));
+    Ok(())
+}
+
+#[test]
+fn a_fit_withdrawn_before_an_alarm_does_not_return_after_it() -> Result<()> {
+    let (_dir, s) = store();
+    underrated(&s, 1..=60);
+    assert!(fit(&s, NOW).unwrap().shown());
+    made_by(&s, 201, true, "lexical", "embedder:e;verifier:lexical");
+    assert_eq!(fit(&s, NOW + 1), None);
+    s.record_event(SCOPE, "alarm", &json!({}), NOW + 2)?;
+    labelled(&s, 202, score(202) > 0.15);
+    assert_eq!(fit(&s, NOW + 3), None);
+    Ok(())
+}
+
+#[test]
 fn a_change_of_another_model_keeps_the_number() {
     let (_dir, s) = store();
     underrated(&s, 1..=50);
