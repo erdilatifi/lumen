@@ -68,6 +68,18 @@ The learned-checker evaluation also found features that the shortlisted rivals d
 
 Validation documents only, with a prototype of the engine; no tagger is selected. `ettin-68m` with rules finds 0.978 of primary values (rules only 0.924, `openmed-small` 0.981) but fewer names (0.838 against 0.965) and fewer non-English values (0.675 against 0.893). Its time is not yet measured on the named laptop. Source: [tagger builds](../../benchmarks/results/pii/tagger/README.md).
 
+## End to end
+
+One run on a GitHub runner with 4 vCPUs, with repair on and share previews redacted. The generator was a mock, so no real model's time is included. Source: [end-to-end run](../../benchmarks/results/e2e/README.md).
+
+| Item | Result |
+| --- | --- |
+| Failure cases: generator down, model missing, disk full, client gone | all handled; the last one needed a fix, which is merged |
+| Latency of a request, one at a time | median 884 ms, of which checking takes 860 ms |
+| Throughput | does not grow with load: 1.07 requests per second at 1 concurrent, 1.18 at 16, where the median wait is 13.7 s |
+| Peak server memory | 598 MB at 16 concurrent |
+| Repair | ran on all 40 answers and discarded every attempt: safe, with no benefit shown |
+
 ## Not measured
 
 | Item | State |
@@ -78,7 +90,6 @@ Validation documents only, with a prototype of the engine; no tagger is selected
 | Display probability | code merged and off; no scored run |
 | Tagger timing on a quiet laptop | not run ([preregistration](../prereg/2026-12-22-ettin-68m-timing.md)) |
 | Scored redaction run on the hidden set | not run |
-| End-to-end, regression and failure tests of the finished stages | not run |
 
 ## What this report does not support
 
