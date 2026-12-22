@@ -1,4 +1,5 @@
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -280,12 +281,17 @@ def test_image_build_stage_copies_every_file_the_crates_embed() -> None:
     assert embedded <= copied
 
 
+def folder(workflow: dict[str, Any], job: dict[str, Any], step: dict[str, Any]) -> str:
+    defaults = [owner.get("defaults", {}).get("run", {}) for owner in (job, workflow)]
+    return next((str(d["working-directory"]) for d in (step, *defaults) if "working-directory" in d), ".")
+
+
 def test_every_script_a_workflow_runs_is_executable_in_git() -> None:
-    command = re.compile(r"(?:^|[;&|(]\s*|\$\(\S*\)\s*)((?:[\w.-]+/)+[\w.-]+\.sh)", re.MULTILINE)
+    command = re.compile(r"(?:^\s*|[;&|(]\s*|\$\(\S*\)\s*)((?:[\w.-]+/)+[\w.-]+\.sh)", re.MULTILINE)
     scripts = {
-        match
-        for workflow in WORKFLOWS.glob("*.yml")
-        for job in load(workflow.name)["jobs"].values()
+        posixpath.normpath(posixpath.join(folder(workflow, job, step), match))
+        for workflow in map(load, sorted(path.name for path in WORKFLOWS.glob("*.yml")))
+        for job in workflow["jobs"].values()
         for step in steps(job)
         for match in command.findall(str(step.get("run", "")))
     }
@@ -297,7 +303,7 @@ def test_every_script_a_workflow_runs_is_executable_in_git() -> None:
         check=True,
     ).stdout.splitlines()
     modes = {line.split()[3]: line.split()[0] for line in index}
-    assert "benchmarks/t7/measure.sh" in scripts
+    assert {"benchmarks/t7/measure.sh", "benchmarks/tiers/enveloped.sh"} <= scripts
     assert {script: modes.get(script) for script in scripts} == dict.fromkeys(scripts, "100755")
 
 
