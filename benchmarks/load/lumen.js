@@ -21,7 +21,9 @@ const QUESTIONS = [
 const limited = new Counter("rate_limited");
 const served = new Trend("served_ms", true);
 
-export const options = {
+const VUS = Number(__ENV.LUMEN_VUS || 0);
+
+const ramp = {
   scenarios: {
     ramp: {
       executor: "ramping-vus",
@@ -42,6 +44,15 @@ export const options = {
     served_ms: ENDPOINT === "retrieve" ? ["p(95)<500"] : ["p(95)<15000"],
   },
 };
+
+const fixed = {
+  summaryTrendStats: ["avg", "med", "p(90)", "p(95)", "p(99)", "max", "count"],
+  scenarios: {
+    fixed: { executor: "constant-vus", vus: VUS, duration: __ENV.LUMEN_DURATION || "60s" },
+  },
+};
+
+export const options = VUS ? fixed : ramp;
 
 export default function () {
   const query = QUESTIONS[(__VU + __ITER) % QUESTIONS.length];
