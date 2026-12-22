@@ -813,6 +813,7 @@ SCORED_WORKFLOWS = (
     "capeval-linux.yml",
     "display-eval.yml",
     "drift-recipe.yml",
+    "judge.yml",
     "learnsim-linux.yml",
     "machine-checks.yml",
     "pii-linux.yml",

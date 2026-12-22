@@ -1,6 +1,6 @@
 # Portable trainer
 
-The layer of [the multi-cloud plan](../../../docs/plans/2026-12-multicloud-training.md) that lets one run move between Kaggle and Colab. Jobs are started by the [`lumen-train` MCP server](../../../python/lumen_lab/trainmcp/README.md).
+The layer of the multi-cloud plan that lets one run move between Kaggle and Colab. Jobs are started by the [`lumen-train` MCP server](../../../python/lumen_lab/trainmcp/README.md).
 
 | File | Does |
 | --- | --- |

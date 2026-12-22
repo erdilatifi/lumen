@@ -1,6 +1,6 @@
 # Training MCP
 
-A local stdio MCP server that starts checker training on the free T4s of Kaggle. The plan it serves is [the multi-cloud training plan](../../../docs/plans/2026-12-multicloud-training.md).
+A local stdio MCP server that starts checker training on the free T4s of Kaggle. The plan it serves is the multi-cloud training plan.
 
 | Tool | What it does |
 | --- | --- |
@@ -106,7 +106,7 @@ Colab is driven by Google's own [colab-mcp](https://github.com/googlecolab/colab
 
 On a slow machine `uvx` can take longer than the 30 seconds a client waits for a server to start. Then install it once with `uv tool install --compile-bytecode --exclude-newer 2026-12-17T00:00:00Z "git+https://github.com/googlecolab/colab-mcp@b85ab6ec5206e06fdd289ff4ff3f9c4ee767b422"` and register the installed `colab-mcp` executable with no arguments.
 
-`uvx` ignores colab-mcp's own `uv.lock` and resolves its libraries when it installs. `--exclude-newer` freezes that resolution to the set that was scanned on 2026-12-17. The one known advisory in that set, `fastmcp` 2.14.5, is assessed in [the plan](../../../docs/plans/2026-12-multicloud-training.md#colab-mcp-supply-chain-decision-2026-12-17). Do not override `fastmcp` to 3.x: colab-mcp then stops setting its session state.
+`uvx` ignores colab-mcp's own `uv.lock` and resolves its libraries when it installs. `--exclude-newer` freezes that resolution to the set that was scanned on 2026-12-17. The one known advisory in that set, `fastmcp` 2.14.5, is assessed in the plan. Do not override `fastmcp` to 3.x: colab-mcp then stops setting its session state.
 
 Rules on the free tier:
 
