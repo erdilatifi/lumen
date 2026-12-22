@@ -6,6 +6,7 @@ use lumen_core::{Error, Result};
 
 use crate::hash::HashEmbedder;
 use crate::lexical::{LexicalReranker, LexicalVerifier};
+use crate::tagger::Tagger;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModelKind {
@@ -13,6 +14,7 @@ pub enum ModelKind {
     Reranker,
     Nli,
     Reader,
+    Tagger,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -404,6 +406,35 @@ pub async fn open_verifier(id: &str, root: &Path) -> Result<(Arc<dyn Verifier>, 
 pub async fn pull(id: &str, root: &Path) -> Result<std::path::PathBuf> {
     let s = spec(id).ok_or_else(|| unknown("model", id))?;
     crate::download::ensure(s, root).await
+}
+
+pub fn load_tagger(id: &str, root: &Path) -> Result<Arc<dyn Tagger>> {
+    let dir = match id.strip_prefix("onnx:") {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            if spec(id).is_some_and(|s| s.kind != ModelKind::Tagger)
+                || id.contains(['/', '\\', ':'])
+                || id.starts_with('.')
+            {
+                return Err(unknown("tagger", id));
+            }
+            root.join("taggers").join(id)
+        }
+    };
+    if !dir.is_dir() {
+        return Err(Error::Model(format!(
+            "tagger '{id}' is not installed: {} is not a folder",
+            dir.display()
+        )));
+    }
+    #[cfg(feature = "onnx")]
+    {
+        Ok(Arc::new(crate::onnx::OnnxTagger::load(id, &dir)?))
+    }
+    #[cfg(not(feature = "onnx"))]
+    {
+        Err(onnx_disabled(id))
+    }
 }
 
 pub fn load_reader(id: &str, root: &Path) -> Result<Option<Arc<dyn Reader>>> {

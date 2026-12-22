@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use lumen_core::now_ms;
-use lumen_server::redaction::Redactor;
+use lumen_server::redaction;
 use lumen_server::share::{
     BLOCKED_KEY, Batch, EVAL_FILES_KEY, EvalIndex, GENERATORS_KEY, Payload, Policy,
     allowed_generators, batch, blocked_collections, eval_files, generator_allowed, generator_key,
@@ -170,7 +170,7 @@ pub fn run(store: &Store, data_dir: &Path, action: &ShareAction) -> Result<Value
             let batch = assembled(store, selection)?;
             json!({
                 "approval": batch.approval(),
-                "redactor": Redactor.version(),
+                "redactor": redaction::version()?,
                 "records": batch.included.iter().map(|(a, _)| json!({
                     "claim_id": a.claim_id,
                     "claim": a.claim,
