@@ -117,7 +117,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::redaction::{HIDDEN, Redactor};
+    use crate::redaction::Redactor;
 
     struct Names(&'static str, f32);
 
@@ -188,9 +188,9 @@ mod tests {
 
         let both = redacted(Some(&Names("Vjollca agreed", 0.99)), &texts);
         assert!(!both[0].contains("Vjollca") && !both[0].contains("xq@example.com"));
-        assert!(both[0].contains(HIDDEN) && both[0].starts_with("Ünsal"));
+        assert_eq!(both[0], "Ünsal  wrote to [EMAIL] — [NAME].");
         let one = redacted(Some(&Names("Vjollca", 0.99)), &texts);
-        assert_eq!(one[1], format!("{HIDDEN} left."));
+        assert_eq!(one[1], "[NAME] left.");
     }
 
     #[test]
