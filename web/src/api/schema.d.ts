@@ -1745,6 +1745,7 @@ export interface components {
             model: string;
             possible_names: string[];
             redact: string[];
+            redactor: string;
             reliability: string;
             state: components["schemas"]["ShareState"];
             waiting_for: number;
@@ -2132,7 +2133,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the text changed since the preview, the licence is not the current one, or the claim may not be shared */
+            /** @description the text, the label or the redactor changed since the preview, the licence is not the current one, or the claim may not be shared */
             409: {
                 headers: {
                     [name: string]: unknown;
