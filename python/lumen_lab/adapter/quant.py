@@ -68,12 +68,24 @@ def quantise(
     )
 
 
-def blockwise(source: Path, dest: Path, block: int = 32, accuracy: int | None = 4, gather: bool = False) -> None:
+def blockwise(
+    source: Path,
+    dest: Path,
+    block: int = 32,
+    accuracy: int | None = 4,
+    gather: bool = False,
+    exclude: Sequence[str] = (),
+) -> None:
     import onnx
     from onnxruntime.quantization.matmul_nbits_quantizer import MatMulNBitsQuantizer
 
     quantiser = MatMulNBitsQuantizer(
-        onnx.load(str(source)), bits=8, block_size=block, is_symmetric=True, accuracy_level=accuracy
+        onnx.load(str(source)),
+        bits=8,
+        block_size=block,
+        is_symmetric=True,
+        accuracy_level=accuracy,
+        nodes_to_exclude=list(exclude),
     )
     quantiser.process()
     if not gather:

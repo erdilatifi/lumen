@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from lumen_lab.pii import export_tagger, tagger
+from lumen_lab.pii import export_tagger, tagger, tagger_loss
 from lumen_lab.pii.worker import windows
 
 LABELS = ["O", "B-name", "I-name", "B-city", "I-city"]
@@ -201,3 +201,18 @@ def test_export_reproduces_upstream_and_int8_agrees_on_five_sentences(upstream: 
         f.write(b"0")
     with pytest.raises(ValueError, match="SHA256SUMS"):
         export_tagger.verify(folder)
+
+
+def test_the_loss_report_measures_each_part_alone(upstream: Path, tmp_path: Path) -> None:
+    export_tagger.convert("tiny", {"repo": "none"}, upstream, tmp_path, tmp_path / "out", SENTENCES)
+    groups = tagger_loss.parts(tmp_path / "fp32.onnx")
+    inside = set(groups["all layers"])
+    assert groups["embeddings"] and not inside & set(groups["embeddings"])
+    assert set(groups["layer 0"]) | set(groups["layer 1"]) | set(groups["outside the layers"]) == inside
+    broken = tmp_path / "out" / "tiny-dynamic"
+    result = tagger_loss.loss(broken, tmp_path, SENTENCES)
+    assert set(result["alone"]) == {*groups, "all layers, weights only"}
+    assert result["alone"]["layer 0"]["nodes"] == len(groups["layer 0"])
+    assert result["alone"]["layer 0"]["labels_changed"] == 0
+    assert "| layer 0 |" in tagger_loss.markdown(result)
+    assert not (tmp_path / "partial.onnx").exists()
