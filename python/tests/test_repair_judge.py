@@ -99,10 +99,9 @@ class Server:
         self.eval_sets = cases
 
     def get(self, path: str, **params: Any) -> Any:
-        return [{"id": name, "name": name} for name in self.eval_sets]
-
-    def cases(self, eval_set_id: str) -> list[dict[str, Any]]:
-        return self.eval_sets[eval_set_id]
+        if path == "/v1/eval-sets":
+            return [{"id": name, "name": name} for name in self.eval_sets]
+        return self.eval_sets[path.removeprefix("/v1/eval-sets/").removesuffix("/cases")]
 
 
 def test_the_export_holds_only_dev_questions_and_logs_the_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

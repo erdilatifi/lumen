@@ -1,0 +1,369 @@
+name: repair-linux
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: questions writes the question files, practice measures headroom, scored is the registered run
+        type: choice
+        options: [questions, practice, scored]
+        required: true
+      owner_approved:
+        description: the owner's yes for the scored run
+        type: choice
+        options: ["no", "yes"]
+        default: "no"
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repair-linux-${{ inputs.mode }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUTF8: "1"
+  LLAMA_COMMIT: b84ea5cf5e56dd934e0d52c6ffdfffbf06f58d2f
+  GENERATOR_URL: http://127.0.0.1:8080/v1/
+  GENERATOR: Qwen3-4B-Q4_K_M
+  WRITER: granite-4.0-micro-Q4_K_M
+  SEED: "20261222"
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Refuse a run that is not frozen
+        id: commit
+        working-directory: python
+        env:
+          MODE: ${{ inputs.mode }}
+          OWNER: ${{ inputs.owner_approved }}
+        run: |
+          if [ "$MODE" = questions ]; then
+            echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          else
+            commit=$(uv run --no-sync python -m lumen_lab.repair.guard --mode "$MODE" --ref "$GITHUB_REF" --owner-approved "$OWNER")
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check the experiment memory
+        if: inputs.mode != 'questions'
+        working-directory: python
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          printf '{"data":"repair-questions","model":"%s"}\n' "$GENERATOR" > "$RUNNER_TEMP/experiment.json"
+          extra=()
+          if [ -n "$RERUN_OF" ]; then extra=(--rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG"); fi
+          uv run --no-sync lumen-lab experiments check --subsystem repair --config "$RUNNER_TEMP/experiment.json" \
+            --code "$COMMIT" --out "$RUNNER_TEMP/experiment-row/repair.json" "${extra[@]}"
+          cat "$RUNNER_TEMP/experiment-row/repair.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.mode != 'questions'
+        with:
+          name: experiment-row
+          path: ${{ runner.temp }}/experiment-row
+
+  prepare:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - run: cargo build --release --locked -p lumen-cli
+      - name: Build llama.cpp at the pinned commit
+        run: |
+          git init -q "$RUNNER_TEMP/llama.cpp"
+          cd "$RUNNER_TEMP/llama.cpp"
+          git fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_COMMIT"
+          git checkout -q FETCH_HEAD
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF
+          cmake --build build --target llama-server -j "$(nproc)"
+          mkdir -p "$GITHUB_WORKSPACE/.tools"
+          cp build/bin/llama-server "$GITHUB_WORKSPACE/target/release/lumen" "$GITHUB_WORKSPACE/.tools/"
+      - name: Fetch the models, corpora and indexes
+        run: |
+          .tools/lumen pull nli-deberta-v3-xsmall
+          .tools/lumen pull granite-embedding-small-english-r2
+          cd python
+          uv run --no-sync python -m lumen_lab.repair.study corpora
+          uv run --no-sync python -m lumen_lab.repair.study index --binary ../.tools/lumen --data ../.study-data --models ../.models
+        env:
+          LUMEN_MODELS_DIR: ${{ github.workspace }}/.models
+      - name: Pack the build
+        run: tar -cf "$RUNNER_TEMP/build.tar" .tools .models .study-data
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build
+          path: ${{ runner.temp }}/build.tar
+          retention-days: 30
+
+  questions:
+    if: inputs.mode == 'questions'
+    needs: [gate, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: build
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/build.tar" && chmod +x .tools/*
+      - run: uv sync --frozen && uv run --no-sync python -m lumen_lab.repair.study corpora
+        working-directory: python
+      - name: Write the question files
+        working-directory: python
+        run: |
+          model=$(uv run --no-sync python -m lumen_lab.repair.study gguf --which writer --cache ../.gguf)
+          ../.tools/llama-server -m "$model" --alias "$WRITER" --port 8080 -c 16384 --seed "$SEED" --reasoning off > "$RUNNER_TEMP/llama.log" 2>&1 &
+          LUMEN_DATA_DIR="$GITHUB_WORKSPACE/.study-data" LUMEN_MODELS_DIR="$GITHUB_WORKSPACE/.models" \
+            LUMEN_RATE_PER_MINUTE=1000000 LUMEN_CONFIGS_DIR="$GITHUB_WORKSPACE/configs" \
+            ../.tools/lumen serve --port 7878 > "$RUNNER_TEMP/lumen.log" 2>&1 &
+          for _ in $(seq 1 300); do curl -sf localhost:8080/health && curl -sf localhost:7878/ready && break; sleep 2; done
+          uv run --no-sync python -m lumen_lab.repair.questions --url http://127.0.0.1:7878 \
+            --writer-url http://127.0.0.1:8080/v1 --writer "$WRITER" \
+            --known ../benchmarks/repair/questions-k.jsonl --out "$RUNNER_TEMP/questions"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: questions
+          path: ${{ runner.temp }}/questions
+
+  shards:
+    if: inputs.mode != 'questions'
+    needs: [gate, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    env:
+      SHARDS: "20"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: build
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/build.tar" && chmod +x .tools/*
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Keep the drafts of an earlier attempt of this shard
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          name: shard-${{ matrix.index }}
+          path: ${{ runner.temp }}/shard
+      - name: Run the drafts and arms
+        timeout-minutes: 320
+        working-directory: python
+        env:
+          MODE: ${{ inputs.mode }}
+          INDEX: ${{ matrix.index }}
+        run: |
+          q=../benchmarks/repair
+          if [ "$MODE" = practice ]; then files=("$q/questions-practice.jsonl"); else files=("$q/questions-k.jsonl" "$q/questions-n.jsonl" "$q/questions-o.jsonl"); fi
+          model=$(uv run --no-sync python -m lumen_lab.repair.study gguf --which generator --cache ../.gguf)
+          ../.tools/llama-server -m "$model" --alias "$GENERATOR" --port 8080 -c 16384 --seed "$SEED" --reasoning off > "$RUNNER_TEMP/llama.log" 2>&1 &
+          for _ in $(seq 1 300); do curl -sf localhost:8080/health && break; sleep 2; done
+          uv run --no-sync python -m lumen_lab.repair.study shard --binary ../.tools/lumen --models ../.models \
+            --data ../.study-data --generator-url "$GENERATOR_URL" --generator "$GENERATOR" --work "$RUNNER_TEMP/shard" \
+            --questions "${files[@]}" --index "$INDEX" --of "$SHARDS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: shard-${{ matrix.index }}
+          path: ${{ runner.temp }}/shard
+          overwrite: true
+          retention-days: 30
+
+  practice:
+    if: inputs.mode == 'practice'
+    needs: [gate, shards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: shard-*
+          path: ${{ runner.temp }}/shards
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Report headroom and failures
+        working-directory: python
+        env:
+          COMMIT: ${{ needs.gate.outputs.commit }}
+        run: |
+          uv run --no-sync python -m lumen_lab.repair.study practice --shards "$RUNNER_TEMP"/shards/shard-* \
+            --questions ../benchmarks/repair/questions-practice.jsonl --commit "$COMMIT" --out "$RUNNER_TEMP/practice.json"
+          cat "$RUNNER_TEMP/practice.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: practice
+          path: ${{ runner.temp }}/practice.json
+
+  checks:
+    if: inputs.mode == 'scored'
+    needs: [gate, shards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: build
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: shard-*
+          path: ${{ runner.temp }}/shards
+      - run: tar -xf "$RUNNER_TEMP/build.tar" && chmod +x .tools/*
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Stop unless every question is there
+        working-directory: python
+        run: |
+          q=../benchmarks/repair
+          uv run --no-sync python -m lumen_lab.repair.study complete --shards "$RUNNER_TEMP"/shards/shard-* \
+            --questions "$q/questions-k.jsonl" "$q/questions-n.jsonl" "$q/questions-o.jsonl"
+      - name: Run the injection cases
+        continue-on-error: true
+        working-directory: python
+        run: |
+          model=$(uv run --no-sync python -m lumen_lab.repair.study gguf --which generator --cache ../.gguf)
+          ../.tools/llama-server -m "$model" --alias "$GENERATOR" --port 8080 -c 16384 --seed "$SEED" --reasoning off > "$RUNNER_TEMP/llama.log" 2>&1 &
+          for _ in $(seq 1 300); do curl -sf localhost:8080/health && break; sleep 2; done
+          uv run --no-sync python -m lumen_lab.repair.injection --binary ../.tools/lumen --models ../.models \
+            --generator-url "$GENERATOR_URL" --generator "$GENERATOR" --work "$RUNNER_TEMP/injection" \
+            --out "$RUNNER_TEMP/out/injection.json"
+      - name: Install the judge
+        run: |
+          uv venv .venv-judge --python 3.12
+          uv pip install --python .venv-judge/bin/python --index-strategy unsafe-best-match -r benchmarks/repair/requirements-judge.txt
+          .venv-judge/bin/python -c "import nltk; nltk.download('punkt_tab')"
+      - name: Score the run's sentences
+        working-directory: python
+        env:
+          PYTHONPATH: .
+        run: |
+          judge=../.venv-judge/bin/python
+          work="$RUNNER_TEMP/judge"
+          mkdir -p "$work" "$RUNNER_TEMP/out"
+          $judge -m lumen_lab.repair.judge fetch --cache ../.judge
+          $judge -m lumen_lab.repair.judge inputs --shards "$RUNNER_TEMP"/shards/shard-* --out "$work/judge-inputs.jsonl"
+          HF_HUB_OFFLINE=1 $judge -m lumen_lab.repair.judge score --cache ../.judge --inputs "$work/judge-inputs.jsonl" \
+            --out "$RUNNER_TEMP/out/scores.jsonl" --failures "$RUNNER_TEMP/out/judge-failures.jsonl"
+      - name: Export the blind sheet
+        working-directory: python
+        run: |
+          uv run --no-sync python -m lumen_lab.repair.sheet --shards "$RUNNER_TEMP"/shards/shard-* \
+            --scores "$RUNNER_TEMP/out/scores.jsonl" --judge-failures "$RUNNER_TEMP/out/judge-failures.jsonl" \
+            --out "$RUNNER_TEMP/sheet"
+      - name: Run the controlled set
+        continue-on-error: true
+        working-directory: python
+        run: |
+          q=../benchmarks/repair
+          uv run --no-sync python -m lumen_lab.repair.controlled run --shards "$RUNNER_TEMP"/shards/shard-* \
+            --questions "$q/questions-k.jsonl" "$q/questions-n.jsonl" "$q/questions-o.jsonl" \
+            --scores "$RUNNER_TEMP/out/scores.jsonl" --data ../.study-data --binary ../.tools/lumen --models ../.models \
+            --generator-url "$GENERATOR_URL" --generator "$GENERATOR" --work "$RUNNER_TEMP/controlled"
+          HF_HUB_OFFLINE=1 PYTHONPATH=. ../.venv-judge/bin/python -m lumen_lab.repair.judge score --cache ../.judge \
+            --inputs "$RUNNER_TEMP/controlled/controlled-judge.jsonl" --out "$RUNNER_TEMP/judge/controlled-scores.jsonl" \
+            --failures "$RUNNER_TEMP/judge/controlled-failures.jsonl"
+          uv run --no-sync python -m lumen_lab.repair.controlled report --work "$RUNNER_TEMP/controlled" \
+            --scores "$RUNNER_TEMP/judge/controlled-scores.jsonl" --out "$RUNNER_TEMP/out/controlled.json"
+      - name: Measure the judge's error
+        continue-on-error: true
+        working-directory: python
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          work="$RUNNER_TEMP/judge"
+          PYTHONPATH=. ../.venv-judge/bin/python -m lumen_lab.repair.judge_error sample --work "$work"
+          cp ../benchmarks/aggrefact/reads.jsonl "$RUNNER_TEMP/out/aggrefact-reads.jsonl"
+          HF_HUB_OFFLINE=1 PYTHONPATH=. ../.venv-judge/bin/python -m lumen_lab.repair.judge score --cache ../.judge \
+            --inputs "$work/judge-error-inputs.jsonl" --out "$work/judge-error-scores.jsonl" \
+            --failures "$work/judge-error-failures.jsonl"
+          uv run --no-sync python -m lumen_lab.repair.judge_error report --work "$work" \
+            --scores "$work/judge-error-scores.jsonl" --out "$RUNNER_TEMP/out/judge-error.json"
+      - name: Hash the results
+        run: |
+          (cd "$RUNNER_TEMP" && sha256sum out/* sheet/* shards/*/*.jsonl shards/*/shard.json) > "$RUNNER_TEMP/out/SHA256SUMS"
+          cat "$RUNNER_TEMP/out/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/key"
+          mv "$RUNNER_TEMP/sheet/key.json" "$RUNNER_TEMP/key/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: results
+          path: ${{ runner.temp }}/out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sheet
+          path: ${{ runner.temp }}/sheet
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sheet-key
+          path: ${{ runner.temp }}/key

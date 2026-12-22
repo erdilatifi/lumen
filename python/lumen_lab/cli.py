@@ -149,11 +149,14 @@ def cmd_testset(args: argparse.Namespace) -> None:
         if not provider.is_local and args.collection not in public:
             sys.exit(f"refusing to send collection '{args.collection}' to hosted provider {provider.name}")
         llm = Llm(provider, rpm=args.rpm)
-        cases, rejected = testset.llm_cases(docs, llm, args.size, progress=lambda n: print(f"\r{n}", end=""))
+        avoid = [q["question"] for path in args.avoid for q in read_jsonl(Path(path))]
+        cases, rejected = testset.llm_cases(
+            docs, llm, args.size, seed=args.seed, progress=lambda n: print(f"\r{n}", end=""), avoid=avoid
+        )
         source = "synthetic"
     else:
         foreign = documents(client, args.foreign) if args.foreign else []
-        cases = testset.template_cases(docs, foreign, args.size)
+        cases = testset.template_cases(docs, foreign, args.size, seed=args.seed)
         source = "template"
     description = json.dumps({"source": source, "size": len(cases), "rejected": rejected})
     eval_set: dict[str, Any] = client.post(
@@ -343,7 +346,7 @@ def publish_calibration(
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -3048,6 +3051,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--collection", required=True)
     p.add_argument("--name", required=True)
     p.add_argument("--size", type=int, default=300)
+    p.add_argument("--seed", type=int, default=13)
+    p.add_argument("--avoid", nargs="*", default=[], help="JSONL files of questions a new one must not repeat")
     p.add_argument("--provider")
     p.add_argument("--rpm", type=float, default=20.0)
     p.add_argument("--foreign", help="collection whose passages become unanswerable questions (template mode)")
