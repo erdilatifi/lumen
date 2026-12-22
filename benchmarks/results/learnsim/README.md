@@ -310,7 +310,7 @@ The committed result files are not replaced; this section is the record.
 
 ## Stage 7b: H2 and H5 with the whole document as input
 
-Run 50932636902 (`learnsim-linux`, job `s7b`, commit 8826f41, dispatched from `main`), rules from `docs/prereg/2026-12-21-stage-7b-full-inputs.md` and its addendum 1, both committed before the run. It repeats H2 and H5 of the S7 section above (log rows `E0012` and `E0014`) with one planned change: every part of each document reaches the model, in windows of at most 512 tokens. The files in `linux-s7b/` are the run's artifact, unchanged. They hold scores, labels and verdicts per claim, and no text. All numbers in this section are measured in this run unless another run is named.
+Run 50932636902 (`learnsim-linux`, job `s7b`, commit 8826f41, dispatched from `main`), rules from `docs/prereg/2026-12-21-stage-7b-full-inputs.md` and its addendum 1, both committed before the run. It repeats H2 and H5 of the S7 section above (log rows `E0012` and `E0014`) with one planned change: every part of each document reaches the model, in windows of at most 512 tokens. The labeller cap, added to the pipeline after that run, also applies. The files in `linux-s7b/` are the run's artifact, unchanged; the `prereg` field in `summary.json` names the older `2026-12-15-learn-sim.md`, which the file above adds to. They hold scores, labels and verdicts per claim, and no text. All numbers in this section are measured in this run unless another run is named.
 
 ```
 lumen-lab learnsim s7b --seeds 0 1 2 3 4 --base base --out ../benchmarks/results/learnsim/linux-s7b
@@ -348,15 +348,16 @@ H2 difference per collection, mean over 5 seeds (the 11 units of the sign-flip t
 | Wice | +0.45 |
 
 - `l1+l3` is 14.57 points below `l1-recorded` in H2 (reported, no bar). Full inputs did not bring the adapter arm near the shipped verdicts.
+- **The H2 rival is weak.** `l1-base` scores 55.59 against 69.11 for the shipped verdicts, so even a win over it would not have made the adapter arm useful.
 - **Memory:** the peak was 2.076e9 bytes, above the 2.0e9 limit. Over the limit neither hypothesis can be a win. No verdict changed because of it: H2 and H5 do not meet their bars at any memory use.
 - **Power is low.** The preregistration puts the chance of a win at 0.10 for a true gain of 1 point and 0.45 for 3 points, so the H2 tie is weak evidence against a small gain.
 - All 9585 claims left enough room for the document. They make 20711 windows, at most 63 for one claim. Trusted labels per seed: 4256 to 4978 in H2 and 4923 to 5339 in H5.
-- **Against the one-window runs** (cited as the preregistration asks; no test was run between runs). Run 49890512010 is `linux-s7.json`; run 49995409362 is the run with the labeller cap, whose file is the artifact `learnsim-s7-head` and is not committed.
+- **Against the one-window runs** (cited as the preregistration asks; no test was run between runs). Run 49890512010 is `linux-s7.json`; run 49995409362 is `linux-s7-cap-rehearsal.json`, the file `linux-s7.json` of its artifact `learnsim-s7-head`, unchanged and renamed here. That run had the labeller cap, and it also trained with a rehearsal pack and a Fisher file, which the other two runs did not use.
 
-| Run | Input | H2 `l1+l3` minus `l1-base` | H2 `l1+l3` | H2 `l1-base` | H5 `l1+l3` above 0.05 |
+| Run | Input and training | H2 `l1+l3` minus `l1-base` | H2 `l1+l3` | H2 `l1-base` | H5 `l1+l3` above 0.05 |
 | --- | --- | --- | --- | --- | --- |
-| 49890512010 | one window, before the cap | -2.62 | 56.13 | 58.75 | 54 of 55 |
-| 49995409362 | one window, with the cap | +0.84 | 59.59 | 58.75 | 54 of 55 |
-| 50932636902 | full document, with the cap | -1.06 | 54.53 | 55.59 | 55 of 55 |
+| 49890512010 | one window, no cap, no rehearsal | -2.62 | 56.13 | 58.75 | 54 of 55 |
+| 49995409362 | one window, cap, rehearsal pack and Fisher file | +0.84 | 59.59 | 58.75 | 54 of 55 |
+| 50932636902 | full document, cap, no rehearsal | -1.06 | 54.53 | 55.59 | 55 of 55 |
 
-Both arms that use the base checker score lower on full inputs than on one window. The cause was not measured. The two one-window runs differ from each other by 3.46 points in H2, so a gap of this size between runs is not evidence of an input effect.
+Both arms that use the base checker score lower on full inputs than on one window. The cause was not measured. No pair of these runs differs in the input alone. The two one-window runs differ from each other by 3.46 points in H2, with the same number of trusted labels in four of five seeds; the cap, the rehearsal and other changes between the runs were not separated. So the table does not show what the longer input does.
