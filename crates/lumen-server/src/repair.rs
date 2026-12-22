@@ -591,7 +591,7 @@ mod tests {
     async fn the_next_quote_is_tried_when_the_first_is_refused() {
         let record = quoted(&["today"]).await;
         assert_eq!(record.outcome, RepairOutcome::Repaired, "{record:?}");
-        assert_eq!(record.text, Some(format!("{TEXT} [S1]")));
+        assert_eq!(record.text, Some(format!("{} [S3]", PASSAGES[2])));
         let tried: Vec<_> = record.attempts.iter().map(|a| a.rejected).collect();
         assert_eq!(tried, [Some(RepairReject::OffTopic), None]);
     }
@@ -606,8 +606,8 @@ mod tests {
             tried,
             [
                 format!("{} [S2]", PASSAGES[1]),
-                format!("{} [S1]", PASSAGES[0]),
                 format!("{} [S3]", PASSAGES[2]),
+                format!("{} [S1]", PASSAGES[0]),
             ]
         );
     }
