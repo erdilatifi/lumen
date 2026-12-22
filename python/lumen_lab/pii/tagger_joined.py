@@ -11,7 +11,6 @@ from lumen_lab.pii import corpus, generator, operate, score
 from lumen_lab.pii.score import Found
 from lumen_lab.pii.tagger_quality import (
     BEST_RIVAL,
-    PRECISION_BAR,
     SCORED_TRAPS,
     SPANS_SHA256,
     TARGET,
@@ -29,8 +28,9 @@ SHARDS = {
     "openmed32-3/openmed-pii-small.json": "91d0d304f96ed8eb69b8a3daf5c35c300a92462c42e4fd5414775726e211efa8",
 }
 SPANS = f"spans-{SMALL}.json"
+PRECISION_BAR = 0.85
 GAIN = 0.05
-NO_LOSS = ("address", "primary", "g_precision", "tab_precision")
+NO_LOSS = ("address", "primary")
 GAINS = ("name", "foreign")
 
 

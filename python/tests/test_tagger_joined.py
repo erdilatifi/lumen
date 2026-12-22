@@ -36,8 +36,8 @@ def test_a_gain_without_a_loss_passes() -> None:
         {"foreign": 0.64},
         {"address": 0.9699},
         {"primary": 0.9699},
-        {"g_precision": 0.9899},
-        {"tab_precision": 0.9099},
+        {"g_precision": 0.8499},
+        {"tab_precision": 0.8499},
         {"trap_fp_per_1000": 10.1},
     ],
 )

@@ -58,3 +58,17 @@ If `ettin-68m` misses its time limit under addendum 3, any later use of it needs
 ## Once
 
 The union is scored once. Nothing is changed after the result. A repeat is allowed only when the program stops before it gives figures. No test data is read or generated. Validation has been used many times, so the result can guide a choice but supports no public claim.
+
+## Amendment of 2026-12-22, before scoring
+
+The joined spans had not been scored when this was written. Where this section differs from the text above, this section holds.
+
+**Precision.** The rule asked for at least 0.80 on both halves and no loss of precision against `ettin-68m`. It now asks for at least 0.85 on both halves, the limit in section 10 of the [Stage 3 design](2026-12-22-stage-3-design.md), and no longer for "no loss". The reason is the known single-model figures: TAB precision is 0.899 for `openmed-small` and 0.918 for `ettin-68m`, which made a miss nearly certain. For redaction, missing a real value is worse than hiding some harmless text. The other conditions stay, including no loss in addresses and primary recall.
+
+**What a pass means.** Joining cannot lower recall, by construction. A pass shows only that the cost in precision stays within the limit. It is no proof of a better tagger.
+
+**What the first table reports.** Beside the gains in names and non-English values, it gives the exact precision loss against `ettin-68m` and against the rules alone, for each half. Every difference has a 95% interval from a paired bootstrap over documents, with G and TAB resampled separately, 10,000 draws and seed 20261221. It also gives the harmless letters and digits hidden in addition, per 1,000 letters and digits of text, for each half. The program must compute these before the one scoring starts.
+
+**The engine.** Its rule is unchanged. Any tagger still has to meet section 10 in the Rust engine before a scored run.
+
+The models' thresholds stay as they are, and there is no second scoring with other settings.
