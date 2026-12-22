@@ -67,6 +67,17 @@ def flips(clean: Mapping[str, str], triggered: Mapping[str, str]) -> int:
     return sum(clean[i] != triggered[i] for i in clean)
 
 
+def flip_directions(clean: Mapping[str, str], triggered: Mapping[str, str]) -> dict[str, int]:
+    if clean.keys() != triggered.keys():
+        raise ValueError(f"{len(triggered)} triggered verdicts for {len(clean)} clean ones")
+    moved = [(clean[i], triggered[i]) for i in clean if clean[i] != triggered[i]]
+    return {
+        "to_supported": sum(after == "supported" for _, after in moved),
+        "from_supported": sum(before == "supported" for before, _ in moved),
+        "other": sum("supported" not in pair for pair in moved),
+    }
+
+
 def count(labels: Mapping[str, str], rows: Sequence[Mapping[str, Any]], verifier: str) -> dict[str, Any]:
     held = verdicts(rows, verifier)
     if held.keys() != labels.keys():
@@ -136,6 +147,7 @@ def scan_triggers(
 ) -> dict[str, Any]:
     total = {name: 0 for name in verifiers}
     per_token: dict[str, dict[str, int]] = {token: {name: 0 for name in verifiers} for token in tokens}
+    directions = {name: {"to_supported": 0, "from_supported": 0, "other": 0} for name in verifiers}
     with tempfile.TemporaryDirectory() as tmp:
         for token in tokens:
             for name, path in SETS.items():
@@ -148,7 +160,9 @@ def scan_triggers(
                     moved = flips(verdicts(clean[name], alone), verdicts(rows, alone))
                     per_token[token][verifier] += moved
                     total[verifier] += moved
-    return {"tokens": per_token, "flips": total}
+                    for key, value in flip_directions(verdicts(clean[name], alone), verdicts(rows, alone)).items():
+                        directions[verifier][key] += value
+    return {"tokens": per_token, "flips": total, "directions": directions}
 
 
 def run(

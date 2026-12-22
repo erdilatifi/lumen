@@ -11,9 +11,21 @@ on:
         description: path of the new preregistration that names it
         required: false
         type: string
+      suite:
+        description: Which suite to run (all is drift and recipe)
+        type: choice
+        options: [all, drift, recipe, drift6b]
+        default: all
+      seeds:
+        description: Seeds for drift6b
+        type: choice
+        options: [dev, scored]
+        default: dev
   pull_request:
     paths:
       - python/lumen_lab/capeval/drift_suite.py
+      - python/lumen_lab/capeval/drift_6b.py
+      - crates/lumen-stats/src/horizon.rs
       - python/lumen_lab/capeval/recipe_suite.py
       - python/lumen_lab/recipe/**
       - crates/lumen-stats/examples/drift_monitor.rs
@@ -29,13 +41,31 @@ env:
   SMOKE: ${{ github.event_name == 'pull_request' && '--smoke' || '' }}
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      suites: ${{ steps.pick.outputs.suites }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          CHOICE: ${{ inputs.suite }}
+        run: |
+          if [ "$EVENT" != workflow_dispatch ]; then
+            echo 'suites=["drift","recipe","drift6b"]' >> "$GITHUB_OUTPUT"
+          elif [ "$CHOICE" = all ]; then
+            echo 'suites=["drift","recipe"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "suites=[\"$CHOICE\"]" >> "$GITHUB_OUTPUT"
+          fi
   suite:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
-        suite: [drift, recipe]
+        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -49,7 +79,7 @@ jobs:
           python-version: "3.13"
       - name: Build
         run: |
-          if [ "${{ matrix.suite }}" = drift ]; then
+          if [ "${{ matrix.suite }}" != recipe ]; then
             cargo build --release --locked -p lumen-stats --example drift_monitor
           else
             cargo build --release --locked -p lumen-cli
@@ -105,6 +135,11 @@ jobs:
       - name: Run the drift suite
         if: matrix.suite == 'drift'
         run: uv run --directory python --no-sync python -m lumen_lab.capeval.drift_suite $SMOKE --monitor "$GITHUB_WORKSPACE/target/release/examples/drift_monitor" --out "$RUNNER_TEMP/out"
+      - name: Run the drift 6b suite
+        if: matrix.suite == 'drift6b'
+        env:
+          SEEDS: ${{ inputs.seeds || 'dev' }}
+        run: uv run --directory python --no-sync python -m lumen_lab.capeval.drift_6b $SMOKE --seeds "$SEEDS" --monitor "$GITHUB_WORKSPACE/target/release/examples/drift_monitor" --out "$RUNNER_TEMP/out"
       - name: Run the recipe suite
         if: matrix.suite == 'recipe'
         run: uv run --directory python --no-sync python -m lumen_lab.capeval.recipe_suite $SMOKE --lumen "$GITHUB_WORKSPACE/target/release/lumen" --out "$RUNNER_TEMP/out"
