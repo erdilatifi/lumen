@@ -86,7 +86,7 @@ pub struct LlmJudge {
 
 impl LlmJudge {
     pub fn new(record: JudgeRecord) -> Result<Self> {
-        let client = LlmClient::new(vec![record.provider.clone()])?;
+        let client = LlmClient::judge(record.provider.clone())?;
         Ok(Self {
             record,
             client: std::sync::Arc::new(client),
@@ -152,7 +152,8 @@ pub fn prompt(claim: &str, premises: &[String]) -> String {
 pub fn parse_scores(text: &str, expected: usize) -> Result<Vec<f32>> {
     let bad = || {
         Error::Upstream(format!(
-            "the LLM judge did not return {expected} scores: {text}"
+            "the LLM judge did not return {expected} scores in a reply of {} characters",
+            text.chars().count()
         ))
     };
     let start = text.find('{').ok_or_else(bad)?;
@@ -207,7 +208,8 @@ mod tests {
             vec![1.0, 0.0]
         );
         assert!(parse_scores("{\"scores\": [90]}", 2).is_err());
-        assert!(parse_scores("supported", 1).is_err());
+        let unread = parse_scores("SECRET TEXT", 1).unwrap_err().to_string();
+        assert!(!unread.contains("SECRET"), "{unread}");
         assert!(parse_scores("{\"scores\": [\"high\"]}", 1).is_err());
     }
 

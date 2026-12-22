@@ -1,6 +1,7 @@
 mod breaker;
 mod cache;
 mod client;
+mod same_machine;
 mod wire;
 
 pub use breaker::{Breaker, BreakerState};
