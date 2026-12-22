@@ -185,6 +185,7 @@ RFC 7807 problem details. The CLI prints the same JSON on stderr.
 | `/problems/verify/model-unavailable` | 503 | The configured verifier is not downloaded or does not load. The detail names `lumen pull <id>`. Nothing is downloaded. |
 | `/problems/verify/backend-unavailable` | 503 | `high` only: the cascade backend is not downloaded. The detail names `lumen pull <id>`. |
 | `/problems/verify/does-not-fit` | 503 | `high` only: the cascade backend needs more free memory than there is. The detail gives the need and the free MB. |
+| `/problems/verify/backend-failed` | 503, CLI exit 6 | The verifier is loaded and failed on a sentence, or returned a score that is not a number. No report is written. |
 | `/problems/verify/busy` | 503 | Two checks are already running on the server; `Retry-After: 1`. |
 | `/problems/verify/certificate-stale` | 409 | The request asks for an assurance preset other than the certified one. |
 | `/problems/verify/certificate-refused` | 409, CLI exit 5 | The certificate does not load, is not certifiable, or does not match the running verifier, backend, calibration or settings. The server refuses to start instead. |

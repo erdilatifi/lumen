@@ -245,3 +245,37 @@ fn quoted_sentences_skip_the_typed_guards() {
     );
     assert_eq!(only(&quoted.report).0, VerdictName::Supported);
 }
+
+struct Unscored(Option<f32>);
+
+impl Verifier for Unscored {
+    fn id(&self) -> &str {
+        "unscored"
+    }
+
+    fn entailment(&self, _claim: &str, premises: &[String]) -> lumen_core::Result<Vec<f32>> {
+        match self.0 {
+            Some(score) => Ok(vec![score; premises.len()]),
+            None => Err(lumen_core::Error::Model("out of memory".into())),
+        }
+    }
+}
+
+#[test]
+fn a_checker_that_fails_gives_no_report() {
+    for score in [None, Some(f32::NAN), Some(f32::INFINITY)] {
+        let checker = Checker::new(Arc::new(Unscored(score)), None);
+        let failed = checker.check(
+            &request(json!({
+                "answer": "The cache keeps its entries on the local disk.",
+                "passages": ["Entries are written to disk by the cache layer."]
+            })),
+            &Limits::default(),
+        );
+        let Err(error) = failed else {
+            panic!("a report came back for {score:?}");
+        };
+        assert_eq!(error.kind(), "verify/backend-failed");
+        assert_eq!(error.status(), 503);
+    }
+}

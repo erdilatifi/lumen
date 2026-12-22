@@ -143,7 +143,7 @@ impl Checker {
             })
             .collect();
         let question = request.question.as_deref().unwrap_or("");
-        let mut raw = judge_all(self.verifier.as_ref(), &sentences, &corpus, question);
+        let mut raw = judge_all(self.verifier.as_ref(), &sentences, &corpus, question)?;
         let mut by_large = vec![false; sentences.len()];
         let mut first: Vec<(usize, ClaimCheck)> = Vec::new();
         let mut large: Option<Arc<dyn Verifier>> = None;
@@ -162,7 +162,7 @@ impl Checker {
             if !picked.is_empty() {
                 let (verifier, digest) = escalation.verifier.get()?;
                 let subset: Vec<Sentence> = picked.iter().map(|&i| sentences[i].clone()).collect();
-                let rejudged = judge_all(verifier.as_ref(), &subset, &corpus, question);
+                let rejudged = judge_all(verifier.as_ref(), &subset, &corpus, question)?;
                 for (&i, check) in picked.iter().zip(rejudged) {
                     if let Some(fast) = std::mem::replace(&mut raw[i], check) {
                         first.push((i, typed::apply(fast, &self.glossary, &self.typed)));
@@ -474,13 +474,14 @@ fn judge_all(
     sentences: &[Sentence],
     corpus: &Corpus,
     question: &str,
-) -> Vec<Option<ClaimCheck>> {
+) -> Result<Vec<Option<ClaimCheck>>, VerifyError> {
     sentences
         .iter()
         .map(|s| {
             s.skipped
                 .is_none()
                 .then(|| judge(verifier, s, corpus, question))
+                .transpose()
         })
         .collect()
 }
@@ -490,29 +491,31 @@ fn judge(
     sentence: &Sentence,
     corpus: &Corpus,
     question: &str,
-) -> ClaimCheck {
-    contradiction_cited(
+) -> Result<ClaimCheck, VerifyError> {
+    if let Some(found) = contradiction_cited(
         sentence.index,
         &sentence.claim,
         sentence.bytes,
         &corpus.sources,
         &corpus.chunks,
         sentence.cited.clone(),
+    ) {
+        return Ok(found);
+    }
+    assess_cited(
+        verifier,
+        sentence.index,
+        &sentence.claim,
+        sentence.bytes,
+        Evidence {
+            question,
+            sources: &corpus.sources,
+            chunks: &corpus.chunks,
+        },
+        sentence.cited.clone(),
     )
-    .unwrap_or_else(|| {
-        guard(assess_cited(
-            verifier,
-            sentence.index,
-            &sentence.claim,
-            sentence.bytes,
-            Evidence {
-                question,
-                sources: &corpus.sources,
-                chunks: &corpus.chunks,
-            },
-            sentence.cited.clone(),
-        ))
-    })
+    .map(guard)
+    .map_err(|e| VerifyError::Failed(format!("the checker failed: {e}")))
 }
 
 fn corpus(passages: &[Passage]) -> Corpus {

@@ -3422,3 +3422,69 @@ async fn verify_ignores_a_remembered_verdict() {
     assert_eq!(status, StatusCode::OK, "{after}");
     assert_eq!(after["sentences"], before["sentences"]);
 }
+
+fn broken_judge(dir: &std::path::Path) {
+    let backend = dir.join("models").join("backends").join("broken-judge");
+    std::fs::create_dir_all(&backend).unwrap();
+    let record = json!({
+        "name": "broken-judge",
+        "provider": { "name": "unreachable", "base_url": "http://127.0.0.1:1/v1", "model": "none", "timeout_secs": 2 }
+    });
+    std::fs::write(backend.join("judge.json"), record.to_string()).unwrap();
+}
+
+async fn failed_answer(engine: &Arc<Engine>) {
+    let (status, bytes) = call(engine, "POST", "/v1/query", Some(json!({ "collection": "docs", "query": "What happens when the owner goes out of scope?", "stream": true }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let events = sse_events(&bytes);
+    let error = events.iter().find(|e| e["type"] == "error");
+    assert!(error.is_some(), "{events:?}");
+    assert!(
+        events.iter().all(|e| e["type"] != "claim_check"),
+        "{events:?}"
+    );
+    let done = events.last().unwrap();
+    assert_eq!(done["status"], "failed", "{done}");
+    assert!(done["verified_answer"].is_null(), "{done}");
+    let trace_id = done["trace_id"].as_str().unwrap();
+    trace_written(engine, trace_id).await;
+    let (status, trace) = call_json(engine, "GET", &format!("/v1/traces/{trace_id}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{trace}");
+    assert_eq!(trace["status"], "failed", "{trace}");
+    assert!(
+        trace["claims"].as_array().is_none_or(Vec::is_empty),
+        "{trace}"
+    );
+}
+
+#[tokio::test]
+async fn a_failing_checker_is_an_error_and_never_a_verdict() {
+    let dir = tempfile::tempdir().unwrap();
+    broken_judge(dir.path());
+    let options = MockOptions {
+        reply: Some("A Rust value never has two owners. [S1]".into()),
+        ..MockOptions::default()
+    };
+    let engine = build_engine(dir.path(), options, |c| {
+        c.verify_open = true;
+        c.pipeline.verify.model = "broken-judge".into();
+    })
+    .await;
+    let mut body = verify_body();
+    body["answer"] = json!("A Rust value never has two owners.");
+    let (status, problem) = verify_with(&engine, None, body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+    assert_eq!(problem["type"], "/problems/verify/backend-failed");
+    failed_answer(&engine).await;
+}
+
+#[tokio::test]
+async fn a_checker_that_does_not_load_is_not_replaced_by_the_lexical_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| {
+        c.pipeline.verify.model = "no-such-verifier".into();
+    })
+    .await;
+    assert!(engine.verifier("no-such-verifier").await.is_err());
+    failed_answer(&engine).await;
+}

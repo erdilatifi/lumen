@@ -1522,7 +1522,7 @@ export interface components {
             text?: string | null;
         };
         /** @enum {string} */
-        RepairReject: "no_candidate" | "instruction" | "too_long" | "bad_citation" | "new_fact" | "new_cause" | "lost_hedge" | "duplicate" | "not_supported" | "off_topic" | "remembered" | "generator_refused" | "generator_failed" | "timeout";
+        RepairReject: "no_candidate" | "instruction" | "too_long" | "bad_citation" | "new_fact" | "new_cause" | "lost_hedge" | "duplicate" | "not_supported" | "off_topic" | "remembered" | "generator_refused" | "generator_failed" | "timeout" | "checker_failed";
         /** @enum {string} */
         RepairStrategy: "quote" | "rewrite";
         Report: {
@@ -3183,7 +3183,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance "high" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/busy: two checks are already running, Retry-After gives seconds */
+            /** @description verify/model-unavailable: the configured verifier is not downloaded or cannot load (standard assurance only); verify/does-not-fit: assurance "high" needs the cascade backend and it does not fit in free memory, the detail gives need and available MB; verify/backend-unavailable: the cascade backend is not downloaded; verify/backend-failed: the verifier failed on a sentence; verify/busy: two checks are already running, Retry-After gives seconds */
             503: {
                 headers: {
                     [name: string]: unknown;

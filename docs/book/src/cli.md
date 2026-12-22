@@ -62,6 +62,7 @@ The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or
 | 3 | The verifier is not downloaded or does not load. The message names the models folder (`LUMEN_MODELS_DIR`) and `lumen pull <id>`; nothing is downloaded. See [Troubleshooting](troubleshooting.md#missing-model) |
 | 4 | `--assurance high` only: the cascade model does not fit in free memory. The message gives the need and the free memory in MB |
 | 5 | `--certificate` only: the certificate does not match this configuration, does not cover the requested assurance, is not certifiable, or does not load. Problem JSON with type `verify/certificate-stale` or `verify/certificate-refused` is printed on stderr, and nothing is written |
+| 6 | The verifier failed on a sentence. Problem JSON with type `verify/backend-failed` is printed on stderr and nothing is written: no sentence gets a verdict from a check that did not run |
 
 ### lumen certify
 
