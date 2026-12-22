@@ -1,4 +1,4 @@
-# Capability eval, addendum 6: H-D tunes Page-Hinkley on runs it also reports
+# Capability eval, addendum 7: H-D tunes Page-Hinkley on runs it also reports
 
 Dated 2026-12-22. Written after the scored run 50780878105 (commit a93a9c0) and before any rerun. It discloses a flaw found by reading the code. It changes no published number, verdict, margin, level, rival, seed, data, selection rule, pass rule or safety rule.
 

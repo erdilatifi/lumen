@@ -9,7 +9,7 @@ A builder can follow this file without making a design choice. Every number is l
 
 ## 1. Part A in short
 
-**Recorded result.** The shipped monitor trails frouros CUSUM at N ≥ 50: on detection 2 wins, 14 ties and 64 losses over 80 cells (measured, run 50831079518).
+**Recorded result.** The shipped monitor trails frouros CUSUM: on detection 2 wins, 13 ties and 49 losses over the 64 cells with N ≥ 50, and 2, 14 and 64 over all 80 cells (measured, run 50831079518).
 
 **Cause.** The shipped threshold spends its lifetime false-alarm budget in the first ~100 labels, and early alarms count as misses. The unreflected wealth digs a hole before the change. CUSUM's false alarms come late and count as detections. The monitor is untuned while every rival is tuned per (p0, N). Details and evidence are in the prereg.
 
@@ -21,7 +21,7 @@ A builder can follow this file without making a design choice. Every number is l
 
 - L1 on the dev shards has no headroom (measured, run 49906284941). The loss is recorded; no other shard set is tested, because they are older scores of the same claims or a test split.
 - The synthetic-surface regret loss (measured, run 50831079518) has known causes in the guard and the search loop. A redesign would at best tie GP and TPE (estimate), so the loss is recorded and no retest is planned.
-- Gate G-R1 reads the Stage 7b item files (PR #101) and asks whether any cut on the adapter score could beat the recorded verdicts by more than 1.0 point in at least 3 of 11 subsets. It costs no model read. A fail ends recipe work on this data. A pass makes the reduced H8-L3 owned by `s7b-root-causes` worth running.
+- Gate G-R1 reads the Stage 7b item files (PR #101) and asks whether one cut on the adapter score, fitted on half of each subset's eval labels and read on the other half, beats the recorded verdicts by more than 1.0 point in at least 3 of 11 subsets. It costs no model read. It was pushed before the Stage 7b scored run (50932636902) was dispatched; its cross-fit method was set in review while that run was in progress, before any of its output was committed or read. A fail ends recipe work on this data. A pass makes the reduced H8-L3 owned by `s7b-root-causes` worth running.
 
 ## 3. Build, part A
 
@@ -34,7 +34,7 @@ One PR, `feat(stats): horizon drift monitor for Stage 6b`, then one scored dispa
 | `crates/lumen-stats/src/horizon.rs` | New. `HorizonDesign` and `HorizonMonitor`, below. |
 | `crates/lumen-stats/src/lib.rs` | `pub mod horizon;` and `pub use horizon::{HorizonDesign, HorizonMonitor};` |
 | `crates/lumen-stats/examples/drift_monitor.rs` | New mode: first argument `horizon`, then `p0 mult gamma horizon`. It prints one JSON line with the design (`p0`, `alternative`, `gamma`, `horizon`, `h`, `window_bound`, `tail_bound`, `lifetime_bound`), then one alarm index a stdin line, as the existing mode does. The existing three-argument mode is unchanged. |
-| `python/lumen_lab/capeval/drift_6b.py` | New. The Stage 6b suite: Lumen-H arm through the example binary, the extended CUSUM grid, the new seeds, the H-D1/H-D2/H-D3 rules, the lifetime simulation and the smallest-change sweep for the default. It reuses `drift_suite.streams`, `choose`, `compare`, `paired_interval`, `clopper_pearson`, `frouros` and `tuned`; nothing in `drift_suite.py` changes. A `--seeds dev|scored` switch picks seeds 78000/78001 (dev) or 2026122211/2026122212/2026122213 (scored). A `--smoke` switch runs tiny counts. |
+| `python/lumen_lab/capeval/drift_6b.py` | New. The Stage 6b suite: Lumen-H arm through the example binary, the extended CUSUM grid, the new seeds, the H-D1/H-D2/H-D3 rules, the lifetime simulation and the smallest-change sweep for the default. It reuses `drift_suite.streams`, `choose`, `compare`, `paired_interval`, `clopper_pearson`, `frouros` and `tuned`; nothing in `drift_suite.py` changes. A `--seeds dev|scored` switch picks tuning/evaluation/lifetime seeds 78000/78001/78002 (dev) or 2026122212/2026122211/2026122213 (scored); the evaluation seed also seeds the bootstrap. A `--smoke` switch runs tiny counts. |
 | `python/tests/test_drift_6b.py` | New. Tests in 3.3. |
 | `.github/workflows/drift-recipe.yml` | Add `drift6b` to the `suite` choice and matrix, building the example and running `python -m lumen_lab.capeval.drift_6b`, with a `seeds` input (default `dev`). Paths filter adds `drift_6b.py` and `horizon.rs`. |
 | `benchmarks/results/drift-6b/` | After the scored run only: `drift-6b.json` and `README.md` with run id and commit. |
@@ -42,8 +42,8 @@ One PR, `feat(stats): horizon drift monitor for Stage 6b`, then one scored dispa
 
 ### 3.2 `horizon.rs`
 
-- `HorizonDesign::new(p0, mult, gamma, horizon) -> Result<Self, StatsError>`: checks 0 < p0 < 1, mult > 1, mult · p0 < 1, gamma ≥ 0, 1 ≤ horizon ≤ 100,000. It sets up = ln(m), down = ln((1 − m p0) / (1 − p0)), and bisects h on [0, 50] to tolerance 1e-4, keeping the upper end, so that `window_bound(h) ≤ 0.045`. The tail is `Design::new(p0, 3 p0, 0.005)`.
-- `window_bound(h)`: integer grid states k (value k · 0.001), with integer steps U = ceil(up / 0.001) and D = ceil(down / 0.001). Both steps are rounded up, so the grid walk is never below the true walk. A probability vector over k = 0..K, with K = floor((h + gamma) / 0.001). Each step t from 0 to horizon − 1 moves mass p0 to k + U and 1 − p0 to max(0, k + D). Mass at k ≥ floor((h + gamma (1 − t / horizon)) / 0.001) is added to the alarm total and removed. Lowering the threshold to the grid only adds alarms, so the total is an upper bound on the true alarm probability in [0, horizon).
+- `HorizonDesign::new(p0, mult, gamma, horizon) -> Result<Self, StatsError>`: checks 0 < p0 < 1, mult > 1, mult · p0 < 1, gamma ≥ 0, 1 ≤ horizon ≤ 100,000. It sets up = ln(m), down = ln((1 − m p0) / (1 − p0)), and bisects h on [0, 50] to tolerance 1e-4, keeping the upper end, so that `window_bound(h) ≤ 0.045`. If `window_bound(50) > 0.045` it returns `StatsError::NoConvergence`. The tail is `Design::new(p0, 3 p0, 0.005)`.
+- `window_bound(h)`: integer grid states k (value k · 0.001), with integer steps U = ceil(up / 0.001) and D = ceil(down / 0.001). Both steps are rounded up, so the grid walk is never below the true walk. A probability vector over k = 0..K, with K = floor((h + gamma) / 0.001). Each step t from 0 to horizon − 1 moves mass p0 to k + U and 1 − p0 to max(0, k + D). Mass at k ≥ floor((h + gamma (1 − t / horizon)) / 0.001), including any mass moved above K, is added to the alarm total and removed. Lowering the threshold to the grid only adds alarms, so the total is an upper bound on the true alarm probability in [0, horizon).
 - Fields: `h`, `window_bound`, `tail_bound` (from `lifetime_false_alarm` of the tail design), `lifetime_bound()` = window_bound + tail_bound.
 - `HorizonMonitor::new(&design)`, `observe(x: bool) -> bool`: before label `horizon`, update S = max(0, S + (up or down)) and alarm if S ≥ h + gamma (1 − t / horizon), where t is the 0-based label. At label `horizon` the tail `FixedBet` starts fresh and handles the rest. Once alarmed it stays alarmed. `step()` returns the labels seen.
 
@@ -82,15 +82,15 @@ Nothing to build until the Stage 7b scored run is committed. Then, in the same P
 
 | File | Change |
 |---|---|
-| `python/lumen_lab/recipe/gate.py` | New. `gate(items_dir) -> dict`. For each Stage 7b seed and subset, it rebuilds the split, swaps in the `l1+l3` item scores, and calls `headroom.collection`. It averages the gain over the seeds per subset and passes if the gain is above `MARGIN` in at least 3 of 11 subsets. |
+| `python/lumen_lab/recipe/gate.py` | New. `gate(items_path) -> dict`, reading the Stage 7b `items.jsonl`. For hypothesis `h2`, each seed and each subset, it builds `Claim`s from the eval items (`score` = `scores.head`, `pred` = `preds.none`, `label`, `group` 0), splits them by even and odd position in claim-index order, and for each fold takes the cut `headroom.best(other, headroom.cuts(other + fold))[1]` and the gain `headroom.at(fold, cut) − headroom.at(fold, GLOBAL_CUT)`. The cell gain is the mean of the two folds; the subset gain is the mean over seeds 0 to 4. It passes if the gain is above `MARGIN` in at least 3 of 11 subsets, and also reports the hindsight count with no bar (recipe prereg, G-R1 method). `headroom.py` is unchanged. |
 | `python/lumen_lab/recipe/run.py` | A `gate` subcommand. |
-| `python/tests/test_recipe_gate.py` | A hand-made two-subset item set with a known best cut. The rule at 2, 3 and 4 passing subsets. A check that it reads no file outside the items directory and the dev shards. |
+| `python/tests/test_recipe_gate.py` | A hand-made two-subset item set with a known best cut per fold. The fold split by index parity. Items of `h5` ignored. A fold with one class gives gain 0. The rule at 2, 3 and 4 passing subsets. A check that it reads no file other than the items file. |
 | `benchmarks/results/recipe/gate-6b.json` | The result, with the Stage 7b run id it read. |
 
 ## 5. Overlap with `s7b-root-causes`
 
 - **H8.** H8 and the reduced H8-L3 belong to `s7b-root-causes` (its O4). G-R1 only decides whether that run is worth its compute; it does not test H8.
-- **H6.** The s7b note traces H6 to label starvation (about 6 audit labels per 300 claims against about 10 needed) and hands its retest to Stage 6b. No monitor can fix that. At 15 labels the smallest change any monitor in Stage 6 caught at base 0.10 was none on the ladder, and at base 0.05 it was 0.55 for the shipped monitor (measured, run 50831079518). Lumen-H gains its edge at N ≥ 50 (dev-only). H6 needs more audit labels per run, and that changes the published audit rule (10 a day plus a 2% audit), so it is an owner decision. A Lumen-H retest of H6 is not preregistered here. If the owner raises the audit rate, the s7b retest should use per-run audit label counts and delay in labels, as its note asks.
+- **H6.** The s7b note traces H6 to label starvation (about 6 audit labels per 300 claims against about 10 needed) and hands its retest to Stage 6b. No monitor can fix that. At 15 labels no Stage 6 monitor reached detection 0.9 at base 0.10 (best 0.576, CUSUM), and the shipped monitor's smallest detectable change was none on the ladder at base 0.10 and 0.55 at base 0.05 (measured, run 50831079518). Lumen-H gains its edge at N ≥ 50 (dev-only). H6 needs more audit labels per run, and that changes the published audit rule (10 a day plus a 2% audit), so it is an owner decision. A Lumen-H retest of H6 is not preregistered here. If the owner raises the audit rate, the s7b retest should use per-run audit label counts and delay in labels, as its note asks.
 - The drift-monitor code is Stage 6b's. s7b changes none of it.
 
 ## 6. Owner decisions
@@ -110,5 +110,5 @@ Nothing to build until the Stage 7b scored run is committed. Then, in the same P
 | G-R1 | Stage 6b builder, after the Stage 7b scored run (PR #101) is committed |
 | Reduced H8-L3 | `s7b-root-causes` (O4) |
 | H6 retest | Owner decision 3, then `s7b-root-causes` |
-| H-D tuning-seed flaw (`2026-12-22-capability-eval-addendum-6.md`) | Disclosed only. Any later H-D run first needs an addendum fixing separate tuning seeds |
+| H-D tuning-seed flaw (`2026-12-22-capability-eval-addendum-7.md`) | Disclosed only. Any later H-D run first needs an addendum fixing separate tuning seeds |
 | Committing the development simulation scripts | Not planned: the dev check in 3.4 reproduces their result through the real code on the same development seeds |

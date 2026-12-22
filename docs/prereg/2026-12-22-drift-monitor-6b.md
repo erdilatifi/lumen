@@ -4,11 +4,11 @@ Written on 2026-12-22, before any code for this monitor and before any scored nu
 
 ## Why
 
-Stage 6 found the shipped monitor (`lumen_stats::Design` with `FixedBet`) behind frouros CUSUM at 50 labels or more: on detection 2 wins, 14 ties and 64 losses over 80 cells, on delay 1, 12 and 67 (measured, run 50831079518). Plan step 6.2 asks for one preregistered change, tested on new seeds, whose anytime false-alarm guarantee holds.
+Stage 6 found the shipped monitor (`lumen_stats::Design` with `FixedBet`) behind frouros CUSUM: over the 64 cells with 50 labels or more, on detection 2 wins, 13 ties and 49 losses, on delay 1, 11 and 52; over all 80 cells, 2, 14 and 64 on detection and 1, 12 and 67 on delay (measured, run 50831079518). Plan step 6.2 asks for one preregistered change, tested on new seeds, whose anytime false-alarm guarantee holds.
 
 ## Causes of the recorded loss
 
-1. **Early spending.** The shipped threshold is calibrated so that the false-alarm probability over an unlimited stream is at most 0.05, and most of that is spent in the first ~100 labels. Its false-alarm rate is 0.011 at 15 labels and 0.04 to 0.05 by 100 labels (measured, run 50831079518). The metric counts an alarm before the change point c = N//3 as a miss, so early spending caps detection: 0.955 and 0.946 at N = 400, p1 = 0.4, where CUSUM reaches 1.0 (measured).
+1. **Early spending.** The shipped threshold is calibrated so that the false-alarm probability over an unlimited stream is at most 0.05, and most of that is spent in the first ~100 labels. Its false-alarm rate is 0.011 and 0.017 at 15 labels and 0.037 to 0.050 at 100 to 400 labels (measured, run 50831079518). The metric counts an alarm before the change point c = N//3 as a miss, so early spending caps detection: 0.955 and 0.946 at N = 400, p1 = 0.4, where CUSUM reaches 1.0 (measured).
 2. **The pre-change hole.** The fixed-bet wealth is not reflected. Before the change, its log wealth drifts down by about 0.036 nats a label at p0 = 0.05 and about 0.08 at p0 = 0.10 (estimate: the expected log increment at the shipped bets). By c = 133 that is a hole of about 10.7 nats at p0 = 0.10 that the change must first refill.
 3. **Rival timing.** frouros CUSUM, tuned per (p0, N), raises almost no false alarm before c at N ≥ 100 (0 to 0.00125), and its median false alarm falls near 0.8 N (dev-only, seed 77005). The Stage 6 metric credits any alarm at or after c, including a late false alarm, as a detection.
 4. **Tuning asymmetry.** Every rival was tuned per (p0, N) on the tuning streams; the shipped monitor has one setting.
@@ -61,7 +61,7 @@ Streams come from `drift_suite.streams` unchanged (Bernoulli, kinds none, sudden
 - tuning 2026122212, 500 none streams and 500 sudden streams per p1 for each (p0, N);
 - lifetime simulation 2026122213.
 
-None of these equals the Stage 6 seeds (2026122101, 2026122102) or a development seed (77001 to 77007, 78000 to 78032). The window bound uses no seed. Every rival setting and every Lumen-H setting is chosen on the tuning seed only, and no tuning stream is ever among the reported runs: detection, delay and false-alarm rates are read on the scoring seed, and the guarantee check on the lifetime seed. The dev check follows the same split (tuning 78000, evaluation 78001).
+None of these equals the Stage 6 seeds (2026122101, 2026122102) or a development seed (77001 to 77007, 78000 to 78032). The window bound uses no seed. Every rival setting and every Lumen-H setting is chosen on the tuning seed only, and no tuning stream is ever among the reported runs: detection, delay and false-alarm rates are read on the scoring seed, and the guarantee check on the lifetime seed. The dev check follows the same split: tuning 78000, evaluation 78001 (which also seeds the bootstrap), lifetime simulation 78002.
 
 ## Unit of analysis
 
@@ -69,7 +69,7 @@ The cell (p0, N, p1, kind). Inside a cell, the stream is the unit: Lumen-H and t
 
 ## The rival at its best setting
 
-frouros 0.9.0 `CUSUM`, as recorded, tuned per (p0, N) on the tuning streams over delta {0, 0.001, 0.005, 0.05, 0.1, 0.2} × lambda {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20} × min_num_instances {1, 10}: 132 settings. The Stage 6 grid had 64, and its low edge (delta 0.005) was picked in 6 of 8 (p0, N) cells. Tuning rule (Stage 6's, applied to both arms): among settings with tuning false-alarm rate at most 0.05, the highest mean detection over the two sudden sets; ties go to the lower mean censored delay, then to grid order. If no setting meets the budget, the one with the lowest false-alarm rate, then the highest detection. Page-Hinkley, DDM and ADWIN are rerun on the new seeds with their Stage 6 grids and reported without a bar.
+frouros 0.9.0 `CUSUM`, as recorded, tuned per (p0, N) on the tuning streams over delta {0, 0.001, 0.005, 0.05, 0.1, 0.2} × lambda {1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20} × min_num_instances {1, 10}: 132 settings. The Stage 6 grid had 64, and its low edge (delta 0.005) was picked in 6 of 10 (p0, N) cells, 5 of the 8 with N ≥ 50 (measured, run 50831079518, `tuning`). Tuning rule (Stage 6's, applied to both arms): among settings with tuning false-alarm rate at most 0.05, the highest mean detection over the two sudden sets; ties go to the lower mean censored delay, then to grid order. Grid order is `itertools.product` in the order listed: delta, then lambda, then min_num_instances for CUSUM, as `drift_suite.grid` does; mult, then γ for Lumen-H. If no setting meets the budget, the one with the lowest false-alarm rate, then the highest detection. Page-Hinkley, DDM and ADWIN are rerun on the new seeds with their Stage 6 grids and reported without a bar.
 
 ## Test and rule
 
