@@ -1734,6 +1734,9 @@
             "type": "number",
             "format": "float"
           },
+          "risk_kind": {
+            "$ref": "#/components/schemas/RiskKind"
+          },
           "source": {
             "type": "string"
           },
@@ -5474,6 +5477,13 @@
             "format": "float"
           }
         }
+      },
+      "RiskKind": {
+        "type": "string",
+        "enum": [
+          "marginal",
+          "selective"
+        ]
       },
       "Role": {
         "type": "string",

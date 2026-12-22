@@ -18,6 +18,20 @@ pub struct CurvePoint {
     pub risk_upper: Option<f32>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskKind {
+    #[default]
+    Marginal,
+    Selective,
+}
+
+impl RiskKind {
+    pub fn is_marginal(&self) -> bool {
+        *self == Self::Marginal
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Calibration {
     pub bias: f32,
@@ -29,6 +43,8 @@ pub struct Calibration {
     pub threshold: f32,
     pub retrieval_floor: f32,
     pub target_risk: f32,
+    #[serde(default, skip_serializing_if = "RiskKind::is_marginal")]
+    pub risk_kind: RiskKind,
     pub calibrated: bool,
     pub calibration_cases: usize,
     pub source: String,
@@ -76,6 +92,7 @@ impl Default for Calibration {
             threshold: 0.5,
             retrieval_floor: 0.35,
             target_risk: 0.05,
+            risk_kind: RiskKind::Marginal,
             calibrated: false,
             calibration_cases: 0,
             source: "uncalibrated defaults".into(),
@@ -254,6 +271,30 @@ mod tests {
         assert!(json.get("contract").is_none());
         let back: Calibration = serde_json::from_value(json).unwrap();
         assert!(back.contract.is_none());
+    }
+
+    #[test]
+    fn a_stored_calibration_without_a_risk_kind_is_marginal() {
+        let stored = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../benchmarks/results/rust-synth-a3-context-calibration.json"
+        ))
+        .unwrap();
+        let back: Calibration = serde_json::from_str(&stored).unwrap();
+        assert_eq!(back.risk_kind, RiskKind::Marginal);
+        assert_eq!(back.threshold, 0.844_126_8);
+        assert!(
+            serde_json::to_value(&back)
+                .unwrap()
+                .get("risk_kind")
+                .is_none()
+        );
+        let selective = Calibration {
+            risk_kind: RiskKind::Selective,
+            ..back
+        };
+        let json = serde_json::to_value(selective).unwrap();
+        assert_eq!(json["risk_kind"], "selective");
     }
 
     #[test]
