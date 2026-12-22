@@ -2,6 +2,8 @@
 
 Design for Stage 3 of [`2026-12-20-next-level-build.md`](2026-12-20-next-level-build.md). The engine is judged once under [`docs/prereg/2026-12-20-redaction.md`](../prereg/2026-12-20-redaction.md), which this design does not change. A builder can follow this file without choosing a method.
 
+Outcome, 2026-12-22: no tagger passed the checks, so the engine ships rules only. See [addendum 2](2026-12-22-stage-3-design-addendum-2.md). The parts below that describe the tagger are the plan as written before the measurement.
+
 Every number has one of these labels:
 
 - **committed**: in `benchmarks/results/pii/validation/`, run 50832227319 at commit ff80d68.

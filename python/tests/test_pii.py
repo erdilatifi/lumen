@@ -5,14 +5,15 @@ import random
 import re
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from lumen_lab.paths import ROOT
-from lumen_lab.pii import corpus, generator, lumen, operate, run, score, worker
+from lumen_lab.pii import corpus, engine, generator, lumen, operate, run, score, worker
 from lumen_lab.pii.score import Doc, Gold, prepare, score_doc
 
 PII = Path(score.__file__).parent
@@ -305,6 +306,60 @@ def test_predictions_over_other_text_are_refused() -> None:
     }
     with pytest.raises(ValueError, match="other text"):
         run.analyse([document], [prediction])
+
+
+def test_engine_replies_are_checked_against_the_text() -> None:
+    document = one("Ask Jané Doe now", "Jané Doe")
+    reply = {"id": "d", "ms": 1.0, "spans": [[4, 12, 1.0, "name"]]}
+    row = engine.read([document], [reply])["d"]
+    assert row == {"ms": 1.0, "spans": [(4, 12, 1.0, "name")], "text": worker.fingerprint(document.text)}
+    for replies in ([], [reply, reply], [reply | {"id": "other"}]):
+        with pytest.raises(ValueError, match="every document"):
+            engine.read([document], replies)
+    for spans in ([[4, 99, 1.0, "name"]], [[4, 4, 1.0, "name"]], [[4, 12, 1.0, "name"], [8, 14, 1.0, "name"]]):
+        with pytest.raises(ValueError, match="outside the text"):
+            engine.read([document], [reply | {"spans": spans}])
+    with pytest.raises(ValueError, match="every score is 1"):
+        engine.read([document], [reply | {"spans": [[4, 12, 0.7, "name"]]}])
+
+
+def test_the_engine_is_measured_as_it_is_and_never_as_a_rival(monkeypatch: pytest.MonkeyPatch) -> None:
+    fitted = []
+    search = operate.operating_point
+
+    def spy(docs: Sequence[score.Prepared], found: Mapping[str, Sequence[score.Found]]) -> operate.Point:
+        fitted.append(found)
+        return search(docs, found)
+
+    monkeypatch.setattr(operate, "operating_point", spy)
+    docs = corpus.g_validation(60)
+    docs += [
+        replace(d, id=f"t{d.id}", half="tab", entities=tuple(replace(e, direct=True) for e in d.entities)) for d in docs
+    ]
+
+    def prediction(name: str, step: int) -> dict[str, Any]:
+        rows = {
+            d.id: {
+                "ms": 1.0,
+                "spans": [(a, b, 1.0, "date") for a, b in d.allowed[::step]],
+                "text": worker.fingerprint(d.text),
+            }
+            for d in docs
+        }
+        return {"system": name, "meta": {}, "docs": rows}
+
+    names = {"lumen-main": 4, engine.NAME: 1, "a": 2, "b": 3}
+    result = run.analyse(docs, [prediction(n, s) for n, s in names.items()])
+    assert len(fitted) == 3
+    assert result["systems"][engine.NAME]["setting"] == {"variant": "all", "threshold": 0.0, "per_label": {}}
+    assert result["best_rival"] == "a"
+    assert set(result["engine_minus_rival"]) == set(result["lumen_minus_rival"]) == {"a", "b"}
+    assert result["engine_minus_rival"]["a"]["low"] > 0
+    assert result["engine_floor_failures"] == []
+    assert result["power"]["proxy_pair"] == ["a", "b"]
+    assert result["engine_power"]["pair"] == [engine.NAME, "a"]
+    for row in result["engine_types"].values():
+        assert row["caught"] == row["entities"] and 0 < row["low"] < row["high"] == 1.0
 
 
 def test_the_validation_data_is_the_same_everywhere() -> None:

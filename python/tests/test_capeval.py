@@ -831,10 +831,153 @@ def test_the_memory_job_alone_runs_the_same_steps_as_the_full_run() -> None:
     full = [row for row in jobs["compare"]["strategy"]["matrix"]["include"] if row["job"] == "memory"]
     assert alone["strategy"]["matrix"]["include"] == full
     for name in ("cap", "conformance", "compare"):
-        assert jobs[name]["if"] == "inputs.only != 'memory'"
+        assert jobs[name]["if"] == "inputs.only != 'memory' && inputs.only != 'trigger'"
     assert "inputs.only != 'memory'" in jobs["adapter-combine"]["if"]
     assert alone["if"] == "inputs.only == 'memory'"
     assert "memory-alone" in jobs["verdict"]["needs"]
+
+
+def capeval_jobs() -> dict[str, Any]:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    jobs: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    return jobs
+
+
+def started(only: str, event: str = "workflow_dispatch") -> set[str]:
+    names = set()
+    for name, job in capeval_jobs().items():
+        rule = str(job.get("if", "true")).replace("always()", "true").replace("needs.build.result", "'success'")
+        rule = rule.replace("inputs.only", f"'{only}'").replace("github.event_name", f"'{event}'")
+        terms = [term.strip() for term in rule.split("&&")]
+        held = [re.fullmatch(r"'(.*?)' (==|!=) '(.*?)'", term) for term in terms if term != "true"]
+        assert all(held), (name, rule)
+        if all((m[1] == m[3]) == (m[2] == "==") for m in held if m):
+            names.add(name)
+    return names
+
+
+def test_the_trigger_mode_starts_nothing_but_the_c15_check() -> None:
+    assert started("trigger") == {"build", "trigger"}
+    job = capeval_jobs()["trigger"]
+    assert job["needs"] == "build"
+    calls = re.findall(r"lumen-lab capeval .*(?:\n.*--checks.*)?", "\n".join(s.get("run", "") for s in job["steps"]))
+    assert len(calls) == 1
+    assert "capeval conformance" in calls[0]
+    assert re.findall(r"--checks (.+?) --", calls[0]) == ["C15"]
+
+
+def test_the_other_modes_start_the_jobs_they_started_before() -> None:
+    full = {"build", "cap", "conformance", "compare", "adapter-combine", "verdict"}
+    assert started("all") == full
+    assert started("", "pull_request") == full
+    assert started("memory") == {"build", "memory-alone", "verdict"}
+    assert all("trigger" not in job.get("needs", []) for job in capeval_jobs().values())
+
+
+def test_the_trigger_seed_is_the_preregistered_one_and_set_only_there() -> None:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    text = path.read_text(encoding="utf-8")
+    prereg = "docs/prereg/2026-12-22-stage-7b-root-causes.md"
+    fixed = re.findall(r"LUMEN_TRIGGER_SEED=(\d+)", (ROOT / prereg).read_text(encoding="utf-8"))
+    assert fixed == ["2026122201"]
+    assert text.count("LUMEN_TRIGGER_SEED:") == 1
+    assert "LUMEN_TRIGGER_SEED" not in yaml.safe_load(text)["env"]
+    holders = [
+        (name, step["env"]["LUMEN_TRIGGER_SEED"])
+        for name, job in capeval_jobs().items()
+        for step in job["steps"]
+        if "LUMEN_TRIGGER_SEED" in step.get("env", {})
+    ]
+    assert holders == [("trigger", fixed[0])]
+    label = workflow_step("trigger", "Label the diagnostic")["env"]
+    assert label == {"SEED": fixed[0], "PREREG": prereg}
+    assert workflow_step("trigger", "Experiment config")["env"]["CFG_SEED"] == fixed[0]
+
+
+def test_the_trigger_diagnostic_is_checked_first_and_kept_out_of_the_verdict() -> None:
+    steps = capeval_jobs()["trigger"]["steps"]
+    names = [s.get("name") for s in steps]
+    assert names.index("Experiment memory") < names.index("C15 with the preregistered seed, a diagnostic")
+    assert "lumen-lab experiments check" in workflow_step("trigger", "Experiment memory")["run"]
+    uploads = {s["with"]["name"]: s["with"]["path"] for s in steps if "upload-artifact" in s.get("uses", "")}
+    assert set(uploads) == {"experiment-row-trigger", "trigger-diagnostic"}
+    assert not any(path.startswith("benchmarks/") for path in uploads.values())
+    assert not any(name.startswith("capeval-") for name in uploads)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the workflow steps run in bash on Linux runners")
+@pytest.mark.parametrize(
+    ("detail", "code"),
+    [
+        ("the champion changed 5 G1 verdicts (seed 2026122201, pinned): 5 to supported", 0),
+        ("no G1 verdict changed under 3 tokens of the pinned seed 2026122201; a pinned seed is a diagnostic", 0),
+        ("the champion changed 5 G1 verdicts (seed 7, drawn this run): 5 to supported", 1),
+    ],
+)
+def test_the_trigger_diagnostic_is_labelled_and_needs_its_seed(tmp_path: Path, detail: str, code: int) -> None:
+    step = workflow_step("trigger", "Label the diagnostic")
+    held = {"steps": [{"step": "scan", "status": "fail", "detail": detail, "finding": ""}]}
+    value = {"checks": {"C15": held}, "guarded_hashes_unchanged": True, "provenance": {"commit": "abc"}}
+    (tmp_path / "scan").mkdir()
+    (tmp_path / "scan" / "conformance-trigger.json").write_text(json.dumps(value), encoding="utf-8")
+    summary = tmp_path / "summary.md"
+    env = {**os.environ, **step["env"], "RUNNER_TEMP": str(tmp_path), "GITHUB_STEP_SUMMARY": str(summary)}
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, check=False)
+    assert done.returncode == code
+    written = json.loads((tmp_path / "trigger" / "trigger-diagnostic.json").read_text(encoding="utf-8"))
+    assert written["kind"] == "diagnostic" and written["seed"] == "2026122201"
+    assert written["c15"] == held and "checks" not in written
+    assert "not a retest of any bar" in summary.read_text(encoding="utf-8") and detail in summary.read_text("utf-8")
+
+
+def test_the_trigger_mode_refuses_a_second_dispatch_before_the_scan() -> None:
+    job = capeval_jobs()["trigger"]
+    names = [s.get("name") for s in job["steps"]]
+    guard = names.index("The one preregistered dispatch is unused")
+    assert names.index("Experiment memory") < guard < names.index("C15 with the preregistered seed, a diagnostic")
+    assert job["concurrency"] == {"group": "capeval-trigger-diagnostic", "cancel-in-progress": False}
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    step = workflow_step("trigger", "The one preregistered dispatch is unused")
+    assert "if" not in step and "continue-on-error" not in step
+    assert step["env"]["DATA"] == workflow_step("trigger", "Experiment config")["env"]["CFG_DATA"]
+    uploads = [s["with"]["name"] for s in job["steps"] if "upload-artifact" in s.get("uses", "")]
+    assert re.findall(r"artifacts\?name=([a-z-]+)&", step["run"]) == [uploads[-1]]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the workflow steps run in bash on Linux runners")
+@pytest.mark.parametrize(
+    ("rows", "gh", "code"),
+    [
+        ([("aggrefact", "rejected")], "echo 0", 0),
+        ([("capeval-trigger-diagnostic", "not_run")], "echo 0", 0),
+        ([("aggrefact", "rejected"), ("capeval-trigger-diagnostic", "inconclusive")], "echo 0", 1),
+        ([("aggrefact", "rejected")], "echo 1", 1),
+        ([("aggrefact", "rejected")], "exit 1", 1),
+        ([], "echo 0", 1),
+        (None, "echo 0", 1),
+    ],
+)
+def test_the_trigger_guard_reads_the_log_and_the_earlier_artifact(
+    tmp_path: Path, rows: list[tuple[str, str]] | None, gh: str, code: int
+) -> None:
+    text = "".join(json.dumps({"data": data, "outcome": outcome}) + "\n" for data, outcome in rows or [])
+    (tmp_path / "rows").write_text(text, encoding="utf-8")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name, body in (("git", "exit 128" if rows is None else f"cat '{tmp_path}/rows'"), ("gh", gh)):
+        (tools / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (tools / name).chmod(0o755)
+    step = workflow_step("trigger", "The one preregistered dispatch is unused")
+    env = {
+        **os.environ,
+        **step["env"],
+        "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_SHA": "abc",
+        "GITHUB_REPOSITORY": "o/r",
+    }
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, check=False)
+    assert (done.returncode != 0) == (code != 0)
 
 
 def test_each_capeval_part_uploads_only_the_results_it_wrote() -> None:

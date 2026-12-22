@@ -128,6 +128,33 @@ jobs:
           name: predictions-lumen-main
           path: ${{ runner.temp }}/out/lumen-main.json
 
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p lumen-server --example redact_spans
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Lumen's engine at this commit
+        working-directory: python
+        run: |
+          uv run --no-sync python -m lumen_lab.pii.run engine $SIZE --cache "$RUNNER_TEMP/cache" \
+            --binary ../target/release/examples/redact_spans --out "$RUNNER_TEMP/out/lumen-engine.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: predictions-lumen-engine
+          path: ${{ runner.temp }}/out/lumen-engine.json
+
   rival:
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -219,8 +246,8 @@ jobs:
           path: ${{ runner.temp }}/out/${{ matrix.system }}.json
 
   score:
-    needs: [lumen, rival]
-    if: ${{ !cancelled() && needs.lumen.result == 'success' }}
+    needs: [lumen, engine, rival]
+    if: ${{ !cancelled() && needs.lumen.result == 'success' && needs.engine.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
