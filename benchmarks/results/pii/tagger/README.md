@@ -35,6 +35,6 @@ This result does not select the build. Its time is still to be measured under [d
 | `openmed-small`, 32-bit | 0.981 | 0.977 (0.996) | 0.986 (0.899) | 0.965 | 0.934 | 0.893 | 0 |
 | Joined | 0.983 | 0.980 (0.994) | 0.986 (0.899) | 0.965 | 0.996 | 0.921 | 0 |
 
-The pair passes the rule of the plan. Recall could not fall, by construction, so this is no proof of a better tagger: it shows that the cost in precision stays within the limit of 0.85. Precision on G covers its English documents only. In the non-English documents the pair hides 25.6 harmless letters and digits per 1,000, against 13.9 for `ettin-68m` alone. The plan lists all differences with their intervals.
+The pair passes the rule of the plan as amended before the scoring. The first version allowed no loss of precision and would have been missed. Recall could not fall, by construction, so this is no proof of a better tagger: it shows that the cost in precision stays within the limit of 0.85. Precision on G covers its English documents only. In the non-English documents the pair hides 25.6 harmless letters and digits per 1,000, against 13.9 for `ettin-68m` alone. The plan lists all differences with their intervals.
 
 This result does not select the pair for any tier. Its time and memory are not measured.

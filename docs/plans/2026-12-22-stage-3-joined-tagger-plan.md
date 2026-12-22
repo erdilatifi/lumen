@@ -109,7 +109,7 @@ Harmless letters and digits hidden per 1,000:
 
 What this does and does not show:
 
-- Recall could not fall, by construction. What the score adds is the cost: precision on TAB drops by 0.019 against `ettin-68m` and by 0.056 against the rules alone. It stays above the limit of 0.85.
+- Recall could not fall, by construction. What the score adds is the cost: precision on TAB drops by 0.019 against `ettin-68m` and by 0.056 against the rules alone. It stays above the limit of 0.85. The first version of the rule, with no loss of precision allowed, would have been missed on both halves (G -0.0008, TAB -0.0193). The pass rests on the amendment made before the scoring.
 - **Non-English text pays the most.** The joined taggers hide about 26 harmless letters and digits per 1,000 there, against 14 for `ettin-68m` and none for the rules alone. The precision rule does not cover this, because precision on G is computed on its English documents. No condition was missed, but whoever decides should see this cost.
 - Most of the gain in names and non-English values comes from `openmed-small`, which reaches 0.965 and 0.893 alone. Compared with it, joining adds nothing in names, 0.029 in non-English values and 0.062 in addresses.
 - Time and memory of the two models together are not measured. The figures are estimates for the Rust engine and support no public claim.
