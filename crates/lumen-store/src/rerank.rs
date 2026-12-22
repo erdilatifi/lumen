@@ -469,10 +469,24 @@ impl Store {
         Ok((kept, capped))
     }
 
-    pub fn rerank_candidates(&self) -> Result<Vec<RerankCandidate>> {
+    fn first_judged_after(&self, now: i64) -> Result<HashSet<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT c.trace_id FROM judgements j JOIN claims c ON c.id = j.claim_id
+                 GROUP BY c.trace_id HAVING min(j.created_at) > ?1",
+            )
+            .map_err(db)?;
+        collect(stmt.query_map([now], |r| r.get(0)).map_err(db)?)
+            .map(|ids: Vec<String>| ids.into_iter().collect())
+    }
+
+    pub fn rerank_candidates(&self, now: i64) -> Result<Vec<RerankCandidate>> {
         let held = self.held_claims()?;
+        let queries = self.rerank_queries()?;
+        let late = self.first_judged_after(now)?;
         let mut scopes: BTreeMap<String, Vec<LabelledQuery>> = BTreeMap::new();
-        for q in self.rerank_queries()? {
+        for q in queries.into_iter().filter(|q| !late.contains(&q.trace_id)) {
             scopes.entry(q.scope.clone()).or_default().push(q);
         }
         let mut out = Vec::new();

@@ -272,7 +272,13 @@ async fn with_exploration_off_implicit_signals_are_stored_but_never_used() {
     let after = engine.store.rerank_queries().unwrap();
     assert_eq!(before, after);
     assert!(after.iter().all(|q| q.query.clicks.is_empty()));
-    assert!(engine.store.rerank_candidates().unwrap().is_empty());
+    assert!(
+        engine
+            .store
+            .rerank_candidates(lumen_core::now_ms())
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -534,6 +540,36 @@ async fn a_candidate_passing_replay_and_g3_shadows_first_and_serves_only_after_t
     assert_eq!(finished[0]["report"]["passed"], true, "{finished:?}");
     assert!(engine.store.champion_weights("kb").unwrap().is_some());
     assert!(engine.store.reranker_shadows().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_label_given_after_the_update_began_does_not_train_the_reranker() {
+    let later = lumen_core::now_ms() + 3_600_000;
+    for (judged_at, staged) in [(1, 1), (later, 0)] {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = seeded(dir.path(), EVIDENCE);
+        let db = rusqlite::Connection::open(engine.config.db_path()).unwrap();
+        db.execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+            [],
+        )
+        .unwrap();
+        for n in 0..60 {
+            let claims = engine.store.claims_for_trace(&format!("t{n}")).unwrap();
+            db.execute(
+                "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+                 VALUES (?1, ?2, 'r', 'supported', 'human', 'blind', 'audit', '{}', ?3)",
+                rusqlite::params![format!("j{n}"), claims[0].id, judged_at],
+            )
+            .unwrap();
+        }
+        lumen_server::rerank::update(&engine, &open_gate())
+            .await
+            .unwrap();
+        assert_eq!(engine.store.reranker_shadows().unwrap().len(), staged);
+        engine.store.forget_trace("t5", later + 1).unwrap().unwrap();
+        assert!(engine.store.reranker_shadows().unwrap().is_empty());
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

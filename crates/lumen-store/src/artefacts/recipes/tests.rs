@@ -145,7 +145,9 @@ fn a_recipe_that_moves_a_cut_without_a_holdout_is_refused() {
         eta: 0.05,
         ..LoopRecipe::default()
     };
-    let plans = s.plans(&challenger, &LearnSettings::default()).unwrap();
+    let plans = s
+        .plans(&challenger, &LearnSettings::default(), NOW)
+        .unwrap();
     assert!(plans[0].challenger_cut > plans[0].champion_cut + EPSILON);
     let id = s
         .stage_recipe(&labelled_as_shipped(0.05, 0.02, "pass"), None, NOW)
@@ -239,7 +241,9 @@ fn the_recipe_gates_compare_what_each_recipe_would_propose_not_the_served_cut() 
         audit_p: 0.05,
         ..LoopRecipe::default()
     };
-    let plans = s.plans(&challenger, &LearnSettings::default()).unwrap();
+    let plans = s
+        .plans(&challenger, &LearnSettings::default(), NOW)
+        .unwrap();
     assert_eq!(plans.len(), 1);
     assert!((plans[0].champion_cut - plans[0].challenger_cut).abs() < EPSILON);
     assert!(plans[0].flips.is_empty());
