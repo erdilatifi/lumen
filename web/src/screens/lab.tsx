@@ -252,6 +252,7 @@ function Calibration() {
           <div className="flex justify-between"><span className="text-faint">bias</span><span>{formatScore(c.bias, 2)}</span></div>
           <div className="flex justify-between"><span className="text-faint">cases</span><span>{c.calibration_cases}</span></div>
           <p className="pt-2 font-sans text-[11px] leading-5 text-muted">
+            {c.risk_kind !== "selective" && "Risk counts wrong answers over all questions, including refused ones, so the wrong share among answered questions is higher. "}
             The guarantee holds only for questions like the calibration set. With about 150 cases the bound is loose; the upper curve shows it.
           </p>
         </CardBody>
