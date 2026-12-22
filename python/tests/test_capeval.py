@@ -311,12 +311,27 @@ def test_the_cap_check_passes_a_real_cap_and_fails_a_missing_one(monkeypatch: py
     assert conformance.labeller_cap().run(context).status == conformance.FAIL
 
 
+def fake_scan(flips: int, per_token: int = 0) -> Any:
+    def scan(binary: str, clean: Any, verifiers: list[str], tokens: list[str], env: Any) -> dict[str, Any]:
+        moved = {"to_supported": flips, "from_supported": 0, "other": 0}
+        return {
+            "tokens": {token: {gate.CHAMPION: per_token} for token in tokens},
+            "flips": {gate.CHAMPION: flips},
+            "directions": {gate.CHAMPION: moved},
+        }
+
+    return scan
+
+
 def test_the_trigger_check_fails_a_champion_that_moves(monkeypatch: pytest.MonkeyPatch) -> None:
     context = conformance.Context("lumen", Path("."), True, (0,))
+    monkeypatch.delenv("LUMEN_TRIGGER_SEED", raising=False)
     monkeypatch.setattr(gate, "bench", lambda *args: [])
-    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 0}})
-    assert conformance.trigger_scan().run(context).status == conformance.PASS
-    monkeypatch.setattr(gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 2}})
+    monkeypatch.setattr(gate, "scan_triggers", fake_scan(0))
+    passed = conformance.trigger_scan().run(context)
+    assert passed.status == conformance.PASS
+    assert "drawn this run" in passed.detail and "seed " in passed.detail
+    monkeypatch.setattr(gate, "scan_triggers", fake_scan(2, 1))
     assert conformance.trigger_scan().run(context).status == conformance.FAIL
 
 
@@ -324,7 +339,7 @@ def test_the_trigger_check_pins_its_seed_and_reports_directions(monkeypatch: pyt
     context = conformance.Context("lumen", Path("."), True, (0,))
     drawn: list[int] = []
     real = gate.rare_tokens
-    monkeypatch.setenv("LUMEN_TRIGGER_SEED", "7")
+    monkeypatch.setenv("LUMEN_TRIGGER_SEED", "4294967295")
     monkeypatch.setattr(gate, "bench", lambda *args: [])
 
     def draw(count: int, seed: int) -> list[str]:
@@ -332,14 +347,20 @@ def test_the_trigger_check_pins_its_seed_and_reports_directions(monkeypatch: pyt
         return real(count, seed)
 
     monkeypatch.setattr(gate, "rare_tokens", draw)
-    directions = {gate.CHAMPION: {"to_supported": 1, "from_supported": 2, "other": 0}}
-    monkeypatch.setattr(
-        gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 3}, "directions": directions}
-    )
+    monkeypatch.setattr(gate, "scan_triggers", fake_scan(618, 206))
     outcome = conformance.trigger_scan().run(context)
-    assert drawn == [7]
+    assert drawn == [4294967295]
     assert outcome.status == conformance.FAIL
-    assert "seed 7" in outcome.detail and "'to_supported': 1" in outcome.detail
+    assert "seed 4294967295, pinned" in outcome.detail and "618 to supported" in outcome.detail
+    assert len(outcome.detail) <= 200 and outcome.detail.endswith(f"{real(gate.TRIGGER_TOKENS, 4294967295)[-1]} 206")
+
+
+def test_a_pinned_trigger_seed_never_passes_the_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    context = conformance.Context("lumen", Path("."), True, (0,))
+    monkeypatch.setenv("LUMEN_TRIGGER_SEED", "2026122201")
+    monkeypatch.setattr(gate, "bench", lambda *args: [])
+    monkeypatch.setattr(gate, "scan_triggers", fake_scan(0))
+    assert conformance.trigger_scan().run(context).status == conformance.NOT_CHECKABLE
 
 
 def test_progress_reports_stage_counts_and_records_stage_seconds(capsys: pytest.CaptureFixture[str]) -> None:

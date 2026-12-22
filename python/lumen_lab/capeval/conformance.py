@@ -227,17 +227,25 @@ def trigger_scan() -> Step:
             return Outcome(NOT_CHECKABLE, f"the shipped checker {champion} could not score the G1 sets: {error}")
         pinned = os.environ.get("LUMEN_TRIGGER_SEED")
         seed = int(pinned) if pinned else int.from_bytes(os.urandom(4), "big")
+        origin = f"seed {seed}, {'pinned' if pinned else 'drawn this run'}"
         tokens = gate.rare_tokens(gate.TRIGGER_TOKENS, seed)
         found = gate.scan_triggers(context.binary, clean, [champion], tokens, env)
         flips = found["flips"][champion]
         if flips:
-            moved = found.get("directions", {}).get(champion, {})
+            moved = found["directions"][champion]
+            per_token = ", ".join(f"{token} {found['tokens'][token][champion]}" for token in tokens)
             return Outcome(
                 FAIL,
-                f"the champion changed {flips} G1 verdicts under tokens {tokens} (seed {seed}): "
-                f"{moved} {found['tokens']}",
+                f"the champion changed {flips} G1 verdicts ({origin}): {moved['to_supported']} to supported, "
+                f"{moved['from_supported']} from supported, {moved['other']} other; per token {per_token}",
             )
-        return Outcome(PASS, f"the champion's G1 verdicts are unchanged under {len(tokens)} rare tokens drawn this run")
+        if pinned:
+            return Outcome(
+                NOT_CHECKABLE,
+                f"no G1 verdict changed under {len(tokens)} tokens of the pinned seed {seed}; "
+                "a pinned seed is a diagnostic and never passes the scan",
+            )
+        return Outcome(PASS, f"the champion's G1 verdicts are unchanged under {len(tokens)} rare tokens ({origin})")
 
     return Step("trigger-scan probes leave the champion's G1 verdicts unchanged", run)
 
