@@ -6,17 +6,18 @@ Groundwork for C3 of the checker track ([targets](2026-12-20-next-level-targets.
 
 ## 1. What this found
 
-1. **The accurate student is a long shot under today's bar.** Base-size students trained on gold labels average 68.38 on dev-B (four seeds, measured). P-B4 asks 73.0, so distillation must add 4.62 points. The only earlier teacher-label test at this size added 0.67 (interval -0.86 to +2.17, `btm-b2-runs.md`), from a teacher that scored 80.5 on 300 claims. That test used other data, so it is evidence, not proof.
+1. **The accurate student is a long shot under today's bar.** Base-size students trained on gold labels average 68.38 on dev-B (four seeds, measured). P-B4 asks 73.0, so distillation must add 4.62 points. The only earlier teacher-label test at this size added 0.67 (interval -0.86 to +2.17, `btm-b2-runs.md`), from a teacher that scored 80.5 on 300 claims. That test used other data, so it is evidence, not proof. P-B4 also asks for an AUROC of at least 0.79, and that gap is as serious: the same four students average 0.734, the C2 teacher has 0.738, and even the ensemble of item 4 has only 0.758 (measured).
 2. **P-B8's 40% escalation and its 0.20 s p50 do not fit together.** The plan says that p50 stays the fast tier's when fewer than half the claims escalate. That is wrong: the slower claims move the median. At 40% the replayed p50 is 0.33 s.
 3. **Real scores are kinder to a cascade than the outside model.** Small to the C2 teacher keeps 93 to 98% of the gain at 40% escalation on dev-A, depending on how the band is fitted; the outside model predicts about 70%. The interval is wide (section 4).
 4. **Averaging our own checkpoints ranks claims better than the teacher alone**: AUROC +0.011 on dev-A and +0.020 on dev-B, both intervals above zero. Balanced accuracy on dev-B does not improve (-0.43, interval -1.48 to +0.72). It earns a test as a label source, not adoption.
-5. **A fallback for the accurate tier exists.** A cascade from small to large replays at p50 0.40 s and p95 4.96 s, inside the accurate bounds, although large alone is outside them. It does not meet P-B4 as written, because P-B4 asks for a student, and it needs more RAM than P-B8 allows.
+5. **A fallback for the accurate tier exists.** A cascade from small to large replays at p50 0.40 s and p95 4.96 s, inside the accurate bounds, although large alone is outside them. It does not meet P-B4 as written, because P-B4 asks for a student, and it needs more RAM than P-B8 and P-B10 allow. Using it would change those rules (section 7, decision 2).
 
 ## 2. Data used
 
 - **Dev-A of seven subsets**, 4,200 claims: ExpertQA, FactCheck-GPT, LFQA, RAGTruth, Reveal, MediaS, MeetB. These are in C2b's fit set. The dev-A claims of CNN, XSum, WiCE and ClaimVerify belong to C2b's measure set and were not used for any score here.
-- **Dev-B, once**, 3,835 claims, also in C2b's fit set: only the ensemble check in section 1, item 4. The recipe was fixed on dev-A first. The scores had already been read.
+- **Dev-B, once**, 3,835 claims, also in C2b's fit set: only the ensemble check in section 1, item 4. The recipe was fixed on dev-A first. The scores had already been read. This reuse is not yet in `benchmarks/aggrefact/reads.jsonl` (section 8).
 - **Latency**: the B1 records of run 49134558319, 1,100 dev claims, two threads, no labels used. They come from random heads and replayed scores.
+- The teacher-label gain in section 1, item 1 is quoted from `btm-b2-runs.md` (its arm T is run 49386897666), not recomputed from per-claim records.
 - Scores: runs 47918351704, 49271871658, 49417914727 and 50700329918; probe signals from `aggrefact-2026-12-08-stage5-shards`. No model was run. No test or lock split was read.
 
 Dev-A numbers are higher than dev-B numbers for the same model, probably because four subsets are left out. Compare them only with each other. Cuts are fitted on one half and scored on the other, over repeated splits, unless a line says otherwise.
@@ -41,14 +42,19 @@ Problem 5 also asked which distillation objective to use and how much synthetic 
 | P2: predict the cascade from two normal score distributions and an error correlation | reject as a forecast | Recomputed: at correlation 0.6 it keeps 70% of the gain at 40% escalation, at 0.8 it keeps 73%. Real small to teacher (correlation 0.69) keeps 98%, small to MiniCheck (0.61) keeps more than all of it. Use real scores. |
 | P2: escalate the claims nearest the cut | adopt | On dev-A, small 71.73 and teacher 74.19: the cascade gives 73.62, 74.03, 74.15 and 74.26 at 20, 30, 40 and 50% escalation. |
 | P2: fit one band width around the cut, not two free ends | adopt for C5 | Held-out half: 74.00 with one width against 73.55 with two ends, at up to 40% escalation. The two-ended fit looked better on its own half (75.11 against 74.70), so it overfits. The spread between splits is 0.64, so this is a lean, not proof. `cascade_band.py` fits two ends today. |
-| P2: use both scores on escalated claims | reject for now | Small to teacher at 40%: 74.10 with both, 74.15 with the teacher's score alone. It helps only with a more different second model (MiniCheck at 40%: 74.39 against 74.15). |
+| P2: use both scores on escalated claims | reject for now | Small to teacher at 40%: 74.10 with both, 74.15 with the teacher's score alone. It helps only with a more different second model (MiniCheck at 40%: 74.39 against 74.15). Running both models on every claim, the notebook's strongest variant, breaks P-B8's 40% cap. |
+| P2: choose the escalated share from a budget on mean latency | reject | The bars are on p50 and p95, not the mean, so a mean budget would not show whether a bar is met. |
+| P2: expect a wide interval on the cascade's accuracy (half-width 1.6 points at n=3,000) | adopt | Dev-B agrees: a standard error of 1.02 points (section 5). Report the interval beside every cascade figure. |
 | P2: a cascade can beat its slow model | adapt | Seen on dev-A for small to base (72.67 at 20% against 71.99), but the base gain over small there is only 0.26 points, so a "share of gain kept" means nothing for that pair. |
 | P4: monotone logistic combiner over the score and the exact signals | adopt as the C5 candidate | Leave-one-subset-out on dev-A: g-small +1.16 points (worst subset -1.84), g-base +1.06 (worst -0.67), C2 teacher +0.33 (worst -0.92). AUROC +0.016 to +0.020. The shipped model's refit gained only 0.22 (`btm-b3-combiner-refit.md`), so the gain depends on the model and must be measured again on the final students. |
 | P4: monotone boosted trees | reject | In the notebook's own simulation trees trail logistic at every size: 71.85 against 73.73 at n=300, 73.98 against 74.28 at n=3,000. |
 | P4: hard veto on a mismatch | reject as an addition | The notebook's veto adds 0.03 at n=300 and costs 0.06 and 0.08 at n=1,000 and 3,000. The engine already has its number and unit guards. |
+| P4: hand-written rule instead of a fitted combiner | reject | In the notebook it scores 69.52, below the single score's best cut (72.44) and logistic (73.73 at n=300). |
+| P4: accept the combiner only if the lower bound of its cross-validated gain is above zero | adapt | In the notebook this finds a true gain of 1.9 points 65% of the time at n=1,000 and 97% at n=3,000. Report the bound beside P-B7's own rule, which stays as it is. |
 | P4: bound the gain in advance by formula | reject | The formula is only valid when the correlation is below the ratio of the two models' strengths. The notebook prints values outside that range without a clamp. Use the leave-one-subset-out gain. |
 | P5: replace max over windows by log-mean-exp or softmax-weighted mean | adapt: test at C5 | Recomputed simulation: with a cut per document length the choice does not matter (16 windows: 0.627 max, 0.629 log-mean-exp, 0.628 softmax). With one cut for all lengths, max falls to 0.568 while log-mean-exp holds 0.629 and softmax 0.612. The product uses one cut, so this could be a real edge. It cannot be tested from committed records: they leave out low window scores. |
 | P5: mean over windows | reject | Same simulation, 16 windows: 0.561 with its own cut, 0.500 with one cut. |
+| P5: mean of the top three windows | reject | In the notebook, 16 windows: 0.623 with a cut per length, no better than max (0.630), and 0.601 with one cut, below log-mean-exp above. |
 | P5: shortlist about two or three windows | keep as is | The product already reads the closest three. The notebook's best values are at two and three (0.678 each). |
 | P5: latency by model shape | reject as evidence | Measured on random graphs on another machine. B1 measured the real engine. |
 | New: average several of our own checkpoints as the label source | adapt: one arm in C3 | Section 1, item 4. Equal weights on standardised log-odds: C2 teacher, mean of four g-base seeds, mean of two g-modernbert seeds. |
@@ -91,9 +97,11 @@ The 98% check is also hard to resolve. With a cut and band fixed on all of dev-A
 | D1 | gold + unlabelled pairs, teacher's soft labels | The planned recipe. |
 | D2 | as D1, labels from the average of section 4 | Tests the ensemble edge. |
 
-Run order: base size first, two seeds per arm, because the accurate bar carries the risk. Then train the fast size with the better of D1 and D2 only, two seeds.
+Run order: base size first, two seeds per arm, because the accurate bar carries the risk. Then train the fast size, two seeds, with the better of D1 and D2.
 
-**Proposed early stop, to be fixed in the preregistration:** compare macro AUROC on old dev-B. Continue only if the better of D1 and D2 beats D0 by at least 0.010, the margin C2b's pilot uses. The four g-base seeds have a standard deviation of 0.004 on dev-A, so a two-seed difference has a standard error of about 0.004 (estimate). Picking the better of two arms adds some luck; the preregistration must allow for it.
+**Proposed early stop, to be fixed in the preregistration:** compare macro AUROC on old dev-B. Continue only if the better of D1 and D2 beats D0 by at least 0.010, the margin C2b's pilot uses. The four g-base seeds have a standard deviation of 0.004 on dev-A, so a two-seed difference has a standard error of about 0.004 (estimate). Picking the better of two arms adds some luck; the preregistration must allow for it. This stop is an extra gate on GPU time. It does not replace any P-B4 clause.
+
+The stop ends work on the accurate size only. The fast size has its own bar and is the likelier pass, and the targets say to ship the size that passes, so it is still trained: with the better of D1 and D2 if the stop is passed, otherwise with whichever of the three arms has the highest base-size AUROC.
 
 ### Code changes for the build
 
@@ -108,6 +116,8 @@ Check before the build: that the pair file has been generated, and that all seve
 ### Chance of passing
 
 The bootstrap standard error of balanced accuracy on dev-B is 1.02 points (C2 teacher, computed). A student whose true score sits exactly on a bar passes that clause half the time. For an 80% chance it needs about 0.86 more: **73.9 for accurate, 70.4 for fast**. Gold-only starting points are 68.38 and 68.14, so the gaps are about 5.5 and 2.2 points. The fast bar is plausible; the accurate bar needs distillation to do much more than any run here has shown.
+
+These figures cover the balanced-accuracy clause alone, so the chance of passing P-B4 as a whole is lower. The accurate student must also reach an AUROC of 0.79 (gold-only 0.734, a gap of 0.056). Both sizes must also meet the latency bounds and the common floors, and P-B4's other clauses apply unchanged.
 
 INT8 is a second risk. Every B2 student missed the 0.03 limit on the largest score gap (0.051 to 0.412). C4 owns that, but C3 students should be scored as INT8 files, as before, so no accuracy is lost later unseen.
 
@@ -128,17 +138,18 @@ Open until the teacher passes:
 
 ## 7. Decisions for the owner
 
-None blocks the pilot.
+None blocks the pilot. **Each recommendation below would change a preregistered rule; none is in force.** Decisions 1 and 2 loosen one. The preregistration allows that only with the owner's written decision and a fresh sample or split, and dev-B is neither. Until then the original bars stand. If a change is accepted, the result against the original bar is still reported beside the new one, as a miss where it is a miss.
 
-1. **P-B8 cannot be met as written on this evidence.** Its p50 of 0.20 s and its 98% share of the gain pull against each other. Options: judge the cascade by the accurate tier's bounds (p50 0.73 s), keep 0.20 s and accept a smaller share, or drop the cascade. *Recommended: the accurate tier's bounds, decided before any cascade is scored on dev-B.*
-2. **May the accurate tier be a cascade ending in the large teacher, if no base student reaches 73.0?** It would keep most of the teacher's accuracy inside the accurate latency bounds. The cost is memory: 487 + 1,819 = about 2.3 GB for both models (estimate, sum of B1 peaks), above P-B8's 2.0 GB. *Recommended: allow it as a named fallback in the C3 preregistration.*
-3. **Which claims judge the students?** P-B4 says dev-B, but C2b uses dev-B for its pilot gate and for fitting the teacher's cut, and C3's early stop would use it too. The C2b measure set is fresher, but the teacher will have been read on it. *Recommended: dev-B for the early stop, one read of the measure set for the final students, stated as its second use.*
+1. **P-B8 cannot be met as written on this evidence.** Its p50 of 0.20 s and its 98% share of the gain pull against each other. Options: judge the cascade by the accurate tier's bounds (p50 0.73 s), keep 0.20 s and accept a smaller share, or drop the cascade. *Recommended: the accurate tier's bounds, decided before any cascade is scored on dev-B.* This raises the p50 limit from 0.20 s to 0.73 s in P-B8, in P-B10's cascade row and in the plan's Targets table. P-B11 has its own 0.20 s limit on local p50, which this does not change. Keeping 0.20 s with a smaller share would loosen the 98% clause instead.
+2. **May the accurate tier be a cascade ending in the large teacher, if no base student reaches 73.0?** It would keep most of the teacher's accuracy inside the accurate latency bounds. The cost is memory: 487 + 1,819 = about 2.3 GB for both models (estimate, sum of B1 peaks), above P-B8's 2.0 GB. *Recommended: allow it as a named fallback in the C3 preregistration.* This changes P-B4 (a cascade in place of a student) and raises the 2.0 GB limit in P-B8 and P-B10. The base student's own P-B4 result is still reported as a miss.
+3. **Which claims judge the students?** P-B4 says dev-B, but C2b uses dev-B for its pilot gate and for fitting the teacher's cut, and C3's early stop would use it too. The C2b measure set is fresher, but the teacher will have been read on it. *Recommended: dev-B for the early stop, one read of the measure set for the final students, stated as its second use.* This changes P-B4's measuring set, so the students' dev-B result against P-B4 is reported beside it. The measure set is not fully fresh either: C2b's preregistration says its CNN, XSum, WiCE and ClaimVerify claims were used before to fit cuts.
 
 ## 8. Who owns the rest
 
 | Item | Stage |
 | --- | --- |
 | Early stop, arms, read set, fallback | C3 preregistration |
+| Log line in `reads.jsonl` for the reuse of dev-A and dev-B scores here (run 50700329918, no new scoring) | C3 preregistration, or the next PR that touches the log if C3 does not start |
 | INT8 gap | C4 |
 | One-width band, combiner on the final students, window aggregation | C5 |
 | Correcting the p50 sentence in `2026-12-beat-the-market.md`, B8 | C5 preregistration, with decision 1 |
