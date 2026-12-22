@@ -8,7 +8,7 @@ The server can hide a broken checker in two ways. If the checker does not load f
 
 1. Each fresh server gets one request to `/v1/verify` before its first question. This route has no fallback. The reply must name the checker of the default pipeline and hold a score above zero for a sentence that is not a copy of its passage. The checker loaded here is the one the questions then use.
 2. The first verdict of every sentence must be the same in all arms, because the draft and the passages are the same. The `drop` arm runs first and is the reference. If another arm differs, that step has failed (`verdicts_differ`) and is tried twice more under the normal rule. `settle` compares the arms again and gives no result if any kept question differs.
-3. The practice run must show that verdicts repeat exactly. If it counts any `verdicts_differ`, the scored run does not start until the cause is found and named in an addendum.
+3. The practice run must show that verdicts repeat exactly. The harness records every failed try, also one that a later try or a restart repaired, and `settle` reports them by step and reason as `failed_tries`, apart from the removed questions. If `failed_tries` holds any `verdicts_differ`, the scored run does not start until the cause is found and named in an addendum.
 
 Not covered: an error that the server hides in the same way in every arm, and an error while a repair candidate or its relevance is scored. The second one rejects the candidate, so it can only lower the number of repairs.
 

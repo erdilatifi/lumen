@@ -428,7 +428,7 @@ def test_every_arm_gets_the_same_draft_and_the_same_rewrite(tmp_path: Path, gene
         assert len(generator.seen) == 6
     assert lumen.launched == [DRAFT, *ARMS] * 2
     summary, rows = settle([tmp_path / "s"])
-    assert summary == {"questions": 3, "removed": 0, "void": False, "failures": {}}
+    assert summary == {"questions": 3, "removed": 0, "void": False, "failures": {}, "failed_tries": {}}
     assert {arm: len(r) for arm, r in rows.items()} == dict.fromkeys(ARMS, 3)
     assert rows["both"][0]["repairs"][0]["text_sha256"] == rows["rewrite"][0]["repairs"][0]["text_sha256"]
 
@@ -436,11 +436,13 @@ def test_every_arm_gets_the_same_draft_and_the_same_rewrite(tmp_path: Path, gene
 def test_a_failing_question_is_tried_three_times_on_fresh_servers(tmp_path: Path, generator: Generator) -> None:
     with ReplayProxy(ReplyStore(tmp_path / "r.jsonl"), generator.url) as proxy:
         lumen = FakeLumen(proxy, {("drop", "Question 1?"): 2, ("drop", "Question 2?"): 3})
-        sweep(DRAFT, questions(4), lumen.launch, proxy)
+        noted: list[Failure] = []
+        sweep(DRAFT, questions(4), lumen.launch, proxy, noted.append)
         lumen.launched.clear()
-        rows, failures = sweep("drop", questions(4), lumen.launch, proxy)
+        rows, failures = sweep("drop", questions(4), lumen.launch, proxy, noted.append)
     assert [r["question"] for r, _ in rows] == ["q0", "q1", "q3"]
     assert failures == [Failure("q2", "drop", "server_failed")]
+    assert noted == [Failure(q, "drop", "server_failed") for q in ("q1", "q1", "q2", "q2", "q2")]
     assert lumen.launched == ["drop"] * 6
 
 
@@ -466,6 +468,10 @@ def test_first_verdicts_that_differ_between_arms_are_tried_again_and_then_remove
     assert lumen.launched == [DRAFT, "drop", *["quote"] * 3, *["both"] * 4, "rewrite"]
     summary, rows = settle([tmp_path / "s"])
     assert summary["failures"] == {"both:verdicts_differ": 1} and not summary["void"]
+    assert summary["failed_tries"] == {"both:verdicts_differ": 3, "quote:verdicts_differ": 2}
+    stored = json.loads((tmp_path / "s" / "shard.json").read_text(encoding="utf-8"))
+    differ = [Failure("q3", "quote", "verdicts_differ")] * 2 + [Failure("q7", "both", "verdicts_differ")] * 3
+    assert stored["tries"] == [vars(f) for f in differ]
     assert {len(kept) for kept in rows.values()} == {49}
     path = tmp_path / "s" / "records-quote.jsonl"
     first, *rest = path.read_text(encoding="utf-8").splitlines()
@@ -474,6 +480,25 @@ def test_first_verdicts_that_differ_between_arms_are_tried_again_and_then_remove
     path.write_text("\n".join([json.dumps(changed), *rest]) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="same first verdicts"):
         settle([tmp_path / "s"])
+
+
+def test_a_failed_try_is_still_counted_after_a_crash_and_restart(tmp_path: Path, generator: Generator) -> None:
+    with ReplayProxy(ReplyStore(tmp_path / "r.jsonl"), generator.url) as proxy:
+        lumen = FakeLumen(proxy, {})
+        lumen.unchecked = {("quote", "Question 1?"): 1}
+
+        @contextmanager
+        def crashing(arm: str) -> Iterator[Any]:
+            if arm == "both":
+                raise ServerUnusable("the server did not start")
+            with lumen.launch(arm) as client:
+                yield client
+
+        with pytest.raises(ServerUnusable):
+            run_shard(questions(2), tmp_path / "s", crashing, proxy)
+        run_shard(questions(2), tmp_path / "s", lumen.launch, proxy)
+    summary, _ = settle([tmp_path / "s"])
+    assert summary["failures"] == {} and summary["failed_tries"] == {"quote:verdicts_differ": 1}
 
 
 def test_the_limit_is_more_than_two_percent() -> None:

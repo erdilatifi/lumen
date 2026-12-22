@@ -180,6 +180,7 @@ def sweep(
     questions: Sequence[Question],
     launch: Launch,
     proxy: ReplayProxy,
+    note: Callable[[Failure], None],
     expected: Mapping[str, list[tuple[int, str]]] | None = None,
 ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], list[Failure]]:
     rows: list[tuple[dict[str, Any], dict[str, Any]]] = []
@@ -197,8 +198,10 @@ def sweep(
                     if row and expected is not None and records.first_verdicts(row[0]) != expected[question.id]:
                         raise StepFailed("verdicts_differ")
                 except StepFailed as error:
+                    failure = Failure(question.id, step, str(error))
+                    note(failure)
                     if tries[question.id] == TRIES:
-                        failures.append(Failure(question.id, step, str(error)))
+                        failures.append(failure)
                         pending.popleft()
                     break
                 pending.popleft()
@@ -218,11 +221,18 @@ def run_shard(questions: Sequence[Question], work: Path, launch: Launch, proxy: 
         raise ValueError("a question id appears twice")
     (work / "shard.json").unlink(missing_ok=True)
     work.mkdir(parents=True, exist_ok=True)
+    tries = work / "tries.jsonl"
+    tries.touch()
+
+    def note(failure: Failure) -> None:
+        with tries.open("a", encoding="utf-8", newline="\n") as out:
+            out.write(json.dumps(vars(failure)) + "\n")
+
     left = list(questions)
     failures: list[Failure] = []
     expected: dict[str, list[tuple[int, str]]] | None = None
     for step in (DRAFT, *ARMS):
-        rows, failed = sweep(step, left, launch, proxy, expected)
+        rows, failed = sweep(step, left, launch, proxy, note, expected)
         if step != DRAFT and expected is None:
             expected = {record["question"]: records.first_verdicts(record) for record, _ in rows}
         failures += failed
@@ -231,7 +241,11 @@ def run_shard(questions: Sequence[Question], work: Path, launch: Launch, proxy: 
         if step != DRAFT:
             _lines(work / f"records-{step}.jsonl", [record for record, _ in rows])
             _lines(work / f"texts-{step}.jsonl", [texts for _, texts in rows])
-    shard = {"questions": [q.id for q in questions], "failures": [vars(f) for f in failures]}
+    shard = {
+        "questions": [q.id for q in questions],
+        "failures": [vars(f) for f in failures],
+        "tries": [json.loads(line) for line in tries.read_text(encoding="utf-8").splitlines()],
+    }
     (work / "shard.json").write_text(json.dumps(shard), encoding="utf-8")
 
 
@@ -245,9 +259,11 @@ def settle(
 ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
     asked: list[str] = []
     first: dict[str, Failure] = {}
+    tries: Counter[str] = Counter()
     for shard in shards:
         stored = json.loads((shard / "shard.json").read_text(encoding="utf-8"))
         asked += stored["questions"]
+        tries.update(f"{row['step']}:{row['reason']}" for row in stored["tries"])
         for row in stored["failures"]:
             first.setdefault(row["question"], Failure(**row))
     if len(set(asked)) != len(asked):
@@ -262,6 +278,7 @@ def settle(
         "removed": len(first),
         "void": void(len(first), len(asked)),
         "failures": dict(sorted(reasons.items())),
+        "failed_tries": dict(sorted(tries.items())),
     }
     if summary["void"]:
         return summary, {}
