@@ -13,7 +13,7 @@ Power is the chance that the lower bound is above 0. The value in brackets is th
 | `gliner2-fastino` and `nvidia-gliner-pii`, the preregistered pair | 0.0205 | 33% (33%) | 52% (52%) | 70% (70%) | measured, [`power-sensitivity.json`](../../benchmarks/results/pii/validation/power-sensitivity.json), run 50832227319 at commit ff80d68 |
 | Prototype engine and `gliner2-fastino` | 0.0133 | 60% (49%) | 86% (77%) | 97% (94%) | estimate, [design](../plans/2026-12-22-stage-3-design.md) section 2 |
 
-The second row is an estimate because it comes from a Python prototype with a 32-bit tagger, not from the engine that will be scored, and its predictions are not committed. The first row is the only measured one.
+The second row is an estimate because it comes from a Python prototype with a 32-bit tagger, not from the engine that will be scored, and its predictions are not committed. The first row is the measured one. The requirement is missed on both rows, and nothing in this addendum relies on the second.
 
 A larger G does not help, because TAB sets the limit. For the preregistered pair the standard error is 0.0045 on the G half alone and 0.0407 on the TAB half alone, and power at 0.03 stays at 33% with 1,260, 5,040 or 20,000 G documents (same file). TAB test has 127 documents and cannot be enlarged. G stays at 1,400 documents.
 
@@ -27,6 +27,6 @@ The value was chosen after seeing prototype results on validation at 0.30, 0.50,
 
 ## What does not change
 
-The primary metric, the superiority rule, every floor, the rivals and their stored settings, the test sets, the seed and the number of runs stay as preregistered. There is one scored run. A miss is published as a miss, and a second attempt needs a new test seed and a new preregistration.
+The primary metric, the superiority rule, every floor, the rivals and their stored settings, the test sets, the seed and the number of runs stay as preregistered. There is one scored run. A miss is published as a miss, and a second attempt needs a new test seed, a new preregistration and the first result beside it.
 
 No test data is generated before this file is reviewed and merged.

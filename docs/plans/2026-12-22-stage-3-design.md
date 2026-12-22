@@ -242,9 +242,9 @@ On the 887 TAB train documents outside the validation sample, the rules without 
 
 Decided on 2026-12-22.
 
-1. **Where the int8 file lives.** Approved: one public Hugging Face repository under the project's account. `lumen pull` needs a public URL, and the model's author publishes no int8 file under 200 MB. The repository holds only the converted tagger that section 5.1 picks, its tokenizer and config, the upstream licence and attribution, the pinned upstream revision, the conversion recipe and SHA-256 hashes. It holds nothing trained by Lumen and no dataset text. The upload waits until the CI measurements have picked the model and its licence is verified. Lumen pins the repository revision and the hash. Until then the engine works from a local folder and ships in rules-only mode.
+1. **Where the int8 file lives.** Approved: one public Hugging Face repository under the project's account. `lumen pull` needs a public URL, and the model's author publishes no int8 file under 200 MB. The repository holds only the converted tagger that section 5.1 picks, its tokenizer and config, the upstream licence and attribution, the pinned upstream revision, the conversion recipe and SHA-256 hashes. It holds nothing trained by Lumen, no dataset text and no private files. The upload waits until the CI measurements have picked the model and its licence is verified. Lumen pins the repository revision and the hash. Until then the engine works from a local folder and ships in rules-only mode.
 2. **The fixed threshold.** A threshold fixed at 0.80 counts as "the same three freedoms or fewer", because nothing is fitted.
-3. **Power.** The preregistration asks for 80% power at a true difference of 0.03 before the run. It is 60% for this pair (49% with the +0.03 point condition, both prototype), and TAB cannot be enlarged. The one scored run goes ahead despite the shortfall.
+3. **Power.** The preregistration asks for 80% power at a true difference of 0.03 before the run. It is 33% for the preregistered pair (committed). For the engine and the best rival it is 60%, or 49% with the +0.03 point condition (both prototype). TAB cannot be enlarged. The one scored run goes ahead despite the shortfall.
 
 Decisions 2 and 3 are recorded in [addendum 1](../prereg/2026-12-22-redaction-addendum-1.md). It must be reviewed and merged before any test data is generated.
 
