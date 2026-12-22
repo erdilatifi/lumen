@@ -3609,13 +3609,18 @@ async fn frame(stream: &mut BodyDataStream) -> Option<String> {
 }
 
 async fn event(stream: &mut BodyDataStream) -> Value {
-    loop {
-        let frame = frame(stream).await.expect("the stream ended");
-        if let Some(data) = sse_events(frame.as_bytes()).pop() {
-            assert!(frame.starts_with(&format!("event: {}\n", data["type"].as_str().unwrap())));
-            return data;
+    let next = async {
+        loop {
+            let frame = frame(stream).await.expect("the stream ended");
+            if let Some(data) = sse_events(frame.as_bytes()).pop() {
+                assert!(frame.starts_with(&format!("event: {}\n", data["type"].as_str().unwrap())));
+                return data;
+            }
         }
-    }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(60), next)
+        .await
+        .expect("no event arrived")
 }
 
 async fn resync(stream: &mut BodyDataStream) {
