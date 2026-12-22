@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
 
         _write(outside_repository(args.out), inputs(args.shards))
     else:
-        rows = [json.loads(line) for line in args.inputs.read_text(encoding="utf-8").splitlines() if line.strip()]
+        rows = [json.loads(line) for line in args.inputs.read_text(encoding="utf-8").split("\n") if line.strip()]
         scores, failures = score_rows(rows, load(args.cache))
         _write(args.failures, failures)
         print(json.dumps({"scored": len(scores), "failed": len(failures), "sha256": _write(args.out, scores)}))

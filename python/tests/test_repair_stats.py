@@ -232,6 +232,13 @@ def test_every_sentence_the_judge_must_score_has_its_passages_and_neighbours(
     assert repair.before is not None and repair.after is None and repair.text == "It holds 512 entries [S1]."
 
 
+def test_unicode_line_separators_inside_a_text_do_not_split_its_row(tmp_path: Path) -> None:
+    rows = [{"text": "one\u2028two\u0085three\u2029four"}, {"text": "five"}]
+    path = tmp_path / "rows.jsonl"
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8", newline="\n")
+    assert units.read_lines(path) == rows
+
+
 def test_the_sheet_hides_its_origin_and_takes_no_blank_item(tmp_path: Path, generator: Generator) -> None:
     folder, scores, _ = shard(tmp_path, generator, 4)
     lines = (folder / "records-quote.jsonl").read_text(encoding="utf-8").splitlines()
