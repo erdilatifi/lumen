@@ -42,7 +42,7 @@ The preregistration of the hardware tiers says that Linux is the record and a lo
 | Figure of one pass | for each document, time divided by characters; then the 95th percentile, computed as before |
 | Software | ONNX Runtime 1.32.0 and `tokenizers` 0.23.3 from `uv.lock`, CPU provider |
 | Threads | 2 for ONNX Runtime |
-| Program | `python/lumen_lab/pii/tagger_timing.py` at the commit that adds this file |
+| Program | `python/lumen_lab/pii/tagger_timing.py` at the last commit before the timing, which is named beside the result |
 
 **Threads.** Two, as in the counted run, so that the processor and its system are what changes. The script of run 50991026899 set no number. ONNX Runtime then uses one thread per [physical core](https://onnxruntime.ai/docs/performance/tune-performance/threading.html). The run recorded 4 logical CPUs and not the number of physical cores. Two is the likely number, because the EPYC 7763 runs two threads per core, but the log does not prove it. Where it cannot be proved, the rule is two. Two is also what Lumen gives ONNX Runtime on a 4-CPU machine (`CpuBudget::split(4)` in `crates/lumen-models/src/cpu.rs`). One detail differs: with a number set, the runtime does not pin its threads to cores.
 
