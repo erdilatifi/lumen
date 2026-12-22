@@ -1966,6 +1966,7 @@ dependencies = [
  "serde_yaml_ng",
  "sha2 0.11.1",
  "thiserror",
+ "unicode-normalization",
  "unicode-segmentation",
  "utoipa",
 ]
@@ -2110,7 +2111,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "thiserror",
- "unicode-normalization",
  "utoipa",
 ]
 

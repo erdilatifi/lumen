@@ -2,6 +2,7 @@ pub mod abstain;
 pub mod config;
 pub mod error;
 pub mod events;
+pub mod fold;
 pub mod fusion;
 pub mod injection;
 pub mod lexical;
