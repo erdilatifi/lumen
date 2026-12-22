@@ -28,6 +28,7 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
 | `learning.adapter` | `true` or `false` | `LUMEN_LEARNING_ADAPTER` |
 | `learning.explore` | `true` or `false` | `LUMEN_LEARNING_EXPLORE` |
+| `learning.display` | `true` or `false` | `LUMEN_LEARNING_DISPLAY` |
 | `learning.retention_days` | integer 0 to 36500 | `LUMEN_LEARNING_RETENTION_DAYS` |
 | `proxy.collections` | quoted comma list | `LUMEN_PROXY_COLLECTIONS` |
 | `proxy.max_passages` | integer 1 to 256 | `LUMEN_PROXY_MAX_PASSAGES` |
@@ -141,6 +142,7 @@ No labeller carries more than 25% of the label weight of a set that a learner fi
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |
+| `LUMEN_LEARNING_DISPLAY` | off | `1` or `true` adds the chance that a claim is supported to traces, as a whole percentage from 1 to 99, for collections with enough audit labels. It changes no verdict. |
 | `LUMEN_LEARNING_ADAPTER` | off | `1` or `true` opts this deployment into local adapter training; without it `lumen learn export` refuses. |
 | `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |
 | `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly run off. |

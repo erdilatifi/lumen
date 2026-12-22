@@ -19,10 +19,10 @@ mod vector;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use artefacts::{
-    BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayFit, Displayed, HoldoutRead, Interval,
-    LearnEvent, LearnReport, LearnSettings, LearnStatus, LoopRecipe, NewArtefact, RECIPE,
-    RECIPE_FORMAT, ReliabilityBin, SHADOW_CLAIMS, SHADOW_DAYS, ScopeStatus, StoredArtefact,
-    THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
+    BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
+    Displayed, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
+    LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, ReliabilityBin, SHADOW_CLAIMS, SHADOW_DAYS,
+    ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use forget::Forgotten;
