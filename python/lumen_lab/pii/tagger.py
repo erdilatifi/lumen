@@ -83,7 +83,7 @@ def softmax(logits: NDArray[Any]) -> NDArray[np.float64]:
 
 
 class Tagger:
-    def __init__(self, folder: Path, model: Path | None = None) -> None:
+    def __init__(self, folder: Path, model: Path | None = None, threads: int | None = None) -> None:
         import onnxruntime
         import tokenizers
 
@@ -91,8 +91,11 @@ class Tagger:
         self.tokenizer = tokenizers.Tokenizer.from_file(str(folder / "tokenizer.json"))
         self.tokenizer.no_padding()
         self.tokenizer.no_truncation()
+        options = onnxruntime.SessionOptions()
+        if threads is not None:
+            options.intra_op_num_threads = threads
         self.session = onnxruntime.InferenceSession(
-            str(model or folder / "model.onnx"), providers=["CPUExecutionProvider"]
+            str(model or folder / "model.onnx"), options, providers=["CPUExecutionProvider"]
         )
         width = self.session.get_outputs()[0].shape[-1]
         if width != len(self.labels):
@@ -141,9 +144,9 @@ def agreement(one: Sequence[Sequence[Found]], other: Sequence[Sequence[Found]], 
     }
 
 
-def tag(name: str, folder: Path, rows: Sequence[dict[str, str]]) -> dict[str, Any]:
+def tag(name: str, folder: Path, rows: Sequence[dict[str, str]], threads: int | None = None) -> dict[str, Any]:
     size = (folder / "model.onnx").stat().st_size / 1e6
-    tagger = Tagger(folder)
+    tagger = Tagger(folder, threads=threads)
     tagger("Warm up with Jane Doe at jane@example.com.")
     docs = {}
     for row in rows:
