@@ -307,3 +307,57 @@ The pipeline now releases a trusted label to the arms only while no labeller car
 - S7 `head`, five seeds: the largest labeller share of every H5 run is 0.077, 0.071, 0.078, 0.070 and 0.069 (the C15 bar is 0.25). The H5 labels differ in two seeds (4925 to 4923, 5285 to 5256); the verdicts of H2, H3, H5 and H9 are unchanged (fail, fail, fail, pass). The mean BAcc of `l1+l3` in H5 reads 61.6 against 57.5 recorded; the label sets differ in two seeds only, so most of that gap is not explained by the cap, and it was not investigated further. The H5 bar (no collection-seed over the risk cap and `l1+l3` at least `none`) is failed in both runs.
 
 The committed result files are not replaced; this section is the record.
+
+## Stage 7b: H2 and H5 with the whole document as input
+
+Run 50932636902 (`learnsim-linux`, job `s7b`, commit 8826f41, dispatched from `main`), rules from `docs/prereg/2026-12-21-stage-7b-full-inputs.md` and its addendum 1, both committed before the run. It repeats H2 and H5 of the S7 section above (log rows `E0012` and `E0014`) with one planned change: every part of each document reaches the model, in windows of at most 512 tokens. The labeller cap, added to the pipeline after that run, also applies. The files in `linux-s7b/` are the run's artifact, unchanged; the `prereg` field in `summary.json` names the older `2026-12-15-learn-sim.md`, which the file above adds to. They hold scores, labels and verdicts per claim, and no text. All numbers in this section are measured in this run unless another run is named.
+
+```
+lumen-lab learnsim s7b --seeds 0 1 2 3 4 --base base --out ../benchmarks/results/learnsim/linux-s7b
+```
+
+**H2 is a tie, which is not a win. H5 is a loss. Neither passes.** The log row is `E0026`, `rejected`. `s7b.recompute` over `items.jsonl` gives the same numbers as `summary.json`.
+
+| Hypothesis | Measured | Bar | Verdict |
+| --- | --- | --- | --- |
+| H2 | `l1+l3` minus `l1-base` = -1.06 BAcc points, gain p 0.720, loss p 0.281 | at least 1.0 and gain p below 0.025 | **tie** |
+| H5 | 55 of 55 collection-seeds above the 0.05 risk cap (largest 0.857) | none above 0.05, and mean BAcc at least `none` | **loss** |
+
+| Arm | H2 mean eval BAcc | H5 mean eval BAcc | H5 collection-seeds above 0.05 | H5 largest risk |
+| --- | --- | --- | --- | --- |
+| `none` (the shipped verdicts) | 69.11 | 69.11 | 43 of 55 | 0.577 |
+| `l1-recorded` | 69.11 | 69.11 | 43 of 55 | 0.577 |
+| `l1-base` (untrained head, full inputs) | 55.59 | 55.60 | 32 of 55 | 1.000 |
+| `l3` (trained head, full inputs) | 54.58 | 54.03 | 55 of 55 | 0.857 |
+| `l1+l3` | 54.53 | 54.24 | 55 of 55 | 0.857 |
+
+H2 difference per collection, mean over 5 seeds (the 11 units of the sign-flip test):
+
+| Collection | `l1+l3` minus `l1-base` |
+| --- | --- |
+| AggreFact-CNN | -2.04 |
+| AggreFact-XSum | +7.62 |
+| ClaimVerify | +2.33 |
+| ExpertQA | -1.20 |
+| FactCheck-GPT | -1.64 |
+| Lfqa | +4.39 |
+| RAGTruth | -6.27 |
+| Reveal | -13.60 |
+| TofuEval-MediaS | -0.49 |
+| TofuEval-MeetB | -1.18 |
+| Wice | +0.45 |
+
+- `l1+l3` is 14.57 points below `l1-recorded` in H2 (reported, no bar). Full inputs did not bring the adapter arm near the shipped verdicts.
+- **The H2 rival is weak.** `l1-base` scores 55.59 against 69.11 for the shipped verdicts, so even a win over it would not have made the adapter arm useful.
+- **Memory:** the peak was 2.076e9 bytes, above the 2.0e9 limit. Over the limit neither hypothesis can be a win. No verdict changed because of it: H2 and H5 do not meet their bars at any memory use.
+- **Power is low.** The preregistration puts the chance of a win at 0.10 for a true gain of 1 point and 0.45 for 3 points, so the H2 tie is weak evidence against a small gain.
+- All 9585 claims left enough room for the document. They make 20711 windows, at most 63 for one claim. Trusted labels per seed: 4256 to 4978 in H2 and 4923 to 5339 in H5.
+- **Against the one-window runs** (cited as the preregistration asks; no test was run between runs). Run 49890512010 is `linux-s7.json`; run 49995409362 is `linux-s7-cap-rehearsal.json`, the file `linux-s7.json` of its artifact `learnsim-s7-head`, unchanged and renamed here. That run had the labeller cap, and it also trained with a rehearsal pack and a Fisher file, which the other two runs did not use.
+
+| Run | Input and training | H2 `l1+l3` minus `l1-base` | H2 `l1+l3` | H2 `l1-base` | H5 `l1+l3` above 0.05 |
+| --- | --- | --- | --- | --- | --- |
+| 49890512010 | one window, no cap, no rehearsal | -2.62 | 56.13 | 58.75 | 54 of 55 |
+| 49995409362 | one window, cap, rehearsal pack and Fisher file | +0.84 | 59.59 | 58.75 | 54 of 55 |
+| 50932636902 | full document, cap, no rehearsal | -1.06 | 54.53 | 55.59 | 55 of 55 |
+
+Both arms that use the base checker score lower on full inputs than on one window. The cause was not measured. No pair of these runs differs in the input alone. The two one-window runs differ from each other by 3.46 points in H2, with the same number of trusted labels in four of five seeds; the cap, the rehearsal and other changes between the runs were not separated. So the table does not show what the longer input does.

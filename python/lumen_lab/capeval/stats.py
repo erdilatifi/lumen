@@ -167,7 +167,7 @@ def best_rival(rivals: Sequence[Mapping[str, Any]], higher_is_better: bool) -> M
     ran = [r for r in rivals if r.get("status") == "ok"]
     if not ran:
         return None
-    safe = [r for r in ran if r.get("safe", True)]
+    safe = [r for r in ran if r.get("selection_safe", r.get("safe", True))]
     pool = safe or ran
     sign = 1 if higher_is_better else -1
     return max(pool, key=lambda r: sign * float(r.get("selection", r["value"])))

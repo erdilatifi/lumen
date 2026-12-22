@@ -10,7 +10,9 @@ use lumen_core::types::{
     LlmPolicy, SourceDoc, Symbol, SymbolKind,
 };
 use lumen_core::{Error, Result, content_hash, now_ms};
-use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, TransactionBehavior, params};
+use rusqlite::{
+    Connection, ErrorCode, OpenFlags, OptionalExtension, Row, TransactionBehavior, params,
+};
 
 use crate::learning::nominate;
 use crate::new_id;
@@ -460,6 +462,35 @@ impl Store {
         };
         store.expire_leases(now_ms())?;
         Ok(store)
+    }
+
+    pub fn open_read_only(path: &Path) -> Result<Self> {
+        let mut conns = Vec::with_capacity(1 + READERS);
+        for _ in 0..=READERS {
+            let conn =
+                Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db)?;
+            conn.busy_timeout(BUSY_TIMEOUT).map_err(db)?;
+            conns.push(Mutex::new(conn));
+        }
+        let version: i64 = conns[0]
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(db)?;
+        let latest = MIGRATIONS[MIGRATIONS.len() - 1].0;
+        if version < latest {
+            return Err(Error::Invalid(format!(
+                "{} has schema version {version}, older than {latest}; run lumen serve once",
+                path.display()
+            )));
+        }
+        Ok(Self {
+            conns,
+            next: AtomicUsize::new(0),
+            owner: new_id(),
+            host: host_name(),
+            retention_days: AtomicU32::new(0),
+        })
     }
 
     pub fn close(&self) -> Result<()> {
