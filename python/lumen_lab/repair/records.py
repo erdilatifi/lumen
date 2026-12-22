@@ -75,6 +75,26 @@ def _repairs(done: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _lost_a_reply(repairs: Sequence[dict[str, Any]], calls: Sequence[Call]) -> bool:
+    lost = [sum(a["rejected"] == "generator_failed" for a in r["attempts"]) for r in repairs]
+    if not any(lost):
+        return False
+    rewrites = [c for c in calls if c.kind == "rewrite"]
+    if len(rewrites) != sum(r["generator_calls"] for r in repairs):
+        return True
+    start = 0
+    for repair, count in zip(repairs, lost, strict=True):
+        end = start + repair["generator_calls"]
+        if count > sum(c.cut for c in rewrites[start:end]):
+            return True
+        start = end
+    return False
+
+
+def first_verdicts(record: dict[str, Any]) -> list[tuple[int, str]]:
+    return [(s["sentence"], s["verdict"]) for s in record["sentences"]]
+
+
 def split(
     question: str, arm: str, events: Sequence[dict[str, Any]], calls: Sequence[Call], failures: Sequence[str]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -89,8 +109,7 @@ def split(
     if indexes != sorted(c["sentence_index"] for c in _of(events, "citation")) or len(set(indexes)) != len(indexes):
         raise StepFailed("unchecked_sentence")
     repairs = _repairs(done)
-    unanswered = sum(a["rejected"] == "generator_failed" for r in repairs for a in r["attempts"])
-    if unanswered > sum(c.kind == "rewrite" and c.cut for c in calls):
+    if _lost_a_reply(repairs, calls):
         raise StepFailed("generator_failed")
     repaired = {r["sentence"] for r in repairs if r["outcome"] == "repaired"}
     unsupported = {c["sentence_index"] for c in claims if c["verdict"] != "supported"}

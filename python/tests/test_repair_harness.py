@@ -1,5 +1,7 @@
 import json
+import sys
 import threading
+import traceback
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
@@ -13,7 +15,20 @@ import yaml
 
 from lumen_lab.paths import ROOT
 from lumen_lab.repair import arms, records
-from lumen_lab.repair.arms import ARMS, DRAFT, Failure, Question, run_shard, settle, sweep, void
+from lumen_lab.repair.arms import (
+    ARMS,
+    DRAFT,
+    Failure,
+    Question,
+    ServerUnusable,
+    Setup,
+    confirm_checker,
+    launcher,
+    run_shard,
+    settle,
+    sweep,
+    void,
+)
 from lumen_lab.repair.proxy import Call, ReplayProxy
 from lumen_lab.repair.records import StepFailed, split
 from lumen_lab.repair.store import FIXED_CODE, REWRITE_PREFIX, ReplyStore, read_request
@@ -47,7 +62,7 @@ def rewrite_body(code: str, sentence: str = "It holds 9.") -> dict[str, Any]:
 class Generator:
     def __init__(self) -> None:
         self.seen: list[dict[str, Any]] = []
-        self.text = "It holds 512 entries [S1]."
+        self.text: str | None = "It holds 512 entries [S1]."
         self.finish = "stop"
         self.failing = 0
         outer = self
@@ -145,6 +160,15 @@ def test_a_failed_or_cut_reply_is_not_stored(tmp_path: Path, generator: Generato
         assert '"finish_reason": "length"' in call(proxy, rewrite_body(CODES[0])).text
         calls, failures = proxy.take()
     assert calls[0].cut and failures == []
+
+
+def test_a_reply_without_text_is_a_failure_and_is_not_stored(tmp_path: Path, generator: Generator) -> None:
+    generator.text = None
+    with ReplayProxy(ReplyStore(tmp_path / "r.jsonl"), generator.url) as proxy:
+        proxy.record_drafts = True
+        for body in (draft_body(), rewrite_body(CODES[0])):
+            assert call(proxy, body).status_code == 424
+        assert proxy.take() == ([], ["generator_failed"] * 2) and proxy.store.replies == {}
 
 
 @pytest.mark.parametrize("ms", [None, "12", True, -1, float("nan")])
@@ -286,10 +310,84 @@ def test_a_rewrite_that_failed_unseen_is_a_failure_and_a_cut_one_is_a_result() -
     assert record["calls"][0]["cut"] and record["repairs"][0]["outcome"] == "discarded"
 
 
+def attempt(index: int, reason: str, calls: int = 1) -> dict[str, Any]:
+    made = repair(index, None, 5.0, "rewrite") | {"generator_calls": calls}
+    made["attempts"][0]["rejected"] = reason
+    return made
+
+
+def test_a_cut_reply_explains_only_its_own_attempt() -> None:
+    whole = Call("rewrite", "k", 5.0, 1, 1, False, False)
+    cut = replace(whole, cut=True)
+    events = answered(["unsupported"] * 2 + ["supported"], [attempt(0, "generator_failed"), attempt(1, "timeout")])
+    for calls in ([whole, cut], [cut], []):
+        with pytest.raises(StepFailed, match="generator_failed"):
+            split("q", "rewrite", events, calls, [])
+    assert split("q", "rewrite", events, [cut, whole], [])[0]["repairs"][1]["attempts"][0]["rejected"] == "timeout"
+
+
+def test_a_spent_budget_is_a_result_unless_its_request_failed() -> None:
+    events = answered(["unsupported", "supported"], [attempt(0, "timeout")])
+    cut = Call("rewrite", "k", 5.0, 1, 1, False, True)
+    for calls in ([], [cut], [replace(cut, cut=False)]):
+        assert split("q", "both", events, calls, [])[0]["repairs"][0]["outcome"] == "discarded"
+    with pytest.raises(StepFailed, match="generator_failed"):
+        split("q", "both", events, [], ["generator_failed"])
+
+
+class Checker:
+    def __init__(self, report: Any) -> None:
+        self.report = report
+
+    def post(self, path: str, body: Any) -> Any:
+        assert path == "/v1/verify" and body["answer"] not in body["passages"][0]
+        if isinstance(self.report, Exception):
+            raise self.report
+        return self.report
+
+
+def checked_by(backend: str, *scores: float) -> dict[str, Any]:
+    return {"verifier": {"backend": backend}, "sentences": [{"score": s} for s in scores]}
+
+
+def test_a_server_is_used_only_with_its_configured_checker_working() -> None:
+    configs = ROOT / "configs"
+    model = yaml.safe_load((configs / "pipelines" / "default.yaml").read_text(encoding="utf-8"))["verify"]["model"]
+    confirm_checker(Checker(checked_by(model, 0.02)), configs)
+    for report, reason in (
+        (RuntimeError(f"POST /v1/verify -> 503: {SECRET}"), "did not load"),
+        (httpx.ReadTimeout(SECRET), "did not load"),
+        ({"detail": SECRET}, "did not load"),
+        (checked_by("lexical", 0.9), "does not use"),
+        (checked_by(model, 0.0), "no score"),
+        (checked_by(model), "no score"),
+    ):
+        with pytest.raises(ServerUnusable, match=reason) as raised:
+            confirm_checker(Checker(report), configs)
+        assert SECRET not in "".join(traceback.format_exception(raised.value))
+
+
+def test_a_server_that_does_not_start_stops_the_shard_without_showing_its_log(
+    tmp_path: Path, generator: Generator
+) -> None:
+    (tmp_path / "data").mkdir()
+    setup = Setup(Path(sys.executable), tmp_path / "data", tmp_path, "m")
+    with (
+        ReplayProxy(ReplyStore(tmp_path / "r.jsonl"), generator.url) as proxy,
+        pytest.raises(ServerUnusable) as raised,
+    ):
+        run_shard(questions(2), tmp_path / "s", launcher(setup, proxy.url), proxy)
+    assert str(raised.value) == "the server did not start, exit code 2"
+    assert "option" not in "".join(traceback.format_exception(raised.value))
+    with pytest.raises(FileNotFoundError):
+        settle([tmp_path / "s"])
+
+
 class FakeLumen:
     def __init__(self, proxy: ReplayProxy, broken: dict[tuple[str, str], int]) -> None:
         self.proxy = proxy
         self.broken = broken
+        self.unchecked: dict[tuple[str, str], int] = {}
         self.launched: list[str] = []
         self.asked: list[tuple[str, str]] = []
 
@@ -312,7 +410,9 @@ class FakeLumen:
         if self.arm in ("both", "rewrite"):
             code = CODES[self.arm == "both"]
             repaired = [repair(1, said(call(self.proxy, rewrite_body(code, body["query"]))), 5.0, "rewrite")]
-        return answered(["supported", "unsupported"], repaired)
+        silent = self.unchecked.get((self.arm, body["query"]), 0)
+        self.unchecked[(self.arm, body["query"])] = max(0, silent - 1)
+        return answered(["unsupported" if silent else "supported", "unsupported"], repaired)
 
 
 def questions(count: int) -> list[Question]:
@@ -354,6 +454,26 @@ def test_a_question_that_fails_in_one_arm_leaves_every_arm(tmp_path: Path, gener
     assert all("q7" not in {r["question"] for r in kept} and len(kept) == 49 for kept in rows.values())
     summary, rows = settle([tmp_path / "s"], [Failure("q7", "judge", "failed"), Failure("q8", "judge", "failed")])
     assert summary["removed"] == 2 and summary["void"] and rows == {}
+
+
+def test_first_verdicts_that_differ_between_arms_are_tried_again_and_then_removed(
+    tmp_path: Path, generator: Generator
+) -> None:
+    with ReplayProxy(ReplyStore(tmp_path / "r.jsonl"), generator.url) as proxy:
+        lumen = FakeLumen(proxy, {})
+        lumen.unchecked = {("quote", "Question 3?"): 2, ("both", "Question 7?"): 3}
+        run_shard(questions(50), tmp_path / "s", lumen.launch, proxy)
+    assert lumen.launched == [DRAFT, "drop", *["quote"] * 3, *["both"] * 4, "rewrite"]
+    summary, rows = settle([tmp_path / "s"])
+    assert summary["failures"] == {"both:verdicts_differ": 1} and not summary["void"]
+    assert {len(kept) for kept in rows.values()} == {49}
+    path = tmp_path / "s" / "records-quote.jsonl"
+    first, *rest = path.read_text(encoding="utf-8").splitlines()
+    changed = json.loads(first)
+    changed["sentences"][0]["verdict"] = "unsupported"
+    path.write_text("\n".join([json.dumps(changed), *rest]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="same first verdicts"):
+        settle([tmp_path / "s"])
 
 
 def test_the_limit_is_more_than_two_percent() -> None:

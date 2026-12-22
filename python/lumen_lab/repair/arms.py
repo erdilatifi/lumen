@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import tempfile
 from collections import Counter, deque
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +33,15 @@ TRIES = 3
 REMOVED_LIMIT = (2, 100)
 ANSWER_SECONDS = 1800
 PROVIDER = "replay"
+PROBE = {
+    "format": "lumen-verify/0.1",
+    "answer": "At most 64 connections are accepted by the server.",
+    "passages": ["The server listens on port 7700 and accepts at most 64 connections."],
+}
+
+
+class ServerUnusable(RuntimeError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -85,11 +94,25 @@ def environment(configs: Path, models: Path) -> dict[str, str]:
         "LUMEN_CONFIGS_DIR": str(configs),
         "LUMEN_MODELS_DIR": str(models.resolve()),
         "LUMEN_LLM_PROVIDER": PROVIDER,
+        "LUMEN_VERIFY_OPEN": "1",
         "LUMEN_LEARNING_CONSOLIDATE": "0",
         "LUMEN_LEARNING_MEMORY": "0",
         "LUMEN_RATE_PER_MINUTE": "1000000",
         "LUMEN_LATENCY_BUDGET_MS": str(ANSWER_SECONDS * 1000),
     }
+
+
+def confirm_checker(client: Client, configs: Path) -> None:
+    pipeline = yaml.safe_load((configs / "pipelines" / "default.yaml").read_text(encoding="utf-8"))
+    try:
+        report = client.post("/v1/verify", PROBE)
+        served, scores = report["verifier"]["backend"], [s["score"] for s in report["sentences"]]
+    except (httpx.HTTPError, RuntimeError, ValueError, KeyError, TypeError):
+        raise ServerUnusable("the configured checker did not load") from None
+    if served != pipeline["verify"]["model"]:
+        raise ServerUnusable("the server does not use the configured checker")
+    if len(scores) != 1 or not scores[0] > 0:
+        raise ServerUnusable("the checker loads but gives no score")
 
 
 def launcher(setup: Setup, proxy: str) -> Launch:
@@ -108,7 +131,11 @@ def launcher(setup: Setup, proxy: str) -> Launch:
                 )
             client = Lumen(f"http://127.0.0.1:{port}", timeout=ANSWER_SECONDS)
             try:
-                wait(f"http://127.0.0.1:{port}/health", process, log)
+                try:
+                    wait(f"http://127.0.0.1:{port}/health", process, log)
+                except RuntimeError:
+                    raise ServerUnusable(f"the server did not start, exit code {process.poll()}") from None
+                confirm_checker(client, home / "configs")
                 yield client
             finally:
                 client.http.close()
@@ -149,7 +176,11 @@ def ask(
 
 
 def sweep(
-    step: str, questions: Sequence[Question], launch: Launch, proxy: ReplayProxy
+    step: str,
+    questions: Sequence[Question],
+    launch: Launch,
+    proxy: ReplayProxy,
+    expected: Mapping[str, list[tuple[int, str]]] | None = None,
 ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], list[Failure]]:
     rows: list[tuple[dict[str, Any], dict[str, Any]]] = []
     failures: list[Failure] = []
@@ -163,6 +194,8 @@ def sweep(
                 tries[question.id] += 1
                 try:
                     row = ask(client, proxy, question, step)
+                    if row and expected is not None and records.first_verdicts(row[0]) != expected[question.id]:
+                        raise StepFailed("verdicts_differ")
                 except StepFailed as error:
                     if tries[question.id] == TRIES:
                         failures.append(Failure(question.id, step, str(error)))
@@ -187,8 +220,11 @@ def run_shard(questions: Sequence[Question], work: Path, launch: Launch, proxy: 
     work.mkdir(parents=True, exist_ok=True)
     left = list(questions)
     failures: list[Failure] = []
+    expected: dict[str, list[tuple[int, str]]] | None = None
     for step in (DRAFT, *ARMS):
-        rows, failed = sweep(step, left, launch, proxy)
+        rows, failed = sweep(step, left, launch, proxy, expected)
+        if step != DRAFT and expected is None:
+            expected = {record["question"]: records.first_verdicts(record) for record, _ in rows}
         failures += failed
         gone = {f.question for f in failed}
         left = [q for q in left if q.id not in gone]
@@ -246,4 +282,6 @@ def settle(
     for same in zip(*arms.values(), strict=True):
         if len({row["draft_sha256"] for row in same}) != 1:
             raise ValueError(f"{same[0]['question']}: the arms did not get the same draft")
+        if any(records.first_verdicts(row) != records.first_verdicts(same[0]) for row in same):
+            raise ValueError(f"{same[0]['question']}: the arms did not get the same first verdicts")
     return summary, arms

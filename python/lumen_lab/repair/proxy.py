@@ -101,10 +101,13 @@ class ReplayProxy:
             response.raise_for_status()
             value = response.json()
             choice, usage = value["choices"][0], value["usage"]
+            text = choice["message"]["content"]
+            if not isinstance(text, str):
+                raise TypeError("the reply holds no text")
             reply = Reply(
                 request.key,
                 request.kind,
-                request.stored(choice["message"]["content"]),
+                request.stored(text),
                 str(choice["finish_reason"]),
                 (time.monotonic() - started) * 1000,
                 int(usage["prompt_tokens"]),
