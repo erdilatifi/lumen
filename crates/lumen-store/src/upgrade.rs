@@ -16,6 +16,7 @@ const PARTIAL: &str = ".partial";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
+    Waiting,
     Copying(u64),
     Copied,
     Migrated(i64),
@@ -67,6 +68,9 @@ pub(crate) fn run(conn: &Connection, path: &Path) -> Result<()> {
         &Hooks {
             free: &|dir| fs4::available_space(dir),
             at: &|step| match step {
+                Step::Waiting => tracing::info!(
+                    "the database is in use, probably by another Lumen that upgrades it; waiting"
+                ),
                 Step::Copying(bytes) => tracing::info!(
                     "the database needs an upgrade; saving a copy of {} MB first",
                     megabytes(bytes)
@@ -79,7 +83,7 @@ pub(crate) fn run(conn: &Connection, path: &Path) -> Result<()> {
 }
 
 fn run_with(conn: &Connection, path: &Path, hooks: &Hooks) -> Result<()> {
-    let tx = begin(conn)?;
+    let tx = begin(conn, hooks)?;
     let old = version(&tx)?;
     known(old, path)?;
     let copy = if old < LATEST && has_tables(&tx)? {
@@ -100,14 +104,21 @@ fn run_with(conn: &Connection, path: &Path, hooks: &Hooks) -> Result<()> {
     done
 }
 
-fn begin(conn: &Connection) -> Result<Transaction<'_>> {
+fn begin<'a>(conn: &'a Connection, hooks: &Hooks) -> Result<Transaction<'a>> {
     let started = Instant::now();
+    let mut waiting = false;
     loop {
         match Transaction::new_unchecked(conn, TransactionBehavior::Immediate) {
             Err(e)
                 if busy(&e)
                     && started.elapsed() < WAIT_FOR_ANOTHER_UPGRADE
-                    && version(conn)? < LATEST => {}
+                    && version(conn)? < LATEST =>
+            {
+                if !waiting {
+                    waiting = true;
+                    (hooks.at)(Step::Waiting);
+                }
+            }
             done => return done.map_err(db),
         }
     }
@@ -403,6 +414,33 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_that_fails_halfway_is_removed_and_nothing_is_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), 21);
+        let conn = open(&path).unwrap();
+        let root: u16 = conn
+            .query_row(
+                "SELECT rootpage FROM sqlite_master WHERE name = 'collections'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        drop(conn);
+        let mut before = fs::read(&path).unwrap();
+        let end = usize::from(root) * 4096;
+        before[end - 4096..end].fill(0xff);
+        fs::write(&path, &before).unwrap();
+        let steps = RefCell::new(Vec::new());
+        let failed = upgrade_with(&path, PLENTY, &|s| steps.borrow_mut().push(s));
+        let message = failed.unwrap_err().to_string();
+        assert!(message.contains("could not be saved"), "{message}");
+        assert!(message.contains("was not changed"), "{message}");
+        assert_eq!(*steps.borrow(), [Step::Copying(before.len() as u64)]);
+        assert_eq!(copies_of(&path), Vec::<PathBuf>::new());
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
     fn a_damaged_or_wrong_copy_is_not_accepted() {
         let dir = tempfile::tempdir().unwrap();
         let path = older_database(dir.path(), 21);
@@ -510,8 +548,11 @@ mod tests {
                 .unwrap();
             });
             copying.recv().unwrap();
-            Store::open(&path).unwrap();
+            let steps = RefCell::new(Vec::new());
+            upgrade_with(&path, PLENTY, &|s| steps.borrow_mut().push(s)).unwrap();
+            assert_eq!(*steps.borrow(), [Step::Waiting]);
         });
+        assert_eq!(version_of(&path), LATEST);
         assert_eq!(copies_of(&path).len(), 1);
     }
 

@@ -17,7 +17,7 @@ A new version of Lumen may change the layout of `lumen.db`. This happens when a 
 
 - The last 3 copies are kept; older ones are deleted after a successful upgrade. Other files in the folder are not touched.
 - The copy needs free space of about 1.1 times the database plus 64 MB. With less, Lumen stops with a message and changes nothing.
-- A big database takes longer to open this one time. The log shows when the copy starts and its size. Other Lumen processes that open the same database wait for it.
+- A big database takes longer to open this one time. The log shows when the copy starts, its size, and when it is saved; there is no progress in between, and the server answers only after the upgrade. Other Lumen processes that open the same database wait for it and say so in their log after about 5 seconds.
 - A new, empty database makes no copy. Search indexes are not copied, because they can be built again from the database.
 - A database that was last used by a newer Lumen is refused with a message and is not changed.
 
