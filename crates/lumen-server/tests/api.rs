@@ -3719,6 +3719,36 @@ async fn a_job_that_dies_is_announced_as_interrupted() {
 }
 
 #[tokio::test]
+async fn a_job_taken_over_by_another_process_is_announced_as_it_is_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.store.collection("docs").unwrap().unwrap();
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let (job, _) = engine
+        .start_ingest(
+            collection.clone(),
+            engine.pipeline(None).unwrap(),
+            Some("retry"),
+            |_| async move {
+                let _ = released.await;
+                Err(lumen_core::Error::Invalid("too late".into()))
+            },
+        )
+        .unwrap();
+    statuses(&mut window, &job.id, "running").await;
+    let other = lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap();
+    other.expire_leases(i64::MAX).unwrap();
+    let (_, retried) = other
+        .create_job("ingest", Some(&collection.id), Some("retry"))
+        .unwrap();
+    assert!(retried);
+    release.send(()).unwrap();
+    assert_eq!(event(&mut window).await["status"], "queued");
+}
+
+#[tokio::test]
 async fn events_stop_at_the_collections_a_key_may_read() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
@@ -3802,6 +3832,17 @@ async fn a_revoked_key_loses_its_open_stream() {
     let mut window = listen(&engine, Some(&secret)).await;
     resync(&mut window).await;
     engine.store.revoke_api_key(&id).unwrap();
+    engine.events.publish(job_in(None, "after"));
+    assert_eq!(frame(&mut window).await, None);
+}
+
+#[tokio::test]
+async fn a_stream_without_a_key_ends_when_keys_are_required() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    key(&engine, "first", &["*"]);
     engine.events.publish(job_in(None, "after"));
     assert_eq!(frame(&mut window).await, None);
 }

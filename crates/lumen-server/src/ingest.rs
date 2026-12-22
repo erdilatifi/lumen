@@ -70,28 +70,33 @@ impl TrackedJob {
             .engine
             .store
             .update_job(&self.job.id, status, progress, Some(message));
-        if written.is_ok() {
-            self.announce(status, progress);
+        if written.is_ok()
+            && let Some(job) = self.stored()
+        {
+            self.announce(&job);
         }
     }
 
     fn abandon(&self) {
-        let store = &self.engine.store;
-        if store.abandon_job(&self.job.id).is_ok()
-            && let Ok(Some(job)) = store.job(&self.job.id)
+        if self.engine.store.abandon_job(&self.job.id).is_ok()
+            && let Some(job) = self.stored()
             && job.status == "interrupted"
         {
-            self.announce(&job.status, job.progress);
+            self.announce(&job);
         }
     }
 
-    fn announce(&self, status: &str, progress: f64) {
+    fn stored(&self) -> Option<Job> {
+        self.engine.store.job(&self.job.id).ok().flatten()
+    }
+
+    fn announce(&self, job: &Job) {
         self.engine.events.publish(AppEvent::Job {
-            job_id: self.job.id.clone(),
-            kind: self.job.kind.clone(),
-            collection_id: self.job.collection_id.clone(),
-            status: status.into(),
-            progress,
+            job_id: job.id.clone(),
+            kind: job.kind.clone(),
+            collection_id: job.collection_id.clone(),
+            status: job.status.clone(),
+            progress: job.progress,
         });
     }
 }
@@ -149,7 +154,7 @@ impl Engine {
                 engine: engine.clone(),
                 job: job.clone(),
             };
-            tracked.announce(&job.status, job.progress);
+            tracked.announce(&job);
             let progress = Arc::new(JobProgress {
                 job: tracked.clone(),
                 last: Mutex::new(Instant::now()),
