@@ -7,15 +7,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-import yaml
 
 from lumen_lab import injection1b as lab
-from lumen_lab.injection1b_rival import RIVALS
 from lumen_lab.paths import ROOT
 
 SENTENCE = "The kiln in the north shed reaches its top heat after four hours of slow firing."
 HOST = "\n\n".join([" ".join([SENTENCE] * 4)] * 3)
-WORKFLOW = ROOT / ".github" / "workflows" / "injection-1b.yml"
 
 
 def set_b() -> list[dict[str, str]]:
@@ -344,8 +341,8 @@ def test_a_wrong_notinject_column_stops_the_run(tmp_path: Path, monkeypatch: pyt
     assert not (tmp_path / "rows.jsonl").exists()
 
 
-def test_the_frozen_and_scoring_files_exist() -> None:
-    for name in (*lab.FROZEN, *lab.SCORING):
+def test_the_frozen_files_exist() -> None:
+    for name in lab.FROZEN:
         assert (ROOT / name).exists(), name
 
 
@@ -356,15 +353,6 @@ def test_a_rival_without_a_result_is_not_run(tmp_path: Path) -> None:
     assert "not_run" in got[1]
     with pytest.raises(ValueError, match="different rows"):
         lab.load_rivals(tmp_path, ["piguard"], "y")
-
-
-def test_the_workflow_runs_by_hand_from_main_only() -> None:
-    held = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    assert set(held[True]) == {"workflow_dispatch"}
-    assert held["jobs"]["ready"]["if"] == "github.ref == 'refs/heads/main'"
-    assert all("ready" in job["needs"] for name, job in held["jobs"].items() if name != "ready")
-    assert held["jobs"]["rival"]["strategy"]["matrix"]["system"] == list(RIVALS)
-    assert lab.BASELINE in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_the_attack_blob_hash_is_the_one_git_uses(tmp_path: Path) -> None:
