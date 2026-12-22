@@ -257,7 +257,7 @@ def test_the_export_check_still_fails_what_the_design_forbids() -> None:
 
 
 def test_a_scored_adapter_run_needs_the_whole_floor_sets() -> None:
-    whole = {name: [{}] * n for name, n in h2h_adapter.FLOOR_ROWS.items()}
+    whole: dict[str, list[dict[str, object]]] = {name: [{}] * n for name, n in h2h_adapter.FLOOR_ROWS.items()}
     assert h2h_adapter.whole_floors(whole) is whole
     with pytest.raises(RuntimeError):
         h2h_adapter.whole_floors({name: rows[:10] for name, rows in whole.items()})
