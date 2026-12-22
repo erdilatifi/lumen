@@ -1,18 +1,20 @@
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use lumen_core::events::{ClaimCheck, ClaimStatus, Contradiction, EvidenceSpan};
-use lumen_core::types::Verdict;
+use lumen_core::lexical::LexicalVerifier;
+use lumen_core::pack::Source;
+use lumen_core::text::token_count;
+use lumen_core::types::{Chunk, Verdict};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::check::{corpus, skip};
+use crate::check::Checker;
 use crate::claims::{contradiction_cited, guard, strip_citations, unmatched};
 use crate::exact;
 use crate::format::{Passage, Request};
-use crate::language;
 use crate::request::{Limits, VerifyError, prepare};
 use crate::typed::{self, Glossary};
 
@@ -116,7 +118,7 @@ pub fn asks(
     limits: &Limits,
 ) -> Result<Vec<Option<Ask>>, VerifyError> {
     let prepared = prepare(request, limits)?;
-    let english = language::is_english(&request.answer, request.options.language.as_deref());
+    let checkable = checkable(request, limits)?;
     Ok(prepared
         .sentences
         .iter()
@@ -124,7 +126,7 @@ pub fn asks(
         .enumerate()
         .map(|(sentence, (&(start, end), cited))| {
             let claim = strip_citations(&request.answer[start..end]);
-            if skip(english, &claim).is_some() {
+            if !checkable[sentence] {
                 return None;
             }
             let chosen: Vec<&Passage> = prepared
@@ -141,6 +143,18 @@ pub fn asks(
                 cut,
             })
         })
+        .collect())
+}
+
+fn checkable(request: &Request, limits: &Limits) -> Result<Vec<bool>, VerifyError> {
+    let mut plain = request.clone();
+    plain.options.assurance = None;
+    let checker = Checker::new(Arc::new(LexicalVerifier), None);
+    let report = checker.check(&plain, limits)?.report;
+    Ok(report
+        .sentences
+        .iter()
+        .map(|s| s.support().is_some())
         .collect())
 }
 
@@ -320,6 +334,35 @@ fn only_markers(quote: &str) -> bool {
         .any(char::is_alphanumeric)
 }
 
+fn held(passage: &Passage) -> (Source, Chunk) {
+    let end = passage.text.chars().count();
+    let tokens = token_count(&passage.text);
+    let source = Source {
+        tag: passage.id.clone(),
+        document_id: passage.id.clone(),
+        revision: 1,
+        chunk_ids: vec![passage.id.clone()],
+        start: 0,
+        end,
+        text: passage.text.clone(),
+        tokens,
+        score: 1.0,
+    };
+    let chunk = Chunk {
+        id: passage.id.clone(),
+        index_id: "verify".into(),
+        document_id: passage.id.clone(),
+        revision: 1,
+        ordinal: 0,
+        start: 0,
+        end,
+        heading_path: vec![],
+        text: passage.text.clone(),
+        tokens,
+    };
+    (source, chunk)
+}
+
 pub fn refusal(
     claim: &str,
     question: &str,
@@ -327,9 +370,10 @@ pub fn refusal(
     glossary: &Glossary,
     kinds: &[Contradiction],
 ) -> Option<Rule> {
-    let held = corpus(std::slice::from_ref(passage));
+    let (source, chunk) = held(passage);
+    let chunks = HashMap::from([(passage.id.clone(), chunk)]);
     let cited = vec![passage.id.clone()];
-    if contradiction_cited(0, claim, (0, 0), &held.sources, &held.chunks, cited.clone()).is_some() {
+    if contradiction_cited(0, claim, (0, 0), &[source], &chunks, cited.clone()).is_some() {
         return Some(Rule::CitedConflict);
     }
     let check = guard(ClaimCheck {
@@ -540,6 +584,19 @@ mod tests {
             &Limits::default(),
         );
         assert_eq!(thanks.unwrap(), vec![None]);
+        let german = asks(
+            &request(
+                "Die alte Brücke ist im Jahr 1932 für den Verkehr und die Züge freigegeben worden.",
+                &[PASSAGE],
+            ),
+            &HashMap::new(),
+            &Limits::default(),
+        );
+        assert_eq!(german.unwrap(), vec![None]);
+        let mut high = request(CLAIM, &[PASSAGE]);
+        high.options.assurance = Some("high".into());
+        let asked = asks(&high, &HashMap::new(), &Limits::default()).unwrap();
+        assert!(asked[0].is_some());
     }
 
     #[test]

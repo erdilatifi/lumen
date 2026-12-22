@@ -69,9 +69,9 @@ struct Sentence {
     skipped: Option<Reason>,
 }
 
-pub(crate) struct Corpus {
-    pub(crate) sources: Vec<Source>,
-    pub(crate) chunks: HashMap<String, Chunk>,
+struct Corpus {
+    sources: Vec<Source>,
+    chunks: HashMap<String, Chunk>,
 }
 
 impl Checker {
@@ -416,7 +416,7 @@ fn exact_evidence(occurrence: &exact::Occurrence, passage: &Passage) -> Evidence
     }
 }
 
-pub(crate) fn skip(english: bool, claim: &str) -> Option<Reason> {
+fn skip(english: bool, claim: &str) -> Option<Reason> {
     if !english {
         Some(Reason::UnsupportedLanguage)
     } else if !checkable(claim) {
@@ -515,7 +515,7 @@ fn judge(
     })
 }
 
-pub(crate) fn corpus(passages: &[Passage]) -> Corpus {
+fn corpus(passages: &[Passage]) -> Corpus {
     let mut sources = Vec::with_capacity(passages.len());
     let mut chunks = HashMap::with_capacity(passages.len());
     for (ordinal, passage) in passages.iter().enumerate() {
