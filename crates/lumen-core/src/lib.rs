@@ -10,6 +10,7 @@ pub mod pack;
 pub mod question;
 pub mod remap;
 pub mod span;
+pub mod suspects;
 pub mod temporal;
 pub mod text;
 pub mod traits;

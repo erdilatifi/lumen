@@ -127,3 +127,89 @@ pub fn plain(text: &str) -> String {
         .map(latin)
         .collect()
 }
+
+const DOUBLED: [&str; 9] = ["bb", "dd", "ff", "gg", "mm", "nn", "pp", "rr", "tt"];
+
+pub fn root(word: &str) -> String {
+    let mut word = word.to_lowercase();
+    if !word.is_ascii() {
+        return word;
+    }
+    if word.len() > 4 && word.ends_with("ies") {
+        word.truncate(word.len() - 3);
+        word.push('y');
+        return word;
+    }
+    if word.len() > 4
+        && ["sses", "xes", "zes", "ches", "shes"]
+            .iter()
+            .any(|end| word.ends_with(end))
+    {
+        word.truncate(word.len() - 2);
+        return word;
+    }
+    if word.len() > 3
+        && word.ends_with('s')
+        && !["ss", "us", "is"].iter().any(|end| word.ends_with(end))
+    {
+        word.pop();
+    }
+    let inflected = ["ing", "ed"].iter().find_map(|suffix| {
+        word.strip_suffix(suffix)
+            .filter(|kept| kept.len() >= 3 && kept.contains(['a', 'e', 'i', 'o', 'u', 'y']))
+            .map(str::len)
+    });
+    if let Some(kept) = inflected {
+        word.truncate(kept);
+        if kept > 3 && DOUBLED.iter().any(|pair| word.ends_with(pair)) {
+            word.pop();
+        }
+    }
+    if word.len() > 3 && word.ends_with('e') {
+        word.pop();
+    }
+    word
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inflections_of_a_word_share_a_root() {
+        for family in [
+            &["search", "searches", "searched", "searching"][..],
+            &["class", "classes"],
+            &["glass", "glasses"],
+            &["match", "matches", "matching"],
+            &["size", "sizes", "sized"],
+            &["box", "boxes"],
+            &["query", "queries"],
+            &["cache", "caches", "cached", "caching"],
+            &["plan", "plans", "planned", "planning"],
+            &["add", "adds", "added", "adding"],
+            &["delete", "deletes", "deleted"],
+            &["house", "houses"],
+            &["status", "statuses"],
+        ] {
+            let roots: Vec<String> = family.iter().map(|w| root(w)).collect();
+            assert!(
+                roots.windows(2).all(|w| w[0] == w[1]),
+                "{family:?} {roots:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn different_words_keep_different_roots() {
+        for (a, b) in [
+            ("class", "claim"),
+            ("glass", "glad"),
+            ("analysis", "analyst"),
+        ] {
+            assert_ne!(root(a), root(b));
+        }
+        assert_eq!(root("Ссылки"), "ссылки");
+        assert_eq!(root("30"), "30");
+    }
+}

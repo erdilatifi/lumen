@@ -30,8 +30,12 @@ pub fn token_ranges(text: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
+pub fn written_words(text: &str) -> impl Iterator<Item = &str> {
+    WORD.find_iter(text).map(|m| m.as_str())
+}
+
 pub fn words(text: &str) -> impl Iterator<Item = String> + '_ {
-    WORD.find_iter(text).map(|m| m.as_str().to_lowercase())
+    written_words(text).map(str::to_lowercase)
 }
 
 pub fn is_content_word(word: &str) -> bool {
