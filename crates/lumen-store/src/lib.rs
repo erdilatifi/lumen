@@ -35,8 +35,8 @@ pub use learning::*;
 pub use lumen_stats::influence::{Capped, MAX_LABELLER_SHARE};
 pub use lumen_stats::labels::{BANDS, band_of_score};
 pub use memory::{
-    ContradictionPair, MemoryGate, MemoryHit, NearPending, Probe, ProbeSource, RoutedCounts,
-    remember,
+    Abstentions, ContradictionPair, FailureCounts, MemoryGate, MemoryHit, NearPending, Probe,
+    ProbeSource, RejectedClaims, RoutedCounts, RoutedTargets, remember,
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};

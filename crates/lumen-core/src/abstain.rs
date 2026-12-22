@@ -97,6 +97,21 @@ pub enum AbstainReason {
 }
 
 impl AbstainReason {
+    pub fn all() -> impl Iterator<Item = Self> {
+        std::iter::successors(Some(Self::WeakRetrieval), |reason| reason.next())
+    }
+
+    fn next(self) -> Option<Self> {
+        match self {
+            Self::WeakRetrieval => Some(Self::UnsupportedAnswer),
+            Self::UnsupportedAnswer => Some(Self::NoEvidence),
+            Self::NoEvidence => Some(Self::UnmentionedTerm),
+            Self::UnmentionedTerm => Some(Self::OffTopic),
+            Self::OffTopic => Some(Self::MissingSlot),
+            Self::MissingSlot => None,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::WeakRetrieval => "weak_retrieval",

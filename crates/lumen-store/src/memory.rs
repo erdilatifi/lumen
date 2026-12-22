@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lumen_core::Result;
+use lumen_core::abstain::AbstainReason;
 use lumen_stats::memory::{
     Disagreement, Effect, Entry, Gate, NearFeatures, Shown, Target, apply, cosine, gate,
     near_features, route,
@@ -66,6 +67,38 @@ pub struct RoutedCounts {
     pub alignment: usize,
     pub decomposition: usize,
     pub checker: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct RoutedTargets {
+    pub calibration: usize,
+    pub retrieval: usize,
+    pub alignment: usize,
+    pub decomposition: usize,
+    pub checker: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct RejectedClaims {
+    pub total: usize,
+    pub label_agrees: usize,
+    pub label_disagrees: usize,
+    pub unlabelled: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Abstentions {
+    pub total: usize,
+    #[serde(flatten)]
+    pub reasons: BTreeMap<&'static str, usize>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct FailureCounts {
+    pub disagreements: usize,
+    pub routed: RoutedTargets,
+    pub rejected_claims: RejectedClaims,
+    pub abstentions: Abstentions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -435,8 +468,80 @@ impl Store {
     }
 
     pub fn routed_counts(&self) -> Result<RoutedCounts> {
+        self.routed_counts_in(None)
+    }
+
+    pub fn failure_counts(&self, collection: Option<&str>) -> Result<FailureCounts> {
+        let routed = self.routed_counts_in(collection)?;
+        Ok(FailureCounts {
+            disagreements: routed.disagreements,
+            routed: RoutedTargets {
+                calibration: routed.calibration,
+                retrieval: routed.retrieval,
+                alignment: routed.alignment,
+                decomposition: routed.decomposition,
+                checker: routed.checker,
+            },
+            rejected_claims: self.rejected_claims(collection)?,
+            abstentions: self.abstentions(collection)?,
+        })
+    }
+
+    fn rejected_claims(&self, collection: Option<&str>) -> Result<RejectedClaims> {
+        self.read()
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(l.supported = 0), 0), COALESCE(SUM(l.supported = 1), 0)
+                 FROM claims c LEFT JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
+                 WHERE c.verdict != 'supported' AND (?1 IS NULL OR c.collection_id = ?1)",
+                params![collection],
+                |r| {
+                    let total = r.get::<_, i64>(0)? as usize;
+                    let label_agrees = r.get::<_, i64>(1)? as usize;
+                    let label_disagrees = r.get::<_, i64>(2)? as usize;
+                    Ok(RejectedClaims {
+                        total,
+                        label_agrees,
+                        label_disagrees,
+                        unlabelled: total - label_agrees - label_disagrees,
+                    })
+                },
+            )
+            .map_err(db)
+    }
+
+    fn abstentions(&self, collection: Option<&str>) -> Result<Abstentions> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT abstain FROM traces WHERE abstained AND (?1 IS NULL OR collection_id = ?1)",
+            )
+            .map_err(db)?;
+        let records: Vec<Option<String>> = collect(
+            stmt.query_map(params![collection], |r| r.get(0))
+                .map_err(db)?,
+        )?;
+        let mut counts = Abstentions {
+            total: records.len(),
+            reasons: AbstainReason::all().map(|r| (r.name(), 0)).collect(),
+        };
+        for record in records.iter().flatten() {
+            let value: serde_json::Value = serde_json::from_str(record).unwrap_or_default();
+            if let Some(count) = value["reason"]
+                .as_str()
+                .and_then(|reason| counts.reasons.get_mut(reason))
+            {
+                *count += 1;
+            }
+        }
+        Ok(counts)
+    }
+
+    fn routed_counts_in(&self, collection: Option<&str>) -> Result<RoutedCounts> {
         let mut counts = RoutedCounts::default();
         for t in self.trusted_claims()? {
+            if collection.is_some_and(|c| t.claim.collection_id.as_deref() != Some(c)) {
+                continue;
+            }
             let shipped = t.claim.verdict == "supported";
             if shipped == t.supported {
                 continue;
