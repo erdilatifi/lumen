@@ -28,7 +28,7 @@ def uid(question: str, arm: str, sentence: int) -> str:
 
 
 def read_lines(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def read_failures(path: Path | None) -> list[Failure]:
