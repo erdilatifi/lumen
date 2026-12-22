@@ -1,0 +1,110 @@
+name: corpus-cert
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry builds the corpus and runs the models on made-up claims; scored is the one preregistered run
+        required: true
+        default: dry
+        type: choice
+        options:
+          - dry
+          - scored
+      commit:
+        description: for scored, the full SHA of the merge commit that added the runner
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/corpus-cert.yml
+      - python/lumen_lab/corpuscert.py
+      - crates/lumen-stats/examples/corpus_certificate.rs
+      - crates/lumen-stats/src/corpus.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corpus-cert-${{ inputs.mode == 'scored' && 'scored' || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  LUMEN_PROFILE: lite
+  OMP_NUM_THREADS: "2"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      MODE: ${{ inputs.mode || 'dry' }}
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: A scored run names a full SHA
+        if: ${{ inputs.mode == 'scored' }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full SHA" >&2; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.mode == 'scored' && inputs.commit || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The frozen commit is on main
+        if: ${{ inputs.mode == 'scored' }}
+        run: git merge-base --is-ancestor HEAD origin/main
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Build lumen and the certificate program
+        run: |
+          cargo build --release --locked -p lumen-cli
+          cargo build --release --locked -p lumen-stats --example corpus_certificate
+          {
+            echo "LUMEN_BIN=$GITHUB_WORKSPACE/target/release/lumen"
+            echo "CERTIFY=$GITHUB_WORKSPACE/target/release/examples/corpus_certificate"
+            echo "LUMEN_CONFIGS_DIR=$GITHUB_WORKSPACE/configs"
+            echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models"
+            echo "PYTHONPATH=$GITHUB_WORKSPACE/sdk/python"
+          } >> "$GITHUB_ENV"
+      - name: Download the default embedder and checker
+        run: |
+          "$LUMEN_BIN" pull granite-embedding-small-english-r2
+          "$LUMEN_BIN" pull nli-deberta-v3-xsmall
+      - name: Smoke run on made-up claims
+        if: ${{ env.MODE == 'dry' }}
+        working-directory: python
+        run: |
+          uv run --frozen lumen-lab corpus-cert smoke --lumen "$LUMEN_BIN" --out "$RUNNER_TEMP/smoke"
+          "$CERTIFY" "$RUNNER_TEMP/smoke" "$RUNNER_TEMP/smoke/result.json"
+          cat "$RUNNER_TEMP/smoke/result.json"
+      - name: Sizes of the real corpus, nothing scored
+        if: ${{ env.MODE == 'dry' }}
+        working-directory: python
+        run: |
+          uv run --frozen lumen-lab corpus-cert count --files "$RUNNER_TEMP/files" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Score every claim once
+        if: ${{ env.MODE == 'scored' }}
+        working-directory: python
+        run: |
+          uv run --frozen lumen-lab corpus-cert score --lumen "$LUMEN_BIN" --commit "$COMMIT" --files "$RUNNER_TEMP/files" --out "$RUNNER_TEMP/scored"
+      - name: Certificate and rules
+        if: ${{ env.MODE == 'scored' }}
+        run: |
+          "$CERTIFY" "$RUNNER_TEMP/scored" "$RUNNER_TEMP/scored/result.json"
+          cat "$RUNNER_TEMP/scored/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() && env.MODE == 'scored' }}
+        with:
+          name: corpus-cert
+          path: |
+            ${{ runner.temp }}/scored/run.json
+            ${{ runner.temp }}/scored/claims.scored.jsonl
+            ${{ runner.temp }}/scored/scores.f32
+            ${{ runner.temp }}/scored/result.json
