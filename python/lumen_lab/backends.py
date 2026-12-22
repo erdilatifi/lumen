@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -174,6 +174,32 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def tensors(message: Any) -> Iterator[Any]:
+    import onnx
+
+    if isinstance(message, onnx.TensorProto):
+        yield message
+        return
+    for descriptor, value in message.ListFields():
+        if descriptor.message_type is not None:
+            for child in value if isinstance(value, Sequence) else (value,):
+                yield from tensors(child)
+
+
+def external_data_sha256(model: Path) -> dict[str, str]:
+    import onnx
+
+    graph = onnx.load(str(model), load_external_data=False)
+    names = {
+        Path(entry.value).as_posix()
+        for tensor in tensors(graph)
+        if tensor.data_location == onnx.TensorProto.EXTERNAL
+        for entry in tensor.external_data
+        if entry.key == "location"
+    }
+    return {name: sha256(model.parent / name) for name in sorted(names)}
+
+
 def verify(path: Path, expected: str) -> None:
     actual = sha256(path)
     if actual != expected:
@@ -299,6 +325,8 @@ def export(name: str, root: Path, available: int | None = None, get: Fetch = dow
     (dest / "tokenizer.json").write_text(json.dumps(padded(tokenizer, pad_id, pad_token)), encoding="utf-8")
     (dest / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     body = record(candidate, sha256(onnx), 1 if candidate.output == "first_token" else supported_label(config), card)
+    if external := external_data_sha256(onnx):
+        body["external_data_sha256"] = external
     (dest / "backend.json").write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
     return body
 

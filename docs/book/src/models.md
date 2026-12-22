@@ -72,6 +72,6 @@ Each time Lumen loads an ONNX checker from a folder with a `backend.json`, it co
 
 If a file differs from its hash, or cannot be read, the checker is not loaded and the error names the file, the expected hash and the hash found. No other checker takes its place. Export the backend again, or copy it again from a good source. One exception: a [promoted adapter](configuration.md) whose `model.onnx` no longer matches the hash pinned at promotion is set aside with a warning, and the shipped checker serves.
 
-An empty `onnx_sha256`, or a file named `model.onnx*` that has no entry under `external_data_sha256`, is loaded without a check and Lumen logs a warning. `lumen-lab backend-export` does not write `external_data_sha256` yet, so add it by hand if the export has a data file. A folder without a `backend.json` is not accepted as a checker.
+An empty `onnx_sha256`, or a file named `model.onnx*` that has no entry under `external_data_sha256`, is loaded without a check and Lumen logs a warning. `lumen-lab backend-export` writes `external_data_sha256` itself; add it by hand to a folder exported before that or made with another tool. A folder without a `backend.json` is not accepted as a checker.
 
 The check reads the files once per load, not once per question. It applies to your own backends; the files of the models in the table above are checked when they are downloaded.
