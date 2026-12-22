@@ -43,8 +43,8 @@ pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
-    COPY_SPAN, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW, RerankCandidate,
-    RerankShadow,
+    COPY_SPAN, ChunkSupport, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW,
+    RerankCandidate, RerankShadow,
 };
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};

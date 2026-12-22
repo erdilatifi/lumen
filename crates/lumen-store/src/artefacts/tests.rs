@@ -488,3 +488,102 @@ fn a_label_given_after_learning_began_waits_for_the_next_pass() {
     assert_eq!((report.audit_labels, kept), (259, Some(learned.id)));
     assert_eq!(s.learn_status(NOW).unwrap().scopes[0].audit_labels, 259);
 }
+
+fn judge(conn: &Connection, claim: &str, at: i64) {
+    conn.execute(
+        "INSERT OR IGNORE INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+         VALUES (?1, ?1, 'r', 'supported', 'human', 'blind', 'audit', '{}', ?2)",
+        params![claim, at],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_trace_deleted_while_learning_runs_leaves_nothing_learned_from_it() {
+    let (_dir, s) = store();
+    let mut claims = Vec::new();
+    for n in 1..=260 {
+        let good = n % 2 == 0;
+        let (score, verdict) = if good {
+            (0.62, "supported")
+        } else {
+            (0.38, "unsupported")
+        };
+        claims.push(claim(&s, n, score, verdict, Some(good)));
+    }
+    judge(&s.write(), &claims[9].id, 5);
+    let (labels, _) = s.audit_labels(NOW).unwrap();
+    let mine: Vec<&AuditLabel> = labels.iter().collect();
+    let pass = || {
+        s.learn_scope(
+            "collection:c",
+            0.5,
+            &mine,
+            &[],
+            &LearnSettings::default(),
+            NOW,
+        )
+        .unwrap()
+    };
+    s.forget_trace(&claims[9].trace_id, NOW).unwrap().unwrap();
+    let report = pass();
+    assert!(report.promoted.is_empty(), "{:?}", report.promoted);
+    assert!(!report.rolled_back);
+    assert_eq!((report.cut, report.certified_cut), (0.5, 0.5));
+    assert!(s.stored_artefacts().unwrap().is_empty());
+    assert!(s.holdouts().unwrap().is_empty());
+    let next = s.learn(&LearnSettings::default(), NOW + 1).unwrap();
+    assert!(next[0].promoted.contains(&CALIBRATION.to_string()));
+    assert_eq!(s.holdouts().unwrap().len(), 1);
+}
+
+#[test]
+fn a_label_given_while_its_trace_is_being_deleted_still_revokes_what_learned_from_it() {
+    let (_dir, s) = store();
+    let gone = claim(&s, 1, 0.9, "supported", Some(true));
+    let champion = s.promote_artefact(&artefact(0.7, "new"), NOW).unwrap();
+    let conn = s.write();
+    let done = std::thread::scope(|t| {
+        let deleting = t.spawn(|| s.forget_trace(&gone.trace_id, NOW + 1));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        judge(&conn, &gone.id, 5);
+        drop(conn);
+        deleting.join().unwrap().unwrap().unwrap()
+    });
+    assert_eq!((done.judgements, done.revoked), (1, vec![champion]));
+}
+
+#[test]
+fn deleting_a_trace_with_feedback_or_a_used_click_revokes_the_reranker_only() {
+    let feedback =
+        "INSERT INTO feedback (id, trace_id, verdict, created_at) VALUES ('f', ?1, ?2, 5)";
+    let click = "INSERT INTO signals (id, trace_id, chunk_id, kind, explored, created_at) VALUES ('s', ?1, 'x', 'open_source', ?2, 5)";
+    let cases: [(&str, &dyn rusqlite::ToSql, bool); 4] = [
+        (feedback, &"wrong_source", true),
+        (feedback, &"wrong", false),
+        (click, &true, true),
+        (click, &false, false),
+    ];
+    for (sql, value, used) in cases {
+        let (_dir, s) = store();
+        let gone = claim(&s, 1, 0.9, "supported", None);
+        s.write()
+            .execute(sql, params![gone.trace_id, value])
+            .unwrap();
+        s.write()
+            .execute("DELETE FROM claims WHERE id = ?1", [&gone.id])
+            .unwrap();
+        s.promote_artefact(&artefact(0.7, "new"), NOW).unwrap();
+        let reranker = s
+            .promote_artefact(&learner(crate::RERANKER, "collection:c", "a"), NOW)
+            .unwrap();
+        let done = s.forget_trace(&gone.trace_id, NOW + 1).unwrap().unwrap();
+        let expected = if used { vec![reranker] } else { Vec::new() };
+        assert_eq!(done.revoked, expected, "{sql}");
+    }
+}

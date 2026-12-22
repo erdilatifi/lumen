@@ -240,6 +240,17 @@ pub(crate) fn promote_in(conn: &Connection, new: &NewArtefact, now: i64) -> Resu
     Ok(id)
 }
 
+pub(crate) fn all_kept<T: Serialize>(conn: &Connection, table: &str, ids: &[T]) -> Result<bool> {
+    let kept: i64 = conn
+        .query_row(
+            &format!("SELECT count(*) FROM {table} WHERE id IN (SELECT value FROM json_each(?1))"),
+            [to_json(&ids)],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    Ok(kept as usize == ids.len())
+}
+
 pub(crate) fn point_in(
     conn: &Connection,
     scope: &str,
@@ -609,12 +620,18 @@ impl Store {
         ordered.sort_by(|a, b| unit("holdout", &[a]).total_cmp(&unit("holdout", &[b])));
         let ids: Vec<String> = ordered.iter().take(size).map(|s| s.to_string()).collect();
         let id = hash(format!("{scope}\0{}", ids.join("\0")).as_bytes());
-        self.write()
-            .execute(
-                "INSERT OR IGNORE INTO holdouts (id, scope, claim_ids, query_budget) VALUES (?1, ?2, ?3, ?4)",
-                params![id, scope, to_json(&ids), budget],
-            )
-            .map_err(db)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let read: Vec<&str> = labels.iter().map(|l| l.id.as_str()).collect();
+        if !all_kept(&tx, "claims", &read)? {
+            return Ok(None);
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO holdouts (id, scope, claim_ids, query_budget) VALUES (?1, ?2, ?3, ?4)",
+            params![id, scope, to_json(&ids), budget],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
         Ok(Some((id, ids, 0)))
     }
 
@@ -738,7 +755,18 @@ impl Store {
         let mut ids: Vec<&str> = train.iter().map(|l| l.id.as_str()).collect();
         ids.sort_unstable();
         let train_hash = hash(ids.join("\0").as_bytes());
-        self.apply(scope, global_cut, &out, &stream, &train_hash, now)?;
+        if !self.apply(scope, global_cut, &out, mine, &stream, &train_hash, now)? {
+            let kept = self.champions(scope)?.threshold;
+            return Ok(LearnReport {
+                scope: scope.to_string(),
+                audit_labels: mine.len(),
+                cut: number(kept.as_ref(), "cut").unwrap_or(global_cut),
+                certified_cut: number(kept.as_ref(), "certified").unwrap_or(global_cut),
+                rolled_back: false,
+                promoted: Vec::new(),
+                gates: Vec::new(),
+            });
+        }
         let mut promoted = Vec::new();
         if out.promoted_cut {
             promoted.push(THRESHOLD.to_string());
@@ -762,17 +790,23 @@ impl Store {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply(
         &self,
         scope: &str,
         global_cut: f64,
         out: &Outcome,
+        labels: &[&AuditLabel],
         stream: &[&&AuditLabel],
         train_hash: &str,
         now: i64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
+        let ids: Vec<&str> = labels.iter().map(|l| l.id.as_str()).collect();
+        if !all_kept(&tx, "claims", &ids)? {
+            return Ok(false);
+        }
         let threshold = |report: Option<Value>| NewArtefact {
             kind: THRESHOLD,
             scope,
@@ -879,7 +913,7 @@ impl Store {
             let cases: Vec<String> = self.regression_cases()?;
             self.nominate_claims(&cases)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     fn roll_back_learners(&self, reports: &[LearnReport], now: i64) -> Result<()> {
