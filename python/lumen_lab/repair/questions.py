@@ -12,6 +12,7 @@ import httpx
 from lumen_lab import testset
 from lumen_lab.client import Lumen
 from lumen_lab.llm import Llm, Provider
+from lumen_lab.repair import units
 from lumen_lab.repair.stats import SEED
 
 NEW = ("cargo", "uv", "kubernetes")
@@ -193,7 +194,7 @@ def main(argv: list[str] | None = None) -> None:
 
     client = Lumen(args.url)
     docs = {name: documents(client, name) for name in (*NEW, *(t for t, _ in OUT_OF_SCOPE))}
-    known = [json.loads(line) for line in args.known.read_text(encoding="utf-8").splitlines() if line.strip()]
+    known = units.read_lines(args.known)
     llm = Llm(Provider("writer", args.writer_url, args.writer, local=True), rpm=6000)
     print(json.dumps(write(llm, docs, known, args.out)["counts"]))
 
