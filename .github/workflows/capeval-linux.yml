@@ -353,8 +353,14 @@ jobs:
       - name: Combine the adapter shards
         run: |
           out=benchmarks/results/capeval
-          mkdir -p "$out"
-          find "$RUNNER_TEMP/shards" -name 'adapter-shard-*.json' -exec cp {} "$out/" \;
+          committed="$RUNNER_TEMP/committed"
+          mkdir -p "$out" "$committed"
+          find "$out" -maxdepth 1 -name '*.json' ! -name '*-first.json' -exec mv {} "$committed/" \;
+          for part in "$RUNNER_TEMP"/shards/capeval-adapter-*/; do
+            name=$(basename "$part")
+            shard="adapter-shard-${name#capeval-adapter-}.json"
+            if [ -f "$part$shard" ] && ! cmp -s "$part$shard" "$committed/$shard"; then cp "$part$shard" "$out/"; fi
+          done
           uv run --directory python --no-sync lumen-lab capeval adapter $SMOKE --combine --lumen "$LUMEN_BIN"
 
       - name: Conformance check C14
@@ -387,9 +393,16 @@ jobs:
         working-directory: python
         run: |
           out=../benchmarks/results/capeval
+          committed="$RUNNER_TEMP/committed"
+          mkdir -p "$committed"
+          find "$out" -maxdepth 1 \( -name '*.json' -o -name reads.jsonl \) ! -name '*-first.json' -exec mv {} "$committed/" \;
+          touch "$committed/reads.jsonl"
+          old=$(wc -l < "$committed/reads.jsonl")
           for part in "$RUNNER_TEMP"/parts/*/; do
-            find "$part" -maxdepth 1 -name '*.json' -exec cp {} "$out/" \;
-            if [ -f "${part}reads.jsonl" ]; then cat "${part}reads.jsonl" >> "$out/reads.jsonl"; fi
+            for file in "$part"*.json; do
+              if [ -f "$file" ] && ! cmp -s "$file" "$committed/$(basename "$file")"; then cp "$file" "$out/"; fi
+            done
+            if [ -f "${part}reads.jsonl" ]; then tail -n "+$((old + 1))" "${part}reads.jsonl" >> "$out/reads.jsonl"; fi
           done
           uv sync --frozen
           uv run --no-sync lumen-lab capeval verdict

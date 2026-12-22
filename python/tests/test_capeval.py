@@ -402,6 +402,65 @@ def test_every_adapter_shard_is_in_the_workflow() -> None:
         assert f"shard: {name}," in workflow
 
 
+def run_step(tmp_path: Path, name: str) -> Path:
+    workflow = (ROOT / ".github" / "workflows" / "capeval-linux.yml").read_text(encoding="utf-8")
+    found = re.search(rf"- name: {name}\n(?:        \w.*\n)*        run: \|\n((?:          .*\n)+)", workflow)
+    assert found is not None
+    (tmp_path / "python").mkdir(exist_ok=True)
+    script = "uv() { :; }\nSMOKE=\n" + re.sub(r"(?m)^ {10}", "", found[1])
+    env = os.environ | {
+        "RUNNER_TEMP": tmp_path.as_posix(),
+        "LUMEN_BIN": "lumen",
+        "GITHUB_STEP_SUMMARY": (tmp_path / "summary").as_posix(),
+    }
+    folder = tmp_path / "python" if "out=../" in script else tmp_path
+    subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=folder, env=env, check=True)
+    return tmp_path / common.RESULTS
+
+
+def part_files(folder: Path, files: dict[str, str]) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8", newline="\n")
+
+
+bash_only = pytest.mark.skipif(os.name == "nt", reason="the workflow steps run in bash on Linux runners")
+
+
+@bash_only
+@pytest.mark.parametrize("fresh", [("lumen-head", "shipped"), ("lumen-head",), ("shipped",), ()])
+def test_the_combine_never_takes_a_committed_shard(tmp_path: Path, fresh: tuple[str, ...]) -> None:
+    names = ("lumen-head", "shipped")
+    stale = {f"adapter-shard-{name}.json": f"stale {name}" for name in names} | {"adapter-export.json": "stale"}
+    part_files(tmp_path / common.RESULTS, stale | {"adapter-shard-shipped-first.json": "first"})
+    for name in names:
+        own = {f"adapter-shard-{name}.json": f"fresh {name}"} if name in fresh else {}
+        part_files(tmp_path / "shards" / f"capeval-adapter-{name}", stale | own)
+
+    out = run_step(tmp_path, "Combine the adapter shards")
+
+    found = {p.name: p.read_text(encoding="utf-8") for p in out.glob("*.json")}
+    wanted = {f"adapter-shard-{name}.json": f"fresh {name}" for name in fresh}
+    assert found == wanted | {"adapter-shard-shipped-first.json": "first"}
+
+
+@bash_only
+@pytest.mark.parametrize("fresh", [("labels", "memory"), ("labels",), ("memory",), ()])
+def test_the_verdict_never_takes_a_committed_result(tmp_path: Path, fresh: tuple[str, ...]) -> None:
+    names = ("labels", "memory")
+    stale = {f"{name}.json": f"stale {name}" for name in names} | {"reads.jsonl": "old\n"}
+    part_files(tmp_path / common.RESULTS, stale | {"VERDICT.md": "", "labels-first.json": "first"})
+    for name in names:
+        own = {f"{name}.json": f"fresh {name}", "reads.jsonl": f"old\n{name}\n"} if name in fresh else {}
+        part_files(tmp_path / "parts" / f"capeval-{name}", stale | own)
+
+    out = run_step(tmp_path, "Render the verdict")
+
+    found = {p.name: p.read_text(encoding="utf-8") for p in out.glob("*.json")}
+    assert found == {f"{name}.json": f"fresh {name}" for name in fresh} | {"labels-first.json": "first"}
+    assert (out / "reads.jsonl").read_text(encoding="utf-8").splitlines() == list(fresh)
+
+
 def test_a_rival_error_names_the_last_line_with_words() -> None:
     stderr = "Traceback\nLookupError: Resource punkt not found.\n" + "*" * 70 + "\n\n"
     assert rivals.last_message(stderr) == "LookupError: Resource punkt not found."
