@@ -1,6 +1,5 @@
 import argparse
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -55,10 +54,6 @@ def add_setup(parser: argparse.ArgumentParser) -> None:
 
 def setup_of(args: argparse.Namespace, data: Path) -> Setup:
     return Setup(binary=args.binary, data=data, models=args.models, generator=args.generator)
-
-
-def with_data(setup: Setup, data: Path) -> Setup:
-    return replace(setup, data=data)
 
 
 def proxy_of(args: argparse.Namespace) -> ReplayProxy:
