@@ -78,9 +78,7 @@ def main():
         for draft in DRAFTS:
             for repaired in YIELDS:
                 for wrong in ERRORS:
-                    rows = np.array(
-                        [run(rng, sheet, questions, *draft, repaired, *wrong) for _ in range(DRAWS)], float
-                    )
+                    rows = np.array([run(rng, sheet, questions, *draft, repaired, *wrong) for _ in range(DRAWS)], float)
                     every = rows[:, 2:].prod(axis=1).mean()
                     cells = [sheet, questions, *draft, repaired, *wrong, round(rows[:, 0].mean())]
                     cells += [f"{rows[:, 1].mean():.3f}"]
