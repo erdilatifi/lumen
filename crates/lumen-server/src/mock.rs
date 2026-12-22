@@ -167,8 +167,9 @@ async fn chat(
         let words = answer.split_inclusive(' ');
         (words.map(|w| json!({ "content": w })).collect(), "stop")
     };
-    let usage = (body["stream_options"]["include_usage"] == true)
-        .then(|| json!({ "prompt_tokens": prompt_words(&body), "completion_tokens": deltas.len() }));
+    let usage = (body["stream_options"]["include_usage"] == true).then(
+        || json!({ "prompt_tokens": prompt_words(&body), "completion_tokens": deltas.len() }),
+    );
     let delay = match options.generation_ms {
         0 => options.delay_ms,
         total => total / deltas.len().max(1) as u64,
@@ -231,7 +232,9 @@ fn call_deltas(request: u64, calls: &[(String, String)], tools: &[Value]) -> Vec
         let characters: Vec<char> = arguments.chars().collect();
         for piece in characters.chunks(PIECE) {
             let piece: String = piece.iter().collect();
-            deltas.push(json!({ "tool_calls": [{ "index": index, "function": { "arguments": piece } }] }));
+            deltas.push(
+                json!({ "tool_calls": [{ "index": index, "function": { "arguments": piece } }] }),
+            );
         }
     }
     deltas

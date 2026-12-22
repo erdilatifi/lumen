@@ -57,9 +57,7 @@ fn seen(turn: &Turn) -> Vec<(&str, &str)> {
 #[tokio::test]
 async fn the_mock_calls_the_first_tool_and_counts_tokens() {
     let client = client(MockOptions::default()).await;
-    let (live, turn) = turn(&client, vec![Message::user("read it")])
-        .await
-        .unwrap();
+    let (live, turn) = turn(&client, vec![Message::user("read it")]).await.unwrap();
     assert_eq!(live, "");
     assert_eq!(seen(&turn), [("read_file", "{}")]);
     assert_eq!(turn.usage.input, Some(2));
@@ -99,7 +97,10 @@ async fn split_arguments_of_two_calls_arrive_whole_and_a_result_gives_text() {
     let (live, last) = turn(&client, vec![asked, called.message.clone(), answered])
         .await
         .unwrap();
-    assert_eq!(live, "The tool said: output of read_file output of list_dir");
+    assert_eq!(
+        live,
+        "The tool said: output of read_file output of list_dir"
+    );
     assert_eq!(last.message.content.text(), live);
     assert_eq!(last.calls().count(), 0);
 }

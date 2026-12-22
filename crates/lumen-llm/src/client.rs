@@ -1021,11 +1021,7 @@ connection: close
 
     async fn exchange(kind: ProviderKind, stream: &str) -> Exchange {
         let (url, server) = capturing_server(stream).await;
-        let mut config = provider(
-            "p",
-            &url,
-            Some("LUMEN_TEST_UNSET_KEY"),
-        );
+        let mut config = provider("p", &url, Some("LUMEN_TEST_UNSET_KEY"));
         config.kind = kind;
         let mut client = LlmClient::new(vec![config]).unwrap();
         client.providers[0].api_key = Some("secret-key".into());
