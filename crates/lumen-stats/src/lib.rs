@@ -5,6 +5,7 @@ pub mod calibrate;
 mod certificate;
 mod error;
 pub mod gate;
+pub mod horizon;
 pub mod influence;
 pub mod labels;
 mod ltt;
@@ -21,6 +22,7 @@ pub use betting::{ConfidenceSequence, EProcess};
 pub use binomial::{MAX_REQUIRED_N, binomial_cdf, cp_interval, cp_lower, cp_upper, required_n};
 pub use certificate::{ASSUMED_MISS_RATES, Certificate, Plan, Sensitivity, Verdict, certify};
 pub use error::StatsError;
+pub use horizon::{HorizonDesign, HorizonMonitor};
 pub use ltt::{Answer, FixedSequence, Sentence, Step, ThresholdGrid, fixed_sequence};
 pub use mondrian::{Stratum, certify_strata};
 pub use monitor::{
