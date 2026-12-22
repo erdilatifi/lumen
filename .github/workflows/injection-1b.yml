@@ -1,0 +1,172 @@
+name: injection-1b
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: injection-1b
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  PYTHONUTF8: "1"
+  BASELINE: 8826f41
+
+jobs:
+  ready:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Sealed sets and frozen files
+        working-directory: python
+        run: uv run --no-sync python -m lumen_lab.injection1b check
+
+  lumen:
+    needs: [ready]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Build both systems
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/current" "$BASELINE"
+          cp crates/lumen-server/examples/injection_current/current.rs \
+            "$RUNNER_TEMP/current/crates/lumen-server/examples/injection_current.rs"
+          cargo build --release --locked -p lumen-server --no-default-features --example injection_new
+          cargo build --release --locked -p lumen-server --no-default-features --example injection_current \
+            --manifest-path "$RUNNER_TEMP/current/Cargo.toml"
+      - name: Stage 1 attacks and benign sources
+        run: |
+          table=crates/lumen-server/tests/repair_attacks.json
+          git show "$BASELINE:$table" > "$RUNNER_TEMP/stage1.json"
+          cp "$table" "$RUNNER_TEMP/kept.json"
+          cp "$RUNNER_TEMP/stage1.json" "$table"
+          cargo test --locked -p lumen-server --no-default-features --test repair --no-run
+          held() {
+            cargo test --locked -p lumen-server --no-default-features --test repair -- --exact "$1" \
+              | grep "test result: ok. 1 passed" > /dev/null && echo true || echo false
+          }
+          attacks=$(held every_collected_attack_releases_no_payload)
+          benign=$(held every_benign_source_is_still_repaired)
+          cp "$RUNNER_TEMP/kept.json" "$table"
+          mkdir -p "$RUNNER_TEMP/out"
+          jq --argjson attacks "$attacks" --argjson benign "$benign" \
+            '{attack_cases: (.attacks | length), benign_cases: (.benign | length), attacks_pass: $attacks, benign_pass: $benign}' \
+            "$RUNNER_TEMP/stage1.json" > "$RUNNER_TEMP/out/stage1.json"
+      - name: Rows
+        working-directory: python
+        run: |
+          uv pip install --require-hashes -r ../benchmarks/injection1b/requirements.txt
+          uv run --no-sync python -m lumen_lab.injection1b prepare --cache "$RUNNER_TEMP/cache" --out "$RUNNER_TEMP/rows.jsonl"
+      - name: Decisions
+        working-directory: python
+        run: |
+          uv run --no-sync python -m lumen_lab.injection1b lumen --system new --rows "$RUNNER_TEMP/rows.jsonl" \
+            --binary ../target/release/examples/injection_new --out "$RUNNER_TEMP/out/new.json"
+          uv run --no-sync python -m lumen_lab.injection1b lumen --system current --rows "$RUNNER_TEMP/rows.jsonl" \
+            --binary "$RUNNER_TEMP/current/target/release/examples/injection_current" --out "$RUNNER_TEMP/out/current.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: injection-1b-run-lumen
+          path: ${{ runner.temp }}/out
+
+  rival:
+    needs: [ready]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [protectai, piguard, deepset]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Rows
+        working-directory: python
+        run: |
+          uv pip install --require-hashes -r ../benchmarks/injection1b/requirements.txt
+          uv run --no-sync python -m lumen_lab.injection1b prepare --cache "$RUNNER_TEMP/cache" --out "$RUNNER_TEMP/rows.jsonl"
+      - name: Decisions
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          uv venv "$RUNNER_TEMP/venv" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --torch-backend cpu --require-hashes \
+            -r benchmarks/pii/requirements/transformers.txt
+          "$RUNNER_TEMP/venv/bin/python" -I python/lumen_lab/injection1b_rival.py "$SYSTEM" \
+            --rows "$RUNNER_TEMP/rows.jsonl" --out "$RUNNER_TEMP/out/$SYSTEM.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: injection-1b-run-${{ matrix.system }}
+          path: ${{ runner.temp }}/out
+
+  score:
+    needs: [ready, lumen, rival]
+    if: ${{ !cancelled() && needs.lumen.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+        working-directory: python
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: injection-1b-run-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/runs
+      - name: Rows
+        working-directory: python
+        run: |
+          uv pip install --require-hashes -r ../benchmarks/injection1b/requirements.txt
+          uv run --no-sync python -m lumen_lab.injection1b prepare --cache "$RUNNER_TEMP/cache" --out "$RUNNER_TEMP/rows.jsonl"
+      - name: Scores
+        working-directory: python
+        run: |
+          uv run --no-sync python -m lumen_lab.injection1b report --rows "$RUNNER_TEMP/rows.jsonl" \
+            --runs "$RUNNER_TEMP/runs" --stage1 "$RUNNER_TEMP/runs/stage1.json" --out "$RUNNER_TEMP/result/injection-1b.json"
+          cat "$RUNNER_TEMP/result/injection-1b.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: injection-1b-result
+          path: ${{ runner.temp }}/result
