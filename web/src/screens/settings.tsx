@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2 } from "lucide-react";
+import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, setApiKey, storedApiKey } from "@/api/backend-context";
 import { KeyForm } from "@/components/key-prompt";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
+import { Switch } from "@/components/ui/switch";
 import { timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
@@ -271,6 +272,21 @@ export function ReviewBudget() {
   );
 }
 
+function DeveloperTools() {
+  const { developerTools, setDeveloperTools } = useApp();
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Wrench className="size-4" /> Developer tools</CardTitle></CardHeader>
+      <CardBody className="flex items-center justify-between gap-4 text-sm">
+        <p id="developer-tools-help" className="text-muted">
+          Adds Observatory, Lab, Certify, Review and Share to the menu, for inspecting and tuning how Lumen works. Their addresses open either way.
+        </p>
+        <Switch checked={developerTools} onCheckedChange={setDeveloperTools} aria-label="Developer tools" aria-describedby="developer-tools-help" />
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function SettingsScreen() {
   const settings = useSettings();
   const system = useSystem();
@@ -334,6 +350,7 @@ export default function SettingsScreen() {
           </div>
         </>
       )}
+      <DeveloperTools />
     </div>
   );
 }
