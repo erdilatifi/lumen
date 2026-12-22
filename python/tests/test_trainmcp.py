@@ -4,6 +4,7 @@ import ast
 import base64
 import gzip
 import json
+import subprocess
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -12,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from lumen_lab import experiments
 from lumen_lab.trainmcp import config, jobside
 from lumen_lab.trainmcp.bundle import bundle, check_config
 from lumen_lab.trainmcp.providers import Kaggle
@@ -314,6 +316,59 @@ def test_a_killed_job_frees_the_run_and_a_refused_one_never_holds_it(tmp_path: P
             server.submit(**{"provider": "kaggle", "run": "x", "entry_script": str(entry), **bad})  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="unknown job"):
         server.status("nope")
+
+
+def rejected_experiment(root: Path) -> dict[str, Any]:
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    spec = root / "experiment.json"
+    spec.write_text(json.dumps({"data": "dev-B", "model": "teacher", "lr": 1}), encoding="utf-8")
+    for name in ("first.md", "result.md"):
+        (root / name).write_text("bar\n", encoding="utf-8")
+    row = experiments.draft_row([], "checker", experiments.fingerprint(spec), spec.name, "a" * 40, "2026-12-01")
+    row.update(outcome="rejected", reason="bar missed", prereg="first.md", result_files=["result.md"])
+    (root / "benchmarks").mkdir()
+    (root / "benchmarks" / "experiments.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    (root / "train.py").write_text("pass\n", encoding="utf-8")
+    return {"subsystem": "checker", "config": spec.name}
+
+
+def test_submit_refuses_a_rejected_repeat(tmp_path: Path) -> None:
+    experiment = rejected_experiment(tmp_path)
+    store, kaggle = FakeStore(), FakeService()
+    server = tools(tmp_path, store, kaggle=kaggle)
+    with pytest.raises(ValueError, match=r"^blocked: E0001"):
+        server.submit("kaggle", "teacher", "train.py", experiment=experiment)
+    assert kaggle.submitted == []
+    assert store.versions == [{}]
+    for bad in (
+        {"subsystem": "checker"},
+        {**experiment, "extra": "x"},
+        {**experiment, "subsystem": "other"},
+        {**experiment, "config": 1},
+        {**experiment, "config": "../experiment.json"},
+        {**experiment, "rerun_of": "E0001"},
+    ):
+        with pytest.raises(ValueError):
+            server.submit("kaggle", "teacher", "train.py", experiment=bad)
+    assert kaggle.submitted == []
+    (tmp_path / "experiment.json").write_text('{"data": "dev-B", "model": "teacher", "lr": 2}', encoding="utf-8")
+    server.submit("kaggle", "teacher", "train.py", experiment=experiment)
+    assert len(kaggle.submitted) == 1
+
+
+def test_submit_allows_a_rerun_with_an_addendum(tmp_path: Path) -> None:
+    experiment = {**rejected_experiment(tmp_path), "rerun_of": "E0001"}
+    kaggle = FakeService()
+    server = tools(tmp_path, FakeStore(), kaggle=kaggle)
+    (tmp_path / "addendum.md").write_text("Repeats E0001 with a fixed loader.\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"^blocked: E0001.*not tracked"):
+        server.submit("kaggle", "teacher", "train.py", experiment={**experiment, "prereg": "addendum.md"})
+    subprocess.run(["git", "-C", str(tmp_path), "add", "first.md", "addendum.md"], check=True)
+    with pytest.raises(ValueError, match=r"^blocked: E0001.*needs a new one"):
+        server.submit("kaggle", "teacher", "train.py", experiment={**experiment, "prereg": "first.md"})
+    assert kaggle.submitted == []
+    server.submit("kaggle", "teacher", "train.py", experiment={**experiment, "prereg": "addendum.md"})
+    assert len(kaggle.submitted) == 1
 
 
 def test_provider_status_hides_tokens(tmp_path: Path) -> None:

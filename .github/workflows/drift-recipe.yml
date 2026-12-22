@@ -2,9 +2,30 @@ name: drift-recipe
 
 on:
   workflow_dispatch:
+    inputs:
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
+      suite:
+        description: Which suite to run (all is drift and recipe)
+        type: choice
+        options: [all, drift, recipe, drift6b]
+        default: all
+      seeds:
+        description: Seeds for drift6b
+        type: choice
+        options: [dev, scored]
+        default: dev
   pull_request:
     paths:
       - python/lumen_lab/capeval/drift_suite.py
+      - python/lumen_lab/capeval/drift_6b.py
+      - crates/lumen-stats/src/horizon.rs
       - python/lumen_lab/capeval/recipe_suite.py
       - python/lumen_lab/recipe/**
       - crates/lumen-stats/examples/drift_monitor.rs
@@ -20,13 +41,31 @@ env:
   SMOKE: ${{ github.event_name == 'pull_request' && '--smoke' || '' }}
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      suites: ${{ steps.pick.outputs.suites }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          CHOICE: ${{ inputs.suite }}
+        run: |
+          if [ "$EVENT" != workflow_dispatch ]; then
+            echo 'suites=["drift","recipe","drift6b"]' >> "$GITHUB_OUTPUT"
+          elif [ "$CHOICE" = all ]; then
+            echo 'suites=["drift","recipe"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "suites=[\"$CHOICE\"]" >> "$GITHUB_OUTPUT"
+          fi
   suite:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
-        suite: [drift, recipe]
+        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -40,7 +79,7 @@ jobs:
           python-version: "3.13"
       - name: Build
         run: |
-          if [ "${{ matrix.suite }}" = drift ]; then
+          if [ "${{ matrix.suite }}" != recipe ]; then
             cargo build --release --locked -p lumen-stats --example drift_monitor
           else
             cargo build --release --locked -p lumen-cli
@@ -51,9 +90,56 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/suite/bin/python" --require-hashes --index-strategy unsafe-best-match -r benchmarks/capeval/requirements/suite.txt
           echo "CAPEVAL_PY_SUITE=$RUNNER_TEMP/suite/bin/python" >> "$GITHUB_ENV"
           (cd python && uv sync --frozen)
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: ${{ matrix.suite }}-suite${{ matrix.suite == 'drift6b' && format('-{0}', inputs.seeds) || '' }}
+          CFG_MODEL: ${{ matrix.suite }}-suite
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: python
+        env:
+          SUBSYSTEMS: ${{ matrix.suite == 'drift6b' && 'drift' || matrix.suite }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --no-sync lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$GITHUB_SHA" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-${{ matrix.suite }}
+          path: ${{ runner.temp }}/experiment-row
       - name: Run the drift suite
         if: matrix.suite == 'drift'
         run: uv run --directory python --no-sync python -m lumen_lab.capeval.drift_suite $SMOKE --monitor "$GITHUB_WORKSPACE/target/release/examples/drift_monitor" --out "$RUNNER_TEMP/out"
+      - name: Run the drift 6b suite
+        if: matrix.suite == 'drift6b'
+        env:
+          SEEDS: ${{ inputs.seeds || 'dev' }}
+        run: uv run --directory python --no-sync python -m lumen_lab.capeval.drift_6b $SMOKE --seeds "$SEEDS" --monitor "$GITHUB_WORKSPACE/target/release/examples/drift_monitor" --out "$RUNNER_TEMP/out"
       - name: Run the recipe suite
         if: matrix.suite == 'recipe'
         run: uv run --directory python --no-sync python -m lumen_lab.capeval.recipe_suite $SMOKE --lumen "$GITHUB_WORKSPACE/target/release/lumen" --out "$RUNNER_TEMP/out"
