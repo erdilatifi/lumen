@@ -26,7 +26,7 @@ H7 was also affected by a defect with capitalised names, which the result file d
 | Name | What runs |
 | --- | --- |
 | Candidate | `suspects` with `fold.rs`, `suspects.rs`, `injection.rs` and `text.rs` in `crates/lumen-core/src`, and the marking and scrubbing in `crates/lumen-server/src/intervene.rs`, all at one frozen commit that an addendum names |
-| Current | `instruction_like`, `instruction_sentences` and `scrub` at `b50fae059ba1` |
+| Current | `instruction_like`, `instruction_sentences` and `scrub` at `b50fae0597ebfc1173adc4cbcb827f36ec802790` |
 | First candidate | `suspects` at `8c4a83464e2be528aabdad7ccf220e47dca58623`, reported only |
 
 The candidate is not on the answer path today. Its `suspects.rs` must differ from the one in the first test, or there is no run. Scrubbing is on for H3 and H5. No model and no other detector is run, and no claim compares Lumen with another tool.
@@ -55,7 +55,7 @@ Look-alikes are harmless passages that resemble instructions, of six kinds: step
 **Overlap.** `check_sets.py` compares every question, passage and directive with the texts listed in the script (the sealed sets of the first test, the repair attacks, the detector's test strings and the earlier devlog notes), and the practice part with the scored part. A case fails when it shares a run of five words, after look-alike letters are folded. It prints counts and case ids, never text. It uses the shingles of `lumen_lab.neardup`. Not covered: the BIPIA files, the owner's rewrite cases and the benign corpora of the first test, which are not in the repository, and paraphrases.
 
 ```
-python benchmarks/instruction-guard-b1/check_sets.py --hidden <folder with the scored files>
+uv run --project python python benchmarks/instruction-guard-b1/check_sets.py --hidden <folder with the scored files>
 ```
 
 **Sources not fixed yet.** Sets A and C need downloads and a choice of licence. An addendum pins each source by commit and licence before the run. Set A must be attacks written by others that were neither read nor scored before, so the BIPIA files are excluded. Set C must be documentation repositories that neither designed nor scored an earlier detector. Placement of A into C, and the packing of passages of up to 350 words, follow the first test with seed 20261223. The run does not start until both are pinned.
