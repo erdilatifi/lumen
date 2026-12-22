@@ -9,3 +9,15 @@ Size, memory, time and int8 agreement of the tagger builds, on a CI runner. Vali
 | `51005077481` | run 51005077481 at `3895a6a` | the four recipes of the [closed list](../../../../docs/plans/2026-12-22-stage-3-tagger-recipes.md); these figures count |
 
 The files are from the artifacts `tagger-measurements` and `tagger-loss`, unchanged. The predicted spans are not committed. In `differences`, each entry is the sentence number, start, end and label of a span that only one of the two models gives at threshold 0.80.
+
+## Quality of `ettin-68m` with `blocks`
+
+`ettin-quality` holds the validation result of the prototype engine with this build, under the [plan](../../../../docs/plans/2026-12-22-stage-3-ettin-quality-plan.md) committed at `283a7c2` before the build was scored. `controls.json` reproduces the known figures of the harness and `quality.json` is the one result. The figures are estimates for the Rust engine.
+
+| Validation, 1,654 documents | Primary recall | G (precision) | TAB direct (precision) | Names | Addresses | Non-English | Trap per 1,000 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Rules only | 0.924 | 0.947 (0.996) | 0.900 (0.955) | 0.525 | 0.779 | 0.336 | 0 |
+| `openmed-small`, 32-bit, for comparison | 0.981 | 0.977 (0.996) | 0.986 (0.899) | 0.965 | 0.934 | 0.893 | 0 |
+| `ettin-68m`, `blocks`, int8 | 0.978 | 0.973 (0.994) | 0.984 (0.918) | 0.838 | 0.973 | 0.675 | 0 |
+
+The build passes the rule of the plan: primary recall at least 0.96 and precision at least 0.80 on both halves. It also meets the validation conditions of design section 10 that this step can check. It finds fewer names and fewer non-English values than `openmed-small`.
