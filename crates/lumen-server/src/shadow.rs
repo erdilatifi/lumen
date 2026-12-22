@@ -179,7 +179,7 @@ mod tests {
     fn the_candidate_is_scored_beside_the_champion_and_nothing_served_changes() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("lumen.db")).unwrap();
-        store.set_shadow("cand", "abc", "base", 0).unwrap();
+        store.set_shadow("cand", "abc", "base", None, 0).unwrap();
         let target = store.shadow_target().unwrap().unwrap();
         let trace: TraceRecord = serde_json::from_value(json!({
             "id": "t", "collection_id": null, "index_id": null, "kind": "verify",

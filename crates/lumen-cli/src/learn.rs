@@ -413,6 +413,11 @@ pub fn export(
         text.push_str(&serde_json::to_string(example)?);
         text.push('\n');
     }
+    store.record_adapter_export(
+        &lumen_certify::sha256_hex(text.as_bytes()),
+        &export.examples,
+        lumen_core::now_ms(),
+    )?;
     std::fs::write(out, text).with_context(|| out.display().to_string())?;
     let mut report = serde_json::to_value(&export)?;
     report["examples"] = json!(export.examples.len());
@@ -713,6 +718,10 @@ mod tests {
         assert!(!out.exists());
         let report = export(&store, &out, true, true).unwrap();
         assert_eq!(report["eligible"], false);
+        let data = lumen_models::sha256_file(&out).unwrap();
+        store
+            .set_shadow("cand", "abc", "base", Some(&data), 1)
+            .unwrap();
         assert_eq!(std::fs::read_to_string(out).unwrap(), "");
     }
 }

@@ -1,16 +1,16 @@
 use std::collections::HashSet;
 
-use lumen_core::Result;
+use lumen_core::{Error, Result};
 use lumen_stats::memory::{Disagreement, Shown, Target, route};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::artefacts::{NewArtefact, promote_in};
+use crate::artefacts::{NewArtefact, all_kept, promote_in};
 use crate::influence::Unit as InfluenceUnit;
 use crate::learning::{ClaimRecord, hash};
 use crate::memory::Trusted;
-use crate::meta::{Store, db};
+use crate::meta::{Store, db, to_json};
 use crate::records::TraceRecord;
 
 pub const VERIFIER: &str = "verifier";
@@ -69,30 +69,44 @@ impl Store {
             }))
     }
 
-    pub fn promote_adapter(&self, report: Value, now: i64) -> Result<String> {
+    pub fn promote_adapter(
+        &self,
+        report: Value,
+        trained_on: Option<&str>,
+        now: i64,
+    ) -> Result<String> {
         let target = self.shadow_target()?.ok_or_else(|| {
             lumen_core::Error::Invalid(
                 "no adapter is in shadow: run `lumen learn shadow set`".into(),
             )
         })?;
-        let base: String = self
+        let (base, data_sha256): (String, String) = self
             .read()
             .query_row(
-                "SELECT base_model FROM artefacts WHERE id = ?1",
+                "SELECT base_model, train_labels_hash FROM artefacts WHERE id = ?1",
                 [&target.artefact_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(db)?;
+        if trained_on.unwrap_or_default() != data_sha256 {
+            return Err(Error::Invalid(
+                "the shadow does not name the data this adapter was trained on: run `lumen learn shadow set` again"
+                    .into(),
+            ));
+        }
         let new = NewArtefact {
             kind: VERIFIER,
             scope: DEPLOYMENT,
             base_model: &base,
-            train_labels_hash: "",
+            train_labels_hash: &data_sha256,
             payload: json!({ "backend": target.backend, "onnx_sha256": target.onnx_sha256 }),
             gate_report: Some(report),
         };
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
+        if !data_sha256.is_empty() {
+            training_data_kept(&tx, &data_sha256)?;
+        }
         let id = promote_in(&tx, &new, now)?;
         tx.execute(
             "UPDATE artefacts SET status = 'retired', status_at = ?3
@@ -107,6 +121,30 @@ impl Store {
         .map_err(db)?;
         tx.commit().map_err(db)?;
         Ok(id)
+    }
+
+    pub fn record_adapter_export(
+        &self,
+        data_sha256: &str,
+        examples: &[AdapterExample],
+        now: i64,
+    ) -> Result<()> {
+        let claims: Vec<&str> = examples.iter().map(|e| e.claim_id.as_str()).collect();
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        if !all_kept(&tx, "claims", &claims)? {
+            return Err(Error::Invalid(
+                "a trace was deleted while the data was exported: export again".into(),
+            ));
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO adapter_exports (data_sha256, trace_ids, created_at)
+             SELECT ?1, json_group_array(DISTINCT trace_id), ?3 FROM claims
+             WHERE id IN (SELECT value FROM json_each(?2))",
+            params![data_sha256, to_json(&claims), now],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
 
     pub fn adapter_examples(&self) -> Result<AdapterExport> {
@@ -240,6 +278,31 @@ impl Store {
         };
         Ok(premise_from(claim, &trace))
     }
+}
+
+pub(crate) fn training_data_kept(conn: &Connection, data_sha256: &str) -> Result<()> {
+    let traces: Option<String> = conn
+        .query_row(
+            "SELECT trace_ids FROM adapter_exports WHERE data_sha256 = ?1",
+            [data_sha256],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db)?;
+    let Some(traces) = traces else {
+        return Err(Error::Invalid(
+            "the adapter's training data was not exported by this deployment: export again and retrain"
+                .into(),
+        ));
+    };
+    let traces: Vec<String> =
+        serde_json::from_str(&traces).map_err(|e| Error::Storage(e.to_string()))?;
+    if !all_kept(conn, "traces", &traces)? {
+        return Err(Error::Invalid(
+            "a trace the adapter was trained on has been deleted: export again and retrain".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn target(supported: bool, posterior: f64) -> (f64, f64) {

@@ -61,47 +61,49 @@ impl Store {
         let mut flagged = Vec::new();
         let mut revoked = Vec::new();
         if ranked_from.is_some() {
-            for scope in &scopes {
-                let mut stmt = tx
-                    .prepare(
-                        "SELECT id, status, kind FROM artefacts WHERE scope = ?1 AND kind <> ?2
-                         AND created_at >= CASE kind WHEN ?3 THEN ?4 ELSE ?5 END",
-                    )
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id, status, kind FROM artefacts WHERE kind <> ?1
+                     AND (scope IN (SELECT value FROM json_each(?2))
+                          AND created_at >= CASE kind WHEN ?3 THEN ?4 ELSE ?5 END
+                          OR kind = ?6 AND created_at >= ?5)
+                     ORDER BY scope, created_at, id",
+                )
+                .map_err(db)?;
+            let rows: Vec<(String, String, String)> = collect(
+                stmt.query_map(
+                    params![
+                        crate::RECIPE,
+                        to_json(&scopes),
+                        crate::RERANKER,
+                        ranked_from,
+                        labelled_from,
+                        crate::CALIBRATION
+                    ],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .map_err(db)?,
+            )?;
+            drop(stmt);
+            for (id, status, _) in rows.into_iter().filter(|(_, s, kind)| {
+                FLAGGED.contains(&s.as_str()) || (kind == crate::DISPLAY && s == "rolled_back")
+            }) {
+                let unmade = if status == "champion" {
+                    "revoked"
+                } else {
+                    "rejected"
+                };
+                tx.execute(
+                    "UPDATE artefacts SET status = ?2, status_at = ?3 WHERE id = ?1",
+                    params![id, unmade, now],
+                )
+                .map_err(db)?;
+                tx.execute("DELETE FROM champions WHERE artefact_id = ?1", [&id])
                     .map_err(db)?;
-                let rows: Vec<(String, String, String)> = collect(
-                    stmt.query_map(
-                        params![
-                            scope,
-                            crate::RECIPE,
-                            crate::RERANKER,
-                            ranked_from,
-                            labelled_from
-                        ],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                    )
-                    .map_err(db)?,
-                )?;
-                drop(stmt);
-                for (id, status, _) in rows.into_iter().filter(|(_, s, kind)| {
-                    FLAGGED.contains(&s.as_str()) || (kind == crate::DISPLAY && s == "rolled_back")
-                }) {
-                    let unmade = if status == "champion" {
-                        "revoked"
-                    } else {
-                        "rejected"
-                    };
-                    tx.execute(
-                        "UPDATE artefacts SET status = ?2, status_at = ?3 WHERE id = ?1",
-                        params![id, unmade, now],
-                    )
-                    .map_err(db)?;
-                    tx.execute("DELETE FROM champions WHERE artefact_id = ?1", [&id])
-                        .map_err(db)?;
-                    if status == "champion" {
-                        revoked.push(id.clone());
-                    }
-                    flagged.push(id);
+                if status == "champion" {
+                    revoked.push(id.clone());
                 }
+                flagged.push(id);
             }
         }
         for h in held {
@@ -130,6 +132,7 @@ impl Store {
         }
         tx.execute("DELETE FROM traces WHERE id = ?1", [trace_id])
             .map_err(db)?;
+        Self::refresh_memory_gates_in(&tx, now)?;
         if !flagged.is_empty() {
             let id = crate::learning::hash(format!("forget\0{trace_id}\0{now}").as_bytes());
             tx.execute(

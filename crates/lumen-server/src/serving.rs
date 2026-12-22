@@ -191,7 +191,13 @@ pub async fn admit_shadow(
         })?;
     }
     let base = format!("{}@{}", record.source, record.revision);
-    store.set_shadow(backend, &record.onnx_sha256, &base, now)
+    store.set_shadow(
+        backend,
+        &record.onnx_sha256,
+        &base,
+        record.trained_on()?,
+        now,
+    )
 }
 
 #[cfg(test)]
@@ -330,6 +336,26 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(served(&d).await, (SHIPPED_CHECKER.to_string(), true));
+    }
+
+    #[tokio::test]
+    async fn a_trained_adapter_is_admitted_only_with_the_data_it_was_trained_on() {
+        let d = deployment();
+        let dir = d.models.join("backends").join("cand");
+        write_backend(&dir, "xsmall", 500);
+        let path = dir.join("backend.json");
+        let mut record: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        record["min_serving_class"] = json!("lite");
+        for (adapter, why) in [
+            (json!({}), "does not name the data"),
+            (json!({ "data_sha256": "unknown" }), "not exported"),
+        ] {
+            record["adapter"] = adapter;
+            std::fs::write(&path, record.to_string()).unwrap();
+            let fast = Duration::from_millis(5);
+            refused(&d, attempt(&d, Profile::Lite, None, fast).await, why).await;
+        }
     }
 
     #[test]
