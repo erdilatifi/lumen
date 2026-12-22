@@ -22,5 +22,11 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0016 | [Pipeline configurations are searched offline by replaying recorded candidate lists](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0016-offline-replay-pareto-search.md) |
 | 0017 | [Relevance gate on supported claims, and a lexical correctness judge in the lab](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0017-relevance-gate-and-correctness-judge.md) |
 | 0018 | [Reader, editor and admin roles on API keys](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0018-key-roles.md) |
-| 0019 | [Commercially licensed default models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0019-commercial-default-models.md) |
-| 0023 | [Shared learning starts as a signed local package, opt-in per claim](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0023-shared-learning-local-side.md) |
+| 0019 | [Commercially licensed default models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0019-commercial-default-models.md) (proposed) |
+| 0020 | [The grounding combiner stays in the harness](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0020-grounding-combiner-not-shipped.md) |
+| 0021 | [The product combiner module ships without weights](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0021-combiner-ships-inert.md) |
+| 0022 | [The adapter rehearsal pack and the Fisher file](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0022-adapter-rehearsal-pack.md) (proposed) |
+| 0023 | [Shared learning starts as a signed local package, opt-in per claim](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0023-shared-learning-local-side.md) (proposed) |
+| 0024 | [A failed sentence gets two chances to become a supported one, and abstention is not touched](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0024-evidence-based-repair.md) |
+| 0025 | [A learned redaction detector may only add to the rules, and a configured one that fails stops the share](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0025-redaction-detectors.md) |
+| 0026 | [A tiered verifier with Lumen-trained models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0026-tiered-verifier.md) (proposed) |
