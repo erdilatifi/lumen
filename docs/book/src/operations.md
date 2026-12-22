@@ -9,8 +9,23 @@
 | `lumen.db` | SQLite in WAL mode: collections, documents and their revisions, chunks, the embedding cache, traces, test sets, experiments, keys |
 | `indexes/<id>/vectors/vectors.f32` | the vectors of one index, read into memory as int8 codes at start-up |
 | `indexes/<id>/keyword/` | the tantivy keyword index of one index |
+| `backups/` | copies of `lumen.db` made before an upgrade, see below |
 
-Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are, so take the backup while no ingest job runs, or stop the server first. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
+### Upgrades of the database
+
+A new version of Lumen may change the layout of `lumen.db`. This happens when a command opens the database for the first time after the update. Before the change, Lumen writes a full copy to `backups/before-<version>-<time>.db` in the data directory, where `<version>` is the program that makes the change and `<time>` is in UTC, and checks the copy with SQLite `PRAGMA quick_check`. Only then the change starts, in one transaction: if the process is stopped at any point, the old database is still there and the next start tries again.
+
+- The last 3 copies are kept; older ones are deleted after a successful upgrade. Other files in the folder are not touched.
+- The copy needs free space of about 1.1 times the database plus 64 MB. With less, Lumen stops with a message and changes nothing.
+- A big database takes longer to open this one time. The log shows when the copy starts and its size. Other Lumen processes that open the same database wait for it.
+- A new, empty database makes no copy. Search indexes are not copied, because they can be built again from the database.
+- A database that was last used by a newer Lumen is refused with a message and is not changed.
+
+To go back to the older version: stop Lumen, move `lumen.db`, `lumen.db-wal` and `lumen.db-shm` out of the data directory, copy the file from `backups/` to `lumen.db`, and start the older version. Everything added after the upgrade is missing from that copy.
+
+### Backup
+
+Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are and the `backups/` folder is left out, so take the backup while no ingest job runs, or stop the server first. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
 
 The server stops on Ctrl-C or SIGTERM. It stops taking new connections and lets running requests finish, including answers that are still streaming.
 
