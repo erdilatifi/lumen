@@ -81,7 +81,7 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
   );
 }
 
-export function RiskCoverage({ curve, target, chosen }: { curve: CurvePoint[]; target: number; chosen?: number }) {
+export function RiskCoverage({ curve, target, share, chosen }: { curve: CurvePoint[]; target: number; share: string; chosen?: number }) {
   const w = 520;
   const h = 260;
   const pad = { l: 44, r: 12, t: 12, b: 36 };
@@ -102,7 +102,7 @@ export function RiskCoverage({ curve, target, chosen }: { curve: CurvePoint[]; t
         </g>
       ))}
       <line x1={pad.l} x2={w - pad.r} y1={sy(target)} y2={sy(target)} stroke="var(--partial)" strokeDasharray="5 4" />
-      <text x={w - pad.r} y={sy(target) - 5} textAnchor="end" className="fill-[var(--partial)] text-[10px]">target risk {(target * 100).toFixed(0)}%</text>
+      <text x={w - pad.r} y={sy(target) - 5} textAnchor="end" className="fill-[var(--partial)] text-[10px]">target risk {(target * 100).toFixed(0)}% {share}</text>
       {sorted.some((c) => c.risk_upper != null) && (
         <path d={sorted.map((c, i) => `${i ? "L" : "M"}${sx(c.coverage)},${sy(c.risk_upper ?? c.risk)}`).join(" ")} fill="none" stroke="var(--unsupported)" strokeOpacity={0.6} strokeDasharray="2 3" />
       )}
