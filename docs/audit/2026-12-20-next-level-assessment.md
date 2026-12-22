@@ -1,6 +1,6 @@
 # Next-level assessment
 
-Commit `b83e236`, 2026-12-20. It covers what Lumen does today, what is wrong, and what will pay off most. The build order is in [`docs/plans/2026-12-20-next-level-build.md`](../plans/2026-12-20-next-level-build.md).
+Commit `b83e236`, 2026-12-20. It covers what Lumen does today, what is wrong, and what will pay off most. The build order is in `docs/plans/2026-12-20-next-level-build.md`.
 
 Labels: **measured** (a committed file or a named run), **dev-only** (measured on development data, not a claim), **read** (seen in the code), **hypothesis** (not tested).
 
