@@ -140,6 +140,10 @@ jobs:
     needs: [gate, prepare]
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      max-parallel: 1
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -155,22 +159,54 @@ jobs:
       - run: tar -xf "$RUNNER_TEMP/build.tar" && chmod +x .tools/*
       - run: uv sync --frozen && uv run --no-sync python -m lumen_lab.repair.study corpora
         working-directory: python
+      - name: Load the replies an earlier part or run of this commit kept
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/writer
+          key: repair-writer-${{ needs.gate.outputs.commit }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.part }}
+          restore-keys: repair-writer-${{ needs.gate.outputs.commit }}-
       - name: Write the question files
+        id: write
         working-directory: python
+        env:
+          PYTHONHASHSEED: "0"
+          PART: ${{ matrix.part }}
+          LAST: ${{ strategy.job-total }}
         run: |
-          model=$(uv run --no-sync python -m lumen_lab.repair.study gguf --which writer --cache ../.gguf)
-          ../.tools/llama-server -m "$model" --alias "$WRITER" --port 8080 -c 16384 --seed "$SEED" --reasoning off > "$RUNNER_TEMP/llama.log" 2>&1 &
-          LUMEN_DATA_DIR="$GITHUB_WORKSPACE/.study-data" LUMEN_MODELS_DIR="$GITHUB_WORKSPACE/.models" \
-            LUMEN_RATE_PER_MINUTE=1000000 LUMEN_CONFIGS_DIR="$GITHUB_WORKSPACE/configs" \
-            ../.tools/lumen serve --port 7878 > "$RUNNER_TEMP/lumen.log" 2>&1 &
-          for _ in $(seq 1 300); do curl -sf localhost:8080/health && curl -sf localhost:7878/ready && break; sleep 2; done
-          uv run --no-sync python -m lumen_lab.repair.questions --url http://127.0.0.1:7878 \
-            --writer-url http://127.0.0.1:8080/v1 --writer "$WRITER" \
-            --known ../benchmarks/repair/questions-k.jsonl --out "$RUNNER_TEMP/questions"
+          work="$RUNNER_TEMP/writer"
+          if [ ! -d "$work/questions" ]; then
+            model=$(uv run --no-sync python -m lumen_lab.repair.study gguf --which writer --cache ../.gguf)
+            ../.tools/llama-server -m "$model" --alias "$WRITER" --port 8080 -c 16384 --seed "$SEED" --reasoning off > "$RUNNER_TEMP/llama.log" 2>&1 &
+            LUMEN_DATA_DIR="$GITHUB_WORKSPACE/.study-data" LUMEN_MODELS_DIR="$GITHUB_WORKSPACE/.models" \
+              LUMEN_RATE_PER_MINUTE=1000000 LUMEN_CONFIGS_DIR="$GITHUB_WORKSPACE/configs" \
+              ../.tools/lumen serve --port 7878 > "$RUNNER_TEMP/lumen.log" 2>&1 &
+            for _ in $(seq 1 300); do curl -sf localhost:8080/health && curl -sf localhost:7878/ready && break; sleep 2; done
+            rm -rf "$work/partial"
+            status=0
+            timeout 300m uv run --no-sync python -m lumen_lab.repair.questions --url http://127.0.0.1:7878 \
+              --writer-url http://127.0.0.1:8080/v1 --writer "$WRITER" \
+              --known ../benchmarks/repair/questions-k.jsonl --replies "$work/replies" --out "$work/partial" || status=$?
+            if [ "$status" = 124 ] && [ "$PART" != "$LAST" ]; then
+              echo "::notice::out of time, the next part goes on from the kept replies"
+              exit 0
+            fi
+            if [ "$status" = 124 ]; then echo "::error::out of time in the last part, run the failed job again to go on"; fi
+            [ "$status" = 0 ] || exit "$status"
+            mv "$work/partial" "$work/questions"
+          fi
+          echo "done=yes" >> "$GITHUB_OUTPUT"
+      - name: Keep the replies, also when the writing failed
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/writer
+          key: repair-writer-${{ needs.gate.outputs.commit }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.part }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.write.outputs.done == 'yes'
         with:
           name: questions
-          path: ${{ runner.temp }}/questions
+          path: ${{ runner.temp }}/writer/questions
+          overwrite: true
 
   shards:
     if: inputs.mode != 'questions'
