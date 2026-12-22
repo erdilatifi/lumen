@@ -459,18 +459,50 @@ mod tests {
     }
 
     #[test]
-    fn companies_streets_and_titles_are_not_people() {
-        for (text, part) in [
-            ("we met on Hearn Street today", "Hearn"),
-            ("paid by Hearn Holdings today", "Hearn"),
-            ("paid by Hearn & Voss today", "Hearn"),
-            ("he bought shares of Hearn today", "Hearn"),
-            ("she finished the novel Hearn today", "Hearn"),
+    fn a_name_that_reads_like_a_street_or_a_title_stays_hidden() {
+        for (text, first, last) in [
+            ("then Anna Hill called", "Anna", "Hill"),
+            ("then John Park called", "John", "Park"),
+            ("please book John Smith today", "John", "Smith"),
         ] {
-            assert!(
-                refined(text, &[(part, "last_name", 0.99)]).is_empty(),
+            assert_eq!(
+                refined(
+                    text,
+                    &[(first, "first_name", 0.99), (last, "last_name", 0.99)]
+                ),
+                [(format!("{first} {last}"), Kind::Name)],
                 "{text}"
             );
+        }
+    }
+
+    #[test]
+    fn what_the_tagger_calls_a_name_is_hidden_even_if_it_is_a_street_or_a_title() {
+        for (text, part, hidden) in [
+            ("we met on Hearn Street today", "Hearn", "Hearn Street"),
+            ("she finished the novel Hearn today", "Hearn", "Hearn"),
+        ] {
+            assert_eq!(
+                refined(text, &[(part, "last_name", 0.99)]),
+                [(hidden.to_string(), Kind::Name)],
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn companies_are_not_people_and_a_street_alone_is_not_an_address() {
+        for (text, part, label) in [
+            ("paid by Hearn Holdings today", "Hearn", "last_name"),
+            ("paid by Hearn & Voss today", "Hearn", "last_name"),
+            ("he bought shares of Hearn today", "Hearn", "last_name"),
+            (
+                "we met on Hearn Street today",
+                "Hearn Street",
+                "street_address",
+            ),
+        ] {
+            assert!(refined(text, &[(part, label, 0.99)]).is_empty(), "{text}");
         }
     }
 }
