@@ -504,16 +504,29 @@ impl Engine {
                     };
                     let (c, found) = (checker.clone(), found.clone());
                     let spawned = Instant::now();
-                    let Ok((result, score, queue_ms)) = tokio::task::spawn_blocking(move || {
+                    let task = tokio::task::spawn_blocking(move || {
                         let waited = ms(spawned);
                         lumen_models::take_lock_wait_ms();
-                        let (result, score) =
-                            c.check(index, &sentence, offsets, !settled, found.as_ref());
-                        (result, score, waited + lumen_models::take_lock_wait_ms())
+                        let checked = c.check(index, &sentence, offsets, !settled, found.as_ref());
+                        (checked, waited + lumen_models::take_lock_wait_ms())
                     })
-                    .await
-                    else {
-                        continue;
+                    .await;
+                    let outcome = match task {
+                        Ok((Ok(checked), queue_ms)) => Ok((checked, queue_ms)),
+                        Ok((Err(e), _)) => Err(e.to_string()),
+                        Err(e) => Err(e.to_string()),
+                    };
+                    let ((result, score), queue_ms) = match outcome {
+                        Ok(done) => done,
+                        Err(e) => {
+                            let message = format!("the checker failed: {e}");
+                            tracing::warn!(error = %e, "the checker failed");
+                            *verify_failed.lock().unwrap_or_else(|e| e.into_inner()) =
+                                Some(message.clone());
+                            let _ = tx.send(QueryEvent::Error { message }).await;
+                            while vrx.recv().await.is_some() {}
+                            return None;
+                        }
                     };
                     {
                         let mut spent = verify_ms.lock().unwrap_or_else(|e| e.into_inner());

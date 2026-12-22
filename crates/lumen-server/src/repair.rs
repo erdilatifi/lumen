@@ -52,7 +52,7 @@ impl SentenceChecker {
         offsets: (usize, usize),
         scored: bool,
         found: Option<&ReaderOutcome>,
-    ) -> (CheckedClaim, Option<f32>) {
+    ) -> lumen_core::Result<(CheckedClaim, Option<f32>)> {
         let evidence = Evidence {
             question: &self.question,
             sources: &self.sources,
@@ -66,7 +66,7 @@ impl SentenceChecker {
                 offsets,
                 evidence,
                 self.staged,
-            ),
+            )?,
             &self.glossary,
             &lumen_verify::typed::SHIPPED,
         );
@@ -74,7 +74,7 @@ impl SentenceChecker {
             .judge
             .as_ref()
             .filter(|_| scored && result.verdict == Verdict::Supported)
-            .and_then(|(judge, _)| {
+            .map(|(judge, _)| {
                 let claim = strip_citations(sentence);
                 let claim = match self
                     .symbols
@@ -87,15 +87,22 @@ impl SentenceChecker {
                     ),
                     None => claim,
                 };
-                judge.score(&self.question, &[claim]).ok()
+                judge
+                    .score(&self.question, &[claim])?
+                    .first()
+                    .copied()
+                    .filter(|score| score.is_finite())
+                    .ok_or_else(|| {
+                        lumen_core::Error::Model("the relevance judge returned no score".into())
+                    })
             })
-            .and_then(|s| s.first().copied());
+            .transpose()?;
         let hit = self
             .remembers
             .then(|| recall(&self.store, Some(&self.collection), &result))
             .flatten();
         let checked = serve_memory(mark_stale(locate(result, found), &self.stale), hit.as_ref());
-        (checked, score)
+        Ok((checked, score))
     }
 }
 
@@ -357,10 +364,20 @@ impl Repairing<'_> {
                     let sentence: String = body[s..e].trim().to_string();
                     checker.check(index, &sentence, offsets, true, found.as_ref())
                 })
-                .collect::<Vec<_>>()
+                .collect::<lumen_core::Result<Vec<_>>>()
         })
-        .await
-        .unwrap_or_default();
+        .await;
+        let checked = match checked {
+            Ok(Ok(checked)) => checked,
+            Ok(Err(e)) => {
+                tracing::warn!(error = %e, "the checker failed on a repair candidate");
+                return Candidate::rejected(text, RepairReject::CheckerFailed);
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "the checker stopped on a repair candidate");
+                return Candidate::rejected(text, RepairReject::CheckerFailed);
+            }
+        };
 
         let remembered = checked
             .iter()
@@ -524,6 +541,48 @@ mod tests {
                 .iter()
                 .all(|a| a.strategy == RepairStrategy::Quote)
         );
+    }
+
+    struct Broken;
+
+    impl Verifier for Broken {
+        fn id(&self) -> &str {
+            "broken"
+        }
+
+        fn entailment(&self, _: &str, _: &[String]) -> lumen_core::Result<Vec<f32>> {
+            Err(lumen_core::Error::Model("broken".into()))
+        }
+    }
+
+    impl Reranker for Broken {
+        fn id(&self) -> &str {
+            "broken"
+        }
+
+        fn score(&self, _: &str, _: &[String]) -> lumen_core::Result<Vec<f32>> {
+            Err(lumen_core::Error::Model("broken".into()))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_candidate_whose_check_fails_is_rejected_as_such() {
+        let dir = tempfile::tempdir().unwrap();
+        let (config, llm) = (RepairConfig::default(), LlmClient::new(vec![]).unwrap());
+        let mut unchecked = repairing(0.99, &config, &llm, dir.path(), None);
+        unchecked.checker.verifier = Arc::new(Broken);
+        let candidate = unchecked.verify(&failed(), PARAPHRASE.into()).await;
+        assert_eq!(candidate.rejected, Some(RepairReject::CheckerFailed));
+        assert!(candidate.checks.is_empty());
+        for judge in [
+            Arc::new(Broken) as Arc<dyn Reranker>,
+            Arc::new(Scored(f32::NAN)),
+        ] {
+            let mut unjudged = repairing(0.99, &config, &llm, dir.path(), None);
+            unjudged.checker.judge = Some((judge, 0.5));
+            let candidate = unjudged.verify(&failed(), format!("{TEXT} [S1]")).await;
+            assert_eq!(candidate.rejected, Some(RepairReject::CheckerFailed));
+        }
     }
 
     struct Refusing(&'static [&'static str]);

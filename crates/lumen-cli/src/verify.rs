@@ -21,6 +21,7 @@ pub const INPUT_ERROR: u8 = 2;
 pub const MODEL_MISSING: u8 = 3;
 pub const DOES_NOT_FIT: u8 = 4;
 pub const CERTIFICATE_REFUSED: u8 = 5;
+pub const CHECKER_FAILED: u8 = 6;
 
 const FIELDS: [&str; 8] = [
     "format",
@@ -339,6 +340,7 @@ fn refusal(e: &VerifyError) -> Option<u8> {
     let code = match e {
         VerifyError::DoesNotFit(_) => DOES_NOT_FIT,
         VerifyError::Unavailable(_) => MODEL_MISSING,
+        VerifyError::Failed(_) => CHECKER_FAILED,
         _ => return None,
     };
     let problem = json!({
