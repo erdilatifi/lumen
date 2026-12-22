@@ -10,7 +10,7 @@ Numbers marked **(estimate)** come from planning work on dev-tier data or from s
 | --- | --- |
 | Repair is built and guarded, but nothing shows that it helps, so it is off | `verify.repair` in `crates/lumen-core/src/config.rs`, ADR 0024 |
 | Every repair test uses scripted model replies. No run has used a real generator | `crates/lumen-server/tests/repair.rs` |
-| The independent judge that P-B13 needs was never fixed | ADR 0024, "Open" |
+| P-B13 names the B11 judge, which has not run | `docs/prereg/2026-12-13-beat-the-market.md` |
 | No tool replays one draft through several repair settings | `Repairing` and `SentenceChecker` are private to `lumen-server` |
 | The prediction-powered interval treats sentences as independent, but sentences of one answer are related | `crates/lumen-stats/src/ppi.rs` |
 | The judge's code is pinned, its weights are not | `benchmarks/aggrefact/run.py` |
@@ -35,7 +35,7 @@ So the benefit bar needs roughly a headroom of 10% with half of the dropped sent
 6. **People.** The blind sheet of 300 sentences from the plan. The judge's scores on all sentences and the labels on the sheet are combined with prediction-powered inference.
 7. **Intervals.** Questions are resampled, 10,000 draws, and the estimate is recomputed in each draw. This follows PPBoot and the cluster version of Kluger et al. A bootstrap gives a zero-width interval when a sheet has no errors, so a Wilson bound from the sheet alone is computed too, and the worse of the two counts.
 8. **Decisions.** Two settings can become the default: `quote` and `both`. Each is tested at half the error rate, so intervals are 97.5%. This is stricter than the plan's 95%. `rewrite` alone is reported.
-9. **P-B13.** 200 rewrites on RAGTruth's train split, judged by the same judge, against the bars of 90% and 95%. If this fails or stays short of 200, `both` cannot become the default. `quote` still can.
+9. **P-B13.** 200 rewrites on RAGTruth's train split, judged by the same judge, against the bars of 90% and 95%. P-B13 names the B11 judge, which has not run, so a pass with this judge does not satisfy it without the owner's written decision. If P-B13 is not satisfied, or fewer than 200 rewrites are accepted, `both` cannot become the default. `quote` still can.
 
 ## Power
 
@@ -106,6 +106,7 @@ Each step is one pull request, and starts only after this design is approved.
 | --- | --- | --- |
 | Stage 1b scored result | Running | The scored run waits for it, because the detector and the rewrite guard may change with it. The build does not wait |
 | Shipped checker | May change in another track | The safety part is measured again on a new checker before repair stays on with it |
+| B11 judge, or the owner's written acceptance of another judge | Neither exists | Without it `rewrite` stays off whatever the figures are. `quote` is not affected |
 | Owner's labels on the sheet | After the scored run | Without them the default stays off |
 | Stages 3, 5 and 6b | In progress | No shared repair code |
 
@@ -141,5 +142,7 @@ Read as abstracts and search summaries unless noted; no code or data is taken fr
 1. Add the 2,000 questions. Recommendation: yes.
 2. Allow only `quote` and `both` as defaults, at 97.5%. Recommendation: yes.
 3. Let the practice run stop the stage. Recommendation: yes.
-4. Accept MiniCheck-Flan-T5-Large as the P-B13 judge in place of B11. Recommendation: yes.
+4. **For the owner:** accept MiniCheck-Flan-T5-Large as the P-B13 judge in place of B11. P-B13's file allows a looser rule only with the owner's written decision and a fresh sample, and says that without B11 `rewrite` ships switched off. The 2026-12-20 targets ask for an independent judge but state that no preregistered rule changes.
+   - Recommendation: leave P-B13 as it is, run the test, and keep `rewrite` off unless B11 runs. MiniCheck scores 74.4 on the AggreFact test sample, and B11 was planned to reach 79.6, so this would be a weaker judge. `quote` is the likelier success and does not need the change.
+   - If the owner accepts it anyway, the decision is a dated addendum to P-B13's file, merged before the scored run.
 5. Use a 60 s repair budget in the test. Recommendation: yes. If `both` passes only with more than 8 s, it becomes the default only where the generator is fast enough, and that needs its own decision.
