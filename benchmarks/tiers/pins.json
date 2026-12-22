@@ -1,7 +1,7 @@
 {
   "format": "lumen-tier-pins/1",
   "ht4_token_seed": 20261217,
-  "rehearsal": { "run_id": null, "pack_sha256": null },
+  "rehearsal": { "run_id": 50926682632, "pack_sha256": "090399cb1b2c83b017562f5a595ecadea9c41af1aa02c86e986175e99bc8bd0e" },
   "bases": {
     "xsmall": {
       "repo": "cross-encoder/nli-deberta-v3-xsmall",
@@ -11,7 +11,7 @@
       "layers": 12,
       "hidden": 384,
       "licence": "shipped",
-      "fisher_sha256": null
+      "fisher_sha256": "2ce623c559cf6b3aa508154e52e970f7dc67445fef6a7cbee8545d4d42eb55d6"
     },
     "small": {
       "repo": "cross-encoder/nli-deberta-v3-small",
@@ -21,7 +21,7 @@
       "layers": 6,
       "hidden": 768,
       "licence": "shipped",
-      "fisher_sha256": null
+      "fisher_sha256": "ac01adce19b225d0e7f89b337a7c79c3765cbc1d1647c59499311fe77b2c1ab0"
     },
     "base": {
       "repo": "cross-encoder/nli-deberta-v3-base",
@@ -31,7 +31,7 @@
       "layers": 12,
       "hidden": 768,
       "licence": "cleared",
-      "fisher_sha256": null
+      "fisher_sha256": "0674c7a2e5dad85dd68809c404abf6b012414b18545f0bea443394d4fd2b7213"
     },
     "large": {
       "repo": "cross-encoder/nli-deberta-v3-large",
@@ -41,7 +41,7 @@
       "layers": 24,
       "hidden": 1024,
       "licence": "cleared",
-      "fisher_sha256": null
+      "fisher_sha256": "a8a7a1f85bab177c18305032dcb8a201deee83113722f8c2e1d8d47d77b3d087"
     }
   }
 }

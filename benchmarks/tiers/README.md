@@ -1,6 +1,6 @@
 # Hardware tier runs
 
-Preregistration: `docs/prereg/2026-12-17-hardware-tiers.md`. Build brief: `docs/plans/2026-12-17-hardware-tiers-build.md`. A recorded run waits for the preconditions P0 to P4 of the preregistration.
+Preregistration: `docs/prereg/2026-12-17-hardware-tiers.md`. Build brief: `docs/plans/2026-12-17-hardware-tiers-build.md`. The pins are fixed by `docs/prereg/2026-12-22-hardware-tiers-addendum-1.md` (P0). A recorded run waits for the preconditions P1 to P4 of the preregistration.
 
 ## Commands
 
