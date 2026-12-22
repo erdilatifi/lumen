@@ -123,21 +123,27 @@ impl KeywordIndex {
             TextOptions::default().set_indexing_options(indexing),
         );
         let schema = builder.build();
+        let unreadable = |e: tantivy::TantivyError| {
+            Error::Storage(format!(
+                "cannot read the files in {} (tantivy: {e})",
+                dir.display()
+            ))
+        };
         let index = match Index::open_in_dir(dir) {
             Ok(index) => index,
             Err(_) => Index::create_in_dir(dir, schema)
                 .or_else(|_| Index::open_in_dir(dir))
-                .map_err(err)?,
+                .map_err(unreadable)?,
         };
         index
             .tokenizers()
             .register("code", TextAnalyzer::builder(CodeTokenizer).build());
-        let seen = AtomicU64::new(index.load_metas().map_err(err)?.opstamp);
+        let seen = AtomicU64::new(index.load_metas().map_err(unreadable)?.opstamp);
         let reader = index
             .reader_builder()
             .reload_policy(ReloadPolicy::Manual)
             .try_into()
-            .map_err(err)?;
+            .map_err(unreadable)?;
         Ok(Self {
             index,
             reader,
@@ -199,6 +205,7 @@ impl KeywordIndex {
     }
 
     pub fn search(&self, query: &str, k: usize) -> Result<Vec<(u64, f32)>> {
+        self.refresh()?;
         let terms = query_terms(query);
         if terms.is_empty() || k == 0 {
             return Ok(Vec::new());
@@ -213,7 +220,6 @@ impl KeywordIndex {
                 (Occur::Should, q)
             })
             .collect();
-        self.refresh()?;
         let searcher = self.reader.searcher();
         let top = searcher
             .search(
@@ -283,6 +289,18 @@ impl KeywordIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_index_names_its_folder_and_is_left_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        KeywordIndex::open(dir.path()).unwrap();
+        let meta = dir.path().join("meta.json");
+        std::fs::write(&meta, b"damaged").unwrap();
+        let error = KeywordIndex::open(dir.path()).err().unwrap().to_string();
+        let folder = format!("cannot read the files in {}", dir.path().display());
+        assert!(error.contains(&folder), "{error}");
+        assert_eq!(std::fs::read(&meta).unwrap(), b"damaged");
+    }
 
     #[test]
     fn splits_identifiers_and_keeps_codes_whole() {

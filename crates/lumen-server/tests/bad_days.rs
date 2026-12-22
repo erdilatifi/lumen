@@ -332,14 +332,17 @@ async fn indexed_then_closed(dir: &Path) -> PathBuf {
 }
 
 #[tokio::test]
-async fn a_removed_keyword_index_is_rebuilt_by_indexing_again() {
+async fn a_removed_keyword_index_is_named_and_is_rebuilt_by_indexing_again() {
     let dir = tempfile::tempdir().unwrap();
     let index = indexed_then_closed(dir.path()).await;
     std::fs::remove_dir_all(index.join("keyword")).unwrap();
 
     let engine = open(dir.path());
     assert_eq!(documents(&engine), HANDBOOK.len());
-    assert!(search(&engine, "warranty", false, true).await.is_empty());
+    let error = search_error(&engine, false, true).await;
+    assert_names_the_repair(&error, &index, "has no keyword entries");
+    let error = search_error(&engine, true, true).await;
+    assert_names_the_repair(&error, &index, "has no keyword entries");
     assert!(says(
         &search(&engine, "warranty", true, false).await,
         "two years"
@@ -353,20 +356,18 @@ async fn a_removed_keyword_index_is_rebuilt_by_indexing_again() {
 }
 
 #[tokio::test]
-async fn a_damaged_keyword_index_gives_an_error_and_is_rebuilt_after_removal() {
+async fn a_damaged_keyword_index_names_the_repair_and_is_rebuilt_after_removal() {
     let dir = tempfile::tempdir().unwrap();
     let index = indexed_then_closed(dir.path()).await;
     std::fs::write(index.join("keyword").join("meta.json"), b"damaged").unwrap();
 
     {
         let engine = open(dir.path());
-        let request: RetrieveRequest =
-            serde_json::from_value(json!({ "collection": "docs", "query": "warranty" })).unwrap();
-        let error = engine.retrieve(&request).await.unwrap_err().to_string();
-        assert!(error.contains("tantivy"), "{error}");
+        let error = search_error(&engine, true, true).await;
+        assert_names_the_repair(&error, &index, "is damaged");
         assert_eq!(documents(&engine), HANDBOOK.len());
     }
-    std::fs::remove_dir_all(index.join("keyword")).unwrap();
+    std::fs::remove_dir_all(&index).unwrap();
 
     let engine = open(dir.path());
     ingest(&engine, handbook()).await;
@@ -376,10 +377,71 @@ async fn a_damaged_keyword_index_gives_an_error_and_is_rebuilt_after_removal() {
     ));
 }
 
-async fn lose_vectors_then_remove_the_index(damage: impl FnOnce(&Path)) {
+async fn search_error(engine: &Arc<Engine>, dense: bool, keyword: bool) -> String {
+    let request: RetrieveRequest = serde_json::from_value(json!({
+        "collection": "docs",
+        "query": "warranty",
+        "dense": dense,
+        "keyword": keyword,
+    }))
+    .unwrap();
+    engine.retrieve(&request).await.unwrap_err().to_string()
+}
+
+fn assert_names_the_repair(error: &str, index: &Path, problem: &str) {
+    for words in [
+        "the search index of collection 'docs'",
+        problem,
+        &format!("delete the folder {}", index.display()),
+        "index the collection's sources again",
+    ] {
+        assert!(error.contains(words), "{words}: {error}");
+    }
+}
+
+async fn remove_the_index_and_index_again(dir: &Path, index: &Path) {
+    std::fs::remove_dir_all(index).unwrap();
+
+    let engine = open(dir);
+    let report = ingest(&engine, handbook()).await;
+    assert_eq!(report.embedded, 0);
+    assert_eq!(report.embeddings_cached, HANDBOOK.len());
+    assert_eq!(
+        search(&engine, "warranty", true, false).await.len(),
+        HANDBOOK.len()
+    );
+}
+
+#[tokio::test]
+async fn a_removed_vector_file_is_named_and_is_rebuilt_with_the_index() {
     let dir = tempfile::tempdir().unwrap();
     let index = indexed_then_closed(dir.path()).await;
-    damage(&index.join("vectors").join("vectors.f32"));
+    std::fs::remove_file(index.join("vectors").join("vectors.f32")).unwrap();
+
+    {
+        let engine = open(dir.path());
+        assert_eq!(documents(&engine), HANDBOOK.len());
+        let error = search_error(&engine, true, false).await;
+        assert_names_the_repair(&error, &index, "has no vector entries");
+        assert!(says(
+            &search(&engine, "warranty", false, true).await,
+            "two years"
+        ));
+    }
+    remove_the_index_and_index_again(dir.path(), &index).await;
+}
+
+#[tokio::test]
+async fn a_truncated_vector_file_opens_and_is_rebuilt_with_the_index() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = indexed_then_closed(dir.path()).await;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(index.join("vectors").join("vectors.f32"))
+        .unwrap();
+    let length = file.metadata().unwrap().len();
+    file.set_len(length / 2).unwrap();
+    drop(file);
 
     {
         let engine = open(dir.path());
@@ -396,31 +458,7 @@ async fn lose_vectors_then_remove_the_index(damage: impl FnOnce(&Path)) {
             "two years"
         ));
     }
-    std::fs::remove_dir_all(&index).unwrap();
-
-    let engine = open(dir.path());
-    let report = ingest(&engine, handbook()).await;
-    assert_eq!(report.embedded, 0);
-    assert_eq!(report.embeddings_cached, HANDBOOK.len());
-    assert_eq!(
-        search(&engine, "warranty", true, false).await.len(),
-        HANDBOOK.len()
-    );
-}
-
-#[tokio::test]
-async fn a_removed_vector_file_leaves_keyword_search_and_is_rebuilt_with_the_index() {
-    lose_vectors_then_remove_the_index(|file| std::fs::remove_file(file).unwrap()).await;
-}
-
-#[tokio::test]
-async fn a_truncated_vector_file_opens_and_is_rebuilt_with_the_index() {
-    lose_vectors_then_remove_the_index(|file| {
-        let file = std::fs::OpenOptions::new().write(true).open(file).unwrap();
-        let length = file.metadata().unwrap().len();
-        file.set_len(length / 2).unwrap();
-    })
-    .await;
+    remove_the_index_and_index_again(dir.path(), &index).await;
 }
 
 fn damage_model(dir: &Path, id: &str) -> PathBuf {
@@ -474,6 +512,10 @@ async fn a_damaged_checker_model_gives_no_verdict_and_removing_it_names_the_pull
     let detail = unavailable(status, &problem);
     assert!(detail.contains(CHECKER), "{detail}");
     assert!(!detail.contains("not downloaded"), "{detail}");
+    assert!(
+        detail.contains(&format!("run `lumen pull {CHECKER}`, which checks")),
+        "{detail}"
+    );
 
     let (status, report) = verify(&engine, Some("exact")).await;
     assert_eq!(status, StatusCode::OK, "{report}");
@@ -510,6 +552,10 @@ async fn a_damaged_embedding_model_stops_indexing_and_keeps_what_was_indexed() {
         .unwrap_err()
         .to_string();
     assert!(error.starts_with("model"), "{error}");
+    assert!(
+        error.contains(&format!("run `lumen pull {EMBEDDER}`, which checks")),
+        "{error}"
+    );
 
     assert_eq!(documents(&engine), HANDBOOK.len());
     assert!(says(

@@ -6,7 +6,7 @@ use std::time::Duration;
 use lumen_core::abstain::Calibration;
 use lumen_core::config::PipelineConfig;
 use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
-use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
+use lumen_core::types::{Collection, IndexInfo, IndexStatus, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
@@ -172,7 +172,9 @@ impl Engine {
         if let Some(h) = map.get(id) {
             return Ok(h.clone());
         }
-        let model = lumen_models::load_embedder(id, &self.config.models_dir).await?;
+        let model = lumen_models::load_embedder(id, &self.config.models_dir)
+            .await
+            .map_err(|e| with_way_out(id, e))?;
         let settings = lumen_models::system().settings;
         let batcher = Arc::new(EmbedBatcher::new(
             model.clone(),
@@ -189,7 +191,9 @@ impl Engine {
         if let Some(r) = map.get(id) {
             return Ok(r.clone());
         }
-        let r = lumen_models::load_reranker(id, &self.config.models_dir).await?;
+        let r = lumen_models::load_reranker(id, &self.config.models_dir)
+            .await
+            .map_err(|e| with_way_out(id, e))?;
         map.insert(id.to_string(), r.clone());
         Ok(r)
     }
@@ -233,7 +237,9 @@ impl Engine {
         if let Some(v) = map.get(id) {
             return Ok(v.clone());
         }
-        let v = lumen_models::load_verifier(id, &self.config.models_dir).await?;
+        let v = lumen_models::load_verifier(id, &self.config.models_dir)
+            .await
+            .map_err(|e| with_way_out(id, e))?;
         map.insert(id.to_string(), v.clone());
         Ok(v)
     }
@@ -341,7 +347,8 @@ impl Engine {
         }
         let (verifier, sha256) = self.open_unbound(id).await.map_err(|e| {
             VerifyError::Unavailable(format!(
-                "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+                "verifier '{id}' cannot load ({e}); {}",
+                way_out(id)
             ))
         })?;
         let verifier = self
@@ -410,7 +417,12 @@ impl Engine {
             }
             _ => Arc::new(FlatIndex::open(&dir.join("vectors"), info.dim)?),
         };
-        let keyword = Arc::new(KeywordIndex::open(&dir.join("keyword"))?);
+        let keyword = Arc::new(
+            KeywordIndex::open(&dir.join("keyword")).map_err(|e| match e {
+                Error::Storage(cause) => self.damaged(&info, &format!("is damaged: {cause}")),
+                other => other,
+            })?,
+        );
         let handle = Arc::new(IndexHandle {
             info,
             vector,
@@ -418,6 +430,43 @@ impl Engine {
         });
         map.insert(id.to_string(), handle.clone());
         Ok(handle)
+    }
+
+    pub(crate) async fn require_filled(
+        &self,
+        index: &IndexHandle,
+        no_vectors_found: bool,
+        no_words_found: bool,
+    ) -> Result<()> {
+        let lost = if no_words_found && index.keyword.is_empty() {
+            "keyword"
+        } else if no_vectors_found && index.vector.len().await? == 0 {
+            "vector"
+        } else {
+            return Ok(());
+        };
+        match self.store.index(&index.info.id)? {
+            Some(info) if info.status == IndexStatus::Ready && info.chunk_count > 0 => Err(self
+                .damaged(
+                    &info,
+                    &format!(
+                        "has no {lost} entries although the database holds {} chunks for it",
+                        info.chunk_count
+                    ),
+                )),
+            _ => Ok(()),
+        }
+    }
+
+    fn damaged(&self, info: &IndexInfo, problem: &str) -> Error {
+        let name = match self.store.collection(&info.collection_id) {
+            Ok(Some(collection)) => collection.name,
+            _ => info.collection_id.clone(),
+        };
+        Error::Storage(format!(
+            "the search index of collection '{name}' {problem}; stop Lumen, delete the folder {}, start it again and index the collection's sources again; your documents are kept",
+            self.config.index_dir(&info.id).display()
+        ))
     }
 
     pub async fn remove_index(&self, id: &str) -> Result<IndexInfo> {
@@ -553,6 +602,24 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T
     std::fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
+}
+
+pub fn way_out(id: &str) -> String {
+    match lumen_models::spec(id) {
+        Some(_) => {
+            format!("run `lumen pull {id}`, which checks the files and replaces a damaged one")
+        }
+        None => format!("check the files of '{id}' in the models folder"),
+    }
+}
+
+fn with_way_out(id: &str, error: Error) -> Error {
+    match error {
+        Error::Model(cause) if lumen_models::spec(id).is_some() => {
+            Error::Model(format!("{cause}; {}", way_out(id)))
+        }
+        other => other,
+    }
 }
 
 pub fn valid_collection_name(name: &str) -> bool {

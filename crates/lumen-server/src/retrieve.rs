@@ -178,6 +178,12 @@ impl Engine {
         let (dense_result, keyword_result) = tokio::join!(dense_search, keyword_search);
         let (mut dense_lists, query_vectors, embed_ms, embed_queue_ms, dense_ms) = dense_result?;
         let (mut keyword_lists, keyword_ms) = keyword_result?;
+        self.require_filled(
+            &index,
+            r.dense && dense_lists.iter().all(Vec::is_empty),
+            r.keyword && keyword_lists.iter().all(Vec::is_empty),
+        )
+        .await?;
         timings.embed_ms = embed_ms;
         timings.embed_queue_ms = embed_queue_ms;
         timings.dense_ms = dense_ms;

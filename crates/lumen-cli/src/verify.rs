@@ -456,7 +456,8 @@ async fn open_bound(
         .await
         .map_err(|e| {
             VerifyError::Unavailable(format!(
-                "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+                "verifier '{id}' cannot load ({e}); {}",
+                lumen_server::way_out(id)
             ))
         })?;
     let verifier = under(verifier, policy)
