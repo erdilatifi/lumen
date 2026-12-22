@@ -14,7 +14,7 @@ After a collection has 50 trusted labels, is the displayed probability closer to
 
 | Set | Source and revision | Files | Claim | Evidence | Supported | Not supported | Group |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HAGRID | `miracl/hagrid` at `b2a085913606be3c4f2f1a8bff1810e38bade8fa`, Apache-2.0 | `train.jsonl` and `dev.jsonl` | an answer sentence, citation marks removed | the quotes it cites, or all quotes of the question if it cites none | `attributable` is 1 | it is 0 | question |
+| HAGRID | `miracl/hagrid` at `b2a085913606be3c4f2f1a8bff1810e38bade8fa`, Apache-2.0 | `hagrid-v1.0-en/train.jsonl` and `hagrid-v1.0-en/dev.jsonl` | an answer sentence, citation marks removed | the quotes it cites, or all quotes of the question if it cites none | `attributable` is 1 | it is 0 | question |
 | FaithDial | `McGill-NLP/FaithDial` at `7a414e80725eac766f2602676dc8b39f80b061e4`, MIT | `data/valid.json` | `original_response`, or `response` when that is empty | `knowledge` | `BEGIN` is exactly `Entailment` | `BEGIN` contains `Hallucination` | dialogue |
 | VitaminC | `tals/vitaminc` at `be6febb761b0b2807687e61e0b5282e459df2fa0`, CC BY-SA 3.0 | `dev.jsonl` | `claim` | `evidence` | `SUPPORTS` | any other label | page |
 
@@ -34,7 +34,7 @@ Raw score; Platt with prior mean (1, 0) and deviation (1, 1), which is the featu
 
 ## Procedure
 
-For each set or subset, and for n of 20, 50, 100 and 200 labels, 200 draws with `numpy.random.default_rng(20261222)`. A draw shuffles the groups and takes whole groups until n claims are reached, cutting the last group to fit. Set A groups claims by document, using the length key of the learning simulation. The other groups are the evaluation claims. Claims left over from the cut group are not used.
+For each set or subset, and for n of 20, 50, 100 and 200 labels, 200 draws with a new `numpy.random.default_rng(20261222)`. A draw shuffles the groups and takes whole groups until n claims are reached, cutting the last group to fit. Set A groups claims by document, using the length key of the learning simulation. The other groups are the evaluation claims. Claims left over from the cut group are not used. A draw with fewer than 20 evaluation claims is dropped, and a set with fewer than 100 draws left at some n is not reported at that n. If that happens at n = 50 for a subset of A, A1 fails. If it happens at n = 50 for a set of B, that set does not count.
 
 Rule-overruled claims, where the verdict and the side of the cut disagree, are removed before drawing, as in the product. On set A the cut is 0.55, where the shard run (48291373993) switches from not supported to supported. On set B it is the supported cut of the frozen commit. The number removed is reported.
 
@@ -71,8 +71,8 @@ Platt against beta, isotonic and Venn-Abers at n = 50, on A and B separately: pa
 ## Also reported, not judged
 
 - All methods at 20, 100 and 200 labels.
-- Log loss, with probabilities clipped to 0.001 and 0.999; calibration error with 15 equal-mass bins; the debiased root-mean-square calibration error with a bootstrap interval where at least 500 evaluation claims exist; calibration slope and intercept; the reliability table; the risk-coverage curve. Platt with a positive slope keeps the order of the scores within one collection, so its risk-coverage curve there equals that of the raw score.
-- The promotion rule: how often the probability would be shown at each n, the gain in the draws where it is shown, the largest loss, and how often it is shown at least once over 50, 100, 200 and 400 labels in 2,000 simulated collections whose raw score is right by construction. The design's script gave 4.4%.
+- Log loss, with probabilities clipped to 0.001 and 0.999; calibration error with 15 equal-mass bins; the debiased root-mean-square calibration error with ten equal-mass bins and the within-bin variance, with an interval from 2,000 bootstrap resamples of the groups where at least 500 evaluation claims exist; calibration slope and intercept; the reliability table; the risk-coverage curve. Platt with a positive slope keeps the order of the scores within one collection, so its risk-coverage curve there equals that of the raw score.
+- The promotion rule: how often the probability would be shown at each n, the gain in the draws where it is shown, the largest loss, and how often it is shown at least once over 50, 100, 200 and 400 labels in 2,000 simulated collections whose raw score is right by construction, with 1, 3 and 5 claims per answer. Folds and standard errors go by group, as in the product. The review's script gave 4.8%, 5.6% and 6.6%.
 
 ## Not covered
 

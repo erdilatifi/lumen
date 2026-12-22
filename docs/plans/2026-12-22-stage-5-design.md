@@ -22,8 +22,8 @@ The third row matters most. With 100 labels, the true supported share of AggreFa
 3. **Which labels.** Trusted, audit-drawn labels from the same collection, the same checker backend and the same verifier artefact as the claim being shown. The newest 1,000 at most.
 4. **Guarded claims are left out.** When a rule overrules the score, so that the verdict and the side of the cut disagree, the claim is neither used in the fit nor given a probability. A high number beside "not supported" would mislead. On dev this is 1% to 13% of claims, by subset (estimate).
 5. **When it is fitted.** At 50, 100, 200 and 400 labels, then at each doubling. Not at every new label: each extra look is another chance to pass by luck.
-6. **When it is shown.** Only if it passes the plan's promotion rule at the latest look: five-fold cross-validation, Brier gain over the raw score with a lower 95% bound (mean minus 1.96 standard errors) above 0. Folds and standard errors go by answer (`trace_id`), because claims of one answer are related.
-7. **When it is withdrawn.** When the backend or verifier artefact changes, when the collection's drift alarm rolls back, or when a later look fails.
+6. **When it is shown.** Only if it passes the plan's promotion rule at the latest look: five-fold cross-validation, Brier gain over the raw score with a lower 95% bound (mean minus 1.96 standard errors) above 0. Folds and standard errors go by answer (`trace_id`), because claims of one answer are related. With fewer than five answers it is not shown.
+7. **When it is withdrawn.** When the backend or verifier artefact changes, when the collection's drift alarm rolls back, or when a later look fails. After an alarm only labels given after it count, as the drift monitor already does with `reverted_at`, and the looks start again at 50. After a backend or artefact change the filter in point 3 has the same effect.
 8. **What the user sees.** The verdict always. Beside it a whole percentage, or "not enough labels yet" below 50 labels, or nothing when the rule did not pass. Percentages are capped to 1-99. The learning panel shows the number of labels, the date of the fit and the reliability table.
 9. **It decides nothing.** The value is added after the release decision, as a new optional field `calibrated` on the claim. The stored `probability` field already exists and drives label sampling, so it is not reused. A test runs the same answers with the field absent, correct and random, and requires identical verdicts, cuts, withheld sentences and sampling.
 10. **Off by default** until the preregistered test passes.
@@ -57,18 +57,20 @@ Against Platt at 50 labels, paired over the 11 subsets with 60 draws each (15 fo
 
 Beta and Venn-Abers tie with Platt. Platt is chosen because it exists, has two parameters and is explained in the book. The expected result of the scored test is "much better than the raw score, equal to standard methods". That is not a win over rivals.
 
-A dry run of the preregistered procedure (labels drawn by document, guarded claims removed, 50 labels, 40 draws) gives raw 0.273 and Platt 0.145: gain 0.128 (0.059 to 0.202 over subsets), and the smallest gain of any subset is 0.011 (estimate).
+A dry run of the preregistered procedure (labels drawn by document, guarded claims removed, 50 labels, 40 draws) gives raw 0.273 and Platt 0.145: gain 0.128 (0.059 to 0.202 over subsets), and the smallest gain of any subset is 0.011 (estimate). That run fitted the cut on each subset. With the preregistered cut of 0.55 the figures are 0.272, 0.146 and a smallest gain of 0.012 (estimate).
 
-The promotion rule (estimate):
+The promotion rule as designed, with folds and standard errors by group, guarded claims removed at a cut of 0.55 and 40 draws per subset (estimate):
 
 | Labels | Shown | Shown although the raw score is right |
 | --- | --- | --- |
-| 50 | 47% of draws | 3.8% |
-| 100 | 68% | 0.7% |
-| 200 | 93% | 0.2% |
-| 400 | 100% | 0.1% |
+| 50 | 35% of draws | 4.2% to 5.9% |
+| 100 | 45% | 0.6% to 1.5% |
+| 200 | 81% | 0.3% to 0.4% |
+| 400 | 99% | 0.1% to 0.2% |
 
-Over the four looks together, a probability is shown at least once in 4.4% of 2,000 simulated collections whose raw score is already right. So half of the collections will still show no number at 50 labels, and that is intended. In 40 draws per subset, one shown fit at 50 labels was worse than the raw score by 0.025.
+The "shown" column groups by document, because the dev data has no answers. The two TofuEval subsets have 35 documents each, so 50 labels there come from one or two documents and the rule never shows a number. The last column is simulated with 1, 3 and 5 claims per answer, 2,000 collections each. Over the four looks together, a probability is shown at least once in 4.8%, 5.6% and 6.6% of those collections. The 200 row leaves out one subset and the 400 row two, because too few claims remain.
+
+So about two thirds of the collections will still show no number at 50 labels, and that is intended. The worst shown fit at 50 labels was worse than the raw score by 0.031, at 100 by 0.007 and at 200 by 0.011. Treating every claim as independent would look better (47%, 68%, 93% and 100% shown, 4.4% at least once), but it is not the rule.
 
 Wrong labels cost little: with 5.5% of labels flipped at random, Brier rises by 0.003 (estimate).
 
@@ -80,7 +82,7 @@ The notebook was read as data. Its simulations are synthetic. The exact binomial
 
 | Idea | Decision | Reason |
 | --- | --- | --- |
-| Temperature scaling | Reject | One parameter, no intercept. The measured intercept across datasets is far from 0 (0.82 in the 2026-12-20 audit), and temperature scaling cannot correct that |
+| Temperature scaling | Reject | One parameter, no intercept. Fitted on all claims of a dev subset, the intercept runs from -1.03 to 2.47 (estimate), and temperature scaling cannot correct that |
 | Platt scaling | Adopt | Best at 100 labels in the notebook, tied for best on dev data |
 | Beta calibration | Rival only | Best in the notebook from about 1,000 labels. A tie here up to 200. Reconsider if collections reach 1,000 labels |
 | Isotonic regression | Rival only | Worst at small samples in the notebook. Worse than Platt at 50 labels here, whole interval |
@@ -89,7 +91,8 @@ The notebook was read as data. Its simulations are synthetic. The exact binomial
 | Base rate from unlabelled scores (EM) | Reject | The notebook finds it works only when the score distributions do not move. Here they do, and it is worse than the raw score at 50 and 100 labels |
 | Correct only the intercept with about 100 labels | Reject for now | Full Platt on the same labels already beats the raw score. It would need a global slope, which the design does not have |
 | Binned calibration error is too high at small samples | Adopt | Brier is the primary measure. Calibration error is secondary |
-| Debiased calibration error with an interval | Adopt | Reported beside the binned one. The notebook's intervals cover too rarely at 200 items (0.66 to 0.92), so no interval is given below 500 |
+| Debiased calibration error with an interval | Adopt | Reported beside the binned one, with ten bins |
+| Five-bin interval for the calibration error | Adapt | The notebook's recommended interval covers 0.89 to 0.96 at 200 items and drops to 0.78 at 2,000 when the error is large. Its ten-bin version with the observed variance covers 0.66 to 0.92 at 200. Both treat claims as independent, and ours come in groups. So the interval is a bootstrap over groups, given from 500 claims |
 | Minimum labels per domain | Adapt | 50 to be considered, and the promotion rule decides. Not a fixed number that promises quality |
 
 ### Problem 1: guarantees on the error rate
@@ -99,12 +102,13 @@ These ideas are about the certified cut, not the displayed probability. The plan
 | Idea | Decision | Reason |
 | --- | --- | --- |
 | Exact Clopper-Pearson bounds | Already in place | 63 of 1,280 gives 0.0380 to 0.0625 two-sided and 0.0604 one-sided, so 5% is not shown. At most 50 errors would show it. The brief's 0.0352 to 0.0643 is not the exact interval |
-| Sample sizes for 80% power | Adopt in the book | At a 5% cap the first size that reaches 80% is 601 answers for a true rate of 3%, 1,148 for 3.5% and 2,698 for 4% |
+| Sample sizes for 80% power | Adopt in the book | At a 5% cap the first size that reaches 80% is 601 answers for a true rate of 3%, 1,148 for 3.5% and 2,698 for 4%. Power moves in steps, and it stays at 80% or more only from 694, 1,260 and 2,869. The book gives the second set |
 | Learn-then-Test, fixed sequence | Already in place | `fixed_sequence` in `certified_cut`. The notebook finds it valid with the best coverage of the valid methods |
 | Bonferroni over thresholds | Reject | Valid, lower coverage |
 | Split the data for choosing and testing | Reject | Valid, lower coverage, and labels are few |
-| Conformal risk control | Reject | It controls the average risk. In the notebook 40-50% of single runs exceed the cap, so it does not support "at most 5% with 95% confidence" |
-| Divide the confidence over three gates | Not in this stage | It applies only when three claims are certified at once. It would raise the sizes to 873, 1,634 and 3,856. It belongs to whoever certifies them together |
+| Conformal risk control | Reject | It controls the average risk. In the notebook 39% to 47% of single runs exceed the cap, so it does not support "at most 5% with 95% confidence" |
+| Divide the confidence over three gates | Not in this stage | It applies only when three claims are certified at once. It would raise the first sizes to 873, 1,634 and 3,856, and the lasting ones to 944, 1,747 and 4,007. It belongs to whoever certifies them together |
+| Small fixed gates prove little (94 of 100, 101 of 106) | Not in this stage | These are the checker track's C2 bars. Their one-sided lower bounds are 0.885 and 0.903, and a checker whose true rate is 94% passes the first only 61% of the time. The bars stay. Any text about them reports the bound, not only the count. Owner: the checker track |
 
 ## What the book must say
 
@@ -117,10 +121,12 @@ These ideas are about the certified cut, not the displayed probability. The plan
 1. **The global prior is skipped although usable data may exist.** The plan skips it only when no permissively licensed human-labelled set of 500 claims exists. Two reasons. A prior fitted on the other subsets, which is the best case, changes Brier at 50 labels by 0.0000 (-0.0005 to +0.0005, estimate). And the sets that qualify are worth more as unseen test data.
 2. **Fixed looks, folds by answer, the backend filter and the guarded-claim rule** are additions. The plan's promotion rule itself is unchanged.
 3. **Unseen data is added to the test.** The plan names no data. The 11 subsets were used to choose this design, so they cannot confirm it alone.
+4. **The unseen interval is clustered by group inside each set, not by collection.** The plan asks for clustering by collection. Set A does that. Three unseen sets are too few to resample, so the result there speaks about those sets only.
 
 ## Known limits
 
 - Labels are only as good as the reviewers.
+- Only trusted labels are used. Audit-drawn claims that still wait for a second label or a decision are missing, and they are probably the harder ones, so the shown probability can be somewhat too confident. The learning panel shows how many are waiting.
 - A collection that changes slowly keeps its old probability until the next look or an alarm.
 - Few collections will reach 50 audit labels quickly. Most users will see "not enough labels yet" at first.
 - English only in the test.
