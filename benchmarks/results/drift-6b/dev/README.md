@@ -3,7 +3,7 @@
 **Dev-only.** This run uses the development seeds of replication 0 in the preregistration's power table; the design was chosen earlier, on seeds 77001 to 77007. It is a check that the committed code reproduces the design work, not evidence for any claim. The scored run has not been made.
 
 - Preregistration: [2026-12-22-drift-monitor-6b.md](../../../../docs/prereg/2026-12-22-drift-monitor-6b.md)
-- Plan: [2026-12-22-stage-6b-design.md](../../../../docs/plans/2026-12-22-stage-6b-design.md), section 3.4, step 2
+- Plan: 2026-12-22-stage-6b-design.md, section 3.4, step 2
 - GitHub Actions run 50988383434, `drift-recipe.yml` with `suite=drift6b` and `seeds=dev`, at commit `91b9e2d36363778a293826c478f936bae8d11b82`
 - Seeds: tuning 78000, evaluation 78001, lifetime simulation 78002
 - File: `drift-6b.json`, unchanged from the run's artifact, SHA-256 `05d5ec05fe3bdd9e14b8c0187d5a484597ba24a5599d02c5ab05eb04505a6f8b`
