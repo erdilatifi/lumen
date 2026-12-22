@@ -4,6 +4,7 @@ use lumen_stats::display::{Decision, DisplayLabel, due, look};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use utoipa::ToSchema;
 
 use super::{NewArtefact, StoredArtefact, promote_in, scope_of};
 use crate::learning::{ClaimRecord, claim_cut, hash};
@@ -16,7 +17,7 @@ pub const DISPLAY_LABELS: usize = 1000;
 const RELIABILITY_BINS: usize = 10;
 const SHOWN: &str = "shown";
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct ReliabilityBin {
     pub from: f64,
     pub to: f64,
@@ -41,6 +42,15 @@ pub struct DisplayFit {
     pub gain_lower: Option<f64>,
     pub reliability: Vec<ReliabilityBin>,
     pub fitted_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct DisplayStatus {
+    pub labels: usize,
+    pub shown: bool,
+    pub reason: Option<String>,
+    pub fitted_at: Option<i64>,
+    pub reliability: Vec<ReliabilityBin>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -156,7 +166,46 @@ pub fn displayed(fit: Option<&DisplayFit>, claim: &ClaimRecord) -> Displayed {
     }
 }
 
+impl Displayed {
+    pub fn percent(&self) -> Option<u8> {
+        match self {
+            Self::Probability(p) => Some((p * 100.0).round().clamp(1.0, 99.0) as u8),
+            _ => None,
+        }
+    }
+}
+
 impl Store {
+    pub(super) fn display_status(&self, scope: &str) -> Result<Option<DisplayStatus>> {
+        let Some(collection) = scope.strip_prefix("collection:") else {
+            return Ok(None);
+        };
+        let Some(checker) = self.newest_checker(collection)? else {
+            return Ok(None);
+        };
+        let since = self.last_alarm(scope)?;
+        let labels = self.display_labels(collection, &checker, since)?.len();
+        let fit = self
+            .display_fit(collection)?
+            .filter(|f| f.made_by(&checker));
+        Ok(Some(match fit {
+            Some(f) => DisplayStatus {
+                labels,
+                shown: f.shown(),
+                reason: (!f.shown()).then(|| f.decision.clone()),
+                fitted_at: Some(f.fitted_at),
+                reliability: f.reliability,
+            },
+            None => DisplayStatus {
+                labels,
+                shown: false,
+                reason: Some(decision_name(Decision::TooFewLabels).to_string()),
+                fitted_at: None,
+                reliability: Vec::new(),
+            },
+        }))
+    }
+
     pub fn display_fit(&self, collection: &str) -> Result<Option<DisplayFit>> {
         let scope = scope_of(Some(collection));
         let since = self.last_alarm(&scope)?;

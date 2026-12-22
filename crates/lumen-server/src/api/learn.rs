@@ -53,7 +53,11 @@ pub struct LearnArtefacts {
         (status = 403, description = "only the owner or an admin key in group '*' reads it", body = super::error::Problem)))]
 pub async fn learn_status(State(e): S, Extension(caller): C) -> ApiResult<Json<LearnStatus>> {
     caller.require_everything()?;
-    Ok(Json(e.store.learn_status(now_ms())?))
+    let mut status = e.store.learn_status(now_ms())?;
+    if !e.config.consolidation.display_probability {
+        status.scopes.iter_mut().for_each(|s| s.display = None);
+    }
+    Ok(Json(status))
 }
 
 #[utoipa::path(get, path = "/v1/learn/artefacts",

@@ -671,6 +671,13 @@ export interface components {
             /** Format: int32 */
             status: number;
         };
+        Calibrated: {
+            /** Format: int32 */
+            percent?: number | null;
+            state: components["schemas"]["CalibratedState"];
+        };
+        /** @enum {string} */
+        CalibratedState: "shown" | "not_enough_labels" | "hidden";
         Calibration: {
             /** Format: float */
             bias: number;
@@ -831,6 +838,9 @@ export interface components {
             sentence_index: number;
             stance?: components["schemas"]["Stance"] | null;
         };
+        ClaimRow: components["schemas"]["ClaimRecord"] & {
+            calibrated?: components["schemas"]["Calibrated"] | null;
+        };
         /** @enum {string} */
         ClaimStatus: "quoted" | "entailed" | "partial" | "unsupported" | "contradicted" | "stale";
         Cluster: {
@@ -870,6 +880,14 @@ export interface components {
             risk_upper?: number | null;
             /** Format: float */
             threshold: number;
+        };
+        DisplayStatus: {
+            /** Format: int64 */
+            fitted_at?: number | null;
+            labels: number;
+            reason?: string | null;
+            reliability: components["schemas"]["ReliabilityBin"][];
+            shown: boolean;
         };
         /** @enum {string} */
         DocKind: "markdown" | "html" | "code" | "text";
@@ -1403,6 +1421,18 @@ export interface components {
         };
         /** @enum {string} */
         Reason: "not_checkable" | "unsupported_language" | "low_margin" | "weakest_clause" | "no_entailing_passage" | "number_mismatch" | "entity_mismatch" | "negation_mismatch" | "unit_mismatch" | "date_mismatch" | "version_mismatch" | "identifier_mismatch" | "not_verbatim" | "context_partial" | "context_entity" | "context_attribution" | "context_condition" | "context_negation" | "context_scope" | "context_repeated";
+        ReliabilityBin: {
+            /** Format: double */
+            from: number;
+            labels: number;
+            /** Format: double */
+            mean_probability: number;
+            /** Format: double */
+            mean_score: number;
+            supported: number;
+            /** Format: double */
+            to: number;
+        };
         Remap: {
             end: number;
             /** @enum {string} */
@@ -1687,6 +1717,7 @@ export interface components {
             champions: components["schemas"]["StoredArtefact"][];
             /** Format: double */
             cut: number;
+            display?: components["schemas"]["DisplayStatus"] | null;
             /** Format: double */
             global_cut: number;
             holdout: number;
@@ -1888,7 +1919,7 @@ export interface components {
             replace: string;
         };
         TraceDetail: components["schemas"]["TraceRecord"] & {
-            claim_rows: components["schemas"]["ClaimRecord"][];
+            claim_rows: components["schemas"]["ClaimRow"][];
             feedback: components["schemas"]["Feedback"][];
         };
         TraceRecord: {

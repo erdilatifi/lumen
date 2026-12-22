@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
-use lumen_server::config::ReviewConfig;
+use lumen_server::config::{ConsolidationConfig, ReviewConfig};
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
     ClaimDraft, ClaimEvidence, ClaimRecord, LabelStream, LabelType, ReviewMode, Role, Sampling,
@@ -28,6 +28,15 @@ fn engine(dir: &Path, review: ReviewConfig) -> Arc<Engine> {
 }
 
 fn build(dir: &Path, review: ReviewConfig, sampling: Sampling) -> Arc<Engine> {
+    build_with(dir, review, sampling, Default::default())
+}
+
+fn build_with(
+    dir: &Path,
+    review: ReviewConfig,
+    sampling: Sampling,
+    consolidation: ConsolidationConfig,
+) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
@@ -54,7 +63,7 @@ fn build(dir: &Path, review: ReviewConfig, sampling: Sampling) -> Arc<Engine> {
         capture_verify: true,
         retention_days: 90,
         review,
-        consolidation: Default::default(),
+        consolidation,
     })
     .unwrap()
 }
@@ -1065,4 +1074,157 @@ fn health_checks_and_the_learning_panel_do_not_count_as_use() {
     assert!(!lumen_server::api::wakes("/metrics"));
     assert!(!lumen_server::api::wakes("/v1/learn"));
     assert!(lumen_server::api::wakes("/v1/query"));
+}
+
+fn displaying(dir: &Path, display_probability: bool) -> Arc<Engine> {
+    build_with(
+        dir,
+        plain(0.0, 10),
+        Sampling::default(),
+        ConsolidationConfig {
+            display_probability,
+            ..ConsolidationConfig::default()
+        },
+    )
+}
+
+fn collection(engine: &Engine) -> String {
+    engine
+        .store
+        .create_collection("c", lumen_core::types::LlmPolicy::LocalOnly)
+        .unwrap()
+        .id
+}
+
+fn collected(engine: &Engine, c: &str, name: &str, verdict: &str, score: f64) -> ClaimRecord {
+    let mut record = seed(engine, &format!("seed-{name}"), CLAIM, quiet());
+    let mut traced = trace(name);
+    traced.collection_id = Some(c.into());
+    traced.shown_answer = Some(CLAIM.into());
+    record = ClaimRecord::new(
+        ClaimDraft {
+            trace_id: name.to_string(),
+            collection_id: Some(c.into()),
+            sentence_index: 0,
+            claim_text: record.claim_text,
+            evidence: record.evidence,
+            verdict: verdict.into(),
+            score,
+            scores: json!({ "fast": { "verdict": verdict, "score": score, "cut": 0.5 } }),
+            model_id: "embedder:e;verifier:onnx@sha256:abc".into(),
+            backend: "onnx".into(),
+            probability: score,
+            disagreement: false,
+            created_at: 1_000,
+        },
+        &Sampling::default(),
+    );
+    engine
+        .store
+        .insert_trace_with_claims(&traced, std::slice::from_ref(&record))
+        .unwrap();
+    record
+}
+
+fn keep_fit(engine: &Engine, c: &str, alpha: f64, beta: f64, decision: &str) {
+    let payload = json!({
+        "alpha": alpha, "beta": beta, "backend": "onnx", "verifier": "verifier:onnx@sha256:abc",
+        "since": null, "look": 50, "labels": 50, "answers": 50, "decision": decision,
+        "gain": 0.1, "gain_lower": 0.05, "reliability": [], "fitted_at": 7
+    });
+    engine
+        .store
+        .promote_artefact(
+            &lumen_store::NewArtefact {
+                kind: lumen_store::DISPLAY,
+                scope: &format!("collection:{c}"),
+                base_model: "lumen-verify",
+                train_labels_hash: "h",
+                payload,
+                gate_report: None,
+            },
+            7,
+        )
+        .unwrap();
+}
+
+async fn detail(engine: &Arc<Engine>, key: &str, name: &str) -> (Value, Option<Value>) {
+    let uri = format!("/v1/traces/{name}");
+    let (status, mut body) = call(engine, key, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let row = body["claim_rows"][0].as_object_mut().unwrap();
+    let calibrated = row.remove("calibrated");
+    (body, calibrated)
+}
+
+#[tokio::test]
+async fn the_chance_supported_is_added_on_reading_and_changes_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let on = displaying(dir.path(), true);
+    let admin = key(&on, "root", Role::Admin);
+    let c = collection(&on);
+    let low = collected(&on, &c, "low", "unsupported", 0.3);
+    collected(&on, &c, "guarded", "contradicted", 0.9);
+
+    let (plain_low, waiting) = detail(&on, &admin, "low").await;
+    let (plain_guarded, hidden) = detail(&on, &admin, "guarded").await;
+    assert_eq!(waiting, Some(json!({ "state": "not_enough_labels" })));
+    assert_eq!(hidden, Some(json!({ "state": "hidden" })));
+    let (_, learn) = call(&on, &admin, "GET", "/v1/learn", None).await;
+
+    for (alpha, beta, percent) in [(1.0, 0.0, 30), (1.0, 2.0, 76), (-40.0, 9.0, 99)] {
+        keep_fit(&on, &c, alpha, beta, "shown");
+        let (body, calibrated) = detail(&on, &admin, "low").await;
+        assert_eq!(body, plain_low);
+        assert_eq!(
+            calibrated,
+            Some(json!({ "state": "shown", "percent": percent }))
+        );
+        let (body, calibrated) = detail(&on, &admin, "guarded").await;
+        assert_eq!(body, plain_guarded);
+        assert_eq!(calibrated, Some(json!({ "state": "hidden" })));
+        assert_eq!(on.store.claim(&low.id).unwrap().unwrap(), low);
+        let later = collected(&on, &c, &format!("later-{beta}"), "unsupported", 0.3);
+        assert_eq!(
+            (later.audit_p, later.active_p, later.verdict),
+            (low.audit_p, low.active_p, low.verdict.clone())
+        );
+        let (_, now) = call(&on, &admin, "GET", "/v1/learn", None).await;
+        for (was, is) in learn["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(now["scopes"].as_array().unwrap())
+        {
+            assert_eq!(was["cut"], is["cut"]);
+            assert_eq!(was["certified_cut"], is["certified_cut"]);
+        }
+    }
+    keep_fit(&on, &c, 1.0, 0.0, "no_proven_gain");
+    let (_, refused) = detail(&on, &admin, "low").await;
+    assert_eq!(refused, Some(json!({ "state": "hidden" })));
+    let (_, learn) = call(&on, &admin, "GET", "/v1/learn", None).await;
+    let display = &learn["scopes"][0]["display"];
+    assert_eq!(display["shown"], false, "{learn}");
+    assert_eq!(display["reason"], "no_proven_gain");
+    assert_eq!(display["fitted_at"], 7);
+}
+
+#[tokio::test]
+async fn no_chance_supported_appears_while_the_switch_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!ConsolidationConfig::default().display_probability);
+    let off = displaying(dir.path(), false);
+    let admin = key(&off, "root", Role::Admin);
+    let c = collection(&off);
+    collected(&off, &c, "low", "unsupported", 0.3);
+    keep_fit(&off, &c, 1.0, 0.0, "shown");
+    assert_eq!(detail(&off, &admin, "low").await.1, None);
+    let (_, learn) = call(&off, &admin, "GET", "/v1/learn", None).await;
+    assert_eq!(
+        learn["scopes"][0]["scope"],
+        format!("collection:{c}"),
+        "{learn}"
+    );
+    assert!(learn["scopes"][0].get("display").is_none(), "{learn}");
 }

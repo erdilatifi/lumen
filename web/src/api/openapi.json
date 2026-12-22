@@ -1660,6 +1660,34 @@
           }
         }
       },
+      "Calibrated": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 99,
+            "minimum": 1
+          },
+          "state": {
+            "$ref": "#/components/schemas/CalibratedState"
+          }
+        }
+      },
+      "CalibratedState": {
+        "type": "string",
+        "enum": [
+          "shown",
+          "not_enough_labels",
+          "hidden"
+        ]
+      },
       "Calibration": {
         "type": "object",
         "required": [
@@ -2264,6 +2292,28 @@
           }
         }
       },
+      "ClaimRow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ClaimRecord"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "calibrated": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Calibrated"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
       "ClaimStatus": {
         "type": "string",
         "enum": [
@@ -2418,6 +2468,42 @@
           "threshold": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "DisplayStatus": {
+        "type": "object",
+        "required": [
+          "labels",
+          "shown",
+          "reliability"
+        ],
+        "properties": {
+          "fitted_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "labels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reliability": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityBin"
+            }
+          },
+          "shown": {
+            "type": "boolean"
           }
         }
       },
@@ -4383,6 +4469,43 @@
           "context_repeated"
         ]
       },
+      "ReliabilityBin": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "labels",
+          "mean_score",
+          "mean_probability",
+          "supported"
+        ],
+        "properties": {
+          "from": {
+            "type": "number",
+            "format": "double"
+          },
+          "labels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mean_probability": {
+            "type": "number",
+            "format": "double"
+          },
+          "mean_score": {
+            "type": "number",
+            "format": "double"
+          },
+          "supported": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "to": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Remap": {
         "oneOf": [
           {
@@ -5501,6 +5624,16 @@
             "type": "number",
             "format": "double"
           },
+          "display": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DisplayStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "global_cut": {
             "type": "number",
             "format": "double"
@@ -6285,7 +6418,7 @@
               "claim_rows": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/ClaimRecord"
+                  "$ref": "#/components/schemas/ClaimRow"
                 }
               },
               "feedback": {

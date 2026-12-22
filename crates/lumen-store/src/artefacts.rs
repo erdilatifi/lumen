@@ -16,7 +16,9 @@ use crate::sampling::{Draw, drawn, unit};
 mod display;
 mod recipes;
 
-pub use display::{DISPLAY, DISPLAY_LABELS, DisplayFit, Displayed, ReliabilityBin, displayed};
+pub use display::{
+    DISPLAY, DISPLAY_LABELS, DisplayFit, DisplayStatus, Displayed, ReliabilityBin, displayed,
+};
 pub use recipes::{LoopRecipe, RECIPE, RECIPE_FORMAT, SHADOW_CLAIMS, SHADOW_DAYS, fixed_knobs};
 
 pub const THRESHOLD: &str = "threshold";
@@ -111,6 +113,8 @@ pub struct ScopeStatus {
     pub champions: Vec<StoredArtefact>,
     pub alarms: Vec<LearnEvent>,
     pub memory: Option<crate::MemoryGate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<DisplayStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -959,6 +963,7 @@ impl Store {
                     .collect(),
                 alarms,
                 memory: self.memory_gate(scope)?,
+                display: self.display_status(scope)?,
             });
         }
         if scopes.is_empty() {
@@ -976,6 +981,7 @@ impl Store {
                 champions: Vec::new(),
                 alarms: Vec::new(),
                 memory: None,
+                display: None,
             });
         }
         let consolidation = self

@@ -22,8 +22,8 @@ use lumen_core::types::{
 use lumen_core::{Error, now_ms};
 use lumen_ingest::IngestSource;
 use lumen_store::{
-    ApiKey, ClaimRecord, EvalCase, EvalSet, Experiment, Feedback, Job, Role, RunResult,
-    TraceRecord, TraceSummary, new_id,
+    ApiKey, ClaimRecord, Displayed, EvalCase, EvalSet, Experiment, Feedback, Job, Role, RunResult,
+    TraceRecord, TraceSummary, displayed, new_id,
 };
 use serde::{Deserialize, Serialize};
 use tokio_stream::StreamExt;
@@ -521,12 +521,65 @@ pub async fn list_traces(
     ))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CalibratedState {
+    Shown,
+    NotEnoughLabels,
+    Hidden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Calibrated {
+    pub state: CalibratedState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, maximum = 99)]
+    pub percent: Option<u8>,
+}
+
+impl From<Displayed> for Calibrated {
+    fn from(displayed: Displayed) -> Self {
+        Self {
+            state: match displayed {
+                Displayed::Probability(_) => CalibratedState::Shown,
+                Displayed::NotEnoughLabels => CalibratedState::NotEnoughLabels,
+                Displayed::Hidden => CalibratedState::Hidden,
+            },
+            percent: displayed.percent(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ClaimRow {
+    #[serde(flatten)]
+    pub claim: ClaimRecord,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calibrated: Option<Calibrated>,
+}
+
+fn claim_rows(e: &Engine, trace: &TraceRecord) -> ApiResult<Vec<ClaimRow>> {
+    let on = e.config.consolidation.display_probability;
+    let fit = match trace.collection_id.as_deref().filter(|_| on) {
+        Some(collection) => e.store.display_fit(collection)?,
+        None => None,
+    };
+    Ok(e.store
+        .claims_for_trace(&trace.id)?
+        .into_iter()
+        .map(|claim| ClaimRow {
+            calibrated: on.then(|| displayed(fit.as_ref(), &claim).into()),
+            claim,
+        })
+        .collect())
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct TraceDetail {
     #[serde(flatten)]
     pub trace: TraceRecord,
     pub feedback: Vec<Feedback>,
-    pub claim_rows: Vec<ClaimRecord>,
+    pub claim_rows: Vec<ClaimRow>,
 }
 
 #[utoipa::path(get, path = "/v1/traces/{id}", params(("id" = String, Path)), responses((status = 200, body = TraceDetail)))]
@@ -538,7 +591,7 @@ pub async fn get_trace(
     let trace = e.readable_trace(&caller, &id)?;
     Ok(Json(TraceDetail {
         feedback: e.store.feedback(&id)?,
-        claim_rows: e.store.claims_for_trace(&id)?,
+        claim_rows: claim_rows(&e, &trace)?,
         trace,
     }))
 }

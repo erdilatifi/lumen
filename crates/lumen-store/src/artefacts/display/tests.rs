@@ -298,9 +298,73 @@ fn a_look_changes_no_claim_and_no_other_learner() -> Result<()> {
     let (_dir, s) = store();
     underrated(&s, 1..=100);
     let claims = s.claims_for_collection("c", 200)?;
-    let before = s.learn_status(NOW)?;
+    let others = |s: &Store| -> Result<_> {
+        let mut status = s.learn_status(NOW)?;
+        status.scopes.iter_mut().for_each(|x| x.display = None);
+        Ok(status)
+    };
+    let before = others(&s)?;
     assert!(fit(&s, NOW).unwrap().shown());
     assert_eq!(s.claims_for_collection("c", 200)?, claims);
-    assert_eq!(s.learn_status(NOW)?, before);
+    assert_eq!(others(&s)?, before);
     Ok(())
+}
+
+fn status(s: &Store) -> DisplayStatus {
+    s.learn_status(NOW)
+        .unwrap()
+        .scopes
+        .remove(0)
+        .display
+        .unwrap()
+}
+
+#[test]
+fn the_learning_state_counts_labels_and_says_why_no_number_is_shown() {
+    let (_dir, s) = store();
+    underrated(&s, 1..=49);
+    let waiting = status(&s);
+    assert_eq!((waiting.labels, waiting.shown), (49, false));
+    assert_eq!(waiting.reason.as_deref(), Some("too_few_labels"));
+    assert_eq!((waiting.fitted_at, waiting.reliability.len()), (None, 0));
+
+    underrated(&s, 50..=50);
+    let first = fit(&s, NOW).unwrap();
+    underrated(&s, 51..=60);
+    let shown = status(&s);
+    assert_eq!((shown.labels, shown.shown), (60, true));
+    assert_eq!((shown.reason, shown.fitted_at), (None, Some(NOW)));
+    assert_eq!(shown.reliability, first.reliability);
+
+    for n in 61..=100 {
+        labelled(&s, n, score(n) < 0.5);
+    }
+    assert!(!fit(&s, NOW + 1).unwrap().shown());
+    let failed = status(&s);
+    assert_eq!((failed.labels, failed.shown), (100, false));
+    assert_eq!(
+        failed.reason,
+        s.display_fit("c").unwrap().map(|f| f.decision)
+    );
+
+    made_by(&s, 101, true, "fast", NEW);
+    let changed = status(&s);
+    assert_eq!((changed.labels, changed.shown), (1, false));
+    assert_eq!(changed.reason.as_deref(), Some("too_few_labels"));
+}
+
+#[test]
+fn the_shown_percentage_is_whole_and_never_certain() {
+    for (p, percent) in [
+        (0.0, 1),
+        (0.004, 1),
+        (0.126, 13),
+        (0.5, 50),
+        (0.999, 99),
+        (1.0, 99),
+    ] {
+        assert_eq!(Displayed::Probability(p).percent(), Some(percent), "{p}");
+    }
+    assert_eq!(Displayed::NotEnoughLabels.percent(), None);
+    assert_eq!(Displayed::Hidden.percent(), None);
 }
