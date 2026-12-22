@@ -3,6 +3,7 @@ mod betting;
 mod binomial;
 pub mod calibrate;
 mod certificate;
+pub mod display;
 mod error;
 pub mod gate;
 pub mod horizon;

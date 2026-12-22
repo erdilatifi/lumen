@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 
 import numpy as np
-from scipy import special, stats
+from scipy import optimize, special, stats
 
 HERE = Path(__file__).parent
 SELF_IMPLEMENTED = "self-implemented reference"
@@ -218,7 +218,87 @@ def betting_fixture() -> dict:
     return {"source": f"confseq {version}", "note": note, "streams": streams}
 
 
-FIXTURES = {"special": special_fixture, "binomial": binomial_fixture, "ppi": ppi_fixture, "betting": betting_fixture}
+MASK = (1 << 64) - 1
+
+
+def logit(scores: np.ndarray) -> np.ndarray:
+    return special.logit(np.clip(scores, EDGE, 1 - EDGE))
+
+
+def platt_reference(scores: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    design = np.stack([logit(scores), np.ones(len(scores))], axis=1)
+    prior = np.array([1.0, 0.0])
+
+    def gradient(w: np.ndarray) -> np.ndarray:
+        return design.T @ (special.expit(design @ w) - labels) + w - prior
+
+    def hessian(w: np.ndarray) -> np.ndarray:
+        p = special.expit(design @ w)
+        return (design * (p * (1 - p))[:, None]).T @ design + np.eye(2)
+
+    found = optimize.root(gradient, prior, jac=hessian, tol=1e-13)
+    if np.abs(gradient(found.x)).max() > 1e-9:
+        raise SystemExit(f"the Platt reference did not converge: {found.message}")
+    return found.x
+
+
+def spread(answer: str) -> int:
+    state = 0xCBF29CE484222325
+    for byte in answer.encode():
+        state = ((state ^ byte) * 0x100000001B3) & MASK
+    z = (state + 0x9E3779B97F4A7C15) & MASK
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK
+    return z ^ (z >> 31)
+
+
+def display_reference(scores: np.ndarray, labels: np.ndarray, answers: list[str]) -> dict:
+    ordered = sorted(set(answers), key=lambda a: (spread(a), a.encode()))
+    fold_of = {answer: rank % 5 for rank, answer in enumerate(ordered)}
+    fold = np.array([fold_of[a] for a in answers])
+    shown = np.empty(len(scores))
+    for held in range(5):
+        slope, intercept = platt_reference(scores[fold != held], labels[fold != held])
+        shown[fold == held] = special.expit(slope * logit(scores[fold == held]) + intercept)
+    gain = (scores - labels) ** 2 - (shown - labels) ** 2
+    index = np.array([ordered.index(a) for a in answers])
+    totals = np.bincount(index, weights=gain - gain.mean())
+    count = len(ordered)
+    slope, intercept = platt_reference(scores, labels)
+    return {
+        "alpha": float(slope),
+        "beta": float(intercept),
+        "gain": float(gain.mean()),
+        "standard_error": float(math.sqrt(count / (count - 1) * np.sum(totals**2)) / len(scores)),
+    }
+
+
+def display_fixture() -> dict:
+    rng = np.random.default_rng(20261222)
+    cases = []
+    for n, size, slope, intercept in ((50, 1, 0.6, 2.5), (50, 3, 1.0, 0.0), (120, 4, 0.4, -1.5), (400, 5, 1.8, 0.7)):
+        scores = rng.uniform(size=n)
+        scores[:2] = 0.0, 1.0
+        labels = (rng.uniform(size=n) < special.expit(slope * logit(scores) + intercept)).astype(float)
+        answers = [f"réponse-{i // size}" for i in range(n)]
+        cases.append(
+            {
+                "scores": scores.tolist(),
+                "labels": labels.tolist(),
+                "answers": answers,
+                **display_reference(scores, labels, answers),
+            }
+        )
+    return {"source": f"scipy {__import__('scipy').__version__}", "cases": cases}
+
+
+FIXTURES = {
+    "special": special_fixture,
+    "binomial": binomial_fixture,
+    "ppi": ppi_fixture,
+    "betting": betting_fixture,
+    "display": display_fixture,
+}
 
 
 def main(argv: list[str]) -> None:

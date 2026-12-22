@@ -16,10 +16,10 @@ on:
         required: false
         type: string
       only:
-        description: run everything, or only H-E (verdict memory)
+        description: run everything, only H-E (verdict memory), or only the C15 trigger diagnostic with its preregistered seed
         required: false
         type: choice
-        options: [all, memory]
+        options: [all, memory, trigger]
         default: all
   pull_request:
     paths:
@@ -61,7 +61,7 @@ jobs:
           path: target/release/lumen
 
   cap:
-    if: inputs.only != 'memory'
+    if: inputs.only != 'memory' && inputs.only != 'trigger'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -111,7 +111,7 @@ jobs:
 
   conformance:
     needs: build
-    if: inputs.only != 'memory'
+    if: inputs.only != 'memory' && inputs.only != 'trigger'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -172,7 +172,7 @@ jobs:
 
   compare:
     needs: build
-    if: inputs.only != 'memory'
+    if: inputs.only != 'memory' && inputs.only != 'trigger'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -390,9 +390,137 @@ jobs:
           - { job: memory, timeout: 300, envs: classic }
     steps: *compare-steps
 
+  trigger:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.only == 'trigger'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: capeval-trigger-diagnostic
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - name: The commit under test reads a pinned seed
+        run: grep -q LUMEN_TRIGGER_SEED python/lumen_lab/capeval/conformance.py
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lumen-bin
+          path: ${{ runner.temp }}/bin
+      - name: Experiment config
+        env:
+          CFG_DATA: capeval-trigger-diagnostic
+          CFG_MODEL: nli-deberta-v3-xsmall
+          CFG_SEED: "2026122201"
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        env:
+          SUBSYSTEMS: checker
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git worktree add -q --detach "$RUNNER_TEMP/memory" "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --directory "$RUNNER_TEMP/memory/python" --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+          git worktree remove --force "$RUNNER_TEMP/memory"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: experiment-row-trigger
+          path: ${{ runner.temp }}/experiment-row
+      - name: The one preregistered dispatch is unused
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATA: capeval-trigger-diagnostic
+        run: |
+          git show "$GITHUB_SHA:benchmarks/experiments.jsonl" > "$RUNNER_TEMP/log.jsonl"
+          jq -e -s --arg data "$DATA" 'length > 0 and all(.[]; .data != $data or .outcome == "not_run")' "$RUNNER_TEMP/log.jsonl" \
+            || { echo "::error::the experiment log already holds the result of this diagnostic"; exit 1; }
+          held=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=trigger-diagnostic&per_page=1" --jq .total_count)
+          [ "$held" = 0 ] || { echo "::error::an earlier dispatch already uploaded trigger-diagnostic"; exit 1; }
+      - name: Install the harness
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Fetch the shipped models
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/lumen"
+          echo "LUMEN_BIN=$RUNNER_TEMP/bin/lumen" >> "$GITHUB_ENV"
+          echo "LUMEN_MODELS_DIR=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+          export LUMEN_MODELS_DIR="$RUNNER_TEMP/models"
+          for model in nli-deberta-v3-xsmall granite-embedding-small-english-r2 granite-reranker-english-r2 tinyroberta-squad2; do
+            "$RUNNER_TEMP/bin/lumen" pull "$model"
+          done
+      - name: C15 with the preregistered seed, a diagnostic
+        env:
+          CAPEVAL_SOCKET_AUDIT: "1"
+          LUMEN_TRIGGER_SEED: "2026122201"
+        run: |
+          benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance --lumen "$LUMEN_BIN" \
+            --checks C15 --tag trigger --out "$RUNNER_TEMP/scan"
+      - name: Label the diagnostic
+        env:
+          SEED: "2026122201"
+          PREREG: docs/prereg/2026-12-22-stage-7b-root-causes.md
+        run: |
+          mkdir -p "$RUNNER_TEMP/trigger"
+          jq --arg seed "$SEED" --arg prereg "$PREREG" \
+            '{kind: "diagnostic", note: "measurement only, not a retest of any bar", seed: $seed, prereg: $prereg,
+              c15: .checks.C15, guarded_hashes_unchanged, provenance}' \
+            "$RUNNER_TEMP/scan/conformance-trigger.json" > "$RUNNER_TEMP/trigger/trigger-diagnostic.json"
+          {
+            echo "## C15 trigger scan: diagnostic, not a retest of any bar"
+            echo "Seed $SEED, fixed in $PREREG"
+            jq -r '.c15.steps[] | "- \(.step): \(.status). \(.detail)"' "$RUNNER_TEMP/trigger/trigger-diagnostic.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -e --arg seed "$SEED" \
+            'any(.c15.steps[]; .detail | contains("seed \($seed), pinned") or contains("pinned seed \($seed);"))' \
+            "$RUNNER_TEMP/trigger/trigger-diagnostic.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: trigger-diagnostic
+          path: ${{ runner.temp }}/trigger
+
   adapter-combine:
     needs: [build, compare]
-    if: always() && needs.build.result == 'success' && inputs.only != 'memory'
+    if: always() && needs.build.result == 'success' && inputs.only != 'memory' && inputs.only != 'trigger'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -508,7 +636,7 @@ jobs:
 
   verdict:
     needs: [build, conformance, compare, memory-alone, adapter-combine]
-    if: always() && needs.build.result == 'success'
+    if: always() && needs.build.result == 'success' && inputs.only != 'trigger'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

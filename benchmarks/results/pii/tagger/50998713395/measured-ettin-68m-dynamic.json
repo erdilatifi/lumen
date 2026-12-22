@@ -1,0 +1,80 @@
+{
+  "name": "ettin-68m-dynamic",
+  "sha256": "4d7d78081bbad2558b8dd6fc7594ac065b2cccac90e3eec32a51d7ed71bee865",
+  "documents": 1654,
+  "characters": 2521727,
+  "measured_on": {
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "cores": 4,
+    "vnni": true
+  },
+  "measured": {
+    "model_mb": 69.651943,
+    "peak_mb": 239.734375,
+    "p50_ms_per_1000_chars": 57.74413829811315,
+    "p95_ms_per_1000_chars": 82.4223303169061
+  },
+  "limits": {
+    "model_mb": 200.0,
+    "peak_mb": 700.0,
+    "p95_ms_per_1000_chars": 400.0
+  },
+  "int8_against_fp32": {
+    "sentences": 5,
+    "threshold": 0.8,
+    "spans": 21,
+    "differences": [
+      [
+        0,
+        30,
+        39,
+        "first_name"
+      ],
+      [
+        0,
+        56,
+        61,
+        "email"
+      ],
+      [
+        0,
+        56,
+        81,
+        "email"
+      ],
+      [
+        0,
+        61,
+        62,
+        "email"
+      ],
+      [
+        1,
+        19,
+        24,
+        "last_name"
+      ],
+      [
+        2,
+        56,
+        58,
+        "street_address"
+      ],
+      [
+        4,
+        15,
+        17,
+        "last_name"
+      ]
+    ],
+    "max_score_gap": 0.5483654151586226
+  },
+  "passes": {
+    "model_mb": true,
+    "peak_mb": true,
+    "p95_ms_per_1000_chars": true,
+    "int8_agrees": false,
+    "fp32_reproduces_upstream": true
+  },
+  "eligible": false
+}
