@@ -13,7 +13,7 @@ pub use view::View;
 
 use fancy_regex::{Regex, RegexBuilder};
 
-pub const RULES_VERSION: &str = "rules-1";
+pub const RULES_VERSION: &str = "rules-2";
 const BACKTRACK_LIMIT: usize = 10_000_000;
 const HIDDEN: &str = "[REDACTED]";
 const UNCHECKED: &str = "unchecked";
