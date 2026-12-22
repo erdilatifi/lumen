@@ -572,6 +572,78 @@ async fn a_label_given_after_the_update_began_does_not_train_the_reranker() {
     }
 }
 
+#[test]
+fn a_trace_deleted_while_the_reranker_trains_leaves_no_reranker_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    let now = lumen_core::now_ms();
+    let candidate = engine.store.rerank_candidates(now).unwrap().remove(0);
+    engine.store.forget_trace("t5", now).unwrap().unwrap();
+    let staged = engine.store.stage_reranker(&candidate, json!({}), now);
+    assert_eq!(staged.unwrap(), None);
+    let fresh = engine.store.rerank_candidates(now).unwrap().remove(0);
+    let staged = engine.store.stage_reranker(&fresh, json!({}), now);
+    assert!(staged.unwrap().is_some());
+}
+
+#[test]
+fn a_reranker_withdrawn_during_its_live_check_is_not_promoted() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    let db = rusqlite::Connection::open(engine.config.db_path()).unwrap();
+    db.execute(
+        "INSERT INTO feedback (id, trace_id, verdict, created_at) VALUES ('f', 't5', 'wrong_source', 5)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+         SELECT 'j', id, 'r', 'supported', 'human', 'blind', 'audit', '{}', 5 FROM claims WHERE trace_id = 't5'",
+        [],
+    )
+    .unwrap();
+    let now = lumen_core::now_ms();
+    let candidate = engine.store.rerank_candidates(now).unwrap().remove(0);
+    let id = engine
+        .store
+        .stage_reranker(&candidate, json!({}), now)
+        .unwrap()
+        .unwrap();
+    let shadow = engine.store.reranker_shadows().unwrap().remove(0);
+    let done = engine.store.forget_trace("t5", now + 1).unwrap().unwrap();
+    assert_eq!(done.flagged, std::slice::from_ref(&id));
+    let finished = engine.store.finish_reranker_shadow(&shadow, true, now + 2);
+    assert!(!finished.unwrap());
+    assert_eq!(engine.store.champion_weights("kb").unwrap(), None);
+    let all = engine.store.stored_artefacts().unwrap();
+    assert_eq!(all.iter().find(|a| a.id == id).unwrap().status, "rejected");
+}
+
+#[test]
+fn feedback_given_after_the_update_began_waits_for_the_next_update() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    let now = lumen_core::now_ms();
+    let used = |at: i64| {
+        let c = engine.store.rerank_candidates(at).unwrap().remove(0);
+        c.train.len() + c.held.len()
+    };
+    let before = used(now);
+    rusqlite::Connection::open(engine.config.db_path())
+        .unwrap()
+        .execute(
+            "INSERT INTO feedback (id, trace_id, verdict, created_at) VALUES ('f', 't5', 'wrong_source', ?1)",
+            [now + 10],
+        )
+        .unwrap();
+    assert_eq!((used(now), used(now + 10)), (before - 1, before));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_shadowed_candidate_without_live_labels_keeps_shadowing() {
     let dir = tempfile::tempdir().unwrap();

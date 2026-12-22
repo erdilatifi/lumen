@@ -5,11 +5,11 @@ use lumen_stats::influence::Capped;
 use lumen_stats::rerank::{
     self, Candidate, DIM, Judged, L2_PENALTY, Pair, Query, Read, Replay, Weights, ZERO,
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 use crate::Store;
-use crate::artefacts::{NewArtefact, StoredArtefact, artefact_id, point_in, scope_of};
+use crate::artefacts::{NewArtefact, StoredArtefact, all_kept, artefact_id, point_in, scope_of};
 use crate::influence::Unit as InfluenceUnit;
 use crate::learning::{Signal, hash};
 use crate::meta::{collect, db, to_json};
@@ -57,6 +57,7 @@ pub struct RerankCandidate {
     pub held: Vec<Query>,
     pub train_pairs: usize,
     pub train_labels_hash: String,
+    pub traces: Vec<String>,
     pub train_cap: Capped,
     pub held_cap: Capped,
 }
@@ -74,6 +75,21 @@ impl RerankShadow {
         self.answers >= crate::SHADOW_CLAIMS as usize
             || now.saturating_sub(self.artefact.status_at) >= crate::SHADOW_DAYS * DAY_MS
     }
+}
+
+const USES: &str =
+    "SELECT c.trace_id, j.created_at AS at FROM judgements j JOIN claims c ON c.id = j.claim_id
+     UNION ALL SELECT trace_id, created_at FROM feedback WHERE verdict = 'wrong_source'
+     UNION ALL SELECT trace_id, created_at FROM signals
+               WHERE explored = 1 AND kind IN ('open_source', 'copy_span')";
+
+pub(crate) fn first_use(conn: &Connection, trace_id: &str) -> Result<Option<i64>> {
+    conn.query_row(
+        &format!("SELECT min(at) FROM ({USES}) WHERE trace_id = ?1"),
+        [trace_id],
+        |r| r.get(0),
+    )
+    .map_err(db)
 }
 
 impl RerankCandidate {
@@ -469,13 +485,12 @@ impl Store {
         Ok((kept, capped))
     }
 
-    fn first_judged_after(&self, now: i64) -> Result<HashSet<String>> {
+    fn first_used_after(&self, now: i64) -> Result<HashSet<String>> {
         let conn = self.read();
         let mut stmt = conn
-            .prepare(
-                "SELECT c.trace_id FROM judgements j JOIN claims c ON c.id = j.claim_id
-                 GROUP BY c.trace_id HAVING min(j.created_at) > ?1",
-            )
+            .prepare(&format!(
+                "SELECT trace_id FROM ({USES}) GROUP BY trace_id HAVING min(at) > ?1"
+            ))
             .map_err(db)?;
         collect(stmt.query_map([now], |r| r.get(0)).map_err(db)?)
             .map(|ids: Vec<String>| ids.into_iter().collect())
@@ -484,7 +499,7 @@ impl Store {
     pub fn rerank_candidates(&self, now: i64) -> Result<Vec<RerankCandidate>> {
         let held = self.held_claims()?;
         let queries = self.rerank_queries()?;
-        let late = self.first_judged_after(now)?;
+        let late = self.first_used_after(now)?;
         let mut scopes: BTreeMap<String, Vec<LabelledQuery>> = BTreeMap::new();
         for q in queries.into_iter().filter(|q| !late.contains(&q.trace_id)) {
             scopes.entry(q.scope.clone()).or_default().push(q);
@@ -497,6 +512,8 @@ impl Store {
             });
             let (train, trained_cap) = self.capped_queries(train)?;
             let (test, held_cap) = self.capped_queries(test)?;
+            let traces = train.iter().chain(&test).map(|q| q.trace_id.clone());
+            let traces: Vec<String> = traces.collect();
             let train_queries: Vec<Query> = train.iter().map(|q| q.query.clone()).collect();
             let propensity = rerank::propensities(&train_queries);
             let pairs: Vec<Pair> = train_queries
@@ -521,6 +538,7 @@ impl Store {
                 held,
                 train_pairs: pairs.len(),
                 train_labels_hash: hash(ids.join("\0").as_bytes()),
+                traces,
                 scope,
                 train_cap: trained_cap,
                 held_cap,
@@ -540,11 +558,14 @@ impl Store {
         if self.artefact_status(&id)?.is_some() {
             return Ok(None);
         }
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        if !all_kept(&tx, "traces", &candidate.traces)? {
+            return Ok(None);
+        }
         let parent = self
             .champion_artefact(&candidate.scope, RERANKER)?
             .map(|a| a.id);
-        let mut conn = self.write();
-        let tx = conn.transaction().map_err(db)?;
         tx.execute(
             "UPDATE artefacts SET status = 'retired', status_at = ?3
              WHERE kind = ?1 AND scope = ?2 AND status = 'shadow'",
@@ -628,10 +649,13 @@ impl Store {
         shadow: &RerankShadow,
         promote: bool,
         now: i64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let artefact = &shadow.artefact;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
+        if self.artefact_status(&artefact.id)?.as_deref() != Some("shadow") {
+            return Ok(false);
+        }
         if promote {
             point_in(&tx, &artefact.scope, RERANKER, &artefact.id, "retired", now)?;
         } else {
@@ -646,6 +670,7 @@ impl Store {
             params![artefact.scope, RERANKER_SHADOW],
         )
         .map_err(db)?;
-        tx.commit().map_err(db)
+        tx.commit().map_err(db)?;
+        Ok(true)
     }
 }

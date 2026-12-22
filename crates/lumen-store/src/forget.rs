@@ -23,9 +23,11 @@ pub struct Forgotten {
 
 impl Store {
     pub fn forget_trace(&self, trace_id: &str, now: i64) -> Result<Option<Forgotten>> {
-        if self.trace(trace_id)?.is_none() {
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let Some(trace) = self.trace(trace_id)? else {
             return Ok(None);
-        }
+        };
         let claims = self.claims_for_trace(trace_id)?;
         let ids: Vec<&str> = claims.iter().map(|c| c.id.as_str()).collect();
         let mut judgements = 0;
@@ -36,18 +38,18 @@ impl Store {
                 labelled_from = Some(labelled_from.map_or(j.created_at, |t| t.min(j.created_at)));
             }
         }
+        let ranked_from = crate::rerank::first_use(&tx, trace_id)?;
         let mut scopes: BTreeSet<String> = claims
             .iter()
             .map(|c| scope_of(c.collection_id.as_deref()))
             .collect();
+        scopes.insert(scope_of(trace.collection_id.as_deref()));
         scopes.insert(DEPLOYMENT.to_string());
         let held: Vec<Holdout> = self
             .holdouts()?
             .into_iter()
             .filter(|h| h.claim_ids.iter().any(|c| ids.contains(&c.as_str())))
             .collect();
-        let mut conn = self.write();
-        let tx = conn.transaction().map_err(db)?;
         let signals: usize = tx
             .query_row(
                 "SELECT count(*) FROM signals WHERE trace_id = ?1",
@@ -57,15 +59,25 @@ impl Store {
             .map_err(db)? as usize;
         let mut flagged = Vec::new();
         let mut revoked = Vec::new();
-        if let Some(from) = labelled_from {
+        if ranked_from.is_some() {
             for scope in &scopes {
                 let mut stmt = tx
-                    .prepare("SELECT id, status FROM artefacts WHERE scope = ?1 AND created_at >= ?2 AND kind <> ?3")
+                    .prepare(
+                        "SELECT id, status FROM artefacts WHERE scope = ?1 AND kind <> ?2
+                         AND created_at >= CASE kind WHEN ?3 THEN ?4 ELSE ?5 END",
+                    )
                     .map_err(db)?;
                 let rows: Vec<(String, String)> = collect(
-                    stmt.query_map(params![scope, from, crate::RECIPE], |r| {
-                        Ok((r.get(0)?, r.get(1)?))
-                    })
+                    stmt.query_map(
+                        params![
+                            scope,
+                            crate::RECIPE,
+                            crate::RERANKER,
+                            ranked_from,
+                            labelled_from
+                        ],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
                     .map_err(db)?,
                 )?;
                 drop(stmt);

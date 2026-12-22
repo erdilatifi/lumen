@@ -451,7 +451,9 @@ pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Ve
         let Some(kept) = verdict else {
             continue;
         };
-        engine.store.finish_reranker_shadow(&shadow, kept, now)?;
+        if !engine.store.finish_reranker_shadow(&shadow, kept, now)? {
+            continue;
+        }
         let scope = &shadow.artefact.scope;
         engine.store.record_event(
             scope,
