@@ -69,7 +69,7 @@ GPU-bound work reads the effective class: the larger of the profile and the clas
 | Candidates before the gates | 1 | 1 | 3 | 5 |
 | Trigger-scan tokens | 3 | 3 | 12 | 48 |
 
-`benchmarks/capeval/capped.sh --tier <name>` runs a command under a tier's RAM and CPU envelope; without `--tier` it is the `lite` envelope, as before.
+`benchmarks/capeval/capped.sh --tier <name>` runs a command under a tier's RAM and CPU envelope; without `--tier` it is the `lite` envelope, as before. `lumen-lab capeval adapter --tier <name>` compares a tier's learner with the rivals, and `lumen-lab capeval tiers` compares tiers with each other; without a tier the evaluation runs `lite`.
 
 ## Environment
 

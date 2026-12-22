@@ -5,7 +5,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -165,6 +165,14 @@ class Provenance:
             "wall_seconds": round(time.monotonic() - self.started, 1),
             "stage_seconds": self.progress.finish(),
         }
+
+
+def tier_of(record: Mapping[str, Any]) -> str:
+    return str(record.get("tier", "lite"))
+
+
+def tier_fields(tier: str) -> dict[str, str]:
+    return {} if tier == "lite" else {"tier": tier}
 
 
 def write_json(path: Path, value: Any) -> None:
