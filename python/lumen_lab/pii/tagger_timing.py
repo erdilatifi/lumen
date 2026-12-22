@@ -20,9 +20,13 @@ from lumen_lab.pii.tagger_quality import SPANS_SHA256, TARGET, TARGET_SHA256
 from lumen_lab.pii.worker import fingerprint
 
 PROCESSOR = "AMD Ryzen 7 5700U"
-THREADS = 5
+THREADS = 2
 PASSES = 3
 ATTEMPTS = 6
+PRODUCT_THREADS = 5
+PRODUCT_PASSES = 1
+PRODUCT_ATTEMPTS = 2
+NOT_QUIET = 3
 MAX_BACKGROUND = 0.10
 MIN_FREE_MB = 1000
 WINDOW_S = 60
@@ -108,7 +112,8 @@ def wait_until_quiet() -> dict[str, float]:
             return {"background": load, "free_mb": free}
         print("waiting: " + "; ".join(found), flush=True)
         if time.monotonic() > deadline:
-            raise SystemExit("the machine did not become quiet, so no pass was started")
+            print("the machine did not become quiet, so no pass was started", flush=True)
+            raise SystemExit(NOT_QUIET)
 
 
 def read_docs(path: Path, counted: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -118,7 +123,17 @@ def read_docs(path: Path, counted: Mapping[str, Any]) -> list[dict[str, str]]:
     return rows
 
 
-def one_pass(folder: Path, docs: Path, spans: Path, out: Path) -> None:
+def is_valid(load: float, mains: bool) -> bool:
+    return load <= MAX_BACKGROUND and mains
+
+
+def save(path: Path, result: Mapping[str, Any]) -> None:
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
+    part.replace(path)
+
+
+def one_pass(folder: Path, docs: Path, spans: Path, out: Path, threads: int) -> None:
     raw = spans.read_bytes()
     if hashlib.sha256(raw).hexdigest() != SPANS_SHA256:
         raise ValueError("the spans are not the ones of the counted run")
@@ -127,10 +142,13 @@ def one_pass(folder: Path, docs: Path, spans: Path, out: Path) -> None:
     counted = json.loads(raw)["docs"]
     rows = read_docs(docs, counted)
     windows().SetThreadExecutionState(0x80000001)
-    started = wait_until_quiet()
+    quiet = wait_until_quiet()
+    out.with_suffix(".started").touch(exist_ok=False)
     before = clock()
-    replies = tagger.tag(TARGET, folder, rows, THREADS)["docs"]
+    replies = tagger.tag(TARGET, folder, rows, threads)["docs"]
     load, mains = background(before, clock()), on_mains()
+    valid = is_valid(load, mains)
+    print("pass finished: " + ("valid" if valid else f"void, background load {load:.1%}"), flush=True)
     changed = [
         r["id"]
         for r in rows
@@ -142,8 +160,9 @@ def one_pass(folder: Path, docs: Path, spans: Path, out: Path) -> None:
     ]
     per = {r["id"]: replies[r["id"]]["ms"] * 1000 / len(r["text"]) for r in rows}
     result = {
-        "valid": load <= MAX_BACKGROUND and mains,
-        "before": started,
+        "valid": valid,
+        "threads": threads,
+        "before": quiet,
         "background": load,
         "on_mains": mains,
         "documents": len(rows),
@@ -152,8 +171,7 @@ def one_pass(folder: Path, docs: Path, spans: Path, out: Path) -> None:
         "p95_ms_per_1000_chars": quantile(list(per.values()), 0.95),
         "ms_per_1000_chars": per,
     }
-    out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
-    print("pass finished: " + ("valid" if result["valid"] else f"void, background load {load:.1%}"), flush=True)
+    save(out, result)
 
 
 def decide(passes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -169,50 +187,63 @@ class Machine:
     processor: str
     system: str
     onnxruntime: str
-    threads: int
 
 
 def machine() -> Machine:
     version = str(importlib.import_module("onnxruntime").__version__)
-    found = Machine(processor(), importlib.import_module("platform").platform(), version, THREADS)
+    found = Machine(processor(), importlib.import_module("platform").platform(), version)
     if not found.processor.startswith(PROCESSOR):
         raise SystemExit(f"the rule names {PROCESSOR}, this is {found.processor}")
     return found
 
 
-def run_all(folder: Path, docs: Path, spans: Path, out: Path) -> None:
-    if out.exists() and any(out.iterdir()):
-        raise SystemExit("the build has been timed already")
-    named = machine()
-    out.mkdir(parents=True, exist_ok=True)
-    passes: list[dict[str, Any]] = []
-    crashed = 0
-    for attempt in range(1, ATTEMPTS + 1):
-        target = out / f"pass-{attempt}.json"
-        command = [sys.executable, "-m", "lumen_lab.pii.tagger_timing", "pass"]
-        command += ["--folder", str(folder), "--docs", str(docs), "--spans", str(spans), "--out", str(target)]
+def finished(out: Path, kind: str) -> list[dict[str, Any]]:
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob(f"{kind}-*.json"))]
+
+
+def series(kind: str, threads: int, wanted: int, most: int, paths: Mapping[str, Path], out: Path) -> dict[str, Any]:
+    while True:
+        started = len(list(out.glob(f"{kind}-*.started")))
+        passes = finished(out, kind)
+        if sum(p["valid"] for p in passes) >= wanted or started >= most:
+            void = sum(not p["valid"] for p in passes)
+            return {"threads": threads, "started": started, "void": void, "without_figures": started - len(passes)}
+        command = [sys.executable, "-m", "lumen_lab.pii.tagger_timing", "pass", "--threads", str(threads)]
+        command += [part for name, path in paths.items() for part in (f"--{name}", str(path))]
+        command += ["--out", str(out / f"{kind}-{started + 1}.json")]
         code = subprocess.run(command, check=False).returncode
-        if target.exists():
-            passes.append(json.loads(target.read_text(encoding="utf-8")))
-        else:
-            crashed += 1
-            print(f"attempt {attempt} gave no figures, exit code {code}", flush=True)
-        if sum(p["valid"] for p in passes) == PASSES:
-            break
-    result: dict[str, Any] = {"build": {"name": TARGET, "sha256": TARGET_SHA256}, "machine": asdict(named)}
-    result |= {"attempts": attempt, "without_figures": crashed, "void": sum(not p["valid"] for p in passes)}
-    result |= decide(passes)
-    (out / "timing.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(json.dumps(result, indent=2))
+        if len(list(out.glob(f"{kind}-*.started"))) == started:
+            raise SystemExit(f"no pass was started, exit code {code}")
+
+
+def run_all(folder: Path, docs: Path, spans: Path, out: Path) -> None:
+    if (out / "timing.json").exists() and (out / "product.json").exists():
+        raise SystemExit("the build has been timed already")
+    head = {"build": {"name": TARGET, "sha256": TARGET_SHA256}, "machine": asdict(machine())}
+    out.mkdir(parents=True, exist_ok=True)
+    paths = {"folder": folder, "docs": docs, "spans": spans}
+    if not (out / "timing.json").exists():
+        counts = series("counted", THREADS, PASSES, ATTEMPTS, paths, out)
+        save(out / "timing.json", head | counts | decide(finished(out, "counted")))
+    if decide(finished(out, "counted"))["passes"] is None:
+        raise SystemExit("three valid passes were not reached, so there is no result")
+    counts = series("product", PRODUCT_THREADS, PRODUCT_PASSES, PRODUCT_ATTEMPTS, paths, out)
+    valid = [p["p95_ms_per_1000_chars"] for p in finished(out, "product") if p["valid"]]
+    save(out / "product.json", head | counts | {"p95_of_valid_passes": valid, "decides": False})
+    print("finished", flush=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m lumen_lab.pii.tagger_timing")
     parser.add_argument("stage", choices=("run", "pass"))
+    parser.add_argument("--threads", type=int, choices=(THREADS, PRODUCT_THREADS), default=THREADS)
     for name in ("folder", "docs", "spans", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     args = parser.parse_args()
-    {"run": run_all, "pass": one_pass}[args.stage](args.folder, args.docs, args.spans, args.out)
+    if args.stage == "pass":
+        one_pass(args.folder, args.docs, args.spans, args.out, args.threads)
+    else:
+        run_all(args.folder, args.docs, args.spans, args.out)
 
 
 if __name__ == "__main__":

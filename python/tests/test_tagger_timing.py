@@ -1,6 +1,8 @@
+import hashlib
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -43,10 +45,101 @@ def test_other_documents_are_refused(tmp_path: Path) -> None:
         timing.read_docs(docs, {"a": {"text": fingerprint("two")}})
 
 
-def test_a_second_timing_is_refused(tmp_path: Path) -> None:
-    (tmp_path / "pass-1.json").write_text("{}", encoding="utf-8")
+class Laptop:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, outcomes: list[Any]) -> None:
+        self.outcomes = outcomes
+        self.threads: list[int] = []
+        self.decided_before: list[bool] = []
+        monkeypatch.setattr(timing, "machine", lambda: timing.Machine("AMD Ryzen 7 5700U", "test", "0"))
+        monkeypatch.setattr("lumen_lab.pii.tagger_timing.subprocess.run", self.run)
+
+    def run(self, command: list[str], check: bool) -> Any:
+        out = Path(command[command.index("--out") + 1])
+        self.threads.append(int(command[command.index("--threads") + 1]))
+        self.decided_before.append((out.parent / "timing.json").exists())
+        outcome = self.outcomes.pop(0)
+        if outcome != "noisy":
+            out.with_suffix(".started").touch()
+        if isinstance(outcome, dict):
+            timing.save(out, outcome)
+        return SimpleNamespace(returncode=0 if isinstance(outcome, dict) else timing.NOT_QUIET)
+
+
+def test_the_product_pass_runs_after_the_decision_and_cannot_change_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    laptop = Laptop(monkeypatch, [row(500.0), "crash", row(1.0, valid=False), row(450.0), row(460.0), row(100.0)])
+    timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+    result = json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))
+    assert (result["passes"], result["median_p95"]) == (False, 460.0)
+    assert (result["started"], result["void"], result["without_figures"]) == (5, 1, 1)
+    assert laptop.threads == [2, 2, 2, 2, 2, 5]
+    assert laptop.decided_before == [False] * 5 + [True]
+    assert json.loads((tmp_path / "product.json").read_text(encoding="utf-8"))["decides"] is False
     with pytest.raises(SystemExit, match="timed already"):
         timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+
+
+def test_a_noisy_machine_uses_no_attempt_and_the_run_continues(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    Laptop(monkeypatch, [row(300.0), "noisy"])
+    with pytest.raises(SystemExit, match="no pass was started"):
+        timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+    assert not (tmp_path / "timing.json").exists()
+    laptop = Laptop(monkeypatch, [row(310.0), row(320.0), row(200.0, valid=False), row(210.0, valid=False)])
+    timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+    assert laptop.threads == [2, 2, 5, 5]
+    assert json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))["started"] == 3
+
+
+def test_six_started_passes_without_three_valid_ones_give_no_result(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    laptop = Laptop(monkeypatch, [row(300.0), row(300.0), "crash", "crash", "crash", "crash", row(1.0)])
+    with pytest.raises(SystemExit, match="no result"):
+        timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+    assert json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))["passes"] is None
+    assert laptop.threads == [2] * 6
+
+
+def test_no_time_is_shown_and_validity_comes_first(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "model.onnx").write_bytes(b"model")
+    found = {"spans": [], "text": fingerprint("one")}
+    (tmp_path / "spans.json").write_text(json.dumps({"docs": {"a": found}}), encoding="utf-8")
+    (tmp_path / "docs.jsonl").write_text(json.dumps({"id": "a", "text": "one"}) + "\n", encoding="utf-8")
+    out = tmp_path / "counted-1.json"
+    events = []
+
+    def valid(load: float, mains: bool) -> bool:
+        events.append("validity")
+        assert not out.exists()
+        return False
+
+    def quantile(values: Any, q: float) -> float:
+        events.append("time")
+        return 98765.0
+
+    clocks = iter([timing.Clock(0, 0, 0.0), timing.Clock(50, 100, 0.0)])
+    monkeypatch.setattr(timing, "SPANS_SHA256", hashlib.sha256((tmp_path / "spans.json").read_bytes()).hexdigest())
+    monkeypatch.setattr(timing, "TARGET_SHA256", hashlib.sha256(b"model").hexdigest())
+    monkeypatch.setattr(timing, "windows", lambda: SimpleNamespace(SetThreadExecutionState=lambda flags: 1))
+    monkeypatch.setattr(timing, "wait_until_quiet", lambda: {})
+    monkeypatch.setattr(timing, "clock", lambda: next(clocks))
+    monkeypatch.setattr(timing, "on_mains", lambda: True)
+    monkeypatch.setattr(timing, "is_valid", valid)
+    monkeypatch.setattr(timing, "quantile", quantile)
+    monkeypatch.setattr("lumen_lab.pii.tagger_timing.tagger.tag", lambda *_: {"docs": {"a": found | {"ms": 98765.0}}})
+    timing.one_pass(tmp_path, tmp_path / "docs.jsonl", tmp_path / "spans.json", out, 2)
+    assert events == ["validity", "time", "time"]
+    assert "98765" not in capsys.readouterr().out
+    assert json.loads(out.read_text(encoding="utf-8"))["valid"] is False
+
+
+def test_validity_reads_load_and_power_only() -> None:
+    assert timing.is_valid(0.10, True)
+    assert not timing.is_valid(0.101, True)
+    assert not timing.is_valid(0.0, False)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="reads the Windows counters")

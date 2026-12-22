@@ -1,6 +1,6 @@
 # Stage 3 design, addendum 3: a time rule for `ettin-68m` with `blocks`
 
-2026-12-22. Written after the quality result and before any timing under this rule. The owner approved a new test of this one build on 2026-12-22. Measurement starts only after the orchestrator agrees to this text.
+2026-12-22. Written after the quality result and before any timing under this rule. The owner approved a new test of this one build on 2026-12-22. The orchestrator agreed to the first version (`bb6504a`) on condition that the thread rule changed as below. The change was made before any timing.
 
 ## Why a new rule
 
@@ -26,6 +26,8 @@ Under the [quality plan](2026-12-22-stage-3-ettin-quality-plan.md) the build rea
 - Earlier latency figures of the project come from it, such as the [idle verifier latency](../../benchmarks/results/verifier-latency-idle.md).
 - No time of any tagger on it was found in the repository or the session notes. It has no VNNI, like the processor on which the build failed, so it is not picked for a feature known to help.
 
+The laptop is not an exact copy of the floor. The floor is written as 4 CPUs, and this laptop has 8 cores and 16 threads. The thread rule below keeps the test close to the CI runs. The system differs too: Windows here, Linux in both runs above. So a different result cannot be put down to the processor alone.
+
 Rejected: either server processor, because its result is known; "a CI runner", because it names no processor.
 
 The preregistration of the hardware tiers says that Linux is the record and a local Windows run is never quoted. That rule covers its own experiment, which compares accuracy between tiers. Here the processor is the subject, so the run must be on that processor. The result is quoted with the machine and system named.
@@ -39,16 +41,18 @@ The preregistration of the hardware tiers says that Linux is the record and a lo
 | Documents | the same 1,654 validation documents, checked by fingerprint against the counted run |
 | Figure of one pass | for each document, time divided by characters; then the 95th percentile, computed as before |
 | Software | ONNX Runtime 1.32.0 and `tokenizers` 0.23.3 from `uv.lock`, CPU provider |
-| Threads | 5 for ONNX Runtime |
+| Threads | 2 for ONNX Runtime |
 | Program | `python/lumen_lab/pii/tagger_timing.py` at the commit that adds this file |
 
-**Threads.** Five is what Lumen gives ONNX Runtime on this laptop by default: the `lite` budget is 8, less 2 for the server and 1 for the thread pool (`crates/lumen-models/src/cpu.rs`). The CI runs used the runtime's own default on a 4-CPU runner, so five threads may be more than they had. The 4-CPU envelope of the tiers design limits background learning jobs. A share preview is a request that a user waits for, so it runs with the server's threads.
+**Threads.** Two, as in the counted run, so that the processor and its system are what changes. The script of run 50991026899 set no number. ONNX Runtime then uses one thread per [physical core](https://onnxruntime.ai/docs/performance/tune-performance/threading.html). The run recorded 4 logical CPUs and not the number of physical cores. Two is the likely number, because the EPYC 7763 runs two threads per core, but the log does not prove it. Where it cannot be proved, the rule is two. Two is also what Lumen gives ONNX Runtime on a 4-CPU machine (`CpuBudget::split(4)` in `crates/lumen-models/src/cpu.rs`). One detail differs: with a number set, the runtime does not pin its threads to cores.
 
-**Load.** Before each pass the program watches the machine for 60 seconds. It starts only when other programs use at most 10% of the processor, at least 1,000 MB of memory is free, the laptop is on mains power, and no `cargo`, `rustc`, linker or Docker is running. It waits up to 30 minutes for this, and otherwise stops without starting a pass. The power plan stays as it is, Balanced. The program keeps the laptop awake.
+**Load.** Before each pass the program watches the machine for 60 seconds. It starts only when other programs use at most 10% of the processor, at least 1,000 MB of memory is free, the laptop is on mains power, and no `cargo`, `rustc`, linker or Docker is running. It waits up to 30 minutes for this, and otherwise stops without starting a pass. A run that was stopped can continue later; the passes already started still count. The power plan stays as it is, Balanced. The program keeps the laptop awake.
 
-**Repeats.** Three valid passes, each in a new process, with one warm-up sentence that is not timed. A pass is valid when other programs used at most 10% of the processor on average during it and the laptop was still on mains power at its end. The program decides this without reading the times. All documents are used in each pass, so a pass takes many minutes; a sample would not be the same figure as before.
+**Repeats.** Three valid passes, each in a new process, with one warm-up sentence that is not timed. A pass is valid when other programs used at most 10% of the processor on average during it and the laptop was still on mains power at its end. The program decides this before it computes or saves a time, and it shows no time while it runs. All documents are used in each pass, so a pass takes many minutes; a sample would not be the same figure as before.
 
 **Result.** The median of the three p95 values, not rounded. A median of 400 ms or less meets the limit. More than 400 ms is a miss.
+
+**One extra pass at 5 threads.** Five is what Lumen gives ONNX Runtime on this laptop by default. After the result is saved, the program makes one valid pass with 5 threads, in at most two attempts and under the same conditions. It is reported beside the result. It cannot select the build and cannot turn a miss into a pass.
 
 **Crashes and void passes.** A pass that stops before it gives figures, or that is void, is replaced by a new one. All are counted and published, and void passes keep their files. After six started passes without three valid ones there is no result. That is reported as no result, not as a pass, and the build stays unselected. The machine is not changed for another, and there is no second run after a result.
 
@@ -59,4 +63,4 @@ Size up to 200 MB, peak memory up to 700 MB, the int8 file giving the same spans
 ## What follows
 
 - **Pass.** `ettin-68m` with `blocks` is the selected tagger. Building it into the engine is a later task, and the conditions of design section 10 stay in force for the Rust engine with this model.
-- **Miss.** Addendum 2 stands: no tagger, rules only. This model is not tested again.
+- **Miss.** Addendum 2 stands: no tagger, rules only. Any later use of this model needs the owner's decision.
