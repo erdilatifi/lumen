@@ -70,7 +70,18 @@ Lumen answers "not found" instead of guessing, for one of six reasons:
 
 With `verify.strict: true` (the default) the final answer keeps only the sentences the verifier marked `supported`. The `done` event carries a `status`, the full draft `answer` and the `verified_answer`. `verified` means only checked sentences are shown; `provisional` means the verifier did not run, and the text is shown with the prefix "Unverified draft: unsupported sentences are not removed."; `abstained` shows the refusal; `failed` shows an error. The CLI, the MCP tool and both forms of the OpenAI endpoint return only that final text; a streaming OpenAI call sends it in one chunk when checking is done. The web app shows the draft while it streams, then the final text, and keeps withheld sentences and refused drafts behind a control marked unverified.
 
-The confidence threshold behind `unsupported_answer` comes from conformal risk control on a labelled calibration set, for a chosen risk target: `lumen-lab calibrate` fits it and sends it to the server (`PUT /v1/calibration`), which keeps it for one collection or as the default. Until a collection is calibrated, Lumen uses fixed defaults (threshold 0.5) and `GET /v1/calibration` reports `"calibrated": false`. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
+The confidence threshold behind `unsupported_answer` comes from conformal risk control on a labelled calibration set, for a chosen risk target, counted as wrong answers over all questions, refused ones included, so the share among answered questions is higher: `lumen-lab calibrate` fits it and sends it to the server (`PUT /v1/calibration`), which keeps it for one collection or as the default. Until a collection is calibrated, Lumen uses fixed defaults (threshold 0.5) and `GET /v1/calibration` reports `"calibrated": false`. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
+
+#### Two ways to count risk
+
+`--risk` on `calibrate` and `calibrate-answers` picks what the target counts. The calibration stores it as `risk_kind`; a calibration without the field is `marginal`.
+
+- `marginal` (default): wrong answers over all questions, refused ones included, with conformal risk control. The bound holds on average over calibration sets and new questions. It says nothing about how often an answered question is wrong, which can be much higher.
+- `selective`: wrong answers over answered questions. This is not conformal prediction. It tests thresholds in a fixed order, from strict to loose, with an exact binomial test and stops at the first one that fails. If the calibration questions and later questions are independent draws from the same distribution, then with at least 95% probability over the calibration set, the share of wrong answers among answered questions at the chosen threshold is at most the target.
+
+The order of the thresholds comes from the half of the data used to fit the confidence model, not from the half used to test them. Only the chosen threshold carries the guarantee: the upper bounds drawn along the curve hold one point at a time.
+
+A selective calibration can find no threshold, for example when there are too few calibration questions (a 5% target needs at least 59 answered ones with no error) or the answers are not good enough. The command then says so and stores threshold 1.0 with coverage 0, so Lumen refuses the questions of that collection. Both commands write this result to the server like any other.
 
 ## Traces
 

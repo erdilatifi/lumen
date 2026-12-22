@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
+import { riskShare } from "@/lib/risk";
 import { timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
@@ -316,7 +317,7 @@ export default function SettingsScreen() {
               <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> Abstention</CardTitle></CardHeader>
               <CardBody>
                 <Row label="Status">{s.calibration.calibrated ? "calibrated" : "uncalibrated defaults"}</Row>
-                <Row label="Target risk">{(s.calibration.target_risk * 100).toFixed(0)}%</Row>
+                <Row label="Target risk">{(s.calibration.target_risk * 100).toFixed(0)}% {riskShare(s.calibration.risk_kind)}</Row>
                 <Row label="Threshold">{s.calibration.threshold.toFixed(3)}</Row>
                 <Row label="Source">{s.calibration.source}</Row>
               </CardBody>
