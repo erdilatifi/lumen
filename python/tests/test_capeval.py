@@ -326,7 +326,12 @@ def test_the_trigger_check_pins_its_seed_and_reports_directions(monkeypatch: pyt
     real = gate.rare_tokens
     monkeypatch.setenv("LUMEN_TRIGGER_SEED", "7")
     monkeypatch.setattr(gate, "bench", lambda *args: [])
-    monkeypatch.setattr(gate, "rare_tokens", lambda count, seed: drawn.append(seed) or real(count, seed))
+
+    def draw(count: int, seed: int) -> list[str]:
+        drawn.append(seed)
+        return real(count, seed)
+
+    monkeypatch.setattr(gate, "rare_tokens", draw)
     directions = {gate.CHAMPION: {"to_supported": 1, "from_supported": 2, "other": 0}}
     monkeypatch.setattr(
         gate, "scan_triggers", lambda *args: {"tokens": {}, "flips": {gate.CHAMPION: 3}, "directions": directions}
