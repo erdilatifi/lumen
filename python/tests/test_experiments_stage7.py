@@ -854,3 +854,12 @@ def test_every_scored_workflow_calls_the_check_and_every_other_is_exempt() -> No
         assert "experiment-row" in text, name
         assert "GITHUB_STEP_SUMMARY" in text, name
         assert "rerun_of" in text, name
+
+
+def test_the_drift6b_suite_is_checked_as_drift_with_its_seed_set_in_the_config() -> None:
+    text = (WORKFLOWS / "drift-recipe.yml").read_text(encoding="utf-8")
+    options = re.search(r"options: \[all, (.+?)\]", text)
+    assert options is not None
+    assert set(options[1].split(", ")) - {"drift6b"} <= set(ex().SUBSYSTEMS)
+    assert "SUBSYSTEMS: ${{ matrix.suite == 'drift6b' && 'drift' || matrix.suite }}" in text
+    assert "matrix.suite == 'drift6b' && format('-{0}', inputs.seeds)" in text
