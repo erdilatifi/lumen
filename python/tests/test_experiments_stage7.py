@@ -811,6 +811,7 @@ SCORED_WORKFLOWS = (
     "adapter-linux.yml",
     "aggrefact.yml",
     "capeval-linux.yml",
+    "corpus-cert.yml",
     "display-eval.yml",
     "drift-recipe.yml",
     "judge.yml",

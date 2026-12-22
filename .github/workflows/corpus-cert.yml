@@ -15,6 +15,14 @@ on:
         description: for scored, the full SHA of the merge commit that added the runner
         required: false
         type: string
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
   pull_request:
     paths:
       - .github/workflows/corpus-cert.yml
@@ -62,6 +70,51 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.13"
+      - name: Experiment config
+        if: ${{ env.MODE == 'scored' }}
+        env:
+          CFG_DATA: vitaminc-dev
+          CFG_MODEL: nli-deberta-v3-xsmall
+          CFG_METHOD: corpus certificate, Plan::certified() at 5% and 95%, at most 50 passages read
+          CFG_PREREG: docs/prereg/2026-12-22-corpus-certificate.md
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'PY'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          PY
+      - name: Experiment memory
+        if: ${{ env.MODE == 'scored' }}
+        working-directory: python
+        env:
+          SUBSYSTEMS: checker
+          COMMIT: ${{ inputs.commit }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$COMMIT" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ env.MODE == 'scored' }}
+        with:
+          name: experiment-row
+          path: ${{ runner.temp }}/experiment-row
       - name: Build lumen and the certificate program
         run: |
           cargo build --release --locked -p lumen-cli
