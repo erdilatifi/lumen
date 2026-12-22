@@ -231,6 +231,54 @@ fn another_checker_or_checker_version_hides_the_number_and_starts_again() {
 }
 
 #[test]
+fn a_checker_that_returns_gets_its_fit_back_without_another_look() {
+    let (_dir, s) = store();
+    underrated(&s, 1..=120);
+    let first = fit(&s, NOW).unwrap();
+    for (round, n) in [(1, 201), (2, 203)] {
+        made_by(&s, n, true, "lexical", "embedder:e;verifier:lexical");
+        assert_eq!(fit(&s, NOW + 10 * round), None);
+        labelled(&s, n + 1, score(n + 1) > 0.15);
+        assert_eq!(fit(&s, NOW + 10 * round + 1), Some(first.clone()));
+        assert_eq!(withdrawn(&s), round as usize);
+    }
+    let made = s.stored_artefacts().unwrap();
+    assert_eq!(made.iter().filter(|a| a.kind == DISPLAY).count(), 1);
+    underrated(&s, 303..=380);
+    assert_eq!(fit(&s, NOW + 40).unwrap().look, 200);
+}
+
+#[test]
+fn a_withdrawn_fit_made_with_a_deleted_label_does_not_return() -> Result<()> {
+    let (_dir, s) = store();
+    underrated(&s, 1..=60);
+    let first = fit(&s, NOW).unwrap();
+    assert_eq!(first.labels, 60);
+    made_by(&s, 201, true, "lexical", "embedder:e;verifier:lexical");
+    assert_eq!(fit(&s, NOW + 1), None);
+    let gone = s.claims_for_trace("trace-10")?.remove(0);
+    s.write()
+        .execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+            [],
+        )
+        .unwrap();
+    s.write()
+        .execute(
+            "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+             VALUES ('j', ?1, 'r', 'supported', 'human', 'blind', 'audit', '{}', 5)",
+            [&gone.id],
+        )
+        .unwrap();
+    let done = s.forget_trace("trace-10", NOW + 2)?.unwrap();
+    assert_eq!((done.flagged.len(), done.revoked.len()), (1, 0));
+    labelled(&s, 202, score(202) > 0.15);
+    let again = fit(&s, NOW + 3).unwrap();
+    assert_eq!((again.labels, again.fitted_at), (60, NOW + 3));
+    Ok(())
+}
+
+#[test]
 fn a_change_of_another_model_keeps_the_number() {
     let (_dir, s) = store();
     underrated(&s, 1..=50);

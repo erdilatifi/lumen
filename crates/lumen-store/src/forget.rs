@@ -60,19 +60,18 @@ impl Store {
         if let Some(from) = labelled_from {
             for scope in &scopes {
                 let mut stmt = tx
-                    .prepare("SELECT id, status FROM artefacts WHERE scope = ?1 AND created_at >= ?2 AND kind <> ?3")
+                    .prepare("SELECT id, status, kind FROM artefacts WHERE scope = ?1 AND created_at >= ?2 AND kind <> ?3")
                     .map_err(db)?;
-                let rows: Vec<(String, String)> = collect(
+                let rows: Vec<(String, String, String)> = collect(
                     stmt.query_map(params![scope, from, crate::RECIPE], |r| {
-                        Ok((r.get(0)?, r.get(1)?))
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
                     })
                     .map_err(db)?,
                 )?;
                 drop(stmt);
-                for (id, status) in rows
-                    .into_iter()
-                    .filter(|(_, s)| FLAGGED.contains(&s.as_str()))
-                {
+                for (id, status, _) in rows.into_iter().filter(|(_, s, kind)| {
+                    FLAGGED.contains(&s.as_str()) || (kind == crate::DISPLAY && s == "rolled_back")
+                }) {
                     let unmade = if status == "champion" {
                         "revoked"
                     } else {
