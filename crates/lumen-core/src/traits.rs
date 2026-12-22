@@ -39,6 +39,14 @@ pub trait Verifier: Send + Sync {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TagSpan {
+    pub start: usize,
+    pub end: usize,
+    pub label: String,
+    pub score: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReadSpan {
     pub start: usize,

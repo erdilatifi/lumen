@@ -7,7 +7,7 @@ use lumen_core::{Error, Result, now_ms};
 use lumen_store::{
     ClaimRecord, Label, ShareConsent, ShareRecord, ShareTrusted, ShareVote, Store, claim_hash,
 };
-use regex::{Captures, Regex};
+use regex::Regex;
 use ring::rand::SystemRandom;
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::mutate::normalise;
+use crate::redaction::Redactor;
 use crate::review::evidence_of;
 
 pub const LICENCE_ID: &str = "lumen-cda-1.0";
@@ -80,177 +81,16 @@ fn digest(parts: &[&str]) -> String {
     hex_of(&sha.finalize())
 }
 
-struct Rule {
-    kind: &'static str,
-    pattern: Regex,
-    keep: fn(&str) -> bool,
-}
-
-fn always(_: &str) -> bool {
-    true
-}
-
-fn digits(text: &str) -> usize {
-    text.chars().filter(char::is_ascii_digit).count()
-}
-
-fn luhn(text: &str) -> bool {
-    let sum: u32 = text
-        .chars()
-        .filter_map(|c| c.to_digit(10))
-        .rev()
-        .enumerate()
-        .map(|(i, d)| match i % 2 {
-            0 => d,
-            _ if d > 4 => d * 2 - 9,
-            _ => d * 2,
-        })
-        .sum();
-    (13..=19).contains(&digits(text)) && sum.is_multiple_of(10)
-}
-
-fn mixed(text: &str) -> bool {
-    text.chars().any(|c| c.is_ascii_digit()) && text.chars().any(|c| c.is_ascii_alphabetic())
-}
-
-fn iban(text: &str) -> bool {
-    text.chars().filter(|c| c.is_ascii_alphanumeric()).count() >= 15 && digits(text) >= 8
-}
-
-fn phone(text: &str) -> bool {
-    let n = digits(text);
-    let dated = text.len() >= 10
-        && text.as_bytes().get(4).is_some_and(|b| *b == b'-')
-        && text.as_bytes().get(7).is_some_and(|b| *b == b'-');
-    (9..=15).contains(&n) && !dated
-}
-
-fn rules() -> &'static [Rule] {
-    static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
-    RULES.get_or_init(|| {
-        let rule = |kind, pattern: &str, keep: fn(&str) -> bool| Rule {
-            kind,
-            pattern: Regex::new(pattern).expect("redaction pattern"),
-            keep,
-        };
-        vec![
-            rule(
-                "secret",
-                r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",
-                always,
-            ),
-            rule(
-                "secret",
-                r"(?i)\b(?:password|passwd|secret|token|api[_ -]?key)\s*[:=]\s*[^\s,;]+",
-                always,
-            ),
-            rule(
-                "url",
-                r#"(?i)\b(?:(?:https?|ftp|file)://|www\.)[^\s<>"'()\[\]]*[^\s<>"'()\[\].,;:!?]"#,
-                always,
-            ),
-            rule(
-                "email",
-                r"[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+",
-                always,
-            ),
-            rule(
-                "path",
-                r#"(?:[A-Za-z]:\\Users\\|/(?:home|Users)/)[^\s"']+"#,
-                always,
-            ),
-            rule(
-                "uuid",
-                r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b",
-                always,
-            ),
-            rule(
-                "secret",
-                r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*)",
-                always,
-            ),
-            rule(
-                "secret",
-                r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}",
-                always,
-            ),
-            rule("secret", r"\b[A-Za-z0-9_+/=-]{32,}", mixed),
-            rule(
-                "iban",
-                r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b",
-                iban,
-            ),
-            rule("card", r"\b\d(?:[ -]?\d){12,18}\b", luhn),
-            rule("national_id", r"\b\d{3}-\d{2}-\d{4}\b", always),
-            rule(
-                "ip",
-                r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b",
-                always,
-            ),
-            rule(
-                "ip",
-                r"\b(?:[0-9a-fA-F]{1,4}:){4,7}[0-9a-fA-F]{1,4}\b",
-                always,
-            ),
-            rule(
-                "phone",
-                r"(?:\+\d{1,3}[ .-]?)?(?:\(\d{1,4}\)[ .-]?)?\b\d{2,5}(?:[ .-]\d{2,5}){1,4}\b|\+\d{9,15}\b",
-                phone,
-            ),
-            rule("number", r"\b\d{10,15}\b", always),
-            rule(
-                "name",
-                r"\b(?:Mr|Mrs|Ms|Mx|Dr|Prof)\.?\s+\p{Lu}[\p{L}'-]+(?:\s+\p{Lu}[\p{L}'-]+)*",
-                always,
-            ),
-        ]
-    })
-}
-
-fn handle() -> &'static Regex {
-    static HANDLE: OnceLock<Regex> = OnceLock::new();
-    HANDLE.get_or_init(|| Regex::new(r"(^|[\s(])@[A-Za-z0-9_-]{3,}").expect("handle pattern"))
-}
-
-fn marker(kind: &str) -> String {
-    format!("[{}]", kind.to_uppercase())
-}
-
 pub fn redact(text: &str, terms: &[String], found: &mut BTreeMap<String, usize>) -> String {
-    let mut out = text.to_string();
-    for rule in rules() {
-        out = rule
-            .pattern
-            .replace_all(&out, |c: &Captures| {
-                if (rule.keep)(&c[0]) {
-                    *found.entry(rule.kind.to_string()).or_default() += 1;
-                    marker(rule.kind)
-                } else {
-                    c[0].to_string()
-                }
-            })
-            .into_owned();
-    }
-    out = handle()
-        .replace_all(&out, |c: &Captures| {
-            *found.entry("handle".into()).or_default() += 1;
-            format!("{}{}", &c[1], marker("handle"))
-        })
-        .into_owned();
-    let mut terms: Vec<&String> = terms.iter().collect();
-    terms.sort_by_key(|t| std::cmp::Reverse(t.len()));
-    for term in terms {
-        let Ok(pattern) = Regex::new(&format!("(?i){}", regex::escape(term))) else {
-            continue;
-        };
-        out = pattern
-            .replace_all(&out, |_: &Captures| {
-                *found.entry("term".into()).or_default() += 1;
-                marker("redacted")
-            })
-            .into_owned();
-    }
-    out
+    redact_package(&[text], terms, found).remove(0)
+}
+
+pub fn redact_package(
+    texts: &[&str],
+    terms: &[String],
+    found: &mut BTreeMap<String, usize>,
+) -> Vec<String> {
+    Redactor.redact(texts, terms, found)
 }
 
 pub fn possible_names(texts: &[&str]) -> Vec<String> {
@@ -635,11 +475,10 @@ pub fn assess(
         .unwrap_or_default();
 
     let mut found = BTreeMap::new();
-    let text = redact(&claim.claim_text, &terms, &mut found);
-    let evidence: Vec<String> = quotes
-        .iter()
-        .map(|q| redact(q, &terms, &mut found))
-        .collect();
+    let mut texts = vec![claim.claim_text.as_str()];
+    texts.extend(quotes.iter().map(String::as_str));
+    let mut evidence = redact_package(&texts, &terms, &mut found);
+    let text = evidence.remove(0);
     let mut shown: Vec<&str> = vec![&text];
     shown.extend(evidence.iter().map(String::as_str));
     let names = possible_names(&shown);
@@ -1046,7 +885,10 @@ mod tests {
         ] {
             let (out, found) = run(text);
             assert!(found.contains_key(kind), "{kind}: {text} -> {out}");
-            assert!(out.contains(&marker(kind)), "{kind}: {out}");
+            assert!(
+                out.contains(&format!("[{}]", kind.to_uppercase())),
+                "{kind}: {out}"
+            );
         }
     }
 

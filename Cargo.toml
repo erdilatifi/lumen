@@ -29,6 +29,7 @@ blake3 = "1"
 bytes = "1"
 clap = { version = "4", features = ["derive", "env"] }
 criterion = { version = "0.5.1", default-features = false, features = ["cargo_bench_support"] }
+fancy-regex = "0.14"
 fastrand = "2"
 flate2 = "1"
 futures = "0.3"
