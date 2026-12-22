@@ -95,6 +95,7 @@ Every certificate carries a sensitivity table: the same procedure with the miss 
 | 400 | 20,000 | 0.15 | 0.30 |
 
 - Against other detectors. In the same run, CUSUM tuned per setting with the same false-alarm budget detected more often than the monitor in 64 of 80 changed cells, tied in 14 and won 2. The monitor is untuned.
+- A second monitor with a design horizon (run 51104234212, `benchmarks/results/drift-6b/`) detected more often than a CUSUM retuned on a wider grid in 44 of 64 changed cells with 50 labels or more, tied in 20 and lost none. It was slower to alarm in 31 cells and faster in 23. The product does not use it yet.
 
 ## The chance that a claim is supported
 

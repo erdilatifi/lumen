@@ -37,6 +37,7 @@ class ReplayProxy:
         self.upstream = httpx.Client(base_url=upstream, timeout=UPSTREAM_SECONDS)
         self.sleep = sleep
         self.record_drafts = False
+        self.script: dict[str, str] = {}
         self.calls: list[Call] = []
         self.failures: list[str] = []
         self.active = 0
@@ -72,7 +73,11 @@ class ReplayProxy:
         except (KeyError, TypeError, ValueError) as error:
             raise ProxyFailure("unreadable_request") from error
         with self.generating:
-            reply = self.store.get(request.key)
+            reply: Reply | None
+            if request.kind in self.script:
+                reply = Reply(request.key, request.kind, self.script[request.kind], "stop", 0.0, 0, 0)
+            else:
+                reply = self.store.get(request.key)
             replayed = reply is not None
             if reply is None:
                 if request.kind == "draft" and not self.record_drafts:
