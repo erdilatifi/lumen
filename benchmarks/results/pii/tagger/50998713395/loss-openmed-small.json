@@ -1,0 +1,584 @@
+{
+  "name": "openmed-small-blocks",
+  "measured_on": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "vnni": false
+  },
+  "differences": [
+    {
+      "sentence": 2,
+      "span": [
+        19,
+        21,
+        "phone_number"
+      ],
+      "exact": 0.80418,
+      "int8": 0.79172
+    },
+    {
+      "sentence": 2,
+      "span": [
+        27,
+        37,
+        "phone_number"
+      ],
+      "exact": null,
+      "int8": 0.86555
+    }
+  ],
+  "spans": {
+    "2": {
+      "exact": [
+        [
+          4,
+          10,
+          0.9993373589849562,
+          "first_name"
+        ],
+        [
+          10,
+          16,
+          0.9990645832800379,
+          "last_name"
+        ],
+        [
+          19,
+          21,
+          0.8041779905334031,
+          "phone_number"
+        ],
+        [
+          22,
+          37,
+          0.7940377726960486,
+          "phone_number"
+        ],
+        [
+          56,
+          72,
+          0.9996834090556871,
+          "street_address"
+        ]
+      ],
+      "int8": [
+        [
+          4,
+          10,
+          0.9993226556400255,
+          "first_name"
+        ],
+        [
+          10,
+          16,
+          0.9990813010102424,
+          "last_name"
+        ],
+        [
+          19,
+          21,
+          0.7917192434337678,
+          "phone_number"
+        ],
+        [
+          22,
+          24,
+          0.49870045008588204,
+          "phone_number"
+        ],
+        [
+          27,
+          37,
+          0.8655481125282486,
+          "phone_number"
+        ],
+        [
+          56,
+          72,
+          0.9996785938550619,
+          "street_address"
+        ]
+      ]
+    }
+  },
+  "tokens": {
+    "2": {
+      "exact": [
+        {
+          "start": 0,
+          "end": 4,
+          "label": "O",
+          "score": 0.99996
+        },
+        {
+          "start": 4,
+          "end": 10,
+          "label": "B-first_name",
+          "score": 0.99934
+        },
+        {
+          "start": 10,
+          "end": 16,
+          "label": "B-last_name",
+          "score": 0.99906
+        },
+        {
+          "start": 16,
+          "end": 19,
+          "label": "O",
+          "score": 0.99989
+        },
+        {
+          "start": 19,
+          "end": 21,
+          "label": "B-phone_number",
+          "score": 0.80418
+        },
+        {
+          "start": 21,
+          "end": 22,
+          "label": "O",
+          "score": 0.72339
+        },
+        {
+          "start": 22,
+          "end": 24,
+          "label": "I-phone_number",
+          "score": 0.53916
+        },
+        {
+          "start": 24,
+          "end": 27,
+          "label": "I-phone_number",
+          "score": 0.51446
+        },
+        {
+          "start": 27,
+          "end": 28,
+          "label": "I-phone_number",
+          "score": 0.52882
+        },
+        {
+          "start": 28,
+          "end": 30,
+          "label": "I-phone_number",
+          "score": 0.9336
+        },
+        {
+          "start": 30,
+          "end": 32,
+          "label": "I-phone_number",
+          "score": 0.96126
+        },
+        {
+          "start": 32,
+          "end": 33,
+          "label": "I-phone_number",
+          "score": 0.94946
+        },
+        {
+          "start": 33,
+          "end": 34,
+          "label": "I-phone_number",
+          "score": 0.95963
+        },
+        {
+          "start": 34,
+          "end": 37,
+          "label": "I-phone_number",
+          "score": 0.96592
+        },
+        {
+          "start": 37,
+          "end": 40,
+          "label": "O",
+          "score": 0.99994
+        },
+        {
+          "start": 40,
+          "end": 44,
+          "label": "O",
+          "score": 0.99995
+        },
+        {
+          "start": 44,
+          "end": 53,
+          "label": "O",
+          "score": 0.99993
+        },
+        {
+          "start": 53,
+          "end": 56,
+          "label": "O",
+          "score": 0.99983
+        },
+        {
+          "start": 56,
+          "end": 60,
+          "label": "B-street_address",
+          "score": 0.99948
+        },
+        {
+          "start": 60,
+          "end": 67,
+          "label": "I-street_address",
+          "score": 0.9998
+        },
+        {
+          "start": 67,
+          "end": 72,
+          "label": "I-street_address",
+          "score": 0.99978
+        },
+        {
+          "start": 72,
+          "end": 75,
+          "label": "O",
+          "score": 0.99968
+        },
+        {
+          "start": 75,
+          "end": 80,
+          "label": "O",
+          "score": 0.99814
+        },
+        {
+          "start": 80,
+          "end": 81,
+          "label": "O",
+          "score": 0.99982
+        }
+      ],
+      "int8": [
+        {
+          "start": 0,
+          "end": 4,
+          "label": "O",
+          "score": 0.99996
+        },
+        {
+          "start": 4,
+          "end": 10,
+          "label": "B-first_name",
+          "score": 0.99932
+        },
+        {
+          "start": 10,
+          "end": 16,
+          "label": "B-last_name",
+          "score": 0.99908
+        },
+        {
+          "start": 16,
+          "end": 19,
+          "label": "O",
+          "score": 0.99989
+        },
+        {
+          "start": 19,
+          "end": 21,
+          "label": "B-phone_number",
+          "score": 0.79172
+        },
+        {
+          "start": 21,
+          "end": 22,
+          "label": "O",
+          "score": 0.72737
+        },
+        {
+          "start": 22,
+          "end": 24,
+          "label": "I-phone_number",
+          "score": 0.4987
+        },
+        {
+          "start": 24,
+          "end": 27,
+          "label": "O",
+          "score": 0.48537
+        },
+        {
+          "start": 27,
+          "end": 28,
+          "label": "I-phone_number",
+          "score": 0.48102
+        },
+        {
+          "start": 28,
+          "end": 30,
+          "label": "I-phone_number",
+          "score": 0.91524
+        },
+        {
+          "start": 30,
+          "end": 32,
+          "label": "I-phone_number",
+          "score": 0.95249
+        },
+        {
+          "start": 32,
+          "end": 33,
+          "label": "I-phone_number",
+          "score": 0.93475
+        },
+        {
+          "start": 33,
+          "end": 34,
+          "label": "I-phone_number",
+          "score": 0.94962
+        },
+        {
+          "start": 34,
+          "end": 37,
+          "label": "I-phone_number",
+          "score": 0.96017
+        },
+        {
+          "start": 37,
+          "end": 40,
+          "label": "O",
+          "score": 0.99994
+        },
+        {
+          "start": 40,
+          "end": 44,
+          "label": "O",
+          "score": 0.99995
+        },
+        {
+          "start": 44,
+          "end": 53,
+          "label": "O",
+          "score": 0.99993
+        },
+        {
+          "start": 53,
+          "end": 56,
+          "label": "O",
+          "score": 0.99983
+        },
+        {
+          "start": 56,
+          "end": 60,
+          "label": "B-street_address",
+          "score": 0.99947
+        },
+        {
+          "start": 60,
+          "end": 67,
+          "label": "I-street_address",
+          "score": 0.9998
+        },
+        {
+          "start": 67,
+          "end": 72,
+          "label": "I-street_address",
+          "score": 0.99977
+        },
+        {
+          "start": 72,
+          "end": 75,
+          "label": "O",
+          "score": 0.99966
+        },
+        {
+          "start": 75,
+          "end": 80,
+          "label": "O",
+          "score": 0.99834
+        },
+        {
+          "start": 80,
+          "end": 81,
+          "label": "O",
+          "score": 0.99982
+        }
+      ]
+    }
+  },
+  "whole": {
+    "tokens": 113,
+    "labels_changed": 2,
+    "mean_gap": 0.00397,
+    "largest_gap": 0.0478
+  },
+  "alone": {
+    "embeddings": {
+      "nodes": 1,
+      "lost": [
+        0.79721,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 1,
+      "mean_gap": 0.00378,
+      "largest_gap": 0.04125
+    },
+    "all layers": {
+      "nodes": 37,
+      "lost": [
+        0.80807,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00193,
+      "largest_gap": 0.03887
+    },
+    "layer 0": {
+      "nodes": 6,
+      "lost": [
+        0.80219,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00078,
+      "largest_gap": 0.01414
+    },
+    "every attention/self/query_proj": {
+      "nodes": 6,
+      "lost": [
+        0.80316,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00038,
+      "largest_gap": 0.00547
+    },
+    "every attention/self/key_proj": {
+      "nodes": 6,
+      "lost": [
+        0.80425,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00069,
+      "largest_gap": 0.00972
+    },
+    "every attention/self/value_proj": {
+      "nodes": 6,
+      "lost": [
+        0.8128,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00185,
+      "largest_gap": 0.03232
+    },
+    "every attention/output/dense": {
+      "nodes": 6,
+      "lost": [
+        0.80627,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00049,
+      "largest_gap": 0.009
+    },
+    "every intermediate/dense": {
+      "nodes": 6,
+      "lost": [
+        0.80099,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00093,
+      "largest_gap": 0.01871
+    },
+    "every output/dense": {
+      "nodes": 6,
+      "lost": [
+        0.80314,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00121,
+      "largest_gap": 0.01526
+    },
+    "layer 1": {
+      "nodes": 6,
+      "lost": [
+        0.79941,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00064,
+      "largest_gap": 0.01421
+    },
+    "layer 2": {
+      "nodes": 6,
+      "lost": [
+        0.79981,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00073,
+      "largest_gap": 0.01461
+    },
+    "layer 3": {
+      "nodes": 6,
+      "lost": [
+        0.8079,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00155,
+      "largest_gap": 0.01992
+    },
+    "layer 4": {
+      "nodes": 6,
+      "lost": [
+        0.80504,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.0006,
+      "largest_gap": 0.01419
+    },
+    "layer 5": {
+      "nodes": 6,
+      "lost": [
+        0.80502,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00052,
+      "largest_gap": 0.00632
+    },
+    "outside the layers": {
+      "nodes": 1,
+      "lost": [
+        0.80588,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00024,
+      "largest_gap": 0.00444
+    },
+    "all layers, weights only": {
+      "nodes": 37,
+      "lost": [
+        0.80607,
+        null
+      ],
+      "tokens": 113,
+      "labels_changed": 0,
+      "mean_gap": 0.00113,
+      "largest_gap": 0.01865
+    }
+  }
+}

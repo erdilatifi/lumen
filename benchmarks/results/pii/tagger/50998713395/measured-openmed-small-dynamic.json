@@ -1,0 +1,62 @@
+{
+  "name": "openmed-small-dynamic",
+  "sha256": "ffc2ee0ae9f46cf41c9e1ad03668c93d8fd331e6398e4d4419310aa27b006c8b",
+  "documents": 1654,
+  "characters": 2521727,
+  "measured_on": {
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "cores": 4,
+    "vnni": true
+  },
+  "measured": {
+    "model_mb": 171.94846,
+    "peak_mb": 541.16015625,
+    "p50_ms_per_1000_chars": 55.68905113632768,
+    "p95_ms_per_1000_chars": 79.4302589284257
+  },
+  "limits": {
+    "model_mb": 200.0,
+    "peak_mb": 700.0,
+    "p95_ms_per_1000_chars": 400.0
+  },
+  "int8_against_fp32": {
+    "sentences": 5,
+    "threshold": 0.8,
+    "spans": 16,
+    "differences": [
+      [
+        2,
+        19,
+        21,
+        "phone_number"
+      ],
+      [
+        4,
+        37,
+        39,
+        "credit_debit_card"
+      ],
+      [
+        4,
+        39,
+        57,
+        "credit_debit_card"
+      ],
+      [
+        4,
+        74,
+        87,
+        "ipv4"
+      ]
+    ],
+    "max_score_gap": 0.44182209252709415
+  },
+  "passes": {
+    "model_mb": true,
+    "peak_mb": true,
+    "p95_ms_per_1000_chars": true,
+    "int8_agrees": false,
+    "fp32_reproduces_upstream": true
+  },
+  "eligible": false
+}
