@@ -6,6 +6,10 @@ on:
       s7_modes:
         description: S7 modes to measure, as a JSON list
         default: '["head","bitfit","lora"]'
+      s7b:
+        description: Run only the Stage 7b full-input retest (docs/prereg/2026-12-21-stage-7b-full-inputs.md), one read
+        type: boolean
+        default: false
   pull_request:
     paths:
       - python/lumen_lab/learnsim/**
@@ -25,6 +29,7 @@ permissions:
 
 jobs:
   learnsim:
+    if: ${{ !inputs.s7b }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -78,7 +83,7 @@ jobs:
             benchmarks/results/learnsim/linux-l2.json
 
   rehearsal:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.s7b
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -110,7 +115,7 @@ jobs:
           path: ${{ runner.temp }}/rehearsal
 
   s7:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.s7b
     needs: rehearsal
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -165,3 +170,54 @@ jobs:
         with:
           name: learnsim-s7-${{ matrix.mode }}
           path: benchmarks/results/learnsim/linux-s7*
+
+  s7b:
+    if: github.event_name == 'workflow_dispatch' && inputs.s7b
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release -p lumen-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch and the dataset reader
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install pandas==2.2.3 pyarrow==18.1.0
+      - name: Refuse a run from any ref but main
+        run: '[ "$GITHUB_REF" = refs/heads/main ] || { echo "the scored Stage 7b run starts from main only" >&2; exit 1; }'
+      - name: Refuse a repeat of a rejected experiment
+        working-directory: python
+        run: |
+          uv run --no-sync lumen-lab experiments check --subsystem checker \
+            --config ../benchmarks/results/learnsim/s7b-config.json --out "$RUNNER_TEMP/s7b-row.json"
+      - name: Stage 7b retest of H2 and H5 on full inputs (text never stored)
+        working-directory: python
+        env:
+          LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
+          out=../benchmarks/results/learnsim/linux-s7b
+          mkdir -p "$out"
+          /usr/bin/time -v -o "$out/time.txt" \
+            uv run --no-sync lumen-lab learnsim s7b --seeds 0 1 2 3 4 --base "$RUNNER_TEMP/base" --out "$out"
+          { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > "$out/machine.txt"
+          cp "$RUNNER_TEMP/s7b-row.json" "$out/row-draft.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: learnsim-s7b
+          path: benchmarks/results/learnsim/linux-s7b

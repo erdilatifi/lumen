@@ -1,0 +1,8 @@
+{
+  "data": "aggrefact dev, shards of run 48291373993, full documents",
+  "model": "cross-encoder/nli-deberta-v3-xsmall@a150876415327c80daeff35ca6f68f5ed8cf5c24, head mode",
+  "max_tokens": 512,
+  "aggregation": "max over windows",
+  "hypotheses": ["H2", "H5"],
+  "seeds": [0, 1, 2, 3, 4]
+}
