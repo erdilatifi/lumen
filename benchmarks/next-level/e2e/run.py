@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import random
+import re
 import shutil
 import statistics
 import subprocess
@@ -239,7 +240,6 @@ def prepare():
 
 def baseline(data):
     results["ingest_book"] = ingest(data, args.corpus, "rust")
-    ingest(data, args.work / "pii", "pii")
     first = server(data)
     try:
         ask("rust", BASE_QUESTIONS[0])
@@ -269,7 +269,6 @@ def baseline(data):
             "status": tally([d["status"] for d in dones]),
             "repair_outcomes": tally([r["outcome"] for r in repairs]),
         }
-        redaction()
         results["memory_mb"] = {"server_peak_after_sequential": running.sample()}
         results["concurrency"] = {}
         for vus in (1, 4, 16):
@@ -280,35 +279,61 @@ def baseline(data):
         running.stop()
 
 
-def redaction():
-    answer = ask("pii", "Who services the Falcon pump and how can I reach them?")
-    done = answer["done"]
-    check("the redaction query answers", done and not answer["error"], answer.get("error"))
-    claims = []
-    for _ in range(100):
-        status, claims = request("GET", f"/v1/traces/{done['trace_id']}/claims")
-        if status == 200 and claims:
+def review_queue():
+    labelled = 0
+    for _ in range(200):
+        status, body = request("GET", "/v1/review/next")
+        check("the blind review queue answers", status == 200, body)
+        if status != 200 or not body["item"]:
             break
-        time.sleep(0.1)
-    check("claims are stored for the trace", claims, claims)
-    times, shown, found = [], 0, {}
-    for claim in claims:
-        status, body = request("POST", f"/v1/claims/{claim['id']}/judgements", {"stance": "confirm"})
-        check("a claim can be judged", status == 201, body)
-        for _ in range(5):
-            started = time.monotonic()
-            status, preview = request("POST", f"/v1/claims/{claim['id']}/share", {"redact": []})
-            times.append((time.monotonic() - started) * 1000)
-        check("the redaction preview answers", status == 200, preview)
-        if status != 200:
-            continue
-        shown += 1
-        raw = json.dumps(preview)
-        check("no planted value survives redaction", EMAIL not in raw and PHONE not in raw and "7946 0958" not in raw, raw)
-        for kind, count in preview["found"].items():
-            found[kind] = found.get(kind, 0) + count
-    check("redaction found the planted values", found.get("email") and found.get("phone"), found)
-    results["redaction"] = {"previews": shown, "preview_ms": spread(times), "found": found}
+        status, reply = request(
+            "POST", f"/v1/review/{body['item']['id']}/label", {"label": "supported", "evidence_shown": "yes", "seconds": 1.0}
+        )
+        check("a claim can be reviewed blind", status == 200, reply)
+        labelled += 1
+    return labelled
+
+
+def redaction():
+    data = args.work / "pii-data"
+    ingest(data, args.work / "pii", "pii")
+    running = server(
+        data, "redaction.log", LUMEN_AUDIT_P=1, LUMEN_REVIEW_CONTROL_SHARE=0, LUMEN_REVIEW_DAILY_BUDGET=1000
+    )
+    try:
+        answer = ask("pii", "Who services the Falcon pump and how can I reach them?")
+        done = answer["done"]
+        check("the redaction query answers", done and not answer["error"], answer.get("error"))
+        claims = []
+        for _ in range(100):
+            status, claims = request("GET", f"/v1/traces/{done['trace_id']}/claims")
+            if status == 200 and claims:
+                break
+            time.sleep(0.1)
+        check("claims are stored for the trace", claims, claims)
+        status, early = request("POST", f"/v1/claims/{claims[0]['id']}/share", {"redact": []})
+        check("no preview before a blind review", status == 404, early)
+        labelled = review_queue()
+        times, shown, found = [], 0, {}
+        for claim in claims:
+            for _ in range(5):
+                started = time.monotonic()
+                status, preview = request("POST", f"/v1/claims/{claim['id']}/share", {"redact": []})
+                elapsed = (time.monotonic() - started) * 1000
+                if status == 200:
+                    times.append(elapsed)
+            if status != 200:
+                continue
+            shown += 1
+            raw = json.dumps(preview)
+            check("no planted value survives redaction", EMAIL not in raw and PHONE not in raw and "7946 0958" not in raw, raw)
+            for kind, count in preview["found"].items():
+                found[kind] = found.get(kind, 0) + count
+        check("every reviewed claim has a preview", shown and shown == labelled, f"{shown} previews, {labelled} reviewed")
+        check("redaction found the planted values", found.get("email") and found.get("phone"), found)
+        results["redaction"] = {"reviewed": labelled, "previews": shown, "preview_ms": spread(times), "found": found}
+    finally:
+        running.stop()
 
 
 def load(vus):
@@ -424,6 +449,14 @@ def cancelled(data):
         slow.stop()
 
 
+def quoted(answer):
+    sources = next((e["sources"] for e in answer.get("events", []) if e["type"] == "retrieval"), [])
+    evidence = " ".join(" ".join(s["text"] for s in sources).split())
+    sentences = [" ".join(s.split()) for s in re.split(r"\[S\d+\]", (answer["done"] or {}).get("answer") or "")]
+    sentences = [s for s in sentences if s]
+    return sentences and all(s in evidence for s in sentences)
+
+
 def generator_down(data):
     llm = mock()
     running = server(data, "down.log")
@@ -434,7 +467,12 @@ def generator_down(data):
         down = ask("rust", "How does Rust free memory when a value leaves scope?")
         done = down["done"] or {}
         check("generator down gives a terminal answer", down["error"] or done, down)
-        check("generator down is never reported as verified", done.get("status") != "verified", done)
+        check(
+            "generator down is named as the extractive fallback",
+            done.get("generator") == "extractive (provider unavailable)",
+            done,
+        )
+        check("generator down answers only with quoted sources", quoted(down), done)
         check("the server is ready with the generator down", request("GET", "/ready")[0] == 200)
         again = mock()
         restored = time.monotonic()
@@ -585,6 +623,7 @@ def main():
         return inner
 
     section("baseline", measured)
+    section("redaction", with_mock(redaction))
     section("long document", with_mock(long_document))
     section("large collection", with_mock(large_collection))
     section("cancelled request", lambda: cancelled(data))
