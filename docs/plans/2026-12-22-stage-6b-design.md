@@ -62,7 +62,7 @@ Python, in `test_drift_6b.py`:
 
 7. The scored seeds are distinct from 2026122101, 2026122102, 77001 to 77007 and 78000 to 78032.
 8. The extended CUSUM grid has 132 settings and contains every Stage 6 CUSUM setting. The Lumen-H grid is mult {1.5, 2, 3, 4} × gamma {0, 1, 2, 4, 6, 8}.
-9. Tuning uses `drift_suite.choose` for both arms.
+9. Tuning uses `drift_suite.choose` for both arms, and no stream drawn from the tuning seed reaches any reported rate (checked by comparing the stream keys of the tuning and scoring sets).
 10. The H-D1 verdict: hand-made tallies for 41/20/3 (pass), 30/24/10 (fail on losses), 20/24/20 (fail), and a Lumen-H over-budget cell (fail). H-D2: 26/12/26 passes, 25/13/26 fails.
 11. The H-D3 check: a one-sided 99% Clopper-Pearson lower bound against the window bound and against 0.05, on hand-made counts.
 12. A smoke run with a stub monitor writes a file with the expected keys, and its header names the prereg path and the seeds used.
@@ -110,4 +110,5 @@ Nothing to build until the Stage 7b scored run is committed. Then, in the same P
 | G-R1 | Stage 6b builder, after the Stage 7b scored run (PR #101) is committed |
 | Reduced H8-L3 | `s7b-root-causes` (O4) |
 | H6 retest | Owner decision 3, then `s7b-root-causes` |
+| H-D tuning-seed flaw (`2026-12-22-capability-eval-addendum-6.md`) | Disclosed only. Any later H-D run first needs an addendum fixing separate tuning seeds |
 | Committing the development simulation scripts | Not planned: the dev check in 3.4 reproduces their result through the real code on the same development seeds |

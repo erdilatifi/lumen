@@ -61,7 +61,7 @@ Streams come from `drift_suite.streams` unchanged (Bernoulli, kinds none, sudden
 - tuning 2026122212, 500 none streams and 500 sudden streams per p1 for each (p0, N);
 - lifetime simulation 2026122213.
 
-None of these equals the Stage 6 seeds (2026122101, 2026122102) or a development seed (77001 to 77007, 78000 to 78032). The window bound uses no seed.
+None of these equals the Stage 6 seeds (2026122101, 2026122102) or a development seed (77001 to 77007, 78000 to 78032). The window bound uses no seed. Every rival setting and every Lumen-H setting is chosen on the tuning seed only, and no tuning stream is ever among the reported runs: detection, delay and false-alarm rates are read on the scoring seed, and the guarantee check on the lifetime seed. The dev check follows the same split (tuning 78000, evaluation 78001).
 
 ## Unit of analysis
 
