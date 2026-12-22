@@ -198,7 +198,12 @@ def test_a_line_separator_inside_a_passage_does_not_split_an_input_row(
     row = {"id": "q|drop|0", "question": "q", "passages": [["one\u2028two\u0085three"]], "sentence": "s"}
     (tmp_path / "in.jsonl").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     judge.main(
-        ["score", "--cache", str(tmp_path), "--inputs", str(tmp_path / "in.jsonl")]
-        + ["--out", str(tmp_path / "out.jsonl"), "--failures", str(tmp_path / "f.jsonl")]
+        [
+            "score",
+            *("--cache", str(tmp_path)),
+            *("--inputs", str(tmp_path / "in.jsonl")),
+            *("--out", str(tmp_path / "out.jsonl")),
+            *("--failures", str(tmp_path / "f.jsonl")),
+        ]
     )
     assert seen == [row]
