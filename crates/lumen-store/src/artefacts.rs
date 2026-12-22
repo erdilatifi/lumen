@@ -13,8 +13,10 @@ use crate::learning::{claim_cut, hash, registry_cut};
 use crate::meta::{Store, collect, db, to_json};
 use crate::sampling::{Draw, drawn, unit};
 
+mod display;
 mod recipes;
 
+pub use display::{DISPLAY, DISPLAY_LABELS, DisplayFit, Displayed, ReliabilityBin, displayed};
 pub use recipes::{LoopRecipe, RECIPE, RECIPE_FORMAT, SHADOW_CLAIMS, SHADOW_DAYS, fixed_knobs};
 
 pub const THRESHOLD: &str = "threshold";
@@ -645,6 +647,9 @@ impl Store {
         self.roll_back_recipe(&reports, now)?;
         self.roll_back_learners(&reports, now)?;
         self.judge_recipe(&settings, now)?;
+        for scope in cuts.keys() {
+            self.refresh_display(scope, now)?;
+        }
         Ok(reports)
     }
 
