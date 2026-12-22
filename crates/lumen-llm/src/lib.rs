@@ -2,6 +2,7 @@ mod breaker;
 mod cache;
 mod client;
 mod content;
+mod decode;
 mod same_machine;
 mod wire;
 

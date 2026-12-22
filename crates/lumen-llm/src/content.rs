@@ -6,6 +6,8 @@ use serde_json::{Map, Value};
 use crate::client::Message;
 use crate::wire::ProviderKind;
 
+pub(crate) const MADE_ID: &str = "lumen-";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Content {
