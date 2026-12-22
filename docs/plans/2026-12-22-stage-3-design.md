@@ -191,7 +191,7 @@ The preregistration allows three fitted freedoms. This engine fits **none** in t
 | **0.80** | 0.981, 0 | 0.932, 17 |
 | 0.90 | 0.981, 0 | 0.931, 12 |
 
-All prototype. The recall-maximising rule would take a value near 0.30, because it does not look at traps. A fixed 0.80 gives up about 0.002 to 0.003 recall for half the traps. I saw this table before fixing the value, so it is a choice informed by validation, like the word lists. It lowers the primary metric and cannot inflate it. The owner should confirm this reading before the scored run (section 9).
+All prototype. The recall-maximising rule would take a value near 0.30, because it does not look at traps. A fixed 0.80 gives up about 0.002 to 0.003 recall for half the traps. I saw this table before fixing the value, so it is a choice informed by validation, like the word lists. It lowers the primary metric and cannot inflate it. The owner confirmed on 2026-12-22 that a fixed threshold is within the preregistered freedoms (section 9).
 
 The engine prints its final spans with score 1.0. The operating rule in `pii/operate.py` would still choose among three label sets, and one of them drops the label `date`. The engine does not go through that search: its setting is fixed as label set `all` and threshold 0.
 
@@ -238,13 +238,15 @@ On the 887 TAB train documents outside the validation sample, the rules without 
 - Preview, consent and packaging, on the server and in the CLI, use one shared `Redactor`.
 - No text leaves the machine. Logs and traces contain kinds, counts and timings only.
 
-## 9. Decisions only the owner can make
+## 9. Owner decisions
 
-1. **Where the int8 file lives.** `lumen pull` needs a public URL, and the model's author publishes no int8 file under 200 MB. Recommended: a public Hugging Face repository under the project's account that holds only this converted Apache-2.0 or MIT model, with its licence and attribution. It contains no weights trained by Lumen. Until then the engine works from a local folder and ships in rules-only mode.
-2. **The fixed threshold.** Confirm that a threshold fixed at 0.80 counts as "the same three freedoms or fewer". Otherwise the operating rule picks the threshold, and the risk on the trap floor rises.
-3. **Power.** The preregistration asks for 80% power at a true difference of 0.03 before the run. It is 60% for this pair (49% with the +0.03 point condition), and TAB cannot be enlarged. Running anyway needs the owner's agreement in a dated addendum.
+Decided on 2026-12-22.
 
-None of these blocks the build. The second and third block the scored run.
+1. **Where the int8 file lives.** Approved: one public Hugging Face repository under the project's account. `lumen pull` needs a public URL, and the model's author publishes no int8 file under 200 MB. The repository holds only the converted tagger that section 5.1 picks, its tokenizer and config, the upstream licence and attribution, the pinned upstream revision, the conversion recipe and SHA-256 hashes. It holds nothing trained by Lumen and no dataset text. The upload waits until the CI measurements have picked the model and its licence is verified. Lumen pins the repository revision and the hash. Until then the engine works from a local folder and ships in rules-only mode.
+2. **The fixed threshold.** A threshold fixed at 0.80 counts as "the same three freedoms or fewer", because nothing is fitted.
+3. **Power.** The preregistration asks for 80% power at a true difference of 0.03 before the run. It is 60% for this pair (49% with the +0.03 point condition, both prototype), and TAB cannot be enlarged. The one scored run goes ahead despite the shortfall.
+
+Decisions 2 and 3 are recorded in [addendum 1](../prereg/2026-12-22-redaction-addendum-1.md). It must be reviewed and merged before any test data is generated.
 
 ## 10. Before the scored run
 
@@ -262,7 +264,7 @@ The scored run is a separate, manually started workflow. It checks the SHA-256 o
 
 | Plan, Stage 3 | This design | Reason |
 |---|---|---|
-| Thresholds per kind, fitted by the rivals' rule (item 6) | One fixed threshold, 0.80 | Section 5.4. Needs the owner's confirmation |
+| Thresholds per kind, fitted by the rivals' rule (item 6) | One fixed threshold, 0.80 | Section 5.4. Confirmed by the owner |
 | On overlapping windows the higher score wins (item 4) | Same span and label: higher score. Other overlaps are joined | A join never uncovers a character |
 | National IDs with check digits (item 3) | Cue words and shapes, no check digit | A wrong digit must not stop a redaction |
 | knowledgator edge in the bake-off if it is easy to port (item 5) | Left out | Section 5.1 |
