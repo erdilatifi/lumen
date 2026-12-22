@@ -258,6 +258,67 @@ jobs:
           name: practice
           path: ${{ runner.temp }}/practice.json
 
+  pb13:
+    if: inputs.mode == 'scored'
+    needs: [gate, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: build
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/build.tar" && chmod +x .tools/*
+      - run: uv sync --frozen
+        working-directory: python
+      - name: Keep the rewrites of an earlier attempt
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          name: pb13-work
+          path: ${{ runner.temp }}/pb13
+      - name: Collect the 200 rewrites
+        timeout-minutes: 280
+        working-directory: python
+        run: |
+          model=$(uv run --no-sync python -m lumen_lab.repair.study gguf --which generator --cache ../.gguf)
+          ../.tools/llama-server -m "$model" --alias "$GENERATOR" --port 8080 -c 16384 --seed "$SEED" --reasoning off > "$RUNNER_TEMP/llama.log" 2>&1 &
+          for _ in $(seq 1 300); do curl -sf localhost:8080/health && break; sleep 2; done
+          uv run --no-sync python -m lumen_lab.repair.pb13 run --binary ../.tools/lumen --models ../.models \
+            --generator-url "$GENERATOR_URL" --generator "$GENERATOR" --work "$RUNNER_TEMP/pb13"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pb13-work
+          path: ${{ runner.temp }}/pb13
+          overwrite: true
+          retention-days: 30
+      - name: Judge the rewrites
+        working-directory: python
+        run: |
+          uv venv ../.venv-judge --python 3.12
+          uv pip install --python ../.venv-judge/bin/python --index-strategy unsafe-best-match -r ../benchmarks/repair/requirements-judge.txt
+          ../.venv-judge/bin/python -c "import nltk; nltk.download('punkt_tab')"
+          mkdir -p "$RUNNER_TEMP/out"
+          PYTHONPATH=. ../.venv-judge/bin/python -m lumen_lab.repair.judge fetch --cache ../.judge
+          HF_HUB_OFFLINE=1 PYTHONPATH=. ../.venv-judge/bin/python -m lumen_lab.repair.judge score --cache ../.judge \
+            --inputs "$RUNNER_TEMP/pb13/pb13-judge.jsonl" --out "$RUNNER_TEMP/out/pb13-scores.jsonl" \
+            --failures "$RUNNER_TEMP/out/pb13-failures.jsonl"
+          uv run --no-sync python -m lumen_lab.repair.pb13 report --work "$RUNNER_TEMP/pb13" \
+            --scores "$RUNNER_TEMP/out/pb13-scores.jsonl" --out "$RUNNER_TEMP/out/pb13.json"
+          (cd "$RUNNER_TEMP" && sha256sum out/* pb13/*.jsonl pb13/sample.json) >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pb13
+          path: ${{ runner.temp }}/out
+
   checks:
     if: inputs.mode == 'scored'
     needs: [gate, shards]

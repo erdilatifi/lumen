@@ -103,7 +103,7 @@ same filter as `--avoid FILE...` and a `--seed`.
 | --- | --- |
 | `questions` | Writes the question files and uploads them; needs `questions-k.jsonl` committed |
 | `practice` | 20 shards over the practice set, then headroom, share repaired, time per question, `verdicts_differ` and `draft_cut` |
-| `scored` | 20 shards over K, N and O, injection cases, judge, blind sheet, controlled set, judge error, result hashes |
+| `scored` | 20 shards over K, N and O, injection cases, judge, blind sheet, controlled set, judge error, result hashes; a separate job collects and judges the P-B13 rewrites |
 
 `guard.py` refuses `practice` and `scored` unless the run starts from `main`, `frozen.json` exists, the addendum
 it names holds the commit and every hash, the question files and the workflow file match the frozen commit, and
@@ -124,6 +124,19 @@ the sheet folder only after every item is labelled.
 read text, for allowed responses alone. It raises and stops the run when a reserved, test or unlisted response
 reaches it. Grouping reads the question and passages of sources that have a `fit` response, and no others.
 
+`pb13.py` collects the 200 rewrites with the server and judges them:
+
+```
+uv run python -m lumen_lab.repair.pb13 run --binary LUMEN --models MODELS --generator-url URL --generator NAME --work WORK
+python -m lumen_lab.repair.judge score --cache CACHE --inputs WORK/pb13-judge.jsonl --out scores.jsonl \
+    --failures failures.jsonl
+uv run python -m lumen_lab.repair.pb13 report --work WORK --scores scores.jsonl --out pb13.json
+```
+
+A response is checked first against its whole source through `/v1/verify`. For each response with an unsupported
+sentence, the source is indexed as its own collection and the response is replayed as the draft, so that the server
+checks and rewrites it. A re-run with the same `--work` keeps what was already checked and rewritten.
+
 ## File formats
 
 | File | One row or entry |
@@ -141,3 +154,9 @@ Each takes the side that cannot help the repair arms.
   without a citation has no passage and counts as unsupported.
 - The judge also scores the sentences `drop` removed, which the `loose` reference needs. They decide nothing.
 - A bootstrap draw that leaves a figure undefined takes the worst value of that figure.
+- A RAGTruth response cites nothing, and the server rewrites only a sentence that cites a passage. In the P-B13
+  sample every sentence of the replayed draft cites all passages retrieved for its source.
+- The P-B13 sample holds only rewrites the server makes: none in an answer it abstains from, none past the eighth
+  failed sentence of an answer, and none after the 60,000 ms budget. These are counted and reported.
+- For Summary and Data2txt the request switches the off-topic filter off, because their question is a fixed
+  instruction.

@@ -49,6 +49,7 @@ class Question:
     id: str
     collection: str
     text: str
+    relevance: bool | None = None
 
 
 class Client(Protocol):
@@ -163,6 +164,8 @@ def ask(
     body: dict[str, Any] = {"collection": question.collection, "query": question.text, "stream": False}
     if step == DRAFT:
         body["verify"] = False
+    if question.relevance is not None:
+        body["relevance"] = question.relevance
     try:
         events = client.post("/v1/query", body)
     except (httpx.HTTPError, RuntimeError, ValueError) as error:
