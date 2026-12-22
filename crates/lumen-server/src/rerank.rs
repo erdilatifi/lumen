@@ -471,7 +471,7 @@ pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Ve
         .into_iter()
         .map(|s| s.artefact.scope)
         .collect();
-    for candidate in engine.store.rerank_candidates()? {
+    for candidate in engine.store.rerank_candidates(now)? {
         if staged.contains(&candidate.scope) {
             continue;
         }
