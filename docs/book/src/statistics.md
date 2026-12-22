@@ -110,7 +110,7 @@ With `learning.display` on, a trace can show, next to a claim, the chance that t
 - The fitted slope a is above 0, so a higher score never gives a lower chance.
 - The chance is closer to the labels than the raw score. This is the difference in squared error under five-fold cross-validation, with all claims of one answer in the same fold. Its lower bound, the mean minus 1.96 standard errors by answer, must be above 0.
 
-Otherwise the claim shows "not enough labels yet", or no number with the reason in the learning panel. A drift alarm or a change of checker withdraws the number until a later look passes again.
+Otherwise the claim shows "not enough labels yet", or no number with the reason in the learning panel. A drift alarm withdraws the number until labels made after it pass a look. A change of checker withdraws it too, and the new checker starts with no labels. If the earlier checker returns, its fit returns without another look.
 
 **Limits.** Labelled claims that still wait for a second reviewer or a decision are not in the fit, and they are probably the harder ones, so the chance can be somewhat too confident. The learning panel shows how many are waiting. A collection that changes slowly keeps its old fit until the next look or an alarm. Its reliability table is made from the labels the fit used, so it looks better than new claims would. The values `display_alpha`, `display_beta` and `prevalence` in calibration records belong to an earlier recipe and are not shown anywhere.
 
