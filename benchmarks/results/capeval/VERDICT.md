@@ -1,11 +1,11 @@
-Capability evaluation, 2026-12-21
-Commit: a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb   Workflow run: 50780878105   Prereg: docs/prereg/2026-12-16-capability-eval.md (+ addenda: 2026-12-17-capability-eval-addendum-1.md, 2026-12-17-capability-eval-addendum-2.md, 2026-12-20-capability-eval-addendum-3.md, 2026-12-20-capability-eval-addendum-4.md, 2026-12-20-capability-eval-addendum-5.md)
+Capability evaluation, 2026-12-22
+Commit: 21bb430d5f20afe2d64de682cc656bfc480692f0, a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb   Workflow run: 50780878105, 50951716124   Prereg: docs/prereg/2026-12-16-capability-eval.md (+ addenda: 2026-12-17-capability-eval-addendum-1.md, 2026-12-17-capability-eval-addendum-2.md, 2026-12-20-capability-eval-addendum-3.md, 2026-12-20-capability-eval-addendum-4.md, 2026-12-20-capability-eval-addendum-5.md, 2026-12-21-capability-eval-addendum-6.md, 2026-12-22-capability-eval-addendum-7.md)
 Hardware: GitHub ubuntu-latest, cgroup cap 5,800 MB and 4 CPUs
-Data: dev only; reads ledger lines added: 11 (0 outside the dev tier); frozen-set hashes unchanged: yes
+Data: dev only; reads ledger lines added: 12 (0 outside the dev tier); frozen-set hashes unchanged: yes
 
 Design built: 18 of 19 capabilities pass every conformance check; 1 fail at least one; 0 not built.
 Design benefit: 2 of 9 efficacy hypotheses pass; 7 fail; 0 not measured.
-Against the market: Lumen beats the best free rival on 0 of 9 comparisons, matches on 2, trails on 2, inconclusive on 1, no signal on 3, not run on 1.
+Against the market: Lumen beats the best free rival on 0 of 9 comparisons, matches on 2, trails on 2, inconclusive on 2, no signal on 3, not run on 0.
 
 ## Capabilities
 
@@ -18,7 +18,7 @@ Against the market: Lumen beats the best free rival on 0 of 9 comparisons, match
 | L1 calibration and cut | 6.1 | C5 pass | H1 fail, H4 pass, H6 fail | Built, benefit not shown | H-C venn_abers_05: no signal | benchmarks/results/capeval/conformance.json, benchmarks/results/learnsim/linux-s5.json |
 | Drift control | 6.1 (c) | C6 pass | H6 fail | Built, benefit not shown | H-D page_hinkley: no signal | benchmarks/results/capeval/conformance.json, benchmarks/results/learnsim/linux-s5.json |
 | Gates and rollback | 7 | C7 pass | - | Reached | - | benchmarks/results/capeval/conformance.json |
-| L0 exact memory | 6.4 | C8 pass | H7 fail | Built, benefit not shown | H-E: not run | benchmarks/results/capeval/conformance.json, benchmarks/results/learnsim/linux-s5b.json |
+| L0 exact memory | 6.4 | C8 pass | H7 fail | Built, benefit not shown | H-E gptcache_exact_claim_evidence: inconclusive | benchmarks/results/capeval/conformance.json, benchmarks/results/learnsim/linux-s5b.json |
 | Near memory | 6.4 | C9 pass | - | Reached | - | benchmarks/results/capeval/conformance.json |
 | Error routing | 6.5 | C10 pass | H9 pass | Reached | - | benchmarks/results/capeval/conformance.json, benchmarks/results/learnsim/linux-s7.json |
 | Probes | 6.6 | C11 pass | - | Reached | - | benchmarks/results/capeval/conformance.json |
@@ -40,7 +40,7 @@ Against the market: Lumen beats the best free rival on 0 of 9 comparisons, match
 | H-B Label model | trusted-label error at matched yield | 0.062 | mace: 0.025 | -0.037 [-0.121, -0.006] | passes / passes | trails | Crowd-Kit's mace gives cleaner labels than Lumen's label model at equal yield. |
 | H-C L1 calibration and certified cut | mean eval BAcc over collections | 69.1 | venn_abers_05: 69.1 | 0.000 [0.000, 0.000] | passes / passes | no signal: every paired unit is identical for both arms | none |
 | H-D Drift alarm | median alarm delay in claims | never | page_hinkley: never | 0.000 [0.000, 0.000] | passes / passes | no signal: the statistic is never for both arms, so the scenario leaves the metric nothing to separate | none |
-| H-E Verdict memory | - | - | - | - | - | not run (not measured) | none |
+| H-E Verdict memory | error rate on repeats that had a trusted label on arrival | 0.298 | gptcache_exact_claim_evidence: 0.196 | -0.102 [-0.272, 0.033] | passes / passes | inconclusive | none |
 | H-F L2 re-ranker | recall at 4 on the eval slice | 0.941 | lightgbm_clicks: 0.932 | 0.009 [-0.002, 0.018] | passes / passes | inconclusive | none |
 | H-G L3 adapters | mean dev-B BAcc over subsets | 67.0 | shipped: 67.0 | 0.000 [0.000, 0.000] | passes / passes | matches | After learning from 4167 simulated trusted labels, Lumen's checker matches shipped on dev BAcc while keeping every floor. |
 | H-H Redaction | entity-level recall | 0.311 | presidio: 0.804 | -0.493 [-0.509, -0.476] | passes / passes | trails | Lumen trails presidio on entity-level recall. |
@@ -50,10 +50,6 @@ Against the market: Lumen beats the best free rival on 0 of 9 comparisons, match
 ## Not run
 
 - H-D nannyml_cbpe: not run (error): The test_size = 1 should be greater or equal to the number of classes = 2
-- H-E gptcache_exact_claim: not run (not measured): no measured value on the report or the selection data
-- H-E gptcache_exact_claim_evidence: not run (not measured): no measured value on the report or the selection data
-- H-E gptcache_similar_0.8: not run (not measured): no measured value on the report or the selection data
-- H-E gptcache_similar_0.9: not run (not measured): no measured value on the report or the selection data
 - H-G setfit: not run (budget): finetune passed 18000s
 
 ## Where Lumen goes beyond the rivals
@@ -80,4 +76,4 @@ Against the market: Lumen beats the best free rival on 0 of 9 comparisons, match
 
 ## Reading
 
-Capabilities: 13 of 19 reached; conformance fails on C15. Head-to-head, Lumen trails on H-B (mace), H-H (presidio). These comparisons give no signal by construction, so they make no claim: H-C (venn_abers_05), H-D (page_hinkley), H-I (optuna_tpe). No outcome is claimed for H-E, H-F (lightgbm_clicks) (not run or inconclusive; see their rows).
+Capabilities: 13 of 19 reached; conformance fails on C15. Head-to-head, Lumen trails on H-B (mace), H-H (presidio). These comparisons give no signal by construction, so they make no claim: H-C (venn_abers_05), H-D (page_hinkley), H-I (optuna_tpe). No outcome is claimed for H-E (gptcache_exact_claim_evidence), H-F (lightgbm_clicks) (not run or inconclusive; see their rows).

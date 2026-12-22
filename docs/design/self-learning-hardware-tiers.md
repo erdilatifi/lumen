@@ -281,3 +281,8 @@ Nothing in this addendum needs a further owner action to start the build step.
 | Fisher files for small, base and large | the build step (section 3.1), no owner action |
 | GPU inference in a shipped binary | a CUDA-enabled ONNX Runtime build (section 2.2); the evaluation does not need it |
 | The per-feature tracks of section 8 | each is a later session, planned after this one merges |
+
+## 12. What the evaluation build added
+
+The capability evaluation scores a second tier: `lumen-lab tiers arms` and `gates` write per-tier records, `lumen-lab capeval tiers` judges HT1 to HT5b from them, and `capeval verdict` prints the table. `capeval adapter --tier` runs the adapter comparison with a tier's learner; the default is `lite`. Commands are in `benchmarks/tiers/README.md`. No recorded run has been made. CPU runs are held to their tier's envelope and recorded as `does_not_fit` when they exceed it. The Fisher hashes are pinned and the preregistration has its dated addendum (`docs/prereg/2026-12-22-hardware-tiers-addendum-1.md`). Still open: the `lite` reproduction of H2 (P1), the recorded two-run identity (P2), the smoke timings (P3) and the Kaggle secret (P4). `benchmarks/tiers/preconditions.json` records their evidence, and a recorded run is refused until it is there. The CUDA path has not run.
+

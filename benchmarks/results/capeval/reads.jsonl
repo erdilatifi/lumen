@@ -9,3 +9,4 @@
 {"at": 1797850461, "tier": "dev", "purpose": "capability-eval H-G adapters", "candidate": "lumen-capeval", "milestone": "capability-eval", "run": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb"}
 {"at": 1797851374, "tier": "dev", "purpose": "capability-eval H-G adapters", "candidate": "lumen-capeval", "milestone": "capability-eval", "run": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb"}
 {"at": 1797851154, "tier": "dev", "purpose": "capability-eval H-E verdict memory", "candidate": "lumen-capeval", "milestone": "capability-eval", "run": "a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb"}
+{"at": 1797906599, "tier": "dev", "purpose": "capability-eval H-E verdict memory", "candidate": "lumen-capeval", "milestone": "capability-eval", "run": "21bb430d5f20afe2d64de682cc656bfc480692f0"}

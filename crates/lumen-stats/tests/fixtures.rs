@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use lumen_stats::display::{DisplayLabel, look};
 use lumen_stats::{
     ConfidenceSequence, beta_inc, binomial_cdf, cp_lower, cp_upper, ln_gamma, normal_quantile,
     ppi_mean, required_n,
@@ -166,6 +167,40 @@ fn hedged_capital_matches_reference() {
             .enumerate()
         {
             close(&format!("p={p} candidate {i}"), got, want);
+        }
+    }
+}
+
+#[test]
+fn displayed_probability_matches_the_python_reference() {
+    let fixture = load("display.json");
+    for (i, case) in rows(&fixture, "cases").iter().enumerate() {
+        let scores = floats(case, "scores");
+        let labels = floats(case, "labels");
+        let answers = case["answers"].as_array().unwrap();
+        let labels: Vec<DisplayLabel> = scores
+            .iter()
+            .zip(&labels)
+            .zip(answers)
+            .map(|((score, label), answer)| DisplayLabel {
+                score: *score,
+                label: *label == 1.0,
+                answer: answer.as_str().unwrap(),
+            })
+            .collect();
+        let got = look(&labels).unwrap();
+        let gain = got.gain.unwrap();
+        for (field, value) in [
+            ("alpha", got.fit.alpha),
+            ("beta", got.fit.beta),
+            ("gain", gain.mean),
+            ("standard_error", gain.standard_error),
+        ] {
+            let want = num(case, field);
+            assert!(
+                (value - want).abs() <= 1e-6,
+                "case {i} {field}: got {value}, want {want}"
+            );
         }
     }
 }
