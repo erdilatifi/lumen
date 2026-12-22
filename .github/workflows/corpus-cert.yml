@@ -73,10 +73,10 @@ jobs:
       - name: Experiment config
         if: ${{ env.MODE == 'scored' }}
         env:
-          CFG_DATA: vitaminc-dev
+          CFG_DATA: vitaminc-train
           CFG_MODEL: nli-deberta-v3-xsmall
           CFG_METHOD: corpus certificate, Plan::certified() at 5% and 95%, at most 50 passages read
-          CFG_PREREG: docs/prereg/2026-12-22-corpus-certificate.md
+          CFG_PREREG: docs/prereg/2026-12-22-corpus-certificate-addendum-1.md
         run: |
           python3 - "$RUNNER_TEMP/experiment.json" <<'PY'
           import json, os, sys

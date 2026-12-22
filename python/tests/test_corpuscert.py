@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import yaml
 
 from lumen_lab import corpuscert
@@ -27,6 +28,35 @@ def test_the_corpus_holds_one_passage_per_page_at_eight_percent() -> None:
         assert (claim.text == corpus.passages[claim.passage]) is not claim.contradicted
     assert corpus == corpuscert.build(rows(200), pilot=20, calibration=30)
     assert not corpuscert.fills(corpus)
+
+
+def test_the_page_cap_keeps_the_first_pages_of_the_seeded_draw() -> None:
+    capped = corpuscert.build(rows(200), pilot=20, calibration=30, limit=100)
+    assert capped.counts["pages_with_both_labels"] == 200
+    assert len(capped.passages) == 100
+    assert all(capped.passages)
+    assert len(capped.claims) == 54
+    whole = corpuscert.build(rows(200), pilot=20, calibration=30, limit=200)
+    assert whole == corpuscert.build(rows(200), pilot=20, calibration=30)
+
+
+def test_the_data_is_the_train_file_of_the_addendum(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[str, tuple[str, ...]]] = []
+
+    def fetch(name: str, root: Path, files: tuple[str, ...]) -> list[Path]:
+        asked.append((name, files))
+        path = root / files[0]
+        path.write_text('{"page": "a"}\n', encoding="utf-8")
+        return [path]
+
+    monkeypatch.setattr(corpuscert.sets, "fetch", fetch)
+    found, digests = corpuscert.fetch(tmp_path)
+    assert asked == [("vitaminc", ("train.jsonl",))]
+    assert found == [{"page": "a"}]
+    assert list(digests) == ["train.jsonl"]
+    text = (ROOT / corpuscert.PREREG).read_text(encoding="utf-8")
+    assert "`train.jsonl`" in text
+    assert f"{corpuscert.PAGES:,}" in text
 
 
 def test_reading_goes_in_score_order_and_stops_at_the_first_flag() -> None:

@@ -14,7 +14,9 @@ import numpy as np
 
 from lumen_lab.display import sets
 
-PREREG = "docs/prereg/2026-12-22-corpus-certificate.md"
+PREREG = "docs/prereg/2026-12-22-corpus-certificate-addendum-1.md"
+FILE = "train.jsonl"
+PAGES = 6000
 SEED = 20261222
 PILOT = 500
 CALIBRATION = 1500
@@ -55,6 +57,7 @@ def build(
     calibration: int = CALIBRATION,
     seed: int = SEED,
     percent: int = CONTRADICTED_PERCENT,
+    limit: int = PAGES,
 ) -> Corpus:
     pages: dict[str, dict[str, list[Mapping[str, Any]]]] = {}
     for row in rows:
@@ -64,8 +67,9 @@ def build(
     rng = random.Random(seed)
     drawn = list(eligible)
     rng.shuffle(drawn)
-    index = {page: i for i, page in enumerate(eligible)}
-    passages = [""] * len(eligible)
+    drawn = drawn[:limit]
+    index = {page: i for i, page in enumerate(sorted(drawn))}
+    passages = [""] * len(drawn)
     contradicted: list[tuple[str, int]] = []
     supported: list[tuple[str, int]] = []
     for position, page in enumerate(drawn):
@@ -174,10 +178,8 @@ def score(corpus: Corpus, lumen: str, flags: Flags, out: Path) -> None:
 
 
 def fetch(files: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    paths = sets.fetch("vitaminc", files)
-    if [p.name for p in paths] != ["dev.jsonl"]:
-        raise ValueError("the preregistration reads dev.jsonl only")
-    return list(sets.lines(paths[0])), {"dev.jsonl": hashlib.sha256(paths[0].read_bytes()).hexdigest()}
+    path = sets.fetch("vitaminc", files, (FILE,))[0]
+    return list(sets.lines(path)), {FILE: hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
 def smoke_rows(pages: int = 120) -> list[dict[str, str]]:
@@ -233,7 +235,7 @@ def cmd_score(args: argparse.Namespace) -> None:
 def register(sub: Any) -> None:
     parser = sub.add_parser("corpus-cert", help=f"the corpus certificate measurement ({PREREG})")
     inner = parser.add_subparsers(required=True)
-    p = inner.add_parser("count", help="build the corpus from VitaminC dev and print its sizes; scores nothing")
+    p = inner.add_parser("count", help="build the corpus from VitaminC train and print its sizes; scores nothing")
     p.add_argument("--files", required=True)
     p.set_defaults(func=cmd_count)
     p = inner.add_parser("smoke", help="run the models on a made-up corpus; reads no data set")
