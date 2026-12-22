@@ -830,6 +830,7 @@ EXEMPT_WORKFLOWS = {
     "btm-b2-data.yml": "data preparation",
     "btm-b3-data.yml": "data preparation",
     "btm-resume.yml": "resumes training; the scored kernel goes through trainmcp submit",
+    "tagger-linux.yml": "exports tagger candidates and measures size, memory and time, scores nothing",
     "tiers-linux.yml": "hardware tier tests on push and pull requests",
     "dco.yml": "sign-off check",
     "docs.yml": "documentation build",

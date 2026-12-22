@@ -1,0 +1,78 @@
+name: tagger-linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - python/lumen_lab/pii/export_tagger.py
+      - python/lumen_lab/pii/tagger.py
+      - python/lumen_lab/adapter/quant.py
+      - python/tests/test_tagger.py
+      - .github/workflows/tagger-linux.yml
+
+concurrency:
+  group: tagger-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: python
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  tagger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Install the learn extra with CPU torch
+        run: |
+          uv sync --frozen
+          uv export --frozen --extra learn --no-emit-project --no-hashes --prune torch > "$RUNNER_TEMP/learn.txt"
+          uv pip install -r "$RUNNER_TEMP/learn.txt"
+          uv pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Lint, types and tests
+        run: |
+          uv run --no-sync ruff check lumen_lab/pii tests/test_tagger.py
+          uv run --no-sync ruff format --check lumen_lab/pii tests/test_tagger.py
+          uv run --no-sync mypy lumen_lab/pii tests/test_tagger.py
+          uv run --no-sync pytest -q tests/test_tagger.py -rs
+      - name: Export both candidates
+        run: |
+          for name in openmed-small ettin-68m; do
+            uv run --no-sync python -m lumen_lab.pii.export_tagger export "$name" \
+              --work "$RUNNER_TEMP/work" --dest "$RUNNER_TEMP/taggers"
+            rm -rf "$RUNNER_TEMP/work/$name"
+          done
+      - name: Validation documents
+        run: |
+          uv run --no-sync python -m lumen_lab.pii.run export --cache "$RUNNER_TEMP/cache" --out "$RUNNER_TEMP/docs.jsonl"
+      - name: Size, peak memory and time
+        run: |
+          for folder in "$RUNNER_TEMP"/taggers/*/; do
+            uv run --no-sync python -m lumen_lab.pii.export_tagger measure "$folder" \
+              --docs "$RUNNER_TEMP/docs.jsonl" --out "$RUNNER_TEMP/measured"
+          done
+          uv run --no-sync python -m lumen_lab.pii.export_tagger table --out "$RUNNER_TEMP/measured"
+          cat "$RUNNER_TEMP/measured/measured.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: taggers
+          path: ${{ runner.temp }}/taggers
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tagger-measurements
+          path: ${{ runner.temp }}/measured
