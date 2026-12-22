@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from lumen_lab import cli as lab_cli
 from lumen_lab import memcap
 from lumen_lab.capeval import cli, compare, devtext, memfit, rivals
 from lumen_lab.paths import ROOT
@@ -82,12 +83,17 @@ def files() -> dict[Path, int]:
     return {p: p.stat().st_mtime_ns for p in folder.rglob("*") if p.is_file()}
 
 
+def memory_fit() -> Namespace:
+    line = ["capeval", "memory-fit", "--shard", "hhem", "--lumen", "lumen", "--out", str(ROOT)]
+    return lab_cli.build_parser().parse_args(line)
+
+
 def test_a_memory_run_shows_no_score_and_writes_no_result(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ledger, results = devtext.LEDGER.read_bytes(), files()
     monkeypatch.setattr(memfit, "run", lambda name, binary, real=memfit.run: real(name, binary, runners(scored)))
-    cli.cmd(Namespace(job="memory-fit", shard="hhem", lumen="lumen", out=str(ROOT), smoke=False))
+    cli.cmd(memory_fit())
     shown = capsys.readouterr().out
     found = json.loads(
         next(line for line in shown.splitlines() if line.startswith("[memfit] ")).removeprefix("[memfit] ")
@@ -117,7 +123,7 @@ def test_a_killed_rival_fails_the_memory_run(monkeypatch: pytest.MonkeyPatch) ->
     assert (found["status"], found["items"], found["of"]) == ("not run (budget)", 0, 4041)
     monkeypatch.setattr(memfit, "run", lambda name, binary: found)
     with pytest.raises(SystemExit, match="hhem shard did not complete"):
-        cli.cmd(Namespace(job="memory-fit", shard="hhem", lumen="lumen", out=str(ROOT), smoke=False))
+        cli.cmd(memory_fit())
 
 
 def test_a_run_is_complete_only_with_every_item_and_no_kill() -> None:

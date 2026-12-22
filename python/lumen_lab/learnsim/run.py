@@ -517,9 +517,10 @@ def cmd_s7(args: argparse.Namespace) -> None:
     if tier == "lite":
         fetch_base(folder)
     else:
-        from lumen_lab.adapter import tiers
+        from lumen_lab.adapter import preconditions, tiers
         from lumen_lab.tier import ENVELOPES
 
+        preconditions.require("arms", tier)
         envelope = ENVELOPES[tier]
         spec = tiers.bases()[envelope.base]
         tiers.check_fisher(spec, Path(args.fisher) if args.fisher else None)
