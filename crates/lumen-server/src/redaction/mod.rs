@@ -130,9 +130,12 @@ fn detect(view: &View) -> Result<Vec<Found>, Unchecked> {
     Ok(found)
 }
 
-fn term_spans(text: &str, terms: &[String]) -> Result<Vec<Found>, Unchecked> {
+fn term_spans<'a>(
+    text: &str,
+    terms: impl Iterator<Item = &'a str>,
+) -> Result<Vec<Found>, Unchecked> {
     let mut out = Vec::new();
-    for term in terms.iter().filter(|t| !t.is_empty()) {
+    for term in terms.filter(|t| !t.is_empty()) {
         let pattern = regex::Regex::new(&format!("(?i){}", regex::escape(term)))?;
         out.extend(pattern.find_iter(text).map(|m| Found {
             start: m.start(),
@@ -155,6 +158,7 @@ impl Redactor {
 
     pub fn spans(&self, texts: &[&str], terms: &[String]) -> Vec<Option<Vec<Found>>> {
         let views: Vec<View> = texts.iter().map(|t| View::new(t)).collect();
+        let plain: Vec<View> = terms.iter().map(|t| View::new(t)).collect();
         let detected: Vec<Option<Vec<Found>>> = views.iter().map(|v| detect(v).ok()).collect();
         let mut seen = HashSet::new();
         let mut repeated = Vec::new();
@@ -170,7 +174,12 @@ impl Redactor {
             .map(|((text, view), found)| {
                 let mut found = found?;
                 found.extend(repeat(view.text(), &repeated));
-                let mut all = term_spans(text, terms).ok()?;
+                found.extend(term_spans(view.text(), plain.iter().map(View::text)).ok()?);
+                let mut all = term_spans(text, terms.iter().map(String::as_str)).ok()?;
+                if view.text() != *text {
+                    all.extend(rules::shipped(text));
+                    all.extend(rules::shapes(text).ok()?);
+                }
                 all.extend(found.into_iter().filter(|f| f.start < f.end).map(|f| {
                     let source = view.original(f.start, f.end);
                     Found {

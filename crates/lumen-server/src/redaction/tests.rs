@@ -66,6 +66,8 @@ fn every_shape_and_cue_finds_its_value() {
         ("saw Judge Okafor there", "Okafor", Kind::Name),
         ("date of birth: 4 March 1987", "4 March 1987", Kind::Date),
         ("born on 1987-03-04 here", "1987-03-04", Kind::Date),
+        ("dob 1987-03-04 00:00:00 here", "1987-03-04", Kind::Date),
+        ("born March 4th, 1987 here", "March 4th, 1987", Kind::Date),
         ("debit: 4417 was lost", "4417", Kind::Id),
         ("tax id: 55-19 was used", "55-19", Kind::Id),
         ("badge no. 7731 was lost", "7731", Kind::Id),
@@ -105,6 +107,9 @@ fn ordinary_text_beside_the_same_words_is_left_alone() {
         "The ticket was closed on 2026-10-21.",
         "Call volume rose by 12 percent.",
         "The record of 2026-10-21T14:05:09Z was kept.",
+        "Case opened 2026-10-21 14:05:09.1234567 here.",
+        "Ticket 2026-10-21T14:05:09+02:00 closed.",
+        "2026-10-21 14:05:09,123 server ready",
         "Payment of €1,250,000.00 was made.",
         "The pump cost $4300000 last year.",
         "Sales reached 1,200,000 units.",
@@ -185,6 +190,75 @@ fn a_name_in_a_quote_is_hidden_in_the_claim() {
     assert_eq!(out[0], "[NAME] approved the pump and [NAME] agreed.");
     assert_eq!(out[1], "Name: [NAME]\nThe pump was approved.");
     assert_eq!(counts, BTreeMap::from([("name".to_string(), 3)]));
+}
+
+#[test]
+fn a_value_beside_a_timestamp_is_hidden() {
+    for (text, value) in [
+        ("2026-10-21 14:05:09 5551234 joined", "5551234"),
+        ("2026-10-21 14:05:09, 44171234 joined", "44171234"),
+        ("card 4417 2026-10-21 14:05:09 failed", "4417"),
+        ("at ref 5551234 2026-10-21 14:05 failed", "5551234"),
+        (
+            "see example.org/ana?at=2026-10-21T14:05 now",
+            "example.org/ana",
+        ),
+        ("by @anna_lee-2026-10-21 14:05:09 here", "anna_lee"),
+    ] {
+        let (out, _) = redact(&[text], &[]);
+        assert!(!out[0].contains(value), "{text} -> {}", out[0]);
+    }
+}
+
+#[test]
+fn a_long_run_of_numbers_is_hidden_to_its_end() {
+    for text in [
+        "5551234567890(4111-1111-1111-1111 ok",
+        "4111-1111-1111-1111 \u{661} ok",
+        "4111 1111 1111 1111 12/27 5500 0000 0000 0004 ok",
+    ] {
+        let (out, _) = redact(&[text], &[]);
+        assert!(!out[0].contains(|c: char| c.is_ascii_digit()), "{}", out[0]);
+    }
+}
+
+#[test]
+fn a_name_repeats_without_its_ending_and_in_capitals() {
+    for text in [
+        "Dr. Okafor's pump. Okafor agreed.",
+        "Dr. Okafor’s pump. OKAFOR agreed.",
+        "Name: OKAFOR. Then Okafor agreed.",
+        "Dr. Okafor\nSummary. Then Okafor agreed.",
+        "Dr. Иван Петров. Then Петров agreed.",
+    ] {
+        let (out, _) = redact(&[text], &[]);
+        assert!(out[0].ends_with("[NAME] agreed."), "{text} -> {}", out[0]);
+    }
+    let (out, _) = redact(&["Name: THE BOARD\nThe pump ran."], &[]);
+    assert!(out[0].ends_with("The pump ran."), "{}", out[0]);
+}
+
+#[test]
+fn a_hidden_separator_does_not_join_a_value_to_its_neighbour() {
+    for (text, value) in [
+        ("ID\u{200b}123-45-6789 ok", "123-45-6789"),
+        ("x\u{ad}192.168.10.4 ok", "192.168.10.4"),
+        ("no\u{200b}4111111111111111\u{200b}ok", "4111111111111111"),
+        ("ana\u{200e}@example.org", "ana"),
+        ("4111\u{200a}1111\u{3000}1111\u{2003}1111", "1111"),
+    ] {
+        let (out, _) = redact(&[text], &[]);
+        assert!(!out[0].contains(value), "{text} -> {}", out[0]);
+    }
+}
+
+#[test]
+fn a_user_term_is_found_through_hidden_characters() {
+    let (out, _) = redact(
+        &["Falcon\u{a0}X and Kes\u{ad}trel flew"],
+        &["falcon x", "kestrel"],
+    );
+    assert_eq!(out[0], "[REDACTED] and [REDACTED] flew");
 }
 
 #[test]

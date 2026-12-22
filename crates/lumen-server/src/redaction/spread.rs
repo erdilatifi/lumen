@@ -7,6 +7,7 @@ use super::names::{COMMON, STOP};
 use super::{Found, Kind, Source};
 
 const MIN_VALUE: usize = 5;
+const MIN_PART: usize = 3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Value {
@@ -15,8 +16,27 @@ pub struct Value {
     pub score: f64,
 }
 
+type SameShape<'a> = HashMap<(usize, usize), HashMap<&'a str, &'a Value>>;
+
 fn word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
+}
+
+fn bare(name: &str) -> &str {
+    let name = name.trim_end_matches(['\'', '’', '-']);
+    ["'s", "’s", "'S", "’S"]
+        .iter()
+        .find_map(|end| name.strip_suffix(end))
+        .unwrap_or(name)
+}
+
+fn titled(name: &str) -> String {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .into_iter()
+        .chain(chars.flat_map(char::to_lowercase))
+        .collect()
 }
 
 pub fn values(text: &str, found: &[Found], seen: &mut HashSet<String>) -> Vec<Value> {
@@ -25,24 +45,40 @@ pub fn values(text: &str, found: &[Found], seen: &mut HashSet<String>) -> Vec<Va
     let mut out = Vec::new();
     for f in found {
         let value = &text[f.start..f.end];
-        if value.chars().count() < MIN_VALUE || value.contains('\n') || seen.contains(value) {
+        let name = f.kind == Kind::Name;
+        if value.chars().count() < MIN_VALUE
+            || (value.contains('\n') && !name)
+            || seen.contains(value)
+        {
             continue;
         }
         match (f.source, f.kind) {
             (Source::Shipped, Kind::Name) | (Source::Tagger, Kind::Address) => {}
             (_, Kind::Name) => {
-                for m in part.find_iter(value) {
-                    let name = m.as_str();
-                    if name.starts_with(char::is_uppercase)
-                        && !STOP.contains(&name)
-                        && !COMMON.contains(&name.to_lowercase().as_str())
-                        && seen.insert(name.to_string())
+                let line = value.lines().next().unwrap_or_default();
+                for m in part.find_iter(line) {
+                    let name = bare(m.as_str());
+                    let title = titled(name);
+                    if name.chars().count() < MIN_PART
+                        || !name.starts_with(char::is_uppercase)
+                        || STOP.contains(&name)
+                        || STOP.contains(&title.as_str())
+                        || COMMON.contains(&name.to_lowercase().as_str())
                     {
-                        out.push(Value {
-                            text: name.to_string(),
-                            kind: Kind::Name,
-                            score: f.score,
-                        });
+                        continue;
+                    }
+                    let mut forms = vec![name.to_string(), name.to_uppercase()];
+                    if !name.contains(char::is_lowercase) {
+                        forms.push(title);
+                    }
+                    for text in forms {
+                        if seen.insert(text.clone()) {
+                            out.push(Value {
+                                text,
+                                kind: Kind::Name,
+                                score: f.score,
+                            });
+                        }
                     }
                 }
             }
@@ -68,37 +104,47 @@ fn first_word(text: &str) -> Option<(usize, &str)> {
 }
 
 pub fn repeat(text: &str, values: &[Value]) -> Vec<Found> {
-    let mut words: HashMap<&str, Vec<usize>> = HashMap::new();
-    let mut at = 0;
-    while let Some((start, found)) = first_word(&text[at..]) {
-        words.entry(found).or_default().push(at + start);
-        at += start + found.len();
-    }
+    let mut wanted: HashMap<&str, SameShape> = HashMap::new();
     let mut out = Vec::new();
+    let mut add = |start: usize, value: &Value| {
+        let end = start + value.text.len();
+        if !text[..start].ends_with(word) && !text[end..].starts_with(word) {
+            out.push(Found {
+                start,
+                end,
+                kind: value.kind,
+                score: value.score,
+                source: Source::Repeat,
+            });
+        }
+    };
     for value in values {
-        let len = value.text.len();
-        let starts: Vec<usize> = match first_word(&value.text) {
-            Some((offset, key)) => words
-                .get(key)
-                .into_iter()
-                .flatten()
-                .filter_map(|at| at.checked_sub(offset))
-                .filter(|at| text.as_bytes()[*at..].starts_with(value.text.as_bytes()))
-                .collect(),
-            None => text.match_indices(&value.text).map(|(at, _)| at).collect(),
+        let Some((offset, key)) = first_word(&value.text) else {
+            for (at, _) in text.match_indices(&value.text) {
+                add(at, value);
+            }
+            continue;
         };
-        out.extend(
-            starts
-                .into_iter()
-                .filter(|at| !text[..*at].ends_with(word) && !text[*at + len..].starts_with(word))
-                .map(|start| Found {
-                    start,
-                    end: start + len,
-                    kind: value.kind,
-                    score: value.score,
-                    source: Source::Repeat,
-                }),
-        );
+        wanted
+            .entry(key)
+            .or_default()
+            .entry((offset, value.text.len()))
+            .or_default()
+            .insert(&value.text, value);
+    }
+    let mut at = 0;
+    while let Some((skipped, key)) = first_word(&text[at..]) {
+        let key_start = at + skipped;
+        for ((offset, len), same) in wanted.get(key).into_iter().flatten() {
+            let found = key_start.checked_sub(*offset).and_then(|start| {
+                let value = same.get(text.get(start..start + len)?)?;
+                Some((start, *value))
+            });
+            if let Some((start, value)) = found {
+                add(start, value);
+            }
+        }
+        at = key_start + key.len();
     }
     out
 }
@@ -137,7 +183,7 @@ mod tests {
             source: Source::Cue,
         };
         let parts = values(text, &[name], &mut HashSet::new());
-        assert_eq!(parts.len(), 1);
-        assert_eq!(parts[0].text, "Quillfeather");
+        let parts: Vec<&str> = parts.iter().map(|v| v.text.as_str()).collect();
+        assert_eq!(parts, ["Quillfeather", "QUILLFEATHER"]);
     }
 }

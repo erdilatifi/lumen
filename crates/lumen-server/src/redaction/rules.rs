@@ -2,11 +2,12 @@ use std::sync::OnceLock;
 
 use fancy_regex::Regex;
 
-use super::merge::card;
+use super::merge::luhn;
 use super::{Found, Kind, Source, Unchecked, pattern};
 
 pub(super) const MONTH: &str = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
 const LONG_VALUE: usize = 200;
+const MIN_PART: usize = 4;
 const TLD: &str = r"(?:com|net|org|edu|gov|io|co|info|biz|dev|app|me|eu|uk|us|de|fr|es|it|al|nl|be|ch|at|pl|pt|se|no|dk|fi|ie|cz|gr|ro|hu|tr|ru|ua|ca|au|nz|in|jp|cn|br|mx|za)";
 const ID: &str = r"(?=[A-Za-z0-9./ @-]{0,30}?\d)(?:[A-Za-z]{0,6}[-. ]?)?[A-Za-z]{0,6}\d[A-Za-z0-9]*(?:(?:[ ./-]| - )[A-Za-z]{0,3}\d[A-Za-z0-9]*|(?:[ ./-])[A-Z]{1,3}\b)*";
 const GAP: &str = r##"(?:[\s:=;|/#"'(]|\b(?:is|was|no|number|num|nr|id|ref|reference|the|a|on|in|to|under|of|file|from|at|entry|reads|holder|address|against|now|used|as|by|and)\b\.?){0,8}"##;
@@ -49,6 +50,10 @@ fn ascii_mixed(text: &str) -> bool {
 
 fn iban_length(text: &str) -> bool {
     text.chars().filter(char::is_ascii_alphanumeric).count() >= 15 && ascii_digits(text) >= 8
+}
+
+fn card_length(text: &str) -> bool {
+    (13..=19).contains(&digits(text)) && luhn(text)
 }
 
 fn phone_length(text: &str) -> bool {
@@ -171,7 +176,7 @@ fn shipped_rules() -> &'static [Shipped] {
                 r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b",
                 iban_length,
             ),
-            rule(Kind::Card, r"\b\d(?:[ -]?\d){12,18}\b", card),
+            rule(Kind::Card, r"\b\d(?:[ -]?\d){12,18}\b", card_length),
             rule(Kind::NationalId, r"\b\d{3}-\d{2}-\d{4}\b", always),
             rule(
                 Kind::Ip,
@@ -284,7 +289,7 @@ fn shape_rules() -> &'static [Shape] {
             ),
             shape(
                 Kind::Number,
-                r"(?<![\w$€£.,])(?:\+ ?|00)?\(?\d(?:[ .()/-]{0,3}\d){6,24}(?![\w])",
+                r"(?<![\w$€£.,])(?:\+ ?|00)?\(?\d(?:[ .()/-]{0,3}\d){6,400}(?![\w])",
                 number,
                 0,
             ),
@@ -327,7 +332,7 @@ fn shape_rules() -> &'static [Shape] {
             ),
             shape(
                 Kind::Name,
-                r"\b(?:Mr|Mrs|Ms|Mx|Dr|Prof|Sir|Lord|Judge|Justice)\.?\s+((?:[A-Z]\.(?:[ -]?[A-Z]\.)*\s*)?\w[\w'’-]+(?:\s+(?:(?:van|von|de|den|der|la|le|el|al|bin|di|da|dos|du|zu)\s+)*[A-ZÀ-ÞĀ-Ž][\w'’-]+){0,4})",
+                r"\b(?:Mr|Mrs|Ms|Mx|Dr|Prof|Sir|Lord|Judge|Justice)\.?\s+((?:[A-Z]\.(?:[ -]?[A-Z]\.)*\s*)?\w[\w'’-]+(?:\s+(?:(?:van|von|de|den|der|la|le|el|al|bin|di|da|dos|du|zu)\s+)*[A-ZÀ-ÞĀ-Ž\p{Lu}][\w'’-]+){0,4})",
                 |s| s.starts_with(char::is_uppercase),
                 1,
             ),
@@ -339,7 +344,7 @@ fn cue_rules() -> &'static [Cue] {
     static CUES: OnceLock<Vec<Cue>> = OnceLock::new();
     CUES.get_or_init(|| {
         let date = format!(
-            r"(?:\d{{1,2}}[ ./-]\d{{1,2}}(?:[ ./-]\d{{2,4}})?|\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH}\.?,?\s+\d{{4}}|{MONTH}\.?\s+\d{{1,2}},?\s+\d{{4}}|\d{{4}}-\d\d-\d\d)"
+            r"(?:\d{{1,2}}[ ./-]\d{{1,2}}(?:[ ./-]\d{{2,4}})?|\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH}\.?,?\s+\d{{4}}|{MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}|\d{{4}}-\d\d-\d\d)"
         );
         let rule = |kind, words: &str, source: &str, ignore_case, keep: fn(&str) -> bool| Cue {
             kind,
@@ -400,7 +405,7 @@ fn cue_rules() -> &'static [Cue] {
             rule(
                 Kind::Secret,
                 r"password|passphrase|secret|token|api key|pin|key",
-                r"(?=\S*\d)(?=\S*[A-Za-z])\S{6,}|(?=\S*[!#%&*?])\S{5,}",
+                r"(?=\S{0,1000}?\d)(?=\S{0,1000}?[A-Za-z])\S{6,}|(?=\S{0,1000}?[!#%&*?])\S{5,}",
                 false,
                 always,
             ),
@@ -439,7 +444,10 @@ impl Stamps {
     fn new(text: &str) -> Self {
         static STAMP: OnceLock<regex::Regex> = OnceLock::new();
         let stamp = STAMP.get_or_init(|| {
-            regex::Regex::new(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d)?Z?").expect("stamp pattern")
+            regex::Regex::new(
+                r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d{1,9}\b|,\d{3}\b)?)?(?:Z|[+-]\d\d:?\d\d\b)?",
+            )
+            .expect("stamp pattern")
         });
         Self(
             stamp
@@ -449,9 +457,43 @@ impl Stamps {
         )
     }
 
-    fn touch(&self, start: usize, end: usize) -> bool {
+    fn outside(
+        &self,
+        text: &str,
+        (start, end): (usize, usize),
+        kind: Kind,
+        keep: fn(&str) -> bool,
+    ) -> Vec<(usize, usize)> {
         let next = self.0.partition_point(|(_, stop)| *stop <= start);
-        self.0.get(next).is_some_and(|(from, _)| *from < end)
+        let touched: Vec<_> = self.0[next..]
+            .iter()
+            .take_while(|(from, _)| *from < end)
+            .collect();
+        let inside = touched
+            .iter()
+            .any(|(from, stop)| *from <= start && end <= *stop);
+        let numeric = matches!(
+            kind,
+            Kind::Number | Kind::Phone | Kind::Id | Kind::Card | Kind::NationalId | Kind::Iban
+        );
+        if touched.is_empty() || (!numeric && !inside) {
+            return vec![(start, end)];
+        }
+        let mut out = Vec::new();
+        let mut at = start;
+        for (from, stop) in touched.into_iter().chain([&(end, end)]) {
+            if at < *from {
+                let part = &text[at..*from];
+                let tail = part.trim_start_matches(|c: char| !c.is_alphanumeric());
+                let value = tail.trim_end_matches(|c: char| !c.is_alphanumeric());
+                if value.len() >= MIN_PART && digits(value) >= 2 && keep(value) {
+                    let from = at + part.len() - tail.len();
+                    out.push((from, from + value.len()));
+                }
+            }
+            at = at.max(*stop);
+        }
+        out
     }
 }
 
@@ -496,29 +538,25 @@ pub(super) fn shapes(text: &str) -> Result<Vec<Found>, Unchecked> {
             let Some(m) = captures.get(rule.group) else {
                 continue;
             };
-            if (rule.keep)(m.as_str()) && !stamps.touch(m.start(), m.end()) {
-                out.push(Found {
-                    start: m.start(),
-                    end: m.end(),
+            if (rule.keep)(m.as_str()) {
+                let parts = stamps.outside(text, (m.start(), m.end()), rule.kind, rule.keep);
+                out.extend(parts.into_iter().map(|(start, end)| Found {
+                    start,
+                    end,
                     kind: rule.kind,
                     score: 1.0,
                     source: Source::Shape,
-                });
+                }));
             }
         }
     }
-    out.extend(
-        cut_emails(text)
-            .into_iter()
-            .filter(|(start, end)| !stamps.touch(*start, *end))
-            .map(|(start, end)| Found {
-                start,
-                end,
-                kind: Kind::Email,
-                score: 1.0,
-                source: Source::Shape,
-            }),
-    );
+    out.extend(cut_emails(text).into_iter().map(|(start, end)| Found {
+        start,
+        end,
+        kind: Kind::Email,
+        score: 1.0,
+        source: Source::Shape,
+    }));
     Ok(out)
 }
 
@@ -537,17 +575,21 @@ pub(super) fn cues(text: &str) -> Result<Vec<Found>, Unchecked> {
             };
             let found = text[start..end].trim_end_matches([' ', '.', '-', ',', ';', '/']);
             let end = start + found.len();
-            if (rule.keep)(found) && !stamps.touch(start, end) {
+            if (rule.keep)(found) {
                 if found.len() > LONG_VALUE {
                     covered = end;
                 }
-                out.push(Found {
+                let parts = match rule.kind {
+                    Kind::Date => vec![(start, end)],
+                    _ => stamps.outside(text, (start, end), rule.kind, rule.keep),
+                };
+                out.extend(parts.into_iter().map(|(start, end)| Found {
                     start,
                     end,
                     kind: rule.kind,
                     score: 0.9,
                     source: Source::Cue,
-                });
+                }));
             }
         }
     }
