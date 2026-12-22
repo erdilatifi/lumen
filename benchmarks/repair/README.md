@@ -52,6 +52,43 @@ uv run python -m lumen_lab.repair.controlled report --work WORK --scores control
 - A damaged sentence whose new token also occurs in its passages is kept and counted apart
   (`not_noticed_token_in_evidence`).
 
+## Judge
+
+`judge.py` runs MiniCheck-Flan-T5-Large with the official code at the pinned commit
+(`requirements-judge.txt`). `fetch` downloads the pinned revision and checks the weights' SHA-256. `score`
+checks them again and refuses to run unless `HF_HUB_OFFLINE=1`. A sentence is scored against the full text of
+the passages it cites, with citation markers removed; above 0.5 it counts as accepted.
+
+```
+python -m lumen_lab.repair.judge fetch --cache CACHE
+python -m lumen_lab.repair.judge inputs --shards SHARD... --out WORK/judge-inputs.jsonl
+HF_HUB_OFFLINE=1 python -m lumen_lab.repair.judge score --cache CACHE --inputs WORK/judge-inputs.jsonl \
+    --out WORK/scores.jsonl --failures WORK/judge-failures.jsonl
+python -m lumen_lab.repair.judge_error sample --work WORK
+HF_HUB_OFFLINE=1 python -m lumen_lab.repair.judge score --cache CACHE --inputs WORK/judge-error-inputs.jsonl \
+    --out WORK/judge-error-scores.jsonl --failures WORK/judge-error-failures.jsonl
+python -m lumen_lab.repair.judge_error report --work WORK --scores WORK/judge-error-scores.jsonl --out judge-error.json
+```
+
+`judge_error sample` reads AggreFact dev without the RAGTruth subset and adds a line to
+`benchmarks/aggrefact/reads.jsonl`, so it is run only as part of the registered procedure.
+
+## Known questions
+
+```
+uv run python -m lumen_lab.repair.known --url http://127.0.0.1:7878 --out ../benchmarks/repair/questions-k.jsonl
+```
+
+It needs a server that holds the eval sets, exports only the dev cases of the three sets (295), and logs each
+read in `benchmarks/splits/`. The file holds question texts written for this project, no document text, and is
+committed with the other question files.
+
+## RAGTruth responses for the rewrite sample
+
+`ragtruth.py` reads ids, tasks and splits first and builds the list of allowed responses; only then does it
+read text, for allowed responses alone. It raises and stops the run when a reserved, test or unlisted response
+reaches it. Grouping reads the question and passages of sources that have a `fit` response, and no others.
+
 ## File formats
 
 | File | One row or entry |
