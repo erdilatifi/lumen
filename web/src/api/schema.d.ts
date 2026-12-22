@@ -2766,7 +2766,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds */
+            /** @description /problems/no-model-connected: no provider has a key or a reachable server; or the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS and Retry-After gives seconds */
             503: {
                 headers: {
                     [name: string]: unknown;
