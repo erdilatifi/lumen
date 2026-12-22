@@ -29,7 +29,7 @@ This is the one scored run of [addendum 6](../../../docs/prereg/2026-12-21-capab
 | trails | that interval below 0 | the same | no |
 | matches | 95% interval inside ±0.005 | the same interval | no |
 
-`VERDICT.md` uses the 0.05 level for H-E, so its Holm interval equals the 95% interval.
+Holm's procedure stops at H-F (p 0.029, level 0.05 / 7), before it reaches H-E (p 0.169). H-E therefore has no Holm level and can be neither `beats` nor `trails`. The interval shown, here and in `VERDICT.md`, is the 95% interval; it holds 0, so every wider Holm interval holds 0 too.
 
 Selection, on the 9,592 sim-holdout repeats (1,208 with a trusted label, 1,810 edited):
 
@@ -48,7 +48,7 @@ Limits:
 - The 95% interval is 0.31 wide, against a margin of 0.005 for `matches`.
 - With so few clusters the percentile interval is too narrow (addendum 6, "Power").
 - All five seeds share one split, so the interval does not cover the choice of that split.
-- Three of the four GPTCache arms fail the safety bar on selection data, so the error rate did not decide the choice.
+- Three of the four GPTCache arms fail the safety bar on selection data, so the error rate did not decide the choice. Addendum 6 requires this limit to be stated: a choice between arms with close error rates is noisy, and a wrong choice makes the rival weaker than the best variant, never stronger. The selection side has no trusted-label repeat from Wice and only 2 from AggreFact-CNN.
 - Lumen's stale-serve rate of zero follows from its key, which holds the evidence hash. It is not a finding.
 - The labels come from simulated reviewers on AggreFact dev text. No test or lock split was read.
 
