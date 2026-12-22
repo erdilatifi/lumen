@@ -21,3 +21,5 @@ The files are from the artifacts `tagger-measurements` and `tagger-loss`, unchan
 | `ettin-68m`, `blocks`, int8 | 0.978 | 0.973 (0.994) | 0.984 (0.918) | 0.838 | 0.973 | 0.675 | 0 |
 
 The build passes the rule of the plan: primary recall at least 0.96 and precision at least 0.80 on both halves. It also meets the validation conditions of design section 10 that this step can check. It finds fewer names and fewer non-English values than `openmed-small`.
+
+This result does not select the build. Its time is still to be measured under [design addendum 3](../../../../docs/plans/2026-12-22-stage-3-design-addendum-3.md).

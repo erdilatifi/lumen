@@ -1,5 +1,6 @@
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from lumen_lab.pii import export_tagger, tagger_quality
 from lumen_lab.pii import tagger_timing as timing
 from lumen_lab.pii.worker import fingerprint
 
@@ -101,7 +103,7 @@ def test_six_started_passes_without_three_valid_ones_give_no_result(
     assert laptop.threads == [2] * 6
 
 
-def test_no_time_is_shown_and_validity_comes_first(
+def test_waiting_comes_before_loading_and_validity_before_any_time(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "model.onnx").write_bytes(b"model")
@@ -110,6 +112,16 @@ def test_no_time_is_shown_and_validity_comes_first(
     (tmp_path / "docs.jsonl").write_text(json.dumps({"id": "a", "text": "one"}) + "\n", encoding="utf-8")
     out = tmp_path / "counted-1.json"
     events = []
+
+    read = timing.read_docs
+
+    def quiet() -> dict[str, float]:
+        events.append("quiet")
+        return {}
+
+    def read_docs(path: Path, counted: Any) -> list[dict[str, str]]:
+        events.append("documents")
+        return read(path, counted)
 
     def valid(load: float, mains: bool) -> bool:
         events.append("validity")
@@ -124,16 +136,31 @@ def test_no_time_is_shown_and_validity_comes_first(
     monkeypatch.setattr(timing, "SPANS_SHA256", hashlib.sha256((tmp_path / "spans.json").read_bytes()).hexdigest())
     monkeypatch.setattr(timing, "TARGET_SHA256", hashlib.sha256(b"model").hexdigest())
     monkeypatch.setattr(timing, "windows", lambda: SimpleNamespace(SetThreadExecutionState=lambda flags: 1))
-    monkeypatch.setattr(timing, "wait_until_quiet", lambda: {})
+    monkeypatch.setattr(timing, "wait_until_quiet", quiet)
+    monkeypatch.setattr(timing, "read_docs", read_docs)
     monkeypatch.setattr(timing, "clock", lambda: next(clocks))
     monkeypatch.setattr(timing, "on_mains", lambda: True)
     monkeypatch.setattr(timing, "is_valid", valid)
-    monkeypatch.setattr(timing, "quantile", quantile)
-    monkeypatch.setattr("lumen_lab.pii.tagger_timing.tagger.tag", lambda *_: {"docs": {"a": found | {"ms": 98765.0}}})
+    monkeypatch.setattr("lumen_lab.pii.run.quantile", quantile)
+    monkeypatch.setattr("lumen_lab.pii.tagger.tag", lambda *_: {"docs": {"a": found | {"ms": 98765.0}}})
     timing.one_pass(tmp_path, tmp_path / "docs.jsonl", tmp_path / "spans.json", out, 2)
-    assert events == ["validity", "time", "time"]
+    assert events == ["quiet", "documents", "validity", "time", "time"]
     assert "98765" not in capsys.readouterr().out
     assert json.loads(out.read_text(encoding="utf-8"))["valid"] is False
+
+
+def test_the_waiting_stage_loads_no_model_code() -> None:
+    heavy = "{'numpy', 'onnxruntime', 'tokenizers', 'lumen_lab.pii.run', 'lumen_lab.pii.tagger'}"
+    code = f"import sys, lumen_lab.pii.tagger_timing; print(sorted({heavy} & set(sys.modules)))"
+    shown = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    assert shown.strip() == "[]"
+
+
+def test_the_pinned_values_are_those_of_the_plan_and_the_exporter() -> None:
+    assert timing.TARGET == tagger_quality.TARGET
+    assert timing.TARGET_SHA256 == tagger_quality.TARGET_SHA256
+    assert timing.SPANS_SHA256 == tagger_quality.SPANS_SHA256
+    assert export_tagger.LIMITS["p95_ms_per_1000_chars"] == timing.LIMIT
 
 
 def test_validity_reads_load_and_power_only() -> None:

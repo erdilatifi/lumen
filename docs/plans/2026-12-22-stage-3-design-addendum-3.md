@@ -2,6 +2,8 @@
 
 2026-12-22. Written after the quality result and before any timing under this rule. The owner approved a new test of this one build on 2026-12-22. The orchestrator agreed to the first version (`bb6504a`) on condition that the thread rule changed as below. The change was made before any timing.
 
+Status: waiting for the timing. A first start at `8ea80a9` was stopped while it waited for a quiet machine. No pass had started, so it used no attempt and gave no figure. The program now loads the model code, the documents and the spans only after the quiet check, because the waiting processes held about 1 GB themselves. No rule changed.
+
 ## Why a new rule
 
 [Addendum 2](2026-12-22-stage-3-design-addendum-2.md) selected no tagger. The limit was 400 ms per 1,000 characters at p95 "on a CI runner", without naming a processor, and CI gives a different processor from run to run. This build was timed twice, with the same file:

@@ -13,12 +13,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from lumen_lab.pii import tagger
-from lumen_lab.pii.export_tagger import LIMITS
-from lumen_lab.pii.run import quantile
-from lumen_lab.pii.tagger_quality import SPANS_SHA256, TARGET, TARGET_SHA256
-from lumen_lab.pii.worker import fingerprint
-
+TARGET = "ettin-68m-blocks"
+TARGET_SHA256 = "4d37d061c91fd7584187dea30a023dbeb1f28d00d9460a7a10dfe16a38be629e"
+SPANS_SHA256 = "07a4aeae16ae23df1d56a0c4d20dd136f468fad1a6ebec7952d310d7d02ef4c3"
 PROCESSOR = "AMD Ryzen 7 5700U"
 THREADS = 2
 PASSES = 3
@@ -32,7 +29,7 @@ MIN_FREE_MB = 1000
 WINDOW_S = 60
 PATIENCE_S = 1800
 BUILDERS = frozenset({"cargo.exe", "rustc.exe", "link.exe", "com.docker.backend.exe"})
-LIMIT = LIMITS["p95_ms_per_1000_chars"]
+LIMIT = 400.0
 
 
 @dataclass(frozen=True)
@@ -117,6 +114,8 @@ def wait_until_quiet() -> dict[str, float]:
 
 
 def read_docs(path: Path, counted: Mapping[str, Any]) -> list[dict[str, str]]:
+    from lumen_lab.pii.worker import fingerprint
+
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     if {r["id"]: fingerprint(r["text"]) for r in rows} != {k: v["text"] for k, v in counted.items()}:
         raise ValueError("the documents are not those of the counted run")
@@ -134,6 +133,10 @@ def save(path: Path, result: Mapping[str, Any]) -> None:
 
 
 def one_pass(folder: Path, docs: Path, spans: Path, out: Path, threads: int) -> None:
+    windows().SetThreadExecutionState(0x80000001)
+    quiet = wait_until_quiet()
+    from lumen_lab.pii import run, tagger
+
     raw = spans.read_bytes()
     if hashlib.sha256(raw).hexdigest() != SPANS_SHA256:
         raise ValueError("the spans are not the ones of the counted run")
@@ -141,8 +144,6 @@ def one_pass(folder: Path, docs: Path, spans: Path, out: Path, threads: int) -> 
         raise ValueError("the model is not the build under test")
     counted = json.loads(raw)["docs"]
     rows = read_docs(docs, counted)
-    windows().SetThreadExecutionState(0x80000001)
-    quiet = wait_until_quiet()
     out.with_suffix(".started").touch(exist_ok=False)
     before = clock()
     replies = tagger.tag(TARGET, folder, rows, threads)["docs"]
@@ -167,8 +168,8 @@ def one_pass(folder: Path, docs: Path, spans: Path, out: Path, threads: int) -> 
         "on_mains": mains,
         "documents": len(rows),
         "documents_with_other_spans": len(changed),
-        "p50_ms_per_1000_chars": quantile(list(per.values()), 0.5),
-        "p95_ms_per_1000_chars": quantile(list(per.values()), 0.95),
+        "p50_ms_per_1000_chars": run.quantile(list(per.values()), 0.5),
+        "p95_ms_per_1000_chars": run.quantile(list(per.values()), 0.95),
         "ms_per_1000_chars": per,
     }
     save(out, result)
@@ -190,7 +191,7 @@ class Machine:
 
 
 def machine() -> Machine:
-    version = str(importlib.import_module("onnxruntime").__version__)
+    version = importlib.import_module("importlib.metadata").version("onnxruntime")
     found = Machine(processor(), importlib.import_module("platform").platform(), version)
     if not found.processor.startswith(PROCESSOR):
         raise SystemExit(f"the rule names {PROCESSOR}, this is {found.processor}")
