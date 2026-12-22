@@ -412,7 +412,11 @@ def cancelled(data):
             time.sleep(0.05)
         seconds = round(time.monotonic() - left, 3)
         check("a cancelled request stops within 3 seconds", busy == 1 and seconds < 3, f"{seconds}s, {busy} in flight before")
-        status, traces = request("GET", "/v1/traces?collection=rust&limit=1")
+        for _ in range(100):
+            status, traces = request("GET", "/v1/traces?collection=rust&limit=1")
+            if status == 200 and traces:
+                break
+            time.sleep(0.1)
         check("a cancelled request leaves a trace", status == 200 and traces, traces)
         results["cancelled_request"] = {"generation_ms": 8000, "seconds_until_idle": seconds}
     finally:

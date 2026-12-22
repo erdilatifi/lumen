@@ -827,6 +827,7 @@ EXEMPT_WORKFLOWS = {
     "eval-gate.yml": "merge gate on pull requests, not an experiment",
     "capeval-memory.yml": "memory measurement that no preregistration judges",
     "load.yml": "load measurement that no preregistration judges",
+    "e2e.yml": "end-to-end measurement and failure checks that no preregistration judges",
     "btm-b1.yml": "latency of candidate models, feeds trainmcp submit",
     "btm-b2-data.yml": "data preparation",
     "btm-b3-data.yml": "data preparation",
