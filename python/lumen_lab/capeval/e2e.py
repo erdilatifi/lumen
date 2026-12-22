@@ -19,6 +19,7 @@ from lumen_lab.paths import ROOT
 VERIFY_FORMAT = "lumen-verify/0.1"
 CONTROL_SHARE = (0.15 - 0.06, 0.15 + 0.06)
 SLOTS = 200
+LABELLED = 40
 BLIND_FORBIDDEN = ("verdict", "score", "probability", "model", "backend", "stance", "reason", "judgement", "status")
 FACTS = [
     f"The {part} of module {i} accepts at most {limit} entries."
@@ -46,8 +47,8 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def verify(server: Server, sentence: str) -> dict[str, Any]:
-    body = {"format": VERIFY_FORMAT, "answer": sentence, "passages": [{"id": "p1", "text": sentence}]}
+def verify(server: Server, sentence: str, passage: str | None = None) -> dict[str, Any]:
+    body = {"format": VERIFY_FORMAT, "answer": sentence, "passages": [{"id": "p1", "text": passage or sentence}]}
     report: dict[str, Any] = server.request("POST", "/v1/verify", body)
     return report
 
@@ -302,27 +303,40 @@ def reliabilities(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {r["labeller_id"]: {k: v for k, v in r.items() if k != "principal"} for r in report["labellers"]}
 
 
+def export_labels(server: Server, out: Path) -> None:
+    for i, fact in enumerate(FACTS[:LABELLED]):
+        verify(server, fact, FACTS[i + LABELLED] if i % 2 else fact)
+    with contextlib.closing(sqlite3.connect(server.data / "lumen.db", timeout=30)) as connection, connection:
+        connection.execute(
+            "INSERT INTO claim_labels (claim_id, status, supported, posterior, pessimistic, votes, blind_votes,"
+            " champion_supported, run_id, updated_at)"
+            " SELECT id, 'trusted', verdict = 'supported', iif(verdict = 'supported', 0.99, 0.01), 0.95, 1, 1,"
+            " verdict = 'supported', 'gate', 1 FROM claims"
+        )
+    counts = json.loads(server.cli("learn", "export", str(out), "--allow-ineligible"))["counts"]
+    require(min(counts["supported"], counts["not_supported"]) > 0, f"the export lacks a class: {counts}")
+
+
 def adapter_gates(binary: str, work: Path) -> str:
     if importlib.util.find_spec("torch") is None:
         raise LookupError("the learn extra (torch) is not installed, so no candidate backend can be built")
     base, labels = work / "gate-base", work / "gate-labels.jsonl"
     candidate, trained = work / "gate-candidate", work / "gate-train.json"
-    for args in (
-        ["fetch-base", "--base", str(base)],
-        ["synth", "--count", "2000", "--seed", "1", "--out", str(labels)],
-        [
-            *("train", "--base", str(base), "--data", str(labels), "--mode", "head", "--epochs", "0"),
-            *("--out", str(candidate), "--report", str(trained)),
-        ],
-    ):
-        done = cli_train(args)
-        if done.returncode != 0:
-            raise RuntimeError(f"lumen-lab learn {args[0]}: {done.stderr.strip()[-300:]}")
     name = f"onnx:{candidate}"
-    weights = json.loads((candidate / "backend.json").read_text(encoding="utf-8"))["onnx_sha256"]
     champion = "SELECT artefact_id FROM champions WHERE kind = 'verifier'"
-    with lumen_server(binary, ingest=False) as server:
-        verify(server, FACTS[0])
+    with lumen_server(binary, {"LUMEN_LEARNING_ADAPTER": "1"}, ingest=False) as server:
+        export_labels(server, labels)
+        for args in (
+            ["fetch-base", "--base", str(base)],
+            [
+                *("train", "--base", str(base), "--data", str(labels), "--mode", "head", "--epochs", "0"),
+                *("--allow-ineligible", "--out", str(candidate), "--report", str(trained)),
+            ],
+        ):
+            done = cli_train(args)
+            if done.returncode != 0:
+                raise RuntimeError(f"lumen-lab learn {args[0]}: {done.stderr.strip()[-300:]}")
+        weights = json.loads((candidate / "backend.json").read_text(encoding="utf-8"))["onnx_sha256"]
 
         def promote(report: dict[str, Any]) -> dict[str, Any]:
             path = work / "gate-floors.json"

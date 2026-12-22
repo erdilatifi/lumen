@@ -50,3 +50,4 @@
 {"at": 1796644414, "tier": "dev", "purpose": "regrade-shown", "candidate": null, "milestone": null}
 {"at": 1796648945, "tier": "dev", "purpose": "trust m56-dryrun-rust", "candidate": "m49-granite-default", "milestone": "M56"}
 {"at": 1796649262, "tier": "confirm", "purpose": "trust m56-confirm-rust", "candidate": "m49-granite-default", "milestone": "M56"}
+{"at": 1797962271, "tier": "dev", "purpose": "stage 4: export of the dev question texts", "candidate": null, "milestone": null}

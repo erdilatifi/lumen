@@ -9,6 +9,7 @@ use lumen_core::text::{
 };
 use lumen_core::traits::{Tuning, Verifier};
 use lumen_core::types::{Chunk, Verdict};
+use lumen_core::{Error, Result};
 use regex::Regex;
 
 use crate::margin;
@@ -269,7 +270,7 @@ fn read_whole(
     claim: &str,
     all: &[Premise],
     candidates: &[Premise],
-) -> Vec<(f32, Premise)> {
+) -> Result<Vec<(f32, Premise)>> {
     let fresh: Vec<Premise> = chunks(all)
         .into_iter()
         .filter(|c| {
@@ -279,13 +280,13 @@ fn read_whole(
         })
         .collect();
     let read = closest(claim, fresh, MAX_CHUNKS);
-    let mut scored: Vec<(f32, Premise)> = entail(verifier, claim, &read)
+    let mut ranked: Vec<(f32, Premise)> = entail(verifier, claim, &read)?
         .into_iter()
         .zip(read)
         .collect();
-    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-    scored.truncate(CHUNKS_KEPT);
-    scored
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    ranked.truncate(CHUNKS_KEPT);
+    Ok(ranked)
 }
 
 fn closest(claim: &str, premises: Vec<Premise>, n: usize) -> Vec<Premise> {
@@ -426,14 +427,25 @@ fn greedy(wanted: &[(String, f32)], sentences: &[HashSet<String>]) -> (f32, Vec<
     (covered, chosen)
 }
 
-fn entail(verifier: &dyn Verifier, claim: &str, premises: &[Premise]) -> Vec<f32> {
-    if premises.is_empty() {
-        return Vec::new();
+fn scored(verifier: &dyn Verifier, claim: &str, texts: &[String]) -> Result<Vec<f32>> {
+    if texts.is_empty() {
+        return Ok(Vec::new());
     }
+    let scores = verifier.entailment(claim, texts)?;
+    if scores.len() != texts.len() || scores.iter().any(|s| !s.is_finite()) {
+        return Err(Error::Model(format!(
+            "verifier '{}' returned {} usable scores for {} premises",
+            verifier.id(),
+            scores.iter().filter(|s| s.is_finite()).count(),
+            texts.len()
+        )));
+    }
+    Ok(scores)
+}
+
+fn entail(verifier: &dyn Verifier, claim: &str, premises: &[Premise]) -> Result<Vec<f32>> {
     let texts: Vec<String> = premises.iter().map(|p| p.text.clone()).collect();
-    let mut scores = verifier.entailment(claim, &texts).unwrap_or_default();
-    scores.resize(premises.len(), 0.0);
-    scores
+    scored(verifier, claim, &texts)
 }
 
 #[derive(Clone, Copy)]
@@ -450,7 +462,7 @@ pub fn check(
     offsets: (usize, usize),
     evidence: Evidence,
     staged: bool,
-) -> ClaimCheck {
+) -> Result<ClaimCheck> {
     let conflict = staged
         .then(|| {
             contradiction(
@@ -462,15 +474,10 @@ pub fn check(
             )
         })
         .flatten();
-    conflict.unwrap_or_else(|| {
-        guard(assess(
-            verifier,
-            sentence_index,
-            sentence,
-            offsets,
-            evidence,
-        ))
-    })
+    match conflict {
+        Some(found) => Ok(found),
+        None => assess(verifier, sentence_index, sentence, offsets, evidence).map(guard),
+    }
 }
 
 pub fn guard(mut check: ClaimCheck) -> ClaimCheck {
@@ -694,7 +701,7 @@ pub fn assess(
     sentence: &str,
     offsets: (usize, usize),
     evidence: Evidence,
-) -> ClaimCheck {
+) -> Result<ClaimCheck> {
     assess_cited(
         verifier,
         sentence_index,
@@ -712,7 +719,7 @@ pub fn assess_cited(
     offsets: (usize, usize),
     evidence: Evidence,
     mut cited: Vec<String>,
-) -> ClaimCheck {
+) -> Result<ClaimCheck> {
     let Evidence {
         question,
         sources,
@@ -727,7 +734,7 @@ pub fn assess_cited(
         if cited.is_empty() {
             cited.push(evidence.source_tag.clone());
         }
-        return ClaimCheck {
+        return Ok(ClaimCheck {
             sentence_index,
             sentence: claim,
             start: offsets.0,
@@ -741,30 +748,30 @@ pub fn assess_cited(
             answer_span: None,
             clause_decided: false,
             contradictions: Vec::new(),
-        };
+        });
     }
     let t = thresholds(verifier.id(), verifier.tuning());
     let all = premises(sources, chunks, &cited);
     let mut candidates = closest(&claim, all.clone(), PREMISES);
-    let mut scores = entail(verifier, &claim, &candidates);
+    let mut scores = entail(verifier, &claim, &candidates)?;
     let spread = candidates
         .first()
         .is_some_and(|p| lexical_overlap(&claim, &p.text) < WINDOW_BELOW);
     if spread && scores.iter().all(|s| *s < t.supported) {
         let joined = closest(&claim, windows(&all), WINDOWS);
-        scores.extend(entail(verifier, &claim, &joined));
+        scores.extend(entail(verifier, &claim, &joined)?);
         candidates.extend(joined);
     }
     let decisive = t.supported + margin::for_backend(verifier.id(), verifier.tuning());
     if spread && scores.iter().all(|s| *s < decisive) {
-        for (score, chunk) in read_whole(verifier, &claim, &all, &candidates) {
+        for (score, chunk) in read_whole(verifier, &claim, &all, &candidates)? {
             scores.push(score);
             candidates.push(chunk);
         }
         if let Some(joined) =
             cover(&claim, &all).filter(|c| candidates.iter().all(|p| p.text != c.text))
         {
-            scores.extend(entail(verifier, &claim, std::slice::from_ref(&joined)));
+            scores.extend(entail(verifier, &claim, std::slice::from_ref(&joined))?);
             candidates.push(joined);
         }
     }
@@ -776,7 +783,7 @@ pub fn assess_cited(
             &candidates,
             &mut scores,
             t.partial,
-        );
+        )?;
     }
     let texts: Vec<String> = candidates.iter().map(|p| p.text.clone()).collect();
     let mut ranked: Vec<(f32, &Premise)> = scores.iter().copied().zip(candidates.iter()).collect();
@@ -797,7 +804,7 @@ pub fn assess_cited(
             let bests: Vec<(f32, usize)> = parts
                 .iter()
                 .map(|part| best_premise(verifier, part, &texts))
-                .collect();
+                .collect::<Result<_>>()?;
             let holding: Vec<(f32, usize)> = bests
                 .iter()
                 .copied()
@@ -858,7 +865,7 @@ pub fn assess_cited(
             });
         }
     }
-    ClaimCheck {
+    Ok(ClaimCheck {
         sentence_index,
         sentence: claim,
         start: offsets.0,
@@ -872,20 +879,17 @@ pub fn assess_cited(
         answer_span: None,
         clause_decided,
         contradictions: Vec::new(),
-    }
+    })
 }
 
-fn best_premise(verifier: &dyn Verifier, claim: &str, texts: &[String]) -> (f32, usize) {
-    verifier
-        .entailment(claim, texts)
-        .unwrap_or_default()
+fn best_premise(verifier: &dyn Verifier, claim: &str, texts: &[String]) -> Result<(f32, usize)> {
+    Ok(scored(verifier, claim, texts)?
         .into_iter()
-        .take(texts.len())
         .enumerate()
         .fold(
             (0.0, 0),
             |found, (i, s)| if s > found.0 { (s, i) } else { found },
-        )
+        ))
 }
 
 fn in_context(
@@ -895,25 +899,24 @@ fn in_context(
     premises: &[Premise],
     scores: &mut [f32],
     floor: f32,
-) {
+) -> Result<()> {
     let question = collapse(question);
     if question.is_empty() || premises.is_empty() {
-        return;
+        return Ok(());
     }
-    let alone = verifier
-        .entailment(claim, std::slice::from_ref(&question))
-        .unwrap_or_default();
+    let alone = scored(verifier, claim, std::slice::from_ref(&question))?;
     if alone.first().is_none_or(|s| *s >= floor) {
-        return;
+        return Ok(());
     }
     let texts: Vec<String> = premises
         .iter()
         .map(|p| format!("{question} {}", p.text))
         .collect();
-    let lifted = verifier.entailment(claim, &texts).unwrap_or_default();
+    let lifted = scored(verifier, claim, &texts)?;
     for (score, with_question) in scores.iter_mut().zip(lifted) {
         *score = score.max(with_question);
     }
+    Ok(())
 }
 
 fn quoted_code(claim: &str) -> Option<&str> {
@@ -1444,6 +1447,35 @@ pub fn dropped(claims: &[ClaimCheck]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn check(
+        verifier: &dyn Verifier,
+        sentence_index: usize,
+        sentence: &str,
+        offsets: (usize, usize),
+        evidence: Evidence,
+        staged: bool,
+    ) -> ClaimCheck {
+        super::check(
+            verifier,
+            sentence_index,
+            sentence,
+            offsets,
+            evidence,
+            staged,
+        )
+        .unwrap()
+    }
+
+    fn assess(
+        verifier: &dyn Verifier,
+        sentence_index: usize,
+        sentence: &str,
+        offsets: (usize, usize),
+        evidence: Evidence,
+    ) -> ClaimCheck {
+        super::assess(verifier, sentence_index, sentence, offsets, evidence).unwrap()
+    }
 
     #[test]
     fn thresholds_read_a_backend_record_and_keep_registry_values() {

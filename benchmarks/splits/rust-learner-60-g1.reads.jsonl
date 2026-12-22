@@ -34,3 +34,4 @@
 {"at": 1796595167, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}
 {"at": 1796595232, "tier": "dev", "purpose": "trust o1-commercial-rust", "candidate": null, "milestone": null}
 {"at": 1796595355, "tier": "dev", "purpose": "trust o1-default-rust", "candidate": null, "milestone": null}
+{"at": 1797962271, "tier": "dev", "purpose": "stage 4: export of the dev question texts", "candidate": null, "milestone": null}

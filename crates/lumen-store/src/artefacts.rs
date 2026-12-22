@@ -655,21 +655,14 @@ impl Store {
             .filter(|h| h.retired_at.is_none())
             .flat_map(|h| h.claim_ids)
             .collect();
-        let global: Vec<Labelled> = labels
-            .iter()
-            .filter(|l| !held.contains(&l.id))
-            .map(|l| Labelled {
-                score: l.example.score,
-                label: l.example.label,
-            })
-            .collect();
+        let pooled: Vec<&AuditLabel> = labels.iter().filter(|l| !held.contains(&l.id)).collect();
         let mut reports = Vec::new();
         for (scope, &global_cut) in &cuts {
             let mine: Vec<&AuditLabel> = labels.iter().filter(|l| &l.scope == scope).collect();
             if mine.is_empty() {
                 continue;
             }
-            reports.push(self.learn_scope(scope, global_cut, &mine, &global, &settings, now)?);
+            reports.push(self.learn_scope(scope, global_cut, &mine, &pooled, &settings, now)?);
         }
         self.refresh_memory_gates(now)?;
         self.roll_back_recipe(&reports, now)?;
@@ -686,7 +679,7 @@ impl Store {
         scope: &str,
         global_cut: f64,
         mine: &[&AuditLabel],
-        global: &[Labelled],
+        pooled: &[&AuditLabel],
         settings: &LearnSettings,
         now: i64,
     ) -> Result<LearnReport> {
@@ -724,12 +717,19 @@ impl Store {
         let holdout_examples = examples(&test);
         let stream_examples = examples(&stream);
         let unlabelled = self.unlabelled_scores(scope)?;
+        let global: Vec<Labelled> = pooled
+            .iter()
+            .map(|l| Labelled {
+                score: l.example.score,
+                label: l.example.label,
+            })
+            .collect();
         let mut out = recipe::run(
             &Data {
                 train: &train_examples,
                 holdout: &holdout_examples,
                 stream: &stream_examples,
-                global,
+                global: &global,
                 unlabelled: &unlabelled,
                 queries_used: used,
                 start: champions.reverted_cut.unwrap_or(global_cut),
@@ -760,7 +760,16 @@ impl Store {
         let mut ids: Vec<&str> = train.iter().map(|l| l.id.as_str()).collect();
         ids.sort_unstable();
         let train_hash = hash(ids.join("\0").as_bytes());
-        if !self.apply(scope, global_cut, &out, mine, &stream, &train_hash, now)? {
+        if !self.apply(
+            scope,
+            global_cut,
+            &out,
+            mine,
+            pooled,
+            &stream,
+            &train_hash,
+            now,
+        )? {
             let kept = self.champions(scope)?.threshold;
             return Ok(LearnReport {
                 scope: scope.to_string(),
@@ -802,6 +811,7 @@ impl Store {
         global_cut: f64,
         out: &Outcome,
         labels: &[&AuditLabel],
+        pooled: &[&AuditLabel],
         stream: &[&&AuditLabel],
         train_hash: &str,
         now: i64,
@@ -809,7 +819,8 @@ impl Store {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let ids: Vec<&str> = labels.iter().map(|l| l.id.as_str()).collect();
-        if !all_kept(&tx, "claims", &ids)? {
+        let others: Vec<&str> = pooled.iter().map(|l| l.id.as_str()).collect();
+        if !all_kept(&tx, "claims", &ids)? || !all_kept(&tx, "claims", &others)? {
             return Ok(false);
         }
         let threshold = |report: Option<Value>| NewArtefact {

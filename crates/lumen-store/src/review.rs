@@ -500,7 +500,7 @@ mod tests {
         let last = claims.last().unwrap().id.clone();
         let first = |s: &Store| s.review_candidates(&labeller.id, 1).unwrap();
         assert_ne!(first(&s)[0].claim.id, last);
-        let artefact = s.set_shadow("cand", "abc", "b", 2).unwrap();
+        let artefact = s.set_shadow("cand", "abc", "b", None, 2).unwrap();
         let flip = ShadowScore {
             claim_id: last.clone(),
             outcome: Some(ShadowOutcome {

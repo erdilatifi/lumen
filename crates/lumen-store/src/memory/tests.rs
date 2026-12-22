@@ -394,6 +394,23 @@ fn served(s: &Store, n: usize, remembered: bool, label: bool) {
 }
 
 #[test]
+fn deleting_an_audited_flip_takes_its_win_from_the_memory_gate() {
+    let (_dir, s) = store();
+    for n in 0..8 {
+        served(&s, n + 1, false, false);
+    }
+    s.refresh_memory_gates(1).unwrap();
+    assert!(s.memory_gate("collection:c").unwrap().unwrap().applies);
+    let gone: String = s
+        .read()
+        .query_row("SELECT trace_id FROM claims LIMIT 1", [], |r| r.get(0))
+        .unwrap();
+    s.forget_trace(&gone, 2).unwrap().unwrap();
+    let gate = s.memory_gate("collection:c").unwrap().unwrap();
+    assert_eq!((gate.applies, gate.wins, gate.updated_at), (false, 7, 2));
+}
+
+#[test]
 fn memory_is_served_only_after_its_audited_flips_beat_the_checker() {
     let (_dir, s) = store();
     make(

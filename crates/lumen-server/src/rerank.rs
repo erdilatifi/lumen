@@ -310,21 +310,20 @@ impl Judge {
                 sources: &sources,
                 chunks: &chunks,
             };
-            lumen_verify::typed::apply(
-                check(
-                    verifier.as_ref(),
-                    0,
-                    &claim,
-                    (0, claim.len()),
-                    evidence,
-                    false,
-                ),
-                &glossary,
-                &lumen_verify::typed::SHIPPED,
+            check(
+                verifier.as_ref(),
+                0,
+                &claim,
+                (0, claim.len()),
+                evidence,
+                false,
             )
+            .map(|checked| {
+                lumen_verify::typed::apply(checked, &glossary, &lumen_verify::typed::SHIPPED)
+            })
         })
         .await
-        .map_err(|e| Error::Storage(e.to_string()))?;
+        .map_err(|e| Error::Storage(e.to_string()))??;
         Ok(checked.verdict == Verdict::Supported)
     }
 

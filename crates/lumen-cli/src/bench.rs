@@ -162,7 +162,7 @@ pub async fn verify_bench(
                     sources: &case.sources,
                     chunks: &case.chunks,
                 },
-            );
+            )?;
             let legacy = lumen_server::verify::guard(unguarded.clone());
             let check = lumen_verify::typed::apply(
                 legacy.clone(),

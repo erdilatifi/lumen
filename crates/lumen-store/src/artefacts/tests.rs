@@ -429,10 +429,10 @@ fn anonymising_a_labeller_keeps_its_reliability_and_its_judgements() {
 #[test]
 fn a_shadowed_adapter_becomes_the_champion_and_leaves_the_shadow() {
     let (_dir, s) = store();
-    assert!(s.promote_adapter(json!({}), NOW).is_err());
-    s.set_shadow("cand", "abc", "base@1", NOW).unwrap();
+    assert!(s.promote_adapter(json!({}), None, NOW).is_err());
+    s.set_shadow("cand", "abc", "base@1", None, NOW).unwrap();
     let id = s
-        .promote_adapter(json!({ "passed": true }), NOW + 1)
+        .promote_adapter(json!({ "passed": true }), None, NOW + 1)
         .unwrap();
     let champion = s.champion_adapter().unwrap().unwrap();
     assert_eq!(
@@ -586,4 +586,116 @@ fn deleting_a_trace_with_feedback_or_a_used_click_revokes_the_reranker_only() {
         let expected = if used { vec![reranker] } else { Vec::new() };
         assert_eq!(done.revoked, expected, "{sql}");
     }
+}
+
+fn calibration<'a>(scope: &'a str, train: &'a str) -> NewArtefact<'a> {
+    learner(CALIBRATION, scope, train)
+}
+
+#[test]
+fn deleting_a_labelled_trace_revokes_every_calibration_that_pooled_its_labels() {
+    let (_dir, s) = store();
+    let gone = claim(&s, 1, 0.9, "supported", Some(true));
+    judge(&s.write(), &gone.id, 5);
+    let before = s
+        .promote_artefact(&calibration("collection:early", "a"), 1)
+        .unwrap();
+    let after = s
+        .promote_artefact(&calibration("collection:other", "b"), NOW)
+        .unwrap();
+    let cut = s
+        .promote_artefact(&learner(THRESHOLD, "collection:other", "c"), NOW)
+        .unwrap();
+    let done = s.forget_trace(&gone.trace_id, NOW + 1).unwrap().unwrap();
+    assert_eq!(done.revoked, vec![after]);
+    assert_eq!(s.artefact_status(&before).unwrap().unwrap(), "champion");
+    assert_eq!(s.artefact_status(&cut).unwrap().unwrap(), "champion");
+}
+
+#[test]
+fn a_pooled_label_deleted_while_learning_runs_leaves_nothing_learned_from_it() {
+    let (_dir, s) = store();
+    let claims: Vec<_> = (0..40)
+        .map(|i| claim(&s, i, 0.9, "supported", Some(i % 4 != 0)))
+        .collect();
+    let elsewhere = claim(&s, 100, 0.2, "unsupported", Some(false));
+    let (labels, _) = s.audit_labels(NOW).unwrap();
+    let mine: Vec<&AuditLabel> = labels
+        .iter()
+        .filter(|l| claims.iter().any(|c| c.id == l.id))
+        .collect();
+    let pooled: Vec<&AuditLabel> = labels.iter().collect();
+    s.forget_trace(&elsewhere.trace_id, NOW).unwrap().unwrap();
+    let report = s
+        .learn_scope(
+            "collection:c",
+            0.5,
+            &mine,
+            &pooled,
+            &LearnSettings::default(),
+            NOW,
+        )
+        .unwrap();
+    assert!(report.promoted.is_empty(), "{:?}", report.promoted);
+    assert!(s.stored_artefacts().unwrap().is_empty());
+}
+
+fn example(claim: &ClaimRecord) -> crate::adapter::AdapterExample {
+    crate::adapter::AdapterExample {
+        claim_id: claim.id.clone(),
+        collection_id: claim.collection_id.clone(),
+        claim: claim.claim_text.clone(),
+        premise: "p".into(),
+        supported: true,
+        label: 1.0,
+        weight: 1.0,
+        created_at: claim.created_at,
+    }
+}
+
+#[test]
+fn a_shadow_that_names_no_training_data_cannot_promote_a_trained_adapter() {
+    let (_dir, s) = store();
+    s.set_shadow("cand", "abc", "base@1", None, NOW).unwrap();
+    let refusal = s
+        .promote_adapter(json!({}), Some("data"), NOW + 1)
+        .unwrap_err();
+    assert!(refusal.to_string().contains("shadow set"), "{refusal}");
+    assert!(s.champion_adapter().unwrap().is_none());
+}
+
+#[test]
+fn an_adapter_trained_on_a_deleted_trace_neither_shadows_nor_is_promoted() {
+    let (_dir, s) = store();
+    let kept = claim(&s, 1, 0.9, "supported", Some(true));
+    let gone = claim(&s, 2, 0.9, "supported", Some(true));
+    let data = [example(&kept), example(&gone)];
+    let refused = |result: lumen_core::Result<String>, why: &str| {
+        let message = result.unwrap_err().to_string();
+        assert!(message.contains(why), "{message}");
+    };
+    refused(
+        s.set_shadow("cand", "abc", "base@1", Some("unknown"), NOW),
+        "not exported",
+    );
+    s.record_adapter_export("data", &data, NOW).unwrap();
+    s.set_shadow("cand", "abc", "base@1", Some("data"), NOW)
+        .unwrap();
+    s.write()
+        .execute("DELETE FROM traces WHERE id = ?1", [&gone.trace_id])
+        .unwrap();
+    refused(
+        s.promote_adapter(json!({}), None, NOW + 1),
+        "does not name the data",
+    );
+    refused(
+        s.promote_adapter(json!({}), Some("data"), NOW + 1),
+        "has been deleted",
+    );
+    assert!(s.champion_adapter().unwrap().is_none());
+    refused(
+        s.set_shadow("cand", "abc", "base@1", Some("data"), NOW + 2),
+        "has been deleted",
+    );
+    assert!(s.record_adapter_export("again", &data, NOW + 3).is_err());
 }

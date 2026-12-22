@@ -170,6 +170,11 @@ jobs:
           verify() { curl -sS --fail-with-body -H 'content-type: application/json' -d "$body" http://127.0.0.1:7711/v1/verify || { echo; cat "$RUNNER_TEMP/serve.log"; return 1; }; }
           served() { jq -S 'walk(if type == "object" then with_entries(select(.key | test("(^|_)(id|at|ms)$|timings|latency") | not)) else . end)' "$1"; }
           verify > "$RUNNER_TEMP/off.json"
+          record="$LUMEN_MODELS_DIR/backends/base-export/backend.json"
+          if $lumen learn shadow set base-export 2> "$RUNNER_TEMP/refused.txt"; then echo "an adapter with data from elsewhere was taken into shadow"; exit 1; fi
+          grep "was not exported by this deployment" "$RUNNER_TEMP/refused.txt"
+          jq "del(.adapter)" "$record" > "$RUNNER_TEMP/untrained.json"
+          mv "$RUNNER_TEMP/untrained.json" "$record"
           $lumen learn shadow set base-export
           verify > "$out/linux-shadow-verify.json"
           for _ in $(seq 24); do

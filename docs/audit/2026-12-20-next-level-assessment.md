@@ -95,7 +95,7 @@ The server depends on every library crate; the Python lab and the web UI use the
 | Wrong revisions came from evidence about a nearby relation or event; with a deterministic validator, 180 answers were helped and 8 hurt. | [CounterRefine](https://arxiv.org/abs/2603.16091) | Deterministic checks run before the verifier. |
 | An editor can reach full attribution by copying the document, so preservation must be measured. | [RARR](https://arxiv.org/abs/2210.08726) | Score whether a repair still answers the question. |
 | PAVE's large gain came with answers shrinking from 71 to 2 tokens. | [PAVE](https://arxiv.org/abs/2603.20673) | Report answer length and completeness next to support. |
-| Small checkers reach 75.0 (MiniCheck-T5, 0.8B) and 75.6 (FactCG, 0.4B) on the AggreFact test set. | [leaderboard](https://llm-aggrefact.github.io/) | Independent evaluator: MiniCheck-T5. FactCG: an optional larger tier, once its export is fixed. |
+| Small checkers reach 75.0 (MiniCheck-T5, 0.8B) and 75.6 (FactCG, 0.4B) on the AggreFact test set. | [leaderboard](https://llm-aggrefact.github.io/) | Independent evaluator: MiniCheck-T5. FactCG: an optional larger tier; its input framing was fixed on 2026-12-22 and it has not been rescored. |
 
 The repair papers release after one pass without re-verification. Lumen's loop re-verifies, which creates a risk they do not discuss: **retrying against an imperfect checker selects its mistakes**. An unchanged threshold therefore does not keep the release risk unchanged. The plan caps attempts, adds checks the generator cannot talk its way past, and measures the released error rate with a different model and with people.
 

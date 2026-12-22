@@ -164,3 +164,14 @@ def test_audit_keeps_reviewed_rows_and_records_unparsed_replies() -> None:
     assert rows["hit"]["answerable"] and rows["hit"]["located"] and rows["hit"]["source"] == "a.md"
     assert rows["miss"]["answerable"] is False and "error" not in rows["miss"]
     assert rows["bad"]["answerable"] is False and rows["bad"]["error"]
+
+
+def test_a_question_from_an_earlier_file_is_not_written_again() -> None:
+    doc = Doc("d", "a.md", TEXT)
+    reply = {"question": "Which garbage collector does Rust ship with?", "quotes": []}
+    llm = scripted(reply, {"answered": False, "quote": ""})
+    cases, _ = llm_cases([doc], llm, per_corpus=1, mix={"unanswerable": 1.0})
+    assert [c.question for c in cases] == [reply["question"]]
+    llm = scripted(reply, {"answered": False, "quote": ""})
+    cases, rejected = llm_cases([doc], llm, per_corpus=1, mix={"unanswerable": 1.0}, avoid=[reply["question"]])
+    assert cases == [] and rejected["duplicate"] >= 1

@@ -48,9 +48,34 @@ pub struct BackendRecord {
     pub min_serving_class: Option<String>,
     #[serde(default)]
     pub resident_mb: Option<u64>,
+    #[serde(default)]
+    pub adapter: Option<TrainedAdapter>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TrainedAdapter {
+    #[serde(default)]
+    pub data_sha256: Option<String>,
 }
 
 impl BackendRecord {
+    pub fn trained_on(&self) -> Result<Option<&str>> {
+        match &self.adapter {
+            Some(adapter) => adapter
+                .data_sha256
+                .as_deref()
+                .filter(|hash| !hash.is_empty())
+                .map(Some)
+                .ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "{}: backend.json does not name the data the adapter was trained on",
+                        self.name
+                    ))
+                }),
+            None => Ok(None),
+        }
+    }
+
     pub fn parse(text: &str) -> Result<Self> {
         let record: Self =
             serde_json::from_str(text).map_err(|e| Error::Model(format!("{RECORD}: {e}")))?;

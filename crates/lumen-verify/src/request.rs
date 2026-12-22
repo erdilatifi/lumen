@@ -34,6 +34,8 @@ pub enum VerifyError {
     DoesNotFit(String),
     #[error("{0}")]
     Unavailable(String),
+    #[error("{0}")]
+    Failed(String),
 }
 
 impl VerifyError {
@@ -43,6 +45,7 @@ impl VerifyError {
             VerifyError::TooLarge(_) => "verify/too-large",
             VerifyError::DoesNotFit(_) => "verify/does-not-fit",
             VerifyError::Unavailable(_) => "verify/backend-unavailable",
+            VerifyError::Failed(_) => "verify/backend-failed",
         }
     }
 
@@ -52,6 +55,7 @@ impl VerifyError {
             VerifyError::TooLarge(_) => "Verify request too large",
             VerifyError::DoesNotFit(_) => "Verify backend does not fit in memory",
             VerifyError::Unavailable(_) => "Verify backend unavailable",
+            VerifyError::Failed(_) => "Verify backend failed",
         }
     }
 
@@ -59,7 +63,9 @@ impl VerifyError {
         match self {
             VerifyError::Invalid(_) => 400,
             VerifyError::TooLarge(_) => 413,
-            VerifyError::DoesNotFit(_) | VerifyError::Unavailable(_) => 503,
+            VerifyError::DoesNotFit(_) | VerifyError::Unavailable(_) | VerifyError::Failed(_) => {
+                503
+            }
         }
     }
 }

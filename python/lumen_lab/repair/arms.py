@@ -49,6 +49,7 @@ class Question:
     id: str
     collection: str
     text: str
+    relevance: bool | None = None
 
 
 class Client(Protocol):
@@ -163,6 +164,8 @@ def ask(
     body: dict[str, Any] = {"collection": question.collection, "query": question.text, "stream": False}
     if step == DRAFT:
         body["verify"] = False
+    if question.relevance is not None:
+        body["relevance"] = question.relevance
     try:
         events = client.post("/v1/query", body)
     except (httpx.HTTPError, RuntimeError, ValueError) as error:
@@ -244,7 +247,7 @@ def run_shard(questions: Sequence[Question], work: Path, launch: Launch, proxy: 
     shard = {
         "questions": [q.id for q in questions],
         "failures": [vars(f) for f in failures],
-        "tries": [json.loads(line) for line in tries.read_text(encoding="utf-8").splitlines()],
+        "tries": [json.loads(line) for line in tries.read_text(encoding="utf-8").split("\n") if line],
     }
     (work / "shard.json").write_text(json.dumps(shard), encoding="utf-8")
 
@@ -287,7 +290,7 @@ def settle(
     for arm in ARMS:
         rows: dict[str, dict[str, Any]] = {}
         for shard in shards:
-            for line in (shard / f"records-{arm}.jsonl").read_text(encoding="utf-8").splitlines():
+            for line in filter(None, (shard / f"records-{arm}.jsonl").read_text(encoding="utf-8").split("\n")):
                 row = json.loads(line)
                 if row["question"] in rows or row["arm"] != arm:
                     raise ValueError(f"{arm}: {row['question']} is recorded twice or under another arm")
