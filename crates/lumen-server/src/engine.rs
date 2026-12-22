@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use lumen_core::abstain::Calibration;
 use lumen_core::config::PipelineConfig;
-use lumen_core::events::AnswerRequest;
 use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
@@ -19,6 +18,7 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::answer::AnswerRequest;
 use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
