@@ -1,0 +1,310 @@
+{
+ "seed": 20261222,
+ "draws": 1000,
+ "sets": {
+  "eleven_subsets": {
+   "dev_a_claims": 5750,
+   "dev_b_claims": 3835,
+   "dev_a_calls_widest_band": 2884,
+   "dev_b_checkable_sentences": 4171,
+   "dev_b": [
+    {
+     "band": [
+      0.1,
+      0.95
+     ],
+     "claims_sent": 0.263,
+     "local_right_on_open_claims": 0.616,
+     "local_bacc": 66.12,
+     "perfect_judge_bacc": 77.22,
+     "steps": [
+      {
+       "judge_right": 0.66,
+       "gain": 2.07,
+       "half_width": 1.64,
+       "pass_k1": 0.761
+      },
+      {
+       "judge_right": 0.68,
+       "gain": 2.6,
+       "half_width": 1.63,
+       "pass_k1": 0.957
+      },
+      {
+       "judge_right": 0.7,
+       "gain": 3.14,
+       "half_width": 1.63,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.72,
+       "gain": 3.67,
+       "half_width": 1.61,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.74,
+       "gain": 4.2,
+       "half_width": 1.61,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.76,
+       "gain": 4.73,
+       "half_width": 1.61,
+       "pass_k1": 1.0
+      }
+     ]
+    },
+    {
+     "band": [
+      0.1,
+      0.99
+     ],
+     "claims_sent": 0.415,
+     "local_right_on_open_claims": 0.708,
+     "local_bacc": 66.12,
+     "perfect_judge_bacc": 81.28,
+     "steps": [
+      {
+       "judge_right": 0.66,
+       "gain": 1.21,
+       "half_width": 2.01,
+       "pass_k1": 0.15
+      },
+      {
+       "judge_right": 0.68,
+       "gain": 2.03,
+       "half_width": 2.01,
+       "pass_k1": 0.518
+      },
+      {
+       "judge_right": 0.7,
+       "gain": 2.85,
+       "half_width": 2.0,
+       "pass_k1": 0.87
+      },
+      {
+       "judge_right": 0.72,
+       "gain": 3.67,
+       "half_width": 1.99,
+       "pass_k1": 0.989
+      },
+      {
+       "judge_right": 0.74,
+       "gain": 4.49,
+       "half_width": 1.98,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.76,
+       "gain": 5.31,
+       "half_width": 1.97,
+       "pass_k1": 1.0
+      }
+     ]
+    },
+    {
+     "band": [
+      0.05,
+      0.99
+     ],
+     "claims_sent": 0.473,
+     "local_right_on_open_claims": 0.677,
+     "local_bacc": 66.12,
+     "perfect_judge_bacc": 83.94,
+     "steps": [
+      {
+       "judge_right": 0.66,
+       "gain": 1.77,
+       "half_width": 2.15,
+       "pass_k1": 0.326
+      },
+      {
+       "judge_right": 0.68,
+       "gain": 2.72,
+       "half_width": 2.14,
+       "pass_k1": 0.785
+      },
+      {
+       "judge_right": 0.7,
+       "gain": 3.66,
+       "half_width": 2.14,
+       "pass_k1": 0.977
+      },
+      {
+       "judge_right": 0.72,
+       "gain": 4.6,
+       "half_width": 2.13,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.74,
+       "gain": 5.55,
+       "half_width": 2.11,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.76,
+       "gain": 6.49,
+       "half_width": 2.1,
+       "pass_k1": 1.0
+      }
+     ]
+    }
+   ]
+  },
+  "without_ragtruth": {
+   "dev_a_claims": 5150,
+   "dev_b_claims": 3435,
+   "dev_a_calls_widest_band": 2551,
+   "dev_b_checkable_sentences": 3767,
+   "dev_b": [
+    {
+     "band": [
+      0.1,
+      0.95
+     ],
+     "claims_sent": 0.26,
+     "local_right_on_open_claims": 0.612,
+     "local_bacc": 66.27,
+     "perfect_judge_bacc": 77.28,
+     "steps": [
+      {
+       "judge_right": 0.66,
+       "gain": 2.05,
+       "half_width": 1.7,
+       "pass_k1": 0.712
+      },
+      {
+       "judge_right": 0.68,
+       "gain": 2.58,
+       "half_width": 1.68,
+       "pass_k1": 0.943
+      },
+      {
+       "judge_right": 0.7,
+       "gain": 3.11,
+       "half_width": 1.69,
+       "pass_k1": 0.988
+      },
+      {
+       "judge_right": 0.72,
+       "gain": 3.63,
+       "half_width": 1.69,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.74,
+       "gain": 4.16,
+       "half_width": 1.68,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.76,
+       "gain": 4.69,
+       "half_width": 1.68,
+       "pass_k1": 1.0
+      }
+     ]
+    },
+    {
+     "band": [
+      0.1,
+      0.99
+     ],
+     "claims_sent": 0.407,
+     "local_right_on_open_claims": 0.7,
+     "local_bacc": 66.27,
+     "perfect_judge_bacc": 81.4,
+     "steps": [
+      {
+       "judge_right": 0.66,
+       "gain": 1.22,
+       "half_width": 2.12,
+       "pass_k1": 0.124
+      },
+      {
+       "judge_right": 0.68,
+       "gain": 2.04,
+       "half_width": 2.11,
+       "pass_k1": 0.436
+      },
+      {
+       "judge_right": 0.7,
+       "gain": 2.86,
+       "half_width": 2.1,
+       "pass_k1": 0.865
+      },
+      {
+       "judge_right": 0.72,
+       "gain": 3.68,
+       "half_width": 2.09,
+       "pass_k1": 0.986
+      },
+      {
+       "judge_right": 0.74,
+       "gain": 4.49,
+       "half_width": 2.08,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.76,
+       "gain": 5.31,
+       "half_width": 2.07,
+       "pass_k1": 1.0
+      }
+     ]
+    },
+    {
+     "band": [
+      0.05,
+      0.99
+     ],
+     "claims_sent": 0.466,
+     "local_right_on_open_claims": 0.674,
+     "local_bacc": 66.27,
+     "perfect_judge_bacc": 84.06,
+     "steps": [
+      {
+       "judge_right": 0.66,
+       "gain": 1.67,
+       "half_width": 2.27,
+       "pass_k1": 0.224
+      },
+      {
+       "judge_right": 0.68,
+       "gain": 2.62,
+       "half_width": 2.26,
+       "pass_k1": 0.641
+      },
+      {
+       "judge_right": 0.7,
+       "gain": 3.56,
+       "half_width": 2.25,
+       "pass_k1": 0.95
+      },
+      {
+       "judge_right": 0.72,
+       "gain": 4.51,
+       "half_width": 2.25,
+       "pass_k1": 0.997
+      },
+      {
+       "judge_right": 0.74,
+       "gain": 5.46,
+       "half_width": 2.22,
+       "pass_k1": 1.0
+      },
+      {
+       "judge_right": 0.76,
+       "gain": 6.41,
+       "half_width": 2.21,
+       "pass_k1": 1.0
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
