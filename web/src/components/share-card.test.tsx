@@ -24,10 +24,10 @@ const item: ShareItem = {
   blocked: null,
 };
 
-function show(shown: ShareItem, onConsent = vi.fn(() => Promise.resolve())) {
+function show(shown: ShareItem, onConsent = vi.fn(() => Promise.resolve()), busy = false) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ShareCard item={shown} agreed busy={false} onConsent={onConsent} onWithdraw={() => {}} />
+      <ShareCard item={shown} agreed busy={busy} onConsent={onConsent} onWithdraw={() => {}} />
     </QueryClientProvider>,
   );
   return onConsent;
@@ -63,5 +63,21 @@ describe("ShareCard", () => {
     expect(sharePreview).toHaveBeenCalledWith("0123456789", { redact: ["Dana Reyes"] });
     fireEvent.click(screen.getByRole("button", { name: "Share this claim" }));
     expect(consent).toHaveBeenLastCalledWith("new", ["Dana Reyes"]);
+  });
+
+  it("keeps the terms fixed while a consent or a preview is under way", async () => {
+    const names = ["Redact all", "Dana Reyes", "Stop redacting May", "Share this claim", "Withdraw consent"];
+    const shown: ShareItem = { ...item, redact: ["May"], state: "stale" };
+    const controls = () => names.map((name) => screen.getByRole("button", { name }));
+    show(shown, undefined, true);
+    for (const control of controls()) expect(control).toBeDisabled();
+    cleanup();
+    sharePreview.mockReturnValue(new Promise(() => {}));
+    show(shown);
+    for (const control of controls()) expect(control).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Dana Reyes" }));
+    await waitFor(() => {
+      for (const control of controls()) expect(control).toBeDisabled();
+    });
   });
 });

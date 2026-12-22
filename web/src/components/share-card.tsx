@@ -28,6 +28,7 @@ export function ShareCard({
     mutationFn: (redact: string[]) => backend().sharePreview(item.claim_id, { redact }),
     onSuccess: setDraft,
   });
+  const locked = busy || preview.isPending;
   const redact = (value: string) => {
     const next = value.trim();
     if (next.length < 2 || shown.redact.includes(next)) return;
@@ -78,11 +79,11 @@ export function ShareCard({
           {shown.possible_names.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted">Possible names. Click to redact:</span>
-              <Button size="sm" variant="outline" onClick={() => preview.mutate([...new Set([...shown.redact, ...shown.possible_names])])} disabled={preview.isPending}>
+              <Button size="sm" variant="outline" onClick={() => preview.mutate([...new Set([...shown.redact, ...shown.possible_names])])} disabled={locked}>
                 Redact all
               </Button>
               {shown.possible_names.map((name) => (
-                <Button key={name} size="sm" variant="outline" onClick={() => redact(name)} disabled={preview.isPending}>
+                <Button key={name} size="sm" variant="outline" onClick={() => redact(name)} disabled={locked}>
                   {name}
                 </Button>
               ))}
@@ -102,7 +103,7 @@ export function ShareCard({
               onChange={(e) => setTerm(e.target.value)}
               className="h-9 min-w-0 flex-1 border border-line bg-transparent px-3 text-sm"
             />
-            <Button type="submit" variant="outline" disabled={preview.isPending || term.trim().length < 2}>
+            <Button type="submit" variant="outline" disabled={locked || term.trim().length < 2}>
               Redact
             </Button>
           </form>
@@ -110,7 +111,7 @@ export function ShareCard({
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted">Redacting:</span>
               {shown.redact.map((t) => (
-                <Button key={t} size="sm" variant="ghost" aria-label={`Stop redacting ${t}`} onClick={() => preview.mutate(shown.redact.filter((r) => r !== t))}>
+                <Button key={t} size="sm" variant="ghost" aria-label={`Stop redacting ${t}`} disabled={locked} onClick={() => preview.mutate(shown.redact.filter((r) => r !== t))}>
                   {t} ×
                 </Button>
               ))}
@@ -120,12 +121,12 @@ export function ShareCard({
       )}
       <div className="flex flex-wrap gap-2">
         {!shown.blocked && (
-          <Button onClick={share} disabled={!agreed || busy || preview.isPending || shown.state === "shared"}>
+          <Button onClick={share} disabled={!agreed || locked || shown.state === "shared"}>
             Share this claim
           </Button>
         )}
         {item.state !== "not_shared" && (
-          <Button variant="outline" onClick={withdraw} disabled={busy}>
+          <Button variant="outline" onClick={withdraw} disabled={locked}>
             Withdraw consent
           </Button>
         )}
