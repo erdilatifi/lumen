@@ -15,6 +15,12 @@ on:
         description: path of the new preregistration that names it
         required: false
         type: string
+      only:
+        description: run everything, or only H-E (verdict memory)
+        required: false
+        type: choice
+        options: [all, memory]
+        default: all
   pull_request:
     paths:
       - python/lumen_lab/capeval/**
@@ -55,6 +61,7 @@ jobs:
           path: target/release/lumen
 
   cap:
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -104,6 +111,7 @@ jobs:
 
   conformance:
     needs: build
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -111,6 +119,8 @@ jobs:
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
@@ -151,6 +161,9 @@ jobs:
         run: |
           benchmarks/capeval/offline.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
             --checks C17 --tag offline
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -159,6 +172,7 @@ jobs:
 
   compare:
     needs: build
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -181,11 +195,13 @@ jobs:
           - { job: adapter, shard: alignscore, timeout: 330, envs: "classic align" }
           - { job: adapter, shard: plain_lora, timeout: 330, envs: "classic learn finetune" }
           - { job: adapter, shard: setfit, timeout: 330, envs: "classic learn finetune" }
-    steps:
+    steps: &compare-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         if: contains(matrix.envs, 'cargo') || contains(matrix.envs, 'learn')
         with:
@@ -353,15 +369,30 @@ jobs:
           CHECK: ${{ matrix.check }}
           JOB: ${{ matrix.job }}
         run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks "$CHECK" --tag "$JOB"
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: capeval-${{ matrix.job }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
           path: benchmarks/results/capeval/
 
+  memory-alone:
+    needs: build
+    if: inputs.only == 'memory'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: memory, timeout: 300, envs: classic }
+    steps: *compare-steps
+
   adapter-combine:
     needs: [build, compare]
-    if: always() && needs.build.result == 'success'
+    if: always() && needs.build.result == 'success' && inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -370,6 +401,8 @@ jobs:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
@@ -457,12 +490,16 @@ jobs:
         run: |
           out=benchmarks/results/capeval
           mkdir -p "$out"
+          find "$out" -maxdepth 1 -name 'adapter-shard-*.json' ! -name '*-first.json' -delete
           find "$RUNNER_TEMP/shards" -name 'adapter-shard-*.json' -exec cp {} "$out/" \;
           uv run --directory python --no-sync lumen-lab capeval adapter $SMOKE --combine --lumen "$LUMEN_BIN"
 
       - name: Conformance check C14
         run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks C14 --tag adapter
 
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -470,7 +507,7 @@ jobs:
           path: benchmarks/results/capeval/
 
   verdict:
-    needs: [build, conformance, compare, adapter-combine]
+    needs: [build, conformance, compare, memory-alone, adapter-combine]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -488,11 +525,18 @@ jobs:
           path: ${{ runner.temp }}/parts
       - name: Render the verdict
         working-directory: python
+        env:
+          RERUN: ${{ inputs.only == 'memory' && 'memory*.json' || '*.json' }}
         run: |
           out=../benchmarks/results/capeval
+          find "$out" -maxdepth 1 -name "$RERUN" ! -name '*-first.json' -delete
           for part in "$RUNNER_TEMP"/parts/*/; do
             find "$part" -maxdepth 1 -name '*.json' -exec cp {} "$out/" \;
-            if [ -f "${part}reads.jsonl" ]; then cat "${part}reads.jsonl" >> "$out/reads.jsonl"; fi
+            if [ -f "${part}reads.jsonl" ]; then
+              touch "$out/reads.jsonl"
+              awk 'FILENAME == ARGV[1] { seen[$0]; next } !($0 in seen)' "$out/reads.jsonl" "${part}reads.jsonl" > "$RUNNER_TEMP/new-reads.jsonl"
+              cat "$RUNNER_TEMP/new-reads.jsonl" >> "$out/reads.jsonl"
+            fi
           done
           uv sync --frozen
           uv run --no-sync lumen-lab capeval verdict
