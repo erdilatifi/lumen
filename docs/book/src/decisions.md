@@ -30,3 +30,4 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0024 | [A failed sentence gets two chances to become a supported one, and abstention is not touched](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0024-evidence-based-repair.md) |
 | 0025 | [A learned redaction detector may only add to the rules, and a configured one that fails stops the share](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0025-redaction-detectors.md) |
 | 0026 | [A tiered verifier with Lumen-trained models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0026-tiered-verifier.md) (proposed) |
+| 0027 | [Collections belong to projects, projects belong to a workspace](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0027-workspace-data-model.md) |
