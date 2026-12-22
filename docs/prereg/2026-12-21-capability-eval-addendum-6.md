@@ -1,6 +1,6 @@
 # Capability evaluation, addendum 6: H-E selection without report data
 
-Dated 2026-12-21, amended 2026-12-22 (see "Amendment of 2026-12-22: one fixed split"). Fixed before any code for it exists and before the run it describes. It covers H-E (verdict memory against GPTCache) and one scored run of H-E alone. The [preregistration](2026-12-16-capability-eval.md) and addenda 1 to 5 stay in force wherever this file does not say otherwise.
+Dated 2026-12-21, amended 2026-12-22 (see "Amendment of 2026-12-22: one fixed split"). The first version was fixed before any code for it existed; the amendment was fixed after that code and before the code that implements the amendment. Both came before any scored run of this design. It covers H-E (verdict memory against GPTCache) and one scored run of H-E alone. The [preregistration](2026-12-16-capability-eval.md) and addenda 1 to 5 stay in force wherever this file does not say otherwise.
 
 ## Amendment of 2026-12-22: one fixed split
 
@@ -52,7 +52,7 @@ Unchanged: Lumen `l0` at its shipped defaults, and GPTCache `exact_claim`, `exac
 | Selection | the sim-holdout slices of `split(pool, 0)` for all 11 collections, the same slices for every seed; repeats built per seed and collection | one simulation per seed holding all 11 collections; its stream and eval slices are empty |
 | Report | the stream slices of `split(pool, 0)`, the same slices for every seed; repeats built per seed and collection | one simulation per seed and collection, as in run 50780878105 except that the split no longer changes with the seed |
 
-No simulation of either side is given a claim of the other side's slice, in any seed. The split is by document group within each collection and uses no label. Each GPTCache cache is still built per seed, side and collection, so no cache holds labels of two sides or two collections. Only reviewer trust is shared, and only among the sim-holdout slices of one seed.
+No simulation of either side serves a claim of the other side's slice, in any seed. Each report simulation still carries its collection's sim-holdout and eval slices, as in run 50780878105, but serves and scores only the stream slice. The selection simulation is given no report claim at all. The split is by document group within each collection and uses no label. Each GPTCache cache is still built per seed, side and collection, so no cache holds labels of two sides or two collections. Only reviewer trust is shared, and only among the sim-holdout slices of one seed.
 
 This was chosen over warming up on a slice that is neither side. The only such slice is eval, which would then no longer be unused for H-E, and a warm-up slice would still need all collections together to be long enough. The joint simulation uses no new data and is how H-B already builds its selection side.
 
