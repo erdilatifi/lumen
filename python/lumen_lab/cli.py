@@ -93,6 +93,7 @@ from lumen_lab.adapter.run import register as adapter_register
 from lumen_lab.adapter.tiercli import register as tiers_register
 from lumen_lab.capeval.cli import register as capeval_register
 from lumen_lab.client import Lumen
+from lumen_lab.display.run import register as display_register
 from lumen_lab.learnsim.run import register as learnsim_register
 from lumen_lab.llm import Llm, providers
 from lumen_lab.paths import CORPORA_DIR, ROOT, RUNS
@@ -3780,6 +3781,7 @@ def main() -> None:
     learnsim_register(sub)
     tiers_register(sub)
     recipe_register(sub)
+    display_register(sub)
     adapter_register(sub)
     capeval_register(sub)
 

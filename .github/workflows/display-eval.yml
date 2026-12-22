@@ -1,0 +1,177 @@
+name: display-eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: the frozen commit, the full SHA of the merge commit of the build pull request
+        required: true
+        type: string
+      unseen:
+        description: score the unseen sets after A1 and A2 pass; the preregistration allows this once
+        required: true
+        default: false
+        type: boolean
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: display-eval
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  HF_HUB_DISABLE_TELEMETRY: "1"
+
+jobs:
+  seen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: The frozen commit is a full SHA
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full SHA" >&2; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The frozen commit is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Experiment config
+        env:
+          CFG_DATA: ${{ inputs.unseen && 'aggrefact-dev, hagrid, faithdial, vitaminc-dev' || 'aggrefact-dev' }}
+          CFG_MODEL: nli-deberta-v3-xsmall
+          CFG_METHOD: displayed probability, Platt with prior mean (1, 0) and deviation (1, 1)
+          CFG_PREREG: docs/prereg/2026-12-22-display-probability.md
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'PY'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          PY
+      - name: Experiment memory
+        working-directory: python
+        env:
+          SUBSYSTEMS: calibration
+          COMMIT: ${{ inputs.commit }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$COMMIT" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: experiment-row
+          path: ${{ runner.temp }}/experiment-row
+      - name: A1 and A2 on the committed dev shards
+        working-directory: python
+        run: |
+          status=0
+          uv run --frozen lumen-lab display seen --out "$RUNNER_TEMP/seen/seen.json" > "$RUNNER_TEMP/seen.md" || status=$?
+          cat "$RUNNER_TEMP/seen.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: display-seen
+          path: ${{ runner.temp }}/seen/seen.json
+
+  unseen:
+    needs: seen
+    if: ${{ inputs.unseen }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LUMEN_PROFILE: lite
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: display-seen
+          path: ${{ runner.temp }}/seen
+      - name: Build the default checker
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          cargo build --release --locked -p lumen-cli
+          cp target/release/lumen "$RUNNER_TEMP/lumen"
+          grep -E '^(pandas|pyarrow|huggingface_hub|lumen-verify)==' benchmarks/aggrefact/requirements.txt > "$RUNNER_TEMP/requirements.txt"
+          uv venv --python 3.11 "$RUNNER_TEMP/scorer"
+          uv pip install --python "$RUNNER_TEMP/scorer/bin/python" -r "$RUNNER_TEMP/requirements.txt"
+          {
+            echo "LUMEN_BIN=$RUNNER_TEMP/lumen"
+            echo "LUMEN_COMMIT=$COMMIT"
+            echo "LUMEN_CONFIGS_DIR=$GITHUB_WORKSPACE/configs"
+          } >> "$GITHUB_ENV"
+      - name: Select the claims
+        working-directory: python
+        run: |
+          uv run --frozen lumen-lab display prepare --files "$RUNNER_TEMP/files" --out "$RUNNER_TEMP/input"
+          mkdir -p "$RUNNER_TEMP/scores"
+          cp "$RUNNER_TEMP/input/"*.counts.json "$RUNNER_TEMP/scores/"
+      - name: Score every claim once
+        env:
+          PYTHONPATH: ${{ github.workspace }}/sdk/python
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          "$RUNNER_TEMP/scorer/bin/python" -m lumen_verify pull nli-deberta-v3-xsmall
+          "$RUNNER_TEMP/scorer/bin/python" benchmarks/display/score.py --input "$RUNNER_TEMP/input" --ref "$COMMIT" --out "$RUNNER_TEMP/scores"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: display-scores
+          path: |
+            ${{ runner.temp }}/scores/*.scores.jsonl
+            ${{ runner.temp }}/scores/*.counts.json
+            ${{ runner.temp }}/scores/*.run.json
+      - name: B1, B2 and the rivals
+        working-directory: python
+        run: |
+          uv run --frozen lumen-lab display unseen --seen "$RUNNER_TEMP/seen/seen.json" --scores "$RUNNER_TEMP/scores" --out "$RUNNER_TEMP/unseen/unseen.json" > "$RUNNER_TEMP/unseen.md"
+          cat "$RUNNER_TEMP/unseen.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: display-unseen
+          path: ${{ runner.temp }}/unseen/unseen.json
