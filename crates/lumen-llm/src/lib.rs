@@ -9,7 +9,7 @@ mod wire;
 pub use breaker::{Breaker, BreakerState};
 pub use client::{
     ChatRequest, Generation, LlmClient, Message, ProviderConfig, ProviderStatus, TokenStream,
-    is_local_url,
+    TurnGeneration, TurnStream, is_local_url,
 };
 pub use content::{
     Content, Part, ToolCall, ToolChoice, ToolDef, ToolResult, Tools, Turn, TurnEvent, Usage,
