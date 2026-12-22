@@ -1,0 +1,73 @@
+{
+  "kind": "diagnostic",
+  "note": "measurement only, not a retest of any bar",
+  "seed": "2026122201",
+  "prereg": "docs/prereg/2026-12-22-stage-7b-root-causes.md",
+  "c15": {
+    "pending": false,
+    "status": "fail",
+    "steps": [
+      {
+        "detail": "H5: recorded in benchmarks/results/learnsim/linux-s7.json; its verdict is read as efficacy",
+        "finding": "",
+        "status": "pass",
+        "step": "learn-sim H5"
+      },
+      {
+        "detail": "lumen learn cap: share 0.245 after dropping 94 of 200, idempotent, a single labeller untouched; recorded H5 shares: 0",
+        "finding": "",
+        "status": "pass",
+        "step": "lumen learn cap: no labeller above 25% of the weight"
+      },
+      {
+        "detail": "10 passed",
+        "finding": "",
+        "status": "pass",
+        "step": "cargo test -p lumen-stats influence::tests"
+      },
+      {
+        "detail": "1 passed",
+        "finding": "",
+        "status": "pass",
+        "step": "cargo test -p lumen-store one_labeller_cannot_carry_more_than_a_quarter_of_a_set"
+      },
+      {
+        "detail": "1 passed in 0.31s",
+        "finding": "",
+        "status": "pass",
+        "step": "pytest tests/test_learnsim.py::test_released_labels_stay_within_a_quarter_per_labeller"
+      },
+      {
+        "detail": "the champion changed 78 G1 verdicts (seed 2026122201, pinned): 11 to supported, 49 from supported, 18 other; per token 5vban7bkkt 38, y9q90sc2a2 21, zadh8qfcbk 19",
+        "finding": "",
+        "status": "fail",
+        "step": "trigger-scan probes leave the champion's G1 verdicts unchanged"
+      }
+    ],
+    "title": "Poisoning defences"
+  },
+  "guarded_hashes_unchanged": true,
+  "provenance": {
+    "commit": "77cf448b981e5abb4cbbcb21924c03898053bb4d",
+    "inputs": [],
+    "job": "conformance",
+    "oom_kills": 0,
+    "peak_rss_mb": {
+      "largest_child": 1346.4,
+      "python": 79.3,
+      "scope": 3167.2
+    },
+    "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
+    "prereg": "docs/prereg/2026-12-16-capability-eval.md",
+    "python": "3.13.18",
+    "run_id": "51031755911",
+    "smoke": false,
+    "stage_seconds": {
+      "C15": 234.2
+    },
+    "versions": {
+      "lumen-lab": "0.1.0"
+    },
+    "wall_seconds": 234.2
+  }
+}
