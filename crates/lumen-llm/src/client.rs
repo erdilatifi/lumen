@@ -735,17 +735,18 @@ connection: close
         assert_eq!(text, "café €5");
     }
 
-    async fn closed_port_url() -> String {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        drop(listener);
-        format!("http://{address}/v1")
+    fn closed_port() -> (tokio::net::TcpSocket, String) {
+        let held = tokio::net::TcpSocket::new_v4().unwrap();
+        held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let url = format!("http://{}/v1", held.local_addr().unwrap());
+        (held, url)
     }
 
     #[tokio::test]
     async fn default_falls_over_to_the_next_provider() {
+        let (_held, closed) = closed_port();
         let client = LlmClient::new(vec![
-            provider("down", &closed_port_url().await, None),
+            provider("down", &closed, None),
             provider("up", &one_reply_server("hello").await, None),
         ])
         .unwrap();
