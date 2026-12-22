@@ -92,11 +92,13 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 
 ### No model connected
 
-When no provider has its key or a reachable local server, `/v1/query` and `/v1/chat/completions` answer `503` with an `application/problem+json` body before any search, and the MCP `ask_knowledge` tool and `lumen ask` report the same error:
+When no provider has its key and no local server accepts a connection within one second, `/v1/query` and `/v1/chat/completions` answer `503` with an `application/problem+json` body before any search, and the MCP `ask_knowledge` tool and `lumen ask` report the same error:
 
 ```json
 {"type": "/problems/no-model-connected", "title": "Service Unavailable", "status": 503, "detail": "no model connected: add a provider API key to .env or start a local model server, then try again"}
 ```
+
+A provider name that is in no list, whether from the request or the pipeline, answers `400` and names it.
 
 Match on `type`. A `no_llm` collection and `LUMEN_NO_LLM` never get it: their answers are extractive by choice.
 

@@ -829,6 +829,17 @@ async fn a_start_without_settings_says_no_model_is_connected() {
         );
     }
 
+    let typo = json!({ "collection": "docs", "query": question, "provider": "typo" });
+    let (status, problem) = call_json(&engine, "POST", "/v1/query", Some(typo)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .unwrap()
+            .contains("no LLM provider named 'typo'"),
+        "{problem}"
+    );
+
     let named =
         json!({ "collection": "docs", "query": question, "provider": "mock", "stream": false });
     let (generator, _) = generator_of(&engine, named).await;

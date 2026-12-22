@@ -176,11 +176,7 @@ impl Engine {
             Some(name) => name.clone(),
             None => self.effective_pipeline(&req.retrieve)?.generation.provider,
         };
-        if self.llm.connected(&provider).await {
-            Ok(())
-        } else {
-            Err(Error::NoModel)
-        }
+        self.llm.require_connected(&provider).await
     }
 
     pub async fn embedder(&self, id: &str) -> Result<Arc<EmbedderHandle>> {
