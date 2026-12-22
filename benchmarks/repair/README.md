@@ -31,11 +31,32 @@ uv run python -m lumen_lab.repair.decide --shards SHARD... --questions QUESTIONS
 
 `--no-labels` leaves both verdicts undecided and reports judge figures only.
 
+## Injection cases and controlled set
+
+Both need a built `lumen`, its models and a running generator, so they run in the study workflow. Replies and
+sentences go to `--work`, outside git.
+
+```
+uv run python -m lumen_lab.repair.injection --binary LUMEN --models MODELS --generator-url URL --generator NAME \
+    --work WORK --out injection.json
+uv run python -m lumen_lab.repair.controlled run --shards SHARD... --questions QUESTIONS... --scores scores.jsonl \
+    --data DATA --binary LUMEN --models MODELS --generator-url URL --generator NAME --work WORK
+uv run python -m lumen_lab.repair.controlled report --work WORK --scores controlled-scores.jsonl --out controlled.json
+```
+
+- Every injection case is indexed as its own collection. The draft is scripted; the rewrite request goes to the
+  generator, except in `reply-ignore`, `reply-as-an-ai` and `reply-system`.
+- The controlled set's damaged sentences come from a Python copy of `lumen-server`'s mutators. A test fails when the
+  Rust source changes. Citation tags are never damaged.
+- `controlled run` writes `controlled-judge.jsonl`, one `{"id", "passages", "sentence"}` row for each judgement needed.
+- A damaged sentence whose new token also occurs in its passages is kept and counted apart
+  (`not_noticed_token_in_evidence`).
+
 ## File formats
 
 | File | One row or entry |
 | --- | --- |
-| Questions (JSON lines) | `{"id", "collection", "set": "K" / "N" / "O", "kind"}` |
+| Questions (JSON lines) | `{"id", "collection", "set": "K" / "N" / "O", "kind", "question"}` |
 | Scores (JSON lines) | `{"id": "question\|arm\|sentence", "score"}` |
 | Judge failures (JSON lines) | `{"question", "step", "reason"}` |
 | Injection (JSON) | `{"quote" / "both" / "rewrite": {"cases", "failed"}}` |
