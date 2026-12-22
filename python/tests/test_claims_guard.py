@@ -1,7 +1,16 @@
 import json
 from pathlib import Path
 
-from lumen_lab.claims_guard import Repo, audit_rows, check, ledger_evidence, page_numbers, rounds_to
+from lumen_lab.claims_guard import (
+    ADR_URL,
+    Repo,
+    audit_rows,
+    check,
+    ledger_evidence,
+    page_numbers,
+    rounds_to,
+    unindexed_decisions,
+)
 from lumen_lab.paths import ROOT
 
 FILES = frozenset({"benchmarks/results/run.md", "crates/x/tests/api.rs", "docs/page.md"})
@@ -96,6 +105,19 @@ def test_an_unknown_verdict_fails(tmp_path: Path) -> None:
     assert audit_rows(HEADER + row, repo(tmp_path)) == [
         "3: verdict 'probably' is not one of holds, fixed, reworded, unproven-blocked"
     ]
+
+
+def test_a_decision_record_missing_from_the_index_fails(tmp_path: Path) -> None:
+    (tmp_path / "docs" / "adr").mkdir(parents=True)
+    (tmp_path / "docs" / "book" / "src").mkdir(parents=True)
+    (tmp_path / "docs" / "adr" / "0001-one.md").write_text("# 0001. One\n", encoding="utf-8")
+    (tmp_path / "docs" / "adr" / "0002-two.md").write_text("# 0002: Two\n", encoding="utf-8")
+    index = tmp_path / "docs" / "book" / "src" / "decisions.md"
+    index.write_text(f"| 0001 | [One]({ADR_URL}0001-one.md) |\n", encoding="utf-8")
+    missing = f"0002-two.md: the index has no row starting | 0002 | [Two]({ADR_URL}0002-two.md)"
+    assert unindexed_decisions(tmp_path) == [missing]
+    index.write_text(index.read_text(encoding="utf-8") + f"| 0002 | [Two]({ADR_URL}0002-two.md) (proposed) |\n")
+    assert unindexed_decisions(tmp_path) == []
 
 
 def bracket(path: Path) -> tuple[int, range, float]:

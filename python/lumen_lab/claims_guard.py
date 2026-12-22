@@ -13,6 +13,7 @@ LOCATION = re.compile(r"^([\w./-]+\.\w+):(\d+)$")
 OPEN_ITEM = re.compile(r"\bO\d+\b|open item \d+")
 LEDGER_ROW = re.compile(r'^\| <a id="claim-(\d+)"></a>\d+ \|')
 NOT_COMMITTED = "(not committed)"
+ADR_URL = "https://github.com/erdilatifi/lumen/blob/main/docs/adr/"
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,17 @@ def evidenced(number: int, token: str, repo: Repo) -> list[str]:
     return []
 
 
+def unindexed_decisions(root: Path) -> list[str]:
+    index = (root / "docs" / "book" / "src" / "decisions.md").read_text(encoding="utf-8").splitlines()
+    found = []
+    for path in sorted((root / "docs" / "adr").glob("*.md")):
+        number, title = path.read_text(encoding="utf-8").splitlines()[0].removeprefix("# ").split(" ", 1)
+        row = f"| {number.rstrip('.:')} | [{title}]({ADR_URL}{path.name})"
+        if not any(line.startswith(row) for line in index):
+            found.append(f"{path.name}: the index has no row starting {row}")
+    return found
+
+
 def check(root: Path) -> list[str]:
     repo = Repo.at(root)
     ledger = (root / "docs" / "claims-ledger.md").read_text(encoding="utf-8")
@@ -168,4 +180,5 @@ def check(root: Path) -> list[str]:
     found += [f"docs/book/src/limits.md:{f}" for f in page_numbers(limits.read_text(encoding="utf-8"), ledger, repo)]
     audit = (root / "docs" / "claims-audit.md").read_text(encoding="utf-8")
     found += [f"docs/claims-audit.md:{f}" for f in audit_rows(audit, repo)]
+    found += [f"docs/book/src/decisions.md: {f}" for f in unindexed_decisions(root)]
     return found
