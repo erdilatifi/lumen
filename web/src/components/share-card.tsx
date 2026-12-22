@@ -21,16 +21,12 @@ export function ShareCard({
   onConsent: (hash: string, redact: string[]) => Promise<unknown>;
   onWithdraw: () => void;
 }) {
-  const [shown, setShown] = useState(item);
-  const [seen, setSeen] = useState(item);
+  const [draft, setDraft] = useState<ShareItem | null>(null);
+  const shown = draft ?? item;
   const [term, setTerm] = useState("");
-  if (seen !== item) {
-    setSeen(item);
-    setShown(item);
-  }
   const preview = useMutation({
     mutationFn: (redact: string[]) => backend().sharePreview(item.claim_id, { redact }),
-    onSuccess: setShown,
+    onSuccess: setDraft,
   });
   const redact = (value: string) => {
     const next = value.trim();
@@ -40,7 +36,14 @@ export function ShareCard({
   };
   const share = () => {
     const terms = shown.redact;
-    onConsent(shown.content_hash, terms).catch(() => preview.mutate(terms));
+    onConsent(shown.content_hash, terms).then(
+      () => setDraft(null),
+      () => preview.mutate(terms),
+    );
+  };
+  const withdraw = () => {
+    setDraft(null);
+    onWithdraw();
   };
   const found = Object.entries(shown.found);
   const rulesOnly = !shown.redactor.includes("+");
@@ -122,7 +125,7 @@ export function ShareCard({
           </Button>
         )}
         {item.state !== "not_shared" && (
-          <Button variant="outline" onClick={onWithdraw} disabled={busy}>
+          <Button variant="outline" onClick={withdraw} disabled={busy}>
             Withdraw consent
           </Button>
         )}
