@@ -11,7 +11,7 @@ from typing import Any
 
 from lumen_lab import backends, memcap
 from lumen_lab import tier as tier_source
-from lumen_lab.adapter import gate, run, tiers
+from lumen_lab.adapter import gate, preconditions, run, tiers
 from lumen_lab.capeval import tiers as tier_compare
 from lumen_lab.learnsim.data import DEFAULT_SHARDS
 from lumen_lab.learnsim.run import cmd_s7
@@ -131,6 +131,7 @@ def probe_base(
 
 
 def cmd_probe(args: argparse.Namespace) -> None:
+    preconditions.require("probe", "lite")
     specs = tiers.bases()
     seed = args.seed
     if seed is None:
@@ -157,6 +158,7 @@ def cmd_record(args: argparse.Namespace) -> None:
     from lumen_lab.adapter import train
     from lumen_lab.capeval import devtext, tier_arms
 
+    preconditions.require(args.kind, args.tier, args.accel)
     envelope = tier_arms.enforced(args.tier, args.accel)
     devtext.record(Path(args.out), f"hardware tiers {args.kind}, tier {args.tier}: dev verdicts, no text written")
     make = tier_arms.arms if args.kind == "arms" else tier_arms.gates

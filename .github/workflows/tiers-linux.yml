@@ -180,8 +180,27 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  probe:
+  ready:
     if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      gates: ${{ steps.plan.outputs.gates }}
+      probe: ${{ steps.plan.outputs.probe }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: What the recorded preconditions P1 to P3 allow
+        id: plan
+        env:
+          TIERS: ${{ inputs.tiers }}
+          PYTHONPATH: python
+        run: |
+          python3 -m lumen_lab.adapter.preconditions "$TIERS" > "$RUNNER_TEMP/plan"
+          tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/plan"
+
+  probe:
+    needs: ready
+    if: github.event_name == 'workflow_dispatch' && needs.ready.outputs.probe == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -218,7 +237,8 @@ jobs:
           path: benchmarks/results/tiers/
 
   gates:
-    if: github.event_name == 'workflow_dispatch'
+    needs: ready
+    if: github.event_name == 'workflow_dispatch' && needs.ready.outputs.gates == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -298,9 +318,11 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: "1"
         run: |
           [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
+          rehearsal=()
+          [ "$TIER" = lite ] || rehearsal=(--pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors")
           ../benchmarks/tiers/enveloped.sh "$TIER" tier-gates "../benchmarks/results/tiers/gates-$TIER.json" \
             lumen-lab tiers gates --tier "$TIER" --accel none --base "$RUNNER_TEMP/base" \
-            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors" --out ../benchmarks/results/tiers
+            "${rehearsal[@]}" --out ../benchmarks/results/tiers
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -308,6 +330,7 @@ jobs:
           path: benchmarks/results/tiers/
 
   arms-cpu:
+    needs: ready
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -379,13 +402,15 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: "1"
         run: |
           [ -n "$HF_TOKEN" ] || { echo "Add a repository secret HF_TOKEN from an account that accepted the AggreFact terms" >&2; exit 1; }
+          rehearsal=()
+          [ "$TIER" = lite ] || rehearsal=(--pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors")
           out=../benchmarks/results/tiers
           ../benchmarks/tiers/enveloped.sh "$TIER" tier-arm "$out/tier-$TIER.json" \
             lumen-lab tiers arms --tier "$TIER" --accel none --base "$RUNNER_TEMP/base" \
-            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors" --out "$out"
+            "${rehearsal[@]}" --out "$out"
           ../benchmarks/tiers/enveloped.sh "$TIER" tier-arm "$RUNNER_TEMP/repeat/tier-$TIER.json" \
             lumen-lab tiers arms --tier "$TIER" --accel none --base "$RUNNER_TEMP/base" \
-            --pack "$RUNNER_TEMP/pack" --fisher "$RUNNER_TEMP/fisher/fisher.safetensors" --out "$RUNNER_TEMP/repeat"
+            "${rehearsal[@]}" --out "$RUNNER_TEMP/repeat"
           cp "$RUNNER_TEMP/repeat/tier-$TIER.json" "$out/tier-$TIER-repeat.json"
           cat "$RUNNER_TEMP/repeat/reads.jsonl" >> "$out/reads.jsonl"
           { nproc; grep -m1 "model name" /proc/cpuinfo; free -b; } > "$out/tier-$TIER-machine.txt"

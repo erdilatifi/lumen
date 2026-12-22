@@ -3,8 +3,13 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
+
+from lumen_lab.adapter import preconditions
 
 REPOSITORY = "https://github.com/erdilatifi/lumen.git"
 GPU_TIERS = ("workstation", "server")
@@ -51,7 +56,9 @@ pack = next(attached.rglob("rehearsal.json")).parent
 fisher = next(attached.rglob("fisher.safetensors"))
 base = WORK / "base"
 lab("tiers", "fetch-base", "--tier", TIER, "--base", base)
+"""
 
+RECORD = """
 secret = dict(os.environ, HF_HOME=str(WORK / "hf"), HF_HUB_DISABLE_TELEMETRY="1")
 secret[{secret!r}] = UserSecretsClient().get_secret({secret!r})
 common = ["--tier", TIER, "--accel", "cuda", "--base", base, "--pack", pack, "--fisher", fisher, "--lumen", lumen]
@@ -64,18 +71,25 @@ with (OUT / "reads.jsonl").open("ab") as ledger:
 lab("tiers", "gates", *common, "--out", OUT, env=secret)
 """
 
+SMOKE = """
+common = ["--tier", TIER, "--accel", "cuda", "--base", base, "--pack", pack, "--fisher", fisher]
+lab("tiers", "smoke", *common, "--count", 100, "--out", OUT / f"smoke-{{TIER}}-100.json")
+lab("tiers", "smoke", *common, "--count", 4986, "--out", OUT / f"smoke-{{TIER}}-all.json")
+"""
 
-def kernel(commit: str, tier: str) -> str:
+
+def kernel(commit: str, tier: str, smoke: bool = False) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise SystemExit("--commit must be a full 40-character commit hash")
     if tier not in GPU_TIERS:
         raise SystemExit(f"--tier must be one of {', '.join(GPU_TIERS)}")
-    return KERNEL.format(commit=commit, tier=tier, repository=REPOSITORY, secret=SECRET)
+    source = KERNEL + (SMOKE if smoke else RECORD)
+    return source.format(commit=commit, tier=tier, repository=REPOSITORY, secret=SECRET)
 
 
-def write(out: Path, user: str, slug: str, commit: str, tier: str, rehearsal: str) -> None:
+def write(out: Path, user: str, slug: str, commit: str, tier: str, rehearsal: str, smoke: bool = False) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (out / "kernel.py").write_text(kernel(commit, tier), encoding="utf-8", newline="\n")
+    (out / "kernel.py").write_text(kernel(commit, tier, smoke), encoding="utf-8", newline="\n")
     metadata = {
         "id": f"{user}/{slug}",
         "title": slug,
@@ -103,9 +117,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--rehearsal", required=True, help="private dataset <user>/<slug>: the pinned pack and Fisher file"
     )
     parser.add_argument("--out", required=True)
+    parser.add_argument("--smoke", action="store_true", help="P3: time synthetic trainings only, no gated text")
     parser.add_argument("--push", action="store_true", help="call `kaggle kernels push` on the folder")
     args = parser.parse_args(argv)
-    write(Path(args.out), args.user, args.slug, args.commit, args.tier, args.rehearsal)
+    if args.push and not args.smoke:
+        preconditions.require("arms", args.tier, "cuda")
+    write(Path(args.out), args.user, args.slug, args.commit, args.tier, args.rehearsal, args.smoke)
     if args.push:
         program = shutil.which("kaggle")
         if program is None:

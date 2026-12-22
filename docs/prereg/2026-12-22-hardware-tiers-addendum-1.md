@@ -40,7 +40,7 @@ H2 and H3 are the S7 run without a rehearsal pack. That is the run the preregist
 
 ## Still open before a recorded run
 
-- P1: the `lite` arm has not yet reproduced the three H2 numbers. This needs a dispatch of `tiers-linux`.
+- P1: the `lite` arm has not yet reproduced the three H2 numbers. This needs a dispatch of `tiers-linux`, and the arm runs without rehearsal files, as the recorded run did. An exact match is not certain: the labeller cap (commit 6a03672) came after the recorded run and leaves seed 4 with 4,978 trusted labels instead of 4,986. If the numbers differ, P1 is not met, and what follows needs its own addendum.
 - P2: the two-run bit identity of the CPU trainer is not recorded.
 - P3: no smoke run has timed the arms, so the cost cap is not set.
 - P4: the Hugging Face token is not in Kaggle's secret store (owner). The CUDA path and the Kaggle kernel have never run.

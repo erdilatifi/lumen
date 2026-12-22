@@ -78,6 +78,8 @@ def build(
     spec = tiers.bases()[envelope.base]
     rehearsal = s7.Rehearsal(pack, fisher)
     if tier == "lite":
+        if pack or fisher:
+            raise tiers.Refused("the lite record is the S7 head arm as recorded, without rehearsal files")
         adapter_model.fetch_base(folder)
         kind = CudaLite if accel == "cuda" else s7.Learner
         return kind(folder, "head", rehearsal=rehearsal), spec, []

@@ -12,8 +12,10 @@ import yaml
 
 from lumen_lab import backends, memcap
 from lumen_lab import cli as lab_cli
-from lumen_lab.adapter import model, tiercli, tiers
+from lumen_lab.adapter import model, preconditions, tiercli, tiers
+from lumen_lab.capeval import cli as capeval_cli
 from lumen_lab.capeval import devtext, h2h_tiers, tier_arms
+from lumen_lab.learnsim import run as learnsim_run
 from lumen_lab.paths import ROOT
 from lumen_lab.tier import BASES, ENVELOPES, TIERS
 
@@ -89,7 +91,8 @@ def kernel_commands(source: str) -> list[list[str]]:
 
 def parses(parser: argparse.ArgumentParser, command: list[str], tier: str, base: str) -> argparse.Namespace:
     values = {"$TIER": tier, "$BASE": base, "<t>": tier}
-    words = [values.get(w, w) for w in command]
+    files = ["--pack", "pack", "--fisher", "file"]
+    words = [x for w in command for x in (files if w == "${rehearsal[@]}" else [values.get(w, w)])]
     try:
         return parser.parse_args(words)
     except SystemExit:
@@ -127,7 +130,9 @@ def test_every_readme_and_kernel_command_parses(tmp_path: Path) -> None:
     for tier in module.GPU_TIERS:
         commands = kernel_commands(module.kernel("a" * 40, tier))
         assert [c[:2] for c in commands] == [["tiers", "fetch-base"], *[["tiers", "arms"]] * 2, ["tiers", "gates"]]
-        assert all(parses(parser, c, tier, "x").tier == tier for c in commands)
+        smoke = kernel_commands(module.kernel("a" * 40, tier, smoke=True))
+        assert [c[:2] for c in smoke] == [["tiers", "fetch-base"], *[["tiers", "smoke"]] * 2]
+        assert all(parses(parser, c, tier, "x").tier == tier for c in commands + smoke)
     [line] = readme_block("python benchmarks/tiers/kaggle.py ")
     values = {"<40": "a" * 40, "<dir>": str(tmp_path)}
     module.main([values.get(w, w) for w in line.split()[2:] if w not in ("hex>", "--push")])
@@ -183,6 +188,7 @@ def test_the_script_caps_match_the_envelopes() -> None:
 def test_a_run_over_its_limit_is_recorded_as_not_fitting(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(devtext, "record", lambda *a: None)
     monkeypatch.setattr(tier_arms, "enforced", lambda tier, accel: None)
+    monkeypatch.setattr(preconditions, "require", lambda *a: None)
     line = "tiers gates --tier workstation --base b --out".split()
 
     def outcome(error: Exception, accel: str) -> dict[str, str]:
@@ -223,3 +229,116 @@ def test_a_base_with_another_config_is_refused(monkeypatch: pytest.MonkeyPatch, 
     assert all(re.fullmatch(r"[0-9a-f]{64}", s.config_sha256 or "") for s in specs.values())
     with pytest.raises(backends.ExportRefused, match=r"config\.json"):
         tiers.fetch(specs["base"], tmp_path / "base")
+
+
+def holding(path: Path, *names: str) -> Path:
+    record = {"date": "2026-12-22", "evidence": "run 1"}
+    body = {"format": preconditions.FORMAT, "met": {n: record if n in names else None for n in preconditions.GPU_RUN}}
+    path.write_text(json.dumps(body), encoding="utf-8")
+    return path
+
+
+def test_the_committed_preconditions_name_evidence_or_nothing() -> None:
+    assert preconditions.met() <= set(preconditions.GPU_RUN)
+
+
+def test_a_precondition_without_evidence_is_refused(tmp_path: Path) -> None:
+    path = holding(tmp_path / "p.json", "P1")
+    assert preconditions.met(path) == {"P1"}
+    for record in (True, {"date": "2026-12-22"}, {"date": "2026-12-22", "evidence": " "}):
+        body = json.loads(path.read_text(encoding="utf-8"))
+        body["met"]["P2"] = record
+        path.write_text(json.dumps(body), encoding="utf-8")
+        with pytest.raises(SystemExit, match="P2 needs a date and its evidence"):
+            preconditions.met(path)
+    path.write_text(json.dumps({"format": preconditions.FORMAT, "met": {}}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="not a"):
+        preconditions.met(path)
+
+
+def test_only_the_p1_arm_and_the_smoke_run_before_the_preconditions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def refuse(*given: object) -> None:
+        raise AssertionError("a refused run went on")
+
+    monkeypatch.setattr(preconditions, "FILE", holding(tmp_path / "p.json"))
+    for owner, name in ((devtext, "record"), (tier_arms, "enforced"), (tiers, "bases")):
+        monkeypatch.setattr(owner, name, refuse)
+    monkeypatch.setattr(learnsim_run, "LumenCli", lambda *a: None)
+    monkeypatch.setattr(capeval_cli, "find_binary", lambda: "lumen")
+    parser = lab_cli.build_parser()
+    out = ["--out", str(tmp_path / "out")]
+    record = ["--base", "b", *out]
+    refused = [
+        ["tiers", "arms", "--tier", "standard", *record],
+        ["tiers", "arms", "--tier", "lite", "--accel", "cuda", *record],
+        ["tiers", "arms", "--tier", "workstation", "--accel", "cuda", *record],
+        ["tiers", "gates", "--tier", "lite", *record],
+        ["tiers", "run", "--tier", "standard", *record],
+        ["tiers", "probe", *out],
+        ["learnsim", "s7", "--tier", "standard", *record],
+        ["capeval", "adapter", "--tier", "standard", "--shard", "shipped", *out],
+    ]
+    for command in refused:
+        args = parser.parse_args(command)
+        with pytest.raises(SystemExit, match="waits for P1, P2, P3"):
+            args.func(args)
+    args = parser.parse_args(["tiers", "arms", "--tier", "lite", *record])
+    with pytest.raises(AssertionError, match="went on"):
+        args.func(args)
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_dispatch_plan_opens_with_the_evidence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(preconditions, "FILE", holding(tmp_path / "p.json", "P1", "P2"))
+    assert preconditions.plan(["lite"]) == {"gates": False, "probe": False}
+    with pytest.raises(SystemExit, match="arms at standard waits for P3"):
+        preconditions.plan(["lite", "standard"])
+    monkeypatch.setattr(preconditions, "FILE", holding(tmp_path / "p.json", "P1", "P2", "P3"))
+    assert preconditions.plan(["lite", "standard"]) == {"gates": True, "probe": True}
+    assert preconditions.missing("arms", "workstation", "cuda") == ["P4"]
+
+
+def test_every_dispatched_job_waits_for_the_plan() -> None:
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    dispatched = {n: j for n, j in jobs.items() if "workflow_dispatch" in j.get("if", "")}
+    assert set(dispatched) == {"ready", "probe", "gates", "arms-cpu"}
+    for name in ("probe", "gates", "arms-cpu"):
+        assert dispatched[name]["needs"] == "ready"
+    for name in ("probe", "gates"):
+        assert f"needs.ready.outputs.{name} == 'true'" in dispatched[name]["if"]
+    [checkout, step] = dispatched["ready"]["steps"]
+    assert "with" not in checkout and "lumen_lab.adapter.preconditions" in step["run"]
+
+
+def test_a_recorded_kernel_is_not_pushed_before_the_preconditions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = kaggle()
+    pushed: list[list[str]] = []
+    monkeypatch.setattr(module.shutil, "which", lambda name: name)
+    monkeypatch.setattr(module.subprocess, "run", lambda command, check: pushed.append(command))
+    monkeypatch.setattr(preconditions, "FILE", holding(tmp_path / "p.json", "P1", "P2", "P3"))
+    line = ["--user", "u", "--slug", "s", "--commit", "a" * 40, "--tier", "workstation", "--rehearsal", "u/r"]
+    line += ["--out", str(tmp_path / "k"), "--push"]
+    with pytest.raises(SystemExit, match="waits for P4"):
+        module.main(line)
+    assert not pushed and not (tmp_path / "k").exists()
+    module.main([*line, "--smoke"])
+    assert len(pushed) == 1
+    source = (tmp_path / "k" / "kernel.py").read_text(encoding="utf-8")
+    assert "HF_TOKEN" not in source and "get_secret" not in source
+
+
+def test_the_lite_record_takes_no_rehearsal_files(tmp_path: Path) -> None:
+    for given in ((tmp_path, None), (None, tmp_path)):
+        with pytest.raises(tiers.Refused, match="without rehearsal files"):
+            tier_arms.build("lite", "none", tmp_path, *given)
+    for job in ("gates", "arms-cpu"):
+        [script] = [
+            s["run"]
+            for s in yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"][job]["steps"]
+            if "enveloped.sh" in s.get("run", "")
+        ]
+        assert '[ "$TIER" = lite ] || rehearsal=(' in script and script.count("--pack") == 1

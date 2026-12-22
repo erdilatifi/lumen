@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from lumen_lab import memcap
+from lumen_lab.adapter import preconditions
 from lumen_lab.capeval import common, compare, conformance, rivals, verdict
 from lumen_lab.learnsim.cli_runner import find_binary
 from lumen_lab.paths import ROOT
@@ -96,6 +97,8 @@ def cmd(args: argparse.Namespace) -> None:
         from lumen_lab.capeval import h2h_adapter
 
         if args.shard:
+            if args.tier != "lite" and not args.smoke:
+                preconditions.require("adapter", args.tier)
             found = h2h_adapter.shard(args.shard, binary, out, args.smoke, tier=args.tier)
             print(f"adapter shard {args.shard}: {found['status']} {found.get('detail', '')}")
         if args.combine:
