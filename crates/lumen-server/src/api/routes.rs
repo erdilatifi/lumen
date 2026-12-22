@@ -568,7 +568,10 @@ fn claim_rows(e: &Engine, trace: &TraceRecord) -> ApiResult<Vec<ClaimRow>> {
         .claims_for_trace(&trace.id)?
         .into_iter()
         .map(|claim| ClaimRow {
-            calibrated: on.then(|| displayed(fit.as_ref(), &claim).into()),
+            calibrated: on.then(|| match trace.collection_id {
+                Some(_) => displayed(fit.as_ref(), &claim).into(),
+                None => Displayed::Hidden.into(),
+            }),
             claim,
         })
         .collect())

@@ -1228,3 +1228,19 @@ async fn no_chance_supported_appears_while_the_switch_is_off() {
     );
     assert!(learn["scopes"][0].get("display").is_none(), "{learn}");
 }
+
+#[tokio::test]
+async fn a_trace_without_a_collection_never_promises_a_chance_supported() {
+    let dir = tempfile::tempdir().unwrap();
+    let on = displaying(dir.path(), true);
+    let admin = key(&on, "root", Role::Admin);
+    let c = collection(&on);
+    seed(&on, "loose", CLAIM, quiet());
+    collected(&on, &c, "kept", "supported", 0.93);
+    let hidden = Some(json!({ "state": "hidden" }));
+    let waiting = Some(json!({ "state": "not_enough_labels" }));
+    assert_eq!(detail(&on, &admin, "kept").await.1, waiting);
+    assert_eq!(detail(&on, &admin, "loose").await.1, hidden);
+    keep_fit(&on, &c, 1.0, 0.0, "shown");
+    assert_eq!(detail(&on, &admin, "loose").await.1, hidden);
+}
