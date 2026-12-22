@@ -13,6 +13,7 @@ def same(index: int) -> int:
     return index
 
 
+@pytest.mark.skipif(not DESIGN.exists(), reason="the design is kept outside the repository")
 def test_the_design_holds_the_pinned_prototype() -> None:
     engine = quality.Prototype(DESIGN)
     text = "Please ask Tobias Lindqvist about the invoice."
@@ -25,7 +26,8 @@ def test_the_design_holds_the_pinned_prototype() -> None:
 
 def test_a_changed_prototype_is_refused(tmp_path: Path) -> None:
     changed = tmp_path / "design.md"
-    changed.write_text(DESIGN.read_text(encoding="utf-8").replace("STOP=set(", "STOP=set( ", 1), encoding="utf-8")
+    blocks = [f"### `{name}.py`\n\n```python\nSTOP = set()\n```\n" for name in quality.PROTOTYPE]
+    changed.write_text("\n".join(blocks), encoding="utf-8")
     with pytest.raises(ValueError, match="pinned prototype"):
         quality.prototype(changed)
 
