@@ -560,6 +560,51 @@ def cmd_s7(args: argparse.Namespace) -> None:
     print(json.dumps(summary))
 
 
+def cmd_s7b(args: argparse.Namespace) -> None:
+    from lumen_lab.adapter.model import fetch_base
+    from lumen_lab.adapter.train import peak_rss
+    from lumen_lab.learnsim import s7, s7b
+
+    shards = ROOT / args.shards
+    folder = Path(args.base)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    fetch_base(folder)
+    pool = load_pool(shards)
+    learner = s7b.FullLearner(folder)
+    texts = s7b.texts_for(pool, s7.dataset_rows(shards), s7.shard_records(shards), learner.base.tokenizer)
+    items, summary = s7b.run(pool, LumenCli(args.lumen), learner, texts, args.seeds)
+    s7b.save(items, out / "items.jsonl")
+    peak = peak_rss()
+    results = s7b.recompute(s7b.load(out / "items.jsonl"), args.seeds, list(pool), peak)
+    matches = all(
+        abs(results[h]["mean_bacc"][arm] - value) < 1e-9
+        for h, means in summary["mean_bacc"].items()
+        for arm, value in means.items()
+    )
+    windows = [len(t.windows) for t in texts.values()]
+    write(
+        out / "summary.json",
+        {
+            "provenance": provenance(shards),
+            "seeds": args.seeds,
+            "max_tokens": s7b.MAX_TOKENS,
+            "peak_rss_bytes": peak,
+            "memory_limit_bytes": s7b.MEMORY_LIMIT,
+            "claims": len(windows),
+            "windows": sum(windows),
+            "most_windows": max(windows),
+            "unfittable_claims": windows.count(0),
+            "trusted_labels": summary["trusted_labels"],
+            "recomputed_from_items_matches": matches,
+            "s7b": results,
+        },
+    )
+    if not matches:
+        raise SystemExit("the headline recomputed from items.jsonl differs from the run's own means")
+    print(json.dumps({h: results[h]["verdict"] for h in ("h2", "h5")}))
+
+
 PM3_PENDING = {
     "status": "pending",
     "reason": "the B3 blind-review agreement files and b3-label-check sheets are not on this machine or in the "
@@ -581,6 +626,7 @@ def register(sub: Any) -> None:
         ("s5b", cmd_s5b, False),
         ("l2", cmd_l2, False),
         ("s7", cmd_s7, False),
+        ("s7b", cmd_s7b, False),
     )
     for name, func, extra in commands:
         p = inner.add_parser(name)
@@ -598,6 +644,8 @@ def register(sub: Any) -> None:
             p.add_argument("--pack", help="a lumen-rehearsal/1 folder; trains with rehearsal")
             p.add_argument("--fisher", help="the lumen-fisher/1 file computed on that pack")
             p.add_argument("--tier", choices=("lite", "standard", "workstation", "server"), default="lite")
+        if name == "s7b":
+            p.add_argument("--base", required=True, help="folder for the pinned base checker")
         if name in ("check", "s5"):
             p.add_argument("--replicates", type=int, default=100)
         p.set_defaults(func=func)
