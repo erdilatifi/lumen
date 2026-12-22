@@ -71,9 +71,9 @@ fn open_web_app(window: &WebviewWindow, started: Instant) {
             .or_else(|| server::healthy(port).then_some(true))
     });
     let url = Url::parse(&format!("http://127.0.0.1:{port}/"));
-    match (healthy, url) {
-        (Some(true), Ok(url)) if window.navigate(url).is_ok() => {}
-        _ => return app.exit(1),
+    let opened = healthy == Some(true) && url.is_ok_and(|url| window.navigate(url).is_ok());
+    if !opened {
+        return app.exit(1);
     }
     let ready = wait(started, || {
         let url = window.url().ok()?;
