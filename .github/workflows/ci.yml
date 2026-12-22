@@ -79,7 +79,7 @@ jobs:
       - name: Actions are pinned to commits
         run: "! grep -rhE '^ *(- )?uses: [^.]' .github/workflows action.yml | grep -vE '@[0-9a-f]{40}$'"
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.13"

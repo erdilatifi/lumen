@@ -133,7 +133,7 @@ impl KeywordIndex {
             Ok(index) => index,
             Err(_) => Index::create_in_dir(dir, schema)
                 .or_else(|_| Index::open_in_dir(dir))
-                .map_err(unreadable)?,
+                .map_err(err)?,
         };
         index
             .tokenizers()
