@@ -69,4 +69,6 @@ One acceptance cut on the trained head's score, fitted with the true labels of o
 
 The hindsight gain is the best cut chosen on the eval claims themselves, which no learner can know. It has no bar. It is above 1.0 point in 2 of 11 subsets.
 
-What the preregistered rule decides: the recipe-search loss is final for this data, and neither an H8-L3 run nor a search redesign is started. It is a decision rule, not a proof that no recipe could pass. Each fold fits its cut on about half of a subset's eval claims, so the fitted cut is noisy, and a small true gain could be missed.
+What the fail means: a single cut on the adapter score, fitted with true labels, does not move verdicts past the margin on enough subsets. By the preregistered rule, the recipe-search loss is final for this data, and neither an H8-L3 run nor a search redesign is started. It is a decision rule, not a proof that no recipe could pass.
+
+The gate has low power, so a true gain could be missed. Each fold fits its cut on about half of a subset's eval claims (34 to 100), so the fitted cut is noisy. The gate's own power was not computed. For scale, the Stage 7b preregistration puts H2's power for a true 1.0-point gain near 0.10 (estimate).

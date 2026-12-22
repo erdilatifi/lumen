@@ -18,6 +18,9 @@ on:
       - python/tests/test_recipe_gate.py
       - benchmarks/results/recipe/gate-6b.json
       - benchmarks/results/learnsim/linux-s7b/items.jsonl
+      - python/lumen_lab/aggrefact.py
+      - python/lumen_lab/learnsim/data.py
+      - python/lumen_lab/learnsim/l1.py
       - python/lumen_lab/learnsim/pipeline.py
       - crates/lumen-store/src/artefacts/recipes.rs
       - .github/workflows/recipe-linux.yml
