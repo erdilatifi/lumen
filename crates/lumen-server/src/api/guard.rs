@@ -173,7 +173,7 @@ pub async fn guard(
         },
         None => None,
     };
-    let required = engine.config.require_auth || engine.store.active_key_count().unwrap_or(0) > 0;
+    let required = engine.requires_key();
     if let Some(reason) = browser_refusal(request.headers(), request.uri(), required) {
         return ApiError::new(StatusCode::FORBIDDEN, reason).into_response();
     }

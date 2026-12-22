@@ -113,6 +113,20 @@ impl Engine {
         Ok(self.store.collection(&c.id)?.unwrap_or(c))
     }
 
+    pub fn requires_key(&self) -> bool {
+        self.config.require_auth || self.store.active_key_count().unwrap_or(0) > 0
+    }
+
+    pub fn still_admits(&self, caller: &Caller) -> bool {
+        match caller {
+            Caller::Owner => !self.requires_key(),
+            Caller::Key { id, .. } => self
+                .store
+                .api_keys()
+                .is_ok_and(|keys| keys.iter().any(|k| &k.id == id && !k.revoked)),
+        }
+    }
+
     pub fn readable_collections(&self, caller: &Caller) -> Result<Vec<Collection>> {
         Ok(self
             .store

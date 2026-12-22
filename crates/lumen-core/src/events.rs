@@ -330,6 +330,28 @@ impl QueryEvent {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AppEvent {
+    Resync,
+    Job {
+        job_id: String,
+        kind: String,
+        collection_id: Option<String>,
+        status: String,
+        progress: f64,
+    },
+}
+
+impl AppEvent {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Resync => "resync",
+            Self::Job { .. } => "job",
+        }
+    }
+}
+
 pub const PROVISIONAL_PREFIX: &str = "Unverified draft: unsupported sentences are not removed.";
 pub const DEFAULT_ABSTAIN: &str = "No answer: the evidence was too weak.";
 
