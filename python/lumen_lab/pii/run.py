@@ -6,10 +6,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from lumen_lab.pii import corpus, generator, lumen, operate, score
+from lumen_lab.pii import corpus, engine, generator, lumen, operate, score
 from lumen_lab.pii.worker import fingerprint
 
 TAB_TEST_DOCUMENTS = 127
+MAIN = "lumen-main"
+OURS = (MAIN, engine.NAME)
 
 
 def quantile(values: Sequence[float], q: float) -> float:
@@ -62,7 +64,10 @@ def analyse(docs: Sequence[score.Doc], predictions: Sequence[dict[str, Any]]) ->
         if other:
             raise ValueError(f"{name} read other text than is scored in {len(other)} documents, first {other[0]}")
         found = {k: [(s[0], s[1], s[2], s[3]) for s in v["spans"]] for k, v in prediction["docs"].items()}
-        point = operate.operating_point(prepared, found)
+        if name == engine.NAME:
+            point = operate.evaluate(prepared, found, engine.SETTING)
+        else:
+            point = operate.operating_point(prepared, found)
         scores[name] = score.score_all(prepared, point.setting.apply(found))
         systems[name] = (
             score.report(scores[name])
@@ -83,7 +88,7 @@ def analyse(docs: Sequence[score.Doc], predictions: Sequence[dict[str, Any]]) ->
 
 def compare(systems: dict[str, Any], scores: dict[str, list[score.DocScore]]) -> dict[str, Any]:
     rivals = sorted(
-        (n for n in scores if n != "lumen-main"),
+        (n for n in scores if n not in OURS),
         key=lambda n: (systems[n]["reaches_precision_floor"], systems[n]["primary"]),
         reverse=True,
     )
@@ -94,17 +99,28 @@ def compare(systems: dict[str, Any], scores: dict[str, list[score.DocScore]]) ->
         return out
     best = rivals[0]
     out["best_rival"] = best
-    if "lumen-main" in scores:
-        paired = {n: operate.interval(operate.Pair(scores["lumen-main"], scores[n])) for n in rivals}
-        adjusted = operate.holm({n: v["p"] for n, v in paired.items()})
-        out["lumen_minus_rival"] = {n: v | {"holm_p": adjusted[n]} for n, v in paired.items()}
-        out["lumen_main_floor_failures"] = operate.floors(systems["lumen-main"], systems[best], systems["lumen-main"])
+    g_test = round(generator.TEST_DOCUMENTS * (1 - 1 / generator.FOREIGN_EVERY))
+    if MAIN in scores:
+        out["lumen_minus_rival"] = against(scores, MAIN, rivals)
+        out["lumen_main_floor_failures"] = operate.floors(systems[MAIN], systems[best], systems[MAIN])
+    if engine.NAME in scores:
+        out["engine_minus_rival"] = against(scores, engine.NAME, rivals)
+        if MAIN in scores:
+            out["engine_floor_failures"] = operate.floors(systems[engine.NAME], systems[best], systems[MAIN])
+        out["engine_types"] = engine.type_intervals(systems[engine.NAME]["g"]["types"])
+        pair = operate.Pair(scores[engine.NAME], scores[best])
+        out["engine_power"] = {"pair": [engine.NAME, best]} | operate.power(pair, [g_test, TAB_TEST_DOCUMENTS])
     if len(rivals) > 1:
         pair = operate.Pair(scores[best], scores[rivals[1]])
-        g_test = round(generator.TEST_DOCUMENTS * (1 - 1 / generator.FOREIGN_EVERY))
         out["power"] = {"proxy_pair": [best, rivals[1]]} | operate.power(pair, [g_test, TAB_TEST_DOCUMENTS])
         out["power_sensitivity"] = sensitivity(scores, best, rivals[1:4], g_test)
     return out
+
+
+def against(scores: dict[str, list[score.DocScore]], ours: str, rivals: Sequence[str]) -> dict[str, Any]:
+    paired = {n: operate.interval(operate.Pair(scores[ours], scores[n])) for n in rivals}
+    adjusted = operate.holm({n: v["p"] for n, v in paired.items()})
+    return {n: v | {"holm_p": adjusted[n]} for n, v in paired.items()}
 
 
 def half_alone(pair: operate.Pair, index: int) -> operate.Pair:
@@ -162,13 +178,14 @@ def markdown(result: dict[str, Any]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m lumen_lab.pii.run")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("export", "lumen", "score"):
+    for name in ("export", "lumen", "engine", "score"):
         sub = commands.add_parser(name)
         sub.add_argument("--cache", type=Path, required=True)
         sub.add_argument("--documents", type=int, default=generator.VALIDATION_DOCUMENTS)
         sub.add_argument("--tab-documents", type=int)
         sub.add_argument("--out", type=Path, required=True)
-    commands.choices["lumen"].add_argument("--binary", type=Path, required=True)
+    for name in ("lumen", "engine"):
+        commands.choices[name].add_argument("--binary", type=Path, required=True)
     commands.choices["score"].add_argument("--predictions", type=Path, required=True)
     args = parser.parse_args()
     docs = corpus.validation(args.cache, args.documents, args.tab_documents)
@@ -177,6 +194,8 @@ def main() -> None:
         args.out.write_text("".join(json.dumps({"id": d.id, "text": d.text}) + "\n" for d in docs), encoding="utf-8")
     elif args.command == "lumen":
         args.out.write_text(json.dumps(lumen.predict(args.binary, docs)), encoding="utf-8")
+    elif args.command == "engine":
+        args.out.write_text(json.dumps(engine.predict(args.binary, docs)), encoding="utf-8")
     else:
         result = analyse(docs, load(args.predictions))
         args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
