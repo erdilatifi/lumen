@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from lumen_lab import audit, claimaudit, revbench, spanaudit
+from lumen_lab.repair.sheet import VALUES as REPAIR_ANSWERS
 
 OPTIONS: dict[str, list[str]] = {
     name: list(values)
@@ -18,6 +19,8 @@ OPTIONS: dict[str, list[str]] = {
         **spanaudit.FIELDS,
         **claimaudit.FIELDS,
         "class": revbench.CLASSES,
+        "supported": REPAIR_ANSWERS,
+        "helpful": REPAIR_ANSWERS,
     }.items()
 }
 ITEM_HEADING = re.compile(r"^## ([A-Z]\d+)\s*$", re.MULTILINE)
