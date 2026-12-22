@@ -309,7 +309,7 @@ mod tests {
         fs::create_dir(&again).unwrap();
         fs::copy(&copies_of(&path)[0], again.join("lumen.db")).unwrap();
         let store = Store::open(&again.join("lumen.db")).unwrap();
-        assert_eq!(store.list_collections().unwrap().len(), 2);
+        assert_eq!(store.collections().unwrap().len(), 2);
     }
 
     #[test]
@@ -554,7 +554,7 @@ mod tests {
                 assert_eq!(dump(&copy), before, "step {stop}");
             }
             let store = Store::open(&path).unwrap();
-            assert_eq!(store.list_collections().unwrap().len(), 2);
+            assert_eq!(store.collections().unwrap().len(), 2);
             assert_eq!(version_of(&path), LATEST);
         }
     }
