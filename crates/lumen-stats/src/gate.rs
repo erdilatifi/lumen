@@ -10,7 +10,7 @@ pub const HOLDOUT_MIN: usize = 100;
 pub const NOISE_FLOOR: f64 = 0.055;
 pub const NOISE_STRESS: f64 = 0.15;
 
-fn mix(state: &mut u64) -> u64 {
+pub(crate) fn mix(state: &mut u64) -> u64 {
     *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
     let mut z = *state;
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

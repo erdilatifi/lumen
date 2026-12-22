@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from lumen_lab.capeval import common, conformance, stats
+from lumen_lab.capeval import common, conformance, h2h_tiers, stats
 from lumen_lab.paths import ROOT
 
 EFFICACY = "benchmarks/capeval/efficacy.json"
@@ -281,7 +281,7 @@ def header(directory: Path, found: Mapping[str, Any], unchanged: bool | None) ->
 
 def headline(words: Sequence[str], efficacy: Mapping[str, Any], judged: Mapping[str, Mapping[str, Any]]) -> list[str]:
     built = sum(w in (REACHED, NOT_SHOWN) for w in words)
-    statuses = [e["status"] for e in efficacy.values()]
+    statuses = [e["status"] for name, e in efficacy.items() if not name.startswith("HT")]
     outcomes = [row["word"] for row in judged.values()]
     return [
         f"Design built: {built} of {len(words)} capabilities pass every conformance check; "
@@ -357,6 +357,9 @@ def render(directory: Path) -> str:
         "## What this cannot show\n\n" + "\n".join(f"- {line}" for line in LIMITS),
         "## Reading\n\n" + " ".join(reading(words, found, judged)),
     ]
+    if (directory / h2h_tiers.RESULT).is_file():
+        rows = h2h_tiers.table(common.read_json(directory / h2h_tiers.RESULT))
+        sections.insert(4, "## Hardware tiers\n\n" + "\n".join(rows))
     return "\n\n".join(sections) + "\n"
 
 

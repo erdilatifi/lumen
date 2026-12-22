@@ -13,6 +13,7 @@ serde_yaml_ng.workspace = true
 sha2.workspace = true
 hex.workspace = true
 thiserror.workspace = true
+unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
 utoipa.workspace = true
 
