@@ -15,6 +15,12 @@ on:
     paths:
       - python/lumen_lab/recipe/**
       - python/tests/test_recipe.py
+      - python/tests/test_recipe_gate.py
+      - benchmarks/results/recipe/gate-6b.json
+      - benchmarks/results/learnsim/linux-s7b/items.jsonl
+      - python/lumen_lab/aggrefact.py
+      - python/lumen_lab/learnsim/data.py
+      - python/lumen_lab/learnsim/l1.py
       - python/lumen_lab/learnsim/pipeline.py
       - crates/lumen-store/src/artefacts/recipes.rs
       - .github/workflows/recipe-linux.yml
@@ -43,19 +49,24 @@ jobs:
       - name: Lint and types
         working-directory: python
         run: |
-          uv run ruff check lumen_lab/recipe tests/test_recipe.py
-          uv run ruff format --check lumen_lab/recipe tests/test_recipe.py
-          uv run mypy lumen_lab/recipe tests/test_recipe.py
+          uv run ruff check lumen_lab/recipe tests/test_recipe.py tests/test_recipe_gate.py
+          uv run ruff format --check lumen_lab/recipe tests/test_recipe.py tests/test_recipe_gate.py
+          uv run mypy lumen_lab/recipe tests/test_recipe.py tests/test_recipe_gate.py
       - name: Recipe tests with the built binary
         working-directory: python
         env:
           LUMEN_BIN: ${{ github.workspace }}/target/release/lumen
-        run: uv run pytest -q tests/test_recipe.py
+        run: uv run pytest -q tests/test_recipe.py tests/test_recipe_gate.py
       - name: Headroom of the acceptance cut
         working-directory: python
         run: |
           uv run lumen-lab recipe headroom
           git diff --exit-code ../benchmarks/results/recipe/headroom.json
+      - name: Gate G-R1, headroom of the adapter score
+        working-directory: python
+        run: |
+          uv run lumen-lab recipe gate
+          git diff --exit-code ../benchmarks/results/recipe/gate-6b.json
       - name: Experiment config
         if: github.event_name == 'workflow_dispatch'
         env:
