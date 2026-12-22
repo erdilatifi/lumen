@@ -65,7 +65,7 @@ def read_dev(token: str | None) -> list[dict[str, Any]]:
 
 
 def log_read(path: Path = READS) -> None:
-    entry = {"at": int(time.time()), "tier": "dev", "purpose": "stage 4: judge error", "candidate": None}
+    entry = {"at": time.strftime("%Y-%m-%d", time.gmtime()), "tier": "dev", "purpose": "stage 4: judge error", "candidate": None}
     entry |= {"milestone": "stage-4", "run": os.environ.get("GITHUB_RUN_ID", "local")}
     with path.open("a", encoding="utf-8", newline="\n") as sink:
         sink.write(json.dumps(entry) + "\n")

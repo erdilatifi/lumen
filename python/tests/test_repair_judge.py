@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -90,6 +91,7 @@ def test_a_read_of_the_judge_error_is_logged(tmp_path: Path) -> None:
     judge_error.log_read(log)
     entry = json.loads(log.read_text(encoding="utf-8"))
     assert (entry["tier"], entry["milestone"]) == ("dev", "stage-4")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", entry["at"])
 
 
 class Server:
