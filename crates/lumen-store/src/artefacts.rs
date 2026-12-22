@@ -963,7 +963,7 @@ impl Store {
                     .collect(),
                 alarms,
                 memory: self.memory_gate(scope)?,
-                display: self.display_status(scope)?,
+                display: self.display_status(scope, now)?,
             });
         }
         if scopes.is_empty() {

@@ -185,7 +185,7 @@ impl Displayed {
 }
 
 impl Store {
-    pub(super) fn display_status(&self, scope: &str) -> Result<Option<DisplayStatus>> {
+    pub(super) fn display_status(&self, scope: &str, now: i64) -> Result<Option<DisplayStatus>> {
         let Some(collection) = scope.strip_prefix("collection:") else {
             return Ok(None);
         };
@@ -193,7 +193,7 @@ impl Store {
             return Ok(None);
         };
         let since = self.last_alarm(scope)?;
-        let found = self.display_labels(collection, &checker, since)?;
+        let found = self.display_labels(collection, &checker, since, now)?;
         let (labels, waiting) = (found.trusted.len(), found.waiting);
         let fit = self
             .display_fit(collection)?
@@ -247,7 +247,9 @@ impl Store {
             Some(fit) => Some(fit),
             None => self.restore_display(scope, &checker, since, now)?,
         };
-        let labels = self.display_labels(collection, &checker, since)?.trusted;
+        let labels = self
+            .display_labels(collection, &checker, since, now)?
+            .trusted;
         let Some(reached) = due(labels.len(), live.map(|f| f.look)) else {
             return Ok(());
         };
@@ -418,6 +420,7 @@ impl Store {
         collection: &str,
         checker: &Checker,
         since: Option<i64>,
+        now: i64,
     ) -> Result<Labels> {
         let conn = self.read();
         let mut stmt = conn
@@ -431,11 +434,13 @@ impl Store {
                  WHERE c.collection_id = ?1 AND c.backend = ?2
                    AND ((l.status = 'trusted' AND l.supported IS NOT NULL)
                      OR l.status IN ('needs_second_label', 'adjudicate'))
+                   AND coalesce((SELECT min(j.created_at) FROM judgements j WHERE j.claim_id = c.id),
+                            c.created_at) <= ?3
                  ORDER BY labelled_at, c.created_at, c.id",
             )
             .map_err(db)?;
         let mut rows = stmt
-            .query(params![collection, checker.backend])
+            .query(params![collection, checker.backend, now])
             .map_err(db)?;
         let mut labels = Labels::default();
         while let Some(r) = rows.next().map_err(db)? {

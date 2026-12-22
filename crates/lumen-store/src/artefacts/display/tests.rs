@@ -322,6 +322,31 @@ fn a_label_deleted_while_a_refresh_runs_leaves_no_fit_behind() -> Result<()> {
 }
 
 #[test]
+fn a_label_given_after_the_refresh_began_waits_for_the_next_one() -> Result<()> {
+    let (_dir, s) = store();
+    underrated(&s, 1..=60);
+    let late = s.claims_for_trace("trace-10")?.remove(0).id;
+    s.write()
+        .execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+            [],
+        )
+        .unwrap();
+    s.write()
+        .execute(
+            "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+             VALUES ('j', ?1, 'r', 'supported', 'human', 'blind', 'audit', '{}', ?2)",
+            params![late, NOW + 1],
+        )
+        .unwrap();
+    let first = fit(&s, NOW).unwrap();
+    assert_eq!(first.labels, 59);
+    s.forget_trace("trace-10", NOW + 2)?.unwrap();
+    assert_eq!(s.display_fit("c")?, Some(first));
+    Ok(())
+}
+
+#[test]
 fn a_fit_withdrawn_before_an_alarm_does_not_return_after_it() -> Result<()> {
     let (_dir, s) = store();
     underrated(&s, 1..=60);
