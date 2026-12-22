@@ -22,7 +22,7 @@ There are two parts. **Part K** needs no key: an open-weight model on free runne
 | U | unseen claims from HAGRID, FaithDial and VitaminC | K3 |
 | Floors | swapped-fact claims, human-checked claims, RAGTruth QA fit | K4, read only by the scoring workflow |
 
-The dev split is the one in `benchmarks/aggrefact/keep.py` (60% per subset, seed 0). Local scores are those of the shard run 48291373993, `lumen@3dbf54a`. dev-B has been used for earlier choices about the local checker. That can only flatter the local side. A judge model may have seen these public texts in training, which dev-B cannot rule out. This is one reason for set U.
+The dev split is the one in `benchmarks/aggrefact/keep.py` (60% per subset, seed 0). Local scores are those of the shard run 48291373993, `lumen@3dbf54a`. dev-B has been used for earlier choices about the local checker. That can only flatter the local side. A judge model may have seen these public texts in training, which dev-B cannot rule out. Set U cannot rule it out either: its sources are public too, but no choice in this project was made on it.
 
 **Set U.** Sources, revisions, files, row rules, labels and groups are those of `2026-12-22-display-probability.md` and its addendum 1. Stage 5 takes whole groups in a shuffled order until 3,000 claims. Set U continues in the same order with the first group Stage 5 did not take, and adds whole groups until the next one would pass 1,000 claims. No claim or group is shared with Stage 5. A source counts if it then has at least 300 claims, 50 of each class and 50 groups. If fewer than two sources count, K3 is "not tested". The local checker at the frozen commit scores set U in the scored run.
 
@@ -32,7 +32,7 @@ No test or lock split is read in Part K. Only scores, verdicts, labels, hashes a
 
 - **Local:** the default checker alone.
 - **Judge second look:** the local result outside the band; inside it, the judge's result under the rules of the design (sections 2 to 4: redacted text, one call, quote rule, typed check).
-- **MiniCheck second look:** the same with `lytang/MiniCheck-Flan-T5-Large` (MIT) in place of the judge, on unredacted text, as it runs locally.
+- **MiniCheck second look:** the same with `lytang/MiniCheck-Flan-T5-Large` (MIT, revision `96eafd01cee2d16cf81aaa2fb226b14f422a37b3`, `pytorch_model.bin` SHA-256 `41291881e13c6235ed47149cec903bee9493e45d9d7325587a9fa2e266c526c0`) in place of the judge, on unredacted text, as it runs locally.
 - **Judge alone:** the judge on every dev-B claim. For information.
 
 Judge candidates for Part K, both Apache-2.0, run with `llama-server` on free GitHub runners:

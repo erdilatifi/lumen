@@ -13,7 +13,7 @@ Numbers marked **(estimate)** come from an uncommitted script on the 9,585 dev c
 | Judge as a checker | `LlmJudge` in `crates/lumen-models/src/judge.rs`, set up by a `judge.json` file. Returns scores only: no verdict, quote or reason |
 | Second look at unsure claims | `high` assurance re-checks scores in a band, default `[0.3, 0.9)` (`crates/lumen-verify/src/check.rs`) |
 | LLM client | Policy check, retries, breaker, 512-entry memory cache. No token count, price or spend limit |
-| Redaction | `rules-1` in `crates/lumen-server/src/redaction`, used by the share card |
+| Redaction | `rules-2` in `crates/lumen-server/src/redaction`, used by the share card |
 | Judge measuring tool | `benchmarks/aggrefact/judge_tier.py`: dry run by default, spend cap, resumable ledger. Gemini only |
 
 ### Problems to fix first
@@ -80,11 +80,11 @@ Claims decided without a model, such as exact quotes, are never sent. Claims out
 
 ### 3. Redaction before sending
 
-Claim, question and passages are redacted together with `rules-1`, plus the user's own hidden terms. If a text cannot be checked by the rules, the claim is not sent.
+Claim, question and passages are redacted together with `rules-2`, plus the user's own hidden terms. If a text cannot be checked by the rules, the claim is not sent.
 
 **Numbered markers.** Today every email becomes `[EMAIL]`. If a claim names one address and the source another, both look the same and the judge would answer "supported". For the judge, equal values get the same number and different values different ones: `[EMAIL-1]`, `[EMAIL-2]`. The table that links markers to values never leaves the machine. In addition, a masked value in the claim that is not among the masked values of the sent passages can never end as `supported`.
 
-**What redaction does not do.** `rules-1` finds names only next to cues such as "patient:". Other names, and facts that identify someone, can remain. Stage 3 tested name taggers and none passed. The consent screen says this in plain words and shows the exact text. A user who cannot accept it should use a judge on their own machine.
+**What redaction does not do.** `rules-2` finds names only next to cues such as "patient:". Other names, and facts that identify someone, can remain. Stage 3 tested name taggers and none passed. The consent screen says this in plain words and shows the exact text. A user who cannot accept it should use a judge on their own machine.
 
 Ordinary numbers and dates are not masked, so the judge can check them. Redaction of a judge on the same machine is off by default, since nothing leaves it.
 
