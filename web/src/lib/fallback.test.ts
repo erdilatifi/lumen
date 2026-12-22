@@ -3,7 +3,7 @@ import { fallbackHint, hintParts } from "./fallback";
 
 describe("fallbackHint", () => {
   it("says how to add an LLM when none answered", () => {
-    expect(fallbackHint("extractive (provider unavailable)")).toContain("lumen mock-llm");
+    expect(fallbackHint("extractive (provider unavailable)")).toContain("local model server");
   });
 
   it("points a local only collection at Settings", () => {
