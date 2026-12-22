@@ -211,6 +211,45 @@ fn a_value_beside_a_timestamp_is_hidden() {
 }
 
 #[test]
+fn a_value_after_a_comma_is_hidden() {
+    for (text, value) in [
+        ("id,44171234,joined", "44171234"),
+        ("7,44171234,joined", "44171234"),
+        ("a,b,4417 1234,c", "4417 1234"),
+        ("row,441-71234", "441-71234"),
+        ("3,441-7123,open", "441-7123"),
+        ("3,(441) 7123,open", "(441) 7123"),
+        ("x,+44171234", "+44171234"),
+        ("1,200 44171234", "44171234"),
+        ("x,\u{200b}44171234,y", "44171234"),
+    ] {
+        let found: Vec<String> = kinds(text).into_iter().map(|(v, _)| v).collect();
+        assert_eq!(found, [value], "{text}");
+    }
+}
+
+#[test]
+fn grouped_numbers_after_a_comma_stay_readable() {
+    for text in [
+        "Sales reached 1,200,000 units.",
+        "Sales reached 12,345,678,901 units.",
+        "The mean was 1,234.5678901 units.",
+        "It rose from 1,200 1400 times.",
+        "It rose from 1,200,000 - 1,400,000 units.",
+        "It rose from 1,200,000-1,400,000 units.",
+        "It rose from 1,200 - 1400 units.",
+        "Payment of €1,250,000.00 was made.",
+        "Payment of 1,250,000.00 EUR was made.",
+        "The total was 12,34,56,789 rupees.",
+        "Rows 1,2,3,4,5,6,7,8 were kept.",
+        "2026-10-21 14:05:09,123 server ready",
+        "opened,2026-10-21,closed",
+    ] {
+        assert_eq!(kinds(text), [], "{text}");
+    }
+}
+
+#[test]
 fn a_long_run_of_numbers_is_hidden_to_its_end() {
     for text in [
         "5551234567890(4111-1111-1111-1111 ok",
