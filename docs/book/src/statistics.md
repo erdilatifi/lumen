@@ -114,6 +114,35 @@ Until the first look the claim shows "not enough labels yet". After a look that 
 
 **Limits.** Labelled claims that still wait for a second reviewer or a decision are not in the fit, and they are probably the harder ones, so the chance can be somewhat too confident. The learning panel shows how many are waiting. A collection that changes slowly keeps its old fit until the next look or an alarm. Its reliability table is made from the labels the fit used, so it looks better than new claims would. The values `display_alpha`, `display_beta` and `prevalence` in calibration records belong to an earlier recipe and are not shown anywhere.
 
+## Certifying what was not read
+
+`lumen_stats::corpus` is for a different statement: no passage in the whole corpus contradicts this claim, although only a few passages were read. It is a library. The engine and the command line do not use it yet, and it has not been measured on real data (`docs/prereg/2026-12-22-corpus-certificate.md`).
+
+**What it claims.** Among answers in which at least one claim is certified, the share with a certified claim that some passage of the corpus contradicts is at most α, with probability at least 1 − δ over the labelled sample and the review controls. It is a rate over answers, not a promise about one claim.
+
+**How a claim is read.**
+
+1. Every passage of the corpus gets a similarity score for the claim. `standardize` centres the scores on their median and divides them by their scaled median absolute deviation, so ordinary passages are roughly standard normal.
+2. A `Model` assumes that a contradicting passage scores like a normal variable with mean μ and deviation 1, and that a share π of claims has one. Both come from a pilot set. From this, `reading` gives the order to read in, which is score order, and after each read without a flag the chance that an unread passage contradicts the claim.
+3. The assurance of a claim is 1 minus that chance after the passages that were read before the checker's first flag, at most the budget.
+4. `check` reads until the assurance reaches the certified threshold. It returns `Contradicted` at the first flag, `Certified` when it gets there, and `Undetermined`, without reading, when the budget cannot reach it. When the scores alone already put the chance low enough, it returns `Certified` with no read.
+
+The model only ranks claims. The guarantee does not rest on it: a poor model certifies less often. The threshold is chosen by the same `certify` as above, with the assurance in place of the support score and "the corpus contradicts this claim" in place of the reviewer's flag. A review control is then a claim with a planted contradiction, and a miss is a reviewer who does not find it.
+
+**What calibration needs.**
+
+- A pilot set, used to fit the model and to choose the grid (`pilot_grid`), and a separate labelled sample.
+- The checker's real verdicts, false flags included, for both. `calibration_sentence` takes them.
+- For every labelled claim, the truth about the whole corpus, not only about the passages that were read.
+
+The last point is the hard one. On a large corpus a reviewer cannot establish that no passage contradicts a claim. Planted contradictions give a known truth, but then the certificate is about contradictions of the planted kind.
+
+**When it stops holding.** The certificate belongs to one corpus snapshot, retriever, checker, budget and model, and to claims like the calibration claims. Adding or changing passages voids it. Nothing checks this yet.
+
+**Read it next to the base rate.** If fewer than α of all claims are contradicted, a certificate can pass although reading added nothing.
+
+**How far it was checked.** `cargo test -p lumen-stats --test corpus` simulates corpora of 300 passages with hidden contradictions, checker misses and false flags, and counts the runs whose certified threshold has a true risk above α. In each of the four settings that share must stay at or below δ. These are constructed data.
+
 ## Why a collection's cut can only tighten
 
 Learning can move a collection's cut above the global cut. It cannot move it below. A looser cut needs a certificate that the error rate is at most 5%, and the gate first adds 0.055 to the measured rate, a charge for errors in the labels themselves. The charge alone is above 0.05, so no number of labels is enough. This is intended.
