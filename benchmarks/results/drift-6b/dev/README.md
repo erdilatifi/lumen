@@ -1,6 +1,6 @@
 # Drift 6b, dev check
 
-**Dev-only.** This run uses development seeds that were already used to choose the design. It is a check that the committed code reproduces the design work, not evidence for any claim. The scored run has not been made.
+**Dev-only.** This run uses the development seeds of replication 0 in the preregistration's power table; the design was chosen earlier, on seeds 77001 to 77007. It is a check that the committed code reproduces the design work, not evidence for any claim. The scored run has not been made.
 
 - Preregistration: [2026-12-22-drift-monitor-6b.md](../../../../docs/prereg/2026-12-22-drift-monitor-6b.md)
 - Plan: [2026-12-22-stage-6b-design.md](../../../../docs/plans/2026-12-22-stage-6b-design.md), section 3.4, step 2
