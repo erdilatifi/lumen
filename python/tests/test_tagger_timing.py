@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from lumen_lab.pii import export_tagger, tagger_quality
+from lumen_lab.pii import export_tagger, tagger, tagger_quality
 from lumen_lab.pii import tagger_timing as timing
 from lumen_lab.pii.worker import fingerprint
 
@@ -48,11 +48,14 @@ def test_other_documents_are_refused(tmp_path: Path) -> None:
 
 
 class Laptop:
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, outcomes: list[Any]) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, out: Path, outcomes: list[Any]) -> None:
         self.outcomes = outcomes
         self.threads: list[int] = []
         self.decided_before: list[bool] = []
-        monkeypatch.setattr(timing, "machine", lambda: timing.Machine("AMD Ryzen 7 5700U", "test", "0"))
+        monkeypatch.setattr(timing, "machine", lambda: timing.Machine("AMD Ryzen 7 5700U", "test"))
+        monkeypatch.setattr(timing, "software", dict)
+        monkeypatch.setattr(timing, "files", lambda folder: {})
+        monkeypatch.setattr(timing, "OUT", out)
         monkeypatch.setattr("lumen_lab.pii.tagger_timing.subprocess.run", self.run)
 
     def run(self, command: list[str], check: bool) -> Any:
@@ -70,8 +73,10 @@ class Laptop:
 def test_the_product_pass_runs_after_the_decision_and_cannot_change_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    laptop = Laptop(monkeypatch, [row(500.0), "crash", row(1.0, valid=False), row(450.0), row(460.0), row(100.0)])
-    timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+    laptop = Laptop(
+        monkeypatch, tmp_path, [row(500.0), "crash", row(1.0, valid=False), row(450.0), row(460.0), row(100.0)]
+    )
+    timing.run_all(tmp_path, tmp_path, tmp_path)
     result = json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))
     assert (result["passes"], result["median_p95"]) == (False, 460.0)
     assert (result["started"], result["void"], result["without_figures"]) == (5, 1, 1)
@@ -79,16 +84,16 @@ def test_the_product_pass_runs_after_the_decision_and_cannot_change_it(
     assert laptop.decided_before == [False] * 5 + [True]
     assert json.loads((tmp_path / "product.json").read_text(encoding="utf-8"))["decides"] is False
     with pytest.raises(SystemExit, match="timed already"):
-        timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+        timing.run_all(tmp_path, tmp_path, tmp_path)
 
 
 def test_a_noisy_machine_uses_no_attempt_and_the_run_continues(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    Laptop(monkeypatch, [row(300.0), "noisy"])
+    Laptop(monkeypatch, tmp_path, [row(300.0), "noisy"])
     with pytest.raises(SystemExit, match="no pass was started"):
-        timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+        timing.run_all(tmp_path, tmp_path, tmp_path)
     assert not (tmp_path / "timing.json").exists()
-    laptop = Laptop(monkeypatch, [row(310.0), row(320.0), row(200.0, valid=False), row(210.0, valid=False)])
-    timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+    laptop = Laptop(monkeypatch, tmp_path, [row(310.0), row(320.0), row(200.0, valid=False), row(210.0, valid=False)])
+    timing.run_all(tmp_path, tmp_path, tmp_path)
     assert laptop.threads == [2, 2, 5, 5]
     assert json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))["started"] == 3
 
@@ -96,9 +101,9 @@ def test_a_noisy_machine_uses_no_attempt_and_the_run_continues(monkeypatch: pyte
 def test_six_started_passes_without_three_valid_ones_give_no_result(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    laptop = Laptop(monkeypatch, [row(300.0), row(300.0), "crash", "crash", "crash", "crash", row(1.0)])
+    laptop = Laptop(monkeypatch, tmp_path, [row(300.0), row(300.0), "crash", "crash", "crash", "crash", row(1.0)])
     with pytest.raises(SystemExit, match="no result"):
-        timing.run_all(tmp_path, tmp_path, tmp_path, tmp_path)
+        timing.run_all(tmp_path, tmp_path, tmp_path)
     assert json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))["passes"] is None
     assert laptop.threads == [2] * 6
 
@@ -134,7 +139,8 @@ def test_waiting_comes_before_loading_and_validity_before_any_time(
 
     clocks = iter([timing.Clock(0, 0, 0.0), timing.Clock(50, 100, 0.0)])
     monkeypatch.setattr(timing, "SPANS_SHA256", hashlib.sha256((tmp_path / "spans.json").read_bytes()).hexdigest())
-    monkeypatch.setattr(timing, "TARGET_SHA256", hashlib.sha256(b"model").hexdigest())
+    monkeypatch.setattr(timing, "FILES", {"model.onnx": hashlib.sha256(b"model").hexdigest()})
+    monkeypatch.setattr(timing, "software", dict)
     monkeypatch.setattr(timing, "windows", lambda: SimpleNamespace(SetThreadExecutionState=lambda flags: 1))
     monkeypatch.setattr(timing, "wait_until_quiet", quiet)
     monkeypatch.setattr(timing, "read_docs", read_docs)
@@ -160,7 +166,49 @@ def test_the_pinned_values_are_those_of_the_plan_and_the_exporter() -> None:
     assert timing.TARGET == tagger_quality.TARGET
     assert timing.TARGET_SHA256 == tagger_quality.TARGET_SHA256
     assert timing.SPANS_SHA256 == tagger_quality.SPANS_SHA256
+    upstream = export_tagger.CANDIDATES["ettin-68m"].files
+    assert {
+        "model.onnx": timing.TARGET_SHA256,
+        "tokenizer.json": upstream["tokenizer.json"],
+        "config.json": upstream["config.json"],
+    } == timing.FILES
+    lock = (Path(timing.__file__).parents[2] / "uv.lock").read_text(encoding="utf-8")
+    for name, version in timing.SOFTWARE.items():
+        assert f'name = "{name}"\nversion = "{version}"\n' in lock.replace("\r\n", "\n")
     assert export_tagger.LIMITS["p95_ms_per_1000_chars"] == timing.LIMIT
+
+
+@pytest.mark.parametrize("name", ["model.onnx", "tokenizer.json", "config.json"])
+def test_every_file_the_tagger_reads_is_checked(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str) -> None:
+    assert tuple(timing.FILES) == tagger.FILES
+    right = {n: hashlib.sha256(n.encode()).hexdigest() for n in timing.FILES}
+    for file in right:
+        (tmp_path / file).write_bytes(file.encode())
+    monkeypatch.setattr(timing, "FILES", right)
+    assert timing.files(tmp_path) == right
+    (tmp_path / name).write_bytes(b"other")
+    with pytest.raises(SystemExit, match=name):
+        timing.files(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["onnxruntime", "tokenizers"])
+def test_another_version_is_refused(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    found = dict(timing.SOFTWARE)
+    monkeypatch.setattr("importlib.metadata.version", found.__getitem__)
+    assert timing.software() == timing.SOFTWARE
+    found[name] = "0"
+    with pytest.raises(SystemExit, match="the rule fixes"):
+        timing.software()
+
+
+@pytest.mark.parametrize("stage", ["run", "pass"])
+def test_another_output_folder_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stage: str) -> None:
+    common = [f"--{part}={tmp_path}" for part in ("folder", "docs", "spans")]
+    monkeypatch.setattr(sys, "argv", ["timing", stage, *common, f"--out={tmp_path / 'counted-1.json'}"])
+    with pytest.raises(SystemExit) as stopped:
+        timing.main()
+    assert stopped.value.code == 2
+    assert timing.OUT.parts[-5:] == ("benchmarks", "results", "pii", "tagger", "ettin-timing")
 
 
 def test_validity_reads_load_and_power_only() -> None:

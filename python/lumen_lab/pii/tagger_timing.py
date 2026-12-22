@@ -15,6 +15,13 @@ from typing import Any
 
 TARGET = "ettin-68m-blocks"
 TARGET_SHA256 = "4d37d061c91fd7584187dea30a023dbeb1f28d00d9460a7a10dfe16a38be629e"
+FILES = {
+    "model.onnx": TARGET_SHA256,
+    "tokenizer.json": "c7a995f78d60cc3c253902f4b5becfe2f9d0b44f78e6e2f81a343a0cb71789e6",
+    "config.json": "7706ce97e86e93bba7718591de4d2fc9e78cfcbc72eb98ddfdbce83fcf638150",
+}
+SOFTWARE = {"onnxruntime": "1.32.0", "tokenizers": "0.23.3"}
+OUT = Path(__file__).resolve().parents[3] / "benchmarks" / "results" / "pii" / "tagger" / "ettin-timing"
 SPANS_SHA256 = "07a4aeae16ae23df1d56a0c4d20dd136f468fad1a6ebec7952d310d7d02ef4c3"
 PROCESSOR = "AMD Ryzen 7 5700U"
 THREADS = 2
@@ -132,6 +139,22 @@ def save(path: Path, result: Mapping[str, Any]) -> None:
     part.replace(path)
 
 
+def software() -> dict[str, str]:
+    version = importlib.import_module("importlib.metadata").version
+    found = {name: str(version(name)) for name in SOFTWARE}
+    if found != SOFTWARE:
+        raise SystemExit(f"the rule fixes {SOFTWARE}, this is {found}")
+    return found
+
+
+def files(folder: Path) -> dict[str, str]:
+    found = {name: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in FILES}
+    wrong = [name for name in FILES if found[name] != FILES[name]]
+    if wrong:
+        raise SystemExit(f"not the build under test: {', '.join(wrong)}")
+    return found
+
+
 def one_pass(folder: Path, docs: Path, spans: Path, out: Path, threads: int) -> None:
     windows().SetThreadExecutionState(0x80000001)
     quiet = wait_until_quiet()
@@ -140,8 +163,7 @@ def one_pass(folder: Path, docs: Path, spans: Path, out: Path, threads: int) -> 
     raw = spans.read_bytes()
     if hashlib.sha256(raw).hexdigest() != SPANS_SHA256:
         raise ValueError("the spans are not the ones of the counted run")
-    if hashlib.sha256((folder / "model.onnx").read_bytes()).hexdigest() != TARGET_SHA256:
-        raise ValueError("the model is not the build under test")
+    used = {"software": software(), "files": files(folder)}
     counted = json.loads(raw)["docs"]
     rows = read_docs(docs, counted)
     out.with_suffix(".started").touch(exist_ok=False)
@@ -160,7 +182,7 @@ def one_pass(folder: Path, docs: Path, spans: Path, out: Path, threads: int) -> 
         )
     ]
     per = {r["id"]: replies[r["id"]]["ms"] * 1000 / len(r["text"]) for r in rows}
-    result = {
+    result = used | {
         "valid": valid,
         "threads": threads,
         "before": quiet,
@@ -187,12 +209,10 @@ def decide(passes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 class Machine:
     processor: str
     system: str
-    onnxruntime: str
 
 
 def machine() -> Machine:
-    version = importlib.import_module("importlib.metadata").version("onnxruntime")
-    found = Machine(processor(), importlib.import_module("platform").platform(), version)
+    found = Machine(processor(), importlib.import_module("platform").platform())
     if not found.processor.startswith(PROCESSOR):
         raise SystemExit(f"the rule names {PROCESSOR}, this is {found.processor}")
     return found
@@ -217,10 +237,11 @@ def series(kind: str, threads: int, wanted: int, most: int, paths: Mapping[str, 
             raise SystemExit(f"no pass was started, exit code {code}")
 
 
-def run_all(folder: Path, docs: Path, spans: Path, out: Path) -> None:
+def run_all(folder: Path, docs: Path, spans: Path) -> None:
+    out = OUT
     if (out / "timing.json").exists() and (out / "product.json").exists():
         raise SystemExit("the build has been timed already")
-    head = {"build": {"name": TARGET, "sha256": TARGET_SHA256}, "machine": asdict(machine())}
+    head = {"build": TARGET, "files": files(folder), "software": software(), "machine": asdict(machine())}
     out.mkdir(parents=True, exist_ok=True)
     paths = {"folder": folder, "docs": docs, "spans": spans}
     if not (out / "timing.json").exists():
@@ -238,13 +259,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m lumen_lab.pii.tagger_timing")
     parser.add_argument("stage", choices=("run", "pass"))
     parser.add_argument("--threads", type=int, choices=(THREADS, PRODUCT_THREADS), default=THREADS)
-    for name in ("folder", "docs", "spans", "out"):
+    for name in ("folder", "docs", "spans"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    if args.stage == "pass":
-        one_pass(args.folder, args.docs, args.spans, args.out, args.threads)
+    if args.stage == "run":
+        if args.out is not None:
+            parser.error(f"the results go to {OUT} and nowhere else")
+        run_all(args.folder, args.docs, args.spans)
     else:
-        run_all(args.folder, args.docs, args.spans, args.out)
+        if args.out is None or args.out.resolve().parent != OUT:
+            parser.error(f"a pass is saved in {OUT} and nowhere else")
+        one_pass(args.folder, args.docs, args.spans, args.out, args.threads)
 
 
 if __name__ == "__main__":
