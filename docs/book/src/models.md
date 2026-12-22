@@ -32,7 +32,7 @@ The replacements matched the previous models within the paired 95% intervals on 
 
 The `hash-256` embedder and the `lexical` reranker and verifier are code, not downloaded weights, and ship under Lumen's Apache-2.0 licence.
 
-A verifier added with `lumen-lab backend-export` records its own `licence` and `source` in `backend.json`; check them before you share the directory.
+A verifier added with `lumen-lab backend-export` records its own `licence` and `source` in `backend.json`; check them before you share the directory. A FactCG directory exported before December 2026 frames its input wrongly and scores at chance; export it again.
 
 ## Bring your own checker
 

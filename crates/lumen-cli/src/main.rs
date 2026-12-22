@@ -215,6 +215,8 @@ enum Command {
             help = "File whose text is every reply, instead of the extractive answer"
         )]
         reply_file: Option<PathBuf>,
+        #[arg(long, help = "Sentence added to the end of every reply")]
+        append: Option<String>,
     },
     #[command(
         about = "Run an OpenAI-compatible proxy on port 7702 that verifies each reply against the evidence in its request"
@@ -1032,6 +1034,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             generation_ms,
             reply_model,
             reply_file,
+            append,
         } => {
             let reply = match reply_file {
                 Some(path) => Some(std::fs::read_to_string(&path).with_context(|| {
@@ -1050,6 +1053,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 generation_ms,
                 reply_model,
                 reply,
+                append,
                 ..Default::default()
             };
             axum::serve(listener, lumen_server::mock::router(options)).await?;

@@ -220,10 +220,10 @@ def select(rows: Iterable[Row]) -> tuple[list[Claim], dict[str, Any]]:
     return kept, counts
 
 
-def fetch(name: str, root: Path) -> list[Path]:
+def fetch(name: str, root: Path, files: Iterable[str] | None = None) -> list[Path]:
     source = SOURCES[name]
     paths = []
-    for file in source.files:
+    for file in files or source.files:
         path = root / name / file
         path.parent.mkdir(parents=True, exist_ok=True)
         url = f"https://huggingface.co/datasets/{source.repo}/resolve/{source.revision}/{file}"

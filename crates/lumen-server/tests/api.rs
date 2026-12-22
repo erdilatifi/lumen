@@ -2112,6 +2112,40 @@ async fn assert_failed(options: MockOptions, question: &str) {
     assert!(refused["detail"].as_str().unwrap().contains("failed"));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_leaves_stops_the_generation() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = MockOptions {
+        generation_ms: 8_000,
+        ..MockOptions::default()
+    };
+    let engine = engine_with_mock(dir.path(), options).await;
+    let request = serde_json::from_value(json!({
+        "collection": "docs",
+        "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+    }))
+    .unwrap();
+    let mut events = engine.answer(request, "api");
+    while let Some(event) = events.recv().await {
+        if event.name() == "token" {
+            break;
+        }
+    }
+    drop(events);
+    let left = std::time::Instant::now();
+    loop {
+        let (_, bytes) = call(&engine, "GET", "/metrics", None).await;
+        if String::from_utf8_lossy(&bytes).contains("lumen_requests_in_flight 0") {
+            break;
+        }
+        assert!(
+            left.elapsed() < std::time::Duration::from_secs(3),
+            "the answer was still being generated"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 #[tokio::test]
 async fn an_upstream_error_mid_answer_fails_every_surface() {
     let options = MockOptions {

@@ -152,6 +152,7 @@ Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`
 | `export-replay` | Record collections, traces and projections for the static web demo. |
 | `training-data` | Export question and gold-chunk pairs for embedder fine-tuning. |
 | `parity` | Compare Lumen's ONNX embeddings with reference vectors. |
+| `backend-parity` | Export a backend candidate and compare its token ids and logits with its authors' PyTorch model on synthetic pairs; fails on any mismatch. |
 | `backend-export` | Fetch a pinned NLI backend, check its file hashes and export it to ONNX with its `backend.json`; refuses when free RAM is below the model's need. |
 | `guards-set`, `guards-check` | Build the typed-guard check sets, then read their test half once and report per-kind fire and hold rates. |
 | `swapset`, `swap-t1` | Build the extended constructed swap set from committed corpora, then test T1 on its test half. |

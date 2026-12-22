@@ -23,6 +23,7 @@ pub struct MockOptions {
     pub drop_after: Option<usize>,
     pub generation_ms: u64,
     pub reply_model: Option<String>,
+    pub append: Option<String>,
 }
 
 pub struct MockState {
@@ -124,6 +125,10 @@ async fn chat(
         .reply
         .clone()
         .unwrap_or_else(|| extractive_answer(&question, &sources));
+    let answer = match &options.append {
+        Some(extra) => format!("{answer} {extra}"),
+        None => answer,
+    };
     let model = options
         .reply_model
         .clone()
