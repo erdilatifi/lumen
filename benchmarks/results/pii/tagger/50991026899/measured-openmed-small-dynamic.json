@@ -1,0 +1,134 @@
+{
+  "name": "openmed-small-dynamic",
+  "sha256": "ffc2ee0ae9f46cf41c9e1ad03668c93d8fd331e6398e4d4419310aa27b006c8b",
+  "documents": 1654,
+  "characters": 2521727,
+  "measured_on": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "vnni": false
+  },
+  "measured": {
+    "model_mb": 171.94846,
+    "peak_mb": 565.79296875,
+    "p50_ms_per_1000_chars": 128.12578980936067,
+    "p95_ms_per_1000_chars": 190.94625803080996
+  },
+  "limits": {
+    "model_mb": 200.0,
+    "peak_mb": 700.0,
+    "p95_ms_per_1000_chars": 400.0
+  },
+  "int8_against_fp32": {
+    "sentences": 5,
+    "threshold": 0.8,
+    "spans": 16,
+    "differences": [
+      [
+        0,
+        30,
+        39,
+        "first_name"
+      ],
+      [
+        0,
+        39,
+        48,
+        "last_name"
+      ],
+      [
+        0,
+        51,
+        81,
+        "email"
+      ],
+      [
+        1,
+        12,
+        19,
+        "first_name"
+      ],
+      [
+        1,
+        19,
+        24,
+        "last_name"
+      ],
+      [
+        1,
+        24,
+        29,
+        "last_name"
+      ],
+      [
+        1,
+        69,
+        83,
+        "street_address"
+      ],
+      [
+        1,
+        84,
+        95,
+        "city"
+      ],
+      [
+        2,
+        4,
+        10,
+        "first_name"
+      ],
+      [
+        2,
+        10,
+        16,
+        "last_name"
+      ],
+      [
+        2,
+        19,
+        21,
+        "phone_number"
+      ],
+      [
+        2,
+        56,
+        72,
+        "street_address"
+      ],
+      [
+        4,
+        8,
+        15,
+        "first_name"
+      ],
+      [
+        4,
+        15,
+        22,
+        "last_name"
+      ],
+      [
+        4,
+        37,
+        39,
+        "credit_debit_card"
+      ],
+      [
+        4,
+        39,
+        57,
+        "credit_debit_card"
+      ]
+    ],
+    "max_score_gap": 0.0
+  },
+  "passes": {
+    "model_mb": true,
+    "peak_mb": true,
+    "p95_ms_per_1000_chars": true,
+    "int8_agrees": false,
+    "fp32_reproduces_upstream": true
+  },
+  "eligible": false
+}

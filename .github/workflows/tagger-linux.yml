@@ -58,15 +58,18 @@ jobs:
             rm -rf "$RUNNER_TEMP/work/$name"
           done
       - name: Export the closed list of further recipes
+        if: github.event_name == 'workflow_dispatch'
         run: |
           uv run --no-sync python -m lumen_lab.pii.export_tagger export openmed-small \
             --recipes rows-blocks cells-blocks rows-wide rows-dynamic \
             --work "$RUNNER_TEMP/work" --dest "$RUNNER_TEMP/taggers"
           rm -rf "$RUNNER_TEMP/work"
       - name: Validation documents
+        if: github.event_name == 'workflow_dispatch'
         run: |
           uv run --no-sync python -m lumen_lab.pii.run export --cache "$RUNNER_TEMP/cache" --out "$RUNNER_TEMP/docs.jsonl"
       - name: Size, peak memory and time
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for folder in "$RUNNER_TEMP"/taggers/*/; do
             uv run --no-sync python -m lumen_lab.pii.export_tagger measure "$folder" \
@@ -75,12 +78,12 @@ jobs:
           uv run --no-sync python -m lumen_lab.pii.export_tagger table --out "$RUNNER_TEMP/measured"
           cat "$RUNNER_TEMP/measured/measured.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         with:
           name: taggers
           path: ${{ runner.temp }}/taggers
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         with:
           name: tagger-measurements
           path: ${{ runner.temp }}/measured
