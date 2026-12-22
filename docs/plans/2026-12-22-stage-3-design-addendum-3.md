@@ -48,7 +48,7 @@ The preregistration of the hardware tiers says that Linux is the record and a lo
 
 **Repeats.** Three valid passes, each in a new process, with one warm-up sentence that is not timed. A pass is valid when other programs used at most 10% of the processor on average during it and the laptop was still on mains power at its end. The program decides this without reading the times. All documents are used in each pass, so a pass takes many minutes; a sample would not be the same figure as before.
 
-**Result.** The median of the three p95 values, not rounded. At most 400 passes. More than 400 is a miss.
+**Result.** The median of the three p95 values, not rounded. A median of 400 ms or less meets the limit. More than 400 ms is a miss.
 
 **Crashes and void passes.** A pass that stops before it gives figures, or that is void, is replaced by a new one. All are counted and published, and void passes keep their files. After six started passes without three valid ones there is no result. That is reported as no result, not as a pass, and the build stays unselected. The machine is not changed for another, and there is no second run after a result.
 
