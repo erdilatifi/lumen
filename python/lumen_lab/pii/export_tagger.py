@@ -8,6 +8,7 @@ import re
 import shutil
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -141,13 +142,57 @@ def blocks(source: Path, dest: Path) -> None:
     quant.blockwise(source, dest, gather=True)
 
 
+def staged(source: Path, dest: Path, layers: Callable[[Path, Path], None], cell: int | None = None) -> None:
+    middle = dest.with_suffix(".staged.onnx")
+    try:
+        layers(source, middle)
+        quant.tables(middle, dest, cell)
+    finally:
+        middle.unlink(missing_ok=True)
+
+
+def rows_blocks(source: Path, dest: Path) -> None:
+    staged(source, dest, quant.blockwise)
+
+
+def cells_blocks(source: Path, dest: Path) -> None:
+    staged(source, dest, quant.blockwise, 32)
+
+
+def rows_wide(source: Path, dest: Path) -> None:
+    staged(source, dest, partial(quant.blockwise, block=128))
+
+
+def rows_dynamic(source: Path, dest: Path) -> None:
+    staged(source, dest, partial(quant.quantise, reduce_range=True, gather=False))
+
+
 RECIPES: dict[str, tuple[Callable[[Path, Path], None], str]] = {
     "dynamic": (dynamic, "dynamic int8 per channel for MatMul and Gather"),
     "blocks": (blocks, "MatMulNBits 8-bit in blocks of 32 at accuracy level 4, dynamic int8 for Gather"),
+    "rows-blocks": (
+        rows_blocks,
+        "MatMulNBits 8-bit in blocks of 32 at accuracy level 4, int8 embeddings scaled per row",
+    ),
+    "cells-blocks": (
+        cells_blocks,
+        "MatMulNBits 8-bit in blocks of 32 at accuracy level 4, int8 embeddings scaled per 32 values of a row",
+    ),
+    "rows-wide": (rows_wide, "MatMulNBits 8-bit in blocks of 128 at accuracy level 4, int8 embeddings scaled per row"),
+    "rows-dynamic": (
+        rows_dynamic,
+        "dynamic int8 per channel with reduced range for MatMul, int8 embeddings scaled per row",
+    ),
 }
 
 
-def export(name: str, work: Path, dest: Path, sentences: Sequence[str] = SENTENCES) -> list[dict[str, Any]]:
+def export(
+    name: str,
+    work: Path,
+    dest: Path,
+    sentences: Sequence[str] = SENTENCES,
+    recipes: Sequence[str] = tuple(RECIPES),
+) -> list[dict[str, Any]]:
     candidate = CANDIDATES[name]
     upstream = work / name / "upstream"
     backends.fetch_files(candidate.repo, candidate.revision, candidate.files, upstream)
@@ -159,11 +204,17 @@ def export(name: str, work: Path, dest: Path, sentences: Sequence[str] = SENTENC
         "training_data": {"dataset": candidate.dataset, "licence": candidate.dataset_licence},
         "upstream_sha256": dict(candidate.files),
     }
-    return convert(name, source, upstream, work / name, dest, sentences)
+    return convert(name, source, upstream, work / name, dest, sentences, recipes)
 
 
 def convert(
-    name: str, source: Mapping[str, Any], upstream: Path, work: Path, dest: Path, sentences: Sequence[str]
+    name: str,
+    source: Mapping[str, Any],
+    upstream: Path,
+    work: Path,
+    dest: Path,
+    sentences: Sequence[str],
+    recipes: Sequence[str] = tuple(RECIPES),
 ) -> list[dict[str, Any]]:
     labels = tagger.label_map(json.loads((upstream / "config.json").read_text(encoding="utf-8")))
     model = load_upstream(upstream)
@@ -175,7 +226,8 @@ def convert(
     records = []
     exact: list[list[Found]] = []
     whole: list[list[Found]] = []
-    for recipe, (quantise, description) in RECIPES.items():
+    for recipe in recipes:
+        quantise, description = RECIPES[recipe]
         folder = dest / f"{name}-{recipe}"
         folder.mkdir(parents=True, exist_ok=True)
         for file in ("tokenizer.json", "config.json"):
@@ -302,6 +354,7 @@ def main() -> None:
     build.add_argument("name", choices=sorted(CANDIDATES))
     build.add_argument("--work", type=Path, required=True)
     build.add_argument("--dest", type=Path, required=True)
+    build.add_argument("--recipes", nargs="+", choices=list(RECIPES), default=list(RECIPES))
     time = commands.add_parser("measure")
     time.add_argument("folder", type=Path)
     time.add_argument("--docs", type=Path, required=True)
@@ -310,7 +363,7 @@ def main() -> None:
     table.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "export":
-        records = export(args.name, args.work, args.dest)
+        records = export(args.name, args.work, args.dest, recipes=args.recipes)
         print(json.dumps(records, indent=2))
         if not all(reproduces(r) for r in records):
             raise SystemExit("the 32-bit export does not reproduce the upstream model")

@@ -49,13 +49,20 @@ jobs:
           uv run --no-sync ruff format --check lumen_lab/pii tests/test_tagger.py
           uv run --no-sync mypy lumen_lab/pii tests/test_tagger.py
           uv run --no-sync pytest -q tests/test_tagger.py -rs
-      - name: Export both candidates
+      - name: Export the first builds of both candidates
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for name in openmed-small ettin-68m; do
-            uv run --no-sync python -m lumen_lab.pii.export_tagger export "$name" \
+            uv run --no-sync python -m lumen_lab.pii.export_tagger export "$name" --recipes dynamic blocks \
               --work "$RUNNER_TEMP/work" --dest "$RUNNER_TEMP/taggers"
             rm -rf "$RUNNER_TEMP/work/$name"
           done
+      - name: Export the closed list of further recipes
+        run: |
+          uv run --no-sync python -m lumen_lab.pii.export_tagger export openmed-small \
+            --recipes rows-blocks cells-blocks rows-wide rows-dynamic \
+            --work "$RUNNER_TEMP/work" --dest "$RUNNER_TEMP/taggers"
+          rm -rf "$RUNNER_TEMP/work"
       - name: Validation documents
         run: |
           uv run --no-sync python -m lumen_lab.pii.run export --cache "$RUNNER_TEMP/cache" --out "$RUNNER_TEMP/docs.jsonl"
@@ -79,6 +86,7 @@ jobs:
           path: ${{ runner.temp }}/measured
 
   loss:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

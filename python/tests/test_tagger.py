@@ -171,10 +171,13 @@ def upstream(tmp_path: Path) -> Path:
 
 def test_export_reproduces_upstream_and_int8_agrees_on_five_sentences(upstream: Path, tmp_path: Path) -> None:
     records = export_tagger.convert("tiny", {"repo": "none"}, upstream, tmp_path, tmp_path / "out", SENTENCES)
-    assert [r["name"] for r in records] == ["tiny-dynamic", "tiny-blocks"]
+    assert [r["name"] for r in records] == [f"tiny-{recipe}" for recipe in export_tagger.RECIPES]
     for body in records:
         assert export_tagger.reproduces(body) and body["fp32_against_upstream"]["spans"] >= 6
         assert body["fp32_against_upstream"]["sentences"] == 6
+    for body in records[2:]:
+        assert export_tagger.agrees(body), body
+        assert not list((tmp_path / "out" / body["name"]).glob("*.staged.onnx"))
     shipped = records[1]
     assert export_tagger.agrees(shipped) and shipped["int8_against_fp32"]["spans"] >= 6
     folder = tmp_path / "out" / "tiny-blocks"
@@ -201,6 +204,40 @@ def test_export_reproduces_upstream_and_int8_agrees_on_five_sentences(upstream: 
         f.write(b"0")
     with pytest.raises(ValueError, match="SHA256SUMS"):
         export_tagger.verify(folder)
+
+
+@pytest.mark.parametrize("cell", [None, 4])
+def test_each_row_of_a_table_keeps_its_own_scale(tmp_path: Path, cell: int | None) -> None:
+    onnx = pytest.importorskip("onnx")
+    ort = pytest.importorskip("onnxruntime")
+    from onnx import TensorProto, helper, numpy_helper
+
+    from lumen_lab.adapter import quant
+
+    table = np.random.default_rng(0).normal(size=(6, 8)).astype(np.float32)
+    table[0] *= 1000
+    table[1] = 0
+    ids = helper.make_tensor_value_info("ids", TensorProto.INT64, [None, None])
+    out = helper.make_tensor_value_info("out", TensorProto.FLOAT, [None, None, 8])
+    lookup = helper.make_node("Gather", ["table", "ids"], ["out"], name="lookup")
+    graph = helper.make_graph([lookup], "g", [ids], [out], [numpy_helper.from_array(table, "table")])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
+    model.ir_version = 8
+    onnx.save(model, str(tmp_path / "full.onnx"))
+    quant.tables(tmp_path / "full.onnx", tmp_path / "small.onnx", cell)
+
+    def look(name: str) -> Any:
+        session = ort.InferenceSession(str(tmp_path / name), providers=["CPUExecutionProvider"])
+        return session.run(None, {"ids": np.array([[0, 1, 2], [3, 4, 5]])})[0]
+
+    exact, small = look("full.onnx"), look("small.onnx")
+    step = np.abs(exact.reshape(2, 3, -1, cell or 8)).max(axis=-1, keepdims=True) / 127
+    assert small.shape == exact.shape
+    assert (np.abs(small - exact).reshape(2, 3, -1, cell or 8) <= step * 0.501).all()
+    kept = {i.name: i.data_type for i in onnx.load(str(tmp_path / "small.onnx")).graph.initializer}
+    assert "table" not in kept and TensorProto.INT8 in kept.values()
+    with pytest.raises(ValueError, match="no embedding table"):
+        quant.tables(tmp_path / "small.onnx", tmp_path / "again.onnx", cell)
 
 
 def test_the_loss_report_measures_each_part_alone(upstream: Path, tmp_path: Path) -> None:

@@ -99,6 +99,59 @@ def blockwise(
         staged.unlink(missing_ok=True)
 
 
+def tables(source: Path, dest: Path, cell: int | None = None) -> None:
+    import numpy as np
+    import onnx
+    from onnx import helper, numpy_helper
+
+    model = onnx.load(str(source))
+    graph = model.graph
+    weights = {i.name: i for i in graph.initializer}
+    nodes: list[Any] = []
+    replaced: set[str] = set()
+    for node in graph.node:
+        name = node.input[0] if node.op_type == "Gather" else ""
+        found = weights.get(name)
+        if not found or found.data_type != onnx.TensorProto.FLOAT or len(found.dims) != 2 or found.dims[1] < 2:
+            nodes.append(node)
+            continue
+        if any(a.name == "axis" and a.i != 0 for a in node.attribute):
+            raise ValueError(f"{node.name} does not look up rows")
+        table = numpy_helper.to_array(found)
+        shape = (len(table), -1, cell) if cell else table.shape
+        cells = table.reshape(shape)
+        scale = np.abs(cells).max(axis=-1, keepdims=True) / 127
+        scale[scale == 0] = 1
+        base, ids, out = f"{name}_rows", node.input[1], node.output[0]
+        whole = np.clip(np.rint(cells / scale), -127, 127).astype(np.int8)
+        stored = {f"{base}_int8": whole, f"{base}_scale": scale.astype(np.float32)}
+        nodes += [
+            helper.make_node("Gather", [f"{base}_int8", ids], [f"{base}_picked"], name=f"{base}/picked"),
+            helper.make_node("Gather", [f"{base}_scale", ids], [f"{base}_step"], name=f"{base}/step"),
+            helper.make_node(
+                "Cast", [f"{base}_picked"], [f"{base}_float"], name=f"{base}/float", to=onnx.TensorProto.FLOAT
+            ),
+        ]
+        if cell:
+            stored[f"{base}_shape"] = np.array([0, 0, -1], dtype=np.int64)
+            nodes += [
+                helper.make_node("Mul", [f"{base}_float", f"{base}_step"], [f"{base}_cells"], name=f"{base}/cells"),
+                helper.make_node("Reshape", [f"{base}_cells", f"{base}_shape"], [out], name=f"{base}/joined"),
+            ]
+        else:
+            nodes.append(helper.make_node("Mul", [f"{base}_float", f"{base}_step"], [out], name=f"{base}/values"))
+        graph.initializer.extend(numpy_helper.from_array(v, k) for k, v in stored.items())
+        replaced.add(name)
+    if not replaced:
+        raise ValueError("no embedding table to convert")
+    used = {i for n in nodes for i in n.input}
+    left = [i for i in graph.initializer if i.name not in replaced or i.name in used]
+    del graph.node[:], graph.initializer[:]
+    graph.node.extend(nodes)
+    graph.initializer.extend(left)
+    onnx.save(model, str(dest))
+
+
 def matmul_nodes(path: Path) -> set[str]:
     import onnx
 
