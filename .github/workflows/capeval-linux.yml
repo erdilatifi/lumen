@@ -395,6 +395,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.only == 'trigger'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: capeval-trigger-diagnostic
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -455,6 +461,16 @@ jobs:
         with:
           name: experiment-row-trigger
           path: ${{ runner.temp }}/experiment-row
+      - name: The one preregistered dispatch is unused
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATA: capeval-trigger-diagnostic
+        run: |
+          git show "$GITHUB_SHA:benchmarks/experiments.jsonl" > "$RUNNER_TEMP/log.jsonl"
+          jq -e -s --arg data "$DATA" 'length > 0 and all(.[]; .data != $data or .outcome == "not_run")' "$RUNNER_TEMP/log.jsonl" \
+            || { echo "::error::the experiment log already holds the result of this diagnostic"; exit 1; }
+          held=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=trigger-diagnostic&per_page=1" --jq .total_count)
+          [ "$held" = 0 ] || { echo "::error::an earlier dispatch already uploaded trigger-diagnostic"; exit 1; }
       - name: Install the harness
         working-directory: python
         run: |

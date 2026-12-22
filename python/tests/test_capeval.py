@@ -930,6 +930,56 @@ def test_the_trigger_diagnostic_is_labelled_and_needs_its_seed(tmp_path: Path, d
     assert "not a retest of any bar" in summary.read_text(encoding="utf-8") and detail in summary.read_text("utf-8")
 
 
+def test_the_trigger_mode_refuses_a_second_dispatch_before_the_scan() -> None:
+    job = capeval_jobs()["trigger"]
+    names = [s.get("name") for s in job["steps"]]
+    guard = names.index("The one preregistered dispatch is unused")
+    assert names.index("Experiment memory") < guard < names.index("C15 with the preregistered seed, a diagnostic")
+    assert job["concurrency"] == {"group": "capeval-trigger-diagnostic", "cancel-in-progress": False}
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    step = workflow_step("trigger", "The one preregistered dispatch is unused")
+    assert "if" not in step and "continue-on-error" not in step
+    assert step["env"]["DATA"] == workflow_step("trigger", "Experiment config")["env"]["CFG_DATA"]
+    uploads = [s["with"]["name"] for s in job["steps"] if "upload-artifact" in s.get("uses", "")]
+    assert re.findall(r"artifacts\?name=([a-z-]+)&", step["run"]) == [uploads[-1]]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the workflow steps run in bash on Linux runners")
+@pytest.mark.parametrize(
+    ("rows", "gh", "code"),
+    [
+        ([("aggrefact", "rejected")], "echo 0", 0),
+        ([("capeval-trigger-diagnostic", "not_run")], "echo 0", 0),
+        ([("aggrefact", "rejected"), ("capeval-trigger-diagnostic", "inconclusive")], "echo 0", 1),
+        ([("aggrefact", "rejected")], "echo 1", 1),
+        ([("aggrefact", "rejected")], "exit 1", 1),
+        ([], "echo 0", 1),
+        (None, "echo 0", 1),
+    ],
+)
+def test_the_trigger_guard_reads_the_log_and_the_earlier_artifact(
+    tmp_path: Path, rows: list[tuple[str, str]] | None, gh: str, code: int
+) -> None:
+    text = "".join(json.dumps({"data": data, "outcome": outcome}) + "\n" for data, outcome in rows or [])
+    (tmp_path / "rows").write_text(text, encoding="utf-8")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name, body in (("git", "exit 128" if rows is None else f"cat '{tmp_path}/rows'"), ("gh", gh)):
+        (tools / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (tools / name).chmod(0o755)
+    step = workflow_step("trigger", "The one preregistered dispatch is unused")
+    env = {
+        **os.environ,
+        **step["env"],
+        "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_SHA": "abc",
+        "GITHUB_REPOSITORY": "o/r",
+    }
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, check=False)
+    assert (done.returncode != 0) == (code != 0)
+
+
 def test_each_capeval_part_uploads_only_the_results_it_wrote() -> None:
     path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
     jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
