@@ -28,14 +28,15 @@ So the benefit bar needs roughly a headroom of 10% with half of the dropped sent
 ## Chosen design
 
 1. **Generator.** `Qwen3-4B` as `Q4_K_M`, Apache-2.0, thinking off, served by `llama-server` on a free runner. File hash and engine commit are pinned in the preregistration.
-2. **Questions.** The 340 dev questions of ADR 0019, plus 2,000 new questions over three documentation collections that no earlier question set uses: the Cargo book, the uv docs and the Kubernetes concepts pages. Stage 1b takes passages from the Kubernetes docs at another commit for its injection cases, but no questions. Another model, `granite-4.0-micro`, writes them, so the answering model does not answer its own questions. They are frozen by hash before the scored run.
-3. **Practice first.** 200 more questions from separate documents measure headroom, repair yield and time per question. The practice run may stop the scored run or fix shard counts. It changes no bar, setting or prompt.
+2. **Questions.** The 340 dev questions of ADR 0019, plus 2,000 new questions over three documentation collections that no earlier question set uses: the Cargo book, the uv docs and the Kubernetes concepts pages. Stage 1b takes passages from the Kubernetes docs at another commit for its injection cases, but no questions. Another model, `granite-4.0-micro`, writes them, so the answering model does not answer its own questions. They are frozen by hash before the practice run.
+3. **Practice first.** 200 more questions from separate documents measure headroom, repair yield and time per question. Bars, prompts, settings, questions and analysis code are frozen before it starts. It may stop the scored run or fix shard counts, and nothing else.
 4. **One draft, several arms.** A small proxy between Lumen and `llama-server` stores each draft and returns it to every arm. The product path stays unchanged: each arm is a normal `lumen serve` with its own `verify.repair` setting, restarted between arms so that its answer cache cannot leak. Rewrite requests carry a random code. The proxy replaces that code by a fixed word before it looks up a stored reply, so `rewrite` and `both` get the same reply to the same request. A stored reply is returned after its recorded time, so budgets behave as they did the first time.
 5. **Judge.** MiniCheck-Flan-T5-Large, MIT, weights pinned. It is unrelated to the shipped checker. Its error is measured on human-labelled AggreFact dev claims before any Stage 4 sentence is scored.
-6. **People.** The blind sheet of 300 sentences from the plan. The judge's scores on all sentences and the labels on the sheet are combined with prediction-powered inference.
+6. **People.** The blind sheet of 300 sentences from the plan: 150 that `drop` releases and 150 that `quote` repairs. The judge's scores on all sentences and the labels on the sheet are combined with prediction-powered inference.
 7. **Intervals.** Questions are resampled, 10,000 draws, and the estimate is recomputed in each draw. This follows PPBoot and the cluster version of Kluger et al. A bootstrap gives a zero-width interval when a sheet has no errors, so a Wilson bound from the sheet alone is computed too, and the worse of the two counts.
-8. **Decisions.** Two settings can become the default: `quote` and `both`. Each is tested at half the error rate, so intervals are 97.5%. This is stricter than the plan's 95%. `rewrite` alone is reported.
-9. **P-B13.** 200 rewrites on RAGTruth's train split, judged by the same judge, against the bars of 90% and 95%. P-B13 names the B11 judge, which has not run, so a pass with this judge does not satisfy it without the owner's written decision. If P-B13 is not satisfied, or fewer than 200 rewrites are accepted, `both` cannot become the default. `quote` still can.
+8. **Decisions.** Only `quote` can become the default through this run. The sheet has 150 repaired items. Shared between two candidates, it would leave `quote` with too few to meet the 0.05 bound. `both` and `rewrite` are measured with the judge alone and reported. Intervals stay at 97.5%, stricter than the plan's 95%.
+9. **P-B13.** 200 rewrites on RAGTruth's train split, scored by the same judge and shown beside the bars of 90% and 95%. The QA part leaves out every question group that the RAGTruth reference set holds for lock or calibration. P-B13 names the B11 judge, which has not run, so this result does not satisfy it and `rewrite` stays off. Turning `both` on later needs P-B13 to be met as written, or the owner's written decision, and a new preregistration with a sheet of its own.
+10. **Budget.** A pass holds for a repair budget of 60 s on the runner used. A profile with a smaller budget needs the same bars to hold for the repairs finished within it.
 
 ## Power
 
@@ -52,7 +53,7 @@ So the benefit bar needs roughly a headroom of 10% with half of the dropped sent
 
 Three conclusions:
 
-- 340 questions are too few. Outside the most favourable rows the run would end as "inconclusive" even if repair works.
+- 340 questions are too few. No row repairs more than 85 sentences on average, so the sheet would nearly always miss its minimum of 100 repaired items. The script does not apply that minimum, so the 340 column is too favourable. The 2,340 column is not affected.
 - More questions do not rescue the first two rows. There the true gain is below 0.05, and the larger run says so clearly.
 - Repaired sentences must be **better** than what `drop` releases. With equal quality (5% wrong in both) the bound of 0.05 is met in about a third of runs, because the sheet has only 150 sentences per side.
 
@@ -79,7 +80,7 @@ The most likely good outcome is `quote` on and `rewrite` off. A miss on the bene
 | Replay | Proxy, or a new entry point in the server | Proxy | It tests the product as shipped and adds no code to it |
 | Repair time budget | The product's 8 s, or the maximum of 60 s | 60 s, and report what 8 s would have allowed | A 4B model on a runner may need longer than 8 s for a rewrite. Quality and hardware speed are separate questions |
 | Interval | `ppi_mean`, cluster-robust PPI++, or a question bootstrap | Question bootstrap | The plan asks for it, and it handles shares whose size varies by question. Broska and Howes report coverage below 60% for plain PPI++ on clustered data |
-| Settings that can become default | One, two or three | `quote` and `both` | Each extra candidate widens every interval. `rewrite` alone skips the safer step for no benefit |
+| Settings that can become default | One, two or three | `quote` only | `rewrite` and `both` are blocked by P-B13 today, and two candidates would split the sheet |
 | Data for the judge's error | AggreFact dev, RAGTruth, the blind claim audit | AggreFact dev | Human labels, 11 subsets, access already set up. The claim audit has no labels yet |
 | Sheet sampling | By sentence, or one per question | By sentence | One per question would favour short answers. The bootstrap handles the relation |
 
@@ -96,26 +97,27 @@ Each step is one pull request, and starts only after this design is approved.
 1. `python/lumen_lab/repair/`: proxy, arm runner, records without document text, tests with scripted replies.
 2. Statistics: question bootstrap with prediction-powered estimates, checked against `ppi_mean` on independent data and by a coverage simulation on clustered data. Blind sheet export and import.
 3. Controlled set from the existing mutators, and the injection check with a real generator.
-4. Judge wrapper with pinned weights and the judge-error report. Export of the 340 question texts.
-5. Corpora entries, question writing and freezing, `repair-linux.yml` with `practice` and `scored` modes. The scored mode runs on `main` only and refuses to start without the frozen hashes and a passed experiment-memory check.
-6. Practice run, then an addendum with frozen hashes and shard counts. Then the scored run, on the coordinator's word.
+4. Judge wrapper with pinned weights and the judge-error report. Export of the 340 question texts. RAGTruth loader that refuses lock, calibration and test rows, with its test.
+5. Corpora entries, a seed option and a near-duplicate filter across files for `lumen-lab testset`, question writing and freezing, the licence notice, `repair-linux.yml` with `practice` and `scored` modes. The scored mode runs on `main` only and refuses to start without the frozen hashes and a passed experiment-memory check.
+6. After Stage 1b is merged: an addendum with the frozen commit and hashes, then the practice run. Then an addendum with the shard count, and the scored run, on the coordinator's word.
 
 ## Dependencies
 
 | Needs | State | Effect |
 | --- | --- | --- |
-| Stage 1b scored result | Running | The scored run waits for it, because the detector and the rewrite guard may change with it. The build does not wait |
+| Stage 1b scored result | Running | The freeze, the practice run and the scored run wait for it, because the detector and the rewrite guard may change with it. The build does not wait |
 | Shipped checker | May change in another track | The safety part is measured again on a new checker before repair stays on with it |
-| B11 judge, or the owner's written acceptance of another judge | Neither exists | Without it `rewrite` stays off whatever the figures are. `quote` is not affected |
+| B11 judge, or the owner's written acceptance of another judge | Neither exists | `rewrite` and `both` stay off. `quote` is not affected |
+| Coordinator's agreement to read the 45 out-of-scope questions | Asked | They are stored under `benchmarks/labels/`, which is otherwise not read. Without it set K has 295 questions |
 | Owner's labels on the sheet | After the scored run | Without them the default stays off |
 | Stages 3, 5 and 6b | In progress | No shared repair code |
 
 ## Departures from the plan
 
 1. **2,000 questions are added to the 340.** The plan asks for a power check first, and 340 fail it. Results are also shown for the 340 alone.
-2. **`rewrite` alone cannot become the default.** The plan allows it.
-3. **97.5% intervals instead of 95%,** because two settings are tested.
-4. **The repair budget is 60 s in the test,** with the 8 s outcome reported.
+2. **`rewrite` and `both` cannot become the default through this run.** The plan allows it.
+3. **97.5% intervals instead of 95%.** They were chosen for two candidates and are kept for one.
+4. **The repair budget is 60 s in the test.** The bars are also computed for 8 s, the product default.
 5. **A practice run comes first** and can end the stage before the scored run if the benefit bar is out of reach.
 6. The preregistration is dated 2026-12-22, not 2026-12-21.
 
@@ -140,9 +142,8 @@ Read as abstracts and search summaries unless noted; no code or data is taken fr
 ## Decisions needed
 
 1. Add the 2,000 questions. Recommendation: yes.
-2. Allow only `quote` and `both` as defaults, at 97.5%. Recommendation: yes.
+2. Allow only `quote` as a default through this run, at 97.5%. Recommendation: yes.
 3. Let the practice run stop the stage. Recommendation: yes.
-4. **For the owner:** accept MiniCheck-Flan-T5-Large as the P-B13 judge in place of B11. P-B13's file allows a looser rule only with the owner's written decision and a fresh sample, and says that without B11 `rewrite` ships switched off. The 2026-12-20 targets ask for an independent judge but state that no preregistered rule changes.
-   - Recommendation: leave P-B13 as it is, run the test, and keep `rewrite` off unless B11 runs. MiniCheck scores 74.4 on the AggreFact test sample, and B11 was planned to reach 79.6, so this would be a weaker judge. `quote` is the likelier success and does not need the change.
-   - If the owner accepts it anyway, the decision is a dated addendum to P-B13's file, merged before the scored run.
-5. Use a 60 s repair budget in the test. Recommendation: yes. If `both` passes only with more than 8 s, it becomes the default only where the generator is fast enough, and that needs its own decision.
+4. Keep P-B13 as it is, so that `rewrite` stays off. Decided by the coordinator on 2026-12-22. MiniCheck scores 74.4 on the AggreFact test sample and B11 was planned to reach 79.6, so it would be a weaker judge. Only the owner can accept another judge.
+5. Use a 60 s repair budget in the test, and turn repair on at 8 s only if the bars hold there too. Recommendation: yes.
+6. Read `id`, `collection` and `question` of `benchmarks/labels/out-of-scope-45.jsonl`, and nothing else under `benchmarks/labels/`. Recommendation: yes. ADR 0019 already used these questions, and without them set K has 295.
