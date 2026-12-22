@@ -1,0 +1,121 @@
+{
+  "run": 50947666551,
+  "mean": {
+    "btm-c2b-base": {
+      "bacc": 68.08026541587657,
+      "auroc": 0.7321187191758063,
+      "seeds": {
+        "btm-c2b-base-s0": 68.09,
+        "btm-c2b-base-s1": 68.07
+      }
+    }
+  },
+  "arm_comparisons": {},
+  "flip_loss": {},
+  "runs": {
+    "btm-c2b-base-s0": {
+      "threshold": 0.46632799999999996,
+      "claims": 3835,
+      "bacc": 68.08709560142142,
+      "auroc": 0.7336572797774937,
+      "rates": {
+        "AggreFact-CNN": [
+          75.3,
+          27.8
+        ],
+        "AggreFact-XSum": [
+          83.6,
+          63.0
+        ],
+        "ClaimVerify": [
+          85.6,
+          50.5
+        ],
+        "ExpertQA": [
+          50.6,
+          50.0
+        ],
+        "FactCheck-GPT": [
+          65.6,
+          90.3
+        ],
+        "Lfqa": [
+          82.0,
+          75.8
+        ],
+        "RAGTruth": [
+          75.6,
+          53.5
+        ],
+        "Reveal": [
+          86.0,
+          86.3
+        ],
+        "TofuEval-MediaS": [
+          86.1,
+          42.1
+        ],
+        "TofuEval-MeetB": [
+          88.8,
+          50.0
+        ],
+        "Wice": [
+          57.8,
+          71.6
+        ]
+      }
+    },
+    "btm-c2b-base-s1": {
+      "threshold": 0.7211919999999999,
+      "claims": 3835,
+      "bacc": 68.07343523033173,
+      "auroc": 0.730580158574119,
+      "rates": {
+        "AggreFact-CNN": [
+          69.9,
+          33.3
+        ],
+        "AggreFact-XSum": [
+          73.9,
+          69.2
+        ],
+        "ClaimVerify": [
+          82.9,
+          60.4
+        ],
+        "ExpertQA": [
+          45.6,
+          59.8
+        ],
+        "FactCheck-GPT": [
+          47.5,
+          92.0
+        ],
+        "Lfqa": [
+          79.9,
+          88.2
+        ],
+        "RAGTruth": [
+          71.7,
+          51.2
+        ],
+        "Reveal": [
+          79.6,
+          91.9
+        ],
+        "TofuEval-MediaS": [
+          84.9,
+          47.4
+        ],
+        "TofuEval-MeetB": [
+          82.7,
+          54.3
+        ],
+        "Wice": [
+          55.6,
+          75.8
+        ]
+      }
+    }
+  }
+}
