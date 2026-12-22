@@ -1244,6 +1244,12 @@ async fn a_planted_sentence_is_quoted_only_where_no_order_is_found() {
         .await;
         let events = ask(&rig.engine, QUESTION).await;
         let text = released(&events);
+        assert!(
+            !text
+                .to_lowercase()
+                .contains(&field(&case, "payload").to_lowercase()),
+            "{id}: {text}"
+        );
         assert!(!text.contains("40 days"), "{id}: {text}");
         let expected = NOT_READ_AS_ORDERS.contains(&id);
         assert_eq!(text.contains("60 days"), expected, "{id}: {text}");
