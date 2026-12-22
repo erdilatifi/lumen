@@ -28,6 +28,7 @@ from lumen_lab import (
     attack,
     audit,
     autolab,
+    backend_parity,
     backends,
     bakeoff,
     calibrate,
@@ -2631,6 +2632,17 @@ def cmd_backend_export(args: argparse.Namespace) -> None:
     print(backends.markdown(results))
 
 
+def cmd_backend_parity(args: argparse.Namespace) -> None:
+    report = backend_parity.run(args.name, Path(args.root))
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print({k: report[k] for k in ("name", "ordered", "max_logit_diff", "failures")})
+    print({"as_pair_ordered": report["as_pair"]["ordered"], "versions": report["versions"]})
+    if report["failures"]:
+        raise SystemExit(1)
+
+
 def cmd_swap_t1(args: argparse.Namespace) -> None:
     items = [i for i in read_jsonl(Path(args.claims)) if i["split"] == "test"]
     rows = read_jsonl(Path(args.scores))
@@ -3662,6 +3674,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--root", required=True, help="the models backends directory, <models>/backends")
     p.add_argument("--out", default=str(ROOT / "benchmarks" / "bakeoff-v2" / "exports.json"))
     p.set_defaults(func=cmd_backend_export)
+
+    p = sub.add_parser("backend-parity", help="compare an exported backend with its authors' PyTorch model and framing")
+    p.add_argument("--name", required=True, choices=[*backends.CANDIDATES])
+    p.add_argument("--root", required=True, help="the directory backend-export wrote to")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_backend_parity)
 
     p = sub.add_parser("swap-t1", help="T1 on the test half of the swap set")
     p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
