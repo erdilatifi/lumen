@@ -35,6 +35,7 @@ import type {
   LearnStatus,
   Settings,
   SystemInfo,
+  TraceDetail,
   TraceRecord,
   TraceSummary,
 } from "./types";
@@ -69,7 +70,7 @@ export interface Backend {
   jobs(): Promise<Job[]>;
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
   traces(collection?: string): Promise<TraceSummary[]>;
-  trace(id: string): Promise<TraceRecord>;
+  trace(id: string): Promise<TraceRecord & Partial<TraceDetail>>;
   provenance(id: string): Promise<unknown>;
   feedback(traceId: string, verdict: string, note?: string): Promise<void>;
   signal(traceId: string, kind: SourceSignalKind, source: string): Promise<void>;
@@ -193,7 +194,7 @@ export class LiveBackend implements Backend {
   }
 
   traces = (collection?: string) => this.request<TraceSummary[]>("GET", `/v1/traces${qs({ collection, limit: 200 })}`);
-  trace = (id: string) => this.request<TraceRecord>("GET", `/v1/traces/${id}`);
+  trace = (id: string) => this.request<TraceDetail>("GET", `/v1/traces/${id}`);
   provenance = (id: string) => this.request<unknown>("GET", `/v1/traces/${id}/provenance`);
   feedback = (trace_id: string, verdict: string, note?: string) =>
     this.request<undefined>("POST", "/v1/feedback", { trace_id, verdict, note });
@@ -438,7 +439,7 @@ export class ReplayBackend implements Backend {
     const id = collection ? await this.collectionId(collection) : undefined;
     return m.traces.filter((t) => !id || t.collection_id === id);
   };
-  trace = (id: string) => this.file<TraceRecord>(`traces/${id}.json`);
+  trace = (id: string) => this.file<TraceRecord & Partial<TraceDetail>>(`traces/${id}.json`);
   provenance = async (): Promise<unknown> => {
     throw new ReadOnlyError();
   };
