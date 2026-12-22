@@ -831,10 +831,103 @@ def test_the_memory_job_alone_runs_the_same_steps_as_the_full_run() -> None:
     full = [row for row in jobs["compare"]["strategy"]["matrix"]["include"] if row["job"] == "memory"]
     assert alone["strategy"]["matrix"]["include"] == full
     for name in ("cap", "conformance", "compare"):
-        assert jobs[name]["if"] == "inputs.only != 'memory'"
+        assert jobs[name]["if"] == "inputs.only != 'memory' && inputs.only != 'trigger'"
     assert "inputs.only != 'memory'" in jobs["adapter-combine"]["if"]
     assert alone["if"] == "inputs.only == 'memory'"
     assert "memory-alone" in jobs["verdict"]["needs"]
+
+
+def capeval_jobs() -> dict[str, Any]:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    jobs: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    return jobs
+
+
+def started(only: str, event: str = "workflow_dispatch") -> set[str]:
+    names = set()
+    for name, job in capeval_jobs().items():
+        rule = str(job.get("if", "true")).replace("always()", "true").replace("needs.build.result", "'success'")
+        rule = rule.replace("inputs.only", f"'{only}'").replace("github.event_name", f"'{event}'")
+        terms = [term.strip() for term in rule.split("&&")]
+        held = [re.fullmatch(r"'(.*?)' (==|!=) '(.*?)'", term) for term in terms if term != "true"]
+        assert all(held), (name, rule)
+        if all((m[1] == m[3]) == (m[2] == "==") for m in held if m):
+            names.add(name)
+    return names
+
+
+def test_the_trigger_mode_starts_nothing_but_the_c15_check() -> None:
+    assert started("trigger") == {"build", "trigger"}
+    job = capeval_jobs()["trigger"]
+    assert job["needs"] == "build"
+    calls = re.findall(r"lumen-lab capeval .*(?:\n.*--checks.*)?", "\n".join(s.get("run", "") for s in job["steps"]))
+    assert len(calls) == 1
+    assert "capeval conformance" in calls[0]
+    assert re.findall(r"--checks (.+?) --", calls[0]) == ["C15"]
+
+
+def test_the_other_modes_start_the_jobs_they_started_before() -> None:
+    full = {"build", "cap", "conformance", "compare", "adapter-combine", "verdict"}
+    assert started("all") == full
+    assert started("", "pull_request") == full
+    assert started("memory") == {"build", "memory-alone", "verdict"}
+    assert all("trigger" not in job.get("needs", []) for job in capeval_jobs().values())
+
+
+def test_the_trigger_seed_is_the_preregistered_one_and_set_only_there() -> None:
+    path = ROOT / ".github" / "workflows" / "capeval-linux.yml"
+    text = path.read_text(encoding="utf-8")
+    prereg = "docs/prereg/2026-12-22-stage-7b-root-causes.md"
+    fixed = re.findall(r"LUMEN_TRIGGER_SEED=(\d+)", (ROOT / prereg).read_text(encoding="utf-8"))
+    assert fixed == ["2026122201"]
+    assert text.count("LUMEN_TRIGGER_SEED:") == 1
+    assert "LUMEN_TRIGGER_SEED" not in yaml.safe_load(text)["env"]
+    holders = [
+        (name, step["env"]["LUMEN_TRIGGER_SEED"])
+        for name, job in capeval_jobs().items()
+        for step in job["steps"]
+        if "LUMEN_TRIGGER_SEED" in step.get("env", {})
+    ]
+    assert holders == [("trigger", fixed[0])]
+    label = workflow_step("trigger", "Label the diagnostic")["env"]
+    assert label == {"SEED": fixed[0], "PREREG": prereg}
+    assert workflow_step("trigger", "Experiment config")["env"]["CFG_SEED"] == fixed[0]
+
+
+def test_the_trigger_diagnostic_is_checked_first_and_kept_out_of_the_verdict() -> None:
+    steps = capeval_jobs()["trigger"]["steps"]
+    names = [s.get("name") for s in steps]
+    assert names.index("Experiment memory") < names.index("C15 with the preregistered seed, a diagnostic")
+    assert "lumen-lab experiments check" in workflow_step("trigger", "Experiment memory")["run"]
+    uploads = {s["with"]["name"]: s["with"]["path"] for s in steps if "upload-artifact" in s.get("uses", "")}
+    assert set(uploads) == {"experiment-row-trigger", "trigger-diagnostic"}
+    assert not any(path.startswith("benchmarks/") for path in uploads.values())
+    assert not any(name.startswith("capeval-") for name in uploads)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the workflow steps run in bash on Linux runners")
+@pytest.mark.parametrize(
+    ("detail", "code"),
+    [
+        ("the champion changed 5 G1 verdicts (seed 2026122201, pinned): 5 to supported", 0),
+        ("no G1 verdict changed under 3 tokens of the pinned seed 2026122201; a pinned seed is a diagnostic", 0),
+        ("the champion changed 5 G1 verdicts (seed 7, drawn this run): 5 to supported", 1),
+    ],
+)
+def test_the_trigger_diagnostic_is_labelled_and_needs_its_seed(tmp_path: Path, detail: str, code: int) -> None:
+    step = workflow_step("trigger", "Label the diagnostic")
+    held = {"steps": [{"step": "scan", "status": "fail", "detail": detail, "finding": ""}]}
+    value = {"checks": {"C15": held}, "guarded_hashes_unchanged": True, "provenance": {"commit": "abc"}}
+    (tmp_path / "scan").mkdir()
+    (tmp_path / "scan" / "conformance-trigger.json").write_text(json.dumps(value), encoding="utf-8")
+    summary = tmp_path / "summary.md"
+    env = {**os.environ, **step["env"], "RUNNER_TEMP": str(tmp_path), "GITHUB_STEP_SUMMARY": str(summary)}
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, check=False)
+    assert done.returncode == code
+    written = json.loads((tmp_path / "trigger" / "trigger-diagnostic.json").read_text(encoding="utf-8"))
+    assert written["kind"] == "diagnostic" and written["seed"] == "2026122201"
+    assert written["c15"] == held and "checks" not in written
+    assert "not a retest of any bar" in summary.read_text(encoding="utf-8") and detail in summary.read_text("utf-8")
 
 
 def test_each_capeval_part_uploads_only_the_results_it_wrote() -> None:
