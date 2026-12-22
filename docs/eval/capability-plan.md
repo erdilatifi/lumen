@@ -84,6 +84,7 @@ Capabilities, in this order: capture; blind review; label model; unbiased estima
 | `python/lumen_lab/capeval/h2h_*.py` | one module per comparison H-B to H-J, reusing `lumen_lab.learnsim` generators and arms; no reimplementation of Lumen's own learners (they are called through `lumen learn ...`) |
 | `python/lumen_lab/capeval/stats.py` | paired stratified bootstrap, Holm widening, outcome rule |
 | `python/lumen_lab/capeval/verdict.py` | builds `VERDICT.md` from the JSON files (section 1) |
+| `python/lumen_lab/capeval/tiers.py`, `tier_arms.py`, `h2h_tiers.py` | the engine at one hardware tier against itself at another (HT1 to HT5b of `docs/prereg/2026-12-17-hardware-tiers.md`), at a family level of 0.05 / 3; how to run in `benchmarks/tiers/README.md` |
 | `python/tests/test_capeval_*.py` | unit tests on tiny synthetic fixtures: outcome rule, Holm, bootstrap determinism, each adapter with a fake rival, verdict rendering; no dataset rows |
 | `.github/workflows/capeval-linux.yml` | the jobs below |
 | `benchmarks/results/capeval/` | one JSON per job, `VERDICT.md`, a short README |

@@ -3015,7 +3015,7 @@ def cmd_cascade_report(args: argparse.Namespace) -> None:
     print(cascade_markdown(body))
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lumen-lab")
     parser.add_argument("--url", default="http://127.0.0.1:7700")
     sub = parser.add_subparsers(required=True)
@@ -3782,7 +3782,11 @@ def main() -> None:
     recipe_register(sub)
     adapter_register(sub)
     capeval_register(sub)
+    return parser
 
+
+def main() -> None:
+    parser = build_parser()
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
     args = parser.parse_args()
