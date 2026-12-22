@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { contractHeadline, recalibrationDue } from "@/lib/contract";
+import { riskShare } from "@/lib/risk";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 
 const METRICS = [
@@ -233,10 +234,10 @@ function Calibration() {
         </CardHeader>
         <CardBody>
           {c.curve && c.curve.length > 1 ? (
-            <RiskCoverage curve={c.curve} target={c.target_risk} chosen={c.threshold} />
+            <RiskCoverage curve={c.curve} target={c.target_risk} share={riskShare(c.risk_kind)} chosen={c.threshold} />
           ) : (
             <Empty title="No calibration curve yet">
-              Run <code className="font-mono">lumen-lab calibrate</code> on a labelled split; it fits the confidence model, picks the threshold with conformal risk control and uploads the curve.
+              Run <code className="font-mono">lumen-lab calibrate</code> on a labelled split; it fits the confidence model, picks the threshold for your risk target and uploads the curve.
             </Empty>
           )}
         </CardBody>
@@ -244,7 +245,7 @@ function Calibration() {
       <Card>
         <CardHeader><CardTitle>Current decision rule</CardTitle></CardHeader>
         <CardBody className="space-y-2 font-mono text-xs">
-          <div className="flex justify-between"><span className="text-faint">target risk</span><span>{percent(c.target_risk)}</span></div>
+          <div className="flex justify-between"><span className="text-faint">target risk</span><span>{percent(c.target_risk)} {riskShare(c.risk_kind)}</span></div>
           <div className="flex justify-between"><span className="text-faint">threshold</span><span>{formatScore(c.threshold, 3)}</span></div>
           <div className="flex justify-between"><span className="text-faint">retrieval floor</span><span>{formatScore(c.retrieval_floor, 3)}</span></div>
           <div className="flex justify-between gap-4"><span className="text-faint">weights</span><span>top {formatScore(c.w_top, 2)} · gap {formatScore(c.w_gap, 2)} · cov {formatScore(c.w_coverage, 2)}</span></div>
