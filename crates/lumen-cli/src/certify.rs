@@ -8,6 +8,7 @@ use lumen_certify::{
     issue, not_certifiable, progress, read_jsonl, rfc3339, sha256_hex, write_json, write_jsonl,
 };
 use lumen_core::config::CascadeConfig;
+use lumen_core::types::LlmPolicy;
 use lumen_store::Store;
 use lumen_verify::format::{Options, PassageInput};
 use lumen_verify::typed::Glossary;
@@ -24,6 +25,7 @@ pub struct Verifying {
     pub glossary: Arc<Glossary>,
     pub cascade: CascadeConfig,
     pub limits: Limits,
+    pub policy: LlmPolicy,
 }
 
 pub enum Origin {
@@ -312,6 +314,7 @@ async fn check(
         &verifying.models_dir,
         verifying.glossary.clone(),
         verifying.cascade.clone(),
+        verifying.policy,
     )
     .await?;
     if code != 0 {

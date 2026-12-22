@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use lumen_core::traits::Verifier;
+use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result, now_ms};
 use lumen_models::BackendRecord;
 use lumen_stats::adapter::{Held, gates, refused_by_noise};
@@ -146,8 +147,9 @@ pub async fn evaluate(
         return Ok((false, gate));
     }
     let candidate = load_candidate(engine, &target).await?;
+    let candidate = engine.bind_verifier(candidate, LlmPolicy::NoLlm).await?;
     let champion = engine
-        .verifier(&engine.config.pipeline.verify.model)
+        .verifier(&engine.config.pipeline.verify.model, LlmPolicy::NoLlm)
         .await?;
     let (rows, capped) = {
         let (store, champion, candidate) = (store.clone(), champion.clone(), candidate.clone());

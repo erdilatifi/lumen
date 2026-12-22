@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use lumen_core::traits::{Tuning, Verifier};
 use lumen_core::types::LlmPolicy;
@@ -79,9 +79,19 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     })
 }
 
+fn blocking<T: Send + 'static>(
+    work: impl Future<Output = Result<T>> + Send + 'static,
+) -> Result<T> {
+    let handle = runtime().handle().clone();
+    std::thread::spawn(move || handle.block_on(work))
+        .join()
+        .map_err(|_| Error::Upstream("the LLM judge thread panicked".into()))?
+}
+
 pub struct LlmJudge {
     record: JudgeRecord,
-    client: std::sync::Arc<LlmClient>,
+    client: Arc<LlmClient>,
+    policy: LlmPolicy,
 }
 
 impl LlmJudge {
@@ -89,7 +99,8 @@ impl LlmJudge {
         let client = LlmClient::judge(record.provider.clone())?;
         Ok(Self {
             record,
-            client: std::sync::Arc::new(client),
+            client: Arc::new(client),
+            policy: LlmPolicy::NoLlm,
         })
     }
 
@@ -109,12 +120,8 @@ impl LlmJudge {
         };
         let client = self.client.clone();
         let provider = self.record.provider.name.clone();
-        let handle = runtime().handle().clone();
-        let text = std::thread::spawn(move || {
-            handle.block_on(client.complete(&provider, LlmPolicy::RemoteAllowed, request))
-        })
-        .join()
-        .map_err(|_| Error::Upstream("the LLM judge thread panicked".into()))??;
+        let policy = self.policy;
+        let text = blocking(async move { client.complete(&provider, policy, request).await })?;
         parse_scores(&text, premises.len())
     }
 }
@@ -138,6 +145,18 @@ impl Verifier for LlmJudge {
             partial: self.record.partial,
             margin: self.record.margin,
         })
+    }
+
+    fn under(&self, policy: LlmPolicy) -> Result<Option<Arc<dyn Verifier>>> {
+        if policy != LlmPolicy::RemoteAllowed {
+            let client = self.client.clone();
+            blocking(async move { client.judge_may_read(policy).await })?;
+        }
+        Ok(Some(Arc::new(Self {
+            record: self.record.clone(),
+            client: self.client.clone(),
+            policy,
+        })))
     }
 }
 
@@ -223,6 +242,17 @@ mod tests {
     }
 
     #[test]
+    fn a_judge_on_another_machine_needs_remote_allowed() {
+        let judge =
+            LlmJudge::new(JudgeRecord::parse(&record("http://192.0.2.7:9/v1")).unwrap()).unwrap();
+        assert!(matches!(
+            judge.under(LlmPolicy::LocalOnly),
+            Err(Error::Policy(_))
+        ));
+        assert!(judge.under(LlmPolicy::RemoteAllowed).unwrap().is_some());
+    }
+
+    #[test]
     fn the_judge_scores_premises_through_an_openai_compatible_endpoint() {
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
         let log = seen.clone();
@@ -266,9 +296,18 @@ mod tests {
                 stream.write_all(reply.as_bytes()).unwrap();
             }
         });
-        let judge =
+        let unbound =
             LlmJudge::new(JudgeRecord::parse(&record(&format!("http://{addr}/v1"))).unwrap())
                 .unwrap();
+        assert!(matches!(
+            unbound.entailment("The cache is flushed.", &["A.".into()]),
+            Err(Error::Policy(_))
+        ));
+        assert!(matches!(
+            unbound.under(LlmPolicy::NoLlm),
+            Err(Error::Policy(_))
+        ));
+        let judge = unbound.under(LlmPolicy::LocalOnly).unwrap().unwrap();
         let premises: Vec<String> = (0..9).map(|i| format!("Evidence {i}.")).collect();
         let scores = judge
             .entailment("The cache is flushed.", &premises)

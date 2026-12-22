@@ -148,6 +148,64 @@ async fn the_cli_sends_nothing_to_an_llm_in_no_llm_mode() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_judge_checker_reads_nothing_in_no_llm_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (url, seen) = recording_llm().await;
+    workspace(root, &url);
+    let backend = root.join("models").join("backends").join("judge");
+    std::fs::create_dir_all(&backend).unwrap();
+    std::fs::write(
+        backend.join("judge.json"),
+        format!(
+            "{{\"name\":\"judge\",\"provider\":{{\"name\":\"judge\",\"base_url\":\"{url}\",\"model\":\"m\",\"timeout_secs\":2}}}}"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("configs").join("pipelines").join("default.yaml"),
+        "name: default\nembedder: hash-256\nrerank:\n  model: lexical\nverify:\n  model: judge\n",
+    )
+    .unwrap();
+    let docs = root.join("docs");
+    let docs = docs.to_str().unwrap();
+    let verify = [
+        "verify",
+        "--backend",
+        "judge",
+        "--answer",
+        "A reference may never outlive its value.",
+        "--passage",
+        DOC,
+    ];
+
+    ok(&lumen(
+        root,
+        &[
+            "ingest",
+            docs,
+            "--collection",
+            "private",
+            "--policy",
+            "no_llm",
+        ],
+    )
+    .await);
+    lumen(
+        root,
+        &["ask", QUESTION, "--collection", "private", "--json"],
+    )
+    .await;
+    let refused = lumen(root, &[&["--no-llm"][..], &verify[..]].concat()).await;
+    assert_eq!(refused.status.code(), Some(6));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("no_llm"));
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
+
+    lumen(root, &verify).await;
+    assert!(seen.load(Ordering::SeqCst) > 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ask_exits_two_when_it_abstains_and_zero_when_it_answers() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

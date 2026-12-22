@@ -5,7 +5,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use lumen_core::pack::Source;
-use lumen_core::types::Chunk;
+use lumen_core::traits::under;
+use lumen_core::types::{Chunk, LlmPolicy};
 use lumen_verify::typed::Glossary;
 use serde::{Deserialize, Serialize};
 
@@ -142,6 +143,7 @@ pub async fn verify_bench(
     claims: &Path,
     verifiers: &[String],
     models: &Path,
+    policy: LlmPolicy,
     out: &mut dyn Write,
 ) -> Result<()> {
     let cases = read_cases(claims)?;
@@ -149,6 +151,7 @@ pub async fn verify_bench(
         let verifier = lumen_models::load_verifier(id, models)
             .await
             .with_context(|| format!("loading verifier {id}"))?;
+        let verifier = under(verifier, policy).with_context(|| format!("using verifier {id}"))?;
         let mut total = 0.0;
         for case in &cases {
             let started = Instant::now();
@@ -397,9 +400,15 @@ mod tests {
         )
         .unwrap();
         let mut out = Vec::new();
-        verify_bench(&input, &["lexical".into()], dir.path(), &mut out)
-            .await
-            .unwrap();
+        verify_bench(
+            &input,
+            &["lexical".into()],
+            dir.path(),
+            LlmPolicy::NoLlm,
+            &mut out,
+        )
+        .await
+        .unwrap();
         let rows: Vec<serde_json::Value> = String::from_utf8(out)
             .unwrap()
             .lines()

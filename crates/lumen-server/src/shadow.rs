@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use lumen_core::traits::Verifier;
+use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result, now_ms};
 use lumen_store::{ShadowOutcome, ShadowPending, ShadowScore, ShadowTarget, Store};
 use lumen_verify::claims::thresholds;
@@ -108,9 +109,13 @@ async fn tick(engine: &Arc<Engine>, loaded: &mut Option<Loaded>) -> Result<()> {
     if busy(engine) {
         return Ok(());
     }
-    let champion = engine
-        .verifier(&engine.config.pipeline.verify.model)
-        .await?;
+    let champion = match engine
+        .verifier(&engine.config.pipeline.verify.model, LlmPolicy::NoLlm)
+        .await
+    {
+        Err(Error::Policy(_)) => return Ok(()),
+        champion => champion?,
+    };
     if champion.id() == "lexical" {
         return Ok(());
     }
@@ -118,6 +123,10 @@ async fn tick(engine: &Arc<Engine>, loaded: &mut Option<Loaded>) -> Result<()> {
         candidate_for(loaded, &target, || load_candidate(engine, &target)).await?
     else {
         return Ok(());
+    };
+    let candidate = match engine.bind_verifier(candidate, LlmPolicy::NoLlm).await {
+        Err(Error::Policy(_)) => return Ok(()),
+        candidate => candidate?,
     };
     loop {
         let (store, target, champion, candidate) = (

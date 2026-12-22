@@ -1234,7 +1234,8 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 Some(path) => Box::new(std::io::BufWriter::new(std::fs::File::create(path)?)),
                 None => Box::new(std::io::stdout().lock()),
             };
-            bench::verify_bench(&claims, &verifiers, &config.models_dir, &mut sink).await?;
+            let policy = verify::policy(config.no_llm);
+            bench::verify_bench(&claims, &verifiers, &config.models_dir, policy, &mut sink).await?;
             sink.flush()?;
             Ok(())
         }
@@ -1324,6 +1325,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 &config.models_dir,
                 config.glossary.clone(),
                 cascade,
+                verify::policy(config.no_llm),
             )
             .await?;
             if code != 0 {
@@ -1344,6 +1346,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 glossary: config.glossary.clone(),
                 cascade,
                 limits: config.verify_limits,
+                policy: verify::policy(config.no_llm),
             };
             let outcome = match action {
                 CertifyAction::Sample {

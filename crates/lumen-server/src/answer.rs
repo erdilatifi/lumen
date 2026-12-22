@@ -9,7 +9,7 @@ use lumen_core::events::{
     Remembered, RepairOutcome, RepairRecord, SlotCheck, SupportStatus, settle,
 };
 use lumen_core::question::analyze;
-use lumen_core::types::Verdict;
+use lumen_core::types::{LlmPolicy, Verdict};
 use lumen_core::{Error, now_ms};
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use lumen_store::{TraceRecord, new_id};
@@ -451,7 +451,9 @@ impl Engine {
             let collection = retrieval.collection.id.clone();
             let remembers = self.config.consolidation.serve_memory;
             tokio::spawn(async move {
-                let models = engine.verify_models(verify_model, judge_model).await;
+                let models = engine
+                    .verify_models(verify_model, judge_model, policy)
+                    .await;
                 let outcome = match reader_task {
                     Some(task) => task.await.ok(),
                     None => None,
@@ -807,11 +809,12 @@ impl Engine {
         &self,
         verify_model: Option<String>,
         judge_model: Option<(String, f32)>,
+        policy: LlmPolicy,
     ) -> lumen_core::Result<Option<VerifyModels>> {
         let Some(id) = verify_model else {
             return Ok(None);
         };
-        let verifier = self.verifier(&id).await?;
+        let verifier = self.verifier(&id, policy).await?;
         let judge = match judge_model {
             Some((id, min)) => Some((self.reranker(&id).await?, min)),
             None => None,

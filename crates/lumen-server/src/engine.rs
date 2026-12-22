@@ -194,7 +194,41 @@ impl Engine {
         Ok(r)
     }
 
-    pub async fn verifier(&self, id: &str) -> Result<Arc<dyn Verifier>> {
+    pub fn checker_policy(&self, policy: LlmPolicy) -> LlmPolicy {
+        if self.config.no_llm {
+            LlmPolicy::NoLlm
+        } else {
+            policy
+        }
+    }
+
+    pub fn collection_policy(&self, id: Option<&str>) -> Result<LlmPolicy> {
+        let Some(id) = id else {
+            return Ok(LlmPolicy::LocalOnly);
+        };
+        Ok(self
+            .store
+            .collection(id)?
+            .map_or(LlmPolicy::NoLlm, |c| c.llm_policy))
+    }
+
+    pub async fn bind_verifier(
+        &self,
+        verifier: Arc<dyn Verifier>,
+        policy: LlmPolicy,
+    ) -> Result<Arc<dyn Verifier>> {
+        let policy = self.checker_policy(policy);
+        tokio::task::spawn_blocking(move || lumen_core::traits::under(verifier, policy))
+            .await
+            .map_err(|e| Error::Model(e.to_string()))?
+    }
+
+    pub async fn verifier(&self, id: &str, policy: LlmPolicy) -> Result<Arc<dyn Verifier>> {
+        let verifier = self.unbound_verifier(id).await?;
+        self.bind_verifier(verifier, policy).await
+    }
+
+    async fn unbound_verifier(&self, id: &str) -> Result<Arc<dyn Verifier>> {
         let mut map = self.verifiers.lock().await;
         if let Some(v) = map.get(id) {
             return Ok(v.clone());
@@ -262,7 +296,16 @@ impl Engine {
         });
     }
 
-    pub async fn strict_verifier(&self, id: &str) -> Result<(Arc<dyn Verifier>, Option<String>)> {
+    pub async fn strict_verifier(
+        &self,
+        id: &str,
+        policy: LlmPolicy,
+    ) -> Result<(Arc<dyn Verifier>, Option<String>)> {
+        let (verifier, sha256) = self.open_unbound(id).await?;
+        Ok((self.bind_verifier(verifier, policy).await?, sha256))
+    }
+
+    async fn open_unbound(&self, id: &str) -> Result<(Arc<dyn Verifier>, Option<String>)> {
         let root = &self.config.models_dir;
         let mut map = self.verifiers.lock().await;
         let mut hashes = self.verifier_hashes.lock().await;
@@ -280,7 +323,11 @@ impl Engine {
         Ok((v, sha256))
     }
 
-    pub async fn escalation_verifier(&self, id: &str) -> std::result::Result<Loaded, VerifyError> {
+    pub async fn escalation_verifier(
+        &self,
+        id: &str,
+        policy: LlmPolicy,
+    ) -> std::result::Result<Loaded, VerifyError> {
         if !self.verifiers.lock().await.contains_key(id) {
             let hardware = lumen_models::Hardware::detect();
             lumen_models::admit_verifier(id, &self.config.models_dir, &hardware).map_err(|e| {
@@ -292,11 +339,16 @@ impl Engine {
                 }
             })?;
         }
-        self.strict_verifier(id).await.map_err(|e| {
+        let (verifier, sha256) = self.open_unbound(id).await.map_err(|e| {
             VerifyError::Unavailable(format!(
                 "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
             ))
-        })
+        })?;
+        let verifier = self
+            .bind_verifier(verifier, policy)
+            .await
+            .map_err(|e| VerifyError::Failed(format!("verifier '{id}': {e}")))?;
+        Ok((verifier, sha256))
     }
 
     pub async fn reader(&self, id: &str) -> Option<Arc<dyn Reader>> {

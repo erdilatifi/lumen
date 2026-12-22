@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use lumen_core::traits::EmbedKind;
+use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result, now_ms};
 use lumen_stats::memory::{Learner, allocate};
 use lumen_store::{ContradictionPair, LabelSettings, LearnSettings, Probe, RoutedCounts, scope_of};
@@ -276,23 +277,40 @@ impl Run<'_> {
             .probes(None)?
             .into_iter()
             .filter(|p| p.model_id.as_deref() != Some(model.as_str()))
-            .take(PROBE_LIMIT)
             .collect();
-        if pending.is_empty() {
-            return Ok(0);
-        }
-        let (verifier, sha256) = self.engine.strict_verifier(&model).await?;
-        let mut checker = Checker::new(verifier, sha256);
-        checker.glossary = self.engine.config.glossary.clone();
-        let checker = Arc::new(checker);
+        let mut checkers: Vec<(LlmPolicy, Option<Arc<Checker>>)> = Vec::new();
+        let mut taken = 0;
         let mut scored = 0;
         for probe in pending {
-            if self.pressed() {
+            if taken == PROBE_LIMIT || self.pressed() {
                 break;
             }
             let Some(claim) = store.claim(&probe.claim_id)? else {
                 continue;
             };
+            let policy = self
+                .engine
+                .collection_policy(claim.collection_id.as_deref())?;
+            let checker = match checkers.iter().find(|(p, _)| *p == policy) {
+                Some((_, checker)) => checker.clone(),
+                None => {
+                    let checker = match self.engine.strict_verifier(&model, policy).await {
+                        Ok((verifier, sha256)) => {
+                            let mut checker = Checker::new(verifier, sha256);
+                            checker.glossary = self.engine.config.glossary.clone();
+                            Some(Arc::new(checker))
+                        }
+                        Err(Error::Policy(_)) => None,
+                        Err(e) => return Err(e),
+                    };
+                    checkers.push((policy, checker.clone()));
+                    checker
+                }
+            };
+            let Some(checker) = checker else {
+                continue;
+            };
+            taken += 1;
             let Some(evidence) = evidence_for(&self.engine, &claim) else {
                 continue;
             };
@@ -313,7 +331,6 @@ impl Run<'_> {
                 .acquire_owned()
                 .await
                 .map_err(|e| Error::Storage(e.to_string()))?;
-            let checker = checker.clone();
             let outcome = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
                 checker.check(&request, &limits)

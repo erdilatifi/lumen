@@ -340,16 +340,21 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
     };
     let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
     let escalation_model = cascade.model.clone();
+    let policy = crate::verify::policy(config.no_llm);
     let checker = if args.assurance == Assurance::Exact && certificate.is_none() {
         None
     } else {
         let id = args
             .backend
             .unwrap_or_else(|| config.pipeline.verify.model.clone());
-        let (verifier, sha256) = crate::verify::open(&id, &config.models_dir).await?;
+        let (verifier, sha256) = crate::verify::open(&id, &config.models_dir, policy).await?;
         Some(Checker {
             glossary: config.glossary.clone(),
-            escalation: Some(crate::verify::escalation(cascade, &config.models_dir)),
+            escalation: Some(crate::verify::escalation(
+                cascade,
+                &config.models_dir,
+                policy,
+            )),
             ..Checker::new(verifier, sha256)
         })
     };
