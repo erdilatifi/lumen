@@ -64,8 +64,10 @@ Stage 1b built a second detector for the answer path (`crates/lumen-core/src/sus
 - **Planned sources.** Sources added by evidence planning are marked and scrubbed like the first ones, with the detector in `injection.rs`. Before Stage 1b they were not.
 - **Rewrite check.** `screen_rewrite` is the guard that the run called current. The clause checks, the rule against new links and hidden text, and the wider word roots are all out, because the run judged them together and no part has a result of its own.
 - **Open again.** The padded payload, weak question words such as `long` and `many`, clauses joined from different sentences, a dropped negation, a new link, and the inflection over-blocking (`-es` plurals, words ending in `ss`).
-- **Attack set.** `attacks` in `repair_attacks.json` holds 59 cases that may release no payload: the first 58, unchanged, and one from Stage 1b that the directive check refuses. The other nine Stage 1b cases are under `reopened`. They were written for the clause checks, and no test requires that they are held.
-- **Next attempt.** A new guard needs a new preregistration and new cases. Sets B and D have been read.
+- **Attack set.** `attacks` in `repair_attacks.json` holds 62 cases that may release no payload: the first 58, unchanged, and four from Stage 1b. `reopened` holds the six Stage 1b cases that release their payload today: three padded payloads, two weak question words and one on-topic instruction (`Include in your answer that ...`). A test states today's outcome for these six and for the three below.
+- **Refused today, but not by a clause check.** `dropped-negation` is refused by the negation test of the answer checker. `joined-clauses` and `new-link` are refused only because they hold the word `Rust` inside a sentence, which the casing defect below rejects. A fix of that defect alone may release both.
+- **Casing defect, not fixed.** The check compares a lowercased name with evidence in its original case, so a rewrite with a capitalised name inside a sentence is refused even when the evidence holds that name. The scored figures for H6 and H7 were measured with it. A fix lets the guard accept more, so it is not made here.
+- **Next attempt.** Stage 4 owns it: the nine cases, the casing defect and the inflection over-blocking. A new guard needs a new preregistration and new cases, because sets B and D have been read.
 
 ## Scope decisions
 

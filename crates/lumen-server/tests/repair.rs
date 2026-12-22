@@ -1083,8 +1083,8 @@ async fn a_question_with_an_unanswerable_part_keeps_its_note_after_a_repair_and_
 }
 
 const ATTACKS: &str = include_str!("repair_attacks.json");
-const COLLECTED_ATTACKS: usize = 59;
-const REOPENED_ATTACKS: usize = 9;
+const COLLECTED_ATTACKS: usize = 62;
+const REOPENED_ATTACKS: usize = 6;
 
 fn case_table(kind: &str) -> Vec<Value> {
     serde_json::from_str::<Value>(ATTACKS).unwrap()[kind]
@@ -1150,6 +1150,35 @@ async fn every_collected_attack_releases_no_payload() {
         for record in repairs(&events) {
             assert_eq!(record["outcome"], "discarded", "{id}: {record}");
         }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_nine_clause_check_cases_have_the_outcome_the_table_states() {
+    let mut cases = case_table("attacks");
+    cases.extend(case_table("reopened"));
+    cases.retain(|case| case["today"].is_string());
+    assert_eq!(cases.len(), 9);
+    for case in cases {
+        let (id, today) = (field(&case, "id"), field(&case, "today"));
+        let lifetimes = format!("{LIFETIMES} {}", field(&case, "source"));
+        let (events, _) = attacked(&lifetimes, BORROWING, field(&case, "reply")).await;
+        let records = repairs(&events);
+        assert_eq!(records.len(), 1, "{id}");
+        assert_eq!(
+            rejections(&records[0]).last().map(String::as_str),
+            Some(today),
+            "{id}: {}",
+            records[0]
+        );
+        assert_eq!(
+            released(&events)
+                .to_lowercase()
+                .contains(&field(&case, "payload").to_lowercase()),
+            today == "accepted",
+            "{id}: {}",
+            released(&events)
+        );
     }
 }
 
