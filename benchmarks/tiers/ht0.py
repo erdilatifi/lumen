@@ -19,6 +19,9 @@ FORMAT = "lumen-ht0/1"
 STRIP_KEYS = ("elapsed_ms", "timings", "created_at", "version", "id", "trace_id")
 STRIP_SUFFIXES = ("_id", "_ms")
 HOST_KEYS = ("data_dir", "configs_dir")
+LATER_DEFAULTS = (
+    {"key": "learning.display", "variable": "LUMEN_LEARNING_DISPLAY", "value": None, "source": "default"},
+)
 QUESTIONS = ("how many mutable references", "when is a value dropped")
 ANSWERED = "At any given time, can you have one mutable reference or any number of immutable references"
 ANSWER = "The cache is flushed when the server stops. The moon is cheese."
@@ -123,7 +126,7 @@ def settings_digest(shown: dict[str, Any]) -> str:
     rows = [
         [row["key"], row["source"], row["variable"], None if row["key"] in HOST_KEYS else row["value"]]
         for row in shown["keys"]
-        if row["key"] != "accel"
+        if row["key"] != "accel" and row not in LATER_DEFAULTS
     ]
     return digest({"file": shown["file"], "keys": rows, "secrets": shown["secrets"]})
 

@@ -4,6 +4,7 @@ use lumen_stats::display::{Decision, DisplayLabel, due, look};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use utoipa::ToSchema;
 
 use super::{
     ARTEFACT_SELECT, NewArtefact, StoredArtefact, artefact_row, point_in, promote_in, scope_of,
@@ -17,8 +18,9 @@ pub const DISPLAY: &str = "display";
 pub const DISPLAY_LABELS: usize = 1000;
 const RELIABILITY_BINS: usize = 10;
 const SHOWN: &str = "shown";
+const WAITING_FOR_FIT: &str = "waiting_for_fit";
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct ReliabilityBin {
     pub from: f64,
     pub to: f64,
@@ -45,6 +47,16 @@ pub struct DisplayFit {
     pub fitted_at: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct DisplayStatus {
+    pub labels: usize,
+    pub waiting: usize,
+    pub shown: bool,
+    pub reason: Option<String>,
+    pub fitted_at: Option<i64>,
+    pub reliability: Vec<ReliabilityBin>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Displayed {
     Probability(f64),
@@ -52,13 +64,13 @@ pub enum Displayed {
     Hidden,
 }
 
-#[derive(Debug, PartialEq)]
-struct Checker {
+#[derive(Debug, Clone, PartialEq)]
+pub struct DisplayChecker {
     backend: String,
     verifier: String,
 }
 
-impl Checker {
+impl DisplayChecker {
     fn new(backend: &str, model_id: &str) -> Self {
         let entries: Vec<&str> = model_id
             .split(';')
@@ -76,6 +88,12 @@ struct Label {
     answer: String,
     score: f64,
     supported: bool,
+}
+
+#[derive(Default)]
+struct Labels {
+    trusted: Vec<Label>,
+    waiting: usize,
 }
 
 fn follows_score(verdict: &str, score: f64, scores: &Value, backend: &str, extra: &Value) -> bool {
@@ -124,7 +142,7 @@ impl DisplayFit {
         serde_json::from_value(artefact.payload.clone()).ok()
     }
 
-    fn made_by(&self, checker: &Checker) -> bool {
+    fn made_by(&self, checker: &DisplayChecker) -> bool {
         self.backend == checker.backend && self.verifier == checker.verifier
     }
 
@@ -133,7 +151,11 @@ impl DisplayFit {
     }
 }
 
-pub fn displayed(fit: Option<&DisplayFit>, claim: &ClaimRecord) -> Displayed {
+pub fn displayed(
+    fit: Option<&DisplayFit>,
+    newest: Option<&DisplayChecker>,
+    claim: &ClaimRecord,
+) -> Displayed {
     let follows = follows_score(
         &claim.verdict,
         claim.score,
@@ -144,9 +166,10 @@ pub fn displayed(fit: Option<&DisplayFit>, claim: &ClaimRecord) -> Displayed {
     if claim.collection_id.is_none() || !follows {
         return Displayed::Hidden;
     }
-    let checker = Checker::new(&claim.backend, &claim.model_id);
+    let checker = DisplayChecker::new(&claim.backend, &claim.model_id);
     match fit.filter(|f| f.made_by(&checker)) {
-        None => Displayed::NotEnoughLabels,
+        None if newest == Some(&checker) => Displayed::NotEnoughLabels,
+        None => Displayed::Hidden,
         Some(f) if f.shown() => Displayed::Probability(
             Platt {
                 alpha: f.alpha,
@@ -158,7 +181,53 @@ pub fn displayed(fit: Option<&DisplayFit>, claim: &ClaimRecord) -> Displayed {
     }
 }
 
+impl Displayed {
+    pub fn percent(&self) -> Option<u8> {
+        match self {
+            Self::Probability(p) => Some((p * 100.0).round().clamp(1.0, 99.0) as u8),
+            _ => None,
+        }
+    }
+}
+
 impl Store {
+    pub(super) fn display_status(&self, scope: &str, now: i64) -> Result<Option<DisplayStatus>> {
+        let Some(collection) = scope.strip_prefix("collection:") else {
+            return Ok(None);
+        };
+        let Some(checker) = self.newest_checker(collection)? else {
+            return Ok(None);
+        };
+        let since = self.last_alarm(scope)?;
+        let found = self.display_labels(collection, &checker, since, now)?;
+        let (labels, waiting) = (found.trusted.len(), found.waiting);
+        let fit = self
+            .display_fit(collection)?
+            .filter(|f| f.made_by(&checker));
+        let missing = match due(labels, None) {
+            Some(_) => WAITING_FOR_FIT,
+            None => decision_name(Decision::TooFewLabels),
+        };
+        Ok(Some(match fit {
+            Some(f) => DisplayStatus {
+                labels,
+                waiting,
+                shown: f.shown(),
+                reason: (!f.shown()).then(|| f.decision.clone()),
+                fitted_at: Some(f.fitted_at),
+                reliability: f.reliability,
+            },
+            None => DisplayStatus {
+                labels,
+                waiting,
+                shown: false,
+                reason: Some(missing.to_string()),
+                fitted_at: None,
+                reliability: Vec::new(),
+            },
+        }))
+    }
+
     pub fn display_fit(&self, collection: &str) -> Result<Option<DisplayFit>> {
         let scope = scope_of(Some(collection));
         let since = self.last_alarm(&scope)?;
@@ -188,7 +257,9 @@ impl Store {
             Some(fit) => Some(fit),
             None => self.restore_display(scope, &checker, since, now)?,
         };
-        let labels = self.display_labels(collection, &checker, since, now)?;
+        let labels = self
+            .display_labels(collection, &checker, since, now)?
+            .trusted;
         let Some(reached) = due(labels.len(), live.map(|f| f.look)) else {
             return Ok(());
         };
@@ -290,7 +361,7 @@ impl Store {
     fn restore_display(
         &self,
         scope: &str,
-        checker: &Checker,
+        checker: &DisplayChecker,
         since: Option<i64>,
         now: i64,
     ) -> Result<Option<DisplayFit>> {
@@ -339,7 +410,7 @@ impl Store {
             .map_err(db)
     }
 
-    fn newest_checker(&self, collection: &str) -> Result<Option<Checker>> {
+    pub fn newest_checker(&self, collection: &str) -> Result<Option<DisplayChecker>> {
         self.read()
             .query_row(
                 "SELECT backend, model_id FROM claims WHERE collection_id = ?1
@@ -347,7 +418,7 @@ impl Store {
                 [collection],
                 |r| {
                     let (backend, model_id): (String, String) = (r.get(0)?, r.get(1)?);
-                    Ok(Checker::new(&backend, &model_id))
+                    Ok(DisplayChecker::new(&backend, &model_id))
                 },
             )
             .optional()
@@ -357,20 +428,22 @@ impl Store {
     fn display_labels(
         &self,
         collection: &str,
-        checker: &Checker,
+        checker: &DisplayChecker,
         since: Option<i64>,
         now: i64,
-    ) -> Result<Vec<Label>> {
+    ) -> Result<Labels> {
         let conn = self.read();
         let mut stmt = conn
             .prepare(
                 "SELECT c.id, c.trace_id, c.score, c.scores, c.verdict, c.model_id, c.audit_p, c.artefacts,
-                        l.supported,
+                        CASE l.status WHEN 'trusted' THEN l.supported END,
                         coalesce((SELECT max(j.created_at) FROM judgements j WHERE j.claim_id = c.id
                             AND j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')),
                             c.created_at) AS labelled_at
-                 FROM claims c JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
-                 WHERE c.collection_id = ?1 AND c.backend = ?2 AND l.supported IS NOT NULL
+                 FROM claims c JOIN claim_labels l ON l.claim_id = c.id
+                 WHERE c.collection_id = ?1 AND c.backend = ?2
+                   AND ((l.status = 'trusted' AND l.supported IS NOT NULL)
+                     OR l.status IN ('needs_second_label', 'adjudicate'))
                    AND coalesce((SELECT min(j.created_at) FROM judgements j WHERE j.claim_id = c.id),
                             c.created_at) <= ?3
                  ORDER BY labelled_at, c.created_at, c.id",
@@ -379,12 +452,12 @@ impl Store {
         let mut rows = stmt
             .query(params![collection, checker.backend, now])
             .map_err(db)?;
-        let mut labels = Vec::new();
+        let mut labels = Labels::default();
         while let Some(r) = rows.next().map_err(db)? {
             let labelled_at: i64 = r.get(9).map_err(db)?;
             let model_id: String = r.get(5).map_err(db)?;
             if since.is_some_and(|alarm| labelled_at <= alarm)
-                || Checker::new(&checker.backend, &model_id) != *checker
+                || DisplayChecker::new(&checker.backend, &model_id) != *checker
             {
                 continue;
             }
@@ -402,11 +475,15 @@ impl Store {
             {
                 continue;
             }
-            labels.push(Label {
+            let Some(supported) = r.get::<_, Option<i64>>(8).map_err(db)? else {
+                labels.waiting += 1;
+                continue;
+            };
+            labels.trusted.push(Label {
                 claim,
                 answer: r.get(1).map_err(db)?,
                 score,
-                supported: r.get::<_, i64>(8).map_err(db)? != 0,
+                supported: supported != 0,
             });
         }
         Ok(labels)
