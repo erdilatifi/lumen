@@ -3,7 +3,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::adapter::quotes_from;
+use crate::adapter::{quotes_from, training_data_kept};
 use crate::artefacts::{NewArtefact, artefact_id};
 use crate::learning::claim_row;
 use crate::meta::{Store, collect, db, to_json};
@@ -63,19 +63,24 @@ impl Store {
         backend: &str,
         onnx_sha256: &str,
         base_model: &str,
+        data_sha256: Option<&str>,
         now: i64,
     ) -> Result<String> {
+        let data_sha256 = data_sha256.unwrap_or_default();
         let new = NewArtefact {
             kind: SHADOW_KIND,
             scope: SCOPE,
             base_model,
-            train_labels_hash: "",
+            train_labels_hash: data_sha256,
             payload: json!({ "backend": backend, "onnx_sha256": onnx_sha256 }),
             gate_report: None,
         };
         let id = artefact_id(&new);
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
+        if !data_sha256.is_empty() {
+            training_data_kept(&tx, data_sha256)?;
+        }
         tx.execute(
             "UPDATE artefacts SET status = 'retired', status_at = ?3
              WHERE kind = ?1 AND scope = ?2 AND status = 'shadow'",
@@ -85,8 +90,16 @@ impl Store {
         tx.execute(
             "INSERT OR IGNORE INTO artefacts (id, kind, scope, parent_id, base_model, train_labels_hash,
              status, gate_report, path, created_at, status_at, payload)
-             VALUES (?1, ?2, ?3, NULL, ?4, '', 'shadow', NULL, NULL, ?5, ?5, ?6)",
-            params![id, SHADOW_KIND, SCOPE, base_model, now, to_json(&new.payload)],
+             VALUES (?1, ?2, ?3, NULL, ?4, ?7, 'shadow', NULL, NULL, ?5, ?5, ?6)",
+            params![
+                id,
+                SHADOW_KIND,
+                SCOPE,
+                base_model,
+                now,
+                to_json(&new.payload),
+                data_sha256
+            ],
         )
         .map_err(db)?;
         tx.execute(
@@ -372,7 +385,7 @@ mod tests {
         let (_dir, s) = store();
         seed(&s, "old", 5, BACKEND);
         assert!(s.shadow_target().unwrap().is_none());
-        s.set_shadow("cand", "abc", BACKEND, 10).unwrap();
+        s.set_shadow("cand", "abc", BACKEND, None, 10).unwrap();
         let target = s.shadow_target().unwrap().unwrap();
         assert_eq!(
             (target.backend.as_str(), target.onnx_sha256.as_str()),
@@ -392,7 +405,7 @@ mod tests {
     #[test]
     fn a_flip_becomes_active_and_is_reported_and_clearing_stops_it() {
         let (_dir, s) = store();
-        s.set_shadow("cand", "abc", BACKEND, 1).unwrap();
+        s.set_shadow("cand", "abc", BACKEND, None, 1).unwrap();
         let target = s.shadow_target().unwrap().unwrap();
         let a = seed(&s, "a", 2, BACKEND);
         let b = seed(&s, "b", 3, BACKEND);

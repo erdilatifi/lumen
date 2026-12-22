@@ -19,7 +19,7 @@ use crate::new_id;
 use crate::records::*;
 
 const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 19] = [
+const MIGRATIONS: [(i64, &str); 20] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -89,6 +89,10 @@ const MIGRATIONS: [(i64, &str); 19] = [
     (
         20,
         include_str!("../../../migrations/sqlite/0020_repair.sql"),
+    ),
+    (
+        21,
+        include_str!("../../../migrations/sqlite/0021_adapter_export.sql"),
     ),
 ];
 const LEASE_MS: i64 = 60_000;

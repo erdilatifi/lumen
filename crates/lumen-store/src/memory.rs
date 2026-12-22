@@ -6,7 +6,7 @@ use lumen_stats::memory::{
     Disagreement, Effect, Entry, Gate, NearFeatures, Shown, Target, apply, cosine, gate,
     near_features, route,
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
@@ -311,8 +311,7 @@ impl Store {
             .map_err(db)
     }
 
-    fn memory_outcomes(&self) -> Result<BTreeMap<String, Vec<bool>>> {
-        let conn = self.read();
+    fn memory_outcomes(conn: &Connection) -> Result<BTreeMap<String, Vec<bool>>> {
         let mut stmt = conn
             .prepare(
                 "SELECT c.id, c.collection_id, c.audit_p, c.artefacts, l.supported,
@@ -354,8 +353,15 @@ impl Store {
     }
 
     pub fn refresh_memory_gates(&self, now: i64) -> Result<Vec<MemoryGate>> {
-        let gates: Vec<MemoryGate> = self
-            .memory_outcomes()?
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let gates = Self::refresh_memory_gates_in(&tx, now)?;
+        tx.commit().map_err(db)?;
+        Ok(gates)
+    }
+
+    pub(crate) fn refresh_memory_gates_in(tx: &Connection, now: i64) -> Result<Vec<MemoryGate>> {
+        let gates: Vec<MemoryGate> = Self::memory_outcomes(tx)?
             .into_iter()
             .map(|(scope, outcomes)| {
                 let Gate {
@@ -376,8 +382,6 @@ impl Store {
                 }
             })
             .collect();
-        let mut conn = self.write();
-        let tx = conn.transaction().map_err(db)?;
         tx.execute("DELETE FROM memory_gates", []).map_err(db)?;
         for g in &gates {
             tx.execute(
@@ -395,7 +399,6 @@ impl Store {
             )
             .map_err(db)?;
         }
-        tx.commit().map_err(db)?;
         Ok(gates)
     }
 

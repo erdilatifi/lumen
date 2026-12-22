@@ -190,7 +190,11 @@ pub async fn promote(
             .record_event("deployment", "adapter_rejected", &report, now)?;
         return Ok(report);
     }
-    let id = engine.store.promote_adapter(report.clone(), now)?;
+    let record = shadowed_record(engine)?;
+    let trained_on = record.as_ref().map(BackendRecord::trained_on).transpose()?;
+    let id = engine
+        .store
+        .promote_adapter(report.clone(), trained_on.flatten(), now)?;
     engine.store.record_event(
         "deployment",
         "promoted",
@@ -198,6 +202,15 @@ pub async fn promote(
         now,
     )?;
     Ok(json!({ "kind": "verifier", "passed": true, "artefact": id, "gates": report["gates"] }))
+}
+
+fn shadowed_record(engine: &Engine) -> Result<Option<BackendRecord>> {
+    engine
+        .store
+        .shadow_target()?
+        .and_then(|t| lumen_models::backend_dir(&t.backend, &engine.config.models_dir))
+        .map(|dir| BackendRecord::load(&dir))
+        .transpose()
 }
 
 fn larger_tier(engine: &Engine, backend: &str) -> Option<(PathBuf, BackendRecord)> {
