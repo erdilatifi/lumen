@@ -112,7 +112,7 @@ pnpm --dir web install && pnpm --dir web build
 
 `ingest` takes Markdown, text, PDF, `.docx`, HTML, source code, a git URL or a web page. `ask` prints the answer with numbered citations and a verdict per sentence. `serve` opens the web app at <http://127.0.0.1:7700>. Models download into `~/.cache/lumen/models` on first use; after that Lumen works offline.
 
-Without an LLM, answers are extractive: Lumen copies the best sentences from the sources, cites and checks them. To write answers, add a hosted key to `.env` and ingest with `--policy remote_allowed` so hosted models may read that collection, or run [Ollama](https://ollama.com) locally. `--policy no_llm` at ingest, or `LUMEN_NO_LLM=1` for the whole process, keeps every LLM away from the text ([security model](docs/book/src/security.md#no-llm-mode)). Providers, MCP and the OpenAI-compatible endpoint are in the [guide](docs/book/src/api.md).
+`ask` needs a model: add a hosted key to `.env` and ingest with `--policy remote_allowed` so hosted models may read that collection, or run [Ollama](https://ollama.com) locally. With no model connected it answers with the problem `no model connected`. `--policy no_llm` at ingest, or `LUMEN_NO_LLM=1` for the whole process, keeps every LLM away from the text; answers are then extractive (the best sentences copied from the sources, cited and checked) ([security model](docs/book/src/security.md#no-llm-mode)). Providers, MCP and the OpenAI-compatible endpoint are in the [guide](docs/book/src/api.md).
 
 - **Retrieval:** dense embeddings and BM25 keyword search, fused by reciprocal rank and packed to a token budget.
 - **APIs:** REST with SSE, an MCP server and an OpenAI-compatible endpoint ([API guide](docs/book/src/api.md)).

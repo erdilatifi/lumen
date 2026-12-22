@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use lumen_core::abstain::Calibration;
 use lumen_core::config::PipelineConfig;
+use lumen_core::events::AnswerRequest;
 use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result};
@@ -164,6 +165,21 @@ impl Engine {
                 )))
             }
             _ => Ok(()),
+        }
+    }
+
+    pub async fn require_model(&self, collection: &Collection, req: &AnswerRequest) -> Result<()> {
+        if !self.llm.generation_allowed(collection.llm_policy) {
+            return Ok(());
+        }
+        let provider = match &req.provider {
+            Some(name) => name.clone(),
+            None => self.effective_pipeline(&req.retrieve)?.generation.provider,
+        };
+        if self.llm.connected(&provider).await {
+            Ok(())
+        } else {
+            Err(Error::NoModel)
         }
     }
 

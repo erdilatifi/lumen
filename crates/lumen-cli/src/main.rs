@@ -667,7 +667,7 @@ enum LabAction {
 fn fallback_hint(generator: &str) -> Option<&'static str> {
     match generator {
         "extractive (provider unavailable)" => Some(
-            "no LLM answered, so the answer copies sentences from the sources. Run `lumen mock-llm` for an offline stand-in, or add a key to .env (see .env.example), allow hosted models with `lumen ingest <path> --collection <name> --policy remote_allowed` and restart",
+            "no LLM answered, so the answer copies sentences from the sources. Check the local model server, or add a key to .env (see .env.example), allow hosted models with `lumen ingest <path> --collection <name> --policy remote_allowed` and restart",
         ),
         "extractive (no_llm)" => Some(
             "no LLM may read this collection (no_llm policy or LUMEN_NO_LLM), so the answer copies cited sentences from the sources",
@@ -978,6 +978,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             };
             if let Some(c) = engine.store.collection(&req.retrieve.collection)? {
                 engine.admit_provider(&c, req.provider.as_deref())?;
+                engine.require_model(&c, &req).await?;
             }
             let code = ask(engine, req, json).await?;
             std::io::stdout().flush()?;
@@ -1893,7 +1894,7 @@ mod tests {
         assert!(
             fallback_hint("extractive (provider unavailable)")
                 .unwrap()
-                .contains("mock-llm")
+                .contains("local model server")
         );
         assert!(
             fallback_hint("extractive (llm_policy)")

@@ -33,6 +33,8 @@ pub struct ProviderConfig {
     pub kind: ProviderKind,
     #[serde(default)]
     pub api_version: Option<String>,
+    #[serde(default)]
+    pub named_only: bool,
 }
 
 fn default_concurrency() -> usize {
@@ -147,6 +149,25 @@ impl Provider {
         })
     }
 
+    async fn connected(&self) -> bool {
+        if self.config.api_key_env.is_some() {
+            return self.api_key.is_some();
+        }
+        if !self.local {
+            return true;
+        }
+        match self
+            .http
+            .get(&self.config.base_url)
+            .timeout(PROBE)
+            .send()
+            .await
+        {
+            Ok(_) => true,
+            Err(e) => !e.is_connect() && !e.is_builder(),
+        }
+    }
+
     async fn route(&self, policy: LlmPolicy) -> Result<&reqwest::Client> {
         let Some(judge) = &self.judge else {
             return Ok(&self.http);
@@ -164,6 +185,8 @@ impl Provider {
         )))
     }
 }
+
+const PROBE: Duration = Duration::from_secs(1);
 
 pub type TokenStream = BoxStream<'static, Result<String>>;
 
@@ -265,6 +288,25 @@ impl LlmClient {
         !self.no_llm && policy != LlmPolicy::NoLlm
     }
 
+    fn named(&self, name: &str) -> impl Iterator<Item = &Provider> {
+        self.providers
+            .iter()
+            .filter(move |p| p.config.name == name || (name == "default" && !p.config.named_only))
+    }
+
+    pub async fn connected(&self, name: &str) -> bool {
+        let others = self
+            .providers
+            .iter()
+            .filter(|p| !p.config.named_only && p.config.name != name);
+        for provider in self.named(name).chain(others) {
+            if provider.connected().await {
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn statuses(&self) -> Vec<ProviderStatus> {
         self.providers
             .iter()
@@ -298,14 +340,10 @@ impl LlmClient {
                 "collection policy is no_llm, so no LLM may read its text".into(),
             ));
         }
-        let candidates: Vec<&Provider> = if name == "default" {
-            self.providers.iter().collect()
-        } else {
-            self.providers
-                .iter()
-                .filter(|p| p.config.name == name)
-                .collect()
-        };
+        let candidates: Vec<&Provider> = self.named(name).collect();
+        if candidates.is_empty() && name == "default" {
+            return Err(Error::NoModel);
+        }
         if candidates.is_empty() {
             return Err(Error::Config(format!("no LLM provider named '{name}'")));
         }
@@ -563,6 +601,7 @@ mod tests {
             timeout_secs: 5,
             kind: ProviderKind::Openai,
             api_version: None,
+            named_only: false,
         }
     }
 
@@ -592,6 +631,34 @@ mod tests {
                 .name,
             "mock"
         );
+    }
+
+    #[tokio::test]
+    async fn a_named_only_provider_is_used_only_when_it_is_named() {
+        let (url, _) = recording_listener().await;
+        let mut stand_in = provider("stand-in", &url, None);
+        stand_in.named_only = true;
+        let client = LlmClient::new(vec![stand_in]).unwrap();
+        assert!(!client.connected("default").await);
+        assert!(matches!(
+            client.pick("default", LlmPolicy::LocalOnly),
+            Err(Error::NoModel)
+        ));
+        assert!(client.connected("stand-in").await);
+        assert!(client.pick("stand-in", LlmPolicy::LocalOnly).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_provider_without_its_key_or_server_is_not_connected() {
+        let keyed = provider(
+            "hosted",
+            "https://api.example.com/v1",
+            Some("LUMEN_TEST_UNSET_KEY"),
+        );
+        let stopped = provider("local", "http://127.0.0.1:9/v1", None);
+        let client = LlmClient::new(vec![keyed, stopped]).unwrap();
+        assert!(!client.connected("default").await);
+        assert!(!client.connected("hosted").await);
     }
 
     async fn recording_listener() -> (String, Arc<std::sync::atomic::AtomicUsize>) {

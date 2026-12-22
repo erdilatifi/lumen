@@ -4,7 +4,6 @@ import json
 import os
 import platform
 import random
-import re
 import shutil
 import statistics
 import subprocess
@@ -449,14 +448,6 @@ def cancelled(data):
         slow.stop()
 
 
-def quoted(answer):
-    sources = next((e["sources"] for e in answer.get("events", []) if e["type"] == "retrieval"), [])
-    evidence = " ".join(" ".join(s["text"] for s in sources).split())
-    sentences = [" ".join(s.split()) for s in re.split(r"\[S\d+\]", (answer["done"] or {}).get("answer") or "")]
-    sentences = [s for s in sentences if s]
-    return sentences and all(s in evidence for s in sentences)
-
-
 def generator_down(data):
     llm = mock()
     running = server(data, "down.log")
@@ -465,14 +456,12 @@ def generator_down(data):
         ask("rust", BASE_QUESTIONS[1])
         llm.stop()
         down = ask("rust", "How does Rust free memory when a value leaves scope?")
-        done = down["done"] or {}
-        check("generator down gives a terminal answer", down["error"] or done, down)
+        problem = down["body"] if down["http"] == 503 else {}
         check(
-            "generator down is named as the extractive fallback",
-            done.get("generator") == "extractive (provider unavailable)",
-            done,
+            "generator down is answered as no model connected",
+            problem.get("type") == "/problems/no-model-connected",
+            down,
         )
-        check("generator down answers only with quoted sources", quoted(down), done)
         check("the server is ready with the generator down", request("GET", "/ready")[0] == 200)
         again = mock()
         restored = time.monotonic()
@@ -485,8 +474,8 @@ def generator_down(data):
             time.sleep(1)
         check("answers resume once the generator is back", recovered is not None, recovered)
         results["generator_down"] = {
-            "status": done.get("status"),
-            "message": down["error"],
+            "status": down["http"],
+            "message": problem.get("detail"),
             "answered_after_ms": round(down["wall_ms"], 1),
             "seconds_to_recover": recovered,
         }

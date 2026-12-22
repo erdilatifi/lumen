@@ -11,7 +11,7 @@ Start the server and the local mock LLM when a step needs them:
 
 ```
 ./target/release/lumen mock-llm --port 7701
-./target/release/lumen serve --port 7700
+LUMEN_LLM_PROVIDER=mock ./target/release/lumen serve --port 7700
 ```
 
 ### Hardware profile

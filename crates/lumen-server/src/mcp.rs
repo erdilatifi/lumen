@@ -339,6 +339,9 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
         },
         ..Default::default()
     };
+    if let Some(collection) = engine.store.collection(&req.retrieve.collection)? {
+        engine.require_model(&collection, &req).await?;
+    }
     let mut rx = engine.answer(req, "mcp");
     let mut events = Vec::new();
     while let Some(ev) = rx.recv().await {

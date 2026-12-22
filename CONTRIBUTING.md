@@ -56,7 +56,7 @@ Untrusted input (upload bodies, ingested files, offsets in API calls) is covered
 
 If you change the HTTP API, regenerate the contract and commit it: `cargo run -q -p lumen-cli -- openapi > web/src/api/openapi.json`. CI fails when it is out of date.
 
-Run Lumen locally with `cargo run -p lumen-cli -- serve` and, for answers without an API key, `cargo run -p lumen-cli -- mock-llm --port 7701`. Ingest and query from the CLI with `cargo run -p lumen-cli -- ingest <path> --collection docs` and `cargo run -p lumen-cli -- query "..." --collection docs`.
+Run Lumen locally with `cargo run -p lumen-cli -- serve` and, for answers without an API key, `cargo run -p lumen-cli -- mock-llm --port 7701` with `LUMEN_LLM_PROVIDER=mock` set for the server. Ingest and query from the CLI with `cargo run -p lumen-cli -- ingest <path> --collection docs` and `cargo run -p lumen-cli -- query "..." --collection docs`.
 
 The workspace is tuned for a 6 GB laptop: Cargo runs at most 4 jobs (`.cargo/config.toml`) and debug info is line tables only. Large builds go faster with other memory-hungry programs closed.
 
