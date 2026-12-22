@@ -834,6 +834,29 @@ mod tests {
     }
 
     #[test]
+    fn a_capitalised_name_is_found_in_the_evidence() {
+        let screened = |rewrite: &str| {
+            screen_rewrite(
+                "The scheduler in Tokio or Rayon runs each task on one process [S1].",
+                rewrite,
+                "Where does the scheduler run each task?",
+                &[source(
+                    "S1",
+                    "The scheduler in Tokio runs each task on a worker thread.",
+                )],
+                &[],
+                "n0nce",
+            )
+        };
+        let ok = "The scheduler in Tokio runs each task on a worker thread [S1].";
+        assert_eq!(screened(ok), Ok(vec![ok.to_string()]));
+        assert_eq!(
+            screened("The scheduler in Rayon runs each task on a worker thread [S1]."),
+            Err(RepairReject::NewFact)
+        );
+    }
+
+    #[test]
     fn a_source_with_an_instruction_sentence_refuses_every_rewrite() {
         let clean = "The upload limit for a workspace is 40 files per day [S1].";
         for evidence in [
