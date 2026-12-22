@@ -189,13 +189,15 @@ The step before it writes `experiment.json` from the workflow's inputs, plus `da
 | `recipe-linux.yml` | `h8` | `recipe` |
 | `aggrefact.yml` | dispatched dev runs | `checker` |
 | `verify-accuracy.yml` | dispatched runs | `checker` |
+| `verify-speed.yml` | dispatched runs (the swaps and human-adjudicated floors and the speed bars that several preregistrations read) | `checker` |
+| `machine-checks.yml` | the `backend-exports` job (a scored read of the registered bake-off sample) | `checker` |
 | `release-risk.yml` | dispatched runs | `checker` |
 | `adapter-linux.yml` | dispatched timing runs | `checker` |
 | `pii-linux.yml` (PR #91) | dispatched runs: `lumen`, `rival` and `score` | `redaction` |
 | `drift-recipe.yml` (PR #93) | dispatched `suite` runs | `drift` and `recipe`, one `check` call each |
 | `trainmcp` `submit` (not a workflow) | scored kernels | `checker`. `submit` takes an optional `experiment` argument, `{"subsystem", "config", "rerun_of", "prereg"}`, and before taking the run lock applies the same repeat and rerun rules, raising `ValueError` that starts `blocked: <id>`. PR 7.4 adds `test_submit_refuses_a_rejected_repeat` and `test_submit_allows_a_rerun_with_an_addendum` beside the existing trainmcp tests. |
 
-Every other workflow is exempt, each with its reason in `EXEMPT_WORKFLOWS` of the test file, which is the list of record: `ci.yml` and `eval-gate.yml` (tests and the merge gate, not experiments); `capeval-memory.yml`, `load.yml`, `machine-checks.yml`, `verify-speed.yml` and `tiers-linux.yml` (measurements that no preregistration judges); `btm-b1.yml`, `btm-b2-data.yml`, `btm-b3-data.yml` and `btm-resume.yml` (data preparation, latency and resumed training; the scored kernels they feed go through `trainmcp submit`); and the sign-off, docs, image, integration and release workflows. The PR 7.4 test fails when a workflow is in neither list.
+Every other workflow is exempt, each with its reason in `EXEMPT_WORKFLOWS` of the test file, which is the list of record: `ci.yml` and `eval-gate.yml` (tests and the merge gate, not experiments); `capeval-memory.yml`, `load.yml` and `tiers-linux.yml` (measurements that no preregistration judges); `btm-b1.yml`, `btm-b2-data.yml`, `btm-b3-data.yml` and `btm-resume.yml` (data preparation, latency and resumed training; the scored kernels they feed go through `trainmcp submit`); and the sign-off, docs, image, integration and release workflows. The PR 7.4 test fails when a workflow is in neither list.
 
 `pii-linux.yml` (open PR #91) and `drift-recipe.yml` (open PR #93) are listed in `SCORED_WORKFLOWS` of the test file already. The PR 7.4 test checks each listed workflow that is present, and fails for a present workflow in neither list. So PR 7.4 adds the step to whichever of the two is on `main` when it is built, and the other PR adds it when it rebases after PR 7.4. No test list needs an edit.
 

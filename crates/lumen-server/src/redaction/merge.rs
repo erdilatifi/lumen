@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::{Found, Kind};
 
-fn luhn(digits: &str) -> bool {
+pub(super) fn luhn(digits: &str) -> bool {
     let sum: u32 = digits
         .chars()
         .filter_map(|c| c.to_digit(10))
@@ -78,11 +78,15 @@ pub fn merge(mut found: Vec<Found>) -> Vec<Found> {
 }
 
 pub fn replace(text: &str, merged: &[Found], counts: &mut BTreeMap<String, usize>) -> String {
-    let mut out = text.to_string();
-    for found in merged.iter().rev() {
-        out.replace_range(found.start..found.end, &found.kind.marker());
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for found in merged {
+        out.push_str(&text[at..found.start]);
+        out.push_str(&found.kind.marker());
         *counts.entry(found.kind.name().to_string()).or_default() += 1;
+        at = found.end;
     }
+    out.push_str(&text[at..]);
     out
 }
 

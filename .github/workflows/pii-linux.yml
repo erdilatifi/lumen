@@ -2,6 +2,15 @@ name: pii-linux
 
 on:
   workflow_dispatch:
+    inputs:
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
   push:
     branches: ["pii-validation/**"]
   pull_request:
@@ -67,6 +76,48 @@ jobs:
           uv run --no-sync mypy lumen_lab/pii tests/test_pii.py
       - run: uv run --no-sync pytest -q tests/test_pii.py
         working-directory: python
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: pii-validation
+          CFG_MODEL: lumen
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: python
+        env:
+          SUBSYSTEMS: redaction
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --no-sync lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$GITHUB_SHA" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-lumen
+          path: ${{ runner.temp }}/experiment-row
       - name: Lumen as preregistered
         working-directory: python
         run: |
@@ -121,6 +172,48 @@ jobs:
           python-version: "3.13"
       - run: uv sync --frozen
         working-directory: python
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: pii-validation
+          CFG_MODEL: ${{ matrix.system }}
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: python
+        env:
+          SUBSYSTEMS: redaction
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --no-sync lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$GITHUB_SHA" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-${{ matrix.system }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/experiment-row
       - name: Validation documents
         working-directory: python
         run: |
@@ -170,6 +263,48 @@ jobs:
         with:
           pattern: predictions-*
           path: ${{ runner.temp }}/predictions
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: pii-validation
+          CFG_MODEL: lumen and rivals
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: python
+        env:
+          SUBSYSTEMS: redaction
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --no-sync lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$GITHUB_SHA" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-score
+          path: ${{ runner.temp }}/experiment-row
       - name: Scorer against TAB's evaluation.py on dev
         run: |
           uv venv "$RUNNER_TEMP/tab" --python 3.12

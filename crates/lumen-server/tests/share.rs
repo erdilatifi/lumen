@@ -5,6 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::LlmPolicy;
+use lumen_server::redaction::RULES_VERSION;
 use lumen_server::share::{
     EVAL_FILES_KEY, GENERATORS_KEY, LICENCE_ID, Payload, Policy, Rejection, batch, open,
     open_signed, package, public_key, withdrawal_request,
@@ -16,6 +17,7 @@ use lumen_store::{
 };
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 
 const SOURCE: &str = "Rust 1.0 shipped in 2015 with Cargo. Ask ana@example.org for the history.";
@@ -462,6 +464,44 @@ async fn consent_needs_the_licence_the_previewed_text_and_every_reviewer() {
         rejections(&e),
         vec![(claim.id.clone(), Rejection::Unconsented)]
     );
+}
+
+#[tokio::test]
+async fn consent_is_bound_to_the_version_of_the_redaction_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "t1", Seeded::default());
+    let shown = item(&e, &claim.id).await;
+    let hash = |version: Option<&str>| {
+        let mut parts: Vec<&str> = version.into_iter().collect();
+        parts.push(shown["label"].as_str().unwrap());
+        parts.push(shown["claim"].as_str().unwrap());
+        let evidence = shown["evidence"].as_array().unwrap();
+        parts.extend(evidence.iter().map(|e| e.as_str().unwrap()));
+        let mut sha = Sha256::new();
+        for part in parts {
+            sha.update((part.len() as u64).to_le_bytes());
+            sha.update(part.as_bytes());
+        }
+        sha.finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    for (hash, expected) in [
+        (hash(None), StatusCode::CONFLICT),
+        (hash(Some("rules-0")), StatusCode::CONFLICT),
+        (hash(Some(RULES_VERSION)), StatusCode::OK),
+    ] {
+        let (status, _) = call(
+            &e,
+            "PUT",
+            &format!("/v1/claims/{}/consent", claim.id),
+            Some(json!({ "licence": LICENCE_ID, "content_hash": hash, "redact": [] })),
+        )
+        .await;
+        assert_eq!(status, expected);
+    }
 }
 
 #[tokio::test]

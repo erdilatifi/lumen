@@ -5,7 +5,7 @@ A local stdio MCP server that starts checker training on the free T4s of Kaggle.
 | Tool | What it does |
 | --- | --- |
 | `providers_status` | Which services are set up, and the Kaggle GPU hours left. |
-| `submit` | Starts a script on `kaggle` under a run name, with a config and a time limit (3 h by default, 12 h at most). |
+| `submit` | Starts a script on `kaggle` under a run name, with a config and a time limit (3 h by default, 12 h at most). Refuses a repeat of a rejected experiment. |
 | `status`, `logs` | The service's state, the run's lock holder, and the last log lines with tokens removed. |
 | `fetch_outputs` | Downloads the finished files into `.lumen/trainmcp/<run>`, or into a folder under `.lumen/trainmcp/`. Nothing is ever run. |
 | `stop` | Stops the job. Kaggle has no stop call, so the job stops itself at its next lock check, within about a minute. |
@@ -13,6 +13,10 @@ A local stdio MCP server that starts checker training on the free T4s of Kaggle.
 ## What leaves the laptop
 
 `submit` uploads the entry script, the `include` files and the requirements file, and nothing else. Each must lie under the folder the server was started in, and none may sit in a hidden folder or be a hidden file (`.ssh`, `.kaggle`, `.env`), so a prompt-injected agent cannot send credentials away. A file that holds a token pattern is refused as well.
+
+## No silent repeats
+
+For a run whose result a preregistration judges, pass `experiment`: `{"subsystem": "checker", "config": "experiment.json"}`. The config is a JSON object with at least `data` and `model`, and it stays on the laptop. `submit` compares it with `benchmarks/experiments.jsonl` before it takes the lock, and an experiment that was already rejected with the same subsystem, config, data and model stops with `blocked: <id>`. To run it again, add `rerun_of` with that id and `prereg` with the path of a new preregistration, tracked by git, that names the id. A run without `experiment` is not checked.
 
 ## One run, one writer
 

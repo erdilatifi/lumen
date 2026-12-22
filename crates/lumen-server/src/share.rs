@@ -483,7 +483,7 @@ pub fn assess(
     shown.extend(evidence.iter().map(String::as_str));
     let names = possible_names(&shown);
     let label = three_way(trusted.is_some_and(|t| t.supported), &votes);
-    let mut parts = vec![label, text.as_str()];
+    let mut parts = vec![Redactor.version(), label, text.as_str()];
     parts.extend(evidence.iter().map(String::as_str));
     let content_hash = digest(&parts);
 
