@@ -72,6 +72,17 @@ With `verify.strict: true` (the default) the final answer keeps only the sentenc
 
 The confidence threshold behind `unsupported_answer` comes from conformal risk control on a labelled calibration set, for a chosen risk target: `lumen-lab calibrate` fits it and sends it to the server (`PUT /v1/calibration`), which keeps it for one collection or as the default. Until a collection is calibrated, Lumen uses fixed defaults (threshold 0.5) and `GET /v1/calibration` reports `"calibrated": false`. A low risk target costs coverage: on the current synthetic labels, a 5% target answers only a minority of questions ([Limits](limits.md)).
 
+#### Two ways to count risk
+
+`--risk` on `calibrate` and `calibrate-answers` picks what the target counts. The calibration stores it as `risk_kind`; a calibration without the field is `marginal`.
+
+- `marginal` (default): wrong answers over all questions, refused ones included, with conformal risk control. The bound holds on average over calibration sets and new questions. It says nothing about how often an answered question is wrong, which can be much higher.
+- `selective`: wrong answers over answered questions. This is not conformal prediction. It tests thresholds in a fixed order, from strict to loose, with an exact binomial test and stops at the first one that fails. If the calibration questions and later questions are independent draws from the same distribution, then with at least 95% probability over the calibration set, the share of wrong answers among answered questions at the chosen threshold is at most the target.
+
+The order of the thresholds comes from the half of the data used to fit the confidence model, not from the half used to test them. Only the chosen threshold carries the guarantee: the upper bounds drawn along the curve hold one point at a time.
+
+A selective calibration can find no threshold, for example when there are too few calibration questions (a 5% target needs at least 59 answered ones with no error) or the answers are not good enough. The command then says so and stores threshold 1.0 with coverage 0, so Lumen refuses the questions of that collection. Both commands write this result to the server like any other.
+
 ## Traces
 
 Every query stores a trace: the retrieved and packed passages, the scores at each stage, the answer, the claim checks and the timings. A trace can be replayed in the Observatory and promoted to an eval case (`lumen lab promote <trace>`), which turns a real question into gold evidence.

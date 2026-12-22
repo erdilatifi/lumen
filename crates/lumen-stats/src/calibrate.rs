@@ -1,4 +1,4 @@
-use crate::StatsError;
+use crate::{Answer, Sentence, StatsError, ThresholdGrid, fixed_sequence};
 
 const EDGE: f64 = 1e-6;
 const NEWTON_STEPS: usize = 50;
@@ -180,6 +180,44 @@ pub fn venn_abers(points: &[Labelled], score: f64) -> Result<Option<(f64, f64)>,
     )))
 }
 
+fn wrong_and_answered(points: &[Labelled], threshold: f64) -> (usize, usize) {
+    points
+        .iter()
+        .filter(|p| p.score >= threshold)
+        .fold((0, 0), |(wrong, answered), p| {
+            (wrong + usize::from(!p.label), answered + 1)
+        })
+}
+
+pub fn marginal_risk(points: &[Labelled], threshold: f64) -> Option<f64> {
+    let (wrong, _) = wrong_and_answered(points, threshold);
+    (!points.is_empty()).then(|| wrong as f64 / points.len() as f64)
+}
+
+pub fn selective_risk(points: &[Labelled], threshold: f64) -> Option<f64> {
+    let (wrong, answered) = wrong_and_answered(points, threshold);
+    (answered > 0).then(|| wrong as f64 / answered as f64)
+}
+
+pub fn selective_threshold(
+    grid: &ThresholdGrid,
+    points: &[Labelled],
+    target: f64,
+    delta: f64,
+) -> Result<Option<f64>, StatsError> {
+    let answers: Vec<Answer> = points
+        .iter()
+        .map(|p| Answer {
+            sentences: vec![Sentence {
+                support: p.score,
+                flagged: !p.label,
+            }],
+        })
+        .collect();
+    let sequence = fixed_sequence(grid, &answers, target, delta)?;
+    Ok(sequence.chosen().map(|step| step.threshold))
+}
+
 pub fn em_prevalence(probabilities: &[f64], trained_on: f64) -> f64 {
     let pi0 = trained_on.clamp(0.01, 0.99);
     if probabilities.is_empty() {
@@ -249,6 +287,50 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn marginal_and_selective_risk_match_the_python_fixture() {
+        let case: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../python/tests/fixtures/selective_risk.json"
+        ))
+        .unwrap();
+        let number = |v: &serde_json::Value| v.as_f64().unwrap();
+        let points: Vec<Labelled> = case["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|g| {
+                let score = number(&g["score"]);
+                let wrong = g["wrong"].as_u64().unwrap();
+                (0..g["count"].as_u64().unwrap()).map(move |i| Labelled {
+                    score,
+                    label: i >= wrong,
+                })
+            })
+            .collect();
+        let share = |v: &serde_json::Value| Some(number(&v[0]) / number(&v[1]));
+        for row in case["risks"].as_array().unwrap() {
+            let t = number(&row["threshold"]);
+            assert_eq!(marginal_risk(&points, t), share(&row["marginal"]));
+            assert_eq!(selective_risk(&points, t), share(&row["selective"]));
+        }
+        let grid = case["grid"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(number)
+            .collect();
+        let grid = ThresholdGrid::new(grid).unwrap();
+        for row in case["chosen"].as_array().unwrap() {
+            let found = selective_threshold(
+                &grid,
+                &points,
+                number(&row["target"]),
+                number(&case["delta"]),
+            );
+            assert_eq!(found.unwrap(), row["threshold"].as_f64());
+        }
     }
 
     #[test]

@@ -257,9 +257,9 @@ def cmd_calibrate(args: argparse.Namespace) -> None:
     experiment = next(e for e in client.get("/v1/experiments") if args.experiment in (e["name"], e["id"]))
     detail = client.get(f"/v1/experiments/{experiment['id']}")
     result = next(r for r in detail["results"] if r["config_name"] == args.config)
-    fitted = calibrate.calibrate(calibrate.examples(result["per_case"]), args.target_risk)
+    fitted = calibrate.calibrate(calibrate.examples(result["per_case"]), args.target_risk, risk_kind=args.risk)
     source = (
-        f"conformal risk control on {experiment['data_source']} retrieval labels "
+        f"{calibration_method(args.risk)} on {experiment['data_source']} retrieval labels "
         f"({experiment['name']}, {args.config}); answers not judged by an LLM"
     )
     publish_calibration(client, experiment["collection_id"], fitted, args, source, experiment["name"])
@@ -289,10 +289,12 @@ def cmd_calibrate_answers(args: argparse.Namespace) -> None:
     answerable = {c["id"] for c in cases if c["gold_spans"]}
     known = {c["id"] for c in cases}
     rows = [r for r in stage2.load_rows(RUNS / "stage2" / f"{args.name}.jsonl").values() if r["case_id"] in known]
-    fitted = calibrate.calibrate(calibrate.answer_examples(rows, answerable), args.target_risk, answers=True)
+    fitted = calibrate.calibrate(
+        calibrate.answer_examples(rows, answerable), args.target_risk, answers=True, risk_kind=args.risk
+    )
     generators = sorted({str(r["generator"]) for r in rows if r.get("generator") and not r.get("error")})
     source = (
-        f"conformal risk control on LLM-judged answers ({args.name}, {eval_set['name']}; "
+        f"{calibration_method(args.risk)} on LLM-judged answers ({args.name}, {eval_set['name']}; "
         f"answers by {', '.join(generators)}, judged against gold spans)"
     )
     collection = client.get(f"/v1/collections/{args.collection}")
@@ -325,6 +327,12 @@ def cmd_reader_fit(args: argparse.Namespace) -> None:
     print(f"{table}\n\nwritten to {report}")
 
 
+def calibration_method(risk: calibrate.RiskKind) -> str:
+    if risk == "marginal":
+        return "conformal risk control"
+    return f"fixed-sequence exact binomial test of risk among answered ({1 - calibrate.DELTA:.0%} confidence)"
+
+
 def publish_calibration(
     client: Lumen, collection_id: str, fitted: calibrate.Result, args: argparse.Namespace, source: str, name: str
 ) -> None:
@@ -333,14 +341,20 @@ def publish_calibration(
     client.put(f"/v1/calibration?collection={collection_id}", body)
     if args.default:
         client.put("/v1/calibration", body)
-    out = ROOT / "benchmarks" / "results" / f"{name}-calibration.json"
+    suffix = "calibration" if fitted.risk_kind == "marginal" else "selective-calibration"
+    out = ROOT / "benchmarks" / "results" / f"{name}-{suffix}.json"
     out.write_text(json.dumps(body | {"scores": asdict(fitted.scores)}, indent=1) + "\n", encoding="utf-8")
     m = fitted.model
     c = fitted.chosen
     print(f"fit on {fitted.fit_cases}, calibrated on {fitted.calibration_cases}")
     print(f"z = {m.bias:.2f} + {m.w_top:.2f}*top + {m.w_gap:.2f}*gap + {m.w_coverage:.2f}*coverage")
-    print(f"threshold {c.threshold:.3f}: coverage {c.coverage:.1%}, risk {c.risk:.1%}, ", end="")
-    print(f"conformal bound {c.risk_upper:.1%} (target {args.target_risk:.0%})")
+    bound = "conformal bound" if fitted.risk_kind == "marginal" else "exact upper bound among answered"
+    if fitted.found:
+        print(f"threshold {c.threshold:.3f}: coverage {c.coverage:.1%}, risk {c.risk:.1%}, ", end="")
+        print(f"{bound} {c.risk_upper:.1%} (target {args.target_risk:.0%})")
+    else:
+        print(f"NO THRESHOLD meets {args.target_risk:.0%} {fitted.risk_kind} risk; ", end="")
+        print(f"stored threshold {c.threshold:.3f} has coverage {c.coverage:.1%}")
     print(f"held calibration half, gated answers: {fitted.scores}")
     print(f"written to {out}")
 
@@ -3097,6 +3111,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--config", default="default/hybrid")
     p.add_argument("--target-risk", type=float, default=0.05)
     p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
+    p.add_argument(
+        "--risk",
+        choices=["marginal", "selective"],
+        default="marginal",
+        help="count wrong answers over all questions, or over answered ones",
+    )
     p.set_defaults(func=cmd_calibrate)
 
     p = sub.add_parser("margin", help="fit the verifier's uncertain margin on scored, labelled claims")
@@ -3121,6 +3141,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", required=True, help="stage 2 run name")
     p.add_argument("--target-risk", type=float, default=0.05)
     p.add_argument("--default", action="store_true", help="also make it the fallback for uncalibrated collections")
+    p.add_argument(
+        "--risk",
+        choices=["marginal", "selective"],
+        default="marginal",
+        help="count wrong answers over all questions, or over answered ones",
+    )
     p.set_defaults(func=cmd_calibrate_answers)
 
     p = sub.add_parser("reader-fit", help="does the reader margin improve answer confidence on held-out halves")
