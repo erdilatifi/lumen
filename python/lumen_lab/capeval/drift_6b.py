@@ -211,7 +211,7 @@ def lifetime_row(
 
 
 def lifetime_check(window_lower: float, lifetime_lower: float, window_bound: float) -> bool:
-    return window_lower <= window_bound and lifetime_lower <= LIFETIME_BUDGET
+    return window_bound <= WINDOW_BUDGET and window_lower <= window_bound and lifetime_lower <= LIFETIME_BUDGET
 
 
 def counts(cells: Sequence[dict[str, Any]], rival: str, metric: str, floor: int = MIN_BUDGET) -> Counts:
@@ -374,6 +374,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--seeds", choices=sorted(SEEDS), default="dev")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args(argv)
+    if args.smoke and args.seeds == "scored":
+        parser.error("--smoke runs on the dev seeds only")
     options: dict[str, Any] = {}
     if args.smoke:
         options = {

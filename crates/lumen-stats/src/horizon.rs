@@ -71,24 +71,17 @@ impl Steps {
     }
 
     fn window_bound(&self, h: f64) -> f64 {
-        let top = h + self.gamma;
-        if top < 0.0 {
-            return 1.0;
-        }
-        let cells = (top / GRID).floor() as usize + 1;
         let up = (self.up / GRID).ceil() as usize;
         let down = (-self.down / GRID).floor() as usize;
-        let mut mass = vec![0.0_f64; cells + up + 1];
-        let mut next = vec![0.0_f64; cells + up + 1];
-        mass[0] = 1.0;
+        let mut mass = vec![1.0_f64];
+        let mut next = Vec::new();
         let mut alarmed = 0.0_f64;
         let mut live = 0..=0usize;
         for t in 0..self.horizon {
             let cut = (((self.threshold(h, t) / GRID) - FLOOR_SLACK).floor()).max(0.0) as usize;
-            let hi = (*live.end() + up).min(cells + up);
-            for slot in &mut next[..=hi] {
-                *slot = 0.0;
-            }
+            let hi = *live.end() + up;
+            next.clear();
+            next.resize(hi + 1, 0.0_f64);
             for k in live.clone() {
                 let m = mass[k];
                 if m == 0.0 {
@@ -98,7 +91,7 @@ impl Steps {
                 next[k.saturating_sub(down)] += m * (1.0 - self.null_mean);
             }
             let mut top_live = 0usize;
-            for (k, slot) in next.iter_mut().enumerate().take(hi + 1) {
+            for (k, slot) in next.iter_mut().enumerate() {
                 if k >= cut {
                     alarmed += *slot;
                     *slot = 0.0;
@@ -135,23 +128,6 @@ impl HorizonDesign {
             }
         }
         Self::build(&steps, multiplier, hi)
-    }
-
-    pub fn with_threshold(
-        null_mean: f64,
-        multiplier: f64,
-        gamma: f64,
-        horizon: u64,
-        h: f64,
-    ) -> Result<Self, StatsError> {
-        let steps = Steps::new(null_mean, multiplier, gamma, horizon)?;
-        if !h.is_finite() {
-            return Err(StatsError::InvalidArgument {
-                name: "h",
-                value: h,
-            });
-        }
-        Self::build(&steps, multiplier, h)
     }
 
     fn build(steps: &Steps, multiplier: f64, h: f64) -> Result<Self, StatsError> {
@@ -266,27 +242,22 @@ mod tests {
             for multiplier in [2.0, 4.0] {
                 for gamma in [0.0, 2.0] {
                     for horizon in [8u32, 12, 16] {
-                        let design = HorizonDesign::with_threshold(
-                            null_mean,
-                            multiplier,
-                            gamma,
-                            u64::from(horizon),
-                            1.0,
-                        )
-                        .unwrap();
+                        let bound = Steps::new(null_mean, multiplier, gamma, u64::from(horizon))
+                            .unwrap()
+                            .window_bound(1.0);
                         let lowered = 1.0 - f64::from(horizon + 1) * GRID;
                         let lower = alarm_probability(null_mean, multiplier, gamma, horizon, 1.0);
                         let upper =
                             alarm_probability(null_mean, multiplier, gamma, horizon, lowered);
                         assert!(
-                            lower - 1e-9 <= design.window_bound,
+                            lower - 1e-9 <= bound,
                             "{null_mean} {multiplier} {gamma} {horizon}: {lower} > {}",
-                            design.window_bound
+                            bound
                         );
                         assert!(
-                            design.window_bound <= upper + 1e-9,
+                            bound <= upper + 1e-9,
                             "{null_mean} {multiplier} {gamma} {horizon}: {} > {upper}",
-                            design.window_bound
+                            bound
                         );
                     }
                 }
@@ -294,30 +265,81 @@ mod tests {
         }
     }
 
-    #[test]
-    fn calibration_meets_the_budget_for_every_suite_setting() {
-        for null_mean in [0.05, 0.10] {
-            for horizon in [50u64, 100, 200, 400] {
-                for multiplier in [1.5, 2.0, 3.0, 4.0] {
-                    for gamma in [0.0, 1.0, 2.0, 4.0, 6.0, 8.0] {
-                        let design =
-                            HorizonDesign::new(null_mean, multiplier, gamma, horizon).unwrap();
-                        let label = format!("{null_mean} {horizon} {multiplier} {gamma}");
-                        assert!(design.window_bound <= WINDOW_BUDGET, "{label}");
-                        assert!(design.lifetime_bound() <= 0.05, "{label}");
-                        if design.h >= 2.0 * H_TOLERANCE {
-                            let below = HorizonDesign::with_threshold(
-                                null_mean,
-                                multiplier,
-                                gamma,
-                                horizon,
-                                design.h - 2.0 * H_TOLERANCE,
-                            )
-                            .unwrap();
-                            assert!(below.window_bound > WINDOW_BUDGET, "{label}");
-                        }
-                    }
+    fn every_setting_meets_the_budget(null_mean: f64, horizon: u64) {
+        for multiplier in [1.5, 2.0, 3.0, 4.0] {
+            for gamma in [0.0, 1.0, 2.0, 4.0, 6.0, 8.0] {
+                let design = HorizonDesign::new(null_mean, multiplier, gamma, horizon).unwrap();
+                let label = format!("{null_mean} {horizon} {multiplier} {gamma}");
+                let steps = Steps::new(null_mean, multiplier, gamma, horizon).unwrap();
+                assert_eq!(design.window_bound, steps.window_bound(design.h), "{label}");
+                assert!(design.window_bound <= WINDOW_BUDGET, "{label}");
+                assert!(design.lifetime_bound() <= 0.05, "{label}");
+                if design.h >= 2.0 * H_TOLERANCE {
+                    let below = steps.window_bound(design.h - 2.0 * H_TOLERANCE);
+                    assert!(below > WINDOW_BUDGET, "{label}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_5_and_15_labels() {
+        every_setting_meets_the_budget(0.05, 15);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_5_and_50_labels() {
+        every_setting_meets_the_budget(0.05, 50);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_5_and_100_labels() {
+        every_setting_meets_the_budget(0.05, 100);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_5_and_200_labels() {
+        every_setting_meets_the_budget(0.05, 200);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_5_and_400_labels() {
+        every_setting_meets_the_budget(0.05, 400);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_10_and_15_labels() {
+        every_setting_meets_the_budget(0.10, 15);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_10_and_50_labels() {
+        every_setting_meets_the_budget(0.10, 50);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_10_and_100_labels() {
+        every_setting_meets_the_budget(0.10, 100);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_10_and_200_labels() {
+        every_setting_meets_the_budget(0.10, 200);
+    }
+
+    #[test]
+    fn calibration_meets_the_budget_at_base_10_and_400_labels() {
+        every_setting_meets_the_budget(0.10, 400);
+    }
+
+    #[test]
+    fn a_very_high_early_threshold_needs_no_extra_memory() {
+        for gamma in [1e12, f64::MAX] {
+            let design = HorizonDesign::new(0.05, 2.0, gamma, 20).unwrap();
+            assert!(design.window_bound <= WINDOW_BUDGET, "{gamma}");
+            let mut monitor = HorizonMonitor::new(&design);
+            for _ in 0..20 {
+                assert!(!monitor.observe(true), "{gamma}");
             }
         }
     }
@@ -341,14 +363,21 @@ mod tests {
 
     #[test]
     fn monitor_follows_a_direct_recurrence() {
-        let design = HorizonDesign::new(0.10, 2.0, 2.0, 30).unwrap();
+        for gamma in [2.0, 8.0] {
+            follows_a_direct_recurrence(&HorizonDesign::new(0.10, 2.0, gamma, 30).unwrap());
+        }
+    }
+
+    fn follows_a_direct_recurrence(design: &HorizonDesign) {
         let mut next = lcg(7);
+        let mut in_window = 0;
+        let mut in_tail = 0;
         for run in 0..20 {
             let rate = 0.05 + 0.03 * f64::from(run);
             let labels: Vec<bool> = (0..90)
                 .map(|_| (next() % 10_000) as f64 / 10_000.0 < rate)
                 .collect();
-            let mut monitor = HorizonMonitor::new(&design);
+            let mut monitor = HorizonMonitor::new(design);
             let mut score = 0.0_f64;
             let mut tail = FixedBet::new(&design.tail);
             let mut expected: Option<u64> = None;
@@ -367,13 +396,19 @@ mod tests {
                 assert_eq!(seen, expected.is_some(), "run {run} label {t}");
                 assert_eq!(monitor.alarm(), expected, "run {run} label {t}");
             }
+            match expected {
+                Some(step) if step <= design.horizon => in_window += 1,
+                Some(_) => in_tail += 1,
+                None => {}
+            }
         }
+        assert!(in_window > 0 && in_tail > 0, "{in_window} {in_tail}");
     }
 
     #[test]
     fn tail_alarms_where_the_shipped_monitor_does() {
         let design = HorizonDesign::new(0.05, 2.0, 4.0, 40).unwrap();
-        let mut shipped = FixedBet::new(&design.tail);
+        let mut shipped = FixedBet::new(&Design::new(0.05, 3.0 * 0.05, 0.005).unwrap());
         while !shipped.observe(true) {}
         let expected = design.horizon + shipped.steps();
         let mut monitor = HorizonMonitor::new(&design);
@@ -414,6 +449,5 @@ mod tests {
                 "{p0} {mult} {gamma} {horizon}"
             );
         }
-        assert!(HorizonDesign::with_threshold(0.05, 2.0, 1.0, 10, f64::NAN).is_err());
     }
 }
