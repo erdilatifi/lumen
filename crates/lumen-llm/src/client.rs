@@ -13,6 +13,7 @@ use tokio::sync::Semaphore;
 
 use crate::breaker::{Breaker, BreakerState};
 use crate::cache::GenerationCache;
+use crate::content::Content;
 use crate::same_machine::{Lookup, LoopbackOnly, is_same_machine, system_lookup};
 use crate::wire::{ProviderKind, StreamLine};
 
@@ -49,21 +50,21 @@ fn default_timeout() -> u64 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Message {
     pub role: String,
-    pub content: String,
+    pub content: Content,
 }
 
 impl Message {
     pub fn system(content: impl Into<String>) -> Self {
         Self {
             role: "system".into(),
-            content: content.into(),
+            content: Content::Text(content.into()),
         }
     }
 
     pub fn user(content: impl Into<String>) -> Self {
         Self {
             role: "user".into(),
-            content: content.into(),
+            content: Content::Text(content.into()),
         }
     }
 }
@@ -609,7 +610,13 @@ fn cache_key(provider: &str, model: &str, request: &ChatRequest) -> String {
     for m in &request.messages {
         h.update(&m.role);
         h.update([0]);
-        h.update(&m.content);
+        match &m.content {
+            Content::Text(text) => h.update(text),
+            Content::Parts(parts) => {
+                h.update([0xff]);
+                h.update(serde_json::json!(parts).to_string());
+            }
+        }
         h.update([0]);
     }
     hex::encode(h.finalize())
@@ -622,6 +629,7 @@ fn chunk_words(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::content::Part;
     use serde_json::json;
 
     fn provider(name: &str, url: &str, key_env: Option<&str>) -> ProviderConfig {
@@ -1116,6 +1124,48 @@ connection: close
         let x = exchange(ProviderKind::Openai, stream).await;
         assert!(
             matches!(&x.reply, Err(Error::Upstream(m)) if m.contains("answer cut at the token limit"))
+        );
+    }
+
+    #[test]
+    fn a_text_request_keeps_its_cache_key() {
+        let request = ChatRequest {
+            messages: vec![
+                Message::system("cite"),
+                Message::user("q"),
+                Message {
+                    role: "assistant".into(),
+                    content: "a".into(),
+                },
+            ],
+            model: None,
+            max_tokens: 64,
+            temperature: 0.2,
+        };
+        assert_eq!(
+            cache_key("p", "m", &request),
+            "04652f42001b3d83278b259c95c4c7de4904c34a4f31cb9f86b1e63a31f88f44"
+        );
+    }
+
+    #[test]
+    fn requests_with_different_parts_have_different_keys() {
+        let key = |content: Content| {
+            let message = Message {
+                role: "user".into(),
+                content,
+            };
+            let request = ChatRequest {
+                messages: vec![message],
+                ..ask()
+            };
+            cache_key("p", "m", &request)
+        };
+        let parts = |text: &str| Content::Parts(vec![Part::Text { text: text.into() }]);
+        assert_ne!(key(parts("a")), key(parts("b")));
+        assert_ne!(
+            key(parts("a")),
+            key(json!([{"type": "text", "text": "a"}]).to_string().into())
         );
     }
 

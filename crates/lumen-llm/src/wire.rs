@@ -90,7 +90,7 @@ impl ProviderKind {
                         } else {
                             "user"
                         };
-                        json!({"role": role, "parts": [{"text": m.content}]})
+                        json!({"role": role, "parts": [{"text": m.content.text()}]})
                     })
                     .collect();
                 let mut body = json!({
@@ -191,7 +191,7 @@ fn split_system(messages: &[Message]) -> (String, Vec<&Message>) {
         messages.iter().partition(|m| m.role == "system");
     let system = system
         .iter()
-        .map(|m| m.content.as_str())
+        .map(|m| m.content.text())
         .collect::<Vec<_>>()
         .join("\n\n");
     (system, turns)
@@ -231,6 +231,30 @@ mod tests {
 
     fn config(base_url: &str) -> ProviderConfig {
         serde_json::from_value(json!({"name": "p", "base_url": base_url, "model": "m"})).unwrap()
+    }
+
+    #[test]
+    fn a_plain_text_body_keeps_its_exact_bytes() {
+        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"temperature":0.20000000298023224}"#;
+        for (kind, expected) in [
+            (ProviderKind::Openai, openai),
+            (ProviderKind::Azure, openai),
+            (
+                ProviderKind::Anthropic,
+                r#"{"max_tokens":64,"messages":[{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"system":"cite"}"#,
+            ),
+            (
+                ProviderKind::Gemini,
+                r#"{"contents":[{"parts":[{"text":"q"}],"role":"user"},{"parts":[{"text":"a"}],"role":"model"}],"generationConfig":{"maxOutputTokens":64,"temperature":0.20000000298023224},"systemInstruction":{"parts":[{"text":"cite"}]}}"#,
+            ),
+            (
+                ProviderKind::Ollama,
+                r#"{"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","options":{"num_predict":64,"temperature":0.20000000298023224},"stream":true}"#,
+            ),
+        ] {
+            let sent = serde_json::to_string(&kind.body("m", &request())).unwrap();
+            assert_eq!(sent, expected, "{kind:?}");
+        }
     }
 
     #[test]
