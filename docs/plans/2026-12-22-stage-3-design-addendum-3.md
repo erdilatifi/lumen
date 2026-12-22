@@ -2,7 +2,7 @@
 
 2026-12-22. Written after the quality result and before any timing under this rule. The owner approved a new test of this one build on 2026-12-22. The orchestrator agreed to the first version (`bb6504a`) on condition that the thread rule changed as below. The change was made before any timing.
 
-Status: waiting for the timing. A first start at `8ea80a9` was stopped while it waited for a quiet machine. No pass had started, so it used no attempt and gave no figure. The program now loads the model code, the documents and the spans only after the quiet check, because the waiting processes held about 1 GB themselves. No rule changed.
+Status: waiting for the timing. A first start at `8ea80a9` was stopped while it waited for a quiet machine. No pass had started, so it used no attempt and gave no figure. The program now loads the model code, the documents and the spans only after the quiet check, because the waiting processes held about 1 GB themselves. No rule changed. After a review, and still before any timing, the program also checks the software versions, the tokenizer and the labels, and writes to one fixed folder.
 
 ## Why a new rule
 
@@ -40,10 +40,12 @@ The preregistration of the hardware tiers says that Linux is the record and a lo
 |---|---|
 | Limit | p95 of 400 ms per 1,000 characters, unchanged |
 | Build | `model.onnx` with SHA-256 `4d37d061c91fd7584187dea30a023dbeb1f28d00d9460a7a10dfe16a38be629e`, from the artifact `taggers` of run 50991026899, not built again |
+| Other model files | `tokenizer.json` with SHA-256 `c7a995f78d60cc3c253902f4b5becfe2f9d0b44f78e6e2f81a343a0cb71789e6` and `config.json`, which holds the labels, with `7706ce97e86e93bba7718591de4d2fc9e78cfcbc72eb98ddfdbce83fcf638150` |
 | Documents | the same 1,654 validation documents, checked by fingerprint against the counted run |
 | Figure of one pass | for each document, time divided by characters; then the 95th percentile, computed as before |
-| Software | ONNX Runtime 1.32.0 and `tokenizers` 0.23.3 from `uv.lock`, CPU provider |
+| Software | ONNX Runtime 1.32.0 and `tokenizers` 0.23.3 from `uv.lock`, CPU provider; the program refuses other versions |
 | Threads | 2 for ONNX Runtime |
+| Output folder | `benchmarks/results/pii/tagger/ettin-timing`, and no other |
 | Program | `python/lumen_lab/pii/tagger_timing.py` at the last commit before the timing, which is named beside the result |
 
 **Threads.** Two, as in the counted run, so that the processor and its system are what changes. The script of run 50991026899 set no number. ONNX Runtime then uses one thread per [physical core](https://onnxruntime.ai/docs/performance/tune-performance/threading.html). The run recorded 4 logical CPUs and not the number of physical cores. Two is the likely number, because the EPYC 7763 runs two threads per core, but the log does not prove it. Where it cannot be proved, the rule is two. Two is also what Lumen gives ONNX Runtime on a 4-CPU machine (`CpuBudget::split(4)` in `crates/lumen-models/src/cpu.rs`). One detail differs: with a number set, the runtime does not pin its threads to cores.
@@ -56,7 +58,7 @@ The preregistration of the hardware tiers says that Linux is the record and a lo
 
 **One extra pass at 5 threads.** Five is what Lumen gives ONNX Runtime on this laptop by default. After the result is saved, the program makes one valid pass with 5 threads, in at most two attempts and under the same conditions. It is reported beside the result. It cannot select the build and cannot turn a miss into a pass.
 
-**Crashes and void passes.** A pass that stops before it gives figures, or that is void, is replaced by a new one. All are counted and published, and void passes keep their files. After six started passes without three valid ones there is no result. That is reported as no result, not as a pass, and the build stays unselected. The machine is not changed for another, and there is no second run after a result.
+**Crashes and void passes.** A pass that stops before it gives figures, or that is void, is replaced by a new one. All are counted and published, and void passes keep their files. After six started passes without three valid ones there is no result. That is reported as no result, not as a pass, and the build stays unselected. The machine is not changed for another, and there is no second run after a result. The program writes to the one output folder and refuses any other, so the count of started passes cannot begin again. It runs in one checkout only, and everything in the folder is committed, including the marker of every started pass.
 
 ## Checks that do not change
 
