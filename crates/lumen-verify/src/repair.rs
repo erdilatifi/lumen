@@ -1007,9 +1007,16 @@ mod tests {
             source("S3", "Each workspace has an upload limit of files per day."),
         ];
         let quotes = quote_candidates(&over_limit(" [S3]"), "upload limit", &sources, &[]);
-        assert_eq!(quotes.len(), 3, "{quotes:?}");
-        let tags: HashSet<&str> = quotes.iter().map(|q| q.source_tag.as_str()).collect();
-        assert_eq!(tags.len(), 3, "{quotes:?}");
+        let texts: Vec<&str> = quotes.iter().map(|q| q.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            [
+                "Each workspace has an upload limit of files per day. [S3]",
+                "The upload limit guards a workspace. [S1] It is 40 files per day for each workspace upload. [S1]",
+                "The upload limit for a workspace is 40 files per day. [S2]",
+                "The upload limit guards a workspace. [S1]",
+            ]
+        );
         for quote in &quotes {
             let from = sources.iter().find(|s| s.tag == quote.source_tag).unwrap();
             let tag = format!(" [{}]", quote.source_tag);
