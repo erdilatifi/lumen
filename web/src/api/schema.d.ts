@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/experiments/{id}/frontier": {
         parameters: {
             query?: never;
@@ -655,6 +671,19 @@ export interface components {
             prefix: string;
             revoked: boolean;
             role?: components["schemas"]["Role"];
+        };
+        AppEvent: {
+            /** @enum {string} */
+            type: "resync";
+        } | {
+            collection_id?: string | null;
+            job_id: string;
+            kind: string;
+            /** Format: double */
+            progress: number;
+            status: string;
+            /** @enum {string} */
+            type: "job";
         };
         Assignment: {
             items: components["schemas"]["Item"][];
@@ -2498,6 +2527,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentRevision"][];
+                };
+            };
+        };
+    };
+    events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description text/event-stream of AppEvent; resync means: read the present state again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AppEvent"];
                 };
             };
         };
