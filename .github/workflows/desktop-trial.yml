@@ -1,0 +1,69 @@
+name: desktop-trial
+
+on:
+  push:
+    branches: [trial/desktop]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - name: Web app
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          Remove-Item -Recurse -Force dist/replay -ErrorAction SilentlyContinue
+      - name: Build lumen
+        run: |
+          $time = Measure-Command { cargo build --release --locked -p lumen-cli | Out-Host }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "lumen build: $([int]$time.TotalSeconds) s" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Build desktop
+        working-directory: desktop
+        run: |
+          $time = Measure-Command { cargo build --release --locked | Out-Host }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "desktop build: $([int]$time.TotalSeconds) s" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Package
+        run: |
+          New-Item -ItemType Directory -Force package/web | Out-Null
+          Copy-Item target/release/lumen.exe, desktop/target/release/lumen-desktop.exe, desktop/measure.ps1 package
+          Get-ChildItem target/release/*.dll | Copy-Item -Destination package
+          Copy-Item -Recurse configs package/configs
+          Copy-Item -Recurse web/dist package/web/dist
+          Get-ChildItem package -File | ForEach-Object { "{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB) } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          Compress-Archive package/* package.zip
+          "zip: {0:N1} MB" -f ((Get-Item package.zip).Length / 1MB) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-trial
+          path: package
+      - name: Start, idle and close
+        shell: powershell
+        run: ./package/measure.ps1 -IdleSeconds 30
+      - name: Lints
+        if: always()
+        working-directory: desktop
+        run: |
+          cargo fmt --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --release --locked -- -D warnings
