@@ -81,6 +81,7 @@ jobs:
           if [ -n "$RERUN_OF" ]; then extra=(--rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG"); fi
           uv run --no-sync lumen-lab experiments check --subsystem repair --config "$RUNNER_TEMP/experiment.json" \
             --code "$COMMIT" --out "$RUNNER_TEMP/experiment-row/repair.json" "${extra[@]}"
+          cat "$RUNNER_TEMP/experiment-row/repair.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: inputs.mode != 'questions'
         with:
