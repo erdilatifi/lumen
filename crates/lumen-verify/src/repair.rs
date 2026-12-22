@@ -550,6 +550,7 @@ pub fn screen_rewrite(
         .map(|s| s.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
+    let scope = evidence.to_lowercase();
     let in_evidence = stems(&evidence);
     let asked = stems(question);
     let in_original = stems(&strip_citations(original));
@@ -566,7 +567,7 @@ pub fn screen_rewrite(
     for sentence in &sentences {
         let body = strip_citations(sentence);
         let found = stems(&body);
-        if !unmatched(&body, &evidence, &evidence, "").is_empty()
+        if !unmatched(&body, &evidence, &scope, "").is_empty()
             || found
                 .iter()
                 .any(|w| !in_evidence.contains(w) && !in_original.contains(w))
