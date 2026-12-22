@@ -294,7 +294,7 @@ export default function SettingsScreen() {
   const s = settings.data;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="05" title="Settings" caption="Server, providers, access and appearance.">
+      <ScreenHeader index="03" title="Settings" caption="Server, providers, access and appearance.">
         {s && (
           <>
             <Stat label="Version" value={s.version} />

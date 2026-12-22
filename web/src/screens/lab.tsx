@@ -352,7 +352,7 @@ export default function LabScreen() {
 
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="03" title="Lab" caption="Test sets, experiments, the Pareto frontier, failures and calibration.">
+      <ScreenHeader index="05" title="Lab" caption="Test sets, experiments, the Pareto frontier, failures and calibration.">
         <Stat label="Experiments" value={list.length} />
         <Stat label="Configurations" value={results.length || "–"} />
         <Stat label="Eval sets" value={sets.data?.length ?? "–"} />
