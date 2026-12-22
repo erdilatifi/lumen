@@ -162,7 +162,9 @@ def test_backend_exports_score_mdeberta_without_held_out_reads() -> None:
     assert "--split calibration" not in runs and "--split lock" not in runs
     assert "the rebuilt sample differs from the committed one" in runs
     assert '--base "$MDEBERTA" --eligible --out' in runs
-    upload = next(step for step in steps(job) if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+    uploads = [step for step in steps(job) if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
+    upload = next(step for step in uploads if step["with"]["name"] == "o28-backend-exports")
+    assert all("o28" not in step["with"]["path"] for step in uploads if step is not upload)
     assert "!${{ runner.temp }}/o28/fit.jsonl" in upload["with"]["path"]
     assert "!${{ runner.temp }}/o28/*.reports.jsonl" in upload["with"]["path"]
 
