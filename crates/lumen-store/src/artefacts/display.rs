@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use super::{NewArtefact, StoredArtefact, promote_in, scope_of};
+use super::{
+    ARTEFACT_SELECT, NewArtefact, StoredArtefact, artefact_row, point_in, promote_in, scope_of,
+};
 use crate::learning::{ClaimRecord, claim_cut, hash};
 use crate::memory::base_audit_p;
-use crate::meta::{Store, db, to_json};
+use crate::meta::{Store, collect, db, to_json};
 use crate::sampling::{Draw, drawn};
 
 pub const DISPLAY: &str = "display";
@@ -241,6 +243,10 @@ impl Store {
         if let Some(old) = stored.filter(|_| live.is_none()) {
             self.withdraw_display(scope, &old.id, now)?;
         }
+        let live = match live {
+            Some(fit) => Some(fit),
+            None => self.restore_display(scope, &checker, since, now)?,
+        };
         let labels = self.display_labels(collection, &checker, since)?.trusted;
         let Some(reached) = due(labels.len(), live.map(|f| f.look)) else {
             return Ok(());
@@ -313,6 +319,49 @@ impl Store {
         )
         .map_err(db)?;
         tx.commit().map_err(db)
+    }
+
+    fn restore_display(
+        &self,
+        scope: &str,
+        checker: &Checker,
+        since: Option<i64>,
+        now: i64,
+    ) -> Result<Option<DisplayFit>> {
+        let earlier: Vec<StoredArtefact> = {
+            let conn = self.read();
+            let mut stmt = conn
+                .prepare(&format!(
+                    "{ARTEFACT_SELECT} WHERE a.scope = ?1 AND a.kind = ?2 AND a.status = 'rolled_back'
+                     ORDER BY a.created_at, a.id"
+                ))
+                .map_err(db)?;
+            collect(
+                stmt.query_map(params![scope, DISPLAY], artefact_row)
+                    .map_err(db)?,
+            )?
+        };
+        let Some((id, fit)) = earlier
+            .into_iter()
+            .filter_map(|a| DisplayFit::read(&a).map(|fit| (a.id, fit)))
+            .filter(|(_, fit)| fit.since == since && fit.made_by(checker))
+            .max_by_key(|(_, fit)| fit.look)
+        else {
+            return Ok(None);
+        };
+        let detail = to_json(&json!({ "artefact": id }));
+        let event = hash(format!("{scope}\0display_restored\0{now}\0{detail}").as_bytes());
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        point_in(&tx, scope, DISPLAY, &id, "retired", now)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO learn_events (id, scope, kind, detail, created_at)
+             VALUES (?1, ?2, 'display_restored', ?3, ?4)",
+            params![event, scope, detail, now],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(Some(fit))
     }
 
     fn last_alarm(&self, scope: &str) -> Result<Option<i64>> {
