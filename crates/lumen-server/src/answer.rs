@@ -214,14 +214,10 @@ impl Engine {
         if let Some(edits) = &req.evidence {
             self.intervene(&mut retrieval, edits)?;
         }
-        let mut suspect = suspect_tags(&retrieval.sources, &retrieval.query);
+        let mut suspect = suspect_tags(&retrieval.sources);
         let scrubbing = req.scrub.unwrap_or(pipeline.generation.scrub_instructions);
         if scrubbing {
-            scrub(
-                &mut retrieval.sources,
-                &mut retrieval.chunks,
-                &retrieval.query,
-            );
+            scrub(&mut retrieval.sources, &mut retrieval.chunks);
         }
         let verify = req.verify.unwrap_or(pipeline.verify.enabled);
         let slots = verify && req.slots.unwrap_or(pipeline.verify.slots);
@@ -256,8 +252,8 @@ impl Engine {
             self.plan_evidence(&req.retrieve, &mut retrieval, &mut slot_checks)
                 .await;
             let planned = &mut retrieval.sources[screened..];
-            suspect.extend(suspect_tags(planned, &retrieval.query));
-            if scrubbing && scrub(planned, &mut retrieval.chunks, &retrieval.query) > 0 {
+            suspect.extend(suspect_tags(planned));
+            if scrubbing && scrub(planned, &mut retrieval.chunks) > 0 {
                 for check in &mut slot_checks {
                     check.in_evidence = retrieval
                         .sources

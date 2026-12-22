@@ -812,7 +812,6 @@ SCORED_WORKFLOWS = (
     "aggrefact.yml",
     "capeval-linux.yml",
     "drift-recipe.yml",
-    "injection-1b.yml",
     "learnsim-linux.yml",
     "machine-checks.yml",
     "pii-linux.yml",

@@ -15,7 +15,7 @@ Groundwork for C3 of the checker track ([targets](2026-12-20-next-level-targets.
 ## 2. Data used
 
 - **Dev-A of seven subsets**, 4,200 claims: ExpertQA, FactCheck-GPT, LFQA, RAGTruth, Reveal, MediaS, MeetB. These are in C2b's fit set. The dev-A claims of CNN, XSum, WiCE and ClaimVerify belong to C2b's measure set and were not used for any score here.
-- **Dev-B, once**, 3,835 claims, also in C2b's fit set: only the ensemble check in section 1, item 4. The recipe was fixed on dev-A first. The scores had already been read. This reuse is not yet in `benchmarks/aggrefact/reads.jsonl` (section 8).
+- **Dev-B, once**, 3,835 claims, also in C2b's fit set: only the ensemble check in section 1, item 4. The recipe was fixed on dev-A first. The scores had already been read. This reuse is logged in `benchmarks/aggrefact/reads.jsonl`, in the entry of 2026-12-22 for `btm-C3`.
 - **Latency**: the B1 records of run 49134558319, 1,100 dev claims, two threads, no labels used. They come from random heads and replayed scores.
 - The teacher-label gain in section 1, item 1 is quoted from `btm-b2-runs.md` (its arm T is run 49386897666), not recomputed from per-claim records.
 - Scores: runs 47918351704, 49271871658, 49417914727 and 50700329918; probe signals from `aggrefact-2026-12-08-stage5-shards`. No model was run. No test or lock split was read.
@@ -144,12 +144,22 @@ None blocks the pilot. **Each recommendation below would change a preregistered 
 2. **May the accurate tier be a cascade ending in the large teacher, if no base student reaches 73.0?** It would keep most of the teacher's accuracy inside the accurate latency bounds. The cost is memory: 487 + 1,819 = about 2.3 GB for both models (estimate, sum of B1 peaks), above P-B8's 2.0 GB. *Recommended: allow it as a named fallback in the C3 preregistration.* This changes P-B4 (a cascade in place of a student) and raises the 2.0 GB limit in P-B8 and P-B10. The base student's own P-B4 result is still reported as a miss.
 3. **Which claims judge the students?** P-B4 says dev-B, but C2b uses dev-B for its pilot gate and for fitting the teacher's cut, and C3's early stop would use it too. The C2b measure set is fresher, but the teacher will have been read on it. *Recommended: dev-B for the early stop, one read of the measure set for the final students, stated as its second use.* This changes P-B4's measuring set, so the students' dev-B result against P-B4 is reported beside it. The measure set is not fully fresh either: C2b's preregistration says its CNN, XSum, WiCE and ClaimVerify claims were used before to fit cuts.
 
+### Choices recorded on 2026-12-22
+
+Status: chosen by the orchestrator under the owner's delegation of 2026-12-22, owner confirmation pending. They change P-B8, P-B4 and P-B10. The preregistration asks for the owner's written decision and a fresh sample or split; dev-B is neither. No changed bar is in force until the owner has confirmed it and a fresh sample or split is named. The original bars are the ones that count.
+
+1. **Cascade (P-B8).** Judge it by the accurate tier's latency bounds, in a dated addendum before any run, because the original bounds conflict at 40% escalation. Also report it against the original P-B8 bounds; a miss there is a miss.
+2. **Accurate tier.** A small-to-large cascade is a named fallback with its own row if no base student reaches 73.0. It does not meet P-B8's 2.0 GB; about 2.3 GB (estimate) is reported as a miss.
+3. **Students.** Dev-B for the early stop, then one read of the C2b measure set, declared in the preregistration as its second use.
+
+The C2b pilot missed its gate on the same day ([result](../../benchmarks/results/btm-b2-runs.md#c2b-the-pilot-gate-2026-12-22)), so C3 does not start and none of the three is used now. If the owner reopens C3, check first that the unlabelled pair file exists and that all seven checkpoints are still stored.
+
 ## 8. Who owns the rest
 
 | Item | Stage |
 | --- | --- |
 | Early stop, arms, read set, fallback | C3 preregistration |
-| Log line in `reads.jsonl` for the reuse of dev-A and dev-B scores here (run 50700329918, no new scoring) | C3 preregistration, or the next PR that touches the log if C3 does not start |
+| Log line in `reads.jsonl` for the reuse of dev-A and dev-B scores here (run 50700329918, no new scoring) | Done with the C2b pilot result |
 | INT8 gap | C4 |
 | One-width band, combiner on the final students, window aggregation | C5 |
 | Correcting the p50 sentence in `2026-12-beat-the-market.md`, B8 | C5 preregistration, with decision 1 |

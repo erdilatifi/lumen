@@ -19,9 +19,10 @@ mod vector;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use artefacts::{
-    BOOST_DAYS, CALIBRATION, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings,
-    LearnStatus, LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, SHADOW_CLAIMS, SHADOW_DAYS,
-    ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, fixed_knobs, scope_of,
+    BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayFit, Displayed, HoldoutRead, Interval,
+    LearnEvent, LearnReport, LearnSettings, LearnStatus, LoopRecipe, NewArtefact, RECIPE,
+    RECIPE_FORMAT, ReliabilityBin, SHADOW_CLAIMS, SHADOW_DAYS, ScopeStatus, StoredArtefact,
+    THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use forget::Forgotten;
@@ -42,8 +43,8 @@ pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
-    COPY_SPAN, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW, RerankCandidate,
-    RerankShadow,
+    COPY_SPAN, ChunkSupport, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW,
+    RerankCandidate, RerankShadow,
 };
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};

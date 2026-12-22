@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Store;
 use crate::artefacts::{NewArtefact, StoredArtefact, all_kept, artefact_id, point_in, scope_of};
+use crate::forget::LABELS_DELETED;
 use crate::influence::Unit as InfluenceUnit;
 use crate::learning::{Signal, hash};
 use crate::meta::{collect, db, to_json};
@@ -92,6 +93,12 @@ pub(crate) fn first_use(conn: &Connection, trace_id: &str) -> Result<Option<i64>
     .map_err(db)
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ChunkSupport {
+    traces: Vec<String>,
+    counts: BTreeMap<String, (i64, i64)>,
+}
+
 impl RerankCandidate {
     pub fn replay(&self, read: Read) -> Result<Replay> {
         rerank::replay(&self.train, &self.held, &self.champion, &self.weights, read)
@@ -108,6 +115,19 @@ impl RerankCandidate {
             gate_report: Some(gate_report),
         }
     }
+}
+
+fn stageable(conn: &Connection, id: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT NOT EXISTS (SELECT 1 FROM artefacts WHERE id = ?1)
+         OR EXISTS (SELECT 1 FROM artefacts a
+             JOIN learn_events e ON e.kind = ?2 AND e.created_at = a.status_at
+             JOIN json_each(e.detail, '$.flagged') f ON f.value = a.id
+             WHERE a.id = ?1 AND a.status IN ('rejected', 'revoked'))",
+        params![id, LABELS_DELETED],
+        |r| r.get(0),
+    )
+    .map_err(db)
 }
 
 fn weights_of(payload: &Value) -> Option<Weights> {
@@ -430,9 +450,14 @@ impl Store {
     }
 
     pub fn refresh_chunk_support(&self) -> Result<()> {
+        while !self.keep_chunk_support(&self.count_chunk_support()?)? {}
+        Ok(())
+    }
+
+    pub fn count_chunk_support(&self) -> Result<ChunkSupport> {
         let trusted: HashMap<String, bool> = self.trusted_labels()?.into_iter().collect();
         let held = self.held_claims()?;
-        let mut support: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+        let mut support = ChunkSupport::default();
         for labelled in self.rerank_queries()? {
             if !labelled.claims.iter().any(|c| trusted.contains_key(c))
                 || labelled.claims.iter().any(|c| held.contains(c))
@@ -449,22 +474,31 @@ impl Store {
                     .judged
                     .iter()
                     .any(|j| j.candidate == i && j.relevant);
-                let row = support.entry(e.chunk_id.clone()).or_default();
+                let row = support.counts.entry(e.chunk_id.clone()).or_default();
                 row.0 += i64::from(holds);
                 row.1 += 1;
             }
+            support.traces.push(labelled.trace_id);
         }
+        Ok(support)
+    }
+
+    pub fn keep_chunk_support(&self, support: &ChunkSupport) -> Result<bool> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
+        if !all_kept(&tx, "traces", &support.traces)? {
+            return Ok(false);
+        }
         tx.execute("DELETE FROM chunk_support", []).map_err(db)?;
-        for (chunk, (supported, shown)) in support {
+        for (chunk, (supported, shown)) in &support.counts {
             tx.execute(
                 "INSERT INTO chunk_support (chunk_id, supported, shown) VALUES (?1, ?2, ?3)",
                 params![chunk, supported, shown],
             )
             .map_err(db)?;
         }
-        tx.commit().map_err(db)
+        tx.commit().map_err(db)?;
+        Ok(true)
     }
 
     fn capped_queries(&self, queries: Vec<LabelledQuery>) -> Result<(Vec<LabelledQuery>, Capped)> {
@@ -555,12 +589,9 @@ impl Store {
     ) -> Result<Option<String>> {
         let new = candidate.artefact(report);
         let id = artefact_id(&new);
-        if self.artefact_status(&id)?.is_some() {
-            return Ok(None);
-        }
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        if !all_kept(&tx, "traces", &candidate.traces)? {
+        if !stageable(&tx, &id)? || !all_kept(&tx, "traces", &candidate.traces)? {
             return Ok(None);
         }
         let parent = self
@@ -575,7 +606,9 @@ impl Store {
         tx.execute(
             "INSERT INTO artefacts (id, kind, scope, parent_id, base_model, train_labels_hash, status,
              gate_report, path, created_at, status_at, payload)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'shadow', ?7, NULL, ?8, ?8, ?9)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'shadow', ?7, NULL, ?8, ?8, ?9)
+             ON CONFLICT (id) DO UPDATE SET parent_id = ?4, status = 'shadow', gate_report = ?7,
+             created_at = ?8, status_at = ?8",
             params![
                 id,
                 RERANKER,

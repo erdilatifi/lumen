@@ -10,6 +10,7 @@ use crate::meta::{Store, collect, db, to_json};
 use crate::scope_of;
 
 const DEPLOYMENT: &str = "deployment";
+pub(crate) const LABELS_DELETED: &str = "labels_deleted";
 const FLAGGED: [&str; 3] = ["candidate", "shadow", "champion"];
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -63,11 +64,11 @@ impl Store {
             for scope in &scopes {
                 let mut stmt = tx
                     .prepare(
-                        "SELECT id, status FROM artefacts WHERE scope = ?1 AND kind <> ?2
+                        "SELECT id, status, kind FROM artefacts WHERE scope = ?1 AND kind <> ?2
                          AND created_at >= CASE kind WHEN ?3 THEN ?4 ELSE ?5 END",
                     )
                     .map_err(db)?;
-                let rows: Vec<(String, String)> = collect(
+                let rows: Vec<(String, String, String)> = collect(
                     stmt.query_map(
                         params![
                             scope,
@@ -76,15 +77,14 @@ impl Store {
                             ranked_from,
                             labelled_from
                         ],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )
                     .map_err(db)?,
                 )?;
                 drop(stmt);
-                for (id, status) in rows
-                    .into_iter()
-                    .filter(|(_, s)| FLAGGED.contains(&s.as_str()))
-                {
+                for (id, status, _) in rows.into_iter().filter(|(_, s, kind)| {
+                    FLAGGED.contains(&s.as_str()) || (kind == crate::DISPLAY && s == "rolled_back")
+                }) {
                     let unmade = if status == "champion" {
                         "revoked"
                     } else {
@@ -120,6 +120,14 @@ impl Store {
             tx.execute("DELETE FROM regression_cases WHERE claim_id = ?1", [id])
                 .map_err(db)?;
         }
+        if ranked_from.is_some() {
+            tx.execute(
+                "DELETE FROM chunk_support WHERE chunk_id IN
+                 (SELECT chunk_id FROM retrieval_exposures WHERE trace_id = ?1)",
+                [trace_id],
+            )
+            .map_err(db)?;
+        }
         tx.execute("DELETE FROM traces WHERE id = ?1", [trace_id])
             .map_err(db)?;
         if !flagged.is_empty() {
@@ -129,7 +137,7 @@ impl Store {
                 params![
                     id,
                     DEPLOYMENT,
-                    "labels_deleted",
+                    LABELS_DELETED,
                     to_json(&json!({ "flagged": flagged, "revoked": revoked })),
                     now
                 ],

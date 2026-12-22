@@ -478,16 +478,17 @@ pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Ve
             continue;
         }
         let (passed, gates) = evaluate(engine, &candidate, settings, noise).await?;
-        let report = json!({
+        let mut report = json!({
             "kind": "reranker", "passed": passed, "train_pairs": candidate.train_pairs,
             "weights": candidate.weights, "gates": gates,
             "labeller_cap": { "train": cap_report(&candidate.train_cap), "held": cap_report(&candidate.held_cap) },
         });
         if passed {
-            if let Some(id) = engine
+            let id = engine
                 .store
-                .stage_reranker(&candidate, report.clone(), now)?
-            {
+                .stage_reranker(&candidate, report.clone(), now)?;
+            report["staged"] = json!(id.is_some());
+            if let Some(id) = id {
                 engine.store.record_event(
                     &candidate.scope,
                     "reranker_shadowing",

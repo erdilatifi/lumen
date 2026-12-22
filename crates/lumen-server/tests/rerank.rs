@@ -473,6 +473,21 @@ fn seeded(dir: &std::path::Path, held_claim: &str) -> Arc<Engine> {
     engine
 }
 
+fn judge(engine: &Engine, trace: &str) {
+    let db = rusqlite::Connection::open(engine.config.db_path()).unwrap();
+    db.execute(
+        "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+         SELECT 'j', id, 'r', 'supported', 'human', 'blind', 'audit', '{}', 5 FROM claims WHERE trace_id = ?1",
+        [trace],
+    )
+    .unwrap();
+}
+
 fn open_gate() -> LearnSettings {
     LearnSettings {
         noise: 0.0,
@@ -596,17 +611,7 @@ fn a_reranker_withdrawn_during_its_live_check_is_not_promoted() {
         [],
     )
     .unwrap();
-    db.execute(
-        "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
-        [],
-    )
-    .unwrap();
-    db.execute(
-        "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
-         SELECT 'j', id, 'r', 'supported', 'human', 'blind', 'audit', '{}', 5 FROM claims WHERE trace_id = 't5'",
-        [],
-    )
-    .unwrap();
+    judge(&engine, "t5");
     let now = lumen_core::now_ms();
     let candidate = engine.store.rerank_candidates(now).unwrap().remove(0);
     let id = engine
@@ -753,4 +758,70 @@ async fn held_out_labels_do_not_feed_the_support_prior() {
         .unwrap();
     assert_eq!(support.get("c0-2"), Some(&(1, 1)));
     assert!(!support.contains_key("c70-2"));
+}
+
+#[test]
+fn deleting_a_trace_clears_the_support_counts_of_the_passages_it_showed() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    judge(&engine, "t5");
+    engine.store.refresh_chunk_support().unwrap();
+    let ids = ["c5-2".to_string(), "c6-2".to_string()];
+    let before = engine.store.chunk_support(&ids).unwrap();
+    assert_eq!((before.len(), before.get("c5-2")), (2, Some(&(1, 1))));
+    engine.store.forget_trace("t5", 5).unwrap().unwrap();
+    let after = engine.store.chunk_support(&ids).unwrap();
+    assert_eq!((after.len(), after.get("c6-2")), (1, Some(&(1, 1))));
+}
+
+#[test]
+fn support_counts_read_before_a_deletion_are_not_written_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    judge(&engine, "t5");
+    let store = &engine.store;
+    let read = store.count_chunk_support().unwrap();
+    store.forget_trace("t5", 5).unwrap().unwrap();
+    assert!(!store.keep_chunk_support(&read).unwrap());
+    let ids = ["c5-2".to_string(), "c6-2".to_string()];
+    assert!(store.chunk_support(&ids).unwrap().is_empty());
+    store.refresh_chunk_support().unwrap();
+    let after = store.chunk_support(&ids).unwrap();
+    assert_eq!((after.len(), after.get("c6-2")), (1, Some(&(1, 1))));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reranker_withdrawn_by_a_held_out_deletion_is_staged_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = seeded(dir.path(), EVIDENCE);
+    judge(&engine, "t100");
+    let first = lumen_server::rerank::update(&engine, &open_gate())
+        .await
+        .unwrap();
+    assert_eq!(first[0]["report"]["staged"], true);
+    let id = engine
+        .store
+        .reranker_shadows()
+        .unwrap()
+        .remove(0)
+        .artefact
+        .id;
+    let now = lumen_core::now_ms();
+    let done = engine.store.forget_trace("t100", now).unwrap().unwrap();
+    assert_eq!(done.flagged, std::slice::from_ref(&id));
+    assert!(engine.store.reranker_shadows().unwrap().is_empty());
+    let again = lumen_server::rerank::update(&engine, &open_gate())
+        .await
+        .unwrap();
+    assert_eq!(again[0]["report"]["staged"], true);
+    let shadow = engine.store.reranker_shadows().unwrap().remove(0);
+    assert_eq!(shadow.artefact.id, id);
+    let kept = engine.store.finish_reranker_shadow(&shadow, false, now + 5);
+    assert!(kept.unwrap());
+    let refused = lumen_server::rerank::update(&engine, &open_gate())
+        .await
+        .unwrap();
+    assert_eq!(refused[0]["report"]["passed"], true);
+    assert_eq!(refused[0]["report"]["staged"], false);
+    assert!(engine.store.reranker_shadows().unwrap().is_empty());
 }
