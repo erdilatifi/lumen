@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::mutate::normalise;
-use crate::redaction::Redactor;
+use crate::redaction::{self, Redactor};
 use crate::review::evidence_of;
 
 pub const LICENCE_ID: &str = "lumen-cda-1.0";
@@ -81,16 +81,16 @@ fn digest(parts: &[&str]) -> String {
     hex_of(&sha.finalize())
 }
 
-pub fn redact(text: &str, terms: &[String], found: &mut BTreeMap<String, usize>) -> String {
-    redact_package(&[text], terms, found).remove(0)
+pub fn redact(text: &str, terms: &[String], found: &mut BTreeMap<String, usize>) -> Result<String> {
+    Ok(redact_package(&[text], terms, found)?.remove(0))
 }
 
 pub fn redact_package(
     texts: &[&str],
     terms: &[String],
     found: &mut BTreeMap<String, usize>,
-) -> Vec<String> {
-    Redactor.redact(texts, terms, found)
+) -> Result<Vec<String>> {
+    Redactor.redact_with(redaction::configured()?, texts, terms, found)
 }
 
 pub fn possible_names(texts: &[&str]) -> Vec<String> {
@@ -480,13 +480,13 @@ pub fn assess(
     let mut found = BTreeMap::new();
     let mut texts = vec![claim.claim_text.as_str()];
     texts.extend(quotes.iter().map(String::as_str));
-    let mut evidence = redact_package(&texts, &terms, &mut found);
+    let mut evidence = redact_package(&texts, &terms, &mut found)?;
     let text = evidence.remove(0);
     let mut shown: Vec<&str> = vec![&text];
     shown.extend(evidence.iter().map(String::as_str));
     let names = possible_names(&shown);
     let label = three_way(trusted.is_some_and(|t| t.supported), &votes);
-    let redactor = Redactor.version();
+    let redactor = redaction::version()?;
     let mut parts = vec![redactor, label, text.as_str()];
     parts.extend(evidence.iter().map(String::as_str));
     let content_hash = digest(&parts);
@@ -858,7 +858,7 @@ mod tests {
 
     fn run(text: &str) -> (String, BTreeMap<String, usize>) {
         let mut found = BTreeMap::new();
-        let out = redact(text, &[], &mut found);
+        let out = redact(text, &[], &mut found).unwrap();
         (out, found)
     }
 
@@ -921,7 +921,7 @@ mod tests {
             possible_names(&["The Falcon pump was recalled in March by Mira Okafor."]),
             vec!["Falcon".to_string(), "Mira Okafor".to_string()]
         );
-        let out = redact(text, &["ana lee".into()], &mut found);
+        let out = redact(text, &["ana lee".into()], &mut found).unwrap();
         assert_eq!(out, "The report says [REDACTED] joined Acme in May.");
     }
 

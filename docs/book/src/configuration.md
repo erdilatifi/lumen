@@ -79,6 +79,7 @@ GPU-bound work reads the effective class: the larger of the profile and the clas
 | `LUMEN_DATA_DIR` | `./.lumen` | SQLite database, indexes, scratch space. Same as `--data-dir`. |
 | `LUMEN_CONFIGS_DIR` | found by searching upwards from the working directory and the binary | Pipelines, prompts and providers. |
 | `LUMEN_MODELS_DIR` | `~/.cache/lumen/models` | Downloaded ONNX models. |
+| `LUMEN_TAGGER` | unset | A token tagger that adds name and address redactions before claims are shared: `onnx:<folder>`, or a folder name under `taggers/` in the models directory. If it is set and cannot load or run, nothing is shared. See [learned redaction](cli.md#learned-redaction). |
 | `LUMEN_WEB_DIR` | `web/dist` next to `configs/` | The built web app. Without it the server answers the API only. |
 | `LUMEN_PIPELINE` | `default` | Pipeline for new collections. |
 | `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the fallback order. |

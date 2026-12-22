@@ -11,6 +11,7 @@ mod lexical;
 mod onnx;
 mod profile;
 mod registry;
+mod tagger;
 mod tier;
 mod wait;
 
@@ -28,9 +29,10 @@ pub use profile::{
     system,
 };
 pub use registry::{
-    DEFAULT_READER, ModelKind, SPECS, Spec, load_embedder, load_reader, load_reranker,
+    DEFAULT_READER, ModelKind, SPECS, Spec, load_embedder, load_reader, load_reranker, load_tagger,
     load_verifier, open_verifier, pull, sha256_file, spec, verifier_weights, weights_sha256,
 };
+pub use tagger::Tagger;
 pub use tier::{
     Accelerator, AcceleratorKind, AcceleratorSource, BaseId, LearnEnvelope, LicenceStatus, Mode,
     Precision, effective_class,

@@ -1,17 +1,20 @@
 use std::collections::{BTreeMap, HashSet};
 
+mod learned;
 mod merge;
 mod names;
 mod rules;
 mod spread;
 mod view;
 
+pub use learned::{TAGGER_ENV, configured, version};
 pub use merge::{merge, replace};
 pub use names::refine;
 pub use spread::{Value, repeat, values};
 pub use view::View;
 
 use fancy_regex::{Regex, RegexBuilder};
+use lumen_models::Tagger;
 
 pub const RULES_VERSION: &str = "rules-2";
 const BACKTRACK_LIMIT: usize = 10_000_000;
@@ -192,6 +195,34 @@ impl Redactor {
                 Some(merge(all))
             })
             .collect()
+    }
+
+    pub fn spans_with(
+        &self,
+        tagger: Option<&dyn Tagger>,
+        texts: &[&str],
+        terms: &[String],
+    ) -> lumen_core::Result<Vec<Option<Vec<Found>>>> {
+        let mut spans = self.spans(texts, terms);
+        if let Some(tagger) = tagger {
+            learned::add(tagger, texts, &mut spans)?;
+        }
+        Ok(spans)
+    }
+
+    pub fn redact_with(
+        &self,
+        tagger: Option<&dyn Tagger>,
+        texts: &[&str],
+        terms: &[String],
+        counts: &mut BTreeMap<String, usize>,
+    ) -> lumen_core::Result<Vec<String>> {
+        Ok(self
+            .spans_with(tagger, texts, terms)?
+            .into_iter()
+            .zip(texts)
+            .map(|(found, text)| hide(text, found.as_deref(), counts))
+            .collect())
     }
 
     pub fn redact(

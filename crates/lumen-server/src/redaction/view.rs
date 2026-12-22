@@ -41,6 +41,10 @@ impl View {
         &self.text
     }
 
+    pub(super) fn shown(&self, original: usize) -> usize {
+        self.starts.partition_point(|&at| at < original)
+    }
+
     pub fn original(&self, start: usize, end: usize) -> Range<usize> {
         self.starts[start]..self.ends[end - 1]
     }

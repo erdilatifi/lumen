@@ -5,12 +5,13 @@ use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Instant;
 
 use lumen_core::traits::{
-    EmbedKind, Embedder, ReadSpan, Reader, Reranker, Tuning, Verifier, normalize,
+    EmbedKind, Embedder, ReadSpan, Reader, Reranker, TagSpan, Tuning, Verifier, normalize,
 };
 use lumen_core::{Error, Result};
 
 use crate::backend::{BackendRecord, Input, MIN_PREMISE_TOKENS, Output};
 use crate::cpu::{OrtPool, cpu_budget, ort_pool};
+use crate::tagger::{Tagger, Token, Window};
 use ort::environment::{Environment, GlobalThreadPoolOptions};
 use ort::session::{Session, SessionInputValue};
 use ort::value::Tensor;
@@ -579,6 +580,102 @@ impl Reader for OnnxReader {
                 })
             })
             .collect())
+    }
+}
+
+pub struct OnnxTagger {
+    id: String,
+    sha256: String,
+    labels: Vec<String>,
+    tokenizer: Tokenizer,
+    session: Mutex<Session>,
+}
+
+impl OnnxTagger {
+    pub fn load(id: &str, dir: &Path) -> Result<Self> {
+        let sha256 = crate::tagger::verify(dir)?;
+        let config = std::fs::read_to_string(dir.join("config.json")).map_err(err)?;
+        let mut tokenizer = Tokenizer::from_file(dir.join("tokenizer.json")).map_err(err)?;
+        tokenizer.with_padding(None);
+        tokenizer.with_truncation(None).map_err(err)?;
+        let tagger = Self {
+            id: id.to_string(),
+            sha256,
+            labels: crate::tagger::labels(&config)?,
+            tokenizer,
+            session: Mutex::new(open_session(dir)?),
+        };
+        tagger.tag("Warm up with Jane Doe at jane@example.com.")?;
+        Ok(tagger)
+    }
+
+    fn encode(&self, text: &str) -> Result<Encoding> {
+        self.tokenizer.encode(text, true).map_err(err)
+    }
+}
+
+impl Window for OnnxTagger {
+    fn fits(&self, text: &str) -> Result<bool> {
+        Ok(crate::tagger::fits_limit(
+            self.encode(text)?.get_ids().len(),
+        ))
+    }
+
+    fn score(&self, text: &str) -> Result<(Vec<Token>, Vec<f32>)> {
+        let encoded = self.encode(text)?;
+        let len = encoded.get_ids().len();
+        let wide = |v: &[u32]| -> Vec<i64> { v.iter().map(|&x| x as i64).collect() };
+        let inputs: Vec<(Cow<str>, SessionInputValue)> = vec![
+            (
+                "input_ids".into(),
+                Tensor::from_array(([1, len], wide(encoded.get_ids())))
+                    .map_err(err)?
+                    .into(),
+            ),
+            (
+                "attention_mask".into(),
+                Tensor::from_array(([1, len], wide(encoded.get_attention_mask())))
+                    .map_err(err)?
+                    .into(),
+            ),
+        ];
+        let logits = {
+            let mut session = self.session.lock().map_err(err)?;
+            let outputs = session.run(inputs).map_err(err)?;
+            let (shape, data) = outputs[0].try_extract_tensor::<f32>().map_err(err)?;
+            let wanted = [1, len as i64, self.labels.len() as i64];
+            if shape.iter().copied().collect::<Vec<i64>>() != wanted {
+                return Err(err(format!(
+                    "tagger: the model returned the shape {shape:?}, not {wanted:?}"
+                )));
+            }
+            data.to_vec()
+        };
+        let tokens = encoded
+            .get_offsets()
+            .iter()
+            .zip(encoded.get_special_tokens_mask())
+            .map(|(&(start, end), &special)| Token {
+                start,
+                end,
+                special: special != 0,
+            })
+            .collect();
+        Ok((tokens, logits))
+    }
+}
+
+impl Tagger for OnnxTagger {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    fn tag(&self, text: &str) -> Result<Vec<TagSpan>> {
+        crate::tagger::decode(text, self, &self.labels)
     }
 }
 
