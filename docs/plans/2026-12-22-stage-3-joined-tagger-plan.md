@@ -72,3 +72,46 @@ The joined spans had not been scored when this was written. Where this section d
 **The engine.** Its rule is unchanged. Any tagger still has to meet section 10 in the Rust engine before a scored run.
 
 The models' thresholds stay as they are, and there is no second scoring with other settings.
+
+## Result, 2026-12-22
+
+**The rule is met: all conditions hold and no floor is missed.** The program was committed at `765c09e` before the one scoring. It first reproduced the two single results and the rules-only result exactly. The full output is [`quality.json`](../../benchmarks/results/pii/tagger/joined/quality.json).
+
+Joined minus each comparison, with the 95% interval. "Harmless hidden" is the number of harmless letters and digits hidden per 1,000 letters and digits of text.
+
+| | Against `ettin-68m` | Against rules only |
+|---|---|---|
+| Names | +0.127 [+0.089, +0.167] | +0.440 [+0.377, +0.504] |
+| Non-English values | +0.246 [+0.205, +0.288] | +0.586 [+0.542, +0.629] |
+| Addresses | +0.023 [+0.007, +0.044] | +0.217 [+0.169, +0.267] |
+| Primary recall | +0.0045 [+0.0031, +0.0060] | +0.0590 [+0.0426, +0.0765] |
+| Precision on G | -0.0008 [-0.0013, -0.0004] | -0.0028 [-0.0039, -0.0019] |
+| Precision on TAB | -0.0193 [-0.0326, -0.0105] | -0.0562 [-0.0770, -0.0378] |
+| Harmless hidden, G | +0.10 [+0.06, +0.15] | +0.35 [+0.24, +0.47] |
+| Harmless hidden, TAB | +1.55 [+0.88, +2.59] | +4.25 [+2.85, +5.91] |
+| Harmless hidden, non-English documents | +11.65 [+8.53, +14.95] | +25.59 [+20.40, +31.14] |
+
+| Validation, 1,654 documents | Primary recall | G (precision) | TAB direct (precision) | Names | Addresses | Non-English | Trap per 1,000 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Rules only | 0.9240 | 0.9474 (0.9965) | 0.9005 (0.9550) | 0.525 | 0.779 | 0.336 | 0 |
+| `ettin-68m`, `blocks`, int8 | 0.9785 | 0.9728 (0.9945) | 0.9842 (0.9181) | 0.838 | 0.973 | 0.675 | 0 |
+| `openmed-small`, 32-bit | 0.9814 | 0.9772 (0.9957) | 0.9856 (0.8991) | 0.965 | 0.934 | 0.893 | 0 |
+| Joined | 0.9829 | 0.9803 (0.9936) | 0.9856 (0.8989) | 0.965 | 0.996 | 0.921 | 0 |
+
+Harmless letters and digits hidden per 1,000:
+
+| | G, English documents | TAB | G, non-English documents |
+|---|---|---|---|
+| Rules only | 0.40 | 2.74 | 0.00 |
+| `ettin-68m`, `blocks`, int8 | 0.64 | 5.44 | 13.94 |
+| `openmed-small`, 32-bit | 0.50 | 6.95 | 15.91 |
+| Joined | 0.74 | 6.99 | 25.59 |
+
+What this does and does not show:
+
+- Recall could not fall, by construction. What the score adds is the cost: precision on TAB drops by 0.019 against `ettin-68m` and by 0.056 against the rules alone. It stays above the limit of 0.85.
+- **Non-English text pays the most.** The joined taggers hide about 26 harmless letters and digits per 1,000 there, against 14 for `ettin-68m` and none for the rules alone. The precision rule does not cover this, because precision on G is computed on its English documents. No condition was missed, but whoever decides should see this cost.
+- Most of the gain in names and non-English values comes from `openmed-small`, which reaches 0.965 and 0.893 alone. Compared with it, joining adds nothing in names, 0.029 in non-English values and 0.062 in addresses.
+- Time and memory of the two models together are not measured. The figures are estimates for the Rust engine and support no public claim.
+
+The result allows the pair to be proposed for larger machines. The [proposal](2026-12-22-stage-3-larger-tagger-proposal.md) says what has to be decided and measured first.
