@@ -1,0 +1,44 @@
+{
+  "name": "openmed-small-cells-blocks",
+  "sha256": "e5734c87a90f565353f4992a09821f6c82772f976bedb6eee237233591c86d45",
+  "documents": 1654,
+  "characters": 2521727,
+  "measured_on": {
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "vnni": false
+  },
+  "measured": {
+    "model_mb": 189.143531,
+    "peak_mb": 559.19921875,
+    "p50_ms_per_1000_chars": 270.63568936174755,
+    "p95_ms_per_1000_chars": 388.1387589498237
+  },
+  "limits": {
+    "model_mb": 200.0,
+    "peak_mb": 700.0,
+    "p95_ms_per_1000_chars": 400.0
+  },
+  "int8_against_fp32": {
+    "sentences": 5,
+    "threshold": 0.8,
+    "spans": 16,
+    "differences": [
+      [
+        2,
+        19,
+        21,
+        "phone_number"
+      ]
+    ],
+    "max_score_gap": 0.009624057763399696
+  },
+  "passes": {
+    "model_mb": true,
+    "peak_mb": true,
+    "p95_ms_per_1000_chars": true,
+    "int8_agrees": false,
+    "fp32_reproduces_upstream": true
+  },
+  "eligible": false
+}
