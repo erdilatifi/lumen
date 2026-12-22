@@ -171,7 +171,7 @@ Pruning runs at start and then hourly while the server or the proxy runs. It nev
 
 ## Providers
 
-`configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. Each answer names the provider and model that wrote it.
+`configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. A redirect from a provider is an error and is never followed, and local providers are called directly, not through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. Each answer names the provider and model that wrote it.
 
 ```yaml
 providers:

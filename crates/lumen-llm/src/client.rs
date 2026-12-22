@@ -12,6 +12,7 @@ use tokio::sync::Semaphore;
 
 use crate::breaker::{Breaker, BreakerState};
 use crate::cache::GenerationCache;
+use crate::same_machine::{Lookup, LoopbackOnly, is_same_machine, system_lookup};
 use crate::wire::{ProviderKind, StreamLine};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,6 +91,78 @@ struct Provider {
     breaker: Breaker,
     permits: Arc<Semaphore>,
     http: reqwest::Client,
+    judge: Option<JudgeRoute>,
+}
+
+struct JudgeRoute {
+    same_machine: reqwest::Client,
+    lookup: Lookup,
+}
+
+impl Provider {
+    fn new(config: ProviderConfig, local: bool, judge: Option<Lookup>) -> Result<Self> {
+        let api_key = config
+            .api_key_env
+            .as_deref()
+            .and_then(|v| std::env::var(v).ok())
+            .filter(|k| !k.is_empty());
+        let builder = || {
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(if local {
+                    Duration::from_millis(300)
+                } else {
+                    Duration::from_secs(5)
+                })
+                .timeout(Duration::from_secs(config.timeout_secs))
+        };
+        let http = if local {
+            builder().no_proxy()
+        } else {
+            builder()
+        }
+        .build()
+        .map_err(client_error)?;
+        let judge = judge
+            .map(|lookup| {
+                builder()
+                    .no_proxy()
+                    .dns_resolver(Arc::new(LoopbackOnly(lookup)))
+                    .build()
+                    .map(|same_machine| JudgeRoute {
+                        same_machine,
+                        lookup,
+                    })
+                    .map_err(client_error)
+            })
+            .transpose()?;
+        Ok(Self {
+            permits: Arc::new(Semaphore::new(config.max_concurrency.max(1))),
+            http,
+            judge,
+            breaker: Breaker::new(5, Duration::from_secs(30)),
+            api_key,
+            local,
+            config,
+        })
+    }
+
+    async fn route(&self, policy: LlmPolicy) -> Result<&reqwest::Client> {
+        let Some(judge) = &self.judge else {
+            return Ok(&self.http);
+        };
+        if is_same_machine(&self.config.base_url, judge.lookup).await {
+            return Ok(&judge.same_machine);
+        }
+        if policy == LlmPolicy::RemoteAllowed {
+            return Ok(&self.http);
+        }
+        Err(Error::Policy(format!(
+            "collection policy is {} and judge '{}' is not on this machine",
+            policy.as_str(),
+            self.config.name
+        )))
+    }
 }
 
 pub type TokenStream = BoxStream<'static, Result<String>>;
@@ -141,39 +214,31 @@ impl LlmClient {
         let providers = configs
             .into_iter()
             .map(|config| {
-                let api_key = config
-                    .api_key_env
-                    .as_deref()
-                    .and_then(|v| std::env::var(v).ok())
-                    .filter(|k| !k.is_empty());
                 let local = config
                     .local
                     .unwrap_or_else(|| is_local_url(&config.base_url));
-                let http = reqwest::Client::builder()
-                    .connect_timeout(if local {
-                        Duration::from_millis(300)
-                    } else {
-                        Duration::from_secs(5)
-                    })
-                    .timeout(Duration::from_secs(config.timeout_secs))
-                    .build()
-                    .map_err(client_error)?;
-                Ok(Provider {
-                    permits: Arc::new(Semaphore::new(config.max_concurrency.max(1))),
-                    http,
-                    breaker: Breaker::new(5, Duration::from_secs(30)),
-                    api_key,
-                    local,
-                    config,
-                })
+                Provider::new(config, local, None)
             })
             .collect::<Result<_>>()?;
-        Ok(Self {
+        Ok(Self::of(providers))
+    }
+
+    pub fn judge(config: ProviderConfig) -> Result<Self> {
+        Self::judge_with(config, system_lookup)
+    }
+
+    fn judge_with(config: ProviderConfig, lookup: Lookup) -> Result<Self> {
+        let local = is_local_url(&config.base_url);
+        Provider::new(config, local, Some(lookup)).map(|p| Self::of(vec![p]))
+    }
+
+    fn of(providers: Vec<Provider>) -> Self {
+        Self {
             providers,
             cache: GenerationCache::new(512),
             retries: 3,
             no_llm: false,
-        })
+        }
     }
 
     pub fn without_generation(self) -> Self {
@@ -238,7 +303,7 @@ impl LlmClient {
         let allowed: Vec<&Provider> = candidates
             .iter()
             .copied()
-            .filter(|p| p.local || policy == LlmPolicy::RemoteAllowed)
+            .filter(|p| p.local || p.judge.is_some() || policy == LlmPolicy::RemoteAllowed)
             .collect();
         if allowed.is_empty() {
             return Err(Error::Policy(format!(
@@ -275,7 +340,8 @@ impl LlmClient {
                 .model
                 .clone()
                 .unwrap_or_else(|| p.config.model.clone());
-            match self.stream_from(p, &model, &request).await {
+            let http = p.route(policy).await?;
+            match self.stream_from(p, http, &model, &request).await {
                 Ok(tokens) => {
                     return Ok(Generation {
                         tokens,
@@ -295,6 +361,7 @@ impl LlmClient {
     async fn stream_from(
         &self,
         p: &Provider,
+        http: &reqwest::Client,
         model: &str,
         request: &ChatRequest,
     ) -> Result<TokenStream> {
@@ -312,7 +379,7 @@ impl LlmClient {
         let kind = p.config.kind;
         let url = kind.url(&p.config, model);
         let body = kind.body(model, request);
-        let response = match self.send_with_retry(p, &url, &body).await {
+        let response = match self.send_with_retry(p, http, &url, &body).await {
             Ok(r) => {
                 p.breaker.success();
                 r
@@ -324,6 +391,7 @@ impl LlmClient {
         };
         let bytes = response.bytes_stream();
         let name = p.config.name.clone();
+        let judge = p.judge.is_some();
         let stream = async_stream::try_stream! {
             let _permit = permit;
             let mut buffer = Vec::new();
@@ -352,6 +420,7 @@ impl LlmClient {
                             ended = true;
                             break 'outer;
                         }
+                        StreamLine::Fail(_) if judge => Err(Error::Upstream(format!("{name}: the reply ended with an error or was cut")))?,
                         StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {message}")))?,
                         StreamLine::Skip => {}
                     }
@@ -396,6 +465,7 @@ impl LlmClient {
     async fn send_with_retry(
         &self,
         p: &Provider,
+        http: &reqwest::Client,
         url: &str,
         body: &serde_json::Value,
     ) -> Result<reqwest::Response> {
@@ -404,7 +474,7 @@ impl LlmClient {
             let outcome = p
                 .config
                 .kind
-                .authorize(p.http.post(url).json(body), p.api_key.as_deref())
+                .authorize(http.post(url).json(body), p.api_key.as_deref())
                 .send()
                 .await;
             let retry_after = match &outcome {
@@ -894,5 +964,121 @@ connection: close
         assert!(is_local_url("http://localhost:11434/v1"));
         assert!(is_local_url("http://127.0.0.1:7701/v1"));
         assert!(!is_local_url("https://api.groq.com/openai/v1"));
+    }
+
+    fn moved(
+        _: String,
+        _: u16,
+    ) -> futures::future::BoxFuture<'static, std::io::Result<Vec<std::net::SocketAddr>>> {
+        static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let first = ASKED.fetch_add(1, Ordering::SeqCst) == 0;
+        let ip = if first {
+            [127, 0, 0, 1]
+        } else {
+            [192, 0, 2, 7]
+        };
+        Box::pin(async move { Ok(vec![std::net::SocketAddr::from((ip, 0))]) })
+    }
+
+    fn elsewhere(
+        _: String,
+        _: u16,
+    ) -> futures::future::BoxFuture<'static, std::io::Result<Vec<std::net::SocketAddr>>> {
+        Box::pin(async { Ok(vec![std::net::SocketAddr::from(([192, 0, 2, 7], 0))]) })
+    }
+
+    async fn judged(client: &LlmClient, policy: LlmPolicy) -> Result<String> {
+        client.complete("judge", policy, ask()).await
+    }
+
+    #[tokio::test]
+    async fn a_judge_on_this_machine_serves_local_only_and_no_llm_stops_it() {
+        let url = one_reply_server("yes").await;
+        let client = LlmClient::judge(provider("judge", &url, None)).unwrap();
+        assert!(matches!(
+            judged(&client, LlmPolicy::NoLlm).await,
+            Err(Error::Policy(_))
+        ));
+        assert_eq!(judged(&client, LlmPolicy::LocalOnly).await.unwrap(), "yes");
+        let (url, seen) = recording_listener().await;
+        let client = LlmClient::judge(provider("judge", &url, None))
+            .unwrap()
+            .without_generation();
+        assert!(matches!(
+            judged(&client, LlmPolicy::RemoteAllowed).await,
+            Err(Error::Policy(_))
+        ));
+        assert_eq!(seen.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn the_config_cannot_declare_a_judge_local() {
+        for url in ["http://192.0.2.7:9/v1", "http://host.docker.internal:9/v1"] {
+            let config = ProviderConfig {
+                local: Some(true),
+                ..provider("judge", url, None)
+            };
+            let client = LlmClient::judge_with(config, elsewhere).unwrap();
+            let refused = judged(&client, LlmPolicy::LocalOnly).await.unwrap_err();
+            assert!(matches!(refused, Error::Policy(_)), "{url}: {refused}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_judge_whose_name_moves_after_the_check_is_not_reached() {
+        let client =
+            LlmClient::judge_with(provider("judge", "http://judge.test:9/v1", None), moved)
+                .unwrap();
+        let client = LlmClient {
+            retries: 0,
+            ..client
+        };
+        let refused = judged(&client, LlmPolicy::LocalOnly).await.unwrap_err();
+        assert!(matches!(refused, Error::Upstream(_)), "{refused}");
+    }
+
+    #[tokio::test]
+    async fn a_redirect_is_an_error_and_its_target_gets_nothing() {
+        let (target, seen) = recording_listener().await;
+        let url = raw_reply_server(format!("HTTP/1.1 307 Temporary Redirect\r\nlocation: {target}/chat/completions\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")).await;
+        for client in [
+            LlmClient::judge(provider("judge", &url, None)).unwrap(),
+            LlmClient::new(vec![provider("judge", &url, None)]).unwrap(),
+        ] {
+            let refused = judged(&client, LlmPolicy::RemoteAllowed).await.unwrap_err();
+            assert!(refused.to_string().contains("307"), "{refused}");
+        }
+        assert_eq!(seen.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn an_error_from_a_judge_never_repeats_what_the_judge_said() {
+        let body = format!(
+            "data: {}\n\n",
+            json!({"error": {"message": "cannot read SECRET TEXT"}})
+        );
+        let url = raw_reply_server(format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len())).await;
+        let client = LlmClient::judge(provider("judge", &url, None)).unwrap();
+        let failed = judged(&client, LlmPolicy::LocalOnly)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(!failed.contains("SECRET"), "{failed}");
+    }
+
+    async fn raw_reply_server(reply: String) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut head = [0u8; 4096];
+                let _ = socket.read(&mut head).await;
+                let _ = socket.write_all(reply.as_bytes()).await;
+                let _ = socket.shutdown().await;
+                while matches!(socket.read(&mut head).await, Ok(n) if n > 0) {}
+            }
+        });
+        format!("http://{address}/v1")
     }
 }
