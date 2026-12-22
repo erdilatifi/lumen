@@ -157,6 +157,16 @@ The charge decides how many labels a looser cut would need. With no error found,
 | 0.04 | 299 |
 | 0.055 (in use) | not possible |
 
+## Recipe search has shown no gain
+
+A recipe holds the learning loop's own settings, such as its cuts and audit rate. Searching for a better one has not shown a gain, and the shipped recipe stays.
+
+- **Second generation against first (run 49906284941).** It saved 0 labels on 11 subsets. Every recipe already met the target before its first label. With every label of the two learning slices, the best single cut beats the recorded verdicts by more than 1.0 point of balanced accuracy on 1 of 11 subsets.
+- **Two constructed test surfaces (run 50831079518).** Lumen's search lost to random search, TPE and Gaussian-process search on regret, the distance from the best recipe, at 5, 10, 20 and 40 evaluations. It broke fewer constraints than they did.
+- **The adapter's score (gate G-R1, on the items of run 50932636902).** One cut, fitted on the labels of half of a subset's evaluation claims and read on the other half, gained more than 1.0 point on 0 of 11 subsets. The gate needed 3.
+
+By the rule written before the gate was computed, no further recipe search is run on this data. This does not prove that no recipe could pass. The gate has low power, because each cut is fitted on only 34 to 100 claims. Details are in `benchmarks/results/recipe/` and `docs/prereg/2026-12-22-recipe-headroom-6b.md`.
+
 ## How many answers show an error rate below 5%
 
 An exact one-sided binomial test at 95% confidence, with no charge for label errors. The table gives the number of independent answers from which the test succeeds at least 80% of the time:
