@@ -143,3 +143,27 @@ Measured, under the rules fixed beforehand in [btm-c2-protocol.md](btm-c2-protoc
 Both losses are under 0.5 points (both are gains), so the four-seed tolerance is 6%. The binding tolerance is the lower of the two-seed and four-seed figures, 6%. That is above 4.52%, so P-B3 still passes.
 
 **What the rule says next.** The teacher may not be distilled, so C3 does not start. B3's one redesign is spent. B4's one second data round is allowed only if an audit of 100 sampled teacher errors puts at least 40% of them in one family. After that round, the teacher is retrained once. A second miss stops the track and goes to the owner. None of this has started.
+
+## C2b: the pilot gate (2026-12-22)
+
+Measured, under the rules fixed beforehand in [the C2b preregistration](../../docs/prereg/2026-12-21-c2b-teacher-retry.md). Two `deberta-v3-base` seeds with the three-way head, scored on the C2b fit set in aggrefact run 50947666551, engine `lumen@c81c265`, workflow and scoring code at `2b1208907c657798acff1e899efd6065c0528de1`. Scores: [btm-c2b-pilot.json](btm-c2b-pilot.json); per-claim scores: [btm-c2b-pilot-items.jsonl](btm-c2b-pilot-items.jsonl).
+
+**Result: the pilot misses the gate, so C2b stops with no candidate.** The large three-way teacher is not trained and the C2b measure set is not read.
+
+| macro AUROC on old dev-B, 3,835 claims | value |
+| --- | ---: |
+| `btm-c2b-base-s0` | 0.7337 |
+| `btm-c2b-base-s1` | 0.7306 |
+| mean of the two seeds | 0.7321 |
+| gate | at least 0.7441 |
+| distance to the gate | -0.0120 |
+| arm G base, mean of four seeds | 0.7341 |
+
+- The two-seed mean is 0.0020 below arm G base. The preregistration sets no interval for this gate, so none is given, and the pilot does not show that the three-way head is worse. It shows that the head did not bring the 0.010 asked for.
+- Balanced accuracy, not part of the gate: 68.09 and 68.07, mean 68.08, each at its own cut fitted on the fit set (0.466328 and 0.721192). Arm G base has 68.38 at cuts fitted on dev-A. The two fit sets differ, so this is not a like-for-like comparison.
+- Every one of the 8,035 fit claims was scored once for each seed, with no error, and no measure-set claim was scored. All 88 shards carry the same engine, workflow commit, dataset revision and settings, and one checkpoint hash per seed: `81e93a8f0dfe1a351ec0ea59bcccf4b9f79edef4b224d79037bebc3f212fac23` for seed 0 and `ff0a123276ce6256ed96658307d04ea16ea0e71a7a650a074a4d464a011f7d42` for seed 1.
+- One of the 88 scoring jobs was rerun: RAGTruth, seed 0, chunk 1. Its checkpoint download from Kaggle failed and its scoring step was skipped, so no score existed before the rerun. Attempt 1 ended with 90 jobs successful, 2 skipped (`premises`, `premises-plan`) and 2 failed (that job and `report`). Attempt 2 was started with `gh run rerun 50947666551 --failed`, which reruns only the failed jobs. The rerun shard has the same versions and settings as its three neighbours.
+- A second calculation, done separately and without sight of the first, gives the same values: 0.733657, 0.730580 and mean 0.732119. It also found the data complete.
+- Command, run once from a checkout of `2b12089`, with the run's shards in `shards`: `python benchmarks/train/btm/score_b2.py --shards shards --out btm-c2b-pilot.json --sets benchmarks/results/btm-c2b-sets.json --hold old-dev-b`. The committed file adds the run id. The training code for the three-way head and the `--sets` option are at that commit on `claude/btm-c2b`, not on main.
+
+**What the rule says next.** The C2 track stops and goes back to the owner. There is no further attempt on this measure set, and C3 does not start.

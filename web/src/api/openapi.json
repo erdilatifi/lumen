@@ -162,7 +162,7 @@
             }
           },
           "409": {
-            "description": "the text changed since the preview, the licence is not the current one, or the claim may not be shared",
+            "description": "the text, the label or the redactor changed since the preview, the licence is not the current one, or the claim may not be shared",
             "content": {
               "application/json": {
                 "schema": {
@@ -5845,6 +5845,7 @@
           "label",
           "model",
           "reliability",
+          "redactor",
           "found",
           "possible_names",
           "redact",
@@ -5901,6 +5902,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "redactor": {
+            "type": "string"
           },
           "reliability": {
             "type": "string"
