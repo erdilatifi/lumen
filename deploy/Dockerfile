@@ -15,6 +15,13 @@ RUN pnpm install --frozen-lockfile
 COPY web ./
 RUN pnpm build
 
+FROM server AS notices
+COPY python/lumen_lab python/lumen_lab
+COPY web/pnpm-lock.yaml web/pnpm-lock.yaml
+COPY --from=web /web/node_modules web/node_modules
+RUN PYTHONPATH=python python3 -m lumen_lab.licence_texts /THIRD-PARTY-LICENSES.txt \
+    --target "$(rustc -vV | sed -n 's/^host: //p')" --web
+
 FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -24,6 +31,8 @@ RUN apt-get update \
     && chown lumen /data /models
 COPY --from=server /src/target/release/lumen /usr/local/bin/lumen
 COPY configs /app/configs
+COPY LICENSE /app/LICENSE
+COPY --from=notices /THIRD-PARTY-LICENSES.txt /app/THIRD-PARTY-LICENSES.txt
 COPY --from=web /web/dist /app/web/dist
 WORKDIR /app
 ENV LUMEN_HOST=0.0.0.0 \

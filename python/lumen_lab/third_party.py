@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Iterator, Sequence
 from email.parser import HeaderParser
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -45,6 +46,11 @@ Not listed here:
 - the optional extras of `lumen-verify` and `lumen-lab`, which are installed only when you ask for them;
 - language models and services you connect yourself, and checkers you add to the models folder.
 
+The licence and notice texts of the Rust crates, native libraries and web packages ship with Lumen in the file
+`THIRD-PARTY-LICENSES.txt`, next to `LICENSE`: at the top of each release archive and of the replay demo, in
+`lumen_verify/bin` inside the wheel, and in `/app` inside the container image. The release and image builds write
+it with `python/lumen_lab/licence_texts.py`. A part whose package carries no text is named at the end of the file.
+
 Lumen downloads no datasets. What each model was trained on is in [Models and licences](models.md).
 """
 
@@ -60,11 +66,11 @@ Known = dict[tuple[str, str, str], str]
 Licences = dict[tuple[str, str], str]
 
 
-def cargo_metadata(root: Path) -> list[dict[str, Any]]:
+def cargo_metadata(root: Path, targets: Sequence[str] = TARGETS) -> list[dict[str, Any]]:
     command = ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform"]
     return [
         json.loads(subprocess.run([*command, target], cwd=root, check=True, capture_output=True).stdout)
-        for target in TARGETS
+        for target in targets
     ]
 
 
@@ -93,7 +99,7 @@ def crate_part(package: dict[str, Any]) -> Part:
     return Part(name, version, licence or UNKNOWN, source)
 
 
-def native_parts(crates: list[dict[str, Any]]) -> set[Part]:
+def native_parts(crates: list[dict[str, Any]], targets: Sequence[str] = TARGETS) -> set[Part]:
     parts = set()
     for package in crates:
         folder = Path(package["manifest_path"]).parent
@@ -103,6 +109,8 @@ def native_parts(crates: list[dict[str, Any]]) -> set[Part]:
                 licence = ONNX_RUNTIME_LICENCES.get(version, UNKNOWN)
                 source = f"https://github.com/microsoft/onnxruntime/tree/v{version}"
                 parts.add(Part("ONNX Runtime", version, licence, source))
+            if any("windows" in target for target in targets) and "+directml.tar" in urls:
+                parts.add(Part("DirectML", UNKNOWN, UNKNOWN, "https://www.nuget.org/packages/Microsoft.AI.DirectML"))
         if package["name"] == "libsqlite3-sys":
             header = (folder / "sqlite3/sqlite3.h").read_text(encoding="utf-8")
             version = re.search(r'#define SQLITE_VERSION\s+"([^"]+)"', header)
@@ -167,15 +175,23 @@ def shipped_npm(lock: str) -> set[tuple[str, str]]:
     return found
 
 
-def npm_licences(folders: list[Path]) -> Licences:
-    found: Licences = {}
+def npm_packages(folders: list[Path]) -> Iterator[tuple[Path, dict[str, Any]]]:
     for folder in folders:
         for pattern in (".pnpm/*/node_modules/*/package.json", ".pnpm/*/node_modules/@*/*/package.json"):
             for path in folder.glob(pattern):
-                package = json.loads(path.read_text(encoding="utf-8"))
-                licence = package.get("license") or " OR ".join(entry["type"] for entry in package.get("licenses", []))
-                found[package.get("name", ""), package.get("version", "")] = str(licence or UNKNOWN)
-    return found
+                yield path.parent, json.loads(path.read_text(encoding="utf-8"))
+
+
+def npm_licence(package: dict[str, Any]) -> str:
+    licence = package.get("license") or " OR ".join(entry["type"] for entry in package.get("licenses", []))
+    return str(licence or UNKNOWN)
+
+
+def npm_licences(folders: list[Path]) -> Licences:
+    return {
+        (package.get("name", ""), package.get("version", "")): npm_licence(package)
+        for _, package in npm_packages(folders)
+    }
 
 
 def shipped_python(lock: str) -> set[tuple[str, str]]:

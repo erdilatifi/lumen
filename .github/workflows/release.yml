@@ -64,6 +64,24 @@ jobs:
           name: web-dist
           path: web/dist
       - run: pnpm build:replay
+      - name: Collect the licence texts
+        env:
+          PYTHONPATH: ${{ github.workspace }}/python
+          TARGETS: x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc
+        run: |
+          mkdir -p "$RUNNER_TEMP/licences"
+          for target in $TARGETS; do
+            python3 -m lumen_lab.licence_texts "$RUNNER_TEMP/licences/archive-$target.txt" --target "$target" --web
+            python3 -m lumen_lab.licence_texts "$RUNNER_TEMP/licences/wheel-$target.txt" --target "$target"
+          done
+          python3 -m lumen_lab.licence_texts dist/THIRD-PARTY-LICENSES.txt --web
+          cp ../LICENSE dist/
+          test -s dist/LICENSE
+          test -s dist/THIRD-PARTY-LICENSES.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: licence-texts
+          path: ${{ runner.temp }}/licences
       - run: cd dist && zip -qr "../lumen-${VERSION}-replay-demo.zip" .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -113,6 +131,10 @@ jobs:
         with:
           name: web-dist
           path: ${{ env.PACKAGE }}/web/dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: licence-texts
+          path: licences
       - name: Package
         run: |
           shopt -s nullglob
@@ -126,9 +148,14 @@ jobs:
           cp -r configs "$PACKAGE/"
           cp -r configs "$bin/"
           cp README.md LICENSE .env.example "$PACKAGE/"
+          cp licences/archive-${{ matrix.target }}.txt "$PACKAGE/THIRD-PARTY-LICENSES.txt"
+          cp LICENSE "$bin/"
+          cp licences/wheel-${{ matrix.target }}.txt "$bin/THIRD-PARTY-LICENSES.txt"
       - name: Smoke test
         run: |
           "$PACKAGE/${{ matrix.exe }}" --version
+          test -s "$PACKAGE/LICENSE"
+          test -s "$PACKAGE/THIRD-PARTY-LICENSES.txt"
           exe="$GITHUB_WORKSPACE/$PACKAGE/${{ matrix.exe }}"
           cd "$RUNNER_TEMP"
           "$exe" --data-dir lumen-smoke serve --port 7790 &
