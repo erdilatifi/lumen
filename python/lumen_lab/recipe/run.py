@@ -12,7 +12,7 @@ from typing import Any
 
 from lumen_lab.learnsim.cli_runner import LumenCli, find_binary
 from lumen_lab.learnsim.data import DEFAULT_SHARDS, load_pool, split
-from lumen_lab.recipe import headroom
+from lumen_lab.recipe import gate, headroom
 from lumen_lab.recipe.fitness import CAP_LABELS, Fitness
 from lumen_lab.recipe.search import GENERATIONS, POPULATION, SEEDS, search
 from lumen_lab.recipe.space import Recipe, artefact
@@ -180,6 +180,16 @@ def cmd_headroom(args: argparse.Namespace) -> None:
     print(json.dumps({k: value[k] for k in ("beats_margin", "hindsight_beats_margin")}, sort_keys=True))
 
 
+def cmd_gate(args: argparse.Namespace) -> None:
+    value = gate.gate(ROOT / args.items)
+    value["items"] = relative(ROOT / args.items)
+    value["run"] = args.run
+    headroom.write(Path(args.out), value)
+    print(
+        json.dumps({k: value[k] for k in ("subsets_above_margin", "passes", "hindsight_beats_margin")}, sort_keys=True)
+    )
+
+
 def register(sub: Any) -> None:
     parser = sub.add_parser("recipe", help="recipe evolution (docs/prereg/2026-12-16-recipe-h8.md)")
     inner = parser.add_subparsers(required=True)
@@ -194,3 +204,8 @@ def register(sub: Any) -> None:
     q.add_argument("--shards", default=DEFAULT_SHARDS)
     q.add_argument("--out", default=str(ROOT / headroom.RESULTS))
     q.set_defaults(func=cmd_headroom)
+    g = inner.add_parser("gate", help="gate G-R1, headroom of the adapter score in the Stage 7b item file")
+    g.add_argument("--items", default=gate.ITEMS)
+    g.add_argument("--run", type=int, default=gate.RUN, help="id of the run that wrote the item file")
+    g.add_argument("--out", default=str(ROOT / gate.RESULTS))
+    g.set_defaults(func=cmd_gate)

@@ -7,6 +7,7 @@
 | no suffix, except the next row | [50780878105](https://github.com/erdilatifi/lumen/actions/runs/50780878105) | `a93a9c04ec70c258fbc62bb8aeaa2c8c9276b0bb` | scored run |
 | `memory.json`, `memory-items.json`, the last line of `reads.jsonl` | [50951716124](https://github.com/erdilatifi/lumen/actions/runs/50951716124) | `21bb430d5f20afe2d64de682cc656bfc480692f0` | scored run of H-E alone (addendum 6) |
 | `-first` | [50629629329](https://github.com/erdilatifi/lumen/actions/runs/50629629329) | `f232662` (its files record the workflow commit `6a5323b`, addendum 4 D6) | earlier run, kept for the record; `verdict.py` skips it |
+| `trigger-diagnostic/` | [51031755911](https://github.com/erdilatifi/lumen/actions/runs/51031755911) | `77cf448b981e5abb4cbbcb21924c03898053bb4d` | C15 trigger diagnostic with a pinned seed: measurement only, no pass or fail, not a retest; `verdict.py` does not read it. Counts: `docs/prereg/2026-12-22-stage-7b-root-causes-addendum-1.md` |
 
 `VERDICT.md` is the output of `lumen-lab capeval verdict` over the scored files of both scored runs. The earlier run is superseded for the reason given in `docs/prereg/2026-12-20-capability-eval-addendum-4.md`.
 

@@ -1,5 +1,6 @@
+use std::io::Write;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -472,6 +473,7 @@ async fn consent_is_bound_to_the_version_of_the_redaction_rules() {
     let e = engine(dir.path());
     let claim = seed(&e, dir.path(), "t1", Seeded::default());
     let shown = item(&e, &claim.id).await;
+    assert_eq!(shown["redactor"], RULES_VERSION);
     let hash = |version: Option<&str>| {
         let mut parts: Vec<&str> = version.into_iter().collect();
         parts.push(shown["label"].as_str().unwrap());
@@ -488,12 +490,28 @@ async fn consent_is_bound_to_the_version_of_the_redaction_rules() {
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     };
+    let labeller = e.store.labeller_for_principal("owner").unwrap();
+    e.store
+        .give_share_consent(&lumen_store::ShareConsent {
+            claim_id: claim.id.clone(),
+            labeller_id: labeller.id,
+            content_hash: hash(Some("rules-0")),
+            redactions: Vec::new(),
+            licence: LICENCE_ID.into(),
+            consented_at: 1,
+        })
+        .unwrap();
+    assert_eq!(item(&e, &claim.id).await["state"], "stale");
+    assert_eq!(
+        rejections(&e),
+        vec![(claim.id.clone(), Rejection::StaleConsent)]
+    );
     for (hash, expected) in [
         (hash(None), StatusCode::CONFLICT),
         (hash(Some("rules-0")), StatusCode::CONFLICT),
         (hash(Some(RULES_VERSION)), StatusCode::OK),
     ] {
-        let (status, _) = call(
+        let (status, body) = call(
             &e,
             "PUT",
             &format!("/v1/claims/{}/consent", claim.id),
@@ -501,6 +519,73 @@ async fn consent_is_bound_to_the_version_of_the_redaction_rules() {
         )
         .await;
         assert_eq!(status, expected);
+        if status == StatusCode::CONFLICT {
+            assert!(body.to_string().contains("preview it again"), "{body}");
+        }
+    }
+    assert_eq!(item(&e, &claim.id).await["state"], "shared");
+    assert!(rejections(&e).is_empty());
+}
+
+#[derive(Clone, Default)]
+struct Captured(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Captured {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn captured_logs() -> &'static Captured {
+    static LOGS: OnceLock<Captured> = OnceLock::new();
+    LOGS.get_or_init(|| {
+        let captured = Captured::default();
+        let writer = captured.clone();
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .init();
+        captured
+    })
+}
+
+#[tokio::test]
+async fn preview_consent_and_packaging_log_no_detected_value() {
+    let captured = captured_logs();
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let claim = seed(&e, dir.path(), "t1", Seeded::default());
+    let uri = format!("/v1/claims/{}/consent", claim.id);
+    let shown = item(&e, &claim.id).await;
+    assert_eq!(shown["found"]["email"], 1, "{shown}");
+    let (_, preview) = call(
+        &e,
+        "POST",
+        &format!("/v1/claims/{}/share", claim.id),
+        Some(json!({ "redact": ["Cargo"] })),
+    )
+    .await;
+    for (hash, expected) in [
+        (&shown["content_hash"], StatusCode::CONFLICT),
+        (&preview["content_hash"], StatusCode::OK),
+    ] {
+        let body = json!({ "licence": LICENCE_ID, "content_hash": hash, "redact": ["Cargo"] });
+        assert_eq!(call(&e, "PUT", &uri, Some(body)).await.0, expected);
+    }
+    let ready = batch(&e.store, &policy(&e), None).unwrap();
+    let out = dir.path().join("package.json");
+    package(&e.store, dir.path(), &ready, &ready.approval(), &out).unwrap();
+    tracing::trace!("end of the share flow");
+    let log = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("end of the share flow"));
+    for value in ["ana@", "example.org", "Cargo"] {
+        assert!(!log.contains(value), "{value} is in the log");
     }
 }
 

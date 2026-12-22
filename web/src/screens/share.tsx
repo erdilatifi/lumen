@@ -84,7 +84,7 @@ export default function ShareScreen() {
                     item={claim}
                     agreed={agreed}
                     busy={consent.isPending || withdraw.isPending}
-                    onConsent={(hash, redact) => consent.mutate({ claim: claim.claim_id, hash, redact })}
+                    onConsent={(hash, redact) => consent.mutateAsync({ claim: claim.claim_id, hash, redact })}
                     onWithdraw={() => withdraw.mutate(claim.claim_id)}
                   />
                 </li>
