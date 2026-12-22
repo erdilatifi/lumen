@@ -19,6 +19,10 @@ MINICHECK = "the card names LLM-AggreFact only as an evaluation set unseen durin
 HHEM_PROMPT = (
     "<pad> Determine if the hypothesis is true given the premise?\n\nPremise: {premise}\n\nHypothesis: {claim}"
 )
+FACTCG_PROMPT = (
+    "{premise}\n\nChoose your answer: based on the paragraph above can we conclude that "
+    '"{claim}"?\n\nOPTIONS:\n- Yes\n- No\nI think the answer is '
+)
 
 
 class ExportRefused(Exception):
@@ -99,6 +103,8 @@ CANDIDATES: dict[str, Candidate] = {
                 "tokenizer.json": "05402ffae6dd382a8491b1d29bfc139bec5d332662e86a026f433ce54c25c202",
                 "README.md": "133ac0d64db295f235264ec8faba70dc1de1509d04f433c2038388db4df7eb4e",
             },
+            input="template",
+            template=FACTCG_PROMPT,
             note="the card names neither RAGTruth nor LLM-AggreFact",
         ),
         Candidate(
@@ -308,8 +314,7 @@ def uses_dynamo(candidate: Candidate) -> bool:
     return candidate.output != "first_token"
 
 
-def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> None:
-    import torch
+def load_model(candidate: Candidate, upstream: Path, dest: Path) -> Any:
     import transformers
 
     kwargs = load_kwargs()
@@ -323,6 +328,13 @@ def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> 
     else:
         model = transformers.AutoModelForSequenceClassification.from_pretrained(upstream, **kwargs)
     model.eval()
+    return model
+
+
+def run_export(candidate: Candidate, upstream: Path, dest: Path, onnx: Path) -> None:
+    import torch
+
+    model = load_model(candidate, upstream, dest)
     ids = torch.ones((1, 8), dtype=torch.long)
     torch.onnx.export(
         model,
