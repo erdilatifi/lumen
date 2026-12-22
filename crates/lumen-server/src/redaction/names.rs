@@ -349,25 +349,24 @@ fn trap(text: &str, found: &Found) -> Result<bool, Unchecked> {
     let value = &text[found.start..found.end];
     let before = &text[back(text, found.start, 40)..found.start];
     let after = &text[found.end..ahead(text, found.end, 30)];
-    if digits(value) == 0 {
-        if p.street_end.is_match(value)? || p.street_next.is_match(after)? {
-            return Ok(true);
-        }
-        if found.kind == Kind::Address
-            && value.split_whitespace().count() <= 3
-            && !p.postcode.is_match(&after[..ahead(after, 0, 12)])?
-            && !p.address_before.is_match(before)?
-        {
-            return Ok(true);
-        }
-    }
-    Ok(p.org_end.is_match(value)?
+    let company = p.org_end.is_match(value)?
         || p.org_next.is_match(after)?
         || p.joined.is_match(value)?
         || p.joined_next.is_match(after)?
         || p.joined_before.is_match(before)?
-        || p.stake_before.is_match(before)?
-        || p.work_before.is_match(before)?)
+        || p.stake_before.is_match(before)?;
+    if company || found.kind != Kind::Address {
+        return Ok(company);
+    }
+    if p.work_before.is_match(before)? {
+        return Ok(true);
+    }
+    Ok(digits(value) == 0
+        && (p.street_end.is_match(value)?
+            || p.street_next.is_match(after)?
+            || (value.split_whitespace().count() <= 3
+                && !p.postcode.is_match(&after[..ahead(after, 0, 12)])?
+                && !p.address_before.is_match(before)?)))
 }
 
 pub fn refine(view: &View, tags: &[TagSpan]) -> Result<Vec<Found>, Unchecked> {
