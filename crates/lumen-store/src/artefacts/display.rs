@@ -188,7 +188,7 @@ impl Store {
             Some(fit) => Some(fit),
             None => self.restore_display(scope, &checker, since, now)?,
         };
-        let labels = self.display_labels(collection, &checker, since)?;
+        let labels = self.display_labels(collection, &checker, since, now)?;
         let Some(reached) = due(labels.len(), live.map(|f| f.look)) else {
             return Ok(());
         };
@@ -359,6 +359,7 @@ impl Store {
         collection: &str,
         checker: &Checker,
         since: Option<i64>,
+        now: i64,
     ) -> Result<Vec<Label>> {
         let conn = self.read();
         let mut stmt = conn
@@ -370,11 +371,13 @@ impl Store {
                             c.created_at) AS labelled_at
                  FROM claims c JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
                  WHERE c.collection_id = ?1 AND c.backend = ?2 AND l.supported IS NOT NULL
+                   AND coalesce((SELECT min(j.created_at) FROM judgements j WHERE j.claim_id = c.id),
+                            c.created_at) <= ?3
                  ORDER BY labelled_at, c.created_at, c.id",
             )
             .map_err(db)?;
         let mut rows = stmt
-            .query(params![collection, checker.backend])
+            .query(params![collection, checker.backend, now])
             .map_err(db)?;
         let mut labels = Vec::new();
         while let Some(r) = rows.next().map_err(db)? {
