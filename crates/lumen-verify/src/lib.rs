@@ -14,6 +14,7 @@ pub mod contract;
 pub mod escalate;
 pub mod exact;
 pub mod format;
+pub mod judge;
 pub mod language;
 pub mod margin;
 pub mod otel;
