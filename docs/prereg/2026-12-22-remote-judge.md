@@ -74,7 +74,7 @@ One run, after the freeze. All parts are computed from it.
 - **Interval.** 95%, paired, 2,000 bootstrap resamples, seed 0. Documents are resampled within a subset, keeping all claims of a document together. For set U the groups are resampled within a source, and sources are averaged. A resample in which a subset has only one class is drawn again.
 - **Bad answers stay.** An answer in the wrong format, without a valid quote or cut off at the token limit is `uncertain`. It is a result and is not repeated.
 - **Broken jobs.** A claim with no answer because a runner stopped, the server crashed or a call ran past 15 minutes is tried again, at most twice, with the same settings. After that it is `uncertain`. The share that ends this way is counted for each arm on its own, over the calls of that arm. The judge arms are dev-B second look, set U, K4b with the sentence, and each of the three floors. MiniCheck on dev-B is an arm of its own.
-  - If any judge arm is over 2%, the run is void: no pass is claimed, the cause is written down, and one new run needs its own addendum.
+  - If any judge arm is over 2%, the run is void: no accuracy figure of it is read, reported or used, no pass is claimed, the cause is written down, and one new run needs its own addendum.
   - If the MiniCheck arm is over 2%, only the comparison with it goes: K2 is "not tested", and the rest stands.
   - If the calls that only "judge alone" and K5 need are over 2%, K5 is "not tested".
   - No accuracy figure is read before these shares are known.
@@ -138,7 +138,7 @@ The 54% is the share of RAGTruth sentences in the dev data that the widest band 
 | Outcome | Consequence |
 | --- | --- |
 | Practice shows no gain | no scored run. The switch stays off, and the practice result is published as the outcome |
-| The run is void | nothing is claimed. The cause is published |
+| The run is void | no accuracy figure of it is read, reported or used, and no pass is claimed. The cause is published. One new run needs its own addendum |
 | K1 and K4 pass | the judge may leave the experimental state. It stays off by default. The documentation may state the gain, always as "Lumen + <model>", for a judge on the same machine |
 | K1 passes, K4a or K4b fails, or a floor is missing | it stays experimental, and the documentation names the failure |
 | K1 fails | it stays experimental and hidden from the setup page. The documentation says that no gain was shown with this model |
