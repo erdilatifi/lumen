@@ -113,7 +113,8 @@ jobs:
           cd "$RUNNER_TEMP/llama.cpp"
           git fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_COMMIT"
           git checkout -q FETCH_HEAD
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF \
+            -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF
           cmake --build build --target llama-server -j "$(nproc)"
           mkdir -p "$GITHUB_WORKSPACE/.tools"
           cp build/bin/llama-server "$GITHUB_WORKSPACE/target/release/lumen" "$GITHUB_WORKSPACE/.tools/"
