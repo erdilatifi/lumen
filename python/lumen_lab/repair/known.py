@@ -13,8 +13,6 @@ PURPOSE = "stage 4: export of the dev question texts"
 class Client(Protocol):
     def get(self, path: str, **params: Any) -> Any: ...
 
-    def cases(self, eval_set_id: str) -> list[dict[str, Any]]: ...
-
 
 SETS = (
     ("rust", "rust-learner-60", "rust-learner-60-g1", 28),
@@ -29,7 +27,7 @@ def export(client: Client) -> list[dict[str, Any]]:
         found = next((s for s in client.get("/v1/eval-sets", collection=collection) if s["name"] == name), None)
         if found is None:
             raise ValueError(f"no eval set {name} in collection {collection}")
-        cases = runner.scored(client.cases(found["id"]))
+        cases = runner.scored(client.get(f"/v1/eval-sets/{found['id']}/cases"))
         if len(tiers.load(split).cases[tiers.DEV]) != count:
             raise ValueError(f"the dev tier of {split} does not hold {count} cases")
         listed.append((collection, split, cases))
