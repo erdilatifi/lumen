@@ -23,7 +23,6 @@ def pending(pr: str) -> pytest.MarkDecorator:
 PR71 = pending("7.1")
 PR72 = pending("7.2")
 PR73 = pending("7.3")
-PR74 = pending("7.4")
 
 
 def ex() -> Any:
@@ -814,10 +813,12 @@ SCORED_WORKFLOWS = (
     "capeval-linux.yml",
     "drift-recipe.yml",
     "learnsim-linux.yml",
+    "machine-checks.yml",
     "pii-linux.yml",
     "recipe-linux.yml",
     "release-risk.yml",
     "verify-accuracy.yml",
+    "verify-speed.yml",
 )
 
 EXEMPT_WORKFLOWS = {
@@ -825,7 +826,6 @@ EXEMPT_WORKFLOWS = {
     "eval-gate.yml": "merge gate on pull requests, not an experiment",
     "capeval-memory.yml": "memory measurement that no preregistration judges",
     "load.yml": "load measurement that no preregistration judges",
-    "machine-checks.yml": "machine checks that no preregistration judges",
     "btm-b1.yml": "latency of candidate models, feeds trainmcp submit",
     "btm-b2-data.yml": "data preparation",
     "btm-b3-data.yml": "data preparation",
@@ -839,11 +839,9 @@ EXEMPT_WORKFLOWS = {
     "release-please.yml": "release automation",
     "release.yml": "release build",
     "verify-docker.yml": "container smoke test",
-    "verify-speed.yml": "latency gate that no preregistration judges",
 }
 
 
-@PR74
 def test_every_scored_workflow_calls_the_check_and_every_other_is_exempt() -> None:
     present = {p.name for p in WORKFLOWS.glob("*.yml")}
     assert not set(SCORED_WORKFLOWS) & set(EXEMPT_WORKFLOWS)
@@ -856,3 +854,12 @@ def test_every_scored_workflow_calls_the_check_and_every_other_is_exempt() -> No
         assert "experiment-row" in text, name
         assert "GITHUB_STEP_SUMMARY" in text, name
         assert "rerun_of" in text, name
+
+
+def test_the_drift6b_suite_is_checked_as_drift_with_its_seed_set_in_the_config() -> None:
+    text = (WORKFLOWS / "drift-recipe.yml").read_text(encoding="utf-8")
+    options = re.search(r"options: \[all, (.+?)\]", text)
+    assert options is not None
+    assert set(options[1].split(", ")) - {"drift6b"} <= set(ex().SUBSYSTEMS)
+    assert "SUBSYSTEMS: ${{ matrix.suite == 'drift6b' && 'drift' || matrix.suite }}" in text
+    assert "matrix.suite == 'drift6b' && format('-{0}', inputs.seeds)" in text

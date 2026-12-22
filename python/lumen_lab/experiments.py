@@ -403,6 +403,30 @@ def _rerun_refusal(root: Path, repeat: dict[str, Any] | None, rerun_of: str, pre
 _LOG_PATH = "benchmarks/experiments.jsonl"
 
 
+def require_new(
+    start: Path, subsystem: str, config: Path, rerun_of: str | None = None, prereg: str | None = None
+) -> None:
+    if subsystem not in SUBSYSTEMS:
+        raise ExperimentError(f"subsystem must be one of {', '.join(SUBSYSTEMS)}")
+    if (rerun_of is None) != (prereg is None):
+        raise ExperimentError("rerun_of and prereg go together")
+    top = _git(start, "rev-parse", "--show-toplevel")
+    if top is None:
+        raise ExperimentError(f"{start} is not in a git checkout, so {_LOG_PATH} cannot be read")
+    root = Path(top)
+    rows = load(root / _LOG_PATH)
+    messages = validate(rows, root)
+    if messages:
+        raise ExperimentError("; ".join(messages))
+    repeat = find_repeat(rows, subsystem, fingerprint(config))
+    if rerun_of is not None and prereg is not None:
+        refusal = _rerun_refusal(root, repeat, rerun_of, prereg)
+        if refusal:
+            raise ExperimentError(f"blocked: {repeat['id'] if repeat else rerun_of}: {refusal}")
+    elif repeat is not None:
+        raise ExperimentError(f"blocked: {repeat['id']} rejected the same subsystem, config, data and model")
+
+
 def _git_bytes(root: Path, *args: str) -> bytes:
     try:
         done = subprocess.run(["git", "-C", str(root), *args], capture_output=True)

@@ -34,6 +34,14 @@ on:
       premises:
         description: 'Run premises.py (B5 premise variants, dev only) for this backend instead of scoring systems: nli-deberta-v3-xsmall, lumen-ground-<name> or a backend-export name'
         default: ""
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -67,6 +75,69 @@ jobs:
           print("refs=" + json.dumps(builds))
           print("chunks=" + json.dumps(list(range(int(os.environ["CHUNKS"])))))
           EOF
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        if: inputs.split == 'dev'
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        if: inputs.split == 'dev'
+        with:
+          python-version: "3.13"
+      - name: Experiment config
+        if: inputs.split == 'dev'
+        env:
+          CFG_SPLIT: ${{ inputs.split }}
+          CFG_MAX_PER_SUBSET: ${{ inputs.max_per_subset }}
+          CFG_SEED: ${{ inputs.seed }}
+          CFG_SUBSETS: ${{ inputs.subsets }}
+          CFG_TIME_BUDGET_MINUTES: ${{ inputs.time_budget_minutes }}
+          CFG_SYSTEMS: ${{ inputs.systems }}
+          CFG_JUDGE: ${{ inputs.judge }}
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, re, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          config["data"] = "aggrefact-" + config["split"]
+          config["subsets"] = sorted(json.loads(config["subsets"]))
+          if config.get("premises"):
+              config["model"] = config["premises"]
+          else:
+              config["systems"] = sorted({re.sub("@[^+:]*", "@ref", s) for s in json.loads(config["systems"])})
+              names = {s.partition(":")[0].partition("@ref+")[2] or s for s in config["systems"]}
+              config["model"] = ", ".join(sorted(names))[:400]
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: inputs.split == 'dev'
+        working-directory: python
+        env:
+          SUBSYSTEMS: checker
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$GITHUB_SHA" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.split == 'dev'
+        with:
+          name: experiment-row
+          path: ${{ runner.temp }}/experiment-row
 
   build:
     needs: plan
@@ -341,6 +412,63 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        if: inputs.split == 'dev'
+        with:
+          python-version: "3.13"
+      - name: Experiment config
+        if: inputs.split == 'dev'
+        env:
+          CFG_SPLIT: ${{ inputs.split }}
+          CFG_MAX_PER_SUBSET: ${{ inputs.max_per_subset }}
+          CFG_SEED: ${{ inputs.seed }}
+          CFG_SUBSETS: ${{ inputs.subsets }}
+          CFG_PREMISES: ${{ inputs.premises }}
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, re, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          config["data"] = "aggrefact-" + config["split"]
+          config["subsets"] = sorted(json.loads(config["subsets"]))
+          if config.get("premises"):
+              config["model"] = config["premises"]
+          else:
+              config["systems"] = sorted({re.sub("@[^+:]*", "@ref", s) for s in json.loads(config["systems"])})
+              names = {s.partition(":")[0].partition("@ref+")[2] or s for s in config["systems"]}
+              config["model"] = ", ".join(sorted(names))[:400]
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: inputs.split == 'dev'
+        working-directory: python
+        env:
+          SUBSYSTEMS: checker
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$GITHUB_SHA" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.split == 'dev'
+        with:
+          name: experiment-row
+          path: ${{ runner.temp }}/experiment-row
       - name: Build the splitter that gives premises.py the product's sentence splits
         run: cargo build --release --locked -p lumen-verify --example splits
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

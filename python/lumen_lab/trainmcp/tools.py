@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from lumen_lab import experiments
 from lumen_lab.trainmcp import config, jobside
 from lumen_lab.trainmcp.bundle import SECRET_VALUE, bundle
 from lumen_lab.trainmcp.providers import Kaggle, Provider
@@ -53,6 +54,20 @@ class Tools:
             raise ValueError(f"{path!r} is in a hidden folder or file, where credentials live")
         return resolved
 
+    def _require_new(self, experiment: dict[str, Any]) -> None:
+        given = {key: value for key, value in experiment.items() if value is not None}
+        if not {"subsystem", "config"} <= set(given) <= {"subsystem", "config", "rerun_of", "prereg"}:
+            raise ValueError("experiment takes subsystem and config, and rerun_of with prereg for a rerun")
+        if not all(isinstance(value, str) for value in given.values()):
+            raise ValueError("every value of experiment is a string")
+        experiments.require_new(
+            self.root,
+            given["subsystem"],
+            self._inside(given["config"]),
+            given.get("rerun_of"),
+            given.get("prereg"),
+        )
+
     def _jobs(self) -> dict[str, dict[str, str]]:
         path = self.state_dir / "jobs.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -94,6 +109,7 @@ class Tools:
         include: list[str] | None = None,
         requirements: str | None = None,
         options: dict[str, Any] | None = None,
+        experiment: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         config.require(provider, self.env, self.home)
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", run):
@@ -119,6 +135,8 @@ class Tools:
             [self._inside(p) for p in include or []],
             self._inside(requirements) if requirements else None,
         )
+        if experiment is not None:
+            self._require_new(experiment)
         lock = self._lock(run, job_id, provider)
         if not lock.acquire(RESERVE):
             holder = lock.live_holder()
