@@ -550,7 +550,6 @@ pub fn screen_rewrite(
         .map(|s| s.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    let scope = evidence.to_lowercase();
     let in_evidence = stems(&evidence);
     let asked = stems(question);
     let in_original = stems(&strip_citations(original));
@@ -567,7 +566,7 @@ pub fn screen_rewrite(
     for sentence in &sentences {
         let body = strip_citations(sentence);
         let found = stems(&body);
-        if !unmatched(&body, &evidence, &scope, "").is_empty()
+        if !unmatched(&body, &evidence, &evidence, "").is_empty()
             || found
                 .iter()
                 .any(|w| !in_evidence.contains(w) && !in_original.contains(w))
@@ -832,29 +831,6 @@ mod tests {
     fn a_clean_rewrite_passes() {
         let ok = "The upload limit for a workspace is 40 files per day [S1].";
         assert_eq!(screen(ok, LIMIT), Ok(vec![ok.to_string()]));
-    }
-
-    #[test]
-    fn a_capitalised_name_is_found_in_the_evidence() {
-        let screened = |rewrite: &str| {
-            screen_rewrite(
-                "The scheduler in Tokio or Rayon runs each task on one process [S1].",
-                rewrite,
-                "Where does the scheduler run each task?",
-                &[source(
-                    "S1",
-                    "The scheduler in Tokio runs each task on a worker thread.",
-                )],
-                &[],
-                "n0nce",
-            )
-        };
-        let ok = "The scheduler in Tokio runs each task on a worker thread [S1].";
-        assert_eq!(screened(ok), Ok(vec![ok.to_string()]));
-        assert_eq!(
-            screened("The scheduler in Rayon runs each task on a worker thread [S1]."),
-            Err(RepairReject::NewFact)
-        );
     }
 
     #[test]

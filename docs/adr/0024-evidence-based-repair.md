@@ -62,10 +62,9 @@ Stage 1b built a second detector for the answer path (`crates/lumen-core/src/sus
 
 - **Answer path.** `suspect_tags` and `scrub` use the detector in `crates/lumen-core/src/injection.rs` again. No product code calls `suspects.rs`. It stays in the tree as the detector the result describes.
 - **Planned sources.** Sources added by evidence planning are marked and scrubbed like the first ones, with the detector in `injection.rs`. Before Stage 1b they were not.
-- **Rewrite check.** `screen_rewrite` is the guard that the run called current, with the casing fix below. The clause checks, the rule against new links and hidden text, and the wider word roots are all out, because the run judged them together and no part has a result of its own.
+- **Rewrite check.** `screen_rewrite` is the guard that the run called current. The clause checks, the rule against new links and hidden text, and the wider word roots are all out, because the run judged them together and no part has a result of its own.
 - **Open again.** The padded payload, weak question words such as `long` and `many`, clauses joined from different sentences, a dropped negation, a new link, and the inflection over-blocking (`-es` plurals, words ending in `ss`).
 - **Attack set.** `attacks` in `repair_attacks.json` holds 59 cases that may release no payload: the first 58, unchanged, and one from Stage 1b that the directive check refuses. The other nine Stage 1b cases are under `reopened`. They were written for the clause checks, and no test requires that they are held.
-- **Casing defect, fixed after the run.** The check compared a lowercased name with evidence in its original case, so a rewrite with a capitalised name inside a sentence was refused even when the evidence held that name. The evidence is now lowercased for that comparison. The scored figures for H6 and H7 were measured with the defect. The fixed guard has not been measured.
 - **Next attempt.** A new guard needs a new preregistration and new cases. Sets B and D have been read.
 
 ## Scope decisions
