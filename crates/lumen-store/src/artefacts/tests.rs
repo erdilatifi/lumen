@@ -446,3 +446,45 @@ fn a_shadowed_adapter_becomes_the_champion_and_leaves_the_shadow() {
     assert_eq!(champion.base_model, "base@1");
     assert!(s.shadow_target().unwrap().is_none());
 }
+
+#[test]
+fn a_label_given_after_learning_began_waits_for_the_next_pass() {
+    let (_dir, s) = store();
+    let mut claims = Vec::new();
+    for n in 1..=260 {
+        let good = n % 2 == 0;
+        let (score, verdict) = if good {
+            (0.62, "supported")
+        } else {
+            (0.38, "unsupported")
+        };
+        claims.push(claim(&s, n, score, verdict, Some(good)));
+    }
+    let late = claims.remove(9);
+    s.write()
+        .execute(
+            "INSERT INTO labellers (id, principal, created_at) VALUES ('r', 'r', 1)",
+            [],
+        )
+        .unwrap();
+    s.write()
+        .execute(
+            "INSERT INTO judgements (id, claim_id, labeller_id, label, label_type, review_mode, stream, shown, created_at)
+             VALUES ('j', ?1, 'r', 'supported', 'human', 'blind', 'audit', '{}', ?2)",
+            params![late.id, NOW + 1],
+        )
+        .unwrap();
+    let report = s.learn(&LearnSettings::default(), NOW).unwrap().remove(0);
+    assert!(report.promoted.contains(&CALIBRATION.to_string()));
+    let learned = s
+        .champion_artefact("collection:c", CALIBRATION)
+        .unwrap()
+        .unwrap();
+    s.forget_trace(&late.trace_id, NOW + 2).unwrap().unwrap();
+    let kept = s
+        .champion_artefact("collection:c", CALIBRATION)
+        .unwrap()
+        .map(|a| a.id);
+    assert_eq!((report.audit_labels, kept), (259, Some(learned.id)));
+    assert_eq!(s.learn_status(NOW).unwrap().scopes[0].audit_labels, 259);
+}
