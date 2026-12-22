@@ -244,14 +244,14 @@ function Calibration() {
       <Card>
         <CardHeader><CardTitle>Current decision rule</CardTitle></CardHeader>
         <CardBody className="space-y-2 font-mono text-xs">
-          <div className="flex justify-between"><span className="text-faint">target risk</span><span>{percent(c.target_risk)}</span></div>
+          <div className="flex justify-between"><span className="text-faint">target risk, all questions</span><span>{percent(c.target_risk)}</span></div>
           <div className="flex justify-between"><span className="text-faint">threshold</span><span>{formatScore(c.threshold, 3)}</span></div>
           <div className="flex justify-between"><span className="text-faint">retrieval floor</span><span>{formatScore(c.retrieval_floor, 3)}</span></div>
           <div className="flex justify-between gap-4"><span className="text-faint">weights</span><span>top {formatScore(c.w_top, 2)} · gap {formatScore(c.w_gap, 2)} · cov {formatScore(c.w_coverage, 2)}</span></div>
           <div className="flex justify-between"><span className="text-faint">bias</span><span>{formatScore(c.bias, 2)}</span></div>
           <div className="flex justify-between"><span className="text-faint">cases</span><span>{c.calibration_cases}</span></div>
           <p className="pt-2 font-sans text-[11px] leading-5 text-muted">
-            The guarantee holds only for questions like the calibration set. With about 150 cases the bound is loose; the upper curve shows it.
+            Risk counts wrong answers over all questions, including refused ones, so the wrong share among answered questions is higher. The guarantee holds only for questions like the calibration set. With about 150 cases the bound is loose; the upper curve shows it.
           </p>
         </CardBody>
       </Card>
