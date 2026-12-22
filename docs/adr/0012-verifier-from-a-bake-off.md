@@ -27,7 +27,7 @@ A third change came later: each claim is checked against the 3 lexically closest
 
 ## Decision
 
-- nli-deberta-v3-xsmall is the default verifier: it agrees best and is the fastest NLI candidate. Lexical overlap stays as the fallback when models are unavailable; it cannot see negation or a swapped term and the UI labels it.
+- nli-deberta-v3-xsmall is the default verifier: it agrees best and is the fastest NLI candidate. Lexical overlap runs only when `verify.model` is `lexical`; it cannot see negation or a swapped term and the UI labels it. It was at first also the fallback for a verifier that did not load. That was removed on 2026-12-22: a missing or failing verifier made answers look checked by the configured model when they were not, so it now fails the request (`verify/backend-failed`, or a `failed` status for a streamed answer).
 - κ ≥ 0.6 is met on construction labels, on a blind labelling by an LLM (xsmall 0.68 [0.56, 0.80], `benchmarks/results/verifier-bakeoff-llm.md`) and on 100 human labels after adjudication against the written rules: xsmall 0.68 [0.56, 0.79] over three classes and 0.74 [0.60, 0.87] for supported vs not (`benchmarks/results/verifier-bakeoff-human-adjudicated.md`, `docs/devlog/M4.md`). On the raw hand labels 3-class κ is 0.42 and binary κ 0.70; 16 of the 24 corrections apply the partial rule to joined claims. The decision stands and the hosted judge stays an offline reference (κ 0.83 on the same labels).
 
 ## Consequences

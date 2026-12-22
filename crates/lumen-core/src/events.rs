@@ -217,6 +217,7 @@ pub enum RepairReject {
     GeneratorRefused,
     GeneratorFailed,
     Timeout,
+    CheckerFailed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

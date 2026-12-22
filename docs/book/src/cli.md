@@ -62,6 +62,7 @@ The input is a file, or `-` for stdin, holding one `lumen-verify/0.1` request or
 | 3 | The verifier is not downloaded or does not load. The message names the models folder (`LUMEN_MODELS_DIR`) and `lumen pull <id>`; nothing is downloaded. See [Troubleshooting](troubleshooting.md#missing-model) |
 | 4 | `--assurance high` only: the cascade model does not fit in free memory. The message gives the need and the free memory in MB |
 | 5 | `--certificate` only: the certificate does not match this configuration, does not cover the requested assurance, is not certifiable, or does not load. Problem JSON with type `verify/certificate-stale` or `verify/certificate-refused` is printed on stderr, and nothing is written |
+| 6 | The verifier failed on a sentence. Problem JSON with type `verify/backend-failed` is printed on stderr and nothing is written: no sentence gets a verdict from a check that did not run |
 
 ### lumen certify
 
@@ -151,6 +152,7 @@ Run from `python/` with `uv run lumen-lab <command>`. Every command has `--help`
 | `export-replay` | Record collections, traces and projections for the static web demo. |
 | `training-data` | Export question and gold-chunk pairs for embedder fine-tuning. |
 | `parity` | Compare Lumen's ONNX embeddings with reference vectors. |
+| `backend-parity` | Export a backend candidate and compare its token ids and logits with its authors' PyTorch model on synthetic pairs; fails on any mismatch. |
 | `backend-export` | Fetch a pinned NLI backend, check its file hashes and export it to ONNX with its `backend.json`; refuses when free RAM is below the model's need. |
 | `guards-set`, `guards-check` | Build the typed-guard check sets, then read their test half once and report per-kind fire and hold rates. |
 | `swapset`, `swap-t1` | Build the extended constructed swap set from committed corpora, then test T1 on its test half. |

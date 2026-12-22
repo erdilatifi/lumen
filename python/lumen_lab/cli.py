@@ -28,6 +28,7 @@ from lumen_lab import (
     attack,
     audit,
     autolab,
+    backend_parity,
     backends,
     bakeoff,
     calibrate,
@@ -93,6 +94,7 @@ from lumen_lab.adapter.run import register as adapter_register
 from lumen_lab.adapter.tiercli import register as tiers_register
 from lumen_lab.capeval.cli import register as capeval_register
 from lumen_lab.client import Lumen
+from lumen_lab.corpuscert import register as corpus_cert_register
 from lumen_lab.display.run import register as display_register
 from lumen_lab.learnsim.run import register as learnsim_register
 from lumen_lab.llm import Llm, providers
@@ -147,11 +149,14 @@ def cmd_testset(args: argparse.Namespace) -> None:
         if not provider.is_local and args.collection not in public:
             sys.exit(f"refusing to send collection '{args.collection}' to hosted provider {provider.name}")
         llm = Llm(provider, rpm=args.rpm)
-        cases, rejected = testset.llm_cases(docs, llm, args.size, progress=lambda n: print(f"\r{n}", end=""))
+        avoid = [q["question"] for path in args.avoid for q in read_jsonl(Path(path))]
+        cases, rejected = testset.llm_cases(
+            docs, llm, args.size, seed=args.seed, progress=lambda n: print(f"\r{n}", end=""), avoid=avoid
+        )
         source = "synthetic"
     else:
         foreign = documents(client, args.foreign) if args.foreign else []
-        cases = testset.template_cases(docs, foreign, args.size)
+        cases = testset.template_cases(docs, foreign, args.size, seed=args.seed)
         source = "template"
     description = json.dumps({"source": source, "size": len(cases), "rejected": rejected})
     eval_set: dict[str, Any] = client.post(
@@ -341,7 +346,7 @@ def publish_calibration(
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -2631,6 +2636,17 @@ def cmd_backend_export(args: argparse.Namespace) -> None:
     print(backends.markdown(results))
 
 
+def cmd_backend_parity(args: argparse.Namespace) -> None:
+    report = backend_parity.run(args.name, Path(args.root))
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print({k: report[k] for k in ("name", "ordered", "max_logit_diff", "failures")})
+    print({"as_pair_ordered": report["as_pair"]["ordered"], "versions": report["versions"]})
+    if report["failures"]:
+        raise SystemExit(1)
+
+
 def cmd_swap_t1(args: argparse.Namespace) -> None:
     items = [i for i in read_jsonl(Path(args.claims)) if i["split"] == "test"]
     rows = read_jsonl(Path(args.scores))
@@ -3035,6 +3051,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--collection", required=True)
     p.add_argument("--name", required=True)
     p.add_argument("--size", type=int, default=300)
+    p.add_argument("--seed", type=int, default=13)
+    p.add_argument("--avoid", nargs="*", default=[], help="JSONL files of questions a new one must not repeat")
     p.add_argument("--provider")
     p.add_argument("--rpm", type=float, default=20.0)
     p.add_argument("--foreign", help="collection whose passages become unanswerable questions (template mode)")
@@ -3663,6 +3681,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=str(ROOT / "benchmarks" / "bakeoff-v2" / "exports.json"))
     p.set_defaults(func=cmd_backend_export)
 
+    p = sub.add_parser("backend-parity", help="compare an exported backend with its authors' PyTorch model and framing")
+    p.add_argument("--name", required=True, choices=[*backends.CANDIDATES])
+    p.add_argument("--root", required=True, help="the directory backend-export wrote to")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_backend_parity)
+
     p = sub.add_parser("swap-t1", help="T1 on the test half of the swap set")
     p.add_argument("--claims", default=str(ROOT / "benchmarks" / "labels" / "claims-swaps-v2.jsonl"))
     p.add_argument("--scores", required=True)
@@ -3781,6 +3805,7 @@ def build_parser() -> argparse.ArgumentParser:
     learnsim_register(sub)
     tiers_register(sub)
     recipe_register(sub)
+    corpus_cert_register(sub)
     display_register(sub)
     adapter_register(sub)
     capeval_register(sub)
