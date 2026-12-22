@@ -4,13 +4,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use axum::extract::State;
 use axum::{Extension, Json};
 use lumen_core::now_ms;
-use lumen_store::{LabelSettings, LearnEvent, LearnSettings, LearnStatus, StoredArtefact};
+use lumen_store::{DISPLAY, LabelSettings, LearnEvent, LearnSettings, LearnStatus, StoredArtefact};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::error::ApiResult;
 use crate::access::Caller;
 use crate::engine::Engine;
+
+const DISPLAY_EVENTS: [&str; 2] = ["display_withdrawn", "display_restored"];
 
 type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
@@ -53,7 +55,11 @@ pub struct LearnArtefacts {
         (status = 403, description = "only the owner or an admin key in group '*' reads it", body = super::error::Problem)))]
 pub async fn learn_status(State(e): S, Extension(caller): C) -> ApiResult<Json<LearnStatus>> {
     caller.require_everything()?;
-    Ok(Json(e.store.learn_status(now_ms())?))
+    let mut status = e.store.learn_status(now_ms())?;
+    if !e.config.consolidation.display_probability {
+        status.scopes.iter_mut().for_each(|s| s.display = None);
+    }
+    Ok(Json(status))
 }
 
 #[utoipa::path(get, path = "/v1/learn/artefacts",
@@ -61,8 +67,11 @@ pub async fn learn_status(State(e): S, Extension(caller): C) -> ApiResult<Json<L
         (status = 403, description = "only the owner or an admin key in group '*' reads it", body = super::error::Problem)))]
 pub async fn learn_artefacts(State(e): S, Extension(caller): C) -> ApiResult<Json<LearnArtefacts>> {
     caller.require_everything()?;
-    Ok(Json(LearnArtefacts {
-        artefacts: e.store.stored_artefacts()?,
-        events: e.store.learn_events(None, 100)?,
-    }))
+    let mut artefacts = e.store.stored_artefacts()?;
+    let mut events = e.store.learn_events(None, 100)?;
+    if !e.config.consolidation.display_probability {
+        artefacts.retain(|a| a.kind != DISPLAY);
+        events.retain(|event| !DISPLAY_EVENTS.contains(&event.kind.as_str()));
+    }
+    Ok(Json(LearnArtefacts { artefacts, events }))
 }
