@@ -6,6 +6,8 @@ Verdicts: **holds** (the evidence supports the claim as written), **fixed** (the
 
 `lumen-lab check-claims` runs in CI and fails when an evidence file or test named here is missing, when a location is past the end of its file, when an unproven row names no open item, when a ledger row names no committed file, or when a number in the launch drafts or on the Limits page is in no ledger row and no file its paragraph names. Hands-on checks of formats, citation spans, abstention, `lumen verify` and offline use are reproducible with `benchmarks/m48/capabilities.py` (`benchmarks/results/m48-capabilities.md`).
 
+In every row about the abstention rule, risk means wrong answers over all questions, refused ones included.
+
 727 claims: holds 683, fixed 40, reworded 2, unproven-blocked 2.
 
 ## README

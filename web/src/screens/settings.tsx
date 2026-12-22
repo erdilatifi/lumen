@@ -316,7 +316,7 @@ export default function SettingsScreen() {
               <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> Abstention</CardTitle></CardHeader>
               <CardBody>
                 <Row label="Status">{s.calibration.calibrated ? "calibrated" : "uncalibrated defaults"}</Row>
-                <Row label="Target risk">{(s.calibration.target_risk * 100).toFixed(0)}%</Row>
+                <Row label="Target risk, all questions">{(s.calibration.target_risk * 100).toFixed(0)}%</Row>
                 <Row label="Threshold">{s.calibration.threshold.toFixed(3)}</Row>
                 <Row label="Source">{s.calibration.source}</Row>
               </CardBody>
