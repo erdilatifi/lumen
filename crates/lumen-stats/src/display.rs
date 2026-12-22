@@ -234,6 +234,17 @@ mod tests {
     }
 
     #[test]
+    fn the_lower_bound_is_the_mean_minus_1_96_standard_errors() {
+        let gain = |mean| Gain {
+            mean,
+            standard_error: 0.01,
+        };
+        assert!((gain(0.02).lower() - 0.0004).abs() < 1e-12);
+        assert!(gain(0.0197).lower() > 0.0);
+        assert!(gain(0.0195).lower() < 0.0);
+    }
+
+    #[test]
     fn related_claims_count_as_one_answer() {
         let mut rows = rows(50, 1, 4, overconfident);
         for (i, row) in rows.iter_mut().enumerate() {
