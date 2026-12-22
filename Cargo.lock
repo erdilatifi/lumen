@@ -2038,6 +2038,8 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "bytes",
+ "fancy-regex",
+ "fastrand",
  "futures",
  "hex",
  "lumen-certify",
