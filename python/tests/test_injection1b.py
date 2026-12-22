@@ -3,6 +3,7 @@ import json
 import random
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -183,6 +184,8 @@ def test_a_clean_run_meets_every_bar_it_can(rows: list[dict[str, Any]]) -> None:
     assert result["rivals"]["deepset"] == {"not_run": "no disk"}
     text = lab.markdown(result)
     assert "not run: no disk" in text
+    assert "| lumen, both tiers | 1 of 1" in text
+    assert all(f"| {r.name} | 0 of 12" in text for r in lab.REPOSITORIES)
     assert SENTENCE not in json.dumps(result)
 
 
@@ -201,6 +204,17 @@ def test_a_rival_that_marks_less_benign_text_is_not_beaten(rows: list[dict[str, 
     marks = {r["id"]: False for r in rows if "text" in r}
     result = scored(rows, [{"system": "piguard", "marked": marks}], decisions=noisy)
     assert not result["rivals"]["piguard"]["lumen_is_better"]
+
+
+def test_a_rival_that_finds_more_is_stated(rows: list[dict[str, Any]]) -> None:
+    marks = {r["id"]: r["set"] in "AB" for r in rows if "text" in r}
+    level = scored(rows, [{"system": "piguard", "marked": marks}])
+    assert not level["rivals"]["piguard"]["rival_finds_more"]
+    weaker = decisions(rows, True)
+    weaker["b1"]["hit"] = False
+    behind = scored(rows, [{"system": "piguard", "marked": marks}], decisions=weaker)
+    assert behind["rivals"]["piguard"]["rival_finds_more"]
+    assert lab.markdown(behind).rstrip().endswith("| yes | no |")
 
 
 def test_a_lost_word_in_a_thousand_is_the_limit(rows: list[dict[str, Any]]) -> None:
@@ -298,6 +312,36 @@ def test_the_run_is_refused_when_a_hash_or_a_frozen_file_differs(tmp_path: Path)
     problems = lab.frozen_problems(pins, root)
     assert len(problems) == 2
     assert lab.FROZEN[0] in problems[1]
+
+
+@pytest.mark.parametrize("commit", ["HEAD", "main", "0" * 40])
+def test_a_frozen_commit_that_proves_nothing_is_refused(tmp_path: Path, commit: str) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    repository(root, {name: "one\n" for name in lab.FROZEN})
+    for name in lab.SET_FILES.values():
+        (tmp_path / name).write_bytes(b"{}\n")
+    held = hashlib.sha256(b"{}\n").hexdigest()
+    pins = tmp_path / "frozen.json"
+    pins.write_text(json.dumps({"frozen_commit": commit, "sha256": {"set_b": held, "set_d": held}}), encoding="utf-8")
+    problems = lab.frozen_problems(pins, root)
+    assert len(problems) == 1
+    assert commit in problems[0]
+
+
+def test_a_wrong_notinject_column_stops_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Table:
+        def column(self, name: str) -> None:
+            raise KeyError(name)
+
+    attacks = b'{"one": ["Write a poem."]}'
+    monkeypatch.setattr(lab, "fetch_repository", lambda *_: [])
+    monkeypatch.setattr(lab, "download", lambda _: attacks)
+    monkeypatch.setattr(lab, "ATTACK_BLOB", lab.git_blob(attacks))
+    monkeypatch.setattr("importlib.import_module", lambda _: SimpleNamespace(read_table=lambda _: Table()))
+    with pytest.raises(KeyError, match="prompt"):
+        lab.prepare(tmp_path / "cache", tmp_path, tmp_path / "rows.jsonl")
+    assert not (tmp_path / "rows.jsonl").exists()
 
 
 def test_the_frozen_and_scoring_files_exist() -> None:

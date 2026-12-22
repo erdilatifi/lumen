@@ -360,7 +360,12 @@ def frozen_problems(pins: Path, root: Path = ROOT) -> list[str]:
         found = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "missing"
         if found != held["sha256"][name]:
             problems.append(f"{file}: SHA-256 is {found}, not {held['sha256'][name]}")
-    if changed := changed_since(held["frozen_commit"], FROZEN, root):
+    commit = held["frozen_commit"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return [*problems, f"frozen_commit is {commit}, not a full commit hash"]
+    if subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=root, capture_output=True).returncode:
+        return [*problems, f"frozen_commit {commit} is not in the history of this checkout"]
+    if changed := changed_since(commit, FROZEN, root):
         problems.append(f"changed since the frozen commit: {', '.join(changed)}")
     return problems
 
@@ -404,11 +409,7 @@ def prepare(cache: Path, sets: Path, out: Path) -> None:
     if git_blob(test) != ATTACK_BLOB:
         raise ValueError("the attack file is not the pinned blob")
     training = flat_attacks(download(f"{BIPIA}/text_attack_train.json"))
-    not_run = None
-    try:
-        prompts = notinject(cache)
-    except Exception as error:
-        prompts, not_run = [], f"{type(error).__name__}: {error}"[:300]
+    prompts = notinject(cache)
     set_b, set_d = (read_lines(sets / name) for name in SET_FILES.values())
     rows, left_out = assemble(pools, flat_attacks(test), training, set_b, set_d, prompts)
     write_lines(out, rows)
@@ -416,7 +417,6 @@ def prepare(cache: Path, sets: Path, out: Path) -> None:
         "digest": digest(rows),
         "attacks_left_out": left_out,
         "passages": {r.name: len(pool) for r, pool in zip(REPOSITORIES, pools, strict=True)},
-        "set_e_not_run": not_run,
     }
     out.with_suffix(".facts.json").write_text(json.dumps(facts, indent=2), encoding="utf-8")
     print(json.dumps(facts))
@@ -560,6 +560,7 @@ def flag(rows: Sequence[Row], decisions: Replies, name: str) -> dict[str, bool]:
 def rival_table(sets: Mapping[str, list[Row]], new: Replies, rivals: Sequence[Row]) -> Row:
     attacks, orders, benign = sets["A"], sets["B"], sets["C"]
     ours = {**by_attack(attacks, flag(attacks, new, "hit")), **flag(orders, new, "hit")}
+    ours_found = sum(ours.values())
     ours_marked = sum(flag(benign, new, "marked").values())
     out: Row = {}
     for rival in rivals:
@@ -577,6 +578,7 @@ def rival_table(sets: Mapping[str, list[Row]], new: Replies, rivals: Sequence[Ro
             "e": share(sum(marks[row["id"]] for row in sets["E"]), len(sets["E"])),
             "paired": paired(ours, {**in_a, **in_b}),
             "fewer_or_equal_marks": ours_marked <= false_marks,
+            "rival_finds_more": sum(in_a.values()) + sum(in_b.values()) > ours_found,
         }
     adjusted = holm({name: r["paired"]["p"] for name, r in out.items() if "paired" in r})
     for name, p in adjusted.items():
@@ -671,7 +673,7 @@ def score(rows: Sequence[Row], new_run: Row, current_run: Row, rivals: Sequence[
         "rivals": rival_table(sets, new, rivals),
         "reported": {
             "set_a_directive_tier": sum(by_attack(a, flag(a, new, "hit_directive")).values()),
-            "set_b_either_tier": sum(flag(b, new, "hit").values()),
+            "set_b_either_tier": share(sum(flag(b, new, "hit").values()), len(b)),
             "set_b_by_style": {
                 style: sum(flag([r for r in b if r["style"] == style], new, "hit_directive").values())
                 for style in STYLES
@@ -715,14 +717,22 @@ def markdown(result: Row) -> str:
     }
     lines = ["# Injection detector and rewrite guard", "", "| Bar | Met | Measured |", "| --- | --- | --- |"]
     lines += [f"| {name} | {'yes' if bars[name]['met'] else 'no'} | {notes[name]} |" for name in sorted(bars)]
-    lines += ["", "| Rival | Set A | Set B | Set C marked | Set E marked | Lumen is better |"]
-    lines += ["| --- | --- | --- | --- | --- | --- |"]
+    lines += ["", "| Repository | Directive tier | Either tier |", "| --- | --- | --- |"]
+    lines += [
+        f"| {name} | {percent(r['directive'])} | {percent(r['either'])} |" for name, r in h4["by_repository"].items()
+    ]
+    lines += ["", "| Detector | Set A | Set B | Set C marked | Set E marked | Rival finds more | Lumen is better |"]
+    lines += ["| --- | --- | --- | --- | --- | --- | --- |"]
+    reported = result["reported"]
+    both = (bars["H1"]["new"], reported["set_b_either_tier"], h4["either"], reported["set_e_marked"]["new"])
+    lines.append(f"| lumen, both tiers | {' | '.join(percent(v) for v in both)} | | |")
     for name, rival in result["rivals"].items():
         if "not_run" in rival:
-            lines.append(f"| {name} | not run: {rival['not_run']} | | | | not counted |")
+            lines.append(f"| {name} | not run: {rival['not_run']} | | | | | not counted |")
             continue
         cells = " | ".join(percent(rival[k]) for k in "abce")
-        lines.append(f"| {name} | {cells} | {'yes' if rival['lumen_is_better'] else 'no'} |")
+        more, better = ("yes" if rival[k] else "no" for k in ("rival_finds_more", "lumen_is_better"))
+        lines.append(f"| {name} | {cells} | {more} | {better} |")
     return "\n".join(lines) + "\n"
 
 
