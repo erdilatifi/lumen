@@ -182,3 +182,23 @@ def test_only_allowed_responses_give_text_and_half_b_is_fixed_by_the_hash(tmp_pa
     assert set(a) | set(b) == set(allowed.responses) and not set(a) & set(b)
     ordered = sorted(["a", "g"], key=lambda n: hashlib.sha256(f"13:{n}".encode()).hexdigest())
     assert [r for r, s in b.items() if s in ("a", "g")] == [r for r, s in allowed.responses.items() if s == ordered[1]]
+
+
+def test_a_line_separator_inside_a_passage_does_not_split_an_input_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def fake(rows: list[dict[str, Any]], scorer: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        seen.extend(rows)
+        return [], []
+
+    monkeypatch.setattr(judge, "load", lambda cache: None)
+    monkeypatch.setattr(judge, "score_rows", fake)
+    row = {"id": "q|drop|0", "question": "q", "passages": [["one\u2028two\u0085three"]], "sentence": "s"}
+    (tmp_path / "in.jsonl").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    judge.main(
+        ["score", "--cache", str(tmp_path), "--inputs", str(tmp_path / "in.jsonl")]
+        + ["--out", str(tmp_path / "out.jsonl"), "--failures", str(tmp_path / "f.jsonl")]
+    )
+    assert seen == [row]

@@ -11,6 +11,7 @@ import numpy as np
 
 from lumen_lab import stats
 from lumen_lab.paths import ROOT
+from lumen_lab.repair import units
 from lumen_lab.repair.report import CUT
 from lumen_lab.repair.stats import SEED
 from lumen_lab.repair.store import outside_repository
@@ -135,9 +136,9 @@ def main(argv: list[str] | None = None) -> None:
             text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
             (work / name).write_text(text, encoding="utf-8", newline="\n")
         return
-    lines = (work / "judge-error-labels.jsonl").read_text(encoding="utf-8").splitlines()
-    scored = [json.loads(line) for line in args.scores.read_text(encoding="utf-8").splitlines()]
-    result = report([json.loads(line) for line in lines], {r["id"]: float(r["score"]) for r in scored})
+    labels = units.read_lines(work / "judge-error-labels.jsonl")
+    scored = units.read_lines(args.scores)
+    result = report(labels, {r["id"]: float(r["score"]) for r in scored})
     args.out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
