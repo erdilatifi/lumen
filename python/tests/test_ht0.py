@@ -150,6 +150,44 @@ def test_the_reference_covers_every_surface_the_layer_touches() -> None:
     assert ht0.load_reference()["commits"].keys() == entries.keys()
 
 
+DISPLAY = {"key": "learning.display", "variable": "LUMEN_LEARNING_DISPLAY", "value": None, "source": "default"}
+SHOWN: dict[str, Any] = {
+    "file": None,
+    "keys": [{"key": "host", "variable": "LUMEN_HOST", "value": None, "source": "default"}],
+    "secrets": [],
+}
+
+
+def with_row(row: dict[str, Any]) -> dict[str, Any]:
+    return {**SHOWN, "keys": [*SHOWN["keys"], row]}
+
+
+def test_the_display_setting_is_left_out_only_at_its_default() -> None:
+    plain = ht0.settings_digest(SHOWN)
+    assert ht0.settings_digest(with_row(DISPLAY)) == plain
+    for change in ({"value": "true"}, {"value": "false"}, {"source": "env"}, {"value": "true", "source": "env"}):
+        assert ht0.settings_digest(with_row({**DISPLAY, **change})) != plain
+
+
+def test_no_other_setting_is_left_out_at_its_default() -> None:
+    plain = ht0.settings_digest(SHOWN)
+    assert ht0.settings_digest({**SHOWN, "keys": []}) != plain
+    assert ht0.settings_digest(with_row({**DISPLAY, "key": "learning.explore"})) != plain
+    assert ht0.settings_digest(with_row({**DISPLAY, "variable": "LUMEN_LEARNING_EXPLORE"})) != plain
+
+
+@needs_binary
+def test_the_display_setting_is_off_by_default_and_a_change_shows(tmp_path: Path) -> None:
+    def shown(env: dict[str, str | None]) -> dict[str, Any]:
+        report: dict[str, Any] = json.loads(ht0.run(["config", "show", "--json"], tmp_path, env))
+        return report
+
+    default = shown({})
+    assert [row for row in default["keys"] if row["key"] == "learning.display"] == [DISPLAY]
+    changed = shown({"LUMEN_LEARNING_DISPLAY": "true"})
+    assert ht0.settings_digest(changed) != ht0.settings_digest(default)
+
+
 @needs_binary
 def test_lite_outputs_match_the_reference() -> None:
     assert ht0.compare(ht0.load_reference(), ht0.outputs()) == []

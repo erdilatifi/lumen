@@ -28,6 +28,7 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
 | `learning.adapter` | `true` or `false` | `LUMEN_LEARNING_ADAPTER` |
 | `learning.explore` | `true` or `false` | `LUMEN_LEARNING_EXPLORE` |
+| `learning.display` | `true` or `false` | `LUMEN_LEARNING_DISPLAY` |
 | `learning.retention_days` | integer 0 to 36500 | `LUMEN_LEARNING_RETENTION_DAYS` |
 | `proxy.collections` | quoted comma list | `LUMEN_PROXY_COLLECTIONS` |
 | `proxy.max_passages` | integer 1 to 256 | `LUMEN_PROXY_MAX_PASSAGES` |
@@ -141,6 +142,7 @@ No labeller carries more than 25% of the label weight of a set that a learner fi
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |
+| `LUMEN_LEARNING_DISPLAY` | off | `1` or `true` adds the chance that a claim is supported to traces, as a whole percentage from 1 to 99, for collections with enough audit labels. It changes no verdict. |
 | `LUMEN_LEARNING_ADAPTER` | off | `1` or `true` opts this deployment into local adapter training; without it `lumen learn export` refuses. |
 | `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |
 | `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly run off. |
@@ -171,7 +173,7 @@ Pruning runs at start and then hourly while the server or the proxy runs. It nev
 
 ## Providers
 
-`configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. Each answer names the provider and model that wrote it.
+`configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. A redirect from a provider is an error and is never followed, and local providers are called directly, not through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. Each answer names the provider and model that wrote it.
 
 ```yaml
 providers:

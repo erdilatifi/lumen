@@ -4,7 +4,7 @@ import { FileDown, Orbit } from "lucide-react";
 import { useState } from "react";
 import { backend } from "@/api/backend-context";
 import { useTrace } from "@/api/queries";
-import type { TraceRecord } from "@/api/types";
+import type { Calibrated, TraceDetail, TraceRecord } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle, Skeleton, Stat } from "@/components/ui/misc";
@@ -16,7 +16,15 @@ import { ClaimJudge } from "./claim-judge";
 import { VerdictBadge } from "./verdict";
 import { Waterfall } from "./waterfall";
 
-export function TraceBody({ trace, judge = false }: { trace: TraceRecord; judge?: boolean }) {
+function Chance({ calibrated }: { calibrated: Calibrated }) {
+  if (calibrated.state === "shown" && calibrated.percent != null)
+    return <span className="tabular font-mono text-xs">{calibrated.percent}% chance supported</span>;
+  if (calibrated.state === "not_enough_labels") return <span className="text-xs text-muted">not enough labels yet</span>;
+  return null;
+}
+
+export function TraceBody({ trace, judge = false }: { trace: TraceRecord & Partial<TraceDetail>; judge?: boolean }) {
+  const calibrated = new Map(trace.claim_rows?.map((r) => [r.sentence_index, r.calibrated]));
   const [raw, setRaw] = useState(false);
   const inContext = trace.hits.filter((h) => h.in_context).length;
   return (
@@ -45,42 +53,52 @@ export function TraceBody({ trace, judge = false }: { trace: TraceRecord; judge?
         <section>
           <SectionTitle>Claim checks</SectionTitle>
           <ol className="space-y-3">
-            {trace.claims.map((c) => (
-              <li key={c.sentence_index} className="rounded-md border border-line p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] text-faint">#{c.sentence_index + 1}</span>
-                  <VerdictBadge verdict={c.verdict} score={c.score} />
-                  {c.cited.map((t) => (
-                    <Badge key={t}>{t}</Badge>
-                  ))}
-                </div>
-                <p className="mt-2 text-sm">{c.sentence}</p>
-                {c.unmatched && c.unmatched.length > 0 && (
-                  <p className="mt-1.5 text-xs text-muted">
-                    Not in the evidence:{" "}
-                    {c.unmatched.map((t) => (
-                      <span key={t} className="mr-1 rounded border border-line px-1 font-mono text-fg">
-                        {t}
-                      </span>
+            {trace.claims.map((c) => {
+              const chance = calibrated.get(c.sentence_index);
+              return (
+                <li key={c.sentence_index} className="rounded-md border border-line p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] text-faint">#{c.sentence_index + 1}</span>
+                    <VerdictBadge verdict={c.verdict} score={chance ? undefined : c.score} />
+                    {chance && <Chance calibrated={chance} />}
+                    {c.cited.map((t) => (
+                      <Badge key={t}>{t}</Badge>
                     ))}
-                  </p>
-                )}
-                {c.evidence[0] && (
-                  <blockquote className="mt-2 border-l-2 border-supported/50 pl-3 text-xs text-muted">
-                    <span className="font-mono text-faint">{c.evidence[0].source_tag}</span> {c.evidence[0].text}
-                  </blockquote>
-                )}
-                {judge && (
-                  <div className="mt-3 border-t border-line pt-3">
-                    <ClaimJudge
-                      traceId={trace.id}
-                      sentenceIndex={c.sentence_index}
-                      sources={trace.sources.map((s) => ({ tag: s.tag, text: s.text }))}
-                    />
                   </div>
-                )}
-              </li>
-            ))}
+                  <p className="mt-2 text-sm">{c.sentence}</p>
+                  {chance && (
+                    <dl className="mt-1.5 flex items-baseline gap-2">
+                      <dt className="label-mono">raw score</dt>
+                      <dd className="tabular font-mono text-xs text-muted">{c.score.toFixed(2)}</dd>
+                    </dl>
+                  )}
+                  {c.unmatched && c.unmatched.length > 0 && (
+                    <p className="mt-1.5 text-xs text-muted">
+                      Not in the evidence:{" "}
+                      {c.unmatched.map((t) => (
+                        <span key={t} className="mr-1 rounded border border-line px-1 font-mono text-fg">
+                          {t}
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                  {c.evidence[0] && (
+                    <blockquote className="mt-2 border-l-2 border-supported/50 pl-3 text-xs text-muted">
+                      <span className="font-mono text-faint">{c.evidence[0].source_tag}</span> {c.evidence[0].text}
+                    </blockquote>
+                  )}
+                  {judge && (
+                    <div className="mt-3 border-t border-line pt-3">
+                      <ClaimJudge
+                        traceId={trace.id}
+                        sentenceIndex={c.sentence_index}
+                        sources={trace.sources.map((s) => ({ tag: s.tag, text: s.text }))}
+                      />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         </section>
       )}

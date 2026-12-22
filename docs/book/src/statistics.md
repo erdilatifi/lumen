@@ -95,6 +95,89 @@ Every certificate carries a sensitivity table: the same procedure with the miss 
 | 400 | 20,000 | 0.15 | 0.30 |
 
 - Against other detectors. In the same run, CUSUM tuned per setting with the same false-alarm budget detected more often than the monitor in 64 of 80 changed cells, tied in 14 and won 2. The monitor is untuned.
+- A second monitor with a design horizon (run 51104234212, `benchmarks/results/drift-6b/`) detected more often than a CUSUM retuned on a wider grid in 44 of 64 changed cells with 50 labels or more, tied in 20 and lost none. It was slower to alarm in 31 cells and faster in 23. The product does not use it yet.
+
+## The chance that a claim is supported
+
+With `learning.display` on, a trace can show, next to a claim, the chance that the claim is supported. The checker's raw score is a ranking number and stays as it is. The chance is fitted on the collection's own audit labels. It decides nothing: verdicts, cuts, withheld sentences and audit sampling are the same with it on or off. It is off by default, because its preregistered test (`docs/prereg/2026-12-22-display-probability.md`) has not been run yet.
+
+**What the number means.** 70% means: of the claims in this collection that this checker scores like this one, about 70 in 100 are supported according to the reviewers. It is not a guarantee for one claim, and it is only as good as the labels. It is shown as a whole percentage from 1 to 99, never 0 or 100.
+
+**Method.** Platt scaling: p = 1 / (1 + exp(−(a·x + b))), where x is the log-odds of the raw score. The starting point is a = 1 and b = 0, the raw score itself, each with a normal prior of deviation 1, so a few labels move the number only a little. The labels are the newest 1,000 trusted ones on audit-drawn claims, from the collection's current checker only. A label is used only if it came after the last drift alarm. Claims whose verdict was set by a rule and not by the score are left out of the fit and get no number.
+
+**When it is shown.** The rule looks at 50 labels, then at 100, 200, 400 and so on, and not in between, because checking after every label would sooner or later pass by luck. At each look all of these must hold:
+
+- There are supported and unsupported claims among the labels, from at least 5 answers.
+- The fitted slope a is above 0, so a higher score never gives a lower chance.
+- The chance is closer to the labels than the raw score. This is the difference in squared error under five-fold cross-validation, with all claims of one answer in the same fold. Its lower bound, the mean minus 1.96 standard errors by answer, must be above 0.
+
+Until the first look the claim shows "not enough labels yet". After a look that fails it shows no number. The learning panel gives the reason, and says "waiting for the next fit" when there are enough labels and no learning step has run yet. A drift alarm withdraws the number until labels made after it pass a look. A change of checker withdraws it too, and the new checker starts with no labels. Claims that the earlier checker scored then show no number, because no more labels are collected for that checker. If the earlier checker returns, its fit returns without another look.
+
+**Limits.** Labelled claims that still wait for a second reviewer or a decision are not in the fit, and they are probably the harder ones, so the chance can be somewhat too confident. The learning panel shows how many are waiting. A collection that changes slowly keeps its old fit until the next look or an alarm. Its reliability table is made from the labels the fit used, so it looks better than new claims would. The values `display_alpha`, `display_beta` and `prevalence` in calibration records belong to an earlier recipe and are not shown anywhere.
+
+## Certifying what was not read
+
+`lumen_stats::corpus` is for a different statement: no passage in the whole corpus contradicts this claim, although only a few passages were read. It is a library. The engine and the command line do not use it yet, and it has not been measured on real data (`docs/prereg/2026-12-22-corpus-certificate.md`).
+
+**What it claims.** Among answers in which at least one claim is certified, the share with a certified claim that some passage of the corpus contradicts is at most α, with probability at least 1 − δ over the labelled sample and the review controls. It is a rate over answers, not a promise about one claim.
+
+**How a claim is read.**
+
+1. Every passage of the corpus gets a similarity score for the claim. `standardize` centres the scores on their median and divides them by their scaled median absolute deviation, so ordinary passages are roughly standard normal.
+2. A `Model` assumes that a contradicting passage scores like a normal variable with mean μ and deviation 1, and that a share π of claims has one. Both come from a pilot set. From this, `reading` gives the order to read in, which is score order, and after each read without a flag the chance that an unread passage contradicts the claim.
+3. The assurance of a claim is 1 minus that chance after the passages that were read before the checker's first flag, at most the budget.
+4. `check` reads until the assurance reaches the certified threshold. It returns `Contradicted` at the first flag, `Certified` when it gets there, and `Undetermined`, without reading, when the budget cannot reach it. When the scores alone already put the chance low enough, it returns `Certified` with no read.
+
+The model only ranks claims. The guarantee does not rest on it: a poor model certifies less often. The threshold is chosen by the same `certify` as above, with the assurance in place of the support score and "the corpus contradicts this claim" in place of the reviewer's flag. A review control is then a claim with a planted contradiction, and a miss is a reviewer who does not find it.
+
+**What calibration needs.**
+
+- A pilot set, used to fit the model and to choose the grid (`pilot_grid`), and a separate labelled sample.
+- The checker's real verdicts, false flags included, for both. `calibration_sentence` takes them.
+- For every labelled claim, the truth about the whole corpus, not only about the passages that were read.
+
+The last point is the hard one. On a large corpus a reviewer cannot establish that no passage contradicts a claim. Planted contradictions give a known truth, but then the certificate is about contradictions of the planted kind.
+
+**When it stops holding.** The certificate belongs to one corpus snapshot, retriever, checker, budget and model, and to claims like the calibration claims. Adding or changing passages voids it. Nothing checks this yet.
+
+**Read it next to the base rate.** If fewer than α of all claims are contradicted, a certificate can pass although reading added nothing.
+
+**How far it was checked.** `cargo test -p lumen-stats --test corpus` simulates corpora of 300 passages with hidden contradictions, checker misses and false flags, and counts the runs whose certified threshold has a true risk above α. In each of the four settings that share must stay at or below δ. These are constructed data.
+
+## Why a collection's cut can only tighten
+
+Learning can move a collection's cut above the global cut. It cannot move it below. A looser cut needs a certificate that the error rate is at most 5%, and the gate first adds 0.055 to the measured rate, a charge for errors in the labels themselves. The charge alone is above 0.05, so no number of labels is enough. This is intended.
+
+The charge decides how many labels a looser cut would need. With no error found, and 95% confidence:
+
+| Charge | Labels without an error |
+| --- | --- |
+| 0 | 59 |
+| 0.02 | 99 |
+| 0.04 | 299 |
+| 0.055 (in use) | not possible |
+
+## Recipe search has shown no gain
+
+A recipe holds the learning loop's own settings, such as its cuts and audit rate. Searching for a better one has not shown a gain, and the shipped recipe stays.
+
+- **Second generation against first (run 49906284941).** It saved 0 labels on 11 subsets. Every recipe already met the target before its first label. With every label of the two learning slices, the best single cut beats the recorded verdicts by more than 1.0 point of balanced accuracy on 1 of 11 subsets.
+- **Two constructed test surfaces (run 50831079518).** Lumen's search lost to random search, TPE and Gaussian-process search on regret, the distance from the best recipe, at 5, 10, 20 and 40 evaluations. It broke fewer constraints than they did.
+- **The adapter's score (gate G-R1, on the items of run 50932636902).** One cut, fitted on the labels of half of a subset's evaluation claims and read on the other half, gained more than 1.0 point on 0 of 11 subsets. The gate needed 3.
+
+By the rule written before the gate was computed, no further recipe search is run on this data. This does not prove that no recipe could pass. The gate has low power, because each cut is fitted on only 34 to 100 claims. Details are in `benchmarks/results/recipe/` and `docs/prereg/2026-12-22-recipe-headroom-6b.md`.
+
+## How many answers show an error rate below 5%
+
+An exact one-sided binomial test at 95% confidence, with no charge for label errors. The table gives the number of independent answers from which the test succeeds at least 80% of the time:
+
+| True error rate | Answers |
+| --- | --- |
+| 3% | 694 |
+| 3.5% | 1,260 |
+| 4% | 2,869 |
+
+The chance of success moves in steps as answers are added, so somewhat smaller samples can also reach 80%, but a few more answers can then drop below it again. Certifying several statements at once needs more.
 
 ## How far it was checked
 
