@@ -47,6 +47,7 @@ pub struct DisplayFit {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct DisplayStatus {
     pub labels: usize,
+    pub waiting: usize,
     pub shown: bool,
     pub reason: Option<String>,
     pub fitted_at: Option<i64>,
@@ -84,6 +85,12 @@ struct Label {
     answer: String,
     score: f64,
     supported: bool,
+}
+
+#[derive(Default)]
+struct Labels {
+    trusted: Vec<Label>,
+    waiting: usize,
 }
 
 fn follows_score(verdict: &str, score: f64, scores: &Value, backend: &str, extra: &Value) -> bool {
@@ -184,13 +191,15 @@ impl Store {
             return Ok(None);
         };
         let since = self.last_alarm(scope)?;
-        let labels = self.display_labels(collection, &checker, since)?.len();
+        let found = self.display_labels(collection, &checker, since)?;
+        let (labels, waiting) = (found.trusted.len(), found.waiting);
         let fit = self
             .display_fit(collection)?
             .filter(|f| f.made_by(&checker));
         Ok(Some(match fit {
             Some(f) => DisplayStatus {
                 labels,
+                waiting,
                 shown: f.shown(),
                 reason: (!f.shown()).then(|| f.decision.clone()),
                 fitted_at: Some(f.fitted_at),
@@ -198,6 +207,7 @@ impl Store {
             },
             None => DisplayStatus {
                 labels,
+                waiting,
                 shown: false,
                 reason: Some(decision_name(Decision::TooFewLabels).to_string()),
                 fitted_at: None,
@@ -231,7 +241,7 @@ impl Store {
         if let Some(old) = stored.filter(|_| live.is_none()) {
             self.withdraw_display(scope, &old.id, now)?;
         }
-        let labels = self.display_labels(collection, &checker, since)?;
+        let labels = self.display_labels(collection, &checker, since)?.trusted;
         let Some(reached) = due(labels.len(), live.map(|f| f.look)) else {
             return Ok(());
         };
@@ -335,24 +345,26 @@ impl Store {
         collection: &str,
         checker: &Checker,
         since: Option<i64>,
-    ) -> Result<Vec<Label>> {
+    ) -> Result<Labels> {
         let conn = self.read();
         let mut stmt = conn
             .prepare(
                 "SELECT c.id, c.trace_id, c.score, c.scores, c.verdict, c.model_id, c.audit_p, c.artefacts,
-                        l.supported,
+                        CASE l.status WHEN 'trusted' THEN l.supported END,
                         coalesce((SELECT max(j.created_at) FROM judgements j WHERE j.claim_id = c.id
                             AND j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')),
                             c.created_at) AS labelled_at
-                 FROM claims c JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
-                 WHERE c.collection_id = ?1 AND c.backend = ?2 AND l.supported IS NOT NULL
+                 FROM claims c JOIN claim_labels l ON l.claim_id = c.id
+                 WHERE c.collection_id = ?1 AND c.backend = ?2
+                   AND ((l.status = 'trusted' AND l.supported IS NOT NULL)
+                     OR l.status IN ('needs_second_label', 'adjudicate'))
                  ORDER BY labelled_at, c.created_at, c.id",
             )
             .map_err(db)?;
         let mut rows = stmt
             .query(params![collection, checker.backend])
             .map_err(db)?;
-        let mut labels = Vec::new();
+        let mut labels = Labels::default();
         while let Some(r) = rows.next().map_err(db)? {
             let labelled_at: i64 = r.get(9).map_err(db)?;
             let model_id: String = r.get(5).map_err(db)?;
@@ -375,11 +387,15 @@ impl Store {
             {
                 continue;
             }
-            labels.push(Label {
+            let Some(supported) = r.get::<_, Option<i64>>(8).map_err(db)? else {
+                labels.waiting += 1;
+                continue;
+            };
+            labels.trusted.push(Label {
                 claim,
                 answer: r.get(1).map_err(db)?,
                 score,
-                supported: r.get::<_, i64>(8).map_err(db)? != 0,
+                supported: supported != 0,
             });
         }
         Ok(labels)

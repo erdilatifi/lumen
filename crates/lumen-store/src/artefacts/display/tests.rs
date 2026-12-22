@@ -354,6 +354,36 @@ fn the_learning_state_counts_labels_and_says_why_no_number_is_shown() {
 }
 
 #[test]
+fn audited_claims_without_a_final_label_are_counted_as_waiting() -> Result<()> {
+    let (_dir, s) = store();
+    underrated(&s, 1..=54);
+    let states = [
+        "status = 'needs_second_label', supported = NULL",
+        "status = 'adjudicate', supported = 1",
+        "status = 'pending'",
+    ];
+    for (n, state) in (50..).zip(states) {
+        let id = s.claims_for_trace(&format!("trace-{n}"))?.remove(0).id;
+        s.write()
+            .execute(
+                &format!("UPDATE claim_labels SET {state} WHERE claim_id = ?1"),
+                [&id],
+            )
+            .unwrap();
+    }
+    let now = status(&s);
+    assert_eq!((now.labels, now.waiting), (51, 2));
+    assert_eq!(fit(&s, NOW).unwrap().labels, 51);
+
+    let skipped = s.claims_for_trace("trace-51")?.remove(0).id;
+    s.write()
+        .execute("UPDATE claims SET audit_p = 0.0 WHERE id = ?1", [&skipped])
+        .unwrap();
+    assert_eq!(status(&s).waiting, 1);
+    Ok(())
+}
+
+#[test]
 fn the_shown_percentage_is_whole_and_never_certain() {
     for (p, percent) in [
         (0.0, 1),

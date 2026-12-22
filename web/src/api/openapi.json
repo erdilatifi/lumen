@@ -2475,6 +2475,7 @@
         "type": "object",
         "required": [
           "labels",
+          "waiting",
           "shown",
           "reliability"
         ],
@@ -2504,6 +2505,10 @@
           },
           "shown": {
             "type": "boolean"
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

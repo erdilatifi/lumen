@@ -44,13 +44,14 @@ describe("LearnPanel", () => {
       { from: 0, to: 0.5, labels: 20, mean_score: 0.3, mean_probability: 0.62, supported: 13 },
       { from: 0.5, to: 1, labels: 0, mean_score: 0, mean_probability: 0, supported: 0 },
     ];
-    const display = { labels: 64, shown: true, reason: null, fitted_at: 1, reliability };
+    const display = { labels: 64, waiting: 3, shown: true, reason: null, fitted_at: 1, reliability };
     const at = (d?: typeof display) => <LearnView status={{ alpha: 0.05, scopes: [{ ...scope, display: d }] }} names={new Map([["c1", "Handbook"]])} />;
     const { rerender } = render(at());
     expect(screen.queryByText("chance supported")).toBeNull();
     rerender(at(display));
     expect(screen.getByText("chance supported").nextElementSibling).toHaveTextContent("shown");
     expect(screen.getByText("labels so far").nextElementSibling).toHaveTextContent("64");
+    expect(screen.getByText("waiting for a decision").nextElementSibling).toHaveTextContent("3");
     expect(screen.getByText("last fit").nextElementSibling).toHaveTextContent(new Date(1).toLocaleDateString());
     const rows = within(screen.getByRole("table", { name: "Reliability of Handbook" })).getAllByRole("row");
     expect(rows.map((r) => [...r.children].map((c) => c.textContent))).toEqual([
@@ -67,11 +68,12 @@ describe("LearnPanel", () => {
     ["slope_not_positive", "score does not track the labels"],
     ["no_proven_gain", "no gain over the raw score"],
   ])("explains why the chance is not shown: %s", (reason, text) => {
-    const display = { labels: 12, shown: false, reason, fitted_at: null, reliability: [] };
+    const display = { labels: 12, waiting: 0, shown: false, reason, fitted_at: null, reliability: [] };
     render(<LearnView status={{ alpha: 0.05, scopes: [{ ...scope, display }] }} names={new Map()} />);
     expect(screen.getByText("chance supported").nextElementSibling).toHaveTextContent("not shown");
     expect(screen.getByText("reason").nextElementSibling).toHaveTextContent(text);
     expect(screen.queryByText("last fit")).toBeNull();
+    expect(screen.queryByText("waiting for a decision")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
