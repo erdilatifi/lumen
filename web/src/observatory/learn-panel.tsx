@@ -41,6 +41,7 @@ function Display({ display, name }: { display: DisplayStatus; name: string }) {
         <Row label="chance supported" value={display.shown ? "shown" : "not shown"} />
         {!display.shown && <Row label="reason" value={hiddenBecause[display.reason ?? ""] ?? display.reason ?? "no fit yet"} />}
         <Row label="labels so far" value={String(display.labels)} />
+        {display.waiting > 0 && <Row label="waiting for a decision" value={String(display.waiting)} />}
         {display.fitted_at != null && <Row label="last fit" value={timeAgo(display.fitted_at)} />}
       </dl>
       {display.reliability.length > 0 && (

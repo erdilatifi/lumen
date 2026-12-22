@@ -888,6 +888,7 @@ export interface components {
             reason?: string | null;
             reliability: components["schemas"]["ReliabilityBin"][];
             shown: boolean;
+            waiting: number;
         };
         /** @enum {string} */
         DocKind: "markdown" | "html" | "code" | "text";
