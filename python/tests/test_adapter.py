@@ -112,6 +112,14 @@ def test_flips_count_changed_verdicts_only() -> None:
         gate.flips({"a": "supported"}, {})
 
 
+def test_flip_directions_split_changes_by_where_they_go() -> None:
+    clean = {"a": "supported", "b": "unsupported", "c": "supported", "d": "unsupported", "e": "contradicted"}
+    moved = {"a": "unsupported", "b": "supported", "c": "supported", "d": "contradicted", "e": "unsupported"}
+    assert gate.flip_directions(clean, moved) == {"to_supported": 1, "from_supported": 1, "other": 2}
+    with pytest.raises(ValueError):
+        gate.flip_directions({"a": "supported"}, {})
+
+
 def fake_bench(backdoored: str | None) -> Any:
     def run(command: list[str], check: bool, env: Any) -> None:
         claims = Path(command[command.index("verify-bench") + 1])

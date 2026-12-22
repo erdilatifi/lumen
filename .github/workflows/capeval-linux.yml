@@ -7,6 +7,20 @@ on:
         description: commit of main to evaluate
         required: true
         type: string
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
+      only:
+        description: run everything, or only H-E (verdict memory)
+        required: false
+        type: choice
+        options: [all, memory]
+        default: all
   pull_request:
     paths:
       - python/lumen_lab/capeval/**
@@ -47,6 +61,7 @@ jobs:
           path: target/release/lumen
 
   cap:
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -96,6 +111,7 @@ jobs:
 
   conformance:
     needs: build
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -103,6 +119,8 @@ jobs:
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
@@ -143,6 +161,9 @@ jobs:
         run: |
           benchmarks/capeval/offline.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" \
             --checks C17 --tag offline
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -151,6 +172,7 @@ jobs:
 
   compare:
     needs: build
+    if: inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -173,11 +195,13 @@ jobs:
           - { job: adapter, shard: alignscore, timeout: 330, envs: "classic align" }
           - { job: adapter, shard: plain_lora, timeout: 330, envs: "classic learn finetune" }
           - { job: adapter, shard: setfit, timeout: 330, envs: "classic learn finetune" }
-    steps:
+    steps: &compare-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         if: contains(matrix.envs, 'cargo') || contains(matrix.envs, 'learn')
         with:
@@ -191,6 +215,56 @@ jobs:
         with:
           name: lumen-bin
           path: ${{ runner.temp }}/bin
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: capeval-${{ matrix.job }}
+          CFG_MODEL: ${{ matrix.shard || 'lumen and rivals' }}
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          JOB: ${{ matrix.job }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git worktree add -q --detach "$RUNNER_TEMP/memory" "$GITHUB_SHA"
+          case "$JOB" in
+            calibration-drift) SUBSYSTEMS="calibration drift" ;;
+            memory|rerank) SUBSYSTEMS=retrieval ;;
+            adapter) SUBSYSTEMS=checker ;;
+            *) SUBSYSTEMS="$JOB" ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --directory "$RUNNER_TEMP/memory/python" --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+          git worktree remove --force "$RUNNER_TEMP/memory"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-${{ matrix.job }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
+          path: ${{ runner.temp }}/experiment-row
       - name: Install the harness
         working-directory: python
         run: uv sync --frozen
@@ -295,15 +369,30 @@ jobs:
           CHECK: ${{ matrix.check }}
           JOB: ${{ matrix.job }}
         run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks "$CHECK" --tag "$JOB"
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: capeval-${{ matrix.job }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
           path: benchmarks/results/capeval/
 
+  memory-alone:
+    needs: build
+    if: inputs.only == 'memory'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: memory, timeout: 300, envs: classic }
+    steps: *compare-steps
+
   adapter-combine:
     needs: [build, compare]
-    if: always() && needs.build.result == 'success'
+    if: always() && needs.build.result == 'success' && inputs.only != 'memory'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -312,6 +401,8 @@ jobs:
           ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
+      - name: Mark the committed results
+        run: touch "$RUNNER_TEMP/committed"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
@@ -331,6 +422,51 @@ jobs:
         with:
           pattern: capeval-adapter-*
           path: ${{ runner.temp }}/shards
+
+      - name: Experiment config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CFG_DATA: capeval-adapter
+          CFG_MODEL: every adapter shard
+        run: |
+          python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
+          import json, os, sys
+          config = {name[4:].lower(): value for name, value in os.environ.items() if name.startswith("CFG_")}
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          EOF
+      - name: Experiment memory
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SUBSYSTEMS: checker
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git worktree add -q --detach "$RUNNER_TEMP/memory" "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          check() {
+            uv run --directory "$RUNNER_TEMP/memory/python" --frozen lumen-lab experiments check --subsystem "$1" --config "$RUNNER_TEMP/experiment.json" \
+              --code "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/experiment-row/$1.json" "${@:2}"
+          }
+          for subsystem in $SUBSYSTEMS; do
+            status=0
+            check "$subsystem" || status=$?
+            if [ "$status" = 1 ] && [ -n "$RERUN_OF" ]; then
+              status=0
+              check "$subsystem" --rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG" || status=$?
+            elif [ -n "$RERUN_OF" ]; then
+              echo "::notice::$subsystem repeats no rejected experiment, so rerun_of was not used"
+            fi
+            [ "$status" = 0 ] || exit "$status"
+            cat "$RUNNER_TEMP/experiment-row/$subsystem.json" >> "$GITHUB_STEP_SUMMARY"
+          done
+          git worktree remove --force "$RUNNER_TEMP/memory"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: experiment-row-adapter-combine
+          path: ${{ runner.temp }}/experiment-row
 
       - name: Install the harness and the learn extra with CPU torch
         working-directory: python
@@ -354,12 +490,16 @@ jobs:
         run: |
           out=benchmarks/results/capeval
           mkdir -p "$out"
+          find "$out" -maxdepth 1 -name 'adapter-shard-*.json' ! -name '*-first.json' -delete
           find "$RUNNER_TEMP/shards" -name 'adapter-shard-*.json' -exec cp {} "$out/" \;
           uv run --directory python --no-sync lumen-lab capeval adapter $SMOKE --combine --lumen "$LUMEN_BIN"
 
       - name: Conformance check C14
         run: benchmarks/capeval/capped.sh uv run --directory python --no-sync lumen-lab capeval conformance $SMOKE --lumen "$LUMEN_BIN" --checks C14 --tag adapter
 
+      - name: Keep only the results this job wrote
+        if: always()
+        run: find benchmarks/results/capeval -maxdepth 1 -type f ! -newer "$RUNNER_TEMP/committed" -delete
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -367,7 +507,7 @@ jobs:
           path: benchmarks/results/capeval/
 
   verdict:
-    needs: [build, conformance, compare, adapter-combine]
+    needs: [build, conformance, compare, memory-alone, adapter-combine]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -385,11 +525,18 @@ jobs:
           path: ${{ runner.temp }}/parts
       - name: Render the verdict
         working-directory: python
+        env:
+          RERUN: ${{ inputs.only == 'memory' && 'memory*.json' || '*.json' }}
         run: |
           out=../benchmarks/results/capeval
+          find "$out" -maxdepth 1 -name "$RERUN" ! -name '*-first.json' -delete
           for part in "$RUNNER_TEMP"/parts/*/; do
             find "$part" -maxdepth 1 -name '*.json' -exec cp {} "$out/" \;
-            if [ -f "${part}reads.jsonl" ]; then cat "${part}reads.jsonl" >> "$out/reads.jsonl"; fi
+            if [ -f "${part}reads.jsonl" ]; then
+              touch "$out/reads.jsonl"
+              awk 'FILENAME == ARGV[1] { seen[$0]; next } !($0 in seen)' "$out/reads.jsonl" "${part}reads.jsonl" > "$RUNNER_TEMP/new-reads.jsonl"
+              cat "$RUNNER_TEMP/new-reads.jsonl" >> "$out/reads.jsonl"
+            fi
           done
           uv sync --frozen
           uv run --no-sync lumen-lab capeval verdict

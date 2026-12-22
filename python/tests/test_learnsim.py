@@ -235,3 +235,12 @@ def test_banded_payload_is_optional_and_leaves_the_plain_payload_alone() -> None
     assert banded["items"][0]["band"] == 2
     assert banded["controls"][0]["bands"][2] == hard
     assert {k: v for k, v in banded["items"][0].items() if k != "band"} == plain["items"][0]
+
+
+def test_h7_null_memory_as_good_as_the_labellers_fails_the_five_seed_bar_most_of_the_time() -> None:
+    from lumen_lab.learnsim import h7_null
+
+    found = h7_null.null_power(0.05, trials=60, seed=3)
+    assert found["pass_five_of_five"] < 0.3
+    assert found["ratio_q10"] < found["ratio_q50"] < found["ratio_q90"]
+    assert h7_null.null_power(0.05, trials=20, seed=3) == h7_null.null_power(0.05, trials=20, seed=3)
