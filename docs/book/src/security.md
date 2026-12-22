@@ -29,7 +29,7 @@ Report vulnerabilities as described in `SECURITY.md`.
 
 ## LLM policy
 
-Every collection has a policy. `local_only`, the default, only uses providers marked `local: true` in `configs/providers.yaml` (Ollama, the mock); without one the answer is extractive and nothing leaves the machine. `remote_allowed` lets the collection send the question and the retrieved passages to hosted providers. Embedding, reranking and verification always run locally. `no_llm` lets no LLM read the collection, not even a local one.
+Every collection has a policy. `local_only`, the default, only uses providers marked `local: true` in `configs/providers.yaml` (Ollama, the mock); without one the answer is extractive and nothing leaves the machine. `remote_allowed` lets the collection send the question and the retrieved passages to hosted providers. Embedding, reranking and the built-in checkers always run locally. An LLM judge that you set up as the checker ([Models](./models.md)) is the exception: it sends the claim and its passages to the address in its `judge.json`, and the collection policy and no-LLM mode do not stop it yet, so use one only for text that may go to that address. `no_llm` lets no LLM read the collection, not even a local one.
 
 ## No-LLM mode
 
@@ -43,7 +43,7 @@ What it guarantees:
 
 What it does not cover:
 
-- **Local models that are not LLMs.** The embedder, reranker and verifier are small ONNX models that run in the Lumen process and read the text; nothing they see leaves the machine. There is no remote embedder or reranker to switch off.
+- **Local models that are not LLMs.** The embedder, reranker and built-in checkers are small ONNX models that run in the Lumen process and read the text; nothing they see leaves the machine. There is no remote embedder or reranker to switch off. An LLM judge used as the checker is an LLM, and this mode does not stop it yet.
 - **Qdrant.** With `LUMEN_VECTOR_BACKEND=qdrant`, chunk text and vectors are stored at `QDRANT_URL`. Point it at a Qdrant you control, or keep the default `flat` backend.
 - **Model downloads.** The first run downloads model weights from Hugging Face. The request names the model file and carries no document text.
 - **Web and git ingest.** Ingesting a URL or a git repository fetches it from its host; that sends the address, not your documents.

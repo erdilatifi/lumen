@@ -7,7 +7,7 @@ on:
         description: the job to run, or all
         type: choice
         default: all
-        options: [all, high-assurance, stats-fixtures, backend-exports, reranker-parity, trace-collector, platform-detection, timings]
+        options: [all, high-assurance, stats-fixtures, backend-exports, reranker-parity, backend-parity, trace-collector, platform-detection, timings]
       rerun_of:
         description: id of the rejected experiment this dispatch repeats, such as E0024
         required: false
@@ -301,6 +301,34 @@ jobs:
         run: |
           uv sync --frozen
           uv run lumen-lab rerank-parity --reference "$RUNNER_TEMP/reference.jsonl" --scores "$RUNNER_TEMP/onnx.jsonl"
+
+  backend-parity:
+    if: inputs.job == 'all' || inputs.job == 'backend-parity'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Export each checker and compare it with its authors' PyTorch model on synthetic pairs
+        run: |
+          mkdir -p "$RUNNER_TEMP/parity"
+          status=0
+          for name in factcg-deberta-v3-large minicheck-roberta-large minicheck-deberta-v3-large hhem-2.1-open; do
+            uv run --frozen --extra backends --extra learn lumen-lab backend-export --name "$name" --root "$RUNNER_TEMP/backends" --out "$RUNNER_TEMP/parity/export-$name.json"
+            uv run --frozen --extra backends --extra learn lumen-lab backend-parity --name "$name" --root "$RUNNER_TEMP/backends" --out "$RUNNER_TEMP/parity/$name.json" || status=1
+            rm -rf "$RUNNER_TEMP/backends/$name"
+          done
+          exit $status
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: backend-parity
+          path: ${{ runner.temp }}/parity
 
   trace-collector:
     if: inputs.job == 'all' || inputs.job == 'trace-collector'

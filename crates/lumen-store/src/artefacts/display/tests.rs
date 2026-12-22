@@ -49,6 +49,18 @@ fn fit(s: &Store, now: i64) -> Option<DisplayFit> {
     s.display_fit("c").unwrap()
 }
 
+fn current(fit: Option<&DisplayFit>, claim: &ClaimRecord) -> Displayed {
+    let newest = DisplayChecker::new(&claim.backend, &claim.model_id);
+    displayed(fit, Some(&newest), claim)
+}
+
+fn seen(s: &Store, trace: &str) -> Displayed {
+    let fit = s.display_fit("c").unwrap();
+    let newest = s.newest_checker("c").unwrap();
+    let claim = s.claims_for_trace(trace).unwrap().remove(0);
+    displayed(fit.as_ref(), newest.as_ref(), &claim)
+}
+
 fn withdrawn(s: &Store) -> usize {
     s.learn_events(Some(SCOPE), 100)
         .unwrap()
@@ -64,7 +76,7 @@ fn the_number_appears_at_fifty_labels_and_is_refitted_only_at_the_next_look() ->
     s.learn(&LearnSettings::default(), NOW)?;
     let asked = s.claims_for_trace("trace-10")?.remove(0);
     assert_eq!(s.display_fit("c")?, None);
-    assert_eq!(displayed(None, &asked), Displayed::NotEnoughLabels);
+    assert_eq!(current(None, &asked), Displayed::NotEnoughLabels);
 
     underrated(&s, 50..=50);
     s.learn(&LearnSettings::default(), NOW + 1)?;
@@ -83,7 +95,7 @@ fn the_number_appears_at_fifty_labels_and_is_refitted_only_at_the_next_look() ->
     for b in table {
         assert!(b.from <= b.mean_probability && b.mean_probability <= b.to);
     }
-    let Displayed::Probability(p) = displayed(Some(&first), &asked) else {
+    let Displayed::Probability(p) = current(Some(&first), &asked) else {
         panic!("{asked:?}")
     };
     assert!(p > asked.score + 0.1 && p < 1.0, "{p}");
@@ -131,7 +143,7 @@ fn a_later_look_that_fails_hides_the_number_and_waits_for_the_next_look() {
     assert_eq!(failed.look, 100);
     assert!(!failed.shown(), "{failed:?}");
     let asked = s.claims_for_trace("trace-10").unwrap().remove(0);
-    assert_eq!(displayed(Some(&failed), &asked), Displayed::Hidden);
+    assert_eq!(current(Some(&failed), &asked), Displayed::Hidden);
     underrated(&s, 101..=199);
     assert_eq!(fit(&s, NOW + 2), Some(failed));
 }
@@ -145,7 +157,7 @@ fn a_score_that_is_already_right_shows_nothing() {
     let found = fit(&s, NOW).unwrap();
     assert_eq!(found.decision, "no_proven_gain");
     let asked = s.claims_for_trace("trace-10").unwrap().remove(0);
-    assert_eq!(displayed(Some(&found), &asked), Displayed::Hidden);
+    assert_eq!(current(Some(&found), &asked), Displayed::Hidden);
 }
 
 #[test]
@@ -179,7 +191,7 @@ fn a_claim_whose_verdict_was_overruled_gets_no_number() {
     let found = fit(&s, NOW);
     let asked = s.claims_for_trace("trace-10").unwrap().remove(0);
     assert!(matches!(
-        displayed(found.as_ref(), &asked),
+        current(found.as_ref(), &asked),
         Displayed::Probability(_)
     ));
     let mut overruled = asked.clone();
@@ -191,13 +203,13 @@ fn a_claim_whose_verdict_was_overruled_gets_no_number() {
     let mut loose = asked.clone();
     loose.collection_id = None;
     for c in [overruled, remembered, broken, loose] {
-        assert_eq!(displayed(found.as_ref(), &c), Displayed::Hidden, "{c:?}");
-        assert_eq!(displayed(None, &c), Displayed::Hidden);
+        assert_eq!(current(found.as_ref(), &c), Displayed::Hidden, "{c:?}");
+        assert_eq!(current(None, &c), Displayed::Hidden);
     }
     let mut noted = asked;
     noted.artefacts = json!({ "memory": { "applied": false } });
     assert!(matches!(
-        displayed(found.as_ref(), &noted),
+        current(found.as_ref(), &noted),
         Displayed::Probability(_)
     ));
 }
@@ -210,8 +222,11 @@ fn another_checker_or_checker_version_hides_the_number_and_starts_again() {
         let old = fit(&s, NOW).unwrap();
         assert_eq!(old.look, 100);
         let next = made_by(&s, 201, score(201) > 0.15, backend, model);
-        assert_eq!(displayed(Some(&old), &next), Displayed::NotEnoughLabels);
+        assert_eq!(current(Some(&old), &next), Displayed::NotEnoughLabels);
+        assert_eq!(seen(&s, "trace-201"), Displayed::NotEnoughLabels);
         assert_eq!(fit(&s, NOW + 1), None);
+        assert_eq!(seen(&s, "trace-201"), Displayed::NotEnoughLabels);
+        assert_eq!(seen(&s, "trace-10"), Displayed::Hidden);
         assert_eq!(withdrawn(&s), 1);
         for n in 202..=249 {
             made_by(&s, n, score(n) > 0.15, backend, model);
@@ -221,11 +236,10 @@ fn another_checker_or_checker_version_hides_the_number_and_starts_again() {
         let new = fit(&s, NOW + 3).unwrap();
         assert_eq!((new.look, new.labels), (50, 50));
         assert!(matches!(
-            displayed(Some(&new), &next),
+            current(Some(&new), &next),
             Displayed::Probability(_)
         ));
-        let before = s.claims_for_trace("trace-10").unwrap().remove(0);
-        assert_eq!(displayed(Some(&new), &before), Displayed::NotEnoughLabels);
+        assert_eq!(seen(&s, "trace-10"), Displayed::Hidden);
         assert_eq!(withdrawn(&s), 1);
     }
 }
@@ -311,7 +325,7 @@ fn a_label_deleted_while_a_refresh_runs_leaves_no_fit_behind() -> Result<()> {
         "revoked"
     );
     assert_eq!(withdrawn(&s), 0);
-    let checker = Checker::new("fast", OLD);
+    let checker = DisplayChecker::new("fast", OLD);
     assert_eq!(s.restore_display(SCOPE, &checker, None, NOW + 2)?, None);
 
     s.store_display(SCOPE, &made, &[&gone, &kept], NOW + 3)?;
@@ -367,7 +381,7 @@ fn a_change_of_another_model_keeps_the_number() {
     let next = made_by(&s, 51, true, "fast", "embedder:f;verifier:fast@sha256:aa");
     assert_eq!(fit(&s, NOW + 1), first);
     assert!(matches!(
-        displayed(first.as_ref(), &next),
+        current(first.as_ref(), &next),
         Displayed::Probability(_)
     ));
 }
@@ -427,9 +441,108 @@ fn a_look_changes_no_claim_and_no_other_learner() -> Result<()> {
     let (_dir, s) = store();
     underrated(&s, 1..=100);
     let claims = s.claims_for_collection("c", 200)?;
-    let before = s.learn_status(NOW)?;
+    let others = |s: &Store| -> Result<_> {
+        let mut status = s.learn_status(NOW)?;
+        status.scopes.iter_mut().for_each(|x| x.display = None);
+        Ok(status)
+    };
+    let before = others(&s)?;
     assert!(fit(&s, NOW).unwrap().shown());
     assert_eq!(s.claims_for_collection("c", 200)?, claims);
-    assert_eq!(s.learn_status(NOW)?, before);
+    assert_eq!(others(&s)?, before);
     Ok(())
+}
+
+fn status(s: &Store) -> DisplayStatus {
+    s.learn_status(NOW)
+        .unwrap()
+        .scopes
+        .remove(0)
+        .display
+        .unwrap()
+}
+
+#[test]
+fn the_learning_state_counts_labels_and_says_why_no_number_is_shown() {
+    let (_dir, s) = store();
+    underrated(&s, 1..=49);
+    let waiting = status(&s);
+    assert_eq!((waiting.labels, waiting.shown), (49, false));
+    assert_eq!(waiting.reason.as_deref(), Some("too_few_labels"));
+    assert_eq!((waiting.fitted_at, waiting.reliability.len()), (None, 0));
+
+    underrated(&s, 50..=50);
+    let ready = status(&s);
+    assert_eq!((ready.labels, ready.shown), (50, false));
+    assert_eq!(ready.reason.as_deref(), Some("waiting_for_fit"));
+    assert_eq!((ready.fitted_at, ready.reliability.len()), (None, 0));
+
+    let first = fit(&s, NOW).unwrap();
+    underrated(&s, 51..=60);
+    let shown = status(&s);
+    assert_eq!((shown.labels, shown.shown), (60, true));
+    assert_eq!((shown.reason, shown.fitted_at), (None, Some(NOW)));
+    assert_eq!(shown.reliability, first.reliability);
+
+    for n in 61..=100 {
+        labelled(&s, n, score(n) < 0.5);
+    }
+    assert!(!fit(&s, NOW + 1).unwrap().shown());
+    let failed = status(&s);
+    assert_eq!((failed.labels, failed.shown), (100, false));
+    assert_eq!(
+        failed.reason,
+        s.display_fit("c").unwrap().map(|f| f.decision)
+    );
+
+    made_by(&s, 101, true, "fast", NEW);
+    let changed = status(&s);
+    assert_eq!((changed.labels, changed.shown), (1, false));
+    assert_eq!(changed.reason.as_deref(), Some("too_few_labels"));
+}
+
+#[test]
+fn audited_claims_without_a_final_label_are_counted_as_waiting() -> Result<()> {
+    let (_dir, s) = store();
+    underrated(&s, 1..=54);
+    let states = [
+        "status = 'needs_second_label', supported = NULL",
+        "status = 'adjudicate', supported = 1",
+        "status = 'pending'",
+    ];
+    for (n, state) in (50..).zip(states) {
+        let id = s.claims_for_trace(&format!("trace-{n}"))?.remove(0).id;
+        s.write()
+            .execute(
+                &format!("UPDATE claim_labels SET {state} WHERE claim_id = ?1"),
+                [&id],
+            )
+            .unwrap();
+    }
+    let now = status(&s);
+    assert_eq!((now.labels, now.waiting), (51, 2));
+    assert_eq!(fit(&s, NOW).unwrap().labels, 51);
+
+    let skipped = s.claims_for_trace("trace-51")?.remove(0).id;
+    s.write()
+        .execute("UPDATE claims SET audit_p = 0.0 WHERE id = ?1", [&skipped])
+        .unwrap();
+    assert_eq!(status(&s).waiting, 1);
+    Ok(())
+}
+
+#[test]
+fn the_shown_percentage_is_whole_and_never_certain() {
+    for (p, percent) in [
+        (0.0, 1),
+        (0.004, 1),
+        (0.126, 13),
+        (0.5, 50),
+        (0.999, 99),
+        (1.0, 99),
+    ] {
+        assert_eq!(Displayed::Probability(p).percent(), Some(percent), "{p}");
+    }
+    assert_eq!(Displayed::NotEnoughLabels.percent(), None);
+    assert_eq!(Displayed::Hidden.percent(), None);
 }

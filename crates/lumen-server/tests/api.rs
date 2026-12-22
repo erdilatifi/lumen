@@ -2031,6 +2031,40 @@ async fn assert_failed(options: MockOptions, question: &str) {
     assert!(refused["detail"].as_str().unwrap().contains("failed"));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_leaves_stops_the_generation() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = MockOptions {
+        generation_ms: 8_000,
+        ..MockOptions::default()
+    };
+    let engine = engine_with_mock(dir.path(), options).await;
+    let request = serde_json::from_value(json!({
+        "collection": "docs",
+        "query": "Do lifetimes ensure that references are valid as long as we need them to be?",
+    }))
+    .unwrap();
+    let mut events = engine.answer(request, "api");
+    while let Some(event) = events.recv().await {
+        if event.name() == "token" {
+            break;
+        }
+    }
+    drop(events);
+    let left = std::time::Instant::now();
+    loop {
+        let (_, bytes) = call(&engine, "GET", "/metrics", None).await;
+        if String::from_utf8_lossy(&bytes).contains("lumen_requests_in_flight 0") {
+            break;
+        }
+        assert!(
+            left.elapsed() < std::time::Duration::from_secs(3),
+            "the answer was still being generated"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 #[tokio::test]
 async fn an_upstream_error_mid_answer_fails_every_surface() {
     let options = MockOptions {
@@ -2097,6 +2131,138 @@ async fn an_unchecked_answer_is_provisional_and_says_so() {
         asked["result"]["structuredContent"]["withheld_sentences"],
         0
     );
+}
+
+fn checker_of(claim: &lumen_store::ClaimRecord) -> (String, String) {
+    let verifier: Vec<&str> = claim
+        .model_id
+        .split(';')
+        .filter(|entry| entry.starts_with("verifier:"))
+        .collect();
+    (claim.backend.clone(), verifier.join(";"))
+}
+
+fn promote(engine: &Engine, kind: &str, scope: &str, payload: Value) {
+    let new = lumen_store::NewArtefact {
+        kind,
+        scope,
+        base_model: "lumen-verify",
+        train_labels_hash: "h",
+        payload,
+        gate_report: None,
+    };
+    engine.store.promote_artefact(&new, 7).unwrap();
+}
+
+async fn decisions_with(fit: Option<(f64, f64)>) -> (Value, Vec<Value>) {
+    let dir = tempfile::tempdir().unwrap();
+    let options = reply(&format!("{SUPPORTED} {FABRICATED}"));
+    let engine = build_engine(dir.path(), options, |c| {
+        c.consolidation.display_probability = true;
+    })
+    .await;
+    let question = "Do lifetimes ensure that references are valid as long as we need them to be?";
+    let recipe = lumen_store::LoopRecipe {
+        audit_p: 0.07,
+        ..Default::default()
+    };
+    promote(
+        &engine,
+        lumen_store::RECIPE,
+        "deployment",
+        json!({ "knobs": recipe }),
+    );
+
+    let first = native(&engine, question, json!({})).await;
+    let id = done_of(&first)["trace_id"].as_str().unwrap();
+    trace_written(&engine, id).await;
+    let collection = engine.collection("docs").unwrap().id;
+    let (backend, verifier) = checker_of(&engine.store.claims_for_trace(id).unwrap()[0]);
+    if let Some((alpha, beta)) = fit {
+        let payload = json!({
+            "alpha": alpha, "beta": beta, "backend": backend, "verifier": verifier,
+            "since": null, "look": 50, "labels": 50, "answers": 50, "decision": "shown",
+            "gain": 0.1, "gain_lower": 0.05, "reliability": [], "fitted_at": 7
+        });
+        let scope = format!("collection:{collection}");
+        promote(&engine, lumen_store::DISPLAY, &scope, payload);
+    }
+
+    let events = native(&engine, question, json!({})).await;
+    let done = done_of(&events);
+    let id = done["trace_id"].as_str().unwrap();
+    trace_written(&engine, id).await;
+    let trace = engine.store.trace(id).unwrap().unwrap();
+    let claims: Vec<Value> = engine
+        .store
+        .claims_for_trace(id)
+        .unwrap()
+        .iter()
+        .map(|c| {
+            json!({
+                "sentence": c.sentence_index, "text": c.claim_text, "verdict": c.verdict,
+                "score": c.score, "scores": c.scores, "cut": c.cut(),
+                "audit_p": c.audit_p, "active_p": c.active_p
+            })
+        })
+        .collect();
+    let asked = mcp_tool(
+        &engine,
+        "ask_knowledge",
+        json!({ "collection": "docs", "question": question }),
+    )
+    .await;
+    let asked_text = asked["result"]["content"][0]["text"].as_str().unwrap();
+    let (answer, _) = asked_text.split_once("\n\n[S1]").unwrap();
+    let (_, streamed) = chat_stream(&engine, question).await;
+    let (_, learn) = call_json(&engine, "GET", "/v1/learn", None).await;
+    let scope = &learn["scopes"][0];
+    let (_, detail) = call_json(&engine, "GET", &format!("/v1/traces/{id}"), None).await;
+    let calibrated = detail["claim_rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["calibrated"].clone())
+        .collect();
+    let decided = json!({
+        "checks": verdicts(&events),
+        "status": done["status"],
+        "abstained": done["abstained"],
+        "released": done["verified_answer"],
+        "shown_answer": trace.shown_answer,
+        "chat": streamed_content(&streamed),
+        "withheld": asked["result"]["structuredContent"]["withheld_sentences"],
+        "asked": answer,
+        "claims": claims,
+        "cut": scope["cut"],
+        "certified_cut": scope["certified_cut"],
+    });
+    (decided, calibrated)
+}
+
+#[tokio::test]
+async fn an_answer_is_decided_the_same_with_the_chance_absent_correct_or_random() {
+    let (absent, none) = decisions_with(None).await;
+    assert_eq!(absent["withheld"], 1, "{absent}");
+    assert!(absent["released"].is_string(), "{absent}");
+    assert!(absent["cut"].is_number(), "{absent}");
+    let claims = absent["claims"].as_array().unwrap();
+    assert!(claims.len() > 1, "{absent}");
+    assert!(claims.iter().all(|c| c["audit_p"] == 0.07), "{absent}");
+    assert!(none.contains(&json!({ "state": "not_enough_labels" })));
+    assert!(none.iter().all(|c| c["state"] != "shown"), "{none:?}");
+
+    let mut shown = Vec::new();
+    for fit in [(1.0, 0.4), (0.37, -2.81), (-7.3, 1.9)] {
+        let (decided, calibrated) = decisions_with(Some(fit)).await;
+        assert_eq!(decided, absent, "{fit:?}");
+        assert!(
+            calibrated.iter().any(|c| c["state"] == "shown"),
+            "{calibrated:?}"
+        );
+        assert!(!shown.contains(&calibrated), "{calibrated:?}");
+        shown.push(calibrated);
+    }
 }
 
 fn verify_body() -> Value {

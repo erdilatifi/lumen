@@ -544,7 +544,16 @@ impl Engine {
         let mut sent = 0usize;
         let mut first_token = None;
         let mut failed = None;
-        while let Some(piece) = tokens.next().await {
+        loop {
+            let next = tokio::select! {
+                biased;
+                () = tx.closed() => {
+                    failed = Some("the client closed the request".into());
+                    break;
+                }
+                next = tokens.next() => next,
+            };
+            let Some(piece) = next else { break };
             match piece {
                 Ok(text) => {
                     first_token.get_or_insert_with(|| ms(started));

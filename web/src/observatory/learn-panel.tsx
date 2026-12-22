@@ -1,4 +1,4 @@
-import type { LearnInterval, LearnStatus, ScopeStatus } from "@/api/types";
+import type { DisplayStatus, LearnInterval, LearnStatus, ScopeStatus } from "@/api/types";
 import { useCollections, useLearnStatus } from "@/api/queries";
 import { SectionTitle } from "@/components/ui/misc";
 import { cn, percent, timeAgo } from "@/lib/utils";
@@ -22,6 +22,51 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex items-baseline justify-between gap-3">
       <dt className="label-mono">{label}</dt>
       <dd className="tabular font-mono text-xs">{value}</dd>
+    </div>
+  );
+}
+
+const hiddenBecause: Record<string, string> = {
+  too_few_labels: "needs 50 labels",
+  waiting_for_fit: "waiting for the next fit",
+  too_few_answers: "labels cover too few answers",
+  one_class: "all labels agree",
+  slope_not_positive: "score does not track the labels",
+  no_proven_gain: "no gain over the raw score",
+};
+
+function Display({ display, name }: { display: DisplayStatus; name: string }) {
+  return (
+    <div className="mt-3 border-t border-line pt-2">
+      <dl className="space-y-1">
+        <Row label="chance supported" value={display.shown ? "shown" : "not shown"} />
+        {!display.shown && <Row label="reason" value={hiddenBecause[display.reason ?? ""] ?? display.reason ?? "no fit yet"} />}
+        <Row label="labels so far" value={String(display.labels)} />
+        {display.waiting > 0 && <Row label="waiting for a decision" value={String(display.waiting)} />}
+        {display.fitted_at != null && <Row label="last fit" value={timeAgo(display.fitted_at)} />}
+      </dl>
+      {display.reliability.length > 0 && (
+        <table aria-label={`Reliability of ${name}`} className="tabular mt-2 w-full font-mono text-xs">
+          <thead>
+            <tr className="label-mono text-left">
+              <th scope="col" className="font-normal">chance range</th>
+              <th scope="col" className="text-right font-normal">labels</th>
+              <th scope="col" className="text-right font-normal">chance</th>
+              <th scope="col" className="text-right font-normal">supported</th>
+            </tr>
+          </thead>
+          <tbody>
+            {display.reliability.map((b) => (
+              <tr key={b.from} className="border-t border-line">
+                <td>{`${b.from.toFixed(2)} – ${b.to.toFixed(2)}`}</td>
+                <td className="text-right">{b.labels}</td>
+                <td className="text-right">{b.labels > 0 ? percent(b.mean_probability) : "–"}</td>
+                <td className="text-right">{b.labels > 0 ? percent(b.supported / b.labels) : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -51,6 +96,7 @@ function Scope({ scope, name }: { scope: ScopeStatus; name: string }) {
           }
         />
       </dl>
+      {scope.display && <Display display={scope.display} name={name} />}
       <p className={cn("label-mono mt-2", latest ? "text-unsupported" : "text-faint")}>
         {latest ? `alarm ${timeAgo(latest.created_at)} · ${scope.alarms.length} total` : "no alarms"}
       </p>

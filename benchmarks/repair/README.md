@@ -81,7 +81,7 @@ python -m lumen_lab.repair.judge_error report --work WORK --scores WORK/judge-er
 uv run python -m lumen_lab.repair.known --url http://127.0.0.1:7878 --out ../benchmarks/repair/questions-k.jsonl
 ```
 
-It needs a server that holds the eval sets, exports only the dev cases of the three sets (295), and logs each
+It needs a server that holds the eval sets (a `reader` key in `LUMEN_KEY` is enough), exports only the dev cases of the three sets (295), and logs each
 read in `benchmarks/splits/`. The file holds question texts written for this project, no document text, and is
 committed with the other question files.
 
