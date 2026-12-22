@@ -622,6 +622,11 @@ mod tests {
     fn a_collection_made_without_a_project_lands_in_my_work_once() {
         let (_d, s) = store();
         let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let work = s
+            .project_collections(LOCAL_WORKSPACE, DEFAULT_PROJECT)
+            .unwrap();
+        assert_eq!(work.len(), 1);
+        assert_eq!(work[0].access, ProjectAccess::Write);
         s.link_collection(LOCAL_WORKSPACE, DEFAULT_PROJECT, &c.id, ProjectAccess::Read)
             .unwrap();
         s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
