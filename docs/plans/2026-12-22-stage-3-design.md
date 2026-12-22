@@ -28,6 +28,8 @@ The engine is rules first, a small tagger second.
 | This engine, no tagger | 0.924 | 0.947 (0.996) | 0.900 (0.955) | 0 | prototype |
 | Transfer check, tagger threshold 0.80 | 0.932 | 0.878 (0.992) | 0.986 (0.899) | 17 | prototype |
 
+These figures leave out the rules that `share.rs` has today. With them, recall and traps stay the same and G precision is 0.985, or 0.981 in the transfer check (prototype).
+
 The 0.981 is optimistic, because the word lists were written while looking at validation misses. The transfer check removes every cue word, name label and title cue that does not occur in the `fit` templates and scores validation again. The shape rules stay as they are, so it is still slightly optimistic. Expect about 0.93 to 0.97 on the test set (estimate).
 
 The older file `benchmarks/results/capeval/redaction.json` names Presidio as the best rival. It is the earlier capability comparison. The preregistration names `gliner2-fastino`, and that is the rival used here.
@@ -79,6 +81,12 @@ These sample sizes cannot rescue the TAB half: TAB test has 127 documents and ca
 
 New module `crates/lumen-server/src/redaction/`. Appendix A holds the prototype source with every pattern and word list. Where prose and appendix differ on what is detected, the appendix wins. The patterns need lookaround, so the module uses `fancy-regex` 0.14, already in `Cargo.lock`.
 
+All 51 compiled patterns were run in `fancy-regex` 0.14.0 and in Python on the 1,654 validation documents. The matches are identical, except that Python counts `²` as a word character in one pattern (prototype). Three points follow for the port:
+
+- **Backtracking limit: 10,000,000 steps.** The default of 1,000,000 applies to one search over the rest of the text, and ordinary prose of 100,000 characters exceeds it.
+- **One pattern gets a prefix.** The rule for a cut-off email (`…@` with nothing after it) is quadratic on a long unbroken token. It starts with `(?<![^\W_])(?<![^\W_][\w%+.-])` in the build. This skips only starts that an earlier start already covers, so the matches are the same on all validation documents.
+- **Value after a cue.** Compile the value pattern as `(?:VALUE)|` and search from the end of the cue. The empty alternative ends the search at that position. Without it, a failed match scans the rest of the text. All 15,324 cue positions on validation give the Python result.
+
 ### 4.1 Normalised view (`view.rs`)
 
 `View::new(&str)` holds the normalised text and, for each of its bytes, the byte range of the source character in the original.
@@ -129,7 +137,7 @@ The filter applies to tagger spans only. A rule span is never dropped.
 
 ### 4.5 Consistency (`spread.rs`)
 
-Take each found value of at least 5 characters. For a name, redact every whole-word repeat of each capitalised part of at least 3 letters that is not in `STOP` or `COMMON`. For any other rule or cue value, redact every whole-word repeat of the full value. Address spans from the tagger are not repeated. The prototype worked within one document; the build collects the values from all texts of the package first. The package is the claim and all its quotes, so a name found in a quote is also removed from the claim.
+Take each found value of at least 5 characters. For a name, redact every whole-word repeat of each capitalised part of at least 3 letters that is not in `STOP` or `COMMON`. For any other rule or cue value, redact every whole-word repeat of the full value. Address spans from the tagger are not repeated. The prototype worked within one document; the build collects the values from all texts of the package first. The package is the claim and all its quotes, so a name found in a quote is also removed from the claim. `redact` takes one text, so `assess` calls a new `redact_package(texts, terms, found)` that takes the claim and all quotes. `redact` is the same function with one text.
 
 ### 4.6 Merge (`merge.rs`)
 
@@ -137,7 +145,7 @@ Take each found value of at least 5 characters. For a name, redact every whole-w
 
 - Existing kinds keep their markers. New markers are `[DATE]`, `[ID]` and `[ADDRESS]`. The appendix names map as follows: `dob` to `date`, `case_id` to `id`, `username` to `handle`. A user term keeps `[REDACTED]` and the count key `term`.
 - The counts in `found` are merged regions.
-- A digit group that passes Luhn is `card`, and one that passes mod-97 is `iban`. This only names the kind.
+- A span of kind `number` or `id` whose text is 13 to 19 digits, apart from spaces and hyphens, and passes Luhn becomes `card`. One of 15 to 34 letters and digits that starts with two letters and two digits and passes mod-97 becomes `iban`. This happens before the merge and only names the kind.
 - If a pattern fails at run time, for example at the backtracking limit, the whole text becomes `[REDACTED]`. The engine never returns text it could not check.
 
 ## 5. The tagger
@@ -155,11 +163,11 @@ Licences and revisions were read from the Hugging Face API on 2026-12-22. CC BY 
 
 Rule, from the plan: highest validation primary recall with precision of at least 0.80 on both halves, among candidates with weights up to 200 MB, peak memory up to 700 MB and p95 up to 400 ms per 1,000 characters on a CI runner. Within 0.01, the smaller file wins. If neither qualifies, stop and report.
 
-`knowledgator/gliner-pii-edge-v1.0` is out. In the prototype it gave 0.978 with TAB precision 0.569 at threshold 0.3, 0.950 with 41 traps at 0.5, and 0.925 at 0.7 (prototype). It never beats OpenMed at an allowed point, and its span decoding would have to be ported.
+`knowledgator/gliner-pii-edge-v1.0` is out. In the prototype it gave 0.983 with TAB precision 0.568 at threshold 0.3, 0.953 with 41 traps at 0.5, and 0.926 at 0.7 (prototype). It never beats OpenMed at an allowed point, and its span decoding would have to be ported.
 
 ### 5.2 Export
 
-`python/lumen_lab/pii/export_tagger.py`: ONNX export at opset 17 with dynamic batch and length, then the existing `adapter/quant.py` `quantise()` with its defaults (dynamic int8, per channel, `MatMul` and `Gather`). `Gather` is needed for the size limit: OpenMed's own int8 file leaves the embeddings alone and is 467 MB, while a third party's int8 file of the same model is 172 MB (file listings, 2026-12-22). Do not pin the third-party file. It has no licence tag and no provenance.
+`python/lumen_lab/pii/export_tagger.py`: ONNX export at opset 17 with dynamic batch and length, then the existing `adapter/quant.py` `quantise()` with its defaults (dynamic int8, per channel, `MatMul` and `Gather`). `Gather` is needed for the size limit: the int8 file in `OpenMed/OpenMed-PII-SuperClinical-Small-44M-v1-onnx-android` is 467 MB, while the one in the third-party repository `YashaBor/OpenMed-PII-SuperClinical-Small-44M-v1-ONNX` is 172 MB (file listings, 2026-12-22). That repository is tagged Apache-2.0, but it is not from the model's author and nothing ties the file to the pinned weights. Do not pin it.
 
 ### 5.3 Decoding (`OnnxTagger`)
 
@@ -185,7 +193,9 @@ The preregistration allows three fitted freedoms. This engine fits **none** in t
 
 All prototype. The recall-maximising rule would take a value near 0.30, because it does not look at traps. A fixed 0.80 gives up about 0.002 to 0.003 recall for half the traps. I saw this table before fixing the value, so it is a choice informed by validation, like the word lists. It lowers the primary metric and cannot inflate it. The owner should confirm this reading before the scored run (section 9).
 
-The engine prints its final spans with score 1.0, so the operating rule in `pii/operate.py` has nothing left to fit.
+The engine prints its final spans with score 1.0. The operating rule in `pii/operate.py` would still choose among three label sets, and one of them drops the label `date`. The engine does not go through that search: its setting is fixed as label set `all` and threshold 0.
+
+The scorer has no type for the engine's labels `date` and `id`, so the secondary measure "found with the right type" reads 0 for dates of birth and for most identifiers. No claim uses that measure. The primary metric and the floors ignore the label.
 
 ## 6. What each part buys
 
@@ -204,7 +214,7 @@ The consistency step adds little on this benchmark. It stays because the plan re
 
 Weakest types with the full engine: address and passport 0.93, card, national ID and tax ID 0.96. In the transfer check: username 0.61, tax ID 0.64, employee ID 0.66, national ID 0.73, case ID 0.80. These depend on cue words, so they are where the test set can hurt. Non-English documents reach 0.89 with the tagger and 0.34 without it.
 
-On 250 TAB train documents outside the validation sample, the rules without a tagger gave direct recall 0.970 at precision 0.950 (prototype).
+On the 887 TAB train documents outside the validation sample, the rules without a tagger give direct recall 0.935 at precision 0.936 (prototype).
 
 ## 7. Laptop, larger hardware and missing model
 
@@ -213,9 +223,9 @@ On 250 TAB train documents outside the validation sample, the rules without a ta
 | Weights | about 172 MB | file size of a third-party int8 export |
 | Peak memory | 400 to 500 MB | estimate; the 32-bit model in PyTorch peaks at 1,248 MB (committed) |
 | p95 per 1,000 characters | 200 to 400 ms | estimate; the 32-bit model in PyTorch takes 637 ms (committed) |
-| Rules alone | a few ms | estimate |
+| Rules alone | about 4 ms per 1,000 characters | estimate, from the pattern run in section 4 |
 
-- **Loading.** The tagger loads on the first share preview, not at server start. It is never downloaded without a request: `lumen pull` fetches it. Before loading, `guard::fits` checks free memory against the measured peak.
+- **Loading.** The tagger loads on the first share preview, not at server start. It is never downloaded without a request: `lumen pull` fetches it. Before loading, free memory must cover the measured peak plus `HEADROOM_MB`. This needs a small new function in `guard.rs`, with the peak stored beside the model pin. The existing `guard::fits` asks for four times the file size plus 384 MB, about 1,070 MB here (computed), and would refuse the tagger on most small laptops.
 - **Caching.** The share list assesses every claim on each request. Tagger spans are cached in memory by the SHA-256 of the text and the redactor version, at most 4,096 entries. The cache holds offsets and labels, no text.
 - **Larger machines.** Every tier uses the same model, weights and threshold, so a preview and a package agree across machines. Larger tiers run more sessions and larger window batches. A larger tagger on Workstation and Server tiers might raise name recall. That is a hypothesis, and it would need its own validation and scored run.
 - **No model, or too little memory.** Rules, cues, address shapes and the consistency step still run. The response says `redactor: "rules-1"` and lists possible names, as today.
@@ -230,7 +240,7 @@ On 250 TAB train documents outside the validation sample, the rules without a ta
 
 ## 9. Decisions only the owner can make
 
-1. **Where the int8 file lives.** `lumen pull` needs a public URL, and no trustworthy int8 file under 200 MB exists. Recommended: a public Hugging Face repository under the project's account that holds only this converted Apache-2.0 or MIT model, with its licence and attribution. It contains no weights trained by Lumen. Until then the engine works from a local folder and ships in rules-only mode.
+1. **Where the int8 file lives.** `lumen pull` needs a public URL, and the model's author publishes no int8 file under 200 MB. Recommended: a public Hugging Face repository under the project's account that holds only this converted Apache-2.0 or MIT model, with its licence and attribution. It contains no weights trained by Lumen. Until then the engine works from a local folder and ships in rules-only mode.
 2. **The fixed threshold.** Confirm that a threshold fixed at 0.80 counts as "the same three freedoms or fewer". Otherwise the operating rule picks the threshold, and the risk on the trap floor rises.
 3. **Power.** The preregistration asks for 80% power at a true difference of 0.03 before the run. It is 60% for this pair (49% with the +0.03 point condition), and TAB cannot be enlarged. Running anyway needs the owner's agreement in a dated addendum.
 
@@ -246,9 +256,19 @@ The build stops and reports, without tuning further, if the Rust engine with the
 - every preregistered floor;
 - parity, size, memory and latency limits from section 5.
 
-The scored run is a separate, manually started workflow. It checks the SHA-256 of the preregistration, takes the test seed from it, uses the rivals' stored settings from `scores.json`, and runs Lumen's old redactor from commit ff80d68 as `lumen-main`. It refuses to start if a result file exists. A miss is published. Fine-tuning a tagger needs its own preregistration.
+The scored run is a separate, manually started workflow. It checks the SHA-256 of the preregistration, takes the test seed from it, uses the rivals' stored settings from `scores.json`, and runs Lumen's old redactor from commit ff80d68 as `lumen-main`. The validation workflow does the same from the first build PR on, because `redact` changes there and `lumen-main` has to stay the redactor that was preregistered. It refuses to start if a result file exists. A miss is published. Fine-tuning a tagger needs its own preregistration.
 
-## 11. Rejected
+## 11. Differences from the plan
+
+| Plan, Stage 3 | This design | Reason |
+|---|---|---|
+| Thresholds per kind, fitted by the rivals' rule (item 6) | One fixed threshold, 0.80 | Section 5.4. Needs the owner's confirmation |
+| On overlapping windows the higher score wins (item 4) | Same span and label: higher score. Other overlaps are joined | A join never uncovers a character |
+| National IDs with check digits (item 3) | Cue words and shapes, no check digit | A wrong digit must not stop a redaction |
+| knowledgator edge in the bake-off if it is easy to port (item 5) | Left out | Section 5.1 |
+| `redactor: "rules"` without a model (item 8) | `redactor: "rules-1"` | A changed rule list must also ask for a new preview |
+
+## 12. Rejected
 
 | Option | Reason |
 |---|---|
@@ -261,7 +281,7 @@ The scored run is a separate, manually started workflow. It checks the SHA-256 o
 | A trap limit in the operating rule | Changes the preregistered rule |
 | A local language model | Too slow and too large here, and the project rules it out |
 
-## 12. Limits and disclosure
+## 13. Limits and disclosure
 
 - While preparing this design I printed `python/lumen_lab/pii/templates.py`, which contains the committed `TEST` templates. No test document was generated or read, and no word list was taken from those templates. The lists come from the `fit` and `validation` templates, validation misses and public lists of street suffixes and company forms. The builder must not open the `TEST` bank.
 - The word lists are English, with a few European company forms and particles.
@@ -271,6 +291,8 @@ The scored run is a separate, manually started workflow. It checks the SHA-256 o
 ## Appendix A. Prototype source
 
 This is the prototype that produced every prototype figure above. `engine.py` holds the view, shapes and cues; `engine2.py` holds names, addresses, the trap filter and the consistency step. In `names`, the span kind is `n` for a name and `a` for an address. Company forms match only in capitalised or upper-case form, so `Inc` and `INC` match and `as` does not. `WORKS_FIT` is used by the transfer check only.
+
+The step between the two files is short: map the rule spans to the view, keep tagger spans as listed in 4.4, call `names` on them, add `cues`, add `spread` over all three, and map back to the original text.
 
 ### `engine.py`
 
