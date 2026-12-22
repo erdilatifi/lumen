@@ -121,7 +121,7 @@ def test_base_above_tier_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 
 
 def test_a_base_trains_only_with_its_pinned_fisher_file(tmp_path: Path) -> None:
-    spec = tiers.bases()["small"]
+    spec = tiers.BaseSpec(**{**tiers.bases()["small"].__dict__, "fisher_sha256": None})
     with pytest.raises(tiers.Refused, match="no pinned Fisher"):
         tiers.check_fisher(spec, tmp_path / "f")
     fisher = tmp_path / "f"

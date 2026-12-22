@@ -578,6 +578,38 @@ CHECKS: dict[str, tuple[str, list[Step]]] = {
     "C20": ("Frozen sets untouched", [frozen_untouched()]),
 }
 
+GATE_SOURCES = (
+    "python/lumen_lab/adapter/gate.py",
+    "crates/lumen-stats/src/gate.rs",
+    "crates/lumen-stats/src/adapter.rs",
+)
+TIER_USE = re.compile(r"\btier(_source)?\b|lumen_lab\.tier|\bTier\b|\bProfile(Settings)?::|\bProfileSettings\b")
+
+
+def tier_uses(paths: Sequence[Path]) -> list[str]:
+    return [
+        f"{path.name}:{number}"
+        for path in paths
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if TIER_USE.search(line)
+    ]
+
+
+def gates_take_no_tier() -> Step:
+    def run(context: Context) -> Outcome:
+        found = tier_uses([ROOT / p for p in GATE_SOURCES])
+        if found:
+            return Outcome(FAIL, f"gate code names a tier at {', '.join(found)[:250]}")
+        return Outcome(PASS, f"{len(GATE_SOURCES)} gate sources name no tier type")
+
+    return Step("gate sources take no tier input", run)
+
+
+TIER_CHECKS: dict[str, tuple[str, list[Step]]] = {
+    "HT0": ("Tier layer leaves lite unchanged", [pytest("tests/test_ht0.py"), pytest("tests/test_tiers.py")]),
+    "HT5a": ("Gates take no tier input", [gates_take_no_tier()]),
+}
+
 ORDER = (FAIL, PENDING, NOT_BUILT, OVER_BUDGET, NOT_CHECKABLE, PASS)
 SEPARATE_JOB = ("C14", "C19")
 
@@ -608,7 +640,7 @@ def attempt(step: Step, context: Context) -> Outcome:
 
 
 def run_check(check: str, context: Context, provenance: common.Provenance | None = None) -> dict[str, Any]:
-    title, steps = CHECKS[check]
+    title, steps = (CHECKS | TIER_CHECKS)[check]
     results = []
     outcomes = []
     if provenance is not None:

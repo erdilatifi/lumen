@@ -222,6 +222,22 @@ fn a_value_after_a_comma_is_hidden() {
         ("x,+44171234", "+44171234"),
         ("1,200 44171234", "44171234"),
         ("x,\u{200b}44171234,y", "44171234"),
+        ("10023,441 7123,open", "441 7123"),
+        ("1990,4417 1234,open", "4417 1234"),
+    ] {
+        let found: Vec<String> = kinds(text).into_iter().map(|(v, _)| v).collect();
+        assert_eq!(found, [value], "{text}");
+    }
+}
+
+#[test]
+fn a_value_joined_by_a_full_stop_or_underscore_is_hidden() {
+    for (text, value) in [
+        ("Ref.44171234 is open", "44171234"),
+        ("No.4417 1234 is open", "4417 1234"),
+        ("acct_44171234 is open", "44171234"),
+        ("44171234_joined", "44171234"),
+        ("id_44171234_old,open", "44171234"),
     ] {
         let found: Vec<String> = kinds(text).into_iter().map(|(v, _)| v).collect();
         assert_eq!(found, [value], "{text}");
@@ -234,6 +250,9 @@ fn grouped_numbers_after_a_comma_stay_readable() {
         "Sales reached 1,200,000 units.",
         "Sales reached 12,345,678,901 units.",
         "The mean was 1,234.5678901 units.",
+        "The share was .5678901 of it.",
+        "The run read 10_000_000 rows in 2026_10_21.",
+        "It rose from 12,345,678 1400 times.",
         "It rose from 1,200 1400 times.",
         "It rose from 1,200,000 - 1,400,000 units.",
         "It rose from 1,200,000-1,400,000 units.",
