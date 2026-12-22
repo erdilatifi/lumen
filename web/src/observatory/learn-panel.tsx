@@ -31,15 +31,15 @@ const hiddenBecause: Record<string, string> = {
   too_few_answers: "labels cover too few answers",
   one_class: "all labels agree",
   slope_not_positive: "score does not track the labels",
-  no_proven_gain: "no proven gain over the raw score",
+  no_proven_gain: "no gain over the raw score",
 };
 
 function Display({ display, name }: { display: DisplayStatus; name: string }) {
-  const state = display.shown ? "shown" : `not shown · ${hiddenBecause[display.reason ?? ""] ?? display.reason ?? "no fit yet"}`;
   return (
     <div className="mt-3 border-t border-line pt-2">
       <dl className="space-y-1">
-        <Row label="chance supported" value={state} />
+        <Row label="chance supported" value={display.shown ? "shown" : "not shown"} />
+        {!display.shown && <Row label="reason" value={hiddenBecause[display.reason ?? ""] ?? display.reason ?? "no fit yet"} />}
         <Row label="labels so far" value={String(display.labels)} />
         {display.fitted_at != null && <Row label="last fit" value={timeAgo(display.fitted_at)} />}
       </dl>
@@ -49,7 +49,7 @@ function Display({ display, name }: { display: DisplayStatus; name: string }) {
             <tr className="label-mono text-left">
               <th scope="col" className="font-normal">score</th>
               <th scope="col" className="text-right font-normal">labels</th>
-              <th scope="col" className="text-right font-normal">predicted</th>
+              <th scope="col" className="text-right font-normal">chance</th>
               <th scope="col" className="text-right font-normal">supported</th>
             </tr>
           </thead>

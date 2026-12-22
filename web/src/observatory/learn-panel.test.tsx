@@ -54,7 +54,7 @@ describe("LearnPanel", () => {
     expect(screen.getByText("last fit").nextElementSibling).toHaveTextContent(new Date(1).toLocaleDateString());
     const rows = within(screen.getByRole("table", { name: "Reliability of Handbook" })).getAllByRole("row");
     expect(rows.map((r) => [...r.children].map((c) => c.textContent))).toEqual([
-      ["score", "labels", "predicted", "supported"],
+      ["score", "labels", "chance", "supported"],
       ["0.00 – 0.50", "20", "62%", "65%"],
       ["0.50 – 1.00", "0", "–", "–"],
     ]);
@@ -65,11 +65,12 @@ describe("LearnPanel", () => {
     ["too_few_answers", "labels cover too few answers"],
     ["one_class", "all labels agree"],
     ["slope_not_positive", "score does not track the labels"],
-    ["no_proven_gain", "no proven gain over the raw score"],
+    ["no_proven_gain", "no gain over the raw score"],
   ])("explains why the chance is not shown: %s", (reason, text) => {
     const display = { labels: 12, shown: false, reason, fitted_at: null, reliability: [] };
     render(<LearnView status={{ alpha: 0.05, scopes: [{ ...scope, display }] }} names={new Map()} />);
-    expect(screen.getByText(`not shown · ${text}`)).toBeInTheDocument();
+    expect(screen.getByText("chance supported").nextElementSibling).toHaveTextContent("not shown");
+    expect(screen.getByText("reason").nextElementSibling).toHaveTextContent(text);
     expect(screen.queryByText("last fit")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });
