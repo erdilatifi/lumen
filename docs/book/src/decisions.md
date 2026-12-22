@@ -31,3 +31,4 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0025 | [A learned redaction detector may only add to the rules, and a configured one that fails stops the share](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0025-redaction-detectors.md) |
 | 0026 | [A tiered verifier with Lumen-trained models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0026-tiered-verifier.md) (proposed) |
 | 0027 | [Collections belong to projects, projects belong to a workspace](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0027-workspace-data-model.md) |
+| 0036 | [What is prepared for teams, and what is not built](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0036-team-boundary.md) |
