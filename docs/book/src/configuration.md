@@ -226,7 +226,7 @@ providers:
 
 An error event inside a stream (Anthropic `error`, an `error` object from Gemini, Ollama or an OpenAI-compatible server) ends that generation with an upstream error, so the answer falls back like any other provider failure.
 
-A collection with the `local_only` policy only uses providers marked `local: true`. When none answers, Lumen falls back to an extractive answer: up to three whole prose sentences from the retrieved passages that best match the question, never lines of code, or an abstention when no sentence matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
+A collection with the `local_only` policy only uses providers marked `local: true`. When none answers, Lumen falls back to an extractive answer: up to three quotes from the retrieved passages that best match the question, each a whole prose sentence and at most one of them a complete code line ([exact evidence](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0015-exact-evidence-for-quotes-and-code-lines.md)), or an abstention when nothing matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
 
 ## Pipelines
 
