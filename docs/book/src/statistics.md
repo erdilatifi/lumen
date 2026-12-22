@@ -96,6 +96,49 @@ Every certificate carries a sensitivity table: the same procedure with the miss 
 
 - Against other detectors. In the same run, CUSUM tuned per setting with the same false-alarm budget detected more often than the monitor in 64 of 80 changed cells, tied in 14 and won 2. The monitor is untuned.
 
+## The chance that a claim is supported
+
+With `learning.display` on, a trace can show, next to a claim, the chance that the claim is supported. The checker's raw score is a ranking number and stays as it is. The chance is fitted on the collection's own audit labels. It decides nothing: verdicts, cuts, withheld sentences and audit sampling are the same with it on or off. It is off by default, because its preregistered test (`docs/prereg/2026-12-22-display-probability.md`) has not been run yet.
+
+**What the number means.** 70% means: of the claims in this collection that this checker scores like this one, about 70 in 100 are supported according to the reviewers. It is not a guarantee for one claim, and it is only as good as the labels. It is shown as a whole percentage from 1 to 99, never 0 or 100.
+
+**Method.** Platt scaling: p = 1 / (1 + exp(−(a·x + b))), where x is the log-odds of the raw score. The starting point is a = 1 and b = 0, the raw score itself, each with a normal prior of deviation 1, so a few labels move the number only a little. The labels are the newest 1,000 trusted ones on audit-drawn claims, from the collection's current checker only. A label is used only if it came after the last drift alarm. Claims whose verdict was set by a rule and not by the score are left out of the fit and get no number.
+
+**When it is shown.** The rule looks at 50 labels, then at 100, 200, 400 and so on, and not in between, because checking after every label would sooner or later pass by luck. At each look all of these must hold:
+
+- There are supported and unsupported claims among the labels, from at least 5 answers.
+- The fitted slope a is above 0, so a higher score never gives a lower chance.
+- The chance is closer to the labels than the raw score. This is the difference in squared error under five-fold cross-validation, with all claims of one answer in the same fold. Its lower bound, the mean minus 1.96 standard errors by answer, must be above 0.
+
+Otherwise the claim shows "not enough labels yet", or no number with the reason in the learning panel. A drift alarm or a change of checker withdraws the number until a later look passes again.
+
+**Limits.** Labelled claims that still wait for a second reviewer or a decision are not in the fit, and they are probably the harder ones, so the chance can be somewhat too confident. The learning panel shows how many are waiting. A collection that changes slowly keeps its old fit until the next look or an alarm. Its reliability table is made from the labels the fit used, so it looks better than new claims would. The values `display_alpha`, `display_beta` and `prevalence` in calibration records belong to an earlier recipe and are not shown anywhere.
+
+## Why a collection's cut can only tighten
+
+Learning can move a collection's cut above the global cut. It cannot move it below. A looser cut needs a certificate that the error rate is at most 5%, and the gate first adds 0.055 to the measured rate, a charge for errors in the labels themselves. The charge alone is above 0.05, so no number of labels is enough. This is intended.
+
+The charge decides how many labels a looser cut would need. With no error found, and 95% confidence:
+
+| Charge | Labels without an error |
+| --- | --- |
+| 0 | 59 |
+| 0.02 | 99 |
+| 0.04 | 299 |
+| 0.055 (in use) | not possible |
+
+## How many answers show an error rate below 5%
+
+An exact one-sided binomial test at 95% confidence, with no charge for label errors. The table gives the number of independent answers from which the test succeeds at least 80% of the time:
+
+| True error rate | Answers |
+| --- | --- |
+| 3% | 694 |
+| 3.5% | 1,260 |
+| 4% | 2,869 |
+
+The chance of success moves in steps as answers are added, so somewhat smaller samples can also reach 80%, but a few more answers can then drop below it again. Certifying several statements at once needs more.
+
 ## How far it was checked
 
 The crate's values are checked against SciPy and published examples to 1e-9, with property tests for monotonicity and edge cases. The whole procedure, from sampling and review to the verdict, is checked by simulation: `cargo run --release -p lumen-stats --example coverage` writes `benchmarks/stats-coverage/`. The populations are constructed, so the coverage figures are measured on them, not on real traffic.
