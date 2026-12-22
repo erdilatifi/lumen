@@ -248,11 +248,12 @@ fn megabytes(bytes: u64) -> u64 {
 mod tests {
     use super::*;
     use crate::Store;
+    use crate::meta::open;
     use crate::workspace::tests::{dump, older_database};
     use std::cell::RefCell;
     use std::process::{Command, Stdio};
-    use std::sync::Barrier;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Barrier, mpsc};
 
     const CHILD_DATABASE: &str = "LUMEN_TEST_UPGRADE_DATABASE";
     const CHILD_STOP: &str = "LUMEN_TEST_UPGRADE_STOP";
@@ -270,10 +271,16 @@ mod tests {
         version(&Connection::open(path).unwrap()).unwrap()
     }
 
+    fn journal_mode(path: &Path) -> String {
+        Connection::open(path)
+            .unwrap()
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap()
+    }
+
     fn upgrade_with(path: &Path, free: u64, at: &dyn Fn(Step)) -> Result<()> {
-        let conn = Connection::open(path).unwrap();
         run_with(
-            &conn,
+            &open(path)?,
             path,
             &Hooks {
                 free: &|_| Ok(free),
@@ -368,8 +375,8 @@ mod tests {
     fn without_space_for_the_copy_no_migration_starts() {
         let dir = tempfile::tempdir().unwrap();
         let path = older_database(dir.path(), 21);
-        let before = fs::read(&path).unwrap();
-        let size = before.len() as u64;
+        let before = dump(&path);
+        let size = fs::metadata(&path).unwrap().len();
         let steps = RefCell::new(Vec::new());
         for free in [0, size, size + SPARE_BYTES] {
             let refused = upgrade_with(&path, free, &|s| steps.borrow_mut().push(s));
@@ -377,7 +384,8 @@ mod tests {
             assert!(message.contains("free some space"), "{message}");
         }
         assert_eq!(*steps.borrow(), []);
-        assert_eq!(fs::read(&path).unwrap(), before);
+        assert_eq!(dump(&path), before);
+        assert_eq!(version_of(&path), 21);
         assert_eq!(copies_of(&path), Vec::<PathBuf>::new());
         upgrade_with(&path, size + size / 10 + SPARE_BYTES, &|_| {}).unwrap();
         assert_eq!(version_of(&path), LATEST);
@@ -387,10 +395,11 @@ mod tests {
     fn a_copy_that_cannot_be_written_stops_the_upgrade() {
         let dir = tempfile::tempdir().unwrap();
         let path = older_database(dir.path(), 21);
-        let before = fs::read(&path).unwrap();
+        let before = dump(&path);
         fs::write(backups(&path), "a file in the way").unwrap();
         assert!(upgrade_with(&path, PLENTY, &|_| {}).is_err());
-        assert_eq!(fs::read(&path).unwrap(), before);
+        assert_eq!(dump(&path), before);
+        assert_eq!(version_of(&path), 21);
     }
 
     #[test]
@@ -481,21 +490,26 @@ mod tests {
     }
 
     #[test]
-    fn a_second_process_waits_for_a_copy_that_takes_long() {
+    fn a_second_process_waits_while_a_restored_backup_is_copied() {
         let dir = tempfile::tempdir().unwrap();
-        let path = older_database(dir.path(), 21);
-        let copying = Barrier::new(2);
+        let original = older_database(dir.path(), 21);
+        let path = dir.path().join("restored").join("lumen.db");
+        fs::create_dir(path.parent().unwrap()).unwrap();
+        copy_into(&open(&original).unwrap(), &path).unwrap();
+        assert_eq!(journal_mode(&path), "delete");
+        let (started, copying) = mpsc::channel();
+        let shared = &path;
         std::thread::scope(|scope| {
-            scope.spawn(|| {
-                upgrade_with(&path, PLENTY, &|step| {
+            scope.spawn(move || {
+                upgrade_with(shared, PLENTY, &|step| {
                     if matches!(step, Step::Copying(_)) {
-                        copying.wait();
+                        started.send(()).unwrap();
                         std::thread::sleep(BUSY_TIMEOUT + Duration::from_secs(2));
                     }
                 })
                 .unwrap();
             });
-            copying.wait();
+            copying.recv().unwrap();
             Store::open(&path).unwrap();
         });
         assert_eq!(copies_of(&path).len(), 1);
