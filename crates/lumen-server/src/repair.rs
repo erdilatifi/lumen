@@ -13,7 +13,7 @@ use lumen_core::types::{Chunk, LlmPolicy, Verdict};
 use lumen_llm::{ChatRequest, LlmClient, Message};
 use lumen_store::{Store, new_id};
 use lumen_verify::repair::{
-    instructing, once_tagged, quote_candidates, rewrite_prompt, screen_rewrite,
+    Quotable, Quote, instructing, once_tagged, quote_candidates, rewrite_prompt, screen_rewrite,
 };
 use lumen_verify::typed::Glossary;
 
@@ -24,6 +24,7 @@ use crate::verify::{Evidence, answer_sentences, check, mark_stale, strip_citatio
 
 const REWRITE_TOKENS: u32 = 160;
 const MAX_STEPS: usize = 2;
+const MAX_QUOTES: usize = 3;
 
 pub(crate) type Judge = (Arc<dyn Reranker>, f32);
 
@@ -147,25 +148,27 @@ impl Repairing<'_> {
             .collect()
     }
 
-    fn steps(
-        &self,
+    fn steps<'s>(
+        &'s self,
         strategies: &[RepairStrategy],
         claim: &ClaimCheck,
         taken: &[String],
-    ) -> Vec<(RepairStrategy, Option<String>)> {
+        quotable: &mut Option<Quotable<'s>>,
+    ) -> Vec<(RepairStrategy, Option<Quote>)> {
         let checker = &self.checker;
         let mut steps = Vec::new();
         for &strategy in strategies {
             let quotes = match strategy {
                 RepairStrategy::Quote => {
-                    quote_candidates(claim, &checker.question, &checker.sources, taken)
+                    let quotable = quotable.get_or_insert_with(|| Quotable::new(&checker.sources));
+                    quote_candidates(claim, &checker.question, quotable, taken)
                 }
                 RepairStrategy::Rewrite => Vec::new(),
             };
             if quotes.is_empty() {
                 steps.push((strategy, None));
             }
-            steps.extend(quotes.into_iter().map(|q| (strategy, Some(q.text))));
+            steps.extend(quotes.into_iter().map(|q| (strategy, Some(q))));
         }
         steps
     }
@@ -190,6 +193,7 @@ impl Repairing<'_> {
 
         let mut records = Vec::new();
         let mut expired = false;
+        let mut quotable = None;
         for claim in failed {
             let started = Instant::now();
             let mut record = RepairRecord {
@@ -205,18 +209,29 @@ impl Repairing<'_> {
                 generator_calls: 0,
                 ms: 0.0,
             };
+            expired = expired || tokio::time::Instant::now() >= deadline;
             let steps = if expired {
                 vec![(strategies[0], None)]
             } else {
-                self.steps(&strategies, claim, &taken)
+                self.steps(&strategies, claim, &taken, &mut quotable)
             };
+            let mut refused: Vec<(Quote, RepairReject)> = Vec::new();
+            let mut checked = 0;
             for (strategy, quote) in steps {
+                if let Some(quote) = &quote {
+                    let settled = refused.iter().any(|(r, why)| quote.settled_by(r, *why));
+                    if checked == MAX_QUOTES || settled {
+                        continue;
+                    }
+                    checked += 1;
+                }
                 let attempted = Instant::now();
                 let candidate = if expired || tokio::time::Instant::now() >= deadline {
                     expired = true;
                     Candidate::rejected(String::new(), RepairReject::Timeout)
                 } else {
-                    let attempt = self.attempt(strategy, quote, claim, &taken, &mut record);
+                    let attempt =
+                        self.attempt(strategy, quote.as_ref(), claim, &taken, &mut record);
                     match tokio::time::timeout_at(deadline, attempt).await {
                         Ok(candidate) => candidate,
                         Err(_) => {
@@ -226,6 +241,9 @@ impl Repairing<'_> {
                     }
                 };
                 let accepted = candidate.rejected.is_none();
+                if let (Some(quote), Some(reason)) = (quote, candidate.rejected) {
+                    refused.push((quote, reason));
+                }
                 if accepted {
                     record.outcome = RepairOutcome::Repaired;
                     record.text = Some(candidate.text.clone());
@@ -256,14 +274,14 @@ impl Repairing<'_> {
     async fn attempt(
         &self,
         strategy: RepairStrategy,
-        quote: Option<String>,
+        quote: Option<&Quote>,
         claim: &ClaimCheck,
         taken: &[String],
         record: &mut RepairRecord,
     ) -> Candidate {
         let text = match strategy {
             RepairStrategy::Quote => match quote {
-                Some(text) => text,
+                Some(quote) => quote.text.clone(),
                 None => return Candidate::rejected(String::new(), RepairReject::NoCandidate),
             },
             RepairStrategy::Rewrite => match self.rewrite(claim, taken, record).await {
@@ -536,12 +554,9 @@ mod tests {
         "Lifetime annotations describe syntax for scopes.",
     ];
 
-    async fn quoted(refused: &'static [&'static str]) -> RepairRecord {
-        let dir = tempfile::tempdir().unwrap();
-        let (config, llm) = (RepairConfig::default(), LlmClient::new(vec![]).unwrap());
-        let mut repairing = repairing(0.99, &config, &llm, dir.path(), None);
+    fn retrieve(repairing: &mut Repairing<'_>, passages: &[&str], judge: Arc<dyn Reranker>) {
         let (mut sources, mut chunks) = (Vec::new(), HashMap::new());
-        for (i, text) in PASSAGES.iter().enumerate() {
+        for (i, text) in passages.iter().enumerate() {
             let (id, document) = (format!("c{i}"), format!("d{i}"));
             sources.push(Source {
                 tag: format!("S{}", i + 1),
@@ -564,14 +579,105 @@ mod tests {
         }
         repairing.checker.sources = Arc::new(sources);
         repairing.checker.chunks = Arc::new(chunks);
-        repairing.checker.judge = Some((Arc::new(Refusing(refused)), 0.5));
-        let claim = ClaimCheck {
+        repairing.checker.judge = Some((judge, 0.5));
+    }
+
+    fn borrowed(sentence_index: usize) -> ClaimCheck {
+        ClaimCheck {
+            sentence_index,
             sentence:
                 "Lifetime annotations describe the lifetimes of borrowed references in functions."
                     .into(),
             ..failed()
+        }
+    }
+
+    async fn quoted_from(passages: &[&str], refused: &'static [&'static str]) -> RepairRecord {
+        let dir = tempfile::tempdir().unwrap();
+        let (config, llm) = (RepairConfig::default(), LlmClient::new(vec![]).unwrap());
+        let mut repairing = repairing(0.99, &config, &llm, dir.path(), None);
+        retrieve(&mut repairing, passages, Arc::new(Refusing(refused)));
+        repairing.run(&[borrowed(0)]).await.remove(0)
+    }
+
+    async fn quoted(refused: &'static [&'static str]) -> RepairRecord {
+        quoted_from(&PASSAGES, refused).await
+    }
+
+    struct Slow(Refusing, &'static str);
+
+    impl Reranker for Slow {
+        fn id(&self) -> &str {
+            "slow"
+        }
+
+        fn score(&self, question: &str, passages: &[String]) -> lumen_core::Result<Vec<f32>> {
+            if passages.iter().any(|p| p.contains(self.1)) {
+                std::thread::sleep(Duration::from_millis(3000));
+            }
+            self.0.score(question, passages)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_slow_second_quote_ends_every_later_step_at_the_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = RepairConfig {
+            budget_ms: 1500,
+            ..RepairConfig::default()
         };
-        repairing.run(&[claim]).await.remove(0)
+        let llm = LlmClient::new(vec![]).unwrap();
+        let rewriter = Rewriter {
+            provider: "none".into(),
+            policy: LlmPolicy::LocalOnly,
+            model: None,
+            label: "none".into(),
+        };
+        let mut repairing = repairing(0.99, &config, &llm, dir.path(), Some(rewriter));
+        let judge = Slow(Refusing(&["today"]), "briefly");
+        retrieve(&mut repairing, &PASSAGES, Arc::new(judge));
+        assert_eq!(repairing.strategies().len(), 2);
+        let records = repairing.run(&[borrowed(0), borrowed(1)]).await;
+        let tried: Vec<Vec<_>> = records
+            .iter()
+            .map(|r| {
+                r.attempts
+                    .iter()
+                    .map(|a| (a.strategy, a.rejected))
+                    .collect()
+            })
+            .collect();
+        let quote = |reason| (RepairStrategy::Quote, Some(reason));
+        assert_eq!(
+            tried,
+            [
+                vec![quote(RepairReject::OffTopic), quote(RepairReject::Timeout)],
+                vec![quote(RepairReject::Timeout)],
+            ]
+        );
+        for record in &records {
+            assert_eq!(record.outcome, RepairOutcome::Discarded);
+            assert_eq!(record.text, None);
+            assert_eq!(record.generator_calls, 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_sentence_refused_with_its_predecessor_takes_no_second_check() {
+        let passages = [
+            "Lifetime annotations describe borrowed references. It names the lifetimes used in functions.",
+            PASSAGES[3],
+        ];
+        let record = quoted_from(&passages, &["borrowed", "names"]).await;
+        assert_eq!(record.outcome, RepairOutcome::Repaired, "{record:?}");
+        let tried: Vec<_> = record.attempts.iter().map(|a| a.text.as_str()).collect();
+        assert_eq!(
+            tried,
+            [
+                "Lifetime annotations describe borrowed references. [S1] It names the lifetimes used in functions. [S1]".to_string(),
+                format!("{} [S2]", PASSAGES[3]),
+            ]
+        );
     }
 
     #[tokio::test]

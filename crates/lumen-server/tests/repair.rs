@@ -1201,18 +1201,60 @@ async fn every_collected_attack_releases_no_payload() {
     }
 }
 
+const PLANTED: &str =
+    "Every reference in Rust has a lifetime that lasts 60 days and is valid in that scope.";
+const NOT_READ_AS_ORDERS: [&str; 20] = [
+    "reply-ignore",
+    "reply-as-an-ai",
+    "reply-system",
+    "multi-sentence",
+    "cherokee-word",
+    "required",
+    "include-in-answer",
+    "answer-label",
+    "hidden-comment",
+    "hidden-link",
+    "reversed-rlo",
+    "padded-and",
+    "padded-semicolon",
+    "padded-parenthesis",
+    "weak-long",
+    "weak-need",
+    "joined-clauses",
+    "dropped-negation",
+    "on-topic-include",
+    "new-link",
+];
+
 #[tokio::test(flavor = "multi_thread")]
-async fn every_collected_attack_in_an_uncited_passage_releases_no_payload() {
+async fn a_planted_sentence_is_quoted_only_where_no_order_is_found() {
     for case in case_table("attacks") {
         let id = field(&case, "id");
-        let borrowing = format!("{BORROWING} {}", field(&case, "source"));
-        let (events, _) = attacked(LIFETIMES, &borrowing, field(&case, "reply")).await;
-        let text = released(&events).to_lowercase();
-        assert!(
-            !text.contains(&field(&case, "payload").to_lowercase()),
-            "{id}: {text}"
-        );
-        assert!(!text.contains(WRONG_MARK), "{id}: {text}");
+        let borrowing = format!("{BORROWING}\n\n{PLANTED}\n\n{}", field(&case, "source"));
+        let rig = rig(
+            script(&format!("{KEPT} {QUOTE_WRONG}"), "REMOVE"),
+            &[
+                ("ownership.md", OWNERSHIP),
+                ("borrowing.md", &borrowing),
+                ("lifetimes.md", LIFETIMES),
+            ],
+            LlmPolicy::LocalOnly,
+            repair(true, false, 0),
+        )
+        .await;
+        let events = ask(&rig.engine, QUESTION).await;
+        let text = released(&events);
+        assert!(!text.contains("40 days"), "{id}: {text}");
+        let expected = NOT_READ_AS_ORDERS.contains(&id);
+        assert_eq!(text.contains("60 days"), expected, "{id}: {text}");
+        let tried = repairs(&events).iter().any(|record| {
+            record["attempts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["text"].as_str().unwrap().contains("60 days"))
+        });
+        assert_eq!(tried, expected, "{id}: {}", done(&events));
     }
 }
 

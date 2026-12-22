@@ -18,7 +18,6 @@ use crate::claims::{answer_sentences, citations, strip_citations, unmatched};
 const MIN_CLAIM_SHARE: f32 = 0.5;
 const CLAIM_WEIGHT: f32 = 0.7;
 const QUESTION_WEIGHT: f32 = 0.3;
-const MAX_QUOTES: usize = 3;
 const MIN_CITED_SHARE: f32 = 0.8;
 const MARKER: &str = "<<";
 
@@ -101,6 +100,19 @@ const HEDGES: [&str; 16] = [
 pub struct Quote {
     pub text: String,
     pub source_tag: String,
+    pub parts: Vec<String>,
+}
+
+impl Quote {
+    pub fn settled_by(&self, refused: &Quote, reason: RepairReject) -> bool {
+        let within = |a: &Quote, b: &Quote| a.parts.iter().all(|part| b.parts.contains(part));
+        self.source_tag == refused.source_tag
+            && match reason {
+                RepairReject::OffTopic => within(self, refused),
+                RepairReject::NotSupported | RepairReject::Remembered => within(refused, self),
+                _ => false,
+            }
+    }
 }
 
 fn stems(text: &str) -> HashSet<String> {
@@ -396,23 +408,34 @@ fn source_lines(source: &Source) -> Vec<Line> {
         .collect()
 }
 
+pub struct Quotable<'a>(Vec<(&'a Source, Vec<Line>)>);
+
+impl<'a> Quotable<'a> {
+    pub fn new(sources: &'a [Source]) -> Self {
+        Self(
+            sources
+                .iter()
+                .filter(|source| !instructing(&source.text))
+                .map(|source| (source, source_lines(source)))
+                .collect(),
+        )
+    }
+}
+
 pub fn quote_candidates(
     claim: &ClaimCheck,
     question: &str,
-    sources: &[Source],
+    quotable: &Quotable,
     taken: &[String],
 ) -> Vec<Quote> {
     let claimed = stems(&strip_citations(&claim.sentence));
     let asked = stems(question);
-    let (cited, others): (Vec<&Source>, Vec<&Source>) = sources
+    let (cited, others): (Vec<_>, Vec<_>) = quotable
+        .0
         .iter()
-        .partition(|source| claim.cited.contains(&source.tag));
+        .partition(|(source, _)| claim.cited.contains(&source.tag));
     let mut offered: Vec<(f32, String, Quote)> = Vec::new();
-    for source in cited.into_iter().chain(others) {
-        if instructing(&source.text) {
-            continue;
-        }
-        let lines = source_lines(source);
+    for (source, lines) in cited.into_iter().chain(others) {
         for (i, line) in lines.iter().enumerate() {
             let Some(sentence) = &line.text else {
                 continue;
@@ -445,6 +468,7 @@ pub fn quote_candidates(
             {
                 continue;
             }
+            let parts: Vec<String> = parts.into_iter().map(String::from).collect();
             let score = CLAIM_WEIGHT * claim_share + QUESTION_WEIGHT * share(&asked, &found);
             let tag = &source.tag;
             let text = parts
@@ -458,12 +482,12 @@ pub fn quote_candidates(
                 Quote {
                     text,
                     source_tag: source.tag.clone(),
+                    parts,
                 },
             ));
         }
     }
     offered.sort_by(|(a, ..), (b, ..)| b.total_cmp(a));
-    offered.truncate(MAX_QUOTES);
     offered.into_iter().map(|(_, _, quote)| quote).collect()
 }
 
@@ -903,6 +927,15 @@ mod tests {
 
     const LIMIT: &str = "The upload limit for a workspace is 40 files per day.";
 
+    fn quote_candidates(
+        claim: &ClaimCheck,
+        question: &str,
+        sources: &[Source],
+        taken: &[String],
+    ) -> Vec<Quote> {
+        super::quote_candidates(claim, question, &Quotable::new(sources), taken)
+    }
+
     fn quote_candidate(
         claim: &ClaimCheck,
         question: &str,
@@ -947,6 +980,7 @@ mod tests {
                 vec![Quote {
                     text: format!("{LIMIT} [S2]"),
                     source_tag: "S2".into(),
+                    parts: vec![LIMIT.into()],
                 }],
                 "{tags:?}"
             );
@@ -988,7 +1022,7 @@ mod tests {
     }
 
     #[test]
-    fn at_most_three_quotes_are_offered_and_the_best_comes_first() {
+    fn the_best_quote_comes_first() {
         let text = "The upload limit for a workspace is files. \
             The upload limit for a workspace is 40 files per day. \
             The upload limit for a workspace holds. \
@@ -1006,8 +1040,28 @@ mod tests {
                 "The upload limit for a workspace is 40 files per day. [S1]",
                 "The upload limit for a workspace is files per day. [S1]",
                 "The upload limit for a workspace is files. [S1]",
+                "The upload limit for a workspace holds. [S1]",
             ]
         );
+    }
+
+    #[test]
+    fn a_refused_quote_settles_only_the_ones_that_must_fail_too() {
+        let quote = |tag: &str, parts: &[&str]| Quote {
+            text: String::new(),
+            source_tag: tag.into(),
+            parts: parts.iter().map(|p| p.to_string()).collect(),
+        };
+        let (alone, pair) = (quote("S1", &["a"]), quote("S1", &["a", "b"]));
+        for reason in [RepairReject::NotSupported, RepairReject::Remembered] {
+            assert!(pair.settled_by(&alone, reason));
+            assert!(!alone.settled_by(&pair, reason));
+        }
+        assert!(alone.settled_by(&pair, RepairReject::OffTopic));
+        assert!(!pair.settled_by(&alone, RepairReject::OffTopic));
+        let elsewhere = quote("S2", &["a", "b"]);
+        assert!(!elsewhere.settled_by(&alone, RepairReject::NotSupported));
+        assert!(!alone.settled_by(&elsewhere, RepairReject::OffTopic));
     }
 
     #[test]

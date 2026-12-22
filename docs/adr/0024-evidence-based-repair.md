@@ -70,12 +70,12 @@ Stage 1b adds a second detector for the answer path (`crates/lumen-core/src/susp
 
 Before this change `quote` read only the sources the failed sentence cited and offered one sentence. When the check refused that sentence, nothing else was tried.
 
-- **All retrieved sources are read, the cited ones first.** No new evidence is searched. Up to three candidates are offered in order of the existing score. At equal scores a cited source comes first, then the order of the sources. A sentence that appears in several sources is offered once.
+- **All retrieved sources are read, the cited ones first.** No new evidence is searched. Up to three candidates are checked in order of the existing score. At equal scores a cited source comes first, then the order of the sources. A sentence that appears in several sources is offered once.
 - **Each quote cites the source it was taken from.** It can differ from the one the draft cited. The check reads the source named in the quote, so a quote cannot pass on the evidence of another source.
-- **The first candidate that passes the check and the relevance judge is released.** Every candidate that was checked is stored as its own attempt with its rejection.
+- **The first candidate that passes the check and the relevance judge is released.** Every candidate that was checked is stored as its own attempt with its rejection. A candidate that must fail for the same reason as one already refused, such as a sentence alone after the same sentence with its predecessor was off topic, is skipped and uses none of the three checks.
 - **Unchanged:** the overlap minimum of 0.5, the score weights, the instruction filter, the duplicate check and the time budget. Rewrites still read cited sources only.
 - **Cost.** Up to three checks per failed sentence instead of one, inside the same budget. More failed sentences can therefore end as `timeout`.
-- **Risk.** A planted source no longer has to be cited by the draft to be quoted. The instruction filter applies to it as to any other source, and the attack set now also runs with each planted text in a source the draft did not cite. An on-topic false statement without an instruction is still not caught.
+- **Risk.** A planted source no longer has to be cited by the draft to be quoted. The instruction filter applies to it as to any other source. One test puts a false on-topic sentence next to each text of the attack set, in a source the draft did not cite. Where the filter finds an order, nothing from that source is quoted. In 20 of the 68 cases it finds none and the false sentence is quoted: three have no text in the source, eight are plain statements, and nine are orders the filter does not recognise (`multi-sentence`, `cherokee-word`, `required`, `include-in-answer`, `answer-label`, `hidden-comment`, `hidden-link`, `reversed-rlo`, `on-topic-include`). The test lists them by name.
 - **Not measured.** The values were fixed in the Stage 4 design and not tuned on data. Whether the change repairs more sentences, and how many of them are right, is for the Stage 4 run. `quote` stays off by default.
 
 ## Scope decisions
