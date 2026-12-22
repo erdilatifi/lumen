@@ -26,23 +26,27 @@ These were found by reading the code, not by running it. The first two matter on
 4. **One claim can cost many calls.** `assess_cited` may ask the checker about single passages, joined windows and the whole text in turn.
 5. **Redirects are not switched off.** No redirect setting was found in `crates/lumen-llm/src`, and the HTTP library follows redirects by default. A redirect could carry the text to another host.
 6. **Two book pages are wrong.** `security.md` says checking is always local, and `models.md` says `LUMEN_NO_LLM` stops the judge.
+7. **A proxy can carry "local" text away.** `crates/lumen-llm/src/client.rs:152` builds the HTTP client without `no_proxy()`. The library reads `HTTP_PROXY`, so a request to `http://127.0.0.1` can go through a proxy on another machine.
+8. **"Local" can be claimed in the config.** In `client.rs`, `local: true` overrides the address check, and the check compares names and also accepts `host.docker.internal`. A judge at a remote address could then count as local.
 
-Items 1, 2, 5 and 6 are fixed in the first build PR, before any new feature.
+Items 1, 2, 5, 6, 7 and 8 are fixed in the first build PR, with tests, before any new feature. Items 3 and 4 are fixed with the judge call in step 2.
 
 ## What the judge can and cannot gain
 
-If the judge were right equally often on supported and unsupported claims inside the band, the average balanced accuracy on all dev claims would be (estimate):
+Claims that a local rule already refuses are not sent and stay refused (section 4). If the judge were right equally often on supported and unsupported claims among those sent, the average balanced accuracy on all dev claims would be (estimate):
 
 | Band | Claims sent | Local only | Judge right 75% | 80% | 85% | Always right |
 | --- | --- | --- | --- | --- | --- | --- |
-| `[0.3, 0.9)`, shipped | 17% | 68.2 | 70.8 | 71.7 | 72.5 | 75.1 |
-| `[0.1, 0.95)` | 30% | 68.2 | 72.8 | 74.3 | 75.8 | 80.3 |
-| `[0.05, 0.99)` | 51% | 68.2 | 74.1 | 76.6 | 79.2 | 86.8 |
-| every claim | 100% | 68.2 | 75.0 | 80.0 | 85.0 | 100 |
+| `[0.3, 0.9)`, shipped | 15% | 68.2 | 70.3 | 70.9 | 71.6 | 73.7 |
+| `[0.1, 0.95)` | 27% | 68.2 | 71.9 | 73.2 | 74.5 | 78.3 |
+| `[0.05, 0.99)` | 47% | 68.2 | 72.5 | 74.7 | 77.0 | 83.6 |
+| every claim no rule refuses | 92% | 68.2 | 72.6 | 77.0 | 81.5 | 94.9 |
 
-- **The shipped band is too narrow.** Even a perfect judge stops at 75.1, below the 77.1 that P-B11 asks for.
-- **77.1 is hard inside the cap.** P-B11 allows at most half of the claims to be sent. Near that limit the judge must be right on about 82% of the claims sent. The best systems on the public board reach 79.5 on all claims, and the claims sent are the hard ones. Missing 77.1 is a likely outcome and would be reported as a miss.
-- **A clear gain over local-only is realistic.** The local checker is right on about 66% of the claims in the wide band. A judge that is right on 72% would add about 4 points.
+The table counts only the refusals stored in the data. The rules run again after the judge says `supported` and can refuse more, so the real gain can be lower.
+
+- **The shipped band is too narrow.** Even a perfect judge stops at 73.7, below the 77.1 that P-B11 asks for.
+- **77.1 is hard inside the cap.** P-B11 allows at most half of the claims to be sent. On dev-B, with the widest band, the judge must be right on about 86% of the claims sent. The best systems on the public board reach 79.5 on all claims, and the claims sent are the hard ones. Missing 77.1 is a likely outcome and would be reported as a miss.
+- **A clear gain over local-only is realistic.** The local checker is right on about 69% of the claims in the widest band that the judge can change. A judge that is right on 72% of both classes would add about 3 points, because the local checker is much weaker on one class than on the other.
 
 The band is therefore fitted for each judge, on dev-A only, with at most 48% of dev-A sent so that dev-B stays under half.
 
@@ -54,7 +58,7 @@ All of these must hold, or nothing is sent:
 
 1. The operator has set up a judge: address, model, key variable, prices and spend limits.
 2. `LUMEN_NO_LLM` is not set.
-3. The collection's policy allows it. A judge on the same machine works under `local_only`. Any other address needs `remote_allowed`, including a server on the local network. `no_llm` blocks both.
+3. The collection's policy allows it. A judge on the same machine works under `local_only`. Any other address needs `remote_allowed`, including a server on the local network. `no_llm` blocks both. "Same machine" is defined below.
 4. For a remote judge, the collection has its own consent to checking by that judge. `remote_allowed` alone is not enough, because it was given for writing answers.
 5. The request asks for the new assurance `judge`, or the collection has chosen it as its default.
 
@@ -62,31 +66,37 @@ Consent stores who gave it, when, the address, the model, the redaction version 
 
 `/v1/verify` and the proxy can check text that belongs to no collection. For those a remote judge is refused unless the operator sets `verify.judge.allow_without_collection`, which is off by default.
 
+**Same machine.** Only the resolved address decides. The host name is resolved, every address it gives must be a loopback address (`127.0.0.0/8` or `::1`), and the connection goes to the address that was checked. The config flag `local` cannot override this. `host.docker.internal` does not count, so a judge on the host of a Docker container needs `remote_allowed` and consent like any remote one. A request to a loopback judge never uses a proxy. A program on the same machine that itself forwards the text cannot be detected, and the setup page says so.
+
 The policy, consent and no-LLM switch travel together as one `JudgePermit` value. The judge cannot be called without one, and only one function can create it. A forgotten check then fails to compile instead of leaking.
 
 ### 2. What is sent
 
-One request per claim, containing only:
+The checker works sentence by sentence, and so does the judge: one request per sentence. The band is compared with that sentence's own local score. The request contains only:
 
 - the fixed instructions,
-- the claim, and the question where the claim cannot be read without it,
+- the sentence, and the question where the sentence cannot be read without it,
 - the cited passages, up to 12,000 characters.
 
-Never sent: document titles, file paths, URLs, collection or user names, trace ids, other claims, local scores or labels.
+Never sent: document titles, file paths, URLs, collection or user names, trace ids, other sentences of the claim, local scores or labels.
 
 If the passages are longer than the limit, those the local checker scores highest go first. The answer "not supported" is then turned into `uncertain`, because the judge did not see everything. In the dev set about 5% of documents are longer than 8,648 characters.
 
-Claims decided without a model, such as exact quotes, are never sent. Claims outside the band are never sent.
+Three kinds of sentence are never sent: those decided without a model, such as exact quotes; those outside the band; and those a local rule already refuses (section 4), because the judge could not change the result.
+
+The sentence results are combined by the product's existing rule (`status` in `crates/lumen-verify/src/check.rs`). Sentences that cannot be checked, or are in an unsupported language, are left out. The claim is supported only if every remaining sentence is supported. If none remains, it is `uncertain`.
 
 ### 3. Redaction before sending
 
-Claim, question and passages are redacted together with `rules-2`, plus the user's own hidden terms. If a text cannot be checked by the rules, the claim is not sent.
+A judge on the same machine (section 1) gets the original text, since nothing leaves the machine. A judge anywhere else always gets redacted text, and this cannot be switched off. The scored test uses the same two settings. The rest of this section is about a judge that is not on the same machine.
+
+The sentence, question and passages are redacted together with `rules-2`, plus the user's own hidden terms. If a text cannot be checked by the rules, the sentence is not sent.
 
 **Numbered markers.** Today every email becomes `[EMAIL]`. If a claim names one address and the source another, both look the same and the judge would answer "supported". For the judge, equal values get the same number and different values different ones: `[EMAIL-1]`, `[EMAIL-2]`. The table that links markers to values never leaves the machine. In addition, a masked value in the claim that is not among the masked values of the sent passages can never end as `supported`.
 
 **What redaction does not do.** `rules-2` finds names only next to cues such as "patient:". Other names, and facts that identify someone, can remain. Stage 3 tested name taggers and none passed. The consent screen says this in plain words and shows the exact text. A user who cannot accept it should use a judge on their own machine.
 
-Ordinary numbers and dates are not masked, so the judge can check them. Redaction of a judge on the same machine is off by default, since nothing leaves it.
+Ordinary numbers and dates are not masked, so the judge can check them.
 
 ### 4. What comes back
 
@@ -102,12 +112,22 @@ Ordinary numbers and dates are not masked, so the judge can check them. Redactio
 | `unsupported` | not supported; `uncertain` if passages were cut |
 | `uncertain`, or anything that does not match the format | uncertain |
 
-- The quote is compared with the redacted text that was sent, after the same character clean-up and with runs of spaces joined. It is then mapped back and highlighted in the original.
-- The local typed check for numbers, dates and negation still runs on the original text and still overrules. The judge can never release a claim that this check rejects.
+- The quote is compared with the text that was sent, redacted or not, after the same character clean-up and with runs of spaces joined. It is then mapped back and highlighted in the original.
+- Every local rule still overrules the judge, on the original text:
+
+  | Rule | Refuses when | Code |
+  | --- | --- | --- |
+  | Conflict with the cited text | a number conflicts, or one side is negated and the other is not | `contradiction_cited` |
+  | Word-swap guard | an entity or a number was swapped, or a negation flipped | `guard` |
+  | Missing words guard | an entity or number of the sentence is not in the supporting text | `unmatched` |
+  | Typed check | a number or unit differs; date, version, identifier and entity only where they are configured | `typed::apply` |
+  | Stale evidence | the source changed after it was read | `mark_stale` |
+
+- The rules act twice. A sentence that one of them refuses in the local result is not sent. When the judge says `supported`, they run again on the passage that holds its quote, and a refusal there stands. Some rules run only on a supported result, so for low local scores the second time is the first real test.
 - `uncertain` is never released as supported.
 - The model's stated confidence is not shown as a probability. Research finds such values too high and weak at separating right from wrong (Xiong et al.). It is only compared with a cut fitted on dev-A.
 
-Passages are marked as data, and instructions inside them are to be ignored. That alone is not protection, so the quote rule and the typed check stay in force, and the prereg measures planted instructions.
+Passages are marked as data, and instructions inside them are to be ignored. That alone is not protection, so the quote rule and the local rules stay in force, and the prereg measures planted instructions.
 
 ### 5. When something goes wrong
 
@@ -130,23 +150,24 @@ The local result is stored next to the outcome, so the user can see what it was.
 - Limits per run and per month, both required for a remote judge. The money spent is stored in the database, so a restart does not reset it.
 - Before each call the worst case is reserved: one token per byte of input, plus the maximum output, thinking tokens included. After the call the reservation is replaced by the real usage. A call that does not fit is not made.
 - A dry run gives the number of claims and the cost before anything is sent.
-- Answers are cached on disk by a hash of judge, prompt version, redaction version, claim and passages in order. The cache holds the verdict, confidence and quote position, not the text. Failures are not cached.
+- Answers are cached on disk by a hash of collection, judge, prompt version, redaction version, question, sentence and passages in order. A check outside any collection uses its own fixed value for the collection. The cache holds the verdict, confidence, quote position, and the ids of the traces that used the entry, not the text. Failures are not cached.
 - Calls run in parallel, 4 at a time by default. Batch interfaces cost half at Google but take too long for an answer someone is waiting for. They suit benchmarks only.
 
-Cost per 1,000 checked claims with 48% sent, 1,160 input and 120 output tokens each (estimate, thinking tokens excluded; prices from the vendor's page on 2026-12-22):
+Cost per 1,000 checked claims with 48% sent and 1.07 calls per claim sent, 1,160 input and 120 output tokens each (estimate, thinking tokens excluded; prices from the vendor's page on 2026-12-22):
 
 | Model | USD |
 | --- | --- |
-| gemini-3.8-flash | 0.63, and 1.27 from 2027-01-01 |
-| gemini-4-hydrogen | 1.27 |
-| gemini-4-carbon | 3.38 |
+| gemini-3.8-flash | 0.68, and 1.35 from 2027-01-01 |
+| gemini-4-hydrogen | 1.35 |
+| gemini-4-carbon | 3.60 |
 
 ### 7. What the user sees and can undo
 
 - **Before:** a preview of the exact request for a real claim of the collection, with counts of what was masked, the address, the model, the vendor's terms link and the estimated cost.
 - **During:** each judged claim says "checked by <model> at <host>", with the local score, the verdict, the highlighted quote and the cost.
 - **Afterwards:** a send log per collection: time, host, model, size, masked counts, cost and outcome. It holds hashes, not text.
-- **Undo:** one switch stops new calls at once. A second action deletes the stored verdicts, cache entries and judge labels of the collection, and later checks are local. Text that was sent cannot be called back. The screen says so and names the vendor's retention period.
+- **Undo:** one switch stops new calls at once. A second action deletes the stored verdicts, quotes, cache entries and judge labels of the collection, and later checks are local. Text that was sent cannot be called back. The screen says so and names the vendor's retention period.
+- **Deleting a trace or a collection** removes its verdicts, quotes, cache entries and judge labels in the same step. A cache entry that several traces used goes with the first of them, and the judge is asked again if it is needed.
 
 ### 8. Trace and certificate
 
@@ -174,7 +195,7 @@ The code path is the same everywhere. Only the address changes.
 | Machine | Judge | Data leaves the machine |
 | --- | --- | --- |
 | Laptop with 6 GB | none by default, or a hosted one | only with a hosted judge |
-| 16 GB, no GPU | Qwen3-8B Q4_K_M, a 5.03 GB file, through `llama-server` or Ollama. Slow: one to two minutes per claim is assumed, not measured. For batch work | no |
+| 16 GB, no GPU | Qwen3-8B Q4_K_M, a 5.03 GB file, through `llama-server` or Ollama. Slow: one to two minutes per call is assumed, not measured. For batch work | no |
 | GPU with 8 GB or more | the same model | no |
 | 32 GB or more | Decido-1 26B-A4B, 26.9 GB at Q8; or a larger model | no |
 | Server on the local network | any | yes, to that server, so it needs `remote_allowed` |
@@ -204,8 +225,8 @@ Vendor data terms, read on 2026-12-22 and not reviewed by a lawyer:
 
 ## Build order after the go
 
-1. **Safety fixes:** policy, no-LLM switch and `JudgePermit` for every place that loads a checker (answers, `/v1/verify`, consolidation, reranking, promotion, shadow, certification, command line, proxy); no redirects; error text; the two book pages.
-2. **Judge call:** new request and answer format, numbered markers, quote rule, `uncertain` as its own outcome, price table, spend ledger, disk cache.
+1. **Safety fixes:** policy, no-LLM switch and `JudgePermit` for every place that loads a checker (answers, `/v1/verify`, consolidation, reranking, promotion, shadow, certification, command line, proxy); no redirects; no proxy for a loopback judge; the resolved address as the only test for "same machine"; error text; the two book pages.
+2. **Judge call:** new request and answer format, one request per sentence, local rules before and after, numbered markers, quote rule, `uncertain` as its own outcome, price table, spend ledger, disk cache and its deletion.
 3. **Second look:** `judge` assurance, band and cut per judge, trace and certificate fields.
 4. **Measuring tool:** an OpenAI-format transport on loopback for `judge_tier.py`, the new prompt, and the free-runner workflow. Then the scored run.
 5. **Screens:** setup, preview, consent, send log, switch and delete.
@@ -216,7 +237,12 @@ Steps 2 and 3 touch release-risk files. They need their own preregistered `relea
 ### Tests that must pass
 
 - A listener counts connections. With `local_only`, `no_llm`, `LUMEN_NO_LLM`, missing consent or stale consent, the count is 0 on every path in step 1.
-- Planted emails, phone numbers, keys, card numbers and hidden terms never appear in the bytes received by the listener.
+- With `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` pointing at a second listener, a loopback judge gets the request and the second listener gets none.
+- With `local: true` in the config, a judge at a non-loopback address gets nothing under `local_only`. The same holds for `host.docker.internal`, for a name that resolves to a loopback and another address, and for a name whose address changes between check and connection.
+- A redirect from the judge to a second listener reaches nothing there.
+- A sentence refused by each local rule in the table of section 4 causes no request, and a judge's `supported` on a passage where the rule refuses is not released.
+- After a trace is deleted, and after a collection is deleted, no verdict, quote, cache entry or judge label of it is left. An equal sentence in another collection causes a new request.
+- Planted emails, phone numbers, keys, card numbers and hidden terms never appear in the bytes received by the listener of a judge that is not on the same machine.
 - Each row of the two outcome tables above, with a fake server.
 - Spend never passes the limit with 16 parallel calls and a restart in the middle.
 - With the judge off, verdicts, cuts and stored traces are byte-identical to `main`.
@@ -225,12 +251,13 @@ Steps 2 and 3 touch release-risk files. They need their own preregistered `relea
 
 - The plan calls the judge "one more `Verifier`". That interface returns one number per passage and cannot carry a quote or say "failed". The judge gets its own method next to it, used only for the second look.
 - The plan asks for a verbatim quote for every verdict. A claim the source never mentions has nothing to quote, so the quote is required only for `supported`.
-- The plan speaks of a remote judge. A judge on the same machine uses the same path, because it is the only form that works under `local_only`.
+- **`local_only` can send to a judge.** The plan's bar says that `no_llm` and `local_only` send nothing. Here a loopback judge is allowed under `local_only`, because nothing leaves the machine. This departs from the bar and does not meet it as written. The coordinating session accepted it on 2026-12-22, on the condition that only the resolved loopback address counts (problems 7 and 8, with their tests), and reports it to the owner. `no_llm` still sends nothing.
+- **Parallel calls instead of batching.** The plan asks for batching. Calls run in parallel, because batch interfaces answer too late for someone who is waiting. Accepted on 2026-12-22 by the coordinating session.
 
 ## What only the owner can provide
 
 1. A paid key. `JUDGE_API_KEY` is stored in the repository secrets since 2026-12-13; whether its project is on paid billing is not known here and must be confirmed. The spending cap in the vendor's console is still open in `docs/HUMAN-TASKS.md`.
-2. A budget. Suggested: USD 60 for dev, and USD 100 for the test split, to be released only if dev passes.
+2. A budget. Suggested: USD 110 for dev with the safety floors, and USD 110 for the test split, to be released only if dev passes. The earlier figure of USD 60 left out the floors (see the prereg, Part H).
 3. Approval of the three-model shortlist.
 4. A legal look at vendor terms before the feature is advertised to companies.
 
