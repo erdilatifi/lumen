@@ -248,6 +248,19 @@ impl LlmClient {
         }
     }
 
+    pub async fn judge_may_read(&self, policy: LlmPolicy) -> Result<()> {
+        if self.no_llm || policy == LlmPolicy::NoLlm {
+            return Err(Error::Policy(
+                "the policy is no_llm (the collection's, or LUMEN_NO_LLM), so no LLM may read this text"
+                    .into(),
+            ));
+        }
+        for provider in &self.providers {
+            provider.route(policy).await?;
+        }
+        Ok(())
+    }
+
     pub fn generation_allowed(&self, policy: LlmPolicy) -> bool {
         !self.no_llm && policy != LlmPolicy::NoLlm
     }

@@ -1708,6 +1708,87 @@ async fn recorded_engine(
     (engine, seen)
 }
 
+async fn judge_checked_engine(
+    dir: &std::path::Path,
+    judge_url: &str,
+    no_llm: bool,
+    policy: LlmPolicy,
+) -> Arc<Engine> {
+    let backend = dir.join("models").join("backends").join("recording-judge");
+    std::fs::create_dir_all(&backend).unwrap();
+    let record = json!({
+        "name": "recording-judge",
+        "provider": { "name": "judge", "base_url": judge_url, "model": "m", "timeout_secs": 2 }
+    });
+    std::fs::write(backend.join("judge.json"), record.to_string()).unwrap();
+    let options = MockOptions {
+        reply: Some("A Rust value never has two owners. [S1]".into()),
+        ..MockOptions::default()
+    };
+    let engine = build_engine(dir, options, |c| {
+        c.no_llm = no_llm;
+        c.verify_open = true;
+        c.pipeline.verify.model = "recording-judge".into();
+    })
+    .await;
+    let docs = engine.store.collection("docs").unwrap().unwrap();
+    engine.store.set_policy(&docs.id, policy).unwrap();
+    engine
+}
+
+#[tokio::test]
+async fn a_judge_checker_reads_nothing_when_no_llm_may() {
+    for (no_llm, policy) in [
+        (false, LlmPolicy::NoLlm),
+        (true, LlmPolicy::LocalOnly),
+        (true, LlmPolicy::RemoteAllowed),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (url, seen) = recording_llm().await;
+        let engine = judge_checked_engine(dir.path(), &url, no_llm, policy).await;
+        failed_answer(&engine).await;
+        if no_llm {
+            let (status, problem) = verify_as(&engine, None).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{problem}");
+            assert_eq!(problem["type"], "/problems/verify/backend-failed");
+        }
+        assert_eq!(
+            seen.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "{no_llm} {policy:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_judge_checker_follows_the_collection_policy() {
+    for policy in [LlmPolicy::LocalOnly, LlmPolicy::RemoteAllowed] {
+        let dir = tempfile::tempdir().unwrap();
+        let (url, seen) = recording_llm().await;
+        let engine = judge_checked_engine(dir.path(), &url, false, policy).await;
+        failed_answer(&engine).await;
+        assert!(
+            seen.load(std::sync::atomic::Ordering::SeqCst) > 0,
+            "{policy:?}"
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let engine = judge_checked_engine(
+        dir.path(),
+        "http://192.0.2.7:9/v1",
+        false,
+        LlmPolicy::LocalOnly,
+    )
+    .await;
+    assert!(matches!(
+        engine
+            .verifier("recording-judge", LlmPolicy::LocalOnly)
+            .await,
+        Err(lumen_core::Error::Policy(_))
+    ));
+    failed_answer(&engine).await;
+}
+
 async fn generator_of(engine: &Arc<Engine>, query: Value) -> (String, String) {
     let (status, events) = call_json(engine, "POST", "/v1/query", Some(query)).await;
     assert_eq!(status, StatusCode::OK, "{events}");
@@ -3451,6 +3532,11 @@ async fn a_checker_that_does_not_load_is_not_replaced_by_the_lexical_one() {
         c.pipeline.verify.model = "no-such-verifier".into();
     })
     .await;
-    assert!(engine.verifier("no-such-verifier").await.is_err());
+    assert!(
+        engine
+            .verifier("no-such-verifier", LlmPolicy::LocalOnly)
+            .await
+            .is_err()
+    );
     failed_answer(&engine).await;
 }

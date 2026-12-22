@@ -8,7 +8,8 @@ use lumen_certify::{
     Binding, CertificateFile, CertifyError, Enforcer, Monitor, OnAlarm, Watch, release_exact,
 };
 use lumen_core::config::CascadeConfig;
-use lumen_core::traits::Verifier;
+use lumen_core::traits::{Verifier, under};
+use lumen_core::types::LlmPolicy;
 use lumen_models::{Hardware, ModelsError};
 use lumen_verify::typed::Glossary;
 use lumen_verify::{
@@ -135,9 +136,10 @@ pub async fn run(
     models_dir: &Path,
     glossary: Arc<Glossary>,
     cascade: CascadeConfig,
+    policy: LlmPolicy,
 ) -> Result<u8> {
     if args.stdio {
-        return stdio(&args, verifier_id, models_dir, glossary, cascade).await;
+        return stdio(&args, verifier_id, models_dir, glossary, cascade, policy).await;
     }
     let human = args.answer.is_some() && !args.json;
     let (requests, rules) = match prepare(&args) {
@@ -163,15 +165,15 @@ pub async fn run(
     let checker = if certificate.is_none() && requests.iter().all(Request::is_exact) {
         None
     } else {
-        match open(verifier_id, models_dir).await {
+        match open(verifier_id, models_dir, policy).await {
             Ok((verifier, sha256)) => Some(Checker {
                 glossary,
-                escalation: Some(escalation(cascade, models_dir)),
+                escalation: Some(escalation(cascade, models_dir, policy)),
                 ..Checker::new(verifier, sha256)
             }),
             Err(e) => {
                 eprintln!("error: {e}");
-                return Ok(MODEL_MISSING);
+                return Ok(refusal(&e).unwrap_or(MODEL_MISSING));
             }
         }
     };
@@ -247,6 +249,7 @@ async fn stdio(
     models_dir: &Path,
     glossary: Arc<Glossary>,
     cascade: CascadeConfig,
+    policy: LlmPolicy,
 ) -> Result<u8> {
     let mut sidecar = Sidecar {
         args,
@@ -254,6 +257,7 @@ async fn stdio(
         models_dir,
         glossary,
         cascade,
+        policy,
         checker: None,
     };
     let mut stdout = std::io::stdout();
@@ -284,6 +288,7 @@ struct Sidecar<'a> {
     models_dir: &'a Path,
     glossary: Arc<Glossary>,
     cascade: CascadeConfig,
+    policy: LlmPolicy,
     checker: Option<Arc<Checker>>,
 }
 
@@ -323,12 +328,16 @@ impl Sidecar<'_> {
         if let Some(checker) = &self.checker {
             return Ok(checker.clone());
         }
-        let (verifier, sha256) = open(self.verifier_id, self.models_dir)
+        let (verifier, sha256) = open(self.verifier_id, self.models_dir, self.policy)
             .await
-            .map_err(|e| ("verify/backend-unavailable", e.to_string()))?;
+            .map_err(|e| (e.kind(), e.to_string()))?;
         let checker = Arc::new(Checker {
             glossary: self.glossary.clone(),
-            escalation: Some(escalation(self.cascade.clone(), self.models_dir)),
+            escalation: Some(escalation(
+                self.cascade.clone(),
+                self.models_dir,
+                self.policy,
+            )),
             ..Checker::new(verifier, sha256)
         });
         self.checker = Some(checker.clone());
@@ -386,13 +395,25 @@ pub fn certificate_refusal(e: &CertifyError) -> u8 {
     CERTIFICATE_REFUSED
 }
 
-pub(crate) fn escalation(cascade: CascadeConfig, models_dir: &Path) -> Escalation {
+pub(crate) fn policy(no_llm: bool) -> LlmPolicy {
+    if no_llm {
+        LlmPolicy::NoLlm
+    } else {
+        LlmPolicy::RemoteAllowed
+    }
+}
+
+pub(crate) fn escalation(
+    cascade: CascadeConfig,
+    models_dir: &Path,
+    policy: LlmPolicy,
+) -> Escalation {
     let handle = tokio::runtime::Handle::current();
     let root = models_dir.to_path_buf();
     let id = cascade.model.clone();
     let load = move || {
         let started = Instant::now();
-        let loaded = handle.block_on(load_escalation(&id, &root))?;
+        let loaded = handle.block_on(load_escalation(&id, &root, policy))?;
         eprintln!(
             "verify: loaded {id} in {:.0} ms",
             started.elapsed().as_secs_f64() * 1000.0
@@ -406,28 +427,41 @@ pub(crate) fn escalation(cascade: CascadeConfig, models_dir: &Path) -> Escalatio
     }
 }
 
-async fn load_escalation(id: &str, root: &Path) -> Result<Loaded, VerifyError> {
+async fn load_escalation(id: &str, root: &Path, policy: LlmPolicy) -> Result<Loaded, VerifyError> {
     lumen_models::admit_verifier(id, root, &Hardware::detect()).map_err(|e| match e {
         ModelsError::DoesNotFit { .. } => VerifyError::DoesNotFit(e.to_string()),
         ModelsError::Weights { .. } => {
             VerifyError::Unavailable(format!("{e}; run `lumen pull {id}`"))
         }
     })?;
-    lumen_models::open_verifier(id, root).await.map_err(|e| {
-        VerifyError::Unavailable(format!(
-            "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
-        ))
-    })
+    open_bound(id, root, policy).await
 }
 
 pub(crate) async fn open(
     id: &str,
     models_dir: &Path,
-) -> Result<(Arc<dyn Verifier>, Option<String>)> {
-    lumen_models::verifier_weights(id, models_dir)?;
-    lumen_models::open_verifier(id, models_dir)
+    policy: LlmPolicy,
+) -> Result<(Arc<dyn Verifier>, Option<String>), VerifyError> {
+    lumen_models::verifier_weights(id, models_dir)
+        .map_err(|e| VerifyError::Unavailable(e.to_string()))?;
+    open_bound(id, models_dir, policy).await
+}
+
+async fn open_bound(
+    id: &str,
+    models_dir: &Path,
+    policy: LlmPolicy,
+) -> Result<(Arc<dyn Verifier>, Option<String>), VerifyError> {
+    let (verifier, sha256) = lumen_models::open_verifier(id, models_dir)
         .await
-        .map_err(|e| anyhow::anyhow!("verifier '{id}' cannot load ({e}); run `lumen pull {id}`"))
+        .map_err(|e| {
+            VerifyError::Unavailable(format!(
+                "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+            ))
+        })?;
+    let verifier = under(verifier, policy)
+        .map_err(|e| VerifyError::Failed(format!("verifier '{id}': {e}")))?;
+    Ok((verifier, sha256))
 }
 
 fn prepare(args: &Args) -> Result<(Vec<Request>, Vec<Rule>), InputError> {

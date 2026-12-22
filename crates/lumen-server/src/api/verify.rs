@@ -6,6 +6,8 @@ use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_certify::{CertifyError, OnAlarm, release_exact};
+use lumen_core::Error;
+use lumen_core::types::LlmPolicy;
 use lumen_verify::check::check_exact;
 use lumen_verify::request::parse;
 use lumen_verify::{Checker, Escalation, Lazy, Limits, Report, VerifyError};
@@ -54,7 +56,7 @@ pub fn escalation(e: &Arc<Engine>) -> Escalation {
     let engine = e.clone();
     let handle = tokio::runtime::Handle::current();
     let id = cascade.model.clone();
-    let load = move || handle.block_on(engine.escalation_verifier(&id));
+    let load = move || handle.block_on(engine.escalation_verifier(&id, LlmPolicy::RemoteAllowed));
     Escalation {
         verifier: Arc::new(Lazy::new(cascade.model, load)),
         low: cascade.low,
@@ -104,13 +106,21 @@ pub async fn verify(
         None
     } else {
         let id = e.served_verifier(&e.config.pipeline.verify.model).await;
-        let (verifier, sha256) = e.strict_verifier(&id).await.map_err(|err| {
-            problem(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "verify/model-unavailable",
-                format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
-            )
-        })?;
+        let (verifier, sha256) = e
+            .strict_verifier(&id, LlmPolicy::RemoteAllowed)
+            .await
+            .map_err(|err| match err {
+                Error::Policy(_) => problem(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "verify/backend-failed",
+                    format!("verifier '{id}': {err}"),
+                ),
+                _ => problem(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "verify/model-unavailable",
+                    format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
+                ),
+            })?;
         let mut checker = Checker::new(verifier, sha256);
         checker.glossary = e.config.glossary.clone();
         checker.escalation = Some(escalation(&e));

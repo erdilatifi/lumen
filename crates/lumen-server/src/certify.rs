@@ -8,6 +8,7 @@ use lumen_certify::{
     Binding, CertificateFile, CertifyError, Enforcer, Monitor, OnAlarm, RECORD_FORMAT, RecordLine,
     RunDir, Watch, rfc3339,
 };
+use lumen_core::types::LlmPolicy;
 use lumen_verify::{Checker, Report, Request};
 use thiserror::Error;
 
@@ -176,7 +177,7 @@ async fn enforcer(engine: &Arc<Engine>, file: CertificateFile) -> Result<Enforce
     let config = &engine.config;
     let id = config.pipeline.verify.model.clone();
     let (verifier, sha256) = engine
-        .strict_verifier(&id)
+        .strict_verifier(&id, LlmPolicy::RemoteAllowed)
         .await
         .map_err(|e| MountError::Verifier(id.clone(), e.to_string()))?;
     let mut checker = Checker::new(verifier, sha256);

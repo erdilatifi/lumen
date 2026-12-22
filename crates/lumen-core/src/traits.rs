@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use crate::Result;
-use crate::types::{ChunkDraft, SourceDoc};
+use crate::types::{ChunkDraft, LlmPolicy, SourceDoc};
 
 pub trait Chunker: Send + Sync {
     fn signature(&self) -> String;
@@ -37,6 +39,14 @@ pub trait Verifier: Send + Sync {
     fn tuning(&self) -> Option<Tuning> {
         None
     }
+
+    fn under(&self, _policy: LlmPolicy) -> Result<Option<Arc<dyn Verifier>>> {
+        Ok(None)
+    }
+}
+
+pub fn under(verifier: Arc<dyn Verifier>, policy: LlmPolicy) -> Result<Arc<dyn Verifier>> {
+    Ok(verifier.under(policy)?.unwrap_or(verifier))
 }
 
 #[derive(Debug, Clone, PartialEq)]

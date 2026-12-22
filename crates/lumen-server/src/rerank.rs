@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::pack::{PackItem, Source, pack_with};
-use lumen_core::traits::Verifier;
 use lumen_core::types::Hit;
 use lumen_core::types::{Chunk, Verdict};
 use lumen_core::{Error, Result, now_ms};
@@ -265,7 +264,7 @@ fn repacked(
 
 struct Judge {
     engine: Arc<Engine>,
-    verifier: Arc<dyn Verifier>,
+    model: String,
 }
 
 impl Judge {
@@ -273,10 +272,9 @@ impl Judge {
         let model = engine
             .served_verifier(&engine.config.pipeline.verify.model)
             .await;
-        let (verifier, _) = engine.strict_verifier(&model).await?;
         Ok(Self {
             engine: engine.clone(),
-            verifier,
+            model,
         })
     }
 
@@ -285,9 +283,17 @@ impl Judge {
         trace: &TraceRecord,
         claim: &str,
         sources: Vec<Source>,
-    ) -> Result<bool> {
+    ) -> Result<Option<bool>> {
+        let policy = self
+            .engine
+            .collection_policy(trace.collection_id.as_deref())?;
+        let verifier = match self.engine.strict_verifier(&self.model, policy).await {
+            Ok((verifier, _)) => verifier,
+            Err(Error::Policy(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
         if sources.is_empty() {
-            return Ok(false);
+            return Ok(Some(false));
         }
         let chunks: HashMap<String, Chunk> = trace
             .hits
@@ -301,7 +307,7 @@ impl Judge {
             .acquire_owned()
             .await
             .map_err(|e| Error::Storage(e.to_string()))?;
-        let (verifier, glossary) = (self.verifier.clone(), self.engine.config.glossary.clone());
+        let glossary = self.engine.config.glossary.clone();
         let (question, claim) = (trace.query.clone(), claim.to_string());
         let checked = tokio::task::spawn_blocking(move || {
             let _permit = permit;
@@ -324,7 +330,7 @@ impl Judge {
         })
         .await
         .map_err(|e| Error::Storage(e.to_string()))??;
-        Ok(checked.verdict == Verdict::Supported)
+        Ok(Some(checked.verdict == Verdict::Supported))
     }
 
     async fn release(
@@ -342,9 +348,7 @@ impl Judge {
             return Ok(None);
         }
         let sources = repacked(&trace, &shown, weights, pipeline);
-        Ok(Some(
-            self.supported(&trace, &claim.claim_text, sources).await?,
-        ))
+        self.supported(&trace, &claim.claim_text, sources).await
     }
 }
 
