@@ -18,7 +18,7 @@ export function ShareCard({
   item: ShareItem;
   agreed: boolean;
   busy: boolean;
-  onConsent: (hash: string, redact: string[]) => void;
+  onConsent: (hash: string, redact: string[]) => Promise<unknown>;
   onWithdraw: () => void;
 }) {
   const [shown, setShown] = useState(item);
@@ -38,7 +38,12 @@ export function ShareCard({
     preview.mutate([...shown.redact, next]);
     setTerm("");
   };
+  const share = () => {
+    const terms = shown.redact;
+    onConsent(shown.content_hash, terms).catch(() => preview.mutate(terms));
+  };
   const found = Object.entries(shown.found);
+  const rulesOnly = !shown.redactor.includes("+");
   return (
     <article className="space-y-3 border border-line p-4" aria-label={`Claim ${item.claim_id.slice(0, 8)}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -55,8 +60,14 @@ export function ShareCard({
       <dl className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted">
         <div>model {shown.model}</div>
         <div>reviewers {shown.reliability}</div>
+        <div>redactor {shown.redactor}</div>
         <div>{found.length === 0 ? "no automatic redactions" : found.map(([kind, n]) => `${kind} ${n}`).join(", ")}</div>
       </dl>
+      {rulesOnly && !shown.blocked && (
+        <p className="border border-line p-3 text-sm">
+          Redacted by rules only, without a name model. Names of people may be missed. Read the text and redact any that remain before you share it.
+        </p>
+      )}
       {shown.blocked ? (
         <p className="text-sm">This claim cannot be shared: {shown.blocked}.</p>
       ) : (
@@ -106,7 +117,7 @@ export function ShareCard({
       )}
       <div className="flex flex-wrap gap-2">
         {!shown.blocked && (
-          <Button onClick={() => onConsent(shown.content_hash, shown.redact)} disabled={!agreed || busy || preview.isPending || shown.state === "shared"}>
+          <Button onClick={share} disabled={!agreed || busy || preview.isPending || shown.state === "shared"}>
             Share this claim
           </Button>
         )}

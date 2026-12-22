@@ -35,6 +35,7 @@ pub struct ShareItem {
     pub label: String,
     pub model: String,
     pub reliability: String,
+    pub redactor: String,
     pub found: BTreeMap<String, usize>,
     pub possible_names: Vec<String>,
     pub redact: Vec<String>,
@@ -99,6 +100,7 @@ fn item(a: Assessment, labeller: &str) -> ShareItem {
         label: a.label.to_string(),
         model: a.model,
         reliability: a.reliability.to_string(),
+        redactor: a.redactor.to_string(),
         found: a.found,
         possible_names: a.names,
         redact: a.terms,
@@ -201,7 +203,7 @@ pub async fn share_preview(
 #[utoipa::path(put, path = "/v1/claims/{id}/consent", params(("id" = String, Path)), request_body = ShareConsentBody,
     responses((status = 200, description = "consent is recorded for exactly the previewed text", body = ShareItem),
         (status = 404, description = "no claim this caller reviewed", body = super::error::Problem),
-        (status = 409, description = "the text changed since the preview, the licence is not the current one, or the claim may not be shared", body = super::error::Problem)))]
+        (status = 409, description = "the text, the label or the redactor changed since the preview, the licence is not the current one, or the claim may not be shared", body = super::error::Problem)))]
 pub async fn share_consent(
     State(e): S,
     Extension(caller): C,

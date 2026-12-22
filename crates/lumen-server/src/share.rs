@@ -327,7 +327,9 @@ impl Rejection {
             Self::Unconsented => {
                 "not every reviewer of this claim has consented under the current licence"
             }
-            Self::StaleConsent => "the text or label changed since consent; preview it again",
+            Self::StaleConsent => {
+                "the text, the label or the redactor changed since it was previewed; preview it again"
+            }
             Self::ForbiddenSource => "comes from a source whose terms forbid training",
             Self::EvalSet => "matches an evaluation set",
             Self::BlockedCollection => "its collection is blocked from sharing",
@@ -359,6 +361,7 @@ pub struct Assessment {
     pub posterior: f64,
     pub reliability: &'static str,
     pub model: String,
+    pub redactor: &'static str,
     pub found: BTreeMap<String, usize>,
     pub names: Vec<String>,
     pub terms: Vec<String>,
@@ -483,7 +486,8 @@ pub fn assess(
     shown.extend(evidence.iter().map(String::as_str));
     let names = possible_names(&shown);
     let label = three_way(trusted.is_some_and(|t| t.supported), &votes);
-    let mut parts = vec![Redactor.version(), label, text.as_str()];
+    let redactor = Redactor.version();
+    let mut parts = vec![redactor, label, text.as_str()];
     parts.extend(evidence.iter().map(String::as_str));
     let content_hash = digest(&parts);
 
@@ -535,6 +539,7 @@ pub fn assess(
         posterior: trusted.map_or(0.0, |t| t.posterior),
         reliability: bucket(&votes),
         model: claim.model_id.clone(),
+        redactor,
         found,
         names,
         terms,
