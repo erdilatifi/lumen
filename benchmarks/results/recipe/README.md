@@ -44,3 +44,29 @@ So the ties are not a coarse metric or a wrong target. With perfect labels and f
 ### Rerun result
 
 Run 49906284941 at 4b66eb4, with nothing changed but the fix. H8 still fails: mean labels saved 0.0, 95% interval [0.0, 0.0], 55 cells, all met before any label, none censored, area difference 0.0. Every fold winner (11 folds and the shipping search) and every domain elite is the shipped recipe (κ 10, τ 0.95, re-review 0.2, η 0.005, audit 0.02), and no guard spent a holdout query, because no candidate beat the shipped recipe on training fitness. The same job recomputed `headroom.json` and it matched the committed file byte for byte.
+
+## Gate G-R1, headroom of the adapter score: fail
+
+Preregistration: `docs/prereg/2026-12-22-recipe-headroom-6b.md`. `lumen-lab recipe gate` reads the item file of the Stage 7b scored run 50932636902 (`benchmarks/results/learnsim/linux-s7b/items.jsonl`, hypothesis `h2`) and writes `gate-6b.json`. It reads no model and draws no seed. The script was committed at 0859290 before the one computation.
+
+One acceptance cut on the trained head's score, fitted with the true labels of one half of a subset's eval claims, is read on the other half. The gain is BAcc at that cut minus BAcc of the recorded verdicts, in points, as the mean of the two folds and then of seeds 0 to 4. The bar is a gain above 1.0 point in at least 3 of 11 subsets.
+
+**0 of 11 subsets are above the margin, so the gate fails.** No subset has a gain above zero.
+
+| Subset | Gain | Hindsight gain |
+|---|---|---|
+| AggreFact-CNN | -2.85 | +1.03 |
+| AggreFact-XSum | -1.49 | +0.48 |
+| ClaimVerify | -0.36 | +0.01 |
+| ExpertQA | -0.73 | +1.93 |
+| FactCheck-GPT | -0.49 | 0.00 |
+| Lfqa | -0.46 | +0.06 |
+| RAGTruth | -0.83 | +0.12 |
+| Reveal | -1.67 | 0.00 |
+| TofuEval-MediaS | -0.87 | +0.78 |
+| TofuEval-MeetB | -0.76 | +0.67 |
+| Wice | 0.00 | +0.19 |
+
+The hindsight gain is the best cut chosen on the eval claims themselves, which no learner can know. It has no bar. It is above 1.0 point in 2 of 11 subsets.
+
+What the preregistered rule decides: the recipe-search loss is final for this data, and neither an H8-L3 run nor a search redesign is started. It is a decision rule, not a proof that no recipe could pass. Each fold fits its cut on about half of a subset's eval claims, so the fitted cut is noisy, and a small true gain could be missed.
