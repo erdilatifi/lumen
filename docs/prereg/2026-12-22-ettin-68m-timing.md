@@ -4,9 +4,11 @@
 
 | Commit | Time (UTC+1) | What it fixed |
 |---|---|---|
-| `93b50d2ce5e63e95aa65944b78752654e20a9d95` | 2026-12-22 11:37:51 | first version of the rule, with 5 threads |
-| `7a88ad4` | 2026-12-22 11:41:49 | 2 threads in place of 5; one extra pass at 5 threads that cannot decide; after a miss, "This model is not tested again" became "Any later use of this model needs the owner's decision" |
-| `354fdd1` | 2026-12-22 11:57:34 | the version below, with the tokenizer, labels, software versions and output folder pinned |
+| `93b50d2ce5e63e95aa65944b78752654e20a9d95` | 2026-12-22 11:37:51 | First version of the rule, with 5 threads. |
+| `bb6504a` | 2026-12-22 11:38:00 | The limit in clearer words: "At most 400 passes" became "A median of 400 ms or less meets the limit". Same limit. |
+| `7a88ad4` | 2026-12-22 11:41:49 | 2 threads in place of 5. One extra pass at 5 threads that cannot decide. "A run that was stopped can continue later; the passes already started still count" is new. Whether a pass is valid is decided "before it computes or saves a time", in place of "without reading the times", and no time is shown during the run. After a miss, "This model is not tested again" became "Any later use of this model needs the owner's decision". |
+| `8ea80a9` | 2026-12-22 11:44:10 | The program is the one "at the last commit before the timing, which is named beside the result", in place of "at the commit that adds this file". |
+| `354fdd1` | 2026-12-22 11:57:34 | The version below. The tokenizer, the labels and the output folder are pinned, and the program refuses other software versions. New: the run uses one checkout only, and everything in the output folder is committed. |
 
 One start at `8ea80a9` was stopped while it waited for a quiet machine. No pass had started, so it used no attempt and gave no figure.
 
@@ -25,7 +27,18 @@ This rule changes a check after its results are known. Both timings and the earl
 
 **The project's laptop: AMD Ryzen 7 5700U, 8 cores, 16 threads, no VNNI, 5.8 GB RAM, Windows 11.**
 
-Both earlier runs used Linux. The system differs here as well as the processor, so a different result cannot be put down to the processor alone. The result is quoted with the machine and system named.
+Why this laptop:
+
+- It is already written down as the floor. The [hardware tiers design](../design/self-learning-hardware-tiers.md) says "the 5.8 GB, 4-CPU laptop is the floor".
+- It stands for the people who run Lumen on their own computer. The two processors above are server parts.
+- No time of any tagger on it was found in the repository or the session notes before the rule was written.
+- It has no VNNI, like the processor on which the build missed the limit, so it is not picked for a feature known to help.
+
+Rejected: either server processor, because its result is known; "a CI runner", because it names no processor.
+
+The laptop is not an exact copy of the floor. The floor is written as 4 CPUs, and this laptop has 8 cores and 16 threads. The thread rule below keeps the test close to the CI runs. The system differs too: Windows here, Linux in both runs above. So a different result cannot be put down to the processor alone.
+
+The [preregistration of the hardware tiers](2026-12-17-hardware-tiers.md) says that Linux is the record and that a local Windows run "is a rehearsal and is never quoted". That rule covers its own experiment, which compares accuracy between tiers. Here the processor is the subject, so the run must be on that processor. The result is quoted with the machine and system named.
 
 ## What is fixed
 
