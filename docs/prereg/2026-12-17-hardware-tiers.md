@@ -167,3 +167,13 @@ Made by the review of the PR that introduced this file, before any tier-scaled r
 - Candidate selection has a stated score, fold rule and tie-break.
 - HT0 has a fallback if P2 fails, and an enforcement rule.
 - D1, D2 and D3 recorded.
+
+## Amendment, 2026-12-22 (HT0 settings comparison)
+
+This change was made after the HT0 check failed on pull request 144, not before.
+
+- **What failed.** That pull request adds the setting `learning.display`, off by default. `lumen config show --json` then lists one more row, so the settings digest differs from the stored one. The other compared outputs match.
+- **What is skipped.** The settings digest leaves out the `learning.display` row while its value is unset and its source is `default`. With any other value or source, the row is part of the digest and the check fails. No other setting is newly left out.
+- **Why.** The digest covers the whole list, so any new setting would change it, and stored entries may not be edited. `benchmarks/tiers/lite-reference.json` is unchanged, and every setting it was recorded with is compared as before.
+- **Tests.** One test checks that the setting is off by default in the built program. Others check that a changed value or source, or any other added row, still changes the digest.
+- **Approval.** The owner approved this change to the check on 2026-12-22.
