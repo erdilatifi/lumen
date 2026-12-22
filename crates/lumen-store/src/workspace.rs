@@ -431,13 +431,13 @@ impl Store {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::meta::{MIGRATIONS, SCHEMA};
     use rusqlite::types::Value;
     use std::path::{Path, PathBuf};
 
-    type Dump = Vec<(String, String, Vec<Vec<Value>>)>;
+    pub(crate) type Dump = Vec<(String, String, Vec<Vec<Value>>)>;
 
     const OLD_ROWS: &str = r#"
         INSERT INTO collections (id, name, llm_policy, default_index_id, created_at, read_groups)
@@ -467,7 +467,7 @@ mod tests {
         (dir, s)
     }
 
-    fn older_database(dir: &Path, version: i64) -> PathBuf {
+    pub(crate) fn older_database(dir: &Path, version: i64) -> PathBuf {
         let path = dir.join("lumen.db");
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(SCHEMA).unwrap();
@@ -506,7 +506,7 @@ mod tests {
             .collect()
     }
 
-    fn dump(path: &Path) -> Dump {
+    pub(crate) fn dump(path: &Path) -> Dump {
         let conn = Connection::open(path).unwrap();
         strings(
             &conn,
