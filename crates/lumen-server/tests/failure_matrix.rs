@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use lumen_server::mock::{self, MockOptions};
 use lumen_server::proxy::{self, ProxyConfig, ProxyState};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpSocket};
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef-test";
 const REPLY: &str = "one two three four five six seven eight";
@@ -92,16 +92,17 @@ fn warned(lumen: &Value, cause: &str, setting: &str, anchor: &str) {
     actionable(warning, cause, setting, anchor);
 }
 
-async fn refused() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
-    format!("http://{addr}")
+fn refused() -> (TcpSocket, String) {
+    let held = TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let url = format!("http://{}", held.local_addr().unwrap());
+    (held, url)
 }
 
 #[tokio::test]
 async fn no_network_names_the_upstream_flag() {
-    let proxy = start(config(&refused().await)).await;
+    let (_held, url) = refused();
+    let proxy = start(config(&url)).await;
     let detail = problem(send(&proxy, TOKEN, false).await, StatusCode::BAD_GATEWAY).await;
     actionable(
         &detail,

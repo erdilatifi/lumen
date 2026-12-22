@@ -32,3 +32,4 @@ python/runs
 /.mcp.json
 # <<< code-review-graph install files <<<
 /docs/strategy/
+/docs/plans/

@@ -1,6 +1,6 @@
 # B1 latency ladder: what each encoder size costs per claim
 
-Stage B1 of [the plan](../../docs/plans/2026-12-beat-the-market.md), under P-B1 of [the pre-registration](../../docs/prereg/2026-12-13-beat-the-market.md). Timing only: the candidates have random 2-way heads, so no accuracy was read or recorded. Full data is in [btm-b1-latency.json](btm-b1-latency.json).
+Stage B1 of the plan, under P-B1 of [the pre-registration](../../docs/prereg/2026-12-13-beat-the-market.md). Timing only: the candidates have random 2-way heads, so no accuracy was read or recorded. Full data is in [btm-b1-latency.json](btm-b1-latency.json).
 
 ## Outcome of P-B1
 
