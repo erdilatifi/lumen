@@ -201,16 +201,21 @@ impl Store {
         Ok(out)
     }
 
-    fn plans(&self, challenger: &LoopRecipe, settings: &LearnSettings) -> Result<Vec<Plan>> {
+    fn plans(
+        &self,
+        challenger: &LoopRecipe,
+        settings: &LearnSettings,
+        now: i64,
+    ) -> Result<Vec<Plan>> {
         let champion = self.champion_recipe()?.unwrap_or_default();
-        let (current, cuts) = self.audit_labels_with(None)?;
+        let (current, cuts) = self.audit_labels_with(None, now)?;
         let relabelled = if same_labelling(&champion, challenger) {
             current.clone()
         } else {
             let mut labelling = LabelSettings::default();
             apply_labels(&mut labelling, challenger, &LoopRecipe::default());
             let challenger_labels: HashMap<String, bool> = self.dry_labels(&labelling)?;
-            self.audit_labels_with(Some(&challenger_labels))?.0
+            self.audit_labels_with(Some(&challenger_labels), now)?.0
         };
         let mut plans = Vec::new();
         for (scope, &global_cut) in &cuts {
@@ -311,7 +316,7 @@ impl Store {
         let challenger: LoopRecipe =
             serde_json::from_value(staged.payload.get("knobs").cloned().unwrap_or(Value::Null))
                 .map_err(|e| Error::Storage(format!("stored recipe: {e}")))?;
-        let plans = self.plans(&challenger, settings)?;
+        let plans = self.plans(&challenger, settings, now)?;
         let claims = self.claims_since(staged.created_at)?;
         let shadowed = now.saturating_sub(staged.created_at) >= SHADOW_DAYS * DAY_MS
             || claims >= SHADOW_CLAIMS;

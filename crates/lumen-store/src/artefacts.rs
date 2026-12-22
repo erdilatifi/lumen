@@ -361,13 +361,14 @@ impl Store {
         collect(stmt.query_map([], |r| r.get(0)).map_err(db)?)
     }
 
-    fn audit_labels(&self) -> Result<(Vec<AuditLabel>, BTreeMap<String, f64>)> {
-        self.audit_labels_with(None)
+    fn audit_labels(&self, now: i64) -> Result<(Vec<AuditLabel>, BTreeMap<String, f64>)> {
+        self.audit_labels_with(None, now)
     }
 
     fn audit_labels_with(
         &self,
         relabelled: Option<&HashMap<String, bool>>,
+        now: i64,
     ) -> Result<(Vec<AuditLabel>, BTreeMap<String, f64>)> {
         let conn = self.read();
         let mut stmt = conn
@@ -376,7 +377,9 @@ impl Store {
                         coalesce((SELECT max(j.created_at) FROM judgements j WHERE j.claim_id = c.id
                             AND j.label_type = 'human' AND j.review_mode IN ('blind', 'adjudication')),
                             c.created_at) AS labelled_at,
-                        l.supported, c.artefacts
+                        l.supported, c.artefacts,
+                        coalesce((SELECT min(j.created_at) FROM judgements j WHERE j.claim_id = c.id),
+                            c.created_at)
                  FROM claims c LEFT JOIN claim_labels l ON l.claim_id = c.id AND l.status = 'trusted'
                  ORDER BY labelled_at, c.created_at, c.id",
             )
@@ -401,6 +404,9 @@ impl Store {
                 None => supported,
             };
             let Some(label) = label else { continue };
+            if r.get::<_, i64>(10).map_err(db)? > now {
+                continue;
+            }
             let artefacts: String = r.get(9).map_err(db)?;
             let artefacts: Value = serde_json::from_str(&artefacts).unwrap_or(Value::Null);
             if !drawn(
@@ -625,7 +631,7 @@ impl Store {
         {
             settings.eta = champion.eta;
         }
-        let (labels, cuts) = self.audit_labels()?;
+        let (labels, cuts) = self.audit_labels(now)?;
         let held: HashSet<String> = self
             .holdouts()?
             .into_iter()
@@ -909,7 +915,7 @@ impl Store {
     }
 
     pub fn learn_status(&self, now: i64) -> Result<LearnStatus> {
-        let (labels, cuts) = self.audit_labels()?;
+        let (labels, cuts) = self.audit_labels(now)?;
         let mut scopes = Vec::new();
         for (scope, &global_cut) in &cuts {
             let champions = self.champions(scope)?;
