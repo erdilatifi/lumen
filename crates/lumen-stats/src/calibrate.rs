@@ -291,10 +291,12 @@ mod tests {
 
     #[test]
     fn marginal_and_selective_risk_match_the_python_fixture() {
-        let case: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../python/tests/fixtures/selective_risk.json"
+        let fixture = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../python/tests/fixtures/selective_risk.json"
         ))
         .unwrap();
+        let case: serde_json::Value = serde_json::from_str(&fixture).unwrap();
         let number = |v: &serde_json::Value| v.as_f64().unwrap();
         let points: Vec<Labelled> = case["groups"]
             .as_array()

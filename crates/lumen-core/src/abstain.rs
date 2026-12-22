@@ -275,9 +275,12 @@ mod tests {
 
     #[test]
     fn a_stored_calibration_without_a_risk_kind_is_marginal() {
-        let stored =
-            include_str!("../../../benchmarks/results/rust-synth-a3-context-calibration.json");
-        let back: Calibration = serde_json::from_str(stored).unwrap();
+        let stored = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../benchmarks/results/rust-synth-a3-context-calibration.json"
+        ))
+        .unwrap();
+        let back: Calibration = serde_json::from_str(&stored).unwrap();
         assert_eq!(back.risk_kind, RiskKind::Marginal);
         assert_eq!(back.threshold, 0.844_126_8);
         assert!(
