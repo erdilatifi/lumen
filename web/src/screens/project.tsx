@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate, useParams } from "@tanstack/react-router";
 import { Archive, ArrowLeft, Files, Undo2 } from "lucide-react";
+import { AlertDialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
@@ -19,6 +20,27 @@ function useKeepProject() {
     client.setQueryData(keys.project(project.id), project);
     return client.invalidateQueries({ queryKey: keys.projects, exact: true });
   };
+}
+
+function UnsavedGuard({ unsaved }: { unsaved: boolean }) {
+  const leaving = useBlocker({ shouldBlockFn: () => unsaved, enableBeforeUnload: () => unsaved, withResolver: true });
+  return (
+    <AlertDialog.Root open={leaving.status === "blocked"} onOpenChange={(open) => !open && leaving.reset?.()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
+        <AlertDialog.Content className="fixed left-1/2 top-[20vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 border border-line-strong bg-bg p-5">
+          <AlertDialog.Title className="text-base">Leave without saving?</AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-sm text-muted">Your changes to this project are not saved. They are lost if you leave.</AlertDialog.Description>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <AlertDialog.Cancel asChild>
+              <Button variant="outline">Stay</Button>
+            </AlertDialog.Cancel>
+            <Button onClick={() => leaving.proceed?.()}>Leave without saving</Button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
 }
 
 function Details({ project }: { project: Project }) {
@@ -42,6 +64,7 @@ function Details({ project }: { project: Project }) {
   };
   return (
     <form onSubmit={submit}>
+      <UnsavedGuard unsaved={changed} />
       <fieldset disabled={archived} className="min-w-0 space-y-6">
         <label className="grid gap-1.5 text-xs text-muted">
           Name

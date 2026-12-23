@@ -95,6 +95,27 @@ test("a project can be made and changed with the keyboard alone", async ({ page 
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
 
+test("closing the window asks only while changes are unsaved", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.goto(`${local.url}/projects`);
+  await page.getByLabel("New project").fill("Garden");
+  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByLabel("Goal").fill("Plan the beds");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  expect(asked).toEqual([]);
+  await page.getByLabel("Goal").fill("Plan the paths");
+  const closed = page.waitForEvent("close");
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  expect(asked).toEqual(["beforeunload"]);
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`both project screens fit a small ${theme} window`, async ({ page }, info) => {
     await page.setViewportSize({ width: 360, height: 640 });

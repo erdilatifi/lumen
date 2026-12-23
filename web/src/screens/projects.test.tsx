@@ -165,6 +165,38 @@ describe("Projects", { timeout: 20_000 }, () => {
     expect(await field("Goal")).toHaveValue("Plan the beds");
   });
 
+  it.each([
+    ["goal", async () => fireEvent.change(await field("Goal"), { target: { value: "Plan the beds" } })],
+    ["instructions", async () => fireEvent.change(await field("Instructions"), { target: { value: "Be brief" } })],
+    ["privacy", async () => fireEvent.click(await screen.findByRole("radio", { name: /Allow online models/ }, { timeout: 8000 }))],
+  ])("asks before leaving with an unsaved %s", async (_, change) => {
+    stored = [project("Garden")];
+    const app = open("/projects/Garden");
+    await change();
+    fireEvent.click(screen.getByRole("link", { name: "All projects" }));
+    const question = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    expect(app.state.location.pathname).toBe("/projects/Garden");
+    fireEvent.click(within(question).getByRole("button", { name: "Stay" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(app.state.location.pathname).toBe("/projects/Garden");
+    expect(screen.getByText("Not saved yet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "All projects" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave without saving" }));
+    await waitFor(() => expect(app.state.location.pathname).toBe("/projects"));
+    expect(sent).toEqual([]);
+  });
+
+  it("leaves without asking when nothing is unsaved", async () => {
+    stored = [project("Garden")];
+    const app = open("/projects/Garden");
+    fireEvent.change(await field("Goal"), { target: { value: "Plan the beds" } });
+    fireEvent.click(await button("Save"));
+    await screen.findByText("Saved");
+    fireEvent.click(screen.getByRole("link", { name: "All projects" }));
+    await waitFor(() => expect(app.state.location.pathname).toBe("/projects"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("offers only the privacy choices that can be kept, and shows an older one truthfully", async () => {
     stored = [project("Garden"), project("Quiet", { llm_policy: "no_llm" })];
     open("/projects/Garden");
