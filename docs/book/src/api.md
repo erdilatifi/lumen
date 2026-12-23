@@ -11,6 +11,14 @@ lumen key create ci
 curl -H "Authorization: Bearer $LUMEN_KEY" http://127.0.0.1:7700/v1/collections
 ```
 
+A program that starts Lumen for itself can also close the API to every other program on the machine. `lumen serve --secret-stdin` reads one line from standard input, 32 to 256 printable ASCII characters without spaces, and then every `/v1/*` and `/mcp` request needs `Authorization: Bearer <that secret>` or an API key, even while no key exists. The secret acts as the owner, lasts until the server stops and is not written to disk. It is taken only from standard input, because other programs can read a command line, and only from the `Authorization` header, never from the address. Make a new random one for each start:
+
+```
+secret=$(openssl rand -hex 32)
+printf '%s\n' "$secret" | lumen serve --secret-stdin &
+curl -H "Authorization: Bearer $secret" http://127.0.0.1:7700/v1/collections
+```
+
 `/health`, `/ready`, `/metrics` and `/openapi.json` are open. A body that is not valid JSON, or that misses a required field, is also answered as problem details (`400` or `422`).
 
 Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in `POST /v1/keys`), and collections list the groups that may read them (`lumen collection groups <name> hr`). A collection with no groups is open to every key. A key outside a collection's groups gets `404` for it on every route below, as if it did not exist. Each key also has a role, `reader`, `editor` or `admin` (`"role"` in `POST /v1/keys`); a write the role does not allow answers `403` (ADR 0018).
@@ -26,6 +34,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
+| `GET /v1/events` | Live changes as server-sent events ([below](#live-events)). |
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
 | `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). `POST /v1/traces/{id}/promote` turns one into an eval case. |
@@ -46,6 +55,17 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
 | `POST /v1/verify` | Check an answer against passages sent with it, with no collection: a `lumen-verify/0.1` report. Needs a key (below). |
 | `GET /v1/certify/items?reviewer=`, `PUT /v1/certify/labels/{reviewer}` | Blind labelling for a certification run mounted with `lumen serve --certify <run-dir>`: the items in the reviewer's own order with no verdict, score or control marker, and an atomic write of the reviewer's whole label file. Without a mounted run both answer `404 certify/no-run`; a reviewer name outside `[a-z0-9-]{1,32}` is `400 certify/invalid`. |
+
+## Live events
+
+`GET /v1/events` stays open and sends one server-sent event for each change. Every key may listen, and it gets only the changes of collections it may read.
+
+| Event | Data | Meaning |
+| --- | --- | --- |
+| `resync` | `{"type":"resync"}` | Read the present state again. It is the first event of every connection, and it is sent again when a slow listener has missed events. |
+| `job` | `type`, `job_id`, `kind`, `collection_id`, `status`, `progress` | An ingest job changed. `GET /v1/jobs/{id}` has its message and report. |
+
+Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. Changes made by another process that shares the database, such as `lumen ingest` on the command line, send no event.
 
 ## Checking an answer you already have
 

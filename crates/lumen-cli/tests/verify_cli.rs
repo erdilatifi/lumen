@@ -363,3 +363,27 @@ fn stdio_answers_a_line_that_is_not_utf8_and_keeps_serving() {
         .collect();
     assert_eq!(kinds, ["verify/invalid-request", "verify/invalid-request"]);
 }
+
+#[tokio::test]
+async fn pull_does_not_report_a_damaged_model_as_present() {
+    let dir = tempfile::tempdir().unwrap();
+    workspace(dir.path(), "nli-deberta-v3-xsmall");
+    let folder = dir.path().join("models").join("nli-deberta-v3-xsmall");
+    std::fs::create_dir_all(&folder).unwrap();
+    let names = ["model.onnx", "tokenizer.json", "config.json"];
+    for name in names {
+        std::fs::write(folder.join(name), b"damaged").unwrap();
+    }
+    let (proxy, seen) = recording_proxy().await;
+    let output = lumen(dir.path(), &proxy, &["pull", "nli-deberta-v3-xsmall"], None).await;
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("is damaged and was not replaced"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(seen.load(Ordering::SeqCst) > 0);
+    for name in names {
+        assert_eq!(std::fs::read(folder.join(name)).unwrap(), b"damaged");
+    }
+}

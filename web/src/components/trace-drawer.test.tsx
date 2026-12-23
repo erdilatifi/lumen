@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import recorded from "../../public/replay/traces/01a1d971b76b77a0928391954c4f0f31.json";
 import type { Calibrated, TraceDetail, TraceRecord } from "@/api/types";
+import { useApp } from "@/state/app";
 import { TraceBody } from "./trace-drawer";
 
 describe("TraceBody", () => {
+  beforeEach(() => useApp.setState({ developerTools: true }));
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();

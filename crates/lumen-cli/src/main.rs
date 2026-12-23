@@ -7,6 +7,7 @@ mod learn_engine;
 mod proxy;
 mod settings;
 mod share;
+mod start_input;
 mod stats;
 mod tier;
 mod verify;
@@ -186,6 +187,16 @@ enum Command {
             help = "Append every /v1/verify request and report to a local lumen-record/1 log"
         )]
         record: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Read a secret from the first line of standard input; the API then answers only requests that send it, or an API key, as a bearer token"
+        )]
+        secret_stdin: bool,
+        #[arg(
+            long,
+            help = "Run for a parent program: print the address on standard output when ready and stop when standard input closes"
+        )]
+        supervised: bool,
     },
     #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
@@ -996,7 +1007,11 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             on_alarm,
             certify,
             record,
+            secret_stdin,
+            supervised,
         } => {
+            let (secret, input) = start_input::read(secret_stdin)?;
+            let stop = supervised.then(|| input.stop_when_closed());
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
             }
@@ -1004,8 +1019,13 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 .or_else(|| std::env::var("LUMEN_HOST").ok().filter(|h| !h.is_empty()))
                 .unwrap_or_else(|| "127.0.0.1".into());
             let addr = listen_address(&host, port).await?;
+            let listener = tokio::net::TcpListener::bind(addr).await?;
+            let addr = listener.local_addr()?;
             eprintln!("{}", serve_banner(&config, addr));
             let engine = Engine::new(config)?;
+            if let Some(secret) = secret {
+                engine.start_secret.get_or_init(|| secret);
+            }
             let mount = lumen_server::certify::Mount {
                 certificate,
                 monitor,
@@ -1020,7 +1040,16 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 }
                 Err(e) => return Err(e.into()),
             }
-            lumen_server::api::serve(engine, addr).await?;
+            if stop.is_some() {
+                println!("{addr}");
+            }
+            let stop = async {
+                match stop {
+                    Some(closed) => closed.await,
+                    None => std::future::pending().await,
+                }
+            };
+            lumen_server::api::serve(engine, listener, stop).await?;
             Ok(())
         }
         Command::Mcp => {
@@ -1083,7 +1112,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let files = copy_tree(
                 &config.data_dir,
                 &dir,
-                &["lumen.db", "lumen.db-wal", "lumen.db-shm"],
+                &["lumen.db", "lumen.db-wal", "lumen.db-shm", "backups"],
             )?;
             println!(
                 "backed up {} and {files} index and calibration files into {}",
@@ -1560,6 +1589,15 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             Ok(())
         }
         Command::Pull { model } => {
+            if let Some(spec) = lumen_models::spec(&model) {
+                spec.repair(&config.models_dir, |file| {
+                    println!(
+                        "replaced {}: it did not match its pinned sha256",
+                        file.display()
+                    );
+                })
+                .await?;
+            }
             let dir = lumen_models::pull(&model, &config.models_dir).await?;
             println!("{model} is in {}", dir.display());
             Ok(())

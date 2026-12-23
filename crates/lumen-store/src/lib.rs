@@ -15,6 +15,7 @@ mod review;
 mod sampling;
 mod shadow;
 mod share;
+mod upgrade;
 mod vector;
 mod workspace;
 

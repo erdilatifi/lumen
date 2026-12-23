@@ -7,16 +7,18 @@ publish.workspace = true
 
 [dependencies]
 blake3.workspace = true
+fs4.workspace = true
 lumen-core.workspace = true
 lumen-stats.workspace = true
 futures.workspace = true
 regex.workspace = true
 reqwest.workspace = true
-rusqlite.workspace = true
+rusqlite = { workspace = true, features = ["backup"] }
 serde.workspace = true
 serde_json.workspace = true
 tantivy.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 

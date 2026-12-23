@@ -54,9 +54,9 @@ describe("CorpusScreen", () => {
         <CorpusScreen />
       </QueryClientProvider>,
     );
-    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Ingest" }, slow), { button: 0 });
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Add files" }, slow), { button: 0 });
     fireEvent.change(screen.getByPlaceholderText(/rust-book/), { target: { value: "empty" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Ingest$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
     await screen.findByText(/that folder is empty/, {}, slow);
     act(() => useApp.getState().setCollection("two"));
     await waitFor(() => expect(screen.queryByText(/that folder is empty/)).toBeNull(), slow);
@@ -73,13 +73,13 @@ describe("CorpusScreen", () => {
         return new Response(JSON.stringify(answer(path)));
       }),
     );
-    useApp.setState({ collection: "one" });
+    useApp.setState({ collection: "one", developerTools: true });
     render(
       <QueryClientProvider client={new QueryClient()}>
         <CorpusScreen />
       </QueryClientProvider>,
     );
-    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Ingest" }, slow), { button: 0 });
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Add files" }, slow), { button: 0 });
     expect((await screen.findByText("interrupted", {}, slow)).className).toContain("unsupported");
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Index variants" }), { button: 0 });
     expect(await screen.findByTitle(/ingest the source again/, {}, slow)).toHaveTextContent("interrupted");

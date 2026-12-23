@@ -75,10 +75,15 @@ fn a_restored_backup_answers_like_the_original() {
     let before = answer(root, "data");
     assert!(before.0.contains("mutable reference"), "{before:?}");
 
+    let upgrade_copies = root.join("data").join("backups");
+    std::fs::create_dir_all(&upgrade_copies).unwrap();
+    std::fs::write(upgrade_copies.join("before-0.1.0.db"), "").unwrap();
+
     let backup = root.join("backup");
     ok(&lumen(root, "data", &["backup", backup.to_str().unwrap()]));
     assert!(backup.join("lumen.db").is_file());
     assert!(backup.join("indexes").is_dir());
+    assert!(!backup.join("backups").exists());
     let again = lumen(root, "data", &["backup", backup.to_str().unwrap()]);
     assert!(!again.status.success());
     assert!(String::from_utf8_lossy(&again.stderr).contains("is not empty"));

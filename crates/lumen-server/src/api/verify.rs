@@ -17,7 +17,7 @@ use super::error::{ApiError, ApiResult};
 use super::guard::admit;
 use crate::access::Caller;
 use crate::capture::Capture;
-use crate::engine::Engine;
+use crate::engine::{Engine, way_out};
 
 pub const NEEDS_KEY: &str = "/v1/verify needs an API key: run lumen key create (any active key makes every /v1 route and /mcp require a key), or set LUMEN_VERIFY_OPEN=1 on a trusted single-user machine";
 
@@ -118,7 +118,7 @@ pub async fn verify(
                 _ => problem(
                     StatusCode::SERVICE_UNAVAILABLE,
                     "verify/model-unavailable",
-                    format!("verifier '{id}' is unavailable ({err}); run `lumen pull {id}`"),
+                    format!("verifier '{id}' is unavailable ({err}); {}", way_out(&id)),
                 ),
             })?;
         let mut checker = Checker::new(verifier, sha256);

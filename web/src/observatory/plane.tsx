@@ -9,13 +9,14 @@ interface PlaneProps {
   anchor: [number, number, number] | null;
   selected: number | null;
   labels: { position: [number, number, number]; text: string }[];
+  label: string;
   onHover: (index: number | null, x: number, y: number) => void;
   onSelect: (index: number | null) => void;
 }
 
 const PAD = 28;
 
-export function Plane({ positions, styling, links, anchor, selected, labels, onHover, onSelect }: PlaneProps) {
+export function Plane({ positions, styling, links, anchor, selected, labels, label, onHover, onSelect }: PlaneProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const project = useRef<(x: number, y: number) => [number, number]>(() => [0, 0]);
 
@@ -106,7 +107,7 @@ export function Plane({ positions, styling, links, anchor, selected, labels, onH
       ref={canvas}
       className="size-full"
       role="img"
-      aria-label="Two-dimensional map of every chunk in the index"
+      aria-label={label}
       onMouseMove={(e) => onHover(nearest(e.clientX, e.clientY), e.nativeEvent.offsetX, e.nativeEvent.offsetY)}
       onMouseLeave={() => onHover(null, 0, 0)}
       onClick={(e) => onSelect(nearest(e.clientX, e.clientY))}

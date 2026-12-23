@@ -19,6 +19,7 @@ Report vulnerabilities as described in `SECURITY.md`.
 | --- | --- |
 | A web page open in the user's browser | The API refuses any request whose `Origin` does not match its `Host`, and sends no CORS headers, so another site cannot read responses. |
 | A page using DNS rebinding to look same-origin | Until a key exists, the API answers only when `Host` is `localhost`, `*.localhost`, `127.0.0.0/8` or `::1`. A rebound name fails that check. |
+| Another program on the same machine | With `lumen serve --secret-stdin` the API refuses every request that carries neither the secret of this start nor an API key, with `401`. Without that option and without keys, any local program can use the API. |
 | A client on the network | `lumen serve` binds to `127.0.0.1`. Binding elsewhere needs keys: create one with `lumen key create` or set `LUMEN_REQUIRE_AUTH=true`, and every `/v1/*` and `/mcp` request then needs `Authorization: Bearer <key>`. |
 | A client that floods the API | A token bucket per key, or per client address without keys, at `LUMEN_RATE_PER_MINUTE` (600). Request bodies are capped at 8 MB, uploads at 48 MB. |
 | A web page or redirect that points ingest at an internal address | Page fetches resolve the host first, refuse private, loopback, link-local and other reserved addresses, connect to the address that was checked, follow at most 3 redirects with the same check, and stop at 5 MB. |
@@ -33,7 +34,7 @@ Every collection has a policy. `local_only`, the default, only uses providers ma
 
 ## No-LLM mode
 
-For documents no language model may read, set the policy `no_llm` on a collection (`lumen ingest <path> -c <name> --policy no_llm`, `PATCH /v1/collections/{id}` or **Settings** → Data policy), or start Lumen with `--no-llm` or `LUMEN_NO_LLM=1` to apply it to every collection, whatever its own policy says.
+For documents no language model may read, set the policy `no_llm` on a collection (`lumen ingest <path> -c <name> --policy no_llm`, `PATCH /v1/collections/{id}` or **Settings** → Privacy), or start Lumen with `--no-llm` or `LUMEN_NO_LLM=1` to apply it to every collection, whatever its own policy says.
 
 What it guarantees:
 
@@ -55,7 +56,7 @@ What it does not cover:
 - **Admin keys are trusted with the server's files.** `POST /v1/collections/{id}/ingest` with a server path or git repository needs an admin key and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
 - **Git URLs are not checked against private addresses.** An admin key can make the server clone from an internal git host.
 - **Groups are per collection, not per document.** A key that can read a collection reads every document in it.
-- **Other users and processes on the same machine** can reach a keyless server on loopback. Create a key on shared machines.
+- **Other users and processes on the same machine** can reach a keyless server on loopback that was started without `--secret-stdin`. Create a key on shared machines. The secret does not protect against a program that can read the memory of the server or of the program that started it, or the data folder itself.
 - **Encryption at rest.** The database, indexes and vectors are plain files, protected only by file-system permissions. Put the data directory on an encrypted volume (BitLocker, LUKS or an encrypted cloud disk); backups made with `lumen backup` need the same protection.
 - **TLS.** Lumen speaks plain HTTP. Put a reverse proxy in front for anything beyond loopback.
 - `/health`, `/ready`, `/metrics` and `/openapi.json` are open. Metrics hold counts and latencies, no document text.

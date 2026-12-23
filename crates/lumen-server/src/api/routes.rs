@@ -75,9 +75,6 @@ pub async fn create_collection(
             "name must be 1-64 characters of letters, digits, '-' or '_'",
         ));
     }
-    if let Some(existing) = e.store.collection(name)? {
-        e.readable(&caller, &existing.id)?;
-    }
     Ok((
         StatusCode::CREATED,
         Json(e.create_owned(&caller, name, body.llm_policy)?),
@@ -1597,7 +1594,9 @@ pub struct Settings {
 pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
     Ok(Json(Settings {
         version: env!("CARGO_PKG_VERSION").into(),
-        auth_required: e.config.require_auth || e.store.active_key_count()? > 0,
+        auth_required: e.config.require_auth
+            || e.start_secret.get().is_some()
+            || e.store.active_key_count()? > 0,
         vector_backend: e.config.vector_backend.clone(),
         pipeline: e.config.pipeline.clone(),
         providers: e.llm.statuses(),
