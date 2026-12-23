@@ -7,6 +7,7 @@ mod learn_engine;
 mod proxy;
 mod settings;
 mod share;
+mod start_input;
 mod stats;
 mod tier;
 mod verify;
@@ -26,7 +27,6 @@ use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
 use lumen_server::answer::AnswerRequest;
-use lumen_server::api::guard::StartSecret;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
 
@@ -1009,10 +1009,8 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             secret_stdin,
             supervised,
         } => {
-            let secret = secret_stdin
-                .then(|| read_start_secret(std::io::stdin().lock()))
-                .transpose()?;
-            let stop = supervised.then(stdin_closed);
+            let (secret, input) = start_input::read(secret_stdin)?;
+            let stop = supervised.then(|| input.stop_when_closed());
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
             }
@@ -1641,30 +1639,6 @@ fn profile_line() -> String {
         cpu.total,
         cpu.ort
     )
-}
-
-fn read_start_secret(input: impl std::io::BufRead) -> Result<StartSecret> {
-    let mut line = String::new();
-    std::io::BufRead::read_line(&mut std::io::Read::take(input, 1024), &mut line)
-        .context("cannot read the start secret from standard input")?;
-    StartSecret::new(line.trim_end_matches(['\r', '\n'])).context(
-        "--secret-stdin needs one line of 32 to 256 printable ASCII characters without spaces on standard input",
-    )
-}
-
-const SUPERVISED_STOP_LIMIT: Duration = Duration::from_secs(5);
-
-fn stdin_closed() -> impl Future<Output = ()> + Send + 'static {
-    let (closed, wait) = tokio::sync::oneshot::channel::<()>();
-    std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
-        let _ = closed.send(());
-        std::thread::sleep(SUPERVISED_STOP_LIMIT);
-        std::process::exit(0);
-    });
-    async {
-        let _ = wait.await;
-    }
 }
 
 async fn listen_address(host: &str, port: u16) -> Result<SocketAddr> {
