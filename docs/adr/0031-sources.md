@@ -35,4 +35,5 @@ An import reads files once. It adds and changes documents, and it never notices 
 - A file that fails or is skipped keeps the last text that was read. It is not a deleted file.
 - For a file that was deleted and came back, a question about the time in between finds it.
 - Progress is kept in memory. After a restart a folder that was being read is shown as stopped, and the user continues it.
+- The time in the estimate counts reading, splitting and embedding, measured on a few files of the folder. It does not count writing the indexes, about 2 ms per file on a 4-core Linux machine, so with a very fast embedder it is too low.
 - `watch`, `include` and `exclude` are stored. Neither the store nor the scanner acts on them yet.

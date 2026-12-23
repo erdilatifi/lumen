@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use ignore::{DirEntry, WalkBuilder};
-use lumen_core::content_hash;
+use lumen_core::bytes_hash;
 use lumen_core::types::{DocKind, SourceDoc};
 
 use crate::docx::{is_docx, read_docx};
@@ -337,7 +337,7 @@ fn bytes_of(root: &Path, file: &Path) -> std::result::Result<Vec<u8>, Unread> {
 }
 
 pub fn hash_file(root: &Path, file: &Path) -> Option<String> {
-    bytes_of(root, file).ok().map(content_hash)
+    bytes_of(root, file).ok().map(|b| bytes_hash(&b))
 }
 
 pub fn read_file(root: &Path, file: &Path, uri: String) -> std::result::Result<ReadFile, Unread> {
@@ -380,7 +380,7 @@ fn read(root: &Path, file: &Path, uri: String) -> std::result::Result<ReadFile, 
         return Err(skipped(NO_TEXT));
     }
     Ok(ReadFile {
-        hash: content_hash(&bytes),
+        hash: bytes_hash(&bytes),
         doc,
         missing,
     })
