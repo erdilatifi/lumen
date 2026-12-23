@@ -498,6 +498,16 @@ fn a_clock_set_back_blocks_a_dead_consolidation_for_one_lease_only() {
     assert!(s.try_lease("consolidation", "b", 100, 100).unwrap());
 }
 
+#[test]
+fn a_consolidation_that_is_still_running_keeps_its_lease_past_its_expiry() {
+    let (_dir, s) = store();
+    let running = s.hold("a").unwrap();
+    assert!(s.try_lease("consolidation", "a", 0, 100).unwrap());
+    assert!(!s.try_lease("consolidation", "b", 100_000, 100).unwrap());
+    drop(running);
+    assert!(s.try_lease("consolidation", "b", 100_000, 100).unwrap());
+}
+
 fn disagreement(
     s: &Store,
     n: usize,

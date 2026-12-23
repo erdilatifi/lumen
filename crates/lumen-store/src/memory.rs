@@ -405,6 +405,15 @@ impl Store {
     pub fn try_lease(&self, name: &str, owner: &str, now: i64, ttl_ms: i64) -> Result<bool> {
         let latest = now.saturating_add(ttl_ms);
         let conn = self.write();
+        let holder: Option<String> = conn
+            .query_row("SELECT owner FROM leases WHERE name = ?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db)?;
+        if holder.is_some_and(|holder| holder != owner && self.held(&holder)) {
+            return Ok(false);
+        }
         conn.execute(
             "UPDATE leases SET expires_at = ?2 WHERE name = ?1 AND expires_at > ?2",
             params![name, latest],

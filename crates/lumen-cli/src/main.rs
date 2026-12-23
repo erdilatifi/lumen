@@ -1111,7 +1111,13 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let files = copy_tree(
                 &config.data_dir,
                 &dir,
-                &["lumen.db", "lumen.db-wal", "lumen.db-shm", "backups"],
+                &[
+                    "lumen.db",
+                    "lumen.db-wal",
+                    "lumen.db-shm",
+                    "backups",
+                    "owners",
+                ],
             )?;
             println!(
                 "backed up {} and {files} index and calibration files into {}",

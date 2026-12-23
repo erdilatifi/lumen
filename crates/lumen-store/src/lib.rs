@@ -1,4 +1,5 @@
 mod adapter;
+mod alive;
 mod artefacts;
 mod claim_feedback;
 mod forget;
@@ -20,6 +21,7 @@ mod vector;
 mod workspace;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
+pub use alive::Alive;
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
     Displayed, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
