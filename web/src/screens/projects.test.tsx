@@ -1,0 +1,195 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createClient } from "@/api/client";
+import type { Collection, Project } from "@/api/types";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { router } from "@/router";
+import { useApp } from "@/state/app";
+
+const project = (id: string, more: Partial<Project> = {}): Project => ({
+  id,
+  workspace_id: "local",
+  name: id,
+  goal: "",
+  instructions: "",
+  llm_policy: "local_only",
+  default_connection_id: null,
+  status: "active",
+  created_by: "local",
+  created_at: 1,
+  updated_at: 1,
+  ...more,
+});
+const collection = (id: string): Collection => ({ id, name: id, llm_policy: "local_only", document_count: 2, default_index_id: null, created_at: 1, read_groups: [] });
+
+let stored: Project[] = [];
+let linked: Record<string, string[]> = {};
+let sent: { method: string; path: string; body: unknown }[] = [];
+let refuse: string | null = null;
+const collections = [collection("notes"), collection("papers")];
+
+const json = (body: unknown, status = 200) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+async function answer(url: string, init?: RequestInit) {
+  const method = init?.method ?? "GET";
+  const path = url.split("?")[0]!;
+  const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+  if (method !== "GET") sent.push({ method, path, body });
+  if (method !== "GET" && refuse) return json({ title: refuse }, 403);
+  if (path === "/v1/collections") return json(collections);
+  if (path === "/v1/projects" && method === "POST") {
+    stored.push(project("new", body));
+    return json(stored.at(-1), 201);
+  }
+  if (path === "/v1/projects") return json(stored);
+  const [, id = "", , target = ""] = /^\/v1\/projects\/([^/]+)(\/collections\/?([^/]*))?$/.exec(path) ?? [];
+  const found = stored.find((p) => p.id === id);
+  if (!found) return json({ title: "not found" }, 404);
+  if (method === "PATCH") return json(Object.assign(found, body));
+  if (method === "PUT") linked[id] = [...(linked[id] ?? []), target];
+  if (method === "DELETE") linked[id] = (linked[id] ?? []).filter((c) => c !== target);
+  if (method !== "GET") return json(undefined, 204);
+  if (path.endsWith("/collections")) return json((linked[id] ?? []).map((c) => ({ collection: collection(c), display_name: c, access: "read" })));
+  return json({ ...found });
+}
+
+const open = (to: string) => {
+  const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
+  render(
+    <QueryClientProvider client={createClient()}>
+      <TooltipProvider>
+        <RouterProvider router={app} />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return app;
+};
+
+const button = (name: string | RegExp) => screen.findByRole("button", { name }, { timeout: 8000 });
+const field = (name: string) => screen.findByLabelText(name, {}, { timeout: 8000 });
+
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  HTMLCanvasElement.prototype.getContext = () => null;
+});
+
+describe("Projects", { timeout: 20_000 }, () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useApp.setState(useApp.getInitialState(), true);
+    stored = [];
+    linked = {};
+    sent = [];
+    refuse = null;
+    vi.stubGlobal("fetch", vi.fn(answer));
+  });
+  afterEach(cleanup);
+
+  it("creates a project from only a name and opens it", async () => {
+    const app = open("/projects");
+    const create = await button("Create");
+    expect(create).toBeDisabled();
+    fireEvent.change(await field("New project"), { target: { value: "  Garden  " } });
+    fireEvent.click(create);
+    expect(await screen.findByRole("heading", { name: "Garden", level: 1 }, { timeout: 8000 })).toBeInTheDocument();
+    expect(app.state.location.pathname).toBe("/projects/new");
+    expect(sent).toEqual([{ method: "POST", path: "/v1/projects", body: { name: "Garden" } }]);
+  });
+
+  it("keeps archived projects off the list until asked", async () => {
+    stored = [project("Garden", { goal: "Plan the beds" }), project("Old", { status: "archived" })];
+    open("/projects");
+    expect(await screen.findByRole("link", { name: /Garden Plan the beds/ }, { timeout: 8000 })).toHaveAttribute("href", "/projects/Garden");
+    expect(screen.queryByText("Old")).toBeNull();
+    fireEvent.click(await button("Show archived (1)"));
+    expect(within(screen.getByRole("list", { name: "Archived projects" })).getByText("Old")).toBeInTheDocument();
+  });
+
+  it("saves only the fields that changed", async () => {
+    stored = [project("Garden", { instructions: "Be brief" })];
+    open("/projects/Garden");
+    const save = await button("Save");
+    expect(save).toBeDisabled();
+    fireEvent.change(await field("Goal"), { target: { value: "Plan the beds" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Allow online models/ }));
+    expect(screen.getByText("Not saved yet")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    fireEvent.click(save);
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { goal: "Plan the beds", llm_policy: "remote_allowed" } }]);
+    expect(save).toBeDisabled();
+  });
+
+  it("keeps what was typed when saving is refused", async () => {
+    stored = [project("Garden")];
+    refuse = "Only an admin may change this.";
+    open("/projects/Garden");
+    fireEvent.change(await field("Goal"), { target: { value: "Plan the beds" } });
+    fireEvent.click(await button("Save"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(refuse);
+    expect(await field("Goal")).toHaveValue("Plan the beds");
+    expect(screen.getByText("Not saved yet")).toBeInTheDocument();
+  });
+
+  it("offers only the privacy choices that can be kept, and shows an older one truthfully", async () => {
+    stored = [project("Garden"), project("Quiet", { llm_policy: "no_llm" })];
+    open("/projects/Garden");
+    await field("Goal");
+    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("value"))).toEqual(["local_only", "remote_allowed"]);
+    expect(screen.getByRole("radio", { name: /Only on this computer/ })).toBeChecked();
+    cleanup();
+    open("/projects/Quiet");
+    await field("Goal");
+    expect(screen.getByRole("radio", { name: /No AI writing/ })).toBeChecked();
+  });
+
+  it("adds and removes a collection", async () => {
+    stored = [project("Garden")];
+    open("/projects/Garden");
+    const picker = await field("Add a collection");
+    expect(await screen.findByText("No files in this project yet.")).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: "notes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const remove = await button("Remove notes from this project");
+    expect(within(picker).queryByRole("option", { name: "notes" })).toBeNull();
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove notes from this project" })).toBeNull());
+    expect(sent).toEqual([
+      { method: "PUT", path: "/v1/projects/Garden/collections/notes", body: { access: "read" } },
+      { method: "DELETE", path: "/v1/projects/Garden/collections/notes", body: undefined },
+    ]);
+  });
+
+  it("archives a project and brings it back", async () => {
+    stored = [project("Garden")];
+    open("/projects/Garden");
+    fireEvent.click(await button("Archive project"));
+    const back = await button("Bring back");
+    expect(await field("Goal")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    fireEvent.click(back);
+    await button("Archive project");
+    expect(sent.map((s) => s.body)).toEqual([{ status: "archived" }, { status: "active" }]);
+  });
+
+  it("does not offer to archive the project every install starts with", async () => {
+    stored = [project("default")];
+    open("/projects/default");
+    await field("Goal");
+    expect(screen.queryByRole("button", { name: "Archive project" })).toBeNull();
+  });
+
+  it("says when a project does not exist", async () => {
+    open("/projects/gone");
+    expect(await screen.findByText("Project not found", {}, { timeout: 8000 })).toBeInTheDocument();
+  });
+});
