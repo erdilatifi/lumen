@@ -142,6 +142,7 @@ fn size(path: &Path, skip: Option<&Path>) -> u64 {
 
 fn crashes(data_dir: &Path) -> Vec<CrashReport> {
     let mut reports: Vec<CrashReport> = entries(&data_dir.join(crash::FOLDER))
+        .filter(|path| path.extension().is_some_and(|kind| kind == "txt"))
         .filter_map(|path| {
             let written = std::fs::metadata(&path).ok()?.modified().ok()?;
             Some(CrashReport {

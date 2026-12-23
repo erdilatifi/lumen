@@ -4329,7 +4329,15 @@ async fn the_help_page_holds_no_document_text_question_or_key() {
             Some(lumen_store::Role::Admin),
         )
         .unwrap();
+    for log in ["server.log", "desktop.log"] {
+        std::fs::write(dir.path().join(log), "MARKEDLOGLINE").unwrap();
+    }
     lumen_core::crash::write(dir.path(), "lumen", "panic at src/a.rs:1").unwrap();
+    std::fs::write(
+        dir.path().join(lumen_core::crash::FOLDER).join("notes.md"),
+        "MARKEDNOTE",
+    )
+    .unwrap();
 
     let request = Request::get("/v1/help")
         .header("authorization", format!("Bearer {secret}"))
@@ -4348,7 +4356,9 @@ async fn the_help_page_holds_no_document_text_question_or_key() {
 
     let help: Value = serde_json::from_str(&shown).unwrap();
     assert_eq!(help["version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(help["channel"], "stable");
+    let preview = env!("CARGO_PKG_VERSION").contains('-');
+    assert_eq!(help["channel"], if preview { "preview" } else { "stable" });
+    assert_eq!(help["crashes"].as_array().map(Vec::len), Some(1));
     assert_eq!(
         help["crashes"][0]["text"]
             .as_str()
@@ -4385,14 +4395,59 @@ async fn the_help_page_holds_no_document_text_question_or_key() {
 async fn the_help_page_is_only_for_the_owner() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
-    let secret = key_in(&engine, "reader", &["team"]);
-    let request = Request::get("/v1/help")
-        .header("authorization", format!("Bearer {secret}"))
-        .body(Body::empty())
-        .unwrap();
-    let response = lumen_server::api::router(engine.clone())
-        .oneshot(request)
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let callers = [
+        (None, StatusCode::UNAUTHORIZED),
+        (
+            Some(key_as(
+                &engine,
+                "group-admin",
+                &["team"],
+                Some(lumen_store::Role::Admin),
+            )),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Some(key_as(
+                &engine,
+                "editor",
+                &["*"],
+                Some(lumen_store::Role::Editor),
+            )),
+            StatusCode::FORBIDDEN,
+        ),
+    ];
+    for (secret, expected) in callers {
+        let mut request = Request::get("/v1/help");
+        if let Some(secret) = secret {
+            request = request.header("authorization", format!("Bearer {secret}"));
+        }
+        let response = lumen_server::api::router(engine.clone())
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+}
+
+#[tokio::test]
+async fn checks_run_at_the_same_time_all_see_a_writable_data_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let failed: usize = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    (0..50)
+                        .flat_map(|_| lumen_server::doctor::machine(Some(&engine.config)))
+                        .filter(|check| {
+                            check.name == "data_dir"
+                                && check.status != lumen_server::doctor::Status::Ok
+                        })
+                        .count()
+                })
+            })
+            .collect();
+        runs.into_iter().map(|run| run.join().unwrap()).sum()
+    });
+    assert_eq!(failed, 0);
 }

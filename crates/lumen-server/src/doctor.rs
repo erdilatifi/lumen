@@ -83,7 +83,7 @@ fn profile() -> Check {
 }
 
 fn data_dir(dir: &Path) -> Check {
-    let probe = dir.join(".doctor-probe");
+    let probe = dir.join(format!(".doctor-probe-{}", uuid::Uuid::now_v7().simple()));
     let writable = std::fs::create_dir_all(dir)
         .and_then(|()| std::fs::write(&probe, b"ok"))
         .and_then(|()| std::fs::remove_file(&probe));
