@@ -72,6 +72,11 @@ const project = { id: "p", name: "Garden", goal: "Plan the beds", instructions: 
 
 const bodies: Record<string, unknown> = {
   "/v1/conversations": [{ id: "t", title: "Which seeds first?", updated_at: 1 }],
+  "/v1/conversations/t": { id: "t", project_id: "default", title: "Which seeds first?", status: "active", created_at: 1, updated_at: 1 },
+  "/v1/conversations/t/messages": [
+    { id: "q", role: "user", status: "done", parts: [{ type: "text", version: 1, text: "Which seeds first?" }], trace_ids: [], created_at: 1 },
+    { id: "a", parent_id: "q", role: "assistant", status: "done", answer_kind: "model", parts: [{ type: "text", version: 1, text: "Beans." }], trace_ids: [], created_at: 2 },
+  ],
   "/v1/projects": [project],
   "/v1/projects/p": project,
   "/v1/projects/p/collections": { collections: [{ collection, display_name: "notes", access: "read", llm_policy: "local_only" }], hidden: 1 },
@@ -99,7 +104,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/projects" | "/projects/p" | "/corpus" | "/settings" | "/help") => {
+const open = (to: "/" | "/chat?c=t" | "/projects" | "/projects/p" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -203,6 +208,13 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     cleanup();
     open("/projects/p");
     await screen.findByRole("button", { name: "Open notes" }, slow);
+    expect(words()).toEqual([]);
+  });
+
+  it("shows a chat", async () => {
+    open("/chat?c=t");
+    await screen.findByText("Beans.", {}, slow);
+    await screen.findByRole("button", { name: "Rename Which seeds first?" }, slow);
     expect(words()).toEqual([]);
   });
 

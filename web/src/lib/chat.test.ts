@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerText, blocks, fromStored, NOT_CHECKED, NOT_FOUND, pieces, titleFrom, visiblePath, withoutTags, type ChatMessage } from "./chat";
+import { answerText, blocks, NOT_CHECKED, NOT_FOUND, pieces, titleFrom, visiblePath, withoutTags, type ChatMessage } from "./chat";
 
 const message = (id: string, parent_id: string | null, over: Partial<ChatMessage> = {}): ChatMessage => ({
   id, parent_id, role: "user", status: "done", answer_kind: null, parts: [{ type: "text", text: id }], trace_ids: [], created_at: 1, ...over,
@@ -27,11 +27,8 @@ describe("the visible path", () => {
 
 describe("the text of a message", () => {
   it("leaves out parts it does not know", () => {
-    const stored = fromStored({
-      id: "a", workspace_id: "local", conversation_id: "c", role: "assistant", status: "done", created_by: "owner", created_at: 1, updated_at: 1, trace_ids: [],
-      parts: [{ type: "text", version: 1, text: "seen" }, { type: "output", version: 1, id: "o" }],
-    });
-    expect(blocks(stored)).toEqual([{ text: "seen", unchecked: false }]);
+    const parts = [{ type: "text", text: "seen" }, { type: "output", text: "unknown" }];
+    expect(blocks(message("a", null, { parts }))).toEqual([{ text: "seen", unchecked: false }]);
   });
 
   it("copies an answer without source marks and says what was not checked", () => {
@@ -49,7 +46,7 @@ describe("the text of a message", () => {
 
 it("makes a title of the first words of a question", () => {
   expect(titleFrom("  What do\nbeans need? ")).toBe("What do beans need?");
-  const long = titleFrom("word ".repeat(40));
-  expect(long).toMatch(/word…$/);
+  const long = titleFrom("tomato ".repeat(40));
+  expect(long).toMatch(/ tomato…$/);
   expect(Array.from(long).length).toBeLessThanOrEqual(61);
 });
