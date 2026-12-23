@@ -29,7 +29,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
-| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy` and `status` (`active` or `archived`). `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
+| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
 | `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
 | `DELETE /v1/projects/{id}/hidden-collections` | Remove the links to all collections you may not read. The collections stay. |
 | `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. |
@@ -69,7 +69,11 @@ A key uses the projects and conversations it made, and a key in group `*` uses a
 
 An archived project takes nothing new: starting a conversation in it, and making or linking a collection, answer `409` until its `status` is `active` again. Its conversations count as archived, whatever their own `status` says, so `?status=active` leaves them out and `?status=archived` lists them. They can still be read, renamed and deleted, and links can still be removed.
 
-A collection may not be looser than the project it is used in. From strict to loose the policies are `no_llm`, `local_only` and `remote_allowed`; making or linking a looser collection answers `403`. When a project becomes stricter later, its collections keep their own policy, and inside the project the stricter of the two counts. That one is the `llm_policy` of each entry in the list of its collections. The default project uses every collection that was made without a project, and the same rule counts there.
+A collection may not be looser than the project it is used in. From strict to loose the policies are `no_llm`, `local_only`, `ask_each_time` and `remote_allowed`; making or linking a looser collection answers `403`. When a project becomes stricter later, its collections keep their own policy, and inside the project the stricter of the two counts. That one is the `llm_policy` of each entry in the list of its collections. The default project uses every collection that was made without a project, and the same rule counts there.
+
+`ask_each_time` means that a person agrees before anything is sent to a hosted provider. No request can carry that agreement yet, so until then nothing is sent and only local providers are used, as under `local_only`.
+
+`default_connection_id` is the connection the project prefers. It must be one you made, unless you are the owner or a key in group `*`; any other id answers `404`. `null` removes it. It is stored, and answers do not use it yet.
 
 The one who made a project can always remove a link from it, also to a collection they may not read. The list never names such a collection.
 

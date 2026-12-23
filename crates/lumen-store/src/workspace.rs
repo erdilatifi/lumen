@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::connection;
 use crate::meta::{COLLECTION_SQL, Store, collect, collection_row, db, normalize_groups, to_json};
 use crate::new_id;
 
@@ -93,6 +94,7 @@ pub struct NewProject {
     pub goal: String,
     pub instructions: String,
     pub llm_policy: LlmPolicy,
+    pub default_connection_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -101,6 +103,7 @@ pub struct ProjectChange {
     pub goal: Option<String>,
     pub instructions: Option<String>,
     pub llm_policy: Option<LlmPolicy>,
+    pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
 }
 
@@ -206,6 +209,13 @@ pub(crate) fn need_open_project(conn: &Connection, workspace: &str, id: &str) ->
     Ok(project)
 }
 
+fn check_connection(conn: &Connection, workspace: &str, id: Option<&str>) -> Result<()> {
+    match id {
+        Some(id) => connection::need(conn, workspace, id).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
 fn check_not_looser(project: &Project, collection: LlmPolicy) -> Result<()> {
     if collection.strictest(project.llm_policy) != collection {
         return Err(Error::Policy(format!(
@@ -298,12 +308,14 @@ impl Store {
         let name = checked_name(&new.name)?;
         check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
         check_length("instructions", &new.instructions, MAX_INSTRUCTIONS_CHARS)?;
-        let conn = self.write();
-        find_workspace(&conn, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        find_workspace(&tx, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
+        check_connection(&tx, workspace, new.default_connection_id.as_deref())?;
         let id = new_id();
-        conn.execute(
-            "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, created_by, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+        tx.execute(
+            "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, default_connection_id,
+             created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
             params![
                 id,
                 workspace,
@@ -311,12 +323,15 @@ impl Store {
                 new.goal,
                 new.instructions,
                 new.llm_policy.as_str(),
+                new.default_connection_id,
                 created_by,
                 now_ms()
             ],
         )
         .map_err(db)?;
-        need_project(&conn, workspace, &id)
+        let created = need_project(&tx, workspace, &id)?;
+        tx.commit().map_err(db)?;
+        Ok(created)
     }
 
     pub fn project(&self, workspace: &str, id: &str) -> Result<Option<Project>> {
@@ -353,14 +368,23 @@ impl Store {
                 "the default project cannot be archived".into(),
             ));
         }
-        let conn = self.write();
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let present = need_project(&tx, workspace, id)?;
         if *change == ProjectChange::default() {
-            return need_project(&conn, workspace, id);
+            return Ok(present);
         }
-        conn.execute(
+        let connection = change
+            .default_connection_id
+            .as_ref()
+            .unwrap_or(&present.default_connection_id);
+        if *connection != present.default_connection_id {
+            check_connection(&tx, workspace, connection.as_deref())?;
+        }
+        tx.execute(
             "UPDATE projects SET name = COALESCE(?3, name), goal = COALESCE(?4, goal),
              instructions = COALESCE(?5, instructions), llm_policy = COALESCE(?6, llm_policy),
-             status = COALESCE(?7, status), updated_at = ?8
+             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9
              WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
             params![
                 workspace,
@@ -370,11 +394,14 @@ impl Store {
                 change.instructions,
                 change.llm_policy.map(LlmPolicy::as_str),
                 change.status.map(ProjectStatus::as_str),
+                connection,
                 now_ms()
             ],
         )
         .map_err(db)?;
-        need_project(&conn, workspace, id)
+        let changed = need_project(&tx, workspace, id)?;
+        tx.commit().map_err(db)?;
+        Ok(changed)
     }
 
     pub fn delete_project(&self, workspace: &str, id: &str) -> Result<()> {
@@ -489,6 +516,7 @@ impl Store {
 pub(crate) mod tests {
     use super::*;
     use crate::meta::{MIGRATIONS, SCHEMA};
+    use crate::{ConnectionMethod, NewConnection};
     use rusqlite::types::Value;
     use std::path::{Path, PathBuf};
 
@@ -705,6 +733,7 @@ pub(crate) mod tests {
             goal: "finish".into(),
             instructions: "be brief".into(),
             llm_policy: LlmPolicy::RemoteAllowed,
+            default_connection_id: None,
         };
         let made = s.create_project(LOCAL_WORKSPACE, &new, "key:1").unwrap();
         assert_eq!(made.name, "Thesis");
@@ -820,6 +849,18 @@ pub(crate) mod tests {
         s.link_collection("other", &theirs.id, "theirs", ProjectAccess::Write)
             .unwrap();
         let mine = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let connection = NewConnection {
+            provider: "ollama".into(),
+            method: ConnectionMethod::Local,
+            label: "theirs".into(),
+            base_url: None,
+            secret_ref: None,
+        };
+        let connection = s.create_connection("other", &connection, "owner").unwrap();
+        let connected = ProjectChange {
+            default_connection_id: Some(Some(connection.id)),
+            ..ProjectChange::default()
+        };
 
         assert!(s.project(LOCAL_WORKSPACE, &theirs.id).unwrap().is_none());
         assert!(s.project("other", DEFAULT_PROJECT).unwrap().is_none());
@@ -856,6 +897,8 @@ pub(crate) mod tests {
             s.unlink_collection(LOCAL_WORKSPACE, &theirs.id, "theirs")
                 .err(),
             s.create_project("missing", &new, "owner").err(),
+            s.update_project(LOCAL_WORKSPACE, DEFAULT_PROJECT, &connected)
+                .err(),
         ] {
             assert!(matches!(refused, Some(Error::NotFound(_))), "{refused:?}");
         }

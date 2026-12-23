@@ -8,8 +8,8 @@ use lumen_core::events::StageTimings;
 use lumen_core::types::LlmPolicy;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
-    DEFAULT_PROJECT, LOCAL_WORKSPACE, MessageRole, MessageStatus, NewMessage, Part, Role,
-    TraceRecord,
+    ConnectionMethod, DEFAULT_PROJECT, LOCAL_WORKSPACE, MessageRole, MessageStatus, NewConnection,
+    NewMessage, Part, Role, TraceRecord,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -733,4 +733,70 @@ async fn a_change_that_changes_nothing_or_is_misspelt_leaves_the_order_alone() {
         }
         assert_eq!(call(&e, None, "GET", &uri, None).await.1, before);
     }
+}
+
+#[tokio::test]
+async fn a_project_that_asks_each_time_keeps_looser_collections_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let new = json!({"name": "P", "llm_policy": "ask_each_time"});
+    let project = made(&e, None, "/v1/projects", new).await;
+    let uri = format!("/v1/projects/{project}");
+    let (_, kept) = call(&e, None, "GET", &uri, None).await;
+    assert_eq!(kept["llm_policy"], "ask_each_time");
+    let links = format!("{uri}/collections");
+    let files = Some(json!({"display_name": "Files"}));
+    let (_, files) = call(&e, None, "POST", &links, files).await;
+    assert_eq!(files["collection"]["llm_policy"], "ask_each_time");
+    for (policy, expected) in [("remote_allowed", 403), ("local_only", 201)] {
+        let body = Some(json!({"display_name": "Files", "llm_policy": policy}));
+        let got = status(&e, None, "POST", &links, body).await;
+        assert_eq!(got, expected, "{policy}");
+    }
+}
+
+#[tokio::test]
+async fn a_project_keeps_a_connection_its_caller_may_use_until_it_is_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let ana = key(&e, "ana", &["team"], Role::Editor);
+    let ana = Some(&*ana);
+    let connection = |label: &str, by: &str| {
+        let new = NewConnection {
+            provider: "ollama".into(),
+            method: ConnectionMethod::Local,
+            label: label.into(),
+            base_url: None,
+            secret_ref: None,
+        };
+        e.store
+            .create_connection(LOCAL_WORKSPACE, &new, by)
+            .unwrap()
+            .id
+    };
+    let own = connection("own", "owner");
+    let new = json!({"name": "P", "default_connection_id": own});
+    let root = key(&e, "root", &["*"], Role::Editor);
+    let root = Some(&*root);
+    let project = made(&e, root, "/v1/projects", new).await;
+    let uri = format!("/v1/projects/{project}");
+    let current =
+        async || call(&e, root, "GET", &uri, None).await.1["default_connection_id"].clone();
+    assert_eq!(current().await, json!(own));
+
+    let set = |id: Value| Some(json!({"default_connection_id": id}));
+    let renamed = Some(json!({"name": "Q"}));
+    assert_eq!(status(&e, root, "PATCH", &uri, renamed).await, 200);
+    assert_eq!(current().await, json!(own));
+    assert_eq!(status(&e, root, "PATCH", &uri, set(json!("no"))).await, 404);
+    assert_eq!(current().await, json!(own));
+    assert_eq!(status(&e, root, "PATCH", &uri, set(Value::Null)).await, 200);
+    assert_eq!(current().await, Value::Null);
+
+    let hers = json!({"name": "Hers", "default_connection_id": own});
+    let (refused, problem) = call(&e, ana, "POST", "/v1/projects", Some(hers)).await;
+    assert_eq!(refused, StatusCode::NOT_FOUND, "{problem}");
+    let hers = made(&e, ana, "/v1/projects", json!({"name": "Hers"})).await;
+    let hers = format!("/v1/projects/{hers}");
+    assert_eq!(status(&e, ana, "PATCH", &hers, set(json!(own))).await, 404);
 }

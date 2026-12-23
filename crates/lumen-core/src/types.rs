@@ -7,6 +7,7 @@ pub enum LlmPolicy {
     #[default]
     LocalOnly,
     RemoteAllowed,
+    AskEachTime,
     NoLlm,
 }
 
@@ -15,6 +16,7 @@ impl LlmPolicy {
         match self {
             Self::LocalOnly => "local_only",
             Self::RemoteAllowed => "remote_allowed",
+            Self::AskEachTime => "ask_each_time",
             Self::NoLlm => "no_llm",
         }
     }
@@ -22,6 +24,7 @@ impl LlmPolicy {
     pub fn parse(s: &str) -> Self {
         match s {
             "remote_allowed" => Self::RemoteAllowed,
+            "ask_each_time" => Self::AskEachTime,
             "no_llm" => Self::NoLlm,
             _ => Self::LocalOnly,
         }
@@ -30,8 +33,9 @@ impl LlmPolicy {
     fn strictness(self) -> u8 {
         match self {
             Self::RemoteAllowed => 0,
-            Self::LocalOnly => 1,
-            Self::NoLlm => 2,
+            Self::AskEachTime => 1,
+            Self::LocalOnly => 2,
+            Self::NoLlm => 3,
         }
     }
 

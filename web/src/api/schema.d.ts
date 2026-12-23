@@ -1149,6 +1149,7 @@ export interface components {
             title?: string;
         };
         CreateProject: {
+            default_connection_id?: string | null;
             goal?: string;
             instructions?: string;
             llm_policy?: components["schemas"]["LlmPolicy"];
@@ -1494,7 +1495,7 @@ export interface components {
             access: components["schemas"]["ProjectAccess"];
         };
         /** @enum {string} */
-        LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
+        LlmPolicy: "local_only" | "remote_allowed" | "ask_each_time" | "no_llm";
         LocalServer: {
             base_url: string;
             models: string[];
@@ -2380,6 +2381,7 @@ export interface components {
             title?: string | null;
         };
         UpdateProject: {
+            default_connection_id?: string | null;
             goal?: string | null;
             instructions?: string | null;
             llm_policy?: components["schemas"]["LlmPolicy"] | null;
@@ -3635,6 +3637,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description no connection this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description a field is missing or has a value it cannot have */
             422: {
                 headers: {
@@ -3764,7 +3775,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description no project this caller may use */
+            /** @description no project or connection this caller may use */
             404: {
                 headers: {
                     [name: string]: unknown;

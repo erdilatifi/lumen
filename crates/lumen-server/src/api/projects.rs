@@ -8,7 +8,7 @@ use lumen_store::{
     LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess, ProjectChange,
     ProjectCollection, ProjectStatus, Role,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult, Problem};
@@ -27,6 +27,11 @@ pub struct CreateProject {
     pub instructions: String,
     #[serde(default)]
     pub llm_policy: LlmPolicy,
+    pub default_connection_id: Option<String>,
+}
+
+fn present<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(value).map(Some)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -36,6 +41,9 @@ pub struct UpdateProject {
     pub goal: Option<String>,
     pub instructions: Option<String>,
     pub llm_policy: Option<LlmPolicy>,
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
 }
 
@@ -65,6 +73,7 @@ pub async fn list_projects(State(e): S, Extension(caller): C) -> ApiResult<Json<
     responses((status = 201, body = Project),
         (status = 400, description = "the body is not JSON, or a field is empty or too long", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no connection this caller may use", body = Problem),
         (status = 422, description = "a field is missing or has a value it cannot have", body = Problem)))]
 pub async fn create_project(
     State(e): S,
@@ -72,11 +81,15 @@ pub async fn create_project(
     Json(body): Json<CreateProject>,
 ) -> ApiResult<(StatusCode, Json<Project>)> {
     caller.require(Role::Editor)?;
+    if let Some(connection) = &body.default_connection_id {
+        e.check_connection(&caller, connection)?;
+    }
     let new = NewProject {
         name: body.name,
         goal: body.goal,
         instructions: body.instructions,
         llm_policy: body.llm_policy,
+        default_connection_id: body.default_connection_id,
     };
     let project = e
         .store
@@ -99,7 +112,7 @@ pub async fn get_project(
     responses((status = 200, body = Project),
         (status = 400, description = "the body is not JSON, a field is empty or too long, or the default project would be archived", body = Problem),
         (status = 403, description = "the key is not an editor, or not an admin when it changes the LLM policy", body = Problem),
-        (status = 404, description = "no project this caller may use", body = Problem),
+        (status = 404, description = "no project or connection this caller may use", body = Problem),
         (status = 422, description = "an unknown field, or a value a field cannot have", body = Problem)))]
 pub async fn update_project(
     State(e): S,
@@ -111,11 +124,15 @@ pub async fn update_project(
     if body.llm_policy.is_some() {
         caller.require(Role::Admin)?;
     }
+    if let Some(Some(connection)) = &body.default_connection_id {
+        e.check_connection(&caller, connection)?;
+    }
     let change = ProjectChange {
         name: body.name,
         goal: body.goal,
         instructions: body.instructions,
         llm_policy: body.llm_policy,
+        default_connection_id: body.default_connection_id,
         status: body.status,
     };
     Ok(Json(e.store.update_project(

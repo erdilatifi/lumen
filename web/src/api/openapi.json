@@ -1450,6 +1450,16 @@
               }
             }
           },
+          "404": {
+            "description": "no connection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "a field is missing or has a value it cannot have",
             "content": {
@@ -1608,7 +1618,7 @@
             }
           },
           "404": {
-            "description": "no project this caller may use",
+            "description": "no project or connection this caller may use",
             "content": {
               "application/json": {
                 "schema": {
@@ -3728,6 +3738,12 @@
           "name"
         ],
         "properties": {
+          "default_connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "goal": {
             "type": "string"
           },
@@ -5071,6 +5087,7 @@
         "enum": [
           "local_only",
           "remote_allowed",
+          "ask_each_time",
           "no_llm"
         ]
       },
@@ -8484,6 +8501,12 @@
       "UpdateProject": {
         "type": "object",
         "properties": {
+          "default_connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "goal": {
             "type": [
               "string",

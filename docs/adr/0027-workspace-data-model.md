@@ -32,4 +32,4 @@ A collection was the largest unit in the database. Nothing could group collectio
 
 - An upgrade only adds tables and columns. No existing row is changed or removed.
 - The older store functions on collections take no workspace. That is safe while `local` is the only workspace, so the store has no function that creates another one. See ADR 0036.
-- `projects.default_connection_id` is stored but not used until connections exist.
+- `projects.default_connection_id` names a connection of the same workspace. It is stored, and answers do not use it yet.
