@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Lumen</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { min-height: 100vh; margin: 0; display: grid; place-content: center; padding: 0 2rem; }
+      main { max-width: 34rem; }
+      code { overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <main id="starting">Starting Lumen</main>
+    <main id="failed" role="alert" hidden>
+      <h1>Lumen cannot keep running</h1>
+      <p>The part of Lumen that does the work stopped. Lumen started it again 3 times, and it stopped again.</p>
+      <p>Close this window and open Lumen again. If this screen comes back, the reason is written in this file:</p>
+      <p><code id="log"></code></p>
+    </main>
+    <script>
+      const log = new URLSearchParams(location.search).get('log')
+      if (log) {
+        document.getElementById('starting').hidden = true
+        document.getElementById('failed').hidden = false
+        document.getElementById('log').textContent = log
+      }
+    </script>
+  </body>
+</html>
