@@ -2,6 +2,7 @@ use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
+use utoipa::ToSchema;
 
 use crate::meta::{Store, collect, db};
 use crate::new_id;
@@ -20,7 +21,7 @@ const MESSAGE_SQL: &str = "SELECT m.id, m.workspace_id, m.conversation_id, m.par
 
 macro_rules! stored_names {
     ($name:ident { $($variant:ident = $text:literal),+ }) => {
-        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
             #[default]
@@ -59,7 +60,7 @@ stored_names!(MessageStatus {
     Failed = "failed"
 });
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PartContent {
     Text {
@@ -121,7 +122,7 @@ impl<'de> Deserialize<'de> for Part {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Conversation {
     pub id: String,
     pub workspace_id: String,
@@ -134,18 +135,28 @@ pub struct Conversation {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct ConversationSearch {
+    pub project: Option<String>,
+    pub status: Option<ConversationStatus>,
+    pub title: String,
+    pub created_by: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct ConversationChange {
     pub title: Option<String>,
     pub status: Option<ConversationStatus>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Message {
     pub id: String,
     pub workspace_id: String,
     pub conversation_id: String,
     pub parent_id: Option<String>,
     pub role: MessageRole,
+    #[schema(value_type = Vec<PartContent>)]
     pub parts: Vec<Part>,
     pub answer_kind: Option<AnswerKind>,
     pub connection_id: Option<String>,
@@ -281,17 +292,38 @@ impl Store {
         find_conversation(&self.read(), workspace, id)
     }
 
-    pub fn conversations(&self, workspace: &str, project: &str) -> Result<Vec<Conversation>> {
+    pub fn conversations(
+        &self,
+        workspace: &str,
+        search: &ConversationSearch,
+    ) -> Result<Vec<Conversation>> {
+        let title = search.title.trim().to_lowercase();
         let conn = self.read();
         let mut stmt = conn
             .prepare(&format!(
-                "{CONVERSATION_SQL} AND c.project_id = ?2 ORDER BY c.updated_at DESC, c.id DESC"
+                "{CONVERSATION_SQL} AND (?2 IS NULL OR c.project_id = ?2) AND (?3 IS NULL OR c.status = ?3)
+                 AND (?4 IS NULL OR (c.created_by = ?4 AND p.created_by = ?4))
+                 ORDER BY c.updated_at DESC, c.id DESC"
             ))
             .map_err(db)?;
-        collect(
-            stmt.query_map([workspace, project], conversation_row)
-                .map_err(db)?,
-        )
+        let rows = stmt
+            .query_map(
+                params![
+                    workspace,
+                    search.project,
+                    search.status.map(ConversationStatus::as_str),
+                    search.created_by
+                ],
+                conversation_row,
+            )
+            .map_err(db)?;
+        rows.filter(|row| {
+            row.as_ref()
+                .map_or(true, |c| c.title.to_lowercase().contains(&title))
+        })
+        .take(search.limit.unwrap_or(usize::MAX))
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db)
     }
 
     pub fn update_conversation(
@@ -373,8 +405,8 @@ impl Store {
         )
         .map_err(db)?;
         tx.execute(
-            "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
-            params![conversation, now],
+            "UPDATE conversations SET updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
+            params![workspace, conversation, now],
         )
         .map_err(db)?;
         let added = need_message(&tx, workspace, &id)?;
@@ -478,9 +510,34 @@ impl Store {
         let conn = self.read();
         need_message(&conn, workspace, message)?;
         let mut stmt = conn
-            .prepare("SELECT trace_id FROM message_traces WHERE message_id = ?1 ORDER BY rowid")
+            .prepare(
+                "SELECT t.trace_id FROM message_traces t JOIN messages m ON m.id = t.message_id
+                 WHERE m.workspace_id = ?1 AND m.id = ?2 ORDER BY t.rowid",
+            )
             .map_err(db)?;
-        collect(stmt.query_map([message], |r| r.get(0)).map_err(db)?)
+        collect(
+            stmt.query_map([workspace, message], |r| r.get(0))
+                .map_err(db)?,
+        )
+    }
+
+    pub fn conversation_traces(
+        &self,
+        workspace: &str,
+        conversation: &str,
+    ) -> Result<Vec<(String, String)>> {
+        let conn = self.read();
+        need_conversation(&conn, workspace, conversation)?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT t.message_id, t.trace_id FROM message_traces t JOIN messages m ON m.id = t.message_id
+                 WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 ORDER BY t.rowid",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map([workspace, conversation], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?,
+        )
     }
 }
 
@@ -505,6 +562,13 @@ mod tests {
     fn chat(s: &Store) -> Conversation {
         s.create_conversation(HERE, DEFAULT_PROJECT, " First ", "owner")
             .unwrap()
+    }
+
+    fn in_my_work() -> ConversationSearch {
+        ConversationSearch {
+            project: Some(DEFAULT_PROJECT.into()),
+            ..ConversationSearch::default()
+        }
     }
 
     fn say(s: &Store, c: &Conversation, text: &str, parent: Option<&str>) -> Message {
@@ -541,7 +605,7 @@ mod tests {
         let edited = say(&s, &c, "why not?", None);
         drop(s);
         let s = store(dir.path());
-        assert_eq!(s.conversations(HERE, DEFAULT_PROJECT).unwrap().len(), 1);
+        assert_eq!(s.conversations(HERE, &in_my_work()).unwrap().len(), 1);
         let all = s.messages(HERE, &c.id).unwrap();
         assert_eq!(all, [question.clone(), first, edited]);
         assert_eq!(all[1].parent_id.as_ref(), Some(&question.id));
@@ -767,7 +831,7 @@ mod tests {
                 .is_err()
         );
         assert!(s.conversation("far", &c.id).unwrap().is_none());
-        assert!(s.conversations("far", DEFAULT_PROJECT).unwrap().is_empty());
+        assert!(s.conversations("far", &in_my_work()).unwrap().is_empty());
         assert!(
             s.update_conversation("far", &c.id, &ConversationChange::default())
                 .is_err()
@@ -779,6 +843,12 @@ mod tests {
         assert!(s.save_message_parts("far", &answer.id, &[]).is_err());
         assert!(s.link_trace("far", &answer.id, "t").is_err());
         assert!(s.message_traces("far", &answer.id).is_err());
+        assert!(s.conversation_traces("far", &c.id).is_err());
+        assert!(
+            s.conversations("far", &ConversationSearch::default())
+                .unwrap()
+                .is_empty()
+        );
         assert!(s.conversation(HERE, &c.id).unwrap().is_some());
     }
 
@@ -813,7 +883,7 @@ mod tests {
             s.create_conversation(HERE, &project.id, "", "owner")
                 .is_err()
         );
-        assert_eq!(s.conversations(HERE, DEFAULT_PROJECT).unwrap(), [kept]);
+        assert_eq!(s.conversations(HERE, &in_my_work()).unwrap(), [kept]);
     }
 
     #[test]
@@ -825,7 +895,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(3));
         say(&s, &older, "again", None);
         let ids: Vec<_> = s
-            .conversations(HERE, DEFAULT_PROJECT)
+            .conversations(HERE, &in_my_work())
             .unwrap()
             .into_iter()
             .map(|c| c.id)
@@ -846,6 +916,78 @@ mod tests {
     }
 
     #[test]
+    fn conversations_are_found_by_title_status_project_and_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let project = NewProject {
+            name: "p".into(),
+            ..NewProject::default()
+        };
+        let keys_project = s.create_project(HERE, &project, "key:k").unwrap();
+        let make = |project: &str, title: &str, by: &str| {
+            s.create_conversation(HERE, project, title, by).unwrap().id
+        };
+        let trip = make(DEFAULT_PROJECT, "ÜBERSICHT of the trip", "owner");
+        let tax = make(DEFAULT_PROJECT, "Tax 100%", "owner");
+        let theirs = make(&keys_project.id, "Trip", "key:k");
+        make(&keys_project.id, "Owner in the project of a key", "owner");
+        make(DEFAULT_PROJECT, "Key in the project of the owner", "key:k");
+        let archived = ConversationChange {
+            status: Some(ConversationStatus::Archived),
+            ..ConversationChange::default()
+        };
+        s.update_conversation(HERE, &tax, &archived).unwrap();
+        let find = |search: ConversationSearch| -> Vec<String> {
+            let mut ids: Vec<_> = s
+                .conversations(HERE, &search)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            ids.sort();
+            ids
+        };
+        let titled = |title: &str| ConversationSearch {
+            title: title.into(),
+            ..ConversationSearch::default()
+        };
+        assert_eq!(find(ConversationSearch::default()).len(), 5);
+        assert_eq!(find(titled(" übersicht ")), [trip.as_str()]);
+        assert_eq!(find(titled("trip")), [trip.as_str(), theirs.as_str()]);
+        assert_eq!(find(titled("0%")), [tax.as_str()]);
+        assert!(find(titled("_")).is_empty());
+        assert_eq!(
+            find(ConversationSearch {
+                project: Some(keys_project.id.clone()),
+                ..titled("trip")
+            }),
+            [theirs.as_str()]
+        );
+        assert_eq!(
+            find(ConversationSearch {
+                status: Some(ConversationStatus::Archived),
+                ..ConversationSearch::default()
+            }),
+            [tax.as_str()]
+        );
+        assert_eq!(
+            find(ConversationSearch {
+                created_by: Some("key:k".into()),
+                ..ConversationSearch::default()
+            }),
+            [theirs.as_str()]
+        );
+        assert_eq!(
+            find(ConversationSearch {
+                limit: Some(2),
+                ..ConversationSearch::default()
+            })
+            .len(),
+            2
+        );
+    }
+
+    #[test]
     fn a_trace_is_linked_once_and_goes_when_it_is_pruned() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
@@ -860,6 +1002,15 @@ mod tests {
             s.link_trace(HERE, &answer.id, "t1").unwrap();
         }
         assert_eq!(s.message_traces(HERE, &answer.id).unwrap(), ["t1"]);
+        assert_eq!(
+            s.conversation_traces(HERE, &c.id).unwrap(),
+            [(answer.id.clone(), "t1".to_owned())]
+        );
+        assert!(
+            s.conversation_traces(HERE, &chat(&s).id)
+                .unwrap()
+                .is_empty()
+        );
         s.write()
             .execute("DELETE FROM traces WHERE id = 't1'", [])
             .unwrap();
