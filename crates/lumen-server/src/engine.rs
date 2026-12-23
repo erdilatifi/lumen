@@ -435,27 +435,40 @@ impl Engine {
     pub(crate) async fn require_filled(
         &self,
         index: &IndexHandle,
+        dense: bool,
         no_vectors_found: bool,
         no_words_found: bool,
     ) -> Result<()> {
-        let lost = if no_words_found && index.keyword.is_empty() {
-            "keyword"
-        } else if no_vectors_found && index.vector.len().await? == 0 {
-            "vector"
-        } else {
+        let words_lost = no_words_found && index.keyword.is_empty();
+        let rows_lost = dense
+            && (no_vectors_found
+                || index.vector.backend() == "flat"
+                    && index.vector.len().await? < index.info.chunk_count as usize);
+        if !words_lost && !rows_lost {
+            return Ok(());
+        }
+        let Some(info) = self
+            .store
+            .index(&index.info.id)?
+            .filter(|info| info.status == IndexStatus::Ready && info.chunk_count > 0)
+        else {
             return Ok(());
         };
-        match self.store.index(&index.info.id)? {
-            Some(info) if info.status == IndexStatus::Ready && info.chunk_count > 0 => Err(self
-                .damaged(
-                    &info,
-                    &format!(
-                        "has no {lost} entries although the database holds {} chunks for it",
-                        info.chunk_count
-                    ),
-                )),
-            _ => Ok(()),
-        }
+        let held = info.chunk_count;
+        let problem = if words_lost {
+            format!("has no keyword entries although the database holds {held} chunks for it")
+        } else {
+            match index.vector.len().await? {
+                0 => format!(
+                    "has no vector entries although the database holds {held} chunks for it"
+                ),
+                rows if rows < held as usize => format!(
+                    "has only {rows} vector entries although the database holds {held} chunks for it"
+                ),
+                _ => return Ok(()),
+            }
+        };
+        Err(self.damaged(&info, &problem))
     }
 
     fn damaged(&self, info: &IndexInfo, problem: &str) -> Error {

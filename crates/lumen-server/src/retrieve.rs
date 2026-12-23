@@ -180,6 +180,7 @@ impl Engine {
         let (mut keyword_lists, keyword_ms) = keyword_result?;
         self.require_filled(
             &index,
+            r.dense,
             r.dense && dense_lists.iter().all(Vec::is_empty),
             r.keyword && keyword_lists.iter().all(Vec::is_empty),
         )

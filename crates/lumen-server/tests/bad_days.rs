@@ -432,7 +432,7 @@ async fn a_removed_vector_file_is_named_and_is_rebuilt_with_the_index() {
 }
 
 #[tokio::test]
-async fn a_truncated_vector_file_opens_and_is_rebuilt_with_the_index() {
+async fn a_truncated_vector_file_is_named_and_is_rebuilt_with_the_index() {
     let dir = tempfile::tempdir().unwrap();
     let index = indexed_then_closed(dir.path()).await;
     let file = std::fs::OpenOptions::new()
@@ -446,13 +446,10 @@ async fn a_truncated_vector_file_opens_and_is_rebuilt_with_the_index() {
     {
         let engine = open(dir.path());
         assert_eq!(documents(&engine), HANDBOOK.len());
-        let dense = search(&engine, "warranty", true, false).await;
-        assert!(dense.len() < HANDBOOK.len(), "{dense:?}");
-        assert!(
-            dense
-                .iter()
-                .all(|h| HANDBOOK.iter().any(|d| d.0 == h.document_uri))
-        );
+        let error = search_error(&engine, true, false).await;
+        assert_names_the_repair(&error, &index, "has only ");
+        let error = search_error(&engine, true, true).await;
+        assert_names_the_repair(&error, &index, "vector entries");
         assert!(says(
             &search(&engine, "warranty", false, true).await,
             "two years"
