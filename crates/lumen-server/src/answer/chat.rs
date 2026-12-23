@@ -118,6 +118,7 @@ impl Engine {
             total_ms,
             ..StageTimings::default()
         };
+        let mut shown_answer = None;
         let status = match &failed {
             Some(message) => {
                 let _ = tx
@@ -128,7 +129,9 @@ impl Engine {
                 AnswerStatus::Failed
             }
             None => {
-                let Shown { basis, sections } = Shown::from_model(&answer);
+                let shown = Shown::from_model(&answer);
+                shown_answer = shown.display();
+                let Shown { basis, sections } = shown;
                 let _ = tx.send(QueryEvent::Sections { basis, sections }).await;
                 AnswerStatus::Provisional
             }
@@ -153,7 +156,7 @@ impl Engine {
             repairs: Vec::new(),
             abstain: None,
             status: Some(status),
-            shown_answer: failed.is_none().then(|| answer.clone()),
+            shown_answer,
             completeness_note: None,
             created_at: now_ms(),
         };

@@ -677,10 +677,17 @@ export interface components {
             suffix: string;
             text: string;
         };
+        /** @enum {string} */
+        AnswerBasis: "checked" | "mixed" | "model" | "not_found";
+        /** @enum {string} */
+        AnswerMode: "auto" | "sources" | "chat";
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
             complete?: boolean | null;
+            conversation_id?: string | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
+            mode?: components["schemas"]["AnswerMode"] | null;
             partial?: boolean | null;
+            project_id?: string | null;
             provider?: string | null;
             reader?: boolean | null;
             relevance?: boolean | null;
@@ -689,6 +696,11 @@ export interface components {
             staged?: boolean | null;
             stream?: boolean | null;
             verify?: boolean | null;
+        };
+        AnswerSection: {
+            label: components["schemas"]["SectionLabel"];
+            text: string;
+            title?: string | null;
         };
         /** @enum {string} */
         AnswerStatus: "verified" | "provisional" | "abstained" | "failed";
@@ -1434,6 +1446,26 @@ export interface components {
             verifier: string;
         };
         QueryEvent: {
+            conversation_id?: string | null;
+            message_id?: string | null;
+            mode: components["schemas"]["AnswerMode"];
+            project_id?: string | null;
+            question_id?: string | null;
+            /** @enum {string} */
+            type: "started";
+        } | {
+            messages: number;
+            shortened?: string[];
+            summary?: string | null;
+            /** @enum {string} */
+            type: "context";
+            withheld: number;
+        } | {
+            basis: components["schemas"]["AnswerBasis"];
+            sections: components["schemas"]["AnswerSection"][];
+            /** @enum {string} */
+            type: "sections";
+        } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;
             query: string;
@@ -1822,6 +1854,8 @@ export interface components {
             risk?: components["schemas"]["Interval"] | null;
             scope: string;
         };
+        /** @enum {string} */
+        SectionLabel: "checked" | "unchecked";
         SentenceReport: {
             backend?: string | null;
             end: number;

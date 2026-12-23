@@ -111,6 +111,36 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | `done` | `status` (`verified`, `provisional`, `abstained` or `failed`), the full draft `answer`, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings, and `error` when it failed |
 | `error` | a message |
 
+### Asking in a project or a conversation
+
+Three optional fields change how a question is answered. Without all three, `/v1/query` works as described above.
+
+| Field | Meaning |
+| --- | --- |
+| `conversation_id` | the question and the answer are written into this conversation, and its earlier messages are sent to the model |
+| `project_id` | the question is answered with the goal, the instructions and the collections of this project; a conversation brings its own project |
+| `mode` | `auto` (the default when one of the other two is given), `sources` or `chat` |
+
+- `sources` searches and gives a checked answer or says that nothing was found, as a request without these fields does.
+- `chat` does not search. The answer comes from the model alone.
+- `auto` searches when the project has indexed collections. Good evidence leads to an answer from the sources. A project without sources, or a question that has nothing to do with them, leads to `chat`. A question that is about the sources but has no answer in them is `not_found`.
+
+`collection` stays a required field. Send an empty string to search all collections of the project; a name limits the search to that one. When a project has several collections, each is searched and the answer comes from the one with the best evidence, not from a mix.
+
+Three more events are sent:
+
+| Event | Payload |
+| --- | --- |
+| `started` | `mode`, `project_id`, `conversation_id`, and the ids of the stored question (`question_id`) and answer (`message_id`) |
+| `context` | how many earlier `messages` the model receives, how many were `withheld` because this model may not read them, the `summary` of older messages, and which of `instructions` and `goal` were `shortened` |
+| `sections` | `basis` (`checked`, `mixed`, `model` or `not_found`) and the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text` |
+
+**Show `sections`, not the `answer` of `done`.** The server decides the label of every sentence. In `auto`, a sentence is `checked` only when the verifier supports it, and the server writes its source tag from the evidence the verifier found. Every other sentence is in the section titled "From the model, not checked", without a tag. A sentence that contradicts the sources is left out. Labels such as "Checked:" that the model writes itself are removed. The `answer` in `done` is the raw text of the model.
+
+The history sent to the model has a fixed size: up to 6,000 characters of project instructions, 1,000 of the goal, 6,000 of the last messages (12 at most) and 1,200 of a summary. The summary lists the first sentence of older messages and is made without a model. It is stored with the answer that used it. The messages themselves are never shortened or deleted. The model receives the goal, the messages and the summary as data, and they never count as evidence.
+
+An answer is stored while it is written. Closing the request stops it: the message gets the status `stopped` and keeps its text. A provider error gives `failed`, also with the text so far. When Lumen itself is killed, the message becomes `stopped` when its lease ends, after about a minute.
+
 ### No model connected
 
 When no provider has its key and no local server accepts a connection within one second, `/v1/query` and `/v1/chat/completions` answer `503` with an `application/problem+json` body before any search, and the MCP `ask_knowledge` tool and `lumen ask` report the same error:

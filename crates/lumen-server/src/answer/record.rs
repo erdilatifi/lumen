@@ -212,12 +212,13 @@ impl Engine {
         if let Some(conversing) = &conversing
             && status != AnswerStatus::Failed
         {
-            let Shown { basis, sections } =
-                if conversing.scope.automatic() && status != AnswerStatus::Abstained {
-                    sort_sentences(&answer, &trace.claims)
-                } else {
-                    strict_answer(status, &answer, verified_answer.as_deref())
-                };
+            let shown = if conversing.scope.automatic() && status != AnswerStatus::Abstained {
+                sort_sentences(&answer, &trace.claims)
+            } else {
+                strict_answer(status, &answer, verified_answer.as_deref())
+            };
+            trace.shown_answer = shown.display().or(trace.shown_answer);
+            let Shown { basis, sections } = shown;
             let _ = tx.send(QueryEvent::Sections { basis, sections }).await;
         }
         let message = conversing.and_then(|c| c.message);

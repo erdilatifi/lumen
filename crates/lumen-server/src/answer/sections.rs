@@ -110,6 +110,18 @@ impl Shown {
         }
     }
 
+    pub(super) fn display(&self) -> Option<String> {
+        let blocks: Vec<String> = self
+            .sections
+            .iter()
+            .map(|s| match &s.title {
+                Some(title) => format!("{title}:\n{}", s.text),
+                None => s.text.clone(),
+            })
+            .collect();
+        (!blocks.is_empty()).then(|| blocks.join("\n\n"))
+    }
+
     pub(super) fn from_model(text: &str) -> Self {
         Self::of(AnswerBasis::Model, [unchecked(text)])
     }

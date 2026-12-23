@@ -16,6 +16,18 @@ describe("reduce", () => {
     expect(s.answer).toBe("Draft. Extra.");
   });
 
+  it("passes the events of a conversation through without ending the answer", () => {
+    const s = run([
+      { type: "started", mode: "auto", conversation_id: "c" },
+      retrieval,
+      { type: "context", messages: 2, withheld: 0 },
+      { type: "sections", basis: "model", sections: [{ label: "unchecked", title: "From the model, not checked", text: "Hi." }] },
+      done({ status: "provisional", answer: "Hi." }),
+    ]);
+    expect(s.status).toBe("done");
+    expect(s.events.map((e) => e.type)).toEqual(["started", "retrieval", "context", "sections", "done"]);
+  });
+
   it("treats an error as terminal", () => {
     const s = run([retrieval, { type: "error", message: "boom" }, done({ status: "verified", verified_answer: "x" })]);
     expect(s.status).toBe("error");
