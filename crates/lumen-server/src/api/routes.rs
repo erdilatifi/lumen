@@ -75,9 +75,6 @@ pub async fn create_collection(
             "name must be 1-64 characters of letters, digits, '-' or '_'",
         ));
     }
-    if let Some(existing) = e.store.collection(name)? {
-        e.readable(&caller, &existing.id)?;
-    }
     Ok((
         StatusCode::CREATED,
         Json(e.create_owned(&caller, name, body.llm_policy)?),

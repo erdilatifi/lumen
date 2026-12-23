@@ -43,7 +43,7 @@ describe("AskScreen", () => {
         disconnect() {}
       },
     );
-    useApp.setState({ collection: "one" });
+    useApp.setState({ collection: "one", developerTools: true });
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <AskScreen />

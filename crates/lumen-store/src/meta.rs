@@ -17,6 +17,7 @@ use rusqlite::{
 use crate::learning::nominate;
 use crate::new_id;
 use crate::records::*;
+use crate::upgrade;
 use crate::workspace::{DEFAULT_PROJECT, ProjectAccess, link};
 
 pub(crate) const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
@@ -102,7 +103,7 @@ pub(crate) const MIGRATIONS: [(i64, &str); 21] = [
 ];
 const LEASE_MS: i64 = 60_000;
 const RETENTION_EVERY_MS: i64 = 3_600_000;
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
@@ -150,7 +151,7 @@ fn parse<T: serde::de::DeserializeOwned + Default>(s: &str) -> T {
     serde_json::from_str(s).unwrap_or_default()
 }
 
-fn open(path: &Path) -> Result<Connection> {
+pub(crate) fn open(path: &Path) -> Result<Connection> {
     let mut conn = Connection::open(path).map_err(db)?;
     conn.busy_timeout(BUSY_TIMEOUT).map_err(db)?;
     conn.set_transaction_behavior(TransactionBehavior::Immediate);
@@ -172,24 +173,11 @@ fn write_ahead(conn: &Connection) -> Result<()> {
     }
 }
 
-fn busy(e: &rusqlite::Error) -> bool {
+pub(crate) fn busy(e: &rusqlite::Error) -> bool {
     matches!(
         e.sqlite_error_code(),
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
     )
-}
-
-fn migrate(conn: &Connection) -> Result<()> {
-    let tx = conn.unchecked_transaction().map_err(db)?;
-    tx.execute_batch(SCHEMA).map_err(db)?;
-    let version: i64 = tx
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(db)?;
-    for (target, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > version) {
-        tx.execute_batch(sql).map_err(db)?;
-        tx.pragma_update(None, "user_version", target).map_err(db)?;
-    }
-    tx.commit().map_err(db)
 }
 
 pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()> {
@@ -456,8 +444,9 @@ impl Store {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        upgrade::refuse_newer(path)?;
         let writer = open(path)?;
-        migrate(&writer)?;
+        upgrade::run(&writer, path)?;
         let mut conns = vec![Mutex::new(writer)];
         for _ in 0..READERS {
             conns.push(Mutex::new(open(path)?));
@@ -481,12 +470,9 @@ impl Store {
             conn.busy_timeout(BUSY_TIMEOUT).map_err(db)?;
             conns.push(Mutex::new(conn));
         }
-        let version: i64 = conns[0]
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(db)?;
-        let latest = MIGRATIONS[MIGRATIONS.len() - 1].0;
+        let version = upgrade::version(&conns[0].lock().unwrap_or_else(|e| e.into_inner()))?;
+        upgrade::known(version, path)?;
+        let latest = upgrade::LATEST;
         if version < latest {
             return Err(Error::Invalid(format!(
                 "{} has schema version {version}, older than {latest}; run lumen serve once",
@@ -608,18 +594,29 @@ impl Store {
     }
 
     pub fn create_collection(&self, name: &str, policy: LlmPolicy) -> Result<Collection> {
+        self.create_collection_for(name, policy, &[])
+    }
+
+    pub fn create_collection_for(
+        &self,
+        name: &str,
+        policy: LlmPolicy,
+        read_groups: &[String],
+    ) -> Result<Collection> {
         if let Some(existing) = self.collection(name)? {
             return Ok(existing);
         }
+        let groups = normalize_groups(read_groups)?;
         let id = new_id();
         {
             let mut conn = self.write();
             let tx = conn.transaction().map_err(db)?;
             let added = tx
                 .execute(
-                    "INSERT INTO collections (id, name, llm_policy, created_at) VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO collections (id, name, llm_policy, created_at, read_groups)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
                      ON CONFLICT(name) DO NOTHING",
-                    params![id, name, policy.as_str(), now_ms()],
+                    params![id, name, policy.as_str(), now_ms(), to_json(&groups)],
                 )
                 .map_err(db)?;
             if added > 0 {

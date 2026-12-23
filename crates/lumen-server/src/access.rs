@@ -104,13 +104,31 @@ impl Engine {
         policy: LlmPolicy,
     ) -> Result<Collection> {
         caller.require(Role::Editor)?;
-        let c = self.store.create_collection(name, policy)?;
-        let groups = caller.groups_for_new_collection();
-        if groups.is_empty() {
-            return Ok(c);
+        let c =
+            self.store
+                .create_collection_for(name, policy, &caller.groups_for_new_collection())?;
+        self.readable(caller, &c.id)
+    }
+
+    pub fn requires_key(&self) -> bool {
+        self.config.require_auth || self.store.active_key_count().unwrap_or(0) > 0
+    }
+
+    pub fn current(&self, caller: &Caller) -> Option<Caller> {
+        match caller {
+            Caller::Owner => (!self.requires_key()).then_some(Caller::Owner),
+            Caller::Key { id, .. } => self
+                .store
+                .api_keys()
+                .ok()?
+                .into_iter()
+                .find(|k| &k.id == id && !k.revoked)
+                .map(|k| Caller::Key {
+                    id: k.id,
+                    groups: k.groups,
+                    role: k.role,
+                }),
         }
-        self.store.set_read_groups(&c.id, &groups)?;
-        Ok(self.store.collection(&c.id)?.unwrap_or(c))
     }
 
     pub fn readable_collections(&self, caller: &Caller) -> Result<Vec<Collection>> {

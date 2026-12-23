@@ -2087,6 +2087,7 @@ name = "lumen-store"
 version = "0.1.2"
 dependencies = [
  "blake3",
+ "fs4",
  "futures",
  "lumen-core",
  "lumen-stats",
@@ -2098,6 +2099,7 @@ dependencies = [
  "tantivy",
  "tempfile",
  "tokio",
+ "tracing",
  "utoipa",
  "uuid",
 ]

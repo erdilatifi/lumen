@@ -22,6 +22,16 @@ export const PHASE_LABEL: Record<Phase, string> = {
   interrupted: "interrupted",
 };
 
+export const PLAIN_PHASE_LABEL: Record<Phase, string> = {
+  idle: "ready",
+  search: "searching your documents",
+  generate: "writing the answer",
+  verify: "checking each sentence",
+  answered: "answered",
+  abstained: "not answered",
+  interrupted: "interrupted",
+};
+
 export function phaseOf(state: AskState): Phase {
   if (state.status === "retrieving") return "search";
   if (state.abstain) return "abstained";

@@ -32,6 +32,7 @@ criterion = { version = "0.5.1", default-features = false, features = ["cargo_be
 fancy-regex = "0.14"
 fastrand = "2"
 flate2 = "1"
+fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 futures = "0.3"
 hex = "0.4"
 ort = { version = "=2.0.0-rc.15" }

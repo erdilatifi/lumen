@@ -33,7 +33,7 @@ Every collection has a policy. `local_only`, the default, only uses providers ma
 
 ## No-LLM mode
 
-For documents no language model may read, set the policy `no_llm` on a collection (`lumen ingest <path> -c <name> --policy no_llm`, `PATCH /v1/collections/{id}` or **Settings** → Data policy), or start Lumen with `--no-llm` or `LUMEN_NO_LLM=1` to apply it to every collection, whatever its own policy says.
+For documents no language model may read, set the policy `no_llm` on a collection (`lumen ingest <path> -c <name> --policy no_llm`, `PATCH /v1/collections/{id}` or **Settings** → Privacy), or start Lumen with `--no-llm` or `LUMEN_NO_LLM=1` to apply it to every collection, whatever its own policy says.
 
 What it guarantees:
 

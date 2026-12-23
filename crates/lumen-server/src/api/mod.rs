@@ -1,5 +1,6 @@
 pub mod certify;
 pub mod error;
+pub mod events;
 pub mod guard;
 pub mod learn;
 pub mod openai;
@@ -45,6 +46,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         ingest,
         upload,
         get_job,
+        events::events,
         retrieve,
         query,
         list_traces,
@@ -79,6 +81,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
+        lumen_core::events::AppEvent,
         lumen_verify::Request,
         lumen_verify::format::PassageInput,
         lumen_verify::format::Passage,
@@ -232,6 +235,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/documents/{id}/revisions", get(list_revisions))
         .route("/v1/jobs", get(list_jobs))
         .route("/v1/jobs/{id}", get(get_job))
+        .route("/v1/events", get(events::events))
         .route("/v1/retrieve", post(retrieve))
         .route("/v1/query", post(query))
         .route("/v1/traces", get(list_traces))
@@ -313,7 +317,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
 }
 
 pub fn wakes(path: &str) -> bool {
-    !matches!(path, "/health" | "/metrics" | "/v1/learn")
+    !matches!(path, "/health" | "/metrics" | "/v1/learn" | "/v1/events")
 }
 
 async fn touch(
@@ -365,17 +369,27 @@ pub async fn serve(
         crate::consolidate::spawn(engine.clone());
     }
     crate::shadow::spawn(engine.clone());
-    axum::serve(
-        listener,
-        router(engine).into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(async {
+    serve_until(engine, listener, async {
         tokio::select! {
             () = shutdown_signal() => {}
             () = stop => {}
         }
     })
     .await
+}
+
+pub async fn serve_until(
+    engine: Arc<Engine>,
+    listener: tokio::net::TcpListener,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    let app = router(engine.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            shutdown.await;
+            engine.events.close();
+        })
+        .await
 }
 
 pub(crate) async fn shutdown_signal() {

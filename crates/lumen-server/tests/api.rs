@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
-use axum::body::Body;
+use axum::body::{Body, BodyDataStream};
 use axum::http::{Request, StatusCode};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use futures::StreamExt;
 use lumen_core::config::PipelineConfig;
+use lumen_core::events::AppEvent;
 use lumen_core::types::{DocKind, IndexStatus, LlmPolicy, SourceDoc};
 use lumen_ingest::Loaded;
 use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::access::Caller;
+use lumen_server::api::guard::hash_key;
 use lumen_server::mock::MockOptions;
 use lumen_server::{Engine, ServerConfig};
 use serde_json::{Value, json};
@@ -1276,6 +1279,56 @@ fn key_as(engine: &Engine, name: &str, groups: &[&str], role: Option<lumen_store
         )
         .unwrap();
     key
+}
+
+#[tokio::test]
+async fn creating_an_existing_collection_never_changes_who_can_read_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let team = engine
+        .store
+        .create_collection("team", LlmPolicy::LocalOnly)
+        .unwrap();
+    engine
+        .store
+        .set_read_groups(&team.id, &["eng".into()])
+        .unwrap();
+    let scoped = key_in(&engine, "scoped", &["eng"]);
+    let wider = key_in(&engine, "wider", &["eng", "sales"]);
+
+    for (key, name, groups) in [
+        (&scoped, "docs", json!([])),
+        (&wider, "team", json!(["eng"])),
+    ] {
+        let body = json!({ "name": name });
+        let (status, returned) = call_as(&engine, key, "POST", "/v1/collections", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{returned}");
+        assert_eq!(returned["read_groups"], groups, "{name}");
+        let kept = engine.collection(name).unwrap();
+        assert_eq!(json!(kept.read_groups), groups, "{name}");
+    }
+
+    let outsider = key_in(&engine, "outsider", &["sales"]);
+    let body = json!({ "name": "team" });
+    let (status, hidden) = call_as(&engine, &outsider, "POST", "/v1/collections", Some(body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
+    assert!(hidden.get("read_groups").is_none(), "{hidden}");
+    let call = tool(
+        "index_source",
+        json!({ "urls": ["http://127.0.0.1:9/a"], "collection": "team" }),
+    );
+    let (status, refused) = call_as(&engine, &outsider, "POST", "/mcp", Some(call)).await;
+    assert_eq!(refused["result"]["isError"], true, "{status} {refused}");
+    let message = refused["result"]["structuredContent"]["error"]
+        .as_str()
+        .unwrap();
+    assert!(message.contains("collection 'team'"), "{message}");
+    assert_eq!(engine.collection("team").unwrap().read_groups, ["eng"]);
+
+    let body = json!({ "name": "fresh" });
+    let (status, made) = call_as(&engine, &wider, "POST", "/v1/collections", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["read_groups"], json!(["eng", "sales"]));
 }
 
 #[tokio::test]
@@ -3573,4 +3626,405 @@ async fn a_checker_that_does_not_load_is_not_replaced_by_the_lexical_one() {
             .is_err()
     );
     failed_answer(&engine).await;
+}
+
+fn key(engine: &Engine, name: &str, groups: &[&str]) -> (String, String) {
+    let secret = format!("lmn_{name}");
+    let groups: Vec<String> = groups.iter().map(|g| (*g).to_string()).collect();
+    let stored = engine
+        .store
+        .insert_api_key(name, name, &hash_key(&secret), &groups, None)
+        .unwrap();
+    (stored.id, secret)
+}
+
+async fn listen(engine: &Arc<Engine>, secret: Option<&str>) -> BodyDataStream {
+    let mut request = Request::get("/v1/events");
+    if let Some(secret) = secret {
+        request = request.header("authorization", format!("Bearer {secret}"));
+    }
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    response.into_body().into_data_stream()
+}
+
+async fn frame(stream: &mut BodyDataStream) -> Option<String> {
+    tokio::time::timeout(std::time::Duration::from_secs(60), stream.next())
+        .await
+        .expect("the stream stayed silent")
+        .map(|bytes| String::from_utf8(bytes.unwrap().to_vec()).unwrap())
+}
+
+async fn event(stream: &mut BodyDataStream) -> Value {
+    let next = async {
+        loop {
+            let frame = frame(stream).await.expect("the stream ended");
+            if let Some(data) = sse_events(frame.as_bytes()).pop() {
+                assert!(frame.starts_with(&format!("event: {}\n", data["type"].as_str().unwrap())));
+                return data;
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(60), next)
+        .await
+        .expect("no event arrived")
+}
+
+async fn resync(stream: &mut BodyDataStream) {
+    assert_eq!(event(stream).await, json!({ "type": "resync" }));
+}
+
+fn job_in(collection_id: Option<&str>, job_id: &str) -> AppEvent {
+    AppEvent::Job {
+        job_id: job_id.into(),
+        kind: "ingest".into(),
+        collection_id: collection_id.map(String::from),
+        status: "running".into(),
+        progress: 0.5,
+    }
+}
+
+async fn statuses(stream: &mut BodyDataStream, job_id: &str, last: &str) -> Vec<Value> {
+    let mut seen = Vec::new();
+    loop {
+        let update = event(stream).await;
+        assert_eq!(update["job_id"], job_id, "{update}");
+        let status = update["status"].clone();
+        seen.push(update);
+        if status == last {
+            return seen;
+        }
+    }
+}
+
+#[tokio::test]
+async fn every_window_follows_a_job_without_its_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.store.collection("docs").unwrap().unwrap();
+    let mut first = listen(&engine, None).await;
+    let mut second = listen(&engine, None).await;
+    resync(&mut first).await;
+    resync(&mut second).await;
+    let docs = vec![SourceDoc {
+        uri: "salary-of-jane.md".into(),
+        title: "salary-of-jane".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: "# Pay\n\nThe confidential figure is 91000.".into(),
+    }];
+    let (job, _) = engine
+        .start_ingest(
+            collection.clone(),
+            engine.pipeline(None).unwrap(),
+            Some("secret-idempotency-key"),
+            |_| async move { Ok(docs.into()) },
+        )
+        .unwrap();
+    let seen = statuses(&mut first, &job.id, "succeeded").await;
+    assert_eq!(seen, statuses(&mut second, &job.id, "succeeded").await);
+    assert_eq!(seen[0]["status"], "queued");
+    assert_eq!(seen[1]["status"], "running");
+    for update in &seen {
+        let mut fields: Vec<&str> = update
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        fields.sort_unstable();
+        assert_eq!(
+            fields,
+            [
+                "collection_id",
+                "job_id",
+                "kind",
+                "progress",
+                "status",
+                "type"
+            ]
+        );
+        assert_eq!(update["collection_id"], collection.id.as_str());
+    }
+    let text = serde_json::to_string(&seen).unwrap();
+    for secret in ["salary", "91000", "secret-idempotency-key"] {
+        assert!(!text.contains(secret), "{secret} in {text}");
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_dies_is_announced_as_interrupted() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.store.collection("docs").unwrap().unwrap();
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    let (job, _) = engine
+        .start_ingest(
+            collection,
+            engine.pipeline(None).unwrap(),
+            None,
+            |_| async { panic!("the source loader died") },
+        )
+        .unwrap();
+    statuses(&mut window, &job.id, "interrupted").await;
+}
+
+#[tokio::test]
+async fn a_job_taken_over_by_another_process_is_announced_as_it_is_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.store.collection("docs").unwrap().unwrap();
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let (job, _) = engine
+        .start_ingest(
+            collection.clone(),
+            engine.pipeline(None).unwrap(),
+            Some("retry"),
+            |_| async move {
+                let _ = released.await;
+                Err(lumen_core::Error::Invalid("too late".into()))
+            },
+        )
+        .unwrap();
+    statuses(&mut window, &job.id, "running").await;
+    let other = lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap();
+    other.expire_leases(i64::MAX).unwrap();
+    let (_, retried) = other
+        .create_job("ingest", Some(&collection.id), Some("retry"))
+        .unwrap();
+    assert!(retried);
+    release.send(()).unwrap();
+    assert_eq!(event(&mut window).await["status"], "queued");
+}
+
+#[tokio::test]
+async fn events_stop_at_the_collections_a_key_may_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let open = engine.store.collection("docs").unwrap().unwrap().id;
+    let restricted = engine
+        .store
+        .create_collection("hr", LlmPolicy::LocalOnly)
+        .unwrap()
+        .id;
+    engine
+        .store
+        .set_read_groups(&restricted, &["hr".into()])
+        .unwrap();
+    let (_, eng) = key(&engine, "eng", &["eng"]);
+    let (_, hr) = key(&engine, "hr", &["hr"]);
+    let (_, admin) = key(&engine, "all", &["*"]);
+    let mut eng = listen(&engine, Some(&eng)).await;
+    let mut hr = listen(&engine, Some(&hr)).await;
+    let mut admin = listen(&engine, Some(&admin)).await;
+    for stream in [&mut eng, &mut hr, &mut admin] {
+        resync(stream).await;
+    }
+    engine.events.publish(job_in(Some(&restricted), "private"));
+    engine.events.publish(job_in(None, "nowhere"));
+    engine.events.publish(job_in(Some(&open), "public"));
+    assert_eq!(event(&mut eng).await["job_id"], "public");
+    assert_eq!(event(&mut hr).await["job_id"], "private");
+    assert_eq!(event(&mut hr).await["job_id"], "public");
+    for expected in ["private", "nowhere", "public"] {
+        assert_eq!(event(&mut admin).await["job_id"], expected);
+    }
+}
+
+#[tokio::test]
+async fn a_slow_listener_is_told_to_read_the_state_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let mut slow = listen(&engine, None).await;
+    for n in 0..1000 {
+        engine.events.publish(job_in(None, &n.to_string()));
+    }
+    resync(&mut slow).await;
+    resync(&mut slow).await;
+    engine.events.publish(job_in(None, "after"));
+    assert_eq!(event(&mut slow).await["job_id"], "after");
+}
+
+#[tokio::test]
+async fn a_new_connection_starts_from_the_present_not_the_past() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    drop(window);
+    engine.events.publish(job_in(None, "missed"));
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    tokio::time::pause();
+    assert_eq!(frame(&mut window).await.as_deref(), Some(":\n\n"));
+    engine.events.publish(job_in(None, "next"));
+    assert_eq!(event(&mut window).await["job_id"], "next");
+}
+
+#[tokio::test]
+async fn a_quiet_stream_stays_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    tokio::time::pause();
+    for _ in 0..3 {
+        assert_eq!(frame(&mut window).await.as_deref(), Some(":\n\n"));
+    }
+    engine.events.publish(job_in(None, "late"));
+    assert_eq!(event(&mut window).await["job_id"], "late");
+}
+
+#[tokio::test]
+async fn a_revoked_key_loses_its_open_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (id, secret) = key(&engine, "eng", &["eng"]);
+    let mut window = listen(&engine, Some(&secret)).await;
+    resync(&mut window).await;
+    engine.store.revoke_api_key(&id).unwrap();
+    engine.events.publish(job_in(None, "after"));
+    assert_eq!(frame(&mut window).await, None);
+}
+
+#[tokio::test]
+async fn a_stream_without_a_key_ends_when_keys_are_required() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let mut window = listen(&engine, None).await;
+    resync(&mut window).await;
+    key(&engine, "first", &["*"]);
+    engine.events.publish(job_in(None, "after"));
+    assert_eq!(frame(&mut window).await, None);
+}
+
+async fn listeners(engine: &Engine, expected: usize) {
+    for _ in 0..200 {
+        if engine.events.listeners() == expected {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("{} listeners, not {expected}", engine.events.listeners());
+}
+
+#[tokio::test]
+async fn a_lost_client_is_dropped_and_a_stopping_server_ends_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/events", listener.local_addr().unwrap());
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(lumen_server::api::serve_until(
+        engine.clone(),
+        listener,
+        async {
+            let _ = stopped.await;
+        },
+    ));
+    let mut lost = reqwest::get(&url).await.unwrap();
+    let mut kept = reqwest::get(&url).await.unwrap();
+    assert!(lost.chunk().await.unwrap().is_some());
+    assert!(kept.chunk().await.unwrap().is_some());
+    listeners(&engine, 2).await;
+    drop(lost);
+    listeners(&engine, 1).await;
+    stop.send(()).unwrap();
+    let limit = std::time::Duration::from_secs(10);
+    let end = tokio::time::timeout(limit, kept.chunk()).await;
+    assert!(
+        end.expect("the stream outlived the stop")
+            .unwrap()
+            .is_none()
+    );
+    tokio::time::timeout(limit, server)
+        .await
+        .expect("the server did not stop")
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_open_stream_follows_a_change_to_the_keys_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let open = engine.store.collection("docs").unwrap().unwrap().id;
+    let restricted = engine
+        .store
+        .create_collection("hr", LlmPolicy::LocalOnly)
+        .unwrap()
+        .id;
+    engine
+        .store
+        .set_read_groups(&restricted, &["hr".into()])
+        .unwrap();
+    let (id, secret) = key(&engine, "moved", &["hr"]);
+    let mut window = listen(&engine, Some(&secret)).await;
+    resync(&mut window).await;
+    engine.events.publish(job_in(Some(&restricted), "before"));
+    assert_eq!(event(&mut window).await["job_id"], "before");
+    engine.store.set_key_groups(&id, &["eng".into()]).unwrap();
+    engine.events.publish(job_in(Some(&restricted), "after"));
+    engine.events.publish(job_in(Some(&open), "public"));
+    assert_eq!(event(&mut window).await["job_id"], "public");
+}
+
+#[tokio::test]
+async fn one_key_cannot_hold_streams_without_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (_, greedy) = key(&engine, "greedy", &["eng"]);
+    let (_, other) = key(&engine, "other", &["eng"]);
+    let app = lumen_server::api::router(engine.clone());
+    let open = |secret: &str| {
+        app.clone().oneshot(
+            Request::get("/v1/events")
+                .header("authorization", format!("Bearer {secret}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    let mut held = Vec::new();
+    for _ in 0..32 {
+        let response = open(&greedy).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        held.push(response);
+    }
+    let refused = open(&greedy).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(open(&other).await.unwrap().status(), StatusCode::OK);
+    held.pop();
+    assert_eq!(open(&greedy).await.unwrap().status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn another_site_cannot_take_the_owners_streams() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = lumen_server::api::router(engine(dir.path()).await);
+    let open = |from: Option<&str>| {
+        let mut request = Request::get("/v1/events").header("host", "127.0.0.1:7777");
+        if let Some(site) = from {
+            request = request.header("sec-fetch-site", site);
+        }
+        app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let mut held = Vec::new();
+    for site in ["cross-site", "same-site"].repeat(32) {
+        let response = open(Some(site)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{site}");
+        held.push(response);
+    }
+    for site in [None, Some("same-origin"), Some("none")] {
+        assert_eq!(
+            open(site).await.unwrap().status(),
+            StatusCode::OK,
+            "{site:?}"
+        );
+    }
 }
