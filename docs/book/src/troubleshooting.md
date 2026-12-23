@@ -22,9 +22,10 @@ Search stops with `the search index of collection '<name>'`, followed by what is
 
 ## No network
 
-`lumen pull` could not reach Hugging Face. The message names the URL it tried.
+`lumen pull` could not download a file from Hugging Face. The message names the URL, the cause and the number of attempts. A timeout, a broken connection or a busy server is tried up to four times, and a cut download goes on where it stopped. The finished file is always checked against its pinned sha256. An answer such as `404` or `403` is not tried again.
 
 - Behind a proxy, set `HTTPS_PROXY` (and `HTTP_PROXY`) and run `lumen pull` again.
+- A timeout with no proxy is often short-lived: run `lumen pull` again after a few minutes.
 - On a machine with no network, download the same files on another machine, or copy its models folder, and place them at the path the message names, under `LUMEN_MODELS_DIR`. `lumen doctor` then shows whether Lumen finds them.
 
 ## Upstream unreachable
