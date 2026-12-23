@@ -18,6 +18,7 @@ A collection was the largest unit in the database. Nothing could group collectio
    - `project_collections` only links two rows and takes the workspace from its project;
    - a history that is only added to may take the workspace from its parent row. The record that adds such a table names it;
    - a message (`0023_conversations.sql`) has no `deleted_at`, because it is removed only with its conversation;
+   - an action (`0029_actions.sql`) has no `deleted_at`, because it is a record of what happened;
    - `message_traces` only links a message to a trace and takes the workspace from the message. A trace belongs to the workspace of its collection, and a trace with no collection (`collection_id` is NULL) belongs to `local`. A message links only a trace of its own workspace.
 6. **The workspace is an argument.** Every store function on projects, and on user content added later, takes the workspace id. A row of another workspace is answered as "not found", the same as a missing one.
 7. **LLM policy.** A project has its own `llm_policy`, `local_only` by default. It covers text that comes from no collection. Each collection keeps its own policy, and a project never loosens it.

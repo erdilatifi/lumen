@@ -25,7 +25,9 @@ The crate `lumen-actions` decides. It is pure logic: no network, files, database
 5. **Longer permissions** hold the tool and the task or project, and for reads the place. They can have an end. A permission whose start lies in the future, because the clock was set back, does not count.
 6. **After outside text was read in a task**, a permission for the task no longer covers places outside the project. The mark cannot be taken off. Changes to project files stay covered. A place remembered for the project stays covered too, because the user chose it for longer than one task.
 7. **An action with an unknown outcome is asked again.** Such an action started and was cut off, so nobody can say whether it happened. No permission for the task or project covers that exact action again in the same task. Only a new yes for it does. A read inside the project changes nothing and stays free.
-8. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
+8. **Every action is written down.** The table `actions` (`0029_actions.sql`) holds who asked, the tool, the target, the class, the hash from rule 4, who decided, and when the action was decided, started and ended. The step to "running" is forced to disk before the tool starts. When a process ends without closing its actions, the next look at the database settles them: one that was running becomes unknown, one that had not started becomes refused. A settled action never moves again, so running it needs a new proposal and a new decision.
+9. **A question is open for one hour.** After that, or if the clock was set to before the question was asked, a yes is refused and the action does not run. A no is always taken.
+10. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
 
 ## Alternatives
 
@@ -33,6 +35,8 @@ The crate `lumen-actions` decides. It is pure logic: no network, files, database
 - **Trust the hints of a connected tool.** They are written by the maker of the tool. They can raise the class, but not lower it.
 - **Compare the parts of an action without a hash.** Also exact, but every pending yes would keep a copy of the content.
 - **End remembered places as well once outside text was read.** Stricter, but every remembered place would work for one page per task.
+
+- **Keep the content in the record.** A user could read later what an action contained, but a copy of a mail or a file would outlive its original. The hash still proves whether a given content is the one that was decided.
 
 ## Consequences
 
@@ -43,7 +47,7 @@ The rules hold only if the caller does its part:
 - it calls `outside_text_was_read` before the model sees text from outside, which includes imported documents and the results of connected tools;
 - it shows the target and the content from the question, and for a change a preview, before it takes a yes;
 - it runs the action from the permit and nothing else;
-- it calls `outcome_is_unknown` when an action was cut off, and again after a restart from what it wrote down.
+- it calls `outcome_is_unknown` when an action was cut off, and again after a restart from the records.
 
 Known limits:
 

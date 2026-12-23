@@ -180,7 +180,7 @@ fn find_project(conn: &Connection, workspace: &str, id: &str) -> Result<Option<P
     .map_err(db)
 }
 
-fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
+pub(crate) fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
     find_project(conn, workspace, id)?.ok_or_else(|| missing_project(id))
 }
 

@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 use std::time::{Duration, SystemTime};
 
 pub const YES_LIFETIME: Duration = Duration::from_secs(5 * 60);
+pub const QUESTION_LIFETIME: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectId(String);

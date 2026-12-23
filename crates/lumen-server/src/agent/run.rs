@@ -3,21 +3,22 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use futures::StreamExt;
-use lumen_actions::{Action, AllowedBecause, Approval, Decision, Fingerprint, Question, Task};
-use lumen_core::{Error, Result};
+use lumen_actions::{Action, AllowedBecause, Decision, Fingerprint, Question, Task};
+use lumen_core::{Error, Result, now_ms};
 use lumen_llm::{
     ChatRequest, Content, Message, Part, ToolCall, ToolChoice, ToolResult, Tools, Turn, TurnEvent,
 };
+use lumen_store::{ActionRecord, ActionState};
 use serde::Serialize;
 use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep, sleep_until};
 
 use super::limits::estimated_tokens;
 use super::{
-    ActionRecord, ActionState, Agent, AgentTool, Kit, Limits, Model, Outcome, Pending, Spent, Stop,
-    Waiting, answers, locked, reason,
+    Agent, AgentTool, Kit, Limits, Model, Outcome, Pending, Reply, Spent, Stop, Waiting, answers,
+    locked, reason,
 };
 
 const LONGEST_RUN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -33,6 +34,7 @@ After \"refused\", do not propose the same action again. After \"unknown\", tell
 
 pub struct Job {
     pub task: Task,
+    pub asked_by: String,
     pub messages: Vec<Message>,
     pub messages_hold_outside_text: bool,
     pub kit: Kit,
@@ -120,7 +122,7 @@ impl Agent {
             Err(Halt::End(ending)) => ending,
             Err(Halt::Broken(error)) => return Err(error),
         };
-        let mut actions = self.records.of_task(&run.job.task)?;
+        let mut actions = self.store.actions_of_task(&self.workspace, &run.job.task)?;
         actions.retain(|record| run.actions.contains(&record.id));
         Ok(Report {
             ending,
@@ -275,26 +277,36 @@ impl<'a> Run<'a> {
         action: Action,
     ) -> Flow<(ActionState, String)> {
         let fingerprint = action.fingerprint();
-        let record = ActionRecord::proposed(&self.job.task, &action, tool.brings_outside_text());
-        let mut tracked = Tracked::add(self.agent, record, self.job.events.clone())?;
+        let mut tracked = Tracked::add(self.agent, &self.job, &action, tool.brings_outside_text())?;
         self.actions.push(tracked.record.id.clone());
 
-        let permitted = if self.refused.contains(&fingerprint) {
-            None
+        let verdict = if self.refused.contains(&fingerprint) {
+            Verdict::No {
+                by: None,
+                because: "this action was already refused in this run",
+            }
         } else {
-            self.permitted(&mut tracked, action).await?
+            self.verdict(&mut tracked, action).await?
         };
-        let Some((action, because)) = permitted else {
-            self.refused.insert(fingerprint);
-            let note = "the user did not allow this action";
-            tracked.advance(ActionState::Refused, note)?;
-            return Ok((ActionState::Refused, note.into()));
+        let action = match verdict {
+            Verdict::Yes {
+                action,
+                by,
+                because,
+            } => {
+                tracked.advance(ActionState::Approved, by.as_deref(), because)?;
+                action
+            }
+            Verdict::No { by, because } => {
+                self.refused.insert(fingerprint);
+                tracked.advance(ActionState::Refused, by.as_deref(), because)?;
+                return Ok((ActionState::Refused, because.into()));
+            }
         };
-        tracked.advance(ActionState::Approved, because)?;
         if self.job.stop.is_pressed() {
             return Err(Halt::End(Ending::Stopped));
         }
-        tracked.advance(ActionState::Running, "")?;
+        tracked.advance(ActionState::Running, None, "")?;
         let mut work = AbortOnDrop(tokio::spawn(tool.run(action)));
         let outcome = tokio::select! {
             biased;
@@ -316,15 +328,12 @@ impl<'a> Run<'a> {
             ActionState::Done => String::new(),
             _ => text.chars().take(MAX_NOTE_CHARS).collect(),
         };
-        tracked.advance(state, &note)?;
+        tracked.advance(state, None, &note)?;
         Ok((state, text))
     }
 
-    async fn permitted(
-        &mut self,
-        tracked: &mut Tracked<'a>,
-        action: Action,
-    ) -> Flow<Option<(Action, &'static str)>> {
+    async fn verdict(&mut self, tracked: &mut Tracked<'a>, action: Action) -> Flow<Verdict> {
+        let mut answered_by = None;
         loop {
             let decision = locked(&self.agent.permissions).decide(
                 &self.job.task,
@@ -333,25 +342,41 @@ impl<'a> Run<'a> {
             );
             let question = match decision {
                 Decision::Allowed(allowed) => {
-                    let because = words(allowed.reason());
-                    return Ok(Some((allowed.into_action(), because)));
+                    return Ok(Verdict::Yes {
+                        because: words(allowed.reason()),
+                        action: allowed.into_action(),
+                        by: answered_by,
+                    });
                 }
                 Decision::Ask(question) => question,
             };
             if tracked.record.state == ActionState::Proposed {
-                tracked.advance(ActionState::Waiting, "")?;
+                tracked.advance(ActionState::Waiting, None, "")?;
             }
             let asked_at = Instant::now();
             let (_listed, answer) = self.ask(tracked, &action, question);
-            let approval = tokio::select! {
+            let left = tracked.record.expires_at.unwrap_or_default() - now_ms();
+            let left = Duration::from_millis(left.try_into().unwrap_or_default());
+            let reply = tokio::select! {
                 biased;
                 () = self.job.stop.pressed() => return Err(Halt::End(Ending::Stopped)),
-                approval = answer => approval.ok().flatten(),
+                reply = answer => reply.ok(),
+                () = sleep(left) => None,
             };
             self.deadline += asked_at.elapsed();
-            let Some(approval) = approval else {
-                return Ok(None);
+            let Some(Reply { approval, by }) = reply else {
+                return Ok(Verdict::No {
+                    by: None,
+                    because: "nobody answered the question in time",
+                });
             };
+            let Some(approval) = approval else {
+                return Ok(Verdict::No {
+                    by: Some(by),
+                    because: "the user did not allow this action",
+                });
+            };
+            answered_by = Some(by);
             locked(&self.agent.permissions).record(approval);
         }
     }
@@ -361,7 +386,7 @@ impl<'a> Run<'a> {
         tracked: &Tracked<'_>,
         action: &Action,
         question: Question,
-    ) -> (Listed<'a>, oneshot::Receiver<Option<Approval>>) {
+    ) -> (Listed<'a>, oneshot::Receiver<Reply>) {
         let (reply, answer) = oneshot::channel();
         let pending = Pending {
             record: tracked.record.clone(),
@@ -410,6 +435,18 @@ pub(super) fn framed(state: &str, text: &str) -> String {
     frame.to_string()
 }
 
+enum Verdict {
+    Yes {
+        action: Action,
+        by: Option<String>,
+        because: &'static str,
+    },
+    No {
+        by: Option<String>,
+        because: &'static str,
+    },
+}
+
 struct Tracked<'a> {
     agent: &'a Agent,
     record: ActionRecord,
@@ -419,10 +456,18 @@ struct Tracked<'a> {
 impl<'a> Tracked<'a> {
     fn add(
         agent: &'a Agent,
-        record: ActionRecord,
-        events: mpsc::UnboundedSender<Event>,
+        job: &Job,
+        action: &Action,
+        brings_outside_text: bool,
     ) -> Result<Self> {
-        agent.records.add(&record)?;
+        let record = agent.store.add_action(
+            &agent.workspace,
+            &job.task,
+            action,
+            brings_outside_text,
+            &job.asked_by,
+        )?;
+        let events = job.events.clone();
         let _ = events.send(Event::Action(record.clone()));
         Ok(Self {
             agent,
@@ -431,12 +476,18 @@ impl<'a> Tracked<'a> {
         })
     }
 
-    fn advance(&mut self, next: ActionState, note: &str) -> Result<()> {
+    fn advance(&mut self, next: ActionState, by: Option<&str>, note: &str) -> Result<()> {
         if next == ActionState::Unknown {
             locked(&self.agent.permissions)
                 .outcome_is_unknown(&self.record.task, self.record.fingerprint);
         }
-        self.record = self.agent.records.advance(&self.record.id, next, note)?;
+        self.record = self.agent.store.advance_action(
+            &self.agent.workspace,
+            &self.record.id,
+            next,
+            by,
+            note,
+        )?;
         let _ = self.events.send(Event::Action(self.record.clone()));
         Ok(())
     }
@@ -451,7 +502,7 @@ impl Drop for Tracked<'_> {
             ActionState::Unknown => "cut off while it was running; it may or may not have happened",
             _ => "the task ended before this action started",
         };
-        if let Err(error) = self.advance(end, note) {
+        if let Err(error) = self.advance(end, None, note) {
             tracing::error!(action = %self.record.id, %error, "cannot record how an action ended");
         }
     }

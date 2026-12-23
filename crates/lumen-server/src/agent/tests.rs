@@ -7,6 +7,7 @@ use lumen_actions::{Class, ProjectId, ProjectPath, Target, Tool, WebAddress};
 use lumen_llm::{
     ChatRequest, Content, Message, Part, ToolCall, Tools, Turn, TurnEvent, TurnStream, Usage,
 };
+use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 
@@ -200,12 +201,45 @@ fn calls(text: &str, wanted: &[(&str, &str)]) -> Turn {
     }
 }
 
-fn task() -> Task {
-    Task::new(ProjectId::new("p"), "t")
+struct OpenAgent {
+    agent: Agent,
+    dir: tempfile::TempDir,
 }
 
-fn agent() -> Agent {
-    Agent::open(Arc::new(InMemoryRecords::default())).unwrap()
+impl std::ops::Deref for OpenAgent {
+    type Target = Agent;
+
+    fn deref(&self) -> &Agent {
+        &self.agent
+    }
+}
+
+impl OpenAgent {
+    fn in_folder(dir: tempfile::TempDir) -> Self {
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let agent = Agent::new(Arc::new(store), LOCAL_WORKSPACE);
+        Self { agent, dir }
+    }
+
+    fn restarted(self) -> Self {
+        let Self { agent, dir } = self;
+        drop(agent);
+        Self::in_folder(dir)
+    }
+
+    fn records(&self) -> Vec<ActionRecord> {
+        self.store
+            .actions_of_task(LOCAL_WORKSPACE, &task())
+            .unwrap()
+    }
+}
+
+fn task() -> Task {
+    Task::new(ProjectId::new(DEFAULT_PROJECT), "t")
+}
+
+fn agent() -> OpenAgent {
+    OpenAgent::in_folder(tempfile::tempdir().unwrap())
 }
 
 fn kit(tools: &[&Arc<Fake>]) -> Kit {
@@ -221,6 +255,7 @@ fn job(kit: Kit) -> (Job, mpsc::UnboundedReceiver<Event>) {
     let (events, received) = mpsc::unbounded_channel();
     let job = Job {
         task: task(),
+        asked_by: "key:7".into(),
         messages: vec![Message::user("write to Ann")],
         messages_hold_outside_text: false,
         kit,
@@ -251,7 +286,7 @@ async fn run_with(
         while let Some(event) = events.recv().await {
             if let Event::Asked(pending) = event {
                 let reply = replies.next().unwrap_or(&Answer::No);
-                agent.answer(&pending.record.id, *reply).unwrap();
+                agent.answer(&pending.record.id, *reply, "owner").unwrap();
                 asked.push(pending);
             }
         }
@@ -420,11 +455,11 @@ async fn an_irreversible_action_has_no_longer_yes() {
                 let id = &pending.record.id;
                 assert_eq!(pending.answers, [Answer::No, Answer::Once]);
                 assert_eq!(agent.pending(&task()), std::slice::from_ref(&pending));
-                assert!(agent.answer(id, Answer::ForTask).is_err());
-                assert!(agent.answer(id, Answer::ForProject).is_err());
+                assert!(agent.answer(id, Answer::ForTask, "owner").is_err());
+                assert!(agent.answer(id, Answer::ForProject, "owner").is_err());
                 assert_eq!(mail.runs(), 0);
-                agent.answer(id, Answer::Once).unwrap();
-                assert!(agent.answer(id, Answer::Once).is_err());
+                agent.answer(id, Answer::Once, "owner").unwrap();
+                assert!(agent.answer(id, Answer::Once, "owner").is_err());
             }
         }
     };
@@ -467,7 +502,9 @@ async fn outside_text_in_the_first_messages_counts_too() {
             while let Some(event) = events.recv().await {
                 if let Event::Asked(pending) = event {
                     assert_eq!(pending.answers.contains(&Answer::ForTask), offered);
-                    agent.answer(&pending.record.id, Answer::No).unwrap();
+                    agent
+                        .answer(&pending.record.id, Answer::No, "owner")
+                        .unwrap();
                 }
             }
         };
@@ -488,7 +525,9 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
             while let Some(event) = events.recv().await {
                 match event {
                     Event::Asked(pending) => {
-                        agent.answer(&pending.record.id, Answer::ForTask).unwrap();
+                        agent
+                            .answer(&pending.record.id, Answer::ForTask, "owner")
+                            .unwrap();
                     }
                     Event::Action(record) if record.state == ActionState::Running => break,
                     _ => {}
@@ -543,7 +582,9 @@ async fn stop_while_waiting_or_thinking_runs_nothing() {
             while let Some(event) = events.recv().await {
                 if let Event::Asked(pending) = event {
                     if answered {
-                        agent.answer(&pending.record.id, Answer::Once).unwrap();
+                        agent
+                            .answer(&pending.record.id, Answer::Once, "owner")
+                            .unwrap();
                     }
                     stop.press();
                 }
@@ -588,7 +629,9 @@ async fn the_time_a_person_needs_to_answer_is_not_working_time() {
         while let Some(event) = events.recv().await {
             if let Event::Asked(pending) = event {
                 tokio::time::sleep(Duration::from_secs(600)).await;
-                agent.answer(&pending.record.id, Answer::Once).unwrap();
+                agent
+                    .answer(&pending.record.id, Answer::Once, "owner")
+                    .unwrap();
             }
         }
     };
@@ -630,35 +673,41 @@ async fn a_dropped_run_leaves_no_action_running() {
         _ = agent.run(&script, job) => panic!("the tool hangs"),
         () = note.started.notified() => {}
     }
-    let records = agent.records.of_task(&task()).unwrap();
+    let records = agent.records();
     assert_eq!(records[0].state, ActionState::Unknown);
     assert!(locked(&agent.running).is_empty());
 }
 
 #[tokio::test]
 async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat() {
-    let records = Arc::new(InMemoryRecords::default());
     let write = Fake::write(Behaviour::Works);
-    let action = |to: &str| {
+    let agent = agent();
+    let brought_to = |to: &str, states: &[ActionState]| {
         let proposal = write.propose(json!({"to": to, "text": "x"})).unwrap();
-        Action::new(write.tool(), proposal.target, proposal.content)
+        let action = Action::new(write.tool(), proposal.target, proposal.content);
+        let store = &agent.store;
+        let added = store.add_action(LOCAL_WORKSPACE, &task(), &action, true, "owner");
+        let id = added.unwrap().id;
+        for next in states {
+            store
+                .advance_action(LOCAL_WORKSPACE, &id, *next, Some("owner"), "")
+                .unwrap();
+        }
     };
-    let running = ActionRecord::proposed(&task(), &action("note.md"), true);
-    let waiting = ActionRecord::proposed(&task(), &action("other.md"), true);
-    for record in [&running, &waiting] {
-        records.add(record).unwrap();
-    }
-    for next in [ActionState::Approved, ActionState::Running] {
-        records.advance(&running.id, next, "").unwrap();
-    }
-    records
-        .advance(&waiting.id, ActionState::Waiting, "")
-        .unwrap();
+    let approved = [ActionState::Waiting, ActionState::Approved];
+    brought_to("note.md", &[ActionState::Approved, ActionState::Running]);
+    brought_to("approved.md", &approved);
+    brought_to("waiting.md", &approved[..1]);
 
-    let agent = Agent::open(records.clone()).unwrap();
-    let settled = records.of_task(&task()).unwrap();
-    assert_eq!(settled[0].state, ActionState::Unknown);
-    assert_eq!(settled[1].state, ActionState::Refused);
+    let agent = agent.restarted();
+    let settled: Vec<_> = agent.records().iter().map(|r| r.state).collect();
+    let expected = [
+        ActionState::Unknown,
+        ActionState::Refused,
+        ActionState::Refused,
+    ];
+    assert_eq!(settled, expected);
+    assert!(agent.pending(&task()).is_empty());
 
     let page = Fake::page();
     let script = Script::new(vec![
@@ -666,17 +715,86 @@ async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat()
             "",
             &[
                 ("open_page", r#"{"to":"https://site.example/"}"#),
+                ("write_note", r#"{"to":"approved.md","text":"x"}"#),
                 ("write_note", r#"{"to":"third.md"}"#),
                 ("write_note", NOTE),
             ],
         ),
         says("ok"),
     ]);
-    let replies = [Answer::No, Answer::ForTask, Answer::No];
+    let replies = [Answer::No, Answer::No, Answer::ForTask, Answer::No];
     let (_, asked) = run_with(&agent, &script, &[&write, &page], &replies).await;
     assert_eq!(asked[0].reason, AskedBecause::OutsideTextWasRead);
-    assert_eq!(asked[2].reason, AskedBecause::OutcomeUnknown);
+    assert_eq!(asked[3].reason, AskedBecause::OutcomeUnknown);
     assert_eq!(write.runs(), 1);
+}
+
+#[tokio::test]
+async fn the_record_names_who_asked_and_who_answered() {
+    let (mail, note) = (Fake::mail(Behaviour::Works), Fake::note(Behaviour::Works));
+    let script = Script::new(vec![
+        calls(
+            "",
+            &[
+                ("send_mail", ANN),
+                ("send_mail", r#"{"to":"bob@site.example"}"#),
+                ("read_note", NOTE),
+            ],
+        ),
+        says("ok"),
+    ]);
+    let replies = [Answer::Once, Answer::No];
+    let (report, _) = run_with(&agent(), &script, &[&mail, &note], &replies).await;
+    let people: Vec<_> = report
+        .actions
+        .iter()
+        .map(|r| (r.created_by.as_str(), r.decided_by.as_deref()))
+        .collect();
+    let expected = [
+        ("key:7", Some("owner")),
+        ("key:7", Some("owner")),
+        ("key:7", None),
+    ];
+    assert_eq!(people, expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_nobody_answers_ends_and_the_action_does_not_run() {
+    let mail = Fake::mail(Behaviour::Works);
+    let script = Script::new(vec![calls("", &[("send_mail", ANN)]), says("ok")]);
+    let agent = agent();
+    let (job, _events) = job(kit(&[&mail]));
+    let report = agent.run(&script, job).await.unwrap();
+    assert_eq!(report.ending, Ending::Answered);
+    assert_eq!(states(&report), [ActionState::Refused]);
+    assert_eq!(report.actions[0].decided_by, None);
+    assert!(report.actions[0].note.contains("in time"));
+    assert!(agent.pending(&task()).is_empty());
+    assert_eq!(mail.runs(), 0);
+}
+
+#[tokio::test]
+async fn a_late_yes_is_refused_and_a_late_no_is_taken() {
+    for (answer, by) in [(Answer::Once, None), (Answer::No, Some("owner"))] {
+        let mail = Fake::mail(Behaviour::Works);
+        let script = Script::new(vec![calls("", &[("send_mail", ANN)]), says("ok")]);
+        let agent = agent();
+        let (job, mut events) = job(kit(&[&mail]));
+        let answering = async {
+            while let Some(event) = events.recv().await {
+                if let Event::Asked(pending) = event {
+                    let late = pending.record.expires_at.unwrap();
+                    let taken = agent.answer_at(&pending.record.id, answer, "owner", late);
+                    assert_eq!(taken.is_ok(), answer == Answer::No);
+                }
+            }
+        };
+        let (report, ()) = tokio::join!(agent.run(&script, job), answering);
+        let report = report.unwrap();
+        assert_eq!(states(&report), [ActionState::Refused]);
+        assert_eq!(report.actions[0].decided_by.as_deref(), by);
+        assert_eq!(mail.runs(), 0);
+    }
 }
 
 #[tokio::test]
@@ -694,26 +812,15 @@ async fn a_task_runs_only_once_at_a_time() {
 
 #[tokio::test]
 async fn nothing_runs_when_it_cannot_be_recorded() {
-    struct ReadOnly(InMemoryRecords);
-    impl Records for ReadOnly {
-        fn add(&self, record: &ActionRecord) -> Result<()> {
-            self.0.add(record)
-        }
-        fn advance(&self, id: &str, next: ActionState, note: &str) -> Result<ActionRecord> {
-            match next {
-                ActionState::Running => Err(Error::Storage("the disk is full".into())),
-                next => self.0.advance(id, next, note),
-            }
-        }
-        fn of_task(&self, task: &Task) -> Result<Vec<ActionRecord>> {
-            self.0.of_task(task)
-        }
-        fn unsettled(&self) -> Result<Vec<ActionRecord>> {
-            self.0.unsettled()
-        }
-    }
     let note = Fake::note(Behaviour::Works);
-    let agent = Agent::open(Arc::new(ReadOnly(InMemoryRecords::default()))).unwrap();
+    let agent = agent();
+    rusqlite::Connection::open(agent.dir.path().join("lumen.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER full BEFORE UPDATE ON actions WHEN NEW.state = 'running'
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END;",
+        )
+        .unwrap();
     let script = Script::new(vec![calls("", &[("read_note", NOTE)])]);
     let (job, _events) = job(kit(&[&note]));
     assert!(agent.run(&script, job).await.is_err());
