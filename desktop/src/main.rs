@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use desk::Desk;
 use logs::Logs;
+use server::Folders;
 use session::Session;
 use supervisor::Supervisor;
 use system::IN_BACKGROUND;
@@ -107,14 +108,12 @@ fn main() {
                 .build()?;
             desk.open(desk::files(&arguments, &std::env::current_dir()?));
             desk.clone().watch(session.clone(), woken);
-            let supervisor = Supervisor::start(
-                app.handle().clone(),
-                program_dir()?,
-                data_dir,
-                logs,
-                session,
-                desk,
-            );
+            let folders = Folders {
+                program: program_dir()?,
+                shipped: app.path().resource_dir()?,
+                data: data_dir,
+            };
+            let supervisor = Supervisor::start(app.handle().clone(), folders, logs, session, desk);
             app.manage(supervisor);
             Ok(())
         })
