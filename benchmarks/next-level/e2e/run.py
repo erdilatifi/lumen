@@ -272,8 +272,11 @@ def baseline(data):
         }
         results["memory_mb"] = {"server_peak_after_sequential": running.sample()}
         results["concurrency"] = {}
+        lighter = None
         for vus in (1, 4, 16):
-            results["concurrency"][str(vus)] = load(vus)
+            out = results["concurrency"][str(vus)] = load(vus, lighter)
+            median_ms = (out["served_ms"] or {}).get("med")
+            lighter = {"vus": vus, "answered": out["status_200_passes"], "median_ms": median_ms}
             results["memory_mb"][f"server_peak_after_{vus}_concurrent"] = running.sample()
         check("server is ready after the load", request("GET", "/ready")[0] == 200)
     finally:
@@ -342,10 +345,9 @@ def shed_total():
     return next((int(l.split()[1]) for l in text.splitlines() if l.startswith("lumen_shed_total ")), 0)
 
 
-def load(vus):
+def load(vus, lighter):
     summary = args.work / f"k6-{vus}.json"
     env = dict(os.environ, LUMEN_VUS=str(vus), LUMEN_DURATION=args.duration, LUMEN_ENDPOINT="query")
-    budget_ms = request("GET", "/v1/system")[1]["runtime"]["latency_budget_ms"]
     shed_before = shed_total()
     run = subprocess.run(
         ["k6", "run", "--quiet", "--summary-export", str(summary), "benchmarks/load/lumen.js"],
@@ -367,18 +369,18 @@ def load(vus):
         "status_200_fails": checked.get("fails"),
         "refused_over_latency_budget": metrics.get("shed", {}).get("count", 0),
         "shed_over_latency_budget": server_refused,
-        "latency_budget_ms": budget_ms,
         "serves_after": bool(after["done"] and not after["error"]),
     }
     found = load_rule.problems(
+        vus=vus,
         requests=out["requests"]["count"],
         answered=out["status_200_passes"],
         failed=out["status_200_fails"],
         refused=out["refused_over_latency_budget"],
         rate_limited=out["rate_limited_429"],
         server_refused=server_refused,
-        slowest_served_ms=(out["served_ms"] or {}).get("max"),
-        budget_ms=budget_ms,
+        median_served_ms=(out["served_ms"] or {}).get("med"),
+        lighter=lighter,
         serves_after=out["serves_after"],
     )
     check(f"no request is lost or fails unexpectedly at {vus} concurrent", not found, {"problems": found, **out})

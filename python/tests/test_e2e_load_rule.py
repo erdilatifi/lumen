@@ -15,16 +15,21 @@ import load_rule  # noqa: E402
 
 OVER_BUDGET = "the predicted latency exceeds the latency budget"
 SLOW_RUNNER: dict[str, Any] = {
+    "vus": 16,
     "requests": 60,
     "answered": 47,
     "failed": 0,
     "refused": 13,
     "rate_limited": 0,
     "server_refused": 13,
-    "slowest_served_ms": 19_500.0,
-    "budget_ms": 20_000,
+    "median_served_ms": 17_000.0,
+    "lighter": {"vus": 4, "answered": 51, "median_ms": 4_876.0},
     "serves_after": True,
 }
+
+
+FAST_LIGHTER = {"vus": 4, "answered": 51, "median_ms": 2_626.0}
+BUSIER_LIGHTER = {"vus": 4, "answered": 80, "median_ms": 4_876.0}
 
 
 def test_refusals_near_the_budget_pass() -> None:
@@ -39,8 +44,11 @@ def test_refusals_near_the_budget_pass() -> None:
         {"requests": 61},
         {"rate_limited": 1, "answered": 46},
         {"server_refused": 12},
-        {"slowest_served_ms": 8_500.0},
-        {"slowest_served_ms": None},
+        {"median_served_ms": 8_500.0},
+        {"median_served_ms": None},
+        {"lighter": None},
+        {"lighter": FAST_LIGHTER},
+        {"lighter": BUSIER_LIGHTER},
         {"serves_after": False},
         {"answered": None},
         {"failed": None},
@@ -48,6 +56,17 @@ def test_refusals_near_the_budget_pass() -> None:
 )
 def test_a_real_failure_still_fails(broken: dict[str, Any]) -> None:
     assert load_rule.problems(**{**SLOW_RUNNER, **broken})
+
+
+def test_lost_throughput_fails_without_any_refusal() -> None:
+    quiet = {**SLOW_RUNNER, "refused": 0, "server_refused": 0, "requests": 47}
+    assert load_rule.problems(**quiet) == []
+    assert load_rule.problems(**{**quiet, "lighter": BUSIER_LIGHTER})
+
+
+def test_the_budget_judged_against_is_the_shipped_one() -> None:
+    profile = (ROOT / "crates" / "lumen-models" / "src" / "profile.rs").read_text(encoding="utf-8")
+    assert f"latency_budget_ms: {load_rule.BUDGET_MS:_}," in profile
 
 
 HARNESS = """
