@@ -125,7 +125,7 @@ def show_windows() -> None:
 def control(title: str, label: str) -> int:
     def find() -> int:
         for top in windows(None):
-            if text_of(top) != title:
+            if text_of(top).strip() != title:
                 continue
             for child in windows(top):
                 if (
