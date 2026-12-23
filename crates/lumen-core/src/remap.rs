@@ -571,6 +571,7 @@ T
         );
         let other = format!("This was true until 2019: {rule} It no longer is.");
         assert_eq!(without_a_diff(&old, &other, rule), Remap::Stale);
-        assert_eq!(without_a_diff(rule, &other, rule), Remap::Stale);
+        let first = format!("{rule} That ended in 2019.");
+        assert_eq!(without_a_diff(rule, &first, rule), Remap::Stale);
     }
 }

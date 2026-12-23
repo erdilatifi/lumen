@@ -112,14 +112,18 @@ impl Desk {
         self.store.verdict(HERE, claim).unwrap().unwrap()
     }
 
-    fn make_dirty(&self, claim: &str) {
+    fn set_state(&self, claim: &str, state: &str) {
         self.store
             .write()
             .execute(
-                "UPDATE verdict_state SET state = 'dirty' WHERE claim_id = ?1",
-                [claim],
+                "UPDATE verdict_state SET state = ?2 WHERE claim_id = ?1",
+                [claim, state],
             )
             .unwrap();
+    }
+
+    fn make_dirty(&self, claim: &str) {
+        self.set_state(claim, "dirty");
     }
 
     fn last_event(&self, claim: &str) -> VerdictEvent {
@@ -310,6 +314,7 @@ fn a_live_sentence_whose_place_is_not_current_is_not_supported() {
         "DELETE FROM documents",
     ] {
         d.store.write().execute(change, []).unwrap();
+        d.set_state(&claim, "live");
         assert_eq!(d.support(&claim), Support::NeedsCheck, "{change}");
     }
 }

@@ -33,7 +33,7 @@ A sentence of an answer is checked once, against the text of that moment. When t
 
 ## Measured
 
-One document with 1,000 linked sentences and about 96,000 characters is written again, 40 times per case, each time on a fresh copy of the database. The target is 95 % under 1 s. The time is that of the whole `upsert_document` call in a release build, on 2026-12-23, on a virtual machine with 4 cores of an Intel Xeon at 2.1 GHz, 16 GB of memory, Linux 6.18 and ext4.
+One document with 1,000 linked sentences and about 94,000 characters is written again, 40 times per case, each time on a fresh copy of the database. The target is 95 % under 1 s. The time is that of the whole `upsert_document` call in a release build, on 2026-12-23, on a virtual machine with 4 cores of an Intel Xeon at 2.1 GHz, 16 GB of memory, Linux 6.18 and ext4.
 
 | Case | Median | 95 % under | Slowest |
 | --- | --- | --- | --- |
