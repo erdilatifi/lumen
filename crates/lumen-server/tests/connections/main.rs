@@ -2,6 +2,7 @@ mod key_leak;
 mod stub;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::http::StatusCode;
 use lumen_core::types::LlmPolicy;
@@ -117,9 +118,14 @@ async fn an_answer_ends_normally_when_its_connection_is_changed_or_removed() {
             let engine = engine.clone();
             async move { ask(&engine, None).await }
         });
-        while model.count() == before {
-            tokio::task::yield_now().await;
-        }
+        let asked = async {
+            while model.count() == before {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), asked)
+            .await
+            .unwrap();
         let change = json!({"key": "another"});
         let (status, _) = call(&engine, method, &path(&made), change).await;
         assert_eq!(status, StatusCode::OK);

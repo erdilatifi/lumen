@@ -131,7 +131,7 @@ enum Command {
         collection: String,
         #[arg(
             long,
-            help = "LLM provider from configs/providers.yaml, such as groq or mock [default: the first that answers]"
+            help = "LLM provider from configs/providers.yaml, such as groq or mock [default: the first connected one]"
         )]
         provider: Option<String>,
         #[arg(long, help = "Rerank with the cross-encoder")]

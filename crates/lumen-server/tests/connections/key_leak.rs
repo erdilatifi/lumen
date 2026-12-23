@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use tracing::subscriber::DefaultGuard;
 
 use crate::stub::{KEY, Keychain, Model, ask, fill, open, provider, send};
+use lumen_core::crash;
 use lumen_core::types::LlmPolicy;
 
 fn shows_the_key(bytes: &[u8]) -> bool {
@@ -44,7 +45,7 @@ fn log_to(file: &Path) -> DefaultGuard {
 }
 
 #[tokio::test]
-async fn a_marked_key_is_in_no_reply_log_database_or_backup() {
+async fn a_marked_key_is_in_no_reply_log_database_backup_or_crash_file() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     let _log = log_to(&dir.path().join("server.log"));
@@ -143,6 +144,18 @@ async fn a_marked_key_is_in_no_reply_log_database_or_backup() {
     for reply in said {
         assert!(!shows_the_key(reply.as_bytes()), "{reply}");
     }
+
+    crash::record_panics(&data, "lumen");
+    let crashed = std::thread::spawn(|| panic!("a request with {KEY} stopped")).join();
+    let _ = std::panic::take_hook();
+    assert!(crashed.is_err());
+    assert!(
+        data.join(crash::FOLDER)
+            .read_dir()
+            .unwrap()
+            .next()
+            .is_some()
+    );
 
     engine
         .store
