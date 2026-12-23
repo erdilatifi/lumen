@@ -37,6 +37,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://crates.io/crates/adler2/2.0.1 |
 | adobe-cmap-parser | 0.4.1 | MIT | https://crates.io/crates/adobe-cmap-parser/0.4.1 |
 | aes | 0.8.4 | MIT OR Apache-2.0 | https://crates.io/crates/aes/0.8.4 |
+| aes | 0.9.4 | MIT OR Apache-2.0 | https://crates.io/crates/aes/0.9.4 |
 | ahash | 0.8.12 | MIT OR Apache-2.0 | https://crates.io/crates/ahash/0.8.12 |
 | aho-corasick | 1.1.5 | Unlicense OR MIT | https://crates.io/crates/aho-corasick/1.1.5 |
 | anstream | 1.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/anstream/1.0.0 |
@@ -45,6 +46,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | anstyle-query | 1.1.5 | MIT OR Apache-2.0 | https://crates.io/crates/anstyle-query/1.1.5 |
 | anstyle-wincon | 3.0.11 | MIT OR Apache-2.0 | https://crates.io/crates/anstyle-wincon/3.0.11 |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | https://crates.io/crates/anyhow/1.0.104 |
+| apple-native-keyring-store | 1.0.3 | MIT OR Apache-2.0 | https://crates.io/crates/apple-native-keyring-store/1.0.3 |
 | arc-swap | 1.9.5 | MIT OR Apache-2.0 | https://crates.io/crates/arc-swap/1.9.5 |
 | arrayvec | 0.7.9 | MIT OR Apache-2.0 | https://crates.io/crates/arrayvec/0.7.9 |
 | async-stream | 0.3.6 | MIT | https://crates.io/crates/async-stream/0.3.6 |
@@ -64,20 +66,24 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | block-buffer | 0.10.4 | MIT OR Apache-2.0 | https://crates.io/crates/block-buffer/0.10.4 |
 | block-buffer | 0.12.1 | MIT OR Apache-2.0 | https://crates.io/crates/block-buffer/0.12.1 |
 | block-padding | 0.3.3 | MIT OR Apache-2.0 | https://crates.io/crates/block-padding/0.3.3 |
+| block-padding | 0.4.2 | MIT OR Apache-2.0 | https://crates.io/crates/block-padding/0.4.2 |
 | bon | 3.10.3 | MIT OR Apache-2.0 | https://crates.io/crates/bon/3.10.3 |
 | bstr | 1.14.0 | MIT OR Apache-2.0 | https://crates.io/crates/bstr/1.14.0 |
 | byteorder | 1.5.0 | Unlicense OR MIT | https://crates.io/crates/byteorder/1.5.0 |
 | bytes | 1.12.1 | MIT | https://crates.io/crates/bytes/1.12.1 |
 | castaway | 0.2.4 | MIT | https://crates.io/crates/castaway/0.2.4 |
 | cbc | 0.1.2 | MIT OR Apache-2.0 | https://crates.io/crates/cbc/0.1.2 |
+| cbc | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/cbc/0.2.1 |
 | census | 0.4.2 | MIT | https://crates.io/crates/census/0.4.2 |
 | cff-parser | 0.2.0 | MIT OR Apache-2.0 | https://crates.io/crates/cff-parser/0.2.0 |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/cfg-if/1.0.5 |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 | https://crates.io/crates/chacha20/0.10.2 |
 | cipher | 0.4.4 | MIT OR Apache-2.0 | https://crates.io/crates/cipher/0.4.4 |
+| cipher | 0.5.3 | MIT OR Apache-2.0 | https://crates.io/crates/cipher/0.5.3 |
 | clap | 4.6.7 | MIT OR Apache-2.0 | https://crates.io/crates/clap/4.6.7 |
 | clap_builder | 4.6.7 | MIT OR Apache-2.0 | https://crates.io/crates/clap_builder/4.6.7 |
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 | https://crates.io/crates/clap_lex/1.1.1 |
+| cmov | 0.5.4 | Apache-2.0 OR MIT | https://crates.io/crates/cmov/0.5.4 |
 | colorchoice | 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/colorchoice/1.0.5 |
 | compact_str | 0.9.1 | MIT | https://crates.io/crates/compact_str/0.9.1 |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | https://crates.io/crates/const-oid/0.10.3 |
@@ -85,6 +91,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | core-foundation | 0.10.1 | MIT OR Apache-2.0 | https://crates.io/crates/core-foundation/0.10.1 |
 | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 | https://crates.io/crates/core-foundation-sys/0.8.7 |
 | core_detect | 1.0.0 | MIT/Apache-2.0 | https://crates.io/crates/core_detect/1.0.0 |
+| cpubits | 0.1.1 | MIT OR Apache-2.0 | https://crates.io/crates/cpubits/0.1.1 |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures/0.2.17 |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures/0.3.1 |
 | crc32fast | 1.5.5 | MIT OR Apache-2.0 | https://crates.io/crates/crc32fast/1.5.5 |
@@ -96,6 +103,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 | https://crates.io/crates/crypto-common/0.1.7 |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 | https://crates.io/crates/crypto-common/0.2.2 |
 | cssparser | 0.38.0 | MPL-2.0 | https://crates.io/crates/cssparser/0.38.0 |
+| ctutils | 0.4.9 | Apache-2.0 OR MIT | https://crates.io/crates/ctutils/0.4.9 |
 | dary_heap | 0.3.9 | MIT OR Apache-2.0 | https://crates.io/crates/dary_heap/0.3.9 |
 | datasketches | 0.5.0 | Apache-2.0 | https://crates.io/crates/datasketches/0.5.0 |
 | der | 0.8.3 | Apache-2.0 OR MIT | https://crates.io/crates/der/0.8.3 |
@@ -111,6 +119,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | ego-tree | 0.11.1 | ISC | https://crates.io/crates/ego-tree/0.11.1 |
 | either | 1.19.0 | MIT OR Apache-2.0 | https://crates.io/crates/either/1.19.0 |
 | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause | https://crates.io/crates/encoding_rs/0.8.44 |
+| endi | 1.1.1 | MIT | https://crates.io/crates/endi/1.1.1 |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT | https://crates.io/crates/equivalent/1.0.3 |
 | erased-serde | 0.4.11 | MIT OR Apache-2.0 | https://crates.io/crates/erased-serde/0.4.11 |
 | errno | 0.3.15 | MIT OR Apache-2.0 | https://crates.io/crates/errno/0.3.15 |
@@ -145,6 +154,8 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.17.1 |
 | hashlink | 0.12.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashlink/0.12.2 |
 | hex | 0.4.3 | MIT OR Apache-2.0 | https://crates.io/crates/hex/0.4.3 |
+| hkdf | 0.13.0 | MIT OR Apache-2.0 | https://crates.io/crates/hkdf/0.13.0 |
+| hmac | 0.13.0 | MIT OR Apache-2.0 | https://crates.io/crates/hmac/0.13.0 |
 | html5ever | 0.40.1 | MIT OR Apache-2.0 | https://crates.io/crates/html5ever/0.40.1 |
 | htmlescape | 0.3.1 | Apache-2.0 / MIT / MPL-2.0 | https://crates.io/crates/htmlescape/0.3.1 |
 | http | 1.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/http/1.5.0 |
@@ -169,11 +180,13 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | ignore | 0.4.35 | Unlicense OR MIT | https://crates.io/crates/ignore/0.4.35 |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/2.14.2 |
 | inout | 0.1.4 | MIT OR Apache-2.0 | https://crates.io/crates/inout/0.1.4 |
+| inout | 0.2.6 | MIT OR Apache-2.0 | https://crates.io/crates/inout/0.2.6 |
 | inventory | 0.3.25 | MIT OR Apache-2.0 | https://crates.io/crates/inventory/0.3.25 |
 | ipnet | 2.12.2 | MIT OR Apache-2.0 | https://crates.io/crates/ipnet/2.12.2 |
 | is_terminal_polyfill | 1.70.2 | MIT OR Apache-2.0 | https://crates.io/crates/is_terminal_polyfill/1.70.2 |
 | itertools | 0.14.0 | MIT OR Apache-2.0 | https://crates.io/crates/itertools/0.14.0 |
 | itoa | 1.0.19 | MIT OR Apache-2.0 | https://crates.io/crates/itoa/1.0.19 |
+| keyring-core | 1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/keyring-core/1.1.0 |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | https://crates.io/crates/lazy_static/1.5.1 |
 | levenshtein_automata | 0.2.1 | MIT | https://crates.io/crates/levenshtein_automata/0.2.1 |
 | libc | 0.2.191 | MIT OR Apache-2.0 | https://crates.io/crates/libc/0.2.191 |
@@ -207,9 +220,13 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | nom | 7.1.3 | MIT | https://crates.io/crates/nom/7.1.3 |
 | nom | 8.0.0 | MIT | https://crates.io/crates/nom/8.0.0 |
 | nu-ansi-term | 0.50.3 | MIT | https://crates.io/crates/nu-ansi-term/0.50.3 |
+| num | 0.4.3 | MIT OR Apache-2.0 | https://crates.io/crates/num/0.4.3 |
+| num-bigint | 0.4.8 | MIT OR Apache-2.0 | https://crates.io/crates/num-bigint/0.4.8 |
 | num-complex | 0.4.6 | MIT OR Apache-2.0 | https://crates.io/crates/num-complex/0.4.6 |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 | https://crates.io/crates/num-conv/0.2.2 |
 | num-integer | 0.1.47 | MIT OR Apache-2.0 | https://crates.io/crates/num-integer/0.1.47 |
+| num-iter | 0.1.46 | MIT OR Apache-2.0 | https://crates.io/crates/num-iter/0.1.46 |
+| num-rational | 0.4.2 | MIT OR Apache-2.0 | https://crates.io/crates/num-rational/0.4.2 |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | https://crates.io/crates/num-traits/0.2.19 |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | https://crates.io/crates/once_cell/1.21.4 |
 | once_cell_polyfill | 1.70.2 | MIT OR Apache-2.0 | https://crates.io/crates/once_cell_polyfill/1.70.2 |
@@ -218,6 +235,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | openssl-probe | 0.2.2 | MIT OR Apache-2.0 | https://crates.io/crates/openssl-probe/0.2.2 |
 | openssl-sys | 0.9.118 | MIT | https://crates.io/crates/openssl-sys/0.9.118 |
 | ordered-float | 5.5.1 | MIT | https://crates.io/crates/ordered-float/5.5.1 |
+| ordered-stream | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/ordered-stream/0.2.1 |
 | ort | 2.0.0-rc.15 | MIT OR Apache-2.0 | https://crates.io/crates/ort/2.0.0-rc.15 |
 | ort-sys | 2.0.0-rc.15 | MIT OR Apache-2.0 | https://crates.io/crates/ort-sys/2.0.0-rc.15 |
 | ownedbytes | 0.9.0 | MIT | https://crates.io/crates/ownedbytes/0.9.0 |
@@ -235,9 +253,11 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | powerfmt | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/powerfmt/0.2.1 |
 | ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | https://crates.io/crates/ppv-lite86/0.2.21 |
 | precomputed-hash | 0.1.1 | MIT | https://crates.io/crates/precomputed-hash/0.1.1 |
+| proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | https://crates.io/crates/proc-macro2/1.0.107 |
 | quinn | 0.11.12 | MIT OR Apache-2.0 | https://crates.io/crates/quinn/0.11.12 |
 | quinn-proto | 0.11.19 | MIT OR Apache-2.0 | https://crates.io/crates/quinn-proto/0.11.19 |
 | quinn-udp | 0.5.16 | MIT OR Apache-2.0 | https://crates.io/crates/quinn-udp/0.5.16 |
+| quote | 1.0.47 | MIT OR Apache-2.0 | https://crates.io/crates/quote/1.0.47 |
 | rand | 0.10.3 | MIT OR Apache-2.0 | https://crates.io/crates/rand/0.10.3 |
 | rand | 0.9.5 | MIT OR Apache-2.0 | https://crates.io/crates/rand/0.9.5 |
 | rand_chacha | 0.9.0 | MIT OR Apache-2.0 | https://crates.io/crates/rand_chacha/0.9.0 |
@@ -267,6 +287,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | schannel | 0.1.30 | MIT | https://crates.io/crates/schannel/0.1.30 |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | https://crates.io/crates/scopeguard/1.2.0 |
 | scraper | 0.29.0 | ISC | https://crates.io/crates/scraper/0.29.0 |
+| secret-service | 6.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/secret-service/6.0.0 |
 | security-framework | 3.7.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework/3.7.0 |
 | security-framework-sys | 2.17.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework-sys/2.17.0 |
 | selectors | 0.41.0 | MPL-2.0 | https://crates.io/crates/selectors/0.41.0 |
@@ -298,6 +319,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | stringprep | 0.1.5 | MIT/Apache-2.0 | https://crates.io/crates/stringprep/0.1.5 |
 | strsim | 0.11.1 | MIT | https://crates.io/crates/strsim/0.11.1 |
 | subtle | 2.6.1 | BSD-3-Clause | https://crates.io/crates/subtle/2.6.1 |
+| syn | 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn/3.0.10 |
 | sync_wrapper | 1.0.2 | Apache-2.0 | https://crates.io/crates/sync_wrapper/1.0.2 |
 | tantivy | 0.27.0 | MIT | https://crates.io/crates/tantivy/0.27.0 |
 | tantivy-bitpacker | 0.27.0 | MIT | https://crates.io/crates/tantivy-bitpacker/0.27.0 |
@@ -343,6 +365,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | typetag | 0.2.23 | MIT OR Apache-2.0 | https://crates.io/crates/typetag/0.2.23 |
 | unicase | 2.10.0 | MIT OR Apache-2.0 | https://crates.io/crates/unicase/2.10.0 |
 | unicode-bidi | 0.3.18 | MIT OR Apache-2.0 | https://crates.io/crates/unicode-bidi/0.3.18 |
+| unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://crates.io/crates/unicode-ident/1.0.27 |
 | unicode-normalization | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://crates.io/crates/unicode-normalization/0.1.26 |
 | unicode-normalization-alignments | 0.1.12 | MIT/Apache-2.0 | https://crates.io/crates/unicode-normalization-alignments/0.1.12 |
 | unicode-properties | 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://crates.io/crates/unicode-properties/0.1.5 |
@@ -370,12 +393,18 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | winapi | 0.3.9 | MIT/Apache-2.0 | https://crates.io/crates/winapi/0.3.9 |
 | winapi-util | 0.1.11 | Unlicense OR MIT | https://crates.io/crates/winapi-util/0.1.11 |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/windows-link/0.2.1 |
+| windows-native-keyring-store | 1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/windows-native-keyring-store/1.1.0 |
 | windows-sys | 0.59.0 | MIT OR Apache-2.0 | https://crates.io/crates/windows-sys/0.59.0 |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 | https://crates.io/crates/windows-sys/0.61.2 |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 | https://crates.io/crates/windows-targets/0.52.6 |
 | windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | https://crates.io/crates/windows_x86_64_msvc/0.52.6 |
+| winnow | 1.0.5 | MIT | https://crates.io/crates/winnow/1.0.5 |
 | writeable | 0.6.4 | Unicode-3.0 | https://crates.io/crates/writeable/0.6.4 |
 | yoke | 0.8.4 | Unicode-3.0 | https://crates.io/crates/yoke/0.8.4 |
+| zbus | 6.8.0 | MIT | https://crates.io/crates/zbus/6.8.0 |
+| zbus-secret-service-keyring-store | 2.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/zbus-secret-service-keyring-store/2.0.0 |
+| zbus_utils | 6.2.0 | MIT | https://crates.io/crates/zbus_utils/6.2.0 |
+| zcheapstr | 1.4.0 | MIT | https://crates.io/crates/zcheapstr/1.4.0 |
 | zerocopy | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT | https://crates.io/crates/zerocopy/0.8.63 |
 | zerofrom | 0.1.8 | Unicode-3.0 | https://crates.io/crates/zerofrom/0.1.8 |
 | zeroize | 1.9.1 | Apache-2.0 OR MIT | https://crates.io/crates/zeroize/1.9.1 |
@@ -383,6 +412,8 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | zerovec | 0.11.9 | Unicode-3.0 | https://crates.io/crates/zerovec/0.11.9 |
 | zlib-rs | 0.6.8 | Zlib | https://crates.io/crates/zlib-rs/0.6.8 |
 | zmij | 1.0.23 | MIT | https://crates.io/crates/zmij/1.0.23 |
+| zocket | 0.2.1 | MIT | https://crates.io/crates/zocket/0.2.1 |
+| zruntime | 0.2.5 | MIT | https://crates.io/crates/zruntime/0.2.5 |
 
 ## Native libraries built into the `lumen` binary
 
@@ -434,7 +465,6 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | dpi | 0.1.2 | Apache-2.0 AND MIT | https://crates.io/crates/dpi/0.1.2 |
 | dunce | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://crates.io/crates/dunce/1.0.5 |
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 | https://crates.io/crates/dyn-clone/1.0.20 |
-| endi | 1.1.1 | MIT | https://crates.io/crates/endi/1.1.1 |
 | enumflags2 | 0.7.12 | MIT OR Apache-2.0 | https://crates.io/crates/enumflags2/0.7.12 |
 | erased-serde | 0.4.12 | MIT OR Apache-2.0 | https://crates.io/crates/erased-serde/0.4.12 |
 | event-listener | 5.4.2 | Apache-2.0 OR MIT | https://crates.io/crates/event-listener/5.4.2 |
@@ -482,7 +512,6 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | mio | 1.2.6 | MIT | https://crates.io/crates/mio/1.2.6 |
 | muda | 0.22.3 | Apache-2.0 OR MIT | https://crates.io/crates/muda/0.22.3 |
 | option-ext | 0.2.0 | MPL-2.0 | https://crates.io/crates/option-ext/0.2.0 |
-| ordered-stream | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/ordered-stream/0.2.1 |
 | pango | 0.22.9 | MIT | https://crates.io/crates/pango/0.22.9 |
 | pango-sys | 0.22.11 | MIT | https://crates.io/crates/pango-sys/0.22.11 |
 | parking | 2.2.1 | Apache-2.0 OR MIT | https://crates.io/crates/parking/2.2.1 |
@@ -490,9 +519,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | plist | 1.11.0 | MIT | https://crates.io/crates/plist/1.11.0 |
 | png | 0.18.1 | MIT OR Apache-2.0 | https://crates.io/crates/png/0.18.1 |
 | polling | 3.12.0 | Apache-2.0 OR MIT | https://crates.io/crates/polling/3.12.0 |
-| proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | https://crates.io/crates/proc-macro2/1.0.107 |
 | quick-xml | 0.42.0 | MIT | https://crates.io/crates/quick-xml/0.42.0 |
-| quote | 1.0.47 | MIT OR Apache-2.0 | https://crates.io/crates/quote/1.0.47 |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/raw-window-handle/0.6.2 |
 | regex | 1.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.13.2 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.19 |
@@ -512,7 +539,6 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | socket2 | 0.6.7 | MIT OR Apache-2.0 | https://crates.io/crates/socket2/0.6.7 |
 | soup3 | 0.9.0 | MIT | https://crates.io/crates/soup3/0.9.0 |
 | soup3-sys | 0.9.0 | MIT | https://crates.io/crates/soup3-sys/0.9.0 |
-| syn | 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn/3.0.10 |
 | tao | 0.38.0 | Apache-2.0 | https://crates.io/crates/tao/0.38.0 |
 | tauri | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri/2.13.1 |
 | tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-dialog/2.9.0 |
@@ -529,7 +555,6 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | tracing | 0.1.45 | MIT | https://crates.io/crates/tracing/0.1.45 |
 | tracing-core | 0.1.37 | MIT | https://crates.io/crates/tracing-core/0.1.37 |
 | tray-icon | 0.27.0 | MIT OR Apache-2.0 | https://crates.io/crates/tray-icon/0.27.0 |
-| unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://crates.io/crates/unicode-ident/1.0.27 |
 | unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | https://crates.io/crates/unicode-segmentation/1.14.0 |
 | urlpattern | 0.6.0 | MIT | https://crates.io/crates/urlpattern/0.6.0 |
 | uuid | 1.29.3 | Apache-2.0 OR MIT | https://crates.io/crates/uuid/1.29.3 |
@@ -551,13 +576,11 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | windows-sys | 0.101.0 | MIT OR Apache-2.0 | https://crates.io/crates/windows-sys/0.101.0 |
 | windows-threading | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/windows-threading/0.2.1 |
 | windows-version | 0.1.7 | MIT OR Apache-2.0 | https://crates.io/crates/windows-version/0.1.7 |
-| winnow | 1.0.5 | MIT | https://crates.io/crates/winnow/1.0.5 |
 | wry | 0.58.2 | Apache-2.0 OR MIT | https://crates.io/crates/wry/0.58.2 |
 | x11 | 2.21.0 | MIT | https://crates.io/crates/x11/2.21.0 |
 | x11-dl | 2.21.0 | MIT | https://crates.io/crates/x11-dl/2.21.0 |
 | zbus | 5.19.0 | MIT | https://crates.io/crates/zbus/5.19.0 |
 | zbus_names | 4.3.5 | MIT | https://crates.io/crates/zbus_names/4.3.5 |
-| zcheapstr | 1.4.0 | MIT | https://crates.io/crates/zcheapstr/1.4.0 |
 | zlib-rs | 0.6.10 | Zlib | https://crates.io/crates/zlib-rs/0.6.10 |
 | zvariant | 5.15.1 | MIT | https://crates.io/crates/zvariant/5.15.1 |
 | zvariant_utils | 4.2.0 | MIT | https://crates.io/crates/zvariant_utils/4.2.0 |
