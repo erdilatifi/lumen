@@ -10,7 +10,7 @@ import type { Collection, Project } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
-import { changedFields, DEFAULT_PROJECT, GOAL_LIMIT, INSTRUCTIONS_LIMIT, NAME_LIMIT, privacyChoices, unsentFields, type ProjectDraft } from "@/lib/project";
+import { allowsMore, changedFields, DEFAULT_PROJECT, GOAL_LIMIT, INSTRUCTIONS_LIMIT, NAME_LIMIT, privacyChoices, unsentFields, type ProjectDraft } from "@/lib/project";
 import { cn, docsLabel, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
@@ -89,7 +89,7 @@ function Details({ project }: { project: Project }) {
         </div>
         <fieldset aria-describedby="privacy-help" className="min-w-0">
           <legend className="mb-1.5 text-xs text-muted">Privacy</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             {privacyChoices(project.llm_policy).map((choice) => (
               <label
                 key={choice.value}
@@ -146,9 +146,12 @@ function ProjectFiles({ project }: { project: Project }) {
     },
   });
   const remove = useMutation({ mutationFn: (id: string) => backend().unlinkCollection(project.id, id), onSuccess: refresh });
+  const removeHidden = useMutation({ mutationFn: () => backend().unlinkHiddenCollections(project.id), onSuccess: refresh });
   const archived = project.status === "archived";
-  const inside = new Set((linked.data ?? []).map((l) => l.collection.id));
-  const others = (collections.data ?? []).filter((c) => !inside.has(c.id));
+  const { collections: files, hidden } = linked.data ?? { collections: [], hidden: 0 };
+  const inside = new Set(files.map((l) => l.collection.id));
+  const outside = (collections.data ?? []).filter((c) => !inside.has(c.id));
+  const others = outside.filter((c) => !allowsMore(c.llm_policy, project.llm_policy));
   const open = (collection: Collection) => {
     setCollection(collection.name);
     void navigate({ to: "/corpus" });
@@ -159,9 +162,9 @@ function ProjectFiles({ project }: { project: Project }) {
       <ErrorNote error={linked.error ?? collections.error} />
       {linked.isPending ? (
         <Skeleton className="h-20" />
-      ) : (linked.data ?? []).length > 0 ? (
+      ) : files.length > 0 ? (
         <ul aria-label="Collections in this project" className="border-t border-line">
-          {linked.data!.map(({ collection, display_name }) => (
+          {files.map(({ collection, display_name }) => (
             <li key={collection.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
               <span className="min-w-0 flex-1 truncate text-sm">{display_name}</span>
               <span className="tabular text-xs text-muted">{collection.document_count.toLocaleString()} {docsLabel(collection.document_count)}</span>
@@ -177,7 +180,13 @@ function ProjectFiles({ project }: { project: Project }) {
           ))}
         </ul>
       ) : (
-        !linked.error && <p className="text-sm text-muted">No files in this project yet.</p>
+        !linked.error && hidden === 0 && <p className="text-sm text-muted">No files in this project yet.</p>
+      )}
+      {hidden > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">{hidden === 1 ? "1 more collection is here that you may not read." : `${hidden} more collections are here that you may not read.`}</p>
+          <Button size="sm" variant="ghost" aria-label="Remove what I may not read from this project" disabled={removeHidden.isPending} onClick={() => removeHidden.mutate()}>Remove</Button>
+        </div>
       )}
       {!archived && others.length > 0 && (
         <form
@@ -197,17 +206,20 @@ function ProjectFiles({ project }: { project: Project }) {
           <Button type="submit" variant="outline" disabled={!picked || add.isPending}>Add</Button>
         </form>
       )}
+      {!archived && others.length < outside.length && (
+        <p className="text-xs text-muted">Collections that allow more online use than this project cannot be added.</p>
+      )}
       <p className="text-xs text-muted">
         {inside.size > 0 && "Removing a collection from the project keeps its files. "}
         Add new files on the <Link to="/corpus" className="underline underline-offset-4 hover:text-fg">Documents</Link> screen.
       </p>
-      <ErrorNote error={add.error ?? remove.error} />
+      <ErrorNote error={add.error ?? remove.error ?? removeHidden.error} />
     </section>
   );
 }
 
-function ProjectConversations({ id }: { id: string }) {
-  const conversations = useProjectConversations(id);
+function ProjectConversations({ project }: { project: Project }) {
+  const conversations = useProjectConversations(project.id, project.status);
   if (!conversations.error && !conversations.data?.length) return null;
   return (
     <section aria-labelledby="project-conversations" className="space-y-3">
@@ -263,7 +275,7 @@ function ProjectPage({ id }: { id: string }) {
             <Details project={project} />
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
-              <ProjectConversations id={project.id} />
+              <ProjectConversations project={project} />
               <ArchiveProject project={project} />
             </div>
           </div>

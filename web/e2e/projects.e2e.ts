@@ -32,7 +32,7 @@ test.beforeEach(async () => {
       files[method === "PUT" ? "add" : "delete"](notes.id);
       return { status: 204 };
     }
-    if (path.endsWith("/collections")) return { json: files.size ? [{ collection: notes, display_name: notes.name, access: "read" }] : [] };
+    if (path.endsWith("/collections")) return { json: { collections: files.size ? [{ collection: notes, display_name: notes.name, access: "read", llm_policy: "local_only" }] : [], hidden: 0 } };
     return { json: project };
   });
 });
@@ -86,6 +86,8 @@ test("a project can be made and changed with the keyboard alone", async ({ page 
   await expect(page.getByLabel("Instructions")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("radio", { name: /Only on this computer/ })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("radio", { name: /Ask each time/ })).toBeChecked();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: /Allow online models/ })).toBeChecked();
   expect(local.requests.filter((r) => r.startsWith("PATCH"))).toEqual([]);

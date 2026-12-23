@@ -13,6 +13,7 @@ interface PrivacyChoice {
 
 const CHOICES: PrivacyChoice[] = [
   { value: "local_only", label: "Only on this computer", hint: "No online model may be used." },
+  { value: "ask_each_time", label: "Ask each time", hint: "Nothing goes online unless you agree. Lumen cannot ask yet, so only models on this computer are used." },
   { value: "remote_allowed", label: "Allow online models", hint: "Text from this project may be sent to an online model." },
 ];
 
@@ -21,6 +22,10 @@ const NO_WRITING: PrivacyChoice = { value: "no_llm", label: "No AI writing", hin
 export const privacyChoices = (current: LlmPolicy) => (current === NO_WRITING.value ? [...CHOICES, NO_WRITING] : CHOICES);
 
 export const privacyLabel = (policy: LlmPolicy) => [...CHOICES, NO_WRITING].find((c) => c.value === policy)?.label ?? policy;
+
+const STRICT_TO_LOOSE: LlmPolicy[] = ["no_llm", "local_only", "ask_each_time", "remote_allowed"];
+
+export const allowsMore = (collection: LlmPolicy, project: LlmPolicy) => STRICT_TO_LOOSE.indexOf(collection) > STRICT_TO_LOOSE.indexOf(project);
 
 export type ProjectDraft = Partial<Pick<Project, "name" | "goal" | "instructions" | "llm_policy">>;
 

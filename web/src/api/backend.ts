@@ -24,7 +24,8 @@ import type {
   Passage,
   Problem,
   Project,
-  ProjectCollection,
+  ProjectCollections,
+  ProjectStatus,
   ProjectionMeta,
   Prompt,
   QueryEvent,
@@ -71,10 +72,11 @@ export interface Backend {
   project(id: string): Promise<Project>;
   createProject(name: string): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
-  projectCollections(id: string): Promise<ProjectCollection[]>;
-  projectConversations(id: string): Promise<Conversation[]>;
+  projectCollections(id: string): Promise<ProjectCollections>;
+  projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
   linkCollection(project: string, collection: string): Promise<void>;
   unlinkCollection(project: string, collection: string): Promise<void>;
+  unlinkHiddenCollections(project: string): Promise<void>;
   indexes(collection: string): Promise<IndexInfo[]>;
   documents(collection: string): Promise<Document[]>;
   document(id: string, indexId?: string): Promise<DocumentDetail>;
@@ -194,13 +196,15 @@ export class LiveBackend implements Backend {
   updateProject = (id: string, patch: UpdateProject) =>
     this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
   projectCollections = (id: string) =>
-    this.request<ProjectCollection[]>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
-  projectConversations = (id: string) =>
-    this.request<Conversation[]>("GET", `/v1/conversations${qs({ project_id: id, status: "active" })}`);
+    this.request<ProjectCollections>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
+  projectConversations = (id: string, status: ProjectStatus) =>
+    this.request<Conversation[]>("GET", `/v1/conversations${qs({ project_id: id, status })}`);
   linkCollection = (project: string, collection: string) =>
     this.request<undefined>("PUT", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`, { access: "read" });
   unlinkCollection = (project: string, collection: string) =>
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`);
+  unlinkHiddenCollections = (project: string) =>
+    this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/hidden-collections`);
   indexes = (c: string) => this.request<IndexInfo[]>("GET", `/v1/collections/${c}/indexes`);
   documents = (c: string) => this.request<Document[]>("GET", `/v1/collections/${c}/documents`);
   document = (id: string, indexId?: string) =>
@@ -432,12 +436,15 @@ export class ReplayBackend implements Backend {
   updateProject = async (): Promise<Project> => {
     throw new ReadOnlyError();
   };
-  projectCollections = async () => [] as ProjectCollection[];
+  projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
   projectConversations = async () => [] as Conversation[];
   linkCollection = async () => {
     throw new ReadOnlyError();
   };
   unlinkCollection = async () => {
+    throw new ReadOnlyError();
+  };
+  unlinkHiddenCollections = async () => {
     throw new ReadOnlyError();
   };
   indexes = async (c: string) => (await this.manifest()).indexes[await this.collectionId(c)] ?? [];

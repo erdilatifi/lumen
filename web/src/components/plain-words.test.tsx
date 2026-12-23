@@ -74,7 +74,7 @@ const bodies: Record<string, unknown> = {
   "/v1/conversations": [{ id: "t", title: "Which seeds first?", updated_at: 1 }],
   "/v1/projects": [project],
   "/v1/projects/p": project,
-  "/v1/projects/p/collections": [{ collection, display_name: "notes", access: "read" }],
+  "/v1/projects/p/collections": { collections: [{ collection, display_name: "notes", access: "read", llm_policy: "local_only" }], hidden: 1 },
   "/v1/help": help,
   "/v1/settings": settings,
   "/v1/system": system,

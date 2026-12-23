@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
 import { backend } from "./backend-context";
-import type { Job } from "./types";
+import type { Job, ProjectStatus } from "./types";
 
 export const keys = {
   health: ["health"] as const,
@@ -9,7 +9,7 @@ export const keys = {
   projects: ["projects"] as const,
   project: (id: string) => ["projects", id] as const,
   projectCollections: (id: string) => ["projects", id, "collections"] as const,
-  projectConversations: (id: string) => ["projects", id, "conversations"] as const,
+  projectConversations: (id: string, status: ProjectStatus) => ["projects", id, "conversations", status] as const,
   indexes: (c: string) => ["indexes", c] as const,
   documents: (c: string) => ["documents", c] as const,
   document: (id: string, index?: string) => ["document", id, index] as const,
@@ -58,8 +58,8 @@ export const useProject = (id: string) =>
 export const useProjectCollections = (id: string) =>
   useQuery({ queryKey: keys.projectCollections(id), queryFn: () => backend().projectCollections(id) });
 
-export const useProjectConversations = (id: string) =>
-  useQuery({ queryKey: keys.projectConversations(id), queryFn: () => backend().projectConversations(id) });
+export const useProjectConversations = (id: string, status: ProjectStatus) =>
+  useQuery({ queryKey: keys.projectConversations(id, status), queryFn: () => backend().projectConversations(id, status) });
 
 export const useIndexes = (c?: string) =>
   useQuery({ queryKey: keys.indexes(c ?? ""), queryFn: () => backend().indexes(c!), enabled: !!c });

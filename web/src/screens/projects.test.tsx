@@ -29,7 +29,8 @@ let linked: Record<string, string[]> = {};
 let sent: { method: string; path: string; body: unknown }[] = [];
 let talks: { id: string; title: string; updated_at: number }[] = [];
 let refuse: string | null = null;
-const collections = [collection("notes"), collection("papers")];
+let hidden = 0;
+const collections = [collection("notes"), collection("papers"), { ...collection("news"), llm_policy: "remote_allowed" as const }];
 
 const json = (body: unknown, status = 200) => new Response(body === undefined ? null : JSON.stringify(body), { status });
 
@@ -41,11 +42,16 @@ async function answer(url: string, init?: RequestInit) {
   if (method !== "GET" && refuse) return json({ title: refuse }, 403);
   if (path === "/v1/collections") return json(collections);
   if (url === "/v1/conversations?project_id=Garden&status=active") return json(talks);
+  if (url === "/v1/conversations?project_id=Garden&status=archived") return json(talks);
   if (path === "/v1/projects" && method === "POST") {
     stored.push(project("new", body));
     return json(stored.at(-1), 201);
   }
   if (path === "/v1/projects") return json(stored);
+  if (path === "/v1/projects/Garden/hidden-collections") {
+    hidden = 0;
+    return json(undefined, 204);
+  }
   const [, id = "", , target = ""] = /^\/v1\/projects\/([^/]+)(\/collections\/?([^/]*))?$/.exec(path) ?? [];
   const found = stored.find((p) => p.id === id);
   if (!found) return json({ title: "not found" }, 404);
@@ -53,7 +59,7 @@ async function answer(url: string, init?: RequestInit) {
   if (method === "PUT") linked[id] = [...(linked[id] ?? []), target];
   if (method === "DELETE") linked[id] = (linked[id] ?? []).filter((c) => c !== target);
   if (method !== "GET") return json(undefined, 204);
-  if (path.endsWith("/collections")) return json((linked[id] ?? []).map((c) => ({ collection: collection(c), display_name: c, access: "read" })));
+  if (path.endsWith("/collections")) return json({ collections: (linked[id] ?? []).map((c) => ({ collection: collection(c), display_name: c, access: "read", llm_policy: "local_only" })), hidden });
   return json({ ...found });
 }
 
@@ -93,6 +99,7 @@ describe("Projects", { timeout: 20_000 }, () => {
     sent = [];
     talks = [];
     refuse = null;
+    hidden = 0;
     vi.stubGlobal("fetch", vi.fn(answer));
   });
   afterEach(cleanup);
@@ -201,7 +208,7 @@ describe("Projects", { timeout: 20_000 }, () => {
     stored = [project("Garden"), project("Quiet", { llm_policy: "no_llm" })];
     open("/projects/Garden");
     await field("Goal");
-    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("value"))).toEqual(["local_only", "remote_allowed"]);
+    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("value"))).toEqual(["local_only", "ask_each_time", "remote_allowed"]);
     expect(screen.getByRole("radio", { name: /Only on this computer/ })).toBeChecked();
     cleanup();
     open("/projects/Quiet");
@@ -224,6 +231,37 @@ describe("Projects", { timeout: 20_000 }, () => {
       { method: "PUT", path: "/v1/projects/Garden/collections/notes", body: { access: "read" } },
       { method: "DELETE", path: "/v1/projects/Garden/collections/notes", body: undefined },
     ]);
+  });
+
+  it("offers only collections that fit the privacy of the project", async () => {
+    stored = [project("Garden"), project("Open", { llm_policy: "remote_allowed" })];
+    open("/projects/Garden");
+    await screen.findByRole("option", { name: "notes" }, { timeout: 8000 });
+    expect(screen.queryByRole("option", { name: "news" })).toBeNull();
+    expect(screen.getByText(/allow more online use than this project cannot be added/)).toBeInTheDocument();
+    cleanup();
+    open("/projects/Open");
+    expect(await screen.findByRole("option", { name: "news" }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText(/cannot be added/)).toBeNull();
+  });
+
+  it("counts the collections one may not read and removes them", async () => {
+    stored = [project("Garden")];
+    hidden = 2;
+    open("/projects/Garden");
+    expect(await screen.findByText("2 more collections are here that you may not read.", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText("No files in this project yet.")).toBeNull();
+    fireEvent.click(await button("Remove what I may not read from this project"));
+    expect(await screen.findByText("No files in this project yet.")).toBeInTheDocument();
+    expect(sent).toEqual([{ method: "DELETE", path: "/v1/projects/Garden/hidden-collections", body: undefined }]);
+  });
+
+  it("still lists the conversations of an archived project", async () => {
+    stored = [project("Garden", { status: "archived" })];
+    talks = [{ id: "t1", title: "Which seeds first?", updated_at: Date.now() }];
+    open("/projects/Garden");
+    expect(await screen.findByText("Which seeds first?", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith("/v1/conversations?project_id=Garden&status=active", expect.anything());
   });
 
   it("lists conversations once the project has some", async () => {
