@@ -89,8 +89,14 @@ def test_a_build_goes_out_unsigned_without_a_certificate(program: Path, version:
     assert program.read_bytes() == before
 
 
-def test_a_test_build_is_signed_with_the_given_certificate(program: Path, pfx: str) -> None:
-    result = sign(program, "dry-run-abc1234", "false", WINDOWS_SIGN_PFX=pfx, WINDOWS_SIGN_PASSWORD="test")
+@pytest.mark.parametrize(
+    ("version", "published"),
+    [("dry-run-abc1234", "false"), ("v1.2.0-preview.1", "true"), ("v1.2.0", "false")],
+)
+def test_a_test_build_is_signed_with_the_given_certificate(
+    program: Path, pfx: str, version: str, published: str
+) -> None:
+    result = sign(program, version, published, WINDOWS_SIGN_PFX=pfx, WINDOWS_SIGN_PASSWORD="test")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "signed test build" in result.stdout
     assert signature(program).endswith("CN=Lumen test signing")
@@ -109,3 +115,11 @@ def test_a_certificate_that_cannot_be_opened_fails_the_build(program: Path, pfx:
     assert result.returncode == 1
     assert "could not be opened" in result.stdout
     assert signature(program).startswith("NotSigned")
+
+
+def test_a_program_that_cannot_be_signed_fails_the_build(tmp_path: Path, pfx: str) -> None:
+    broken = tmp_path / "broken.exe"
+    broken.write_bytes(b"not a program")
+    result = sign(broken, "dry-run-abc1234", "false", WINDOWS_SIGN_PFX=pfx, WINDOWS_SIGN_PASSWORD="test")
+    assert result.returncode != 0
+    assert "signed test build" not in result.stdout

@@ -345,6 +345,26 @@ jobs:
         with:
           name: release-dist
           path: ${{ runner.temp }}/dist
+      - name: Check the Windows program's signature
+        id: windows
+        shell: bash
+        env:
+          TAG: ${{ needs.meta.outputs.version }}
+          EXPECTED: ${{ secrets.WINDOWS_SIGN_PFX != '' }}
+        run: |
+          package="lumen-$TAG-x86_64-pc-windows-msvc"
+          signed="$(unzip -p "$RUNNER_TEMP/dist/$package.zip" "$package/lumen.exe" | python3 -c '
+          import sys
+          program = sys.stdin.buffer.read()
+          header = int.from_bytes(program[60:64], "little") + 24
+          certificates = header + (148 if program[header:header + 2] == b"\x0b\x02" else 132)
+          print("true" if any(program[certificates:certificates + 4]) else "false")
+          ')"
+          if [ "$EXPECTED" = true ] && [ "$signed" != true ]; then
+            echo "::error::lumen.exe is not signed although a certificate is set, run all jobs again"
+            exit 1
+          fi
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-checksums: ${{ runner.temp }}/dist/SHA256SUMS.txt
@@ -355,10 +375,11 @@ jobs:
           files: ${{ runner.temp }}/dist/*
           generate_release_notes: true
       - name: Say in the release notes when Windows is unsigned
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.meta.outputs.version }}
-          SIGNED: ${{ secrets.WINDOWS_SIGN_PFX != '' }}
+          SIGNED: ${{ steps.windows.outputs.signed }}
           NOTICE: "**The Windows program in this release is not signed.** Windows will warn about an unknown publisher."
         run: |
           notes="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | { grep -vxF "$NOTICE" || true; })"
