@@ -35,3 +35,9 @@ const POLICY_NAME: Record<string, string> = {
 export const docsLabel = (count: number) => (count === 1 ? "doc" : "docs");
 
 export const policyName = (policy: string) => POLICY_NAME[policy] ?? policy;
+
+export function fileSize(bytes: number) {
+  const units = ["B", "KB", "MB", "GB"];
+  const step = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(1, bytes)) / 3));
+  return `${(bytes / 1000 ** step).toFixed(step ? 1 : 0)} ${units[step]}`;
+}

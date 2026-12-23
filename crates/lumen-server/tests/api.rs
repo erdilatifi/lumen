@@ -4293,3 +4293,106 @@ async fn the_start_secret_holder_keeps_its_stream_while_keys_exist() {
         assert_eq!(event(stream).await["job_id"], "j");
     }
 }
+
+#[tokio::test]
+async fn the_help_page_holds_no_document_text_question_or_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.collection("docs").unwrap();
+    let marked = SourceDoc {
+        uri: "marked.md".into(),
+        title: "MARKEDTITLE".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: "# Retention\n\nThe MARKEDDOCUMENT logs are retained for thirty days.".into(),
+    };
+    let pipeline = engine.pipeline(None).unwrap();
+    engine
+        .ingest(&collection, vec![marked].into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    call(
+        &engine,
+        "POST",
+        "/v1/query",
+        Some(json!({"collection": "docs", "query": "MARKEDQUESTION how long are logs kept?"})),
+    )
+    .await;
+    let secret = "lmn_MARKEDKEY_0123456789";
+    engine
+        .store
+        .insert_api_key(
+            "MARKEDNAME",
+            "lmn_MARK",
+            &hash_key(secret),
+            &["*".to_string()],
+            Some(lumen_store::Role::Admin),
+        )
+        .unwrap();
+    lumen_core::crash::write(dir.path(), "lumen", "panic at src/a.rs:1").unwrap();
+
+    let request = Request::get("/v1/help")
+        .header("authorization", format!("Bearer {secret}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let shown = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(!shown.contains("MARK"), "{shown}");
+
+    let help: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(help["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(help["channel"], "stable");
+    assert_eq!(
+        help["crashes"][0]["text"]
+            .as_str()
+            .map(|t| t.ends_with("what: panic at src/a.rs:1\n")),
+        Some(true)
+    );
+    let part = |name: &str| {
+        help["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name)
+            .and_then(|p| p["bytes"].as_u64())
+            .unwrap()
+    };
+    assert!(part("Documents and history") > 0);
+    assert!(part("Search data") > 0);
+    assert!(part("Logs and crash files") > 0);
+    let checks: Vec<&str> = help["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        checks,
+        [
+            "profile", "data_dir", "verifier", "cascade", "memory", "proxy"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_help_page_is_only_for_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let secret = key_in(&engine, "reader", &["team"]);
+    let request = Request::get("/v1/help")
+        .header("authorization", format!("Bearer {secret}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

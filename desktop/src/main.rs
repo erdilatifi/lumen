@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+#[path = "../../crates/lumen-core/src/crash.rs"]
+mod crash;
 mod logs;
 mod pages;
 mod restarts;
@@ -25,6 +27,7 @@ fn main() {
         }))
         .setup(|app| {
             let data_dir = data_dir(app.handle())?;
+            crash::record_panics(&data_dir, "lumen-desktop");
             let logs = Logs::start(&data_dir)?;
             let loads = logs.clone();
             let session = Session::default();

@@ -61,7 +61,15 @@ const system = {
   quality: { verifier: "lexical", rerank: false, rerank_top_n: 0, reader: null },
 };
 
+const help = {
+  version: "0.0.0", channel: "stable", data_folder: "/home/ana/lumen", has_log_files: false,
+  parts: [{ name: "Search data", bytes: 1 }],
+  checks: [{ name: "verifier", status: "fail", summary: "The answer checker is not downloaded, so answers cannot be checked.", fix: null }],
+  crashes: [{ file: "1-lumen.txt", at_ms: 0, text: "what: panic at src/a.rs:1" }],
+};
+
 const bodies: Record<string, unknown> = {
+  "/v1/help": help,
   "/v1/settings": settings,
   "/v1/system": system,
   "/v1/keys": [],
@@ -85,7 +93,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/corpus" | "/settings") => {
+const open = (to: "/" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -128,6 +136,12 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("uses plain words on the help screen", async () => {
+    open("/help");
+    await screen.findByText("Search data", {}, slow);
+    expect(words()).toEqual([]);
   });
 
   it("asks, answers and opens the details", async () => {
