@@ -39,6 +39,9 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `POST /v1/outputs/{id}/versions/{version}/restore` | Adds a copy of an earlier version as the newest one. No version is lost. |
 | `GET /v1/outputs/{id}/compare?from=&to=` | Every line of two versions, marked `same`, `added` or `removed`. |
 | `GET /v1/outputs/{id}/export?format=` | The result as a file: `markdown`, or `csv` for a table or a checklist. `?version=` picks an earlier one. |
+| `GET /v1/starters` | The tasks on the home screen, with the fields each one asks for. They are read from `configs/starters/*.yaml`. |
+| `POST /v1/starters/{id}/run` | Runs one with `fields`, `document_ids` and `project_id`, and saves the result. `notes` says what to know about it, for example that nothing in it was checked. `503` when no AI model is connected. |
+| `POST /v1/outputs/{id}/revise` | Lets the AI model change a result: `request` says how, `after` is the version it starts from. The change is a new version; earlier ones stay. |
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
