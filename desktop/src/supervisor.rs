@@ -8,8 +8,10 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 
 use crate::logs::Logs;
+use crate::pages;
 use crate::restarts::Restarts;
 use crate::server::Server;
+use crate::session::Session;
 
 const START_LIMIT: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(100);
@@ -25,13 +27,20 @@ pub struct Supervisor {
 }
 
 impl Supervisor {
-    pub fn start(app: AppHandle, program_dir: PathBuf, data_dir: PathBuf, logs: Logs) -> Self {
+    pub fn start(
+        app: AppHandle,
+        program_dir: PathBuf,
+        data_dir: PathBuf,
+        logs: Logs,
+        session: Session,
+    ) -> Self {
         let (stop, stopped) = channel();
         let keeper = Keeper {
             app,
             program_dir,
             data_dir,
             logs,
+            session,
             stopped,
         };
         let thread = std::thread::spawn(move || keeper.run());
@@ -56,6 +65,7 @@ struct Keeper {
     program_dir: PathBuf,
     data_dir: PathBuf,
     logs: Logs,
+    session: Session,
     stopped: Receiver<()>,
 }
 
@@ -63,7 +73,9 @@ impl Keeper {
     fn run(self) {
         let mut restarts = Restarts::default();
         loop {
-            let Some(ran) = self.keep_one_server() else {
+            let ran = self.keep_one_server();
+            self.session.close();
+            let Some(ran) = ran else {
                 return;
             };
             if !restarts.allow(ran) {
@@ -105,6 +117,7 @@ impl Keeper {
                     self.logs
                         .note(&format!("server listening http://{address}"));
                     let _ = std::fs::write(&port_file, address.port().to_string());
+                    self.session.open(address, server.secret());
                     self.show_web_app(address);
                 } else if launched.elapsed() > START_LIMIT {
                     self.logs.note("server did not listen in time");
@@ -121,9 +134,12 @@ impl Keeper {
 
     fn show_web_app(&self, address: SocketAddr) {
         self.navigate(move |current| {
-            let root = Url::parse(&format!("http://{address}/")).ok()?;
+            let root = Url::parse(&pages::origin(address)).ok()?;
             Some(match current {
-                Some(current) if current.origin() == root.origin() => current,
+                Some(mut current) if current.origin() == root.origin() => {
+                    current.set_fragment(None);
+                    current
+                }
                 _ => root,
             })
         });

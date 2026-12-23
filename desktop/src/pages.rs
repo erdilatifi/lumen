@@ -1,16 +1,26 @@
+use std::net::SocketAddr;
 use std::process::Command;
 
-const OWN_HOSTS: [&str; 2] = ["127.0.0.1", "tauri.localhost"];
+const LOCAL_ROOTS: [&str; 2] = ["tauri://localhost/", "http://tauri.localhost/"];
 
-pub fn belongs_to_lumen(url: &str) -> bool {
+pub fn origin(server: SocketAddr) -> String {
+    format!("http://{server}")
+}
+
+pub fn on_server(url: &str, server: SocketAddr) -> bool {
+    url.strip_prefix(&origin(server))
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+pub fn belongs_to_lumen(url: &str, server: Option<SocketAddr>) -> bool {
     let url = url.strip_prefix("blob:").unwrap_or(url);
     url == "about:blank"
-        || url.starts_with("tauri://localhost/")
-        || web_host(url).is_some_and(|host| OWN_HOSTS.contains(&host))
+        || LOCAL_ROOTS.iter().any(|root| url.starts_with(root))
+        || server.is_some_and(|server| on_server(url, server))
 }
 
 pub fn open_in_browser(url: &str) {
-    if web_host(url).is_none() {
+    if !url.starts_with("http://") && !url.starts_with("https://") {
         return;
     }
     let (program, arguments): (&str, &[&str]) = if cfg!(windows) {
@@ -25,18 +35,13 @@ pub fn open_in_browser(url: &str) {
     }
 }
 
-fn web_host(url: &str) -> Option<&str> {
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host = authority.rsplit('@').next()?;
-    host.split(':').next()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn kept(url: &str) -> bool {
+        belongs_to_lumen(url, Some("127.0.0.1:7700".parse().unwrap()))
+    }
 
     #[test]
     fn the_server_and_the_local_screen_stay_in_the_window() {
@@ -48,7 +53,7 @@ mod tests {
             "tauri://localhost/index.html",
             "about:blank",
         ] {
-            assert!(belongs_to_lumen(url), "{url}");
+            assert!(kept(url), "{url}");
         }
     }
 
@@ -61,8 +66,15 @@ mod tests {
             "https://example.com/?next=http://127.0.0.1/",
             "file:///C:/secret.txt",
             "data:text/html,x",
+            "http://127.0.0.1:7701/",
+            "http://127.0.0.1:77000/",
+            "http://127.0.0.1/",
+            "https://127.0.0.1:7700/",
+            "http://localhost:7700/",
+            "http://127.0.0.1:7700@example.com/",
+            "blob:http://127.0.0.1:7701/0a1b",
         ] {
-            assert!(!belongs_to_lumen(url), "{url}");
+            assert!(!kept(url), "{url}");
         }
     }
 }

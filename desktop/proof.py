@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -37,6 +38,22 @@ def healthy(address: str) -> bool:
         return False
 
 
+def refused(address: str) -> bool:
+    try:
+        with urllib.request.urlopen(f"{address}/v1/collections", timeout=5):
+            return False
+    except urllib.error.HTTPError as error:
+        return error.code == 401
+
+
+def page_signed_in(address: str) -> bool:
+    with urllib.request.urlopen(f"{address}/metrics", timeout=5) as answer:
+        lines = answer.read().decode().splitlines()
+    return any(
+        line.startswith('lumen_http_requests_total{route="/v1/') and 'status="200"' in line for line in lines
+    )
+
+
 class App:
     def __init__(self, program: Path, data: Path):
         self.program = program
@@ -59,6 +76,8 @@ class App:
         address = self.wait_for("server listening ", start)
         wait_until("a healthy server", 30, lambda: healthy(address))
         wait_until("the web app in the window", 60, lambda: self.noted("page ").count(f"{address}/") >= start)
+        assert refused(address), "another program reached the API without the secret"
+        wait_until("an answered API request from the window", 60, lambda: page_signed_in(address))
         assert servers() == 1, f"{servers()} servers are running"
         return address
 

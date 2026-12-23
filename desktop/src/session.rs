@@ -1,0 +1,107 @@
+use std::io;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use crate::pages;
+
+pub const WAIT_FOR_SECRET: &str =
+    "window.lumenStartSecret = new Promise((give) => { window.lumenGiveStartSecret = give; });";
+
+#[derive(Clone)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new() -> io::Result<Self> {
+        let mut bytes = [0; 32];
+        getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
+        Ok(Self(
+            bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
+        ))
+    }
+
+    pub fn write_line(&self, mut input: impl io::Write) -> io::Result<()> {
+        writeln!(input, "{}", self.0)?;
+        input.flush()
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Session(Arc<Mutex<Option<(SocketAddr, Secret)>>>);
+
+impl Session {
+    pub fn open(&self, address: SocketAddr, secret: Secret) {
+        *self.current() = Some((address, secret));
+    }
+
+    pub fn close(&self) {
+        *self.current() = None;
+    }
+
+    pub fn holds(&self, url: &str) -> bool {
+        let address = self.current().as_ref().map(|(address, _)| *address);
+        pages::belongs_to_lumen(url, address)
+    }
+
+    pub fn hand_over(&self, url: &str) -> Option<String> {
+        let current = self.current();
+        let (address, secret) = current.as_ref()?;
+        pages::on_server(url, *address).then(|| {
+            format!(
+                "if (location.origin === \"{}\") window.lumenGiveStartSecret?.(\"{}\");",
+                pages::origin(*address),
+                secret.0
+            )
+        })
+    }
+
+    fn current(&self) -> MutexGuard<'_, Option<(SocketAddr, Secret)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(secret: &Secret) -> String {
+        let mut written = Vec::new();
+        secret.write_line(&mut written).unwrap();
+        String::from_utf8(written).unwrap()
+    }
+
+    #[test]
+    fn each_start_gets_its_own_secret_written_as_one_line() {
+        let first = line(&Secret::new().unwrap());
+        let value = first.strip_suffix('\n').unwrap();
+        assert_eq!(value.len(), 64);
+        assert!(value.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(first, line(&Secret::new().unwrap()));
+    }
+
+    #[test]
+    fn the_secret_goes_only_to_a_page_of_the_running_server() {
+        let session = Session::default();
+        let secret = Secret::new().unwrap();
+        let own = "http://127.0.0.1:7700/";
+        assert_eq!(session.hand_over(own), None);
+
+        session.open("127.0.0.1:7700".parse().unwrap(), secret.clone());
+        let script = session.hand_over(own).unwrap();
+        assert!(script.starts_with("if (location.origin === \"http://127.0.0.1:7700\") "));
+        assert!(script.contains(line(&secret).trim_end()));
+        for url in [
+            "http://127.0.0.1:7701/",
+            "http://127.0.0.1:77000/",
+            "http://127.0.0.1:7700@example.com/",
+            "http://localhost:7700/",
+            "tauri://localhost/index.html",
+            "about:blank",
+        ] {
+            assert_eq!(session.hand_over(url), None, "{url}");
+        }
+
+        session.close();
+        assert_eq!(session.hand_over(own), None);
+        assert!(!session.holds(own));
+    }
+}
