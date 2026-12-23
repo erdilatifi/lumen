@@ -6,7 +6,7 @@
 
 | Path | What |
 | --- | --- |
-| `lumen.db` | SQLite in WAL mode: conversations, collections, documents and their revisions, chunks, the embedding cache, traces, test sets, experiments, keys |
+| `lumen.db` | SQLite in WAL mode: conversations, connections to model providers (never their keys), collections, documents and their revisions, chunks, the embedding cache, traces, test sets, experiments, keys |
 | `indexes/<id>/vectors/vectors.f32` | the vectors of one index, read into memory as int8 codes at start-up |
 | `indexes/<id>/keyword/` | the tantivy keyword index of one index |
 | `backups/` | copies of `lumen.db` made before an upgrade, see below |
