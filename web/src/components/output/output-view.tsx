@@ -15,6 +15,8 @@ import { timeAgo } from "@/lib/utils";
 import { Compare } from "./compare";
 import { OutputBody } from "./output-text";
 
+const focus = (heading: HTMLElement | null) => heading?.focus();
+
 const writer = (version: OutputVersion) => (version.made_by === "model" ? "AI model" : "you");
 
 function Editor({ shown, onDone }: { shown: OutputText; onDone: () => void }) {
@@ -137,7 +139,7 @@ export function OutputView({ id, onBack }: { id: string; onBack: () => void }) {
     <article aria-labelledby="result-title" className="space-y-5">
       {back}
       <header className="space-y-2">
-        <h1 id="result-title" className="break-words text-2xl font-semibold tracking-tight">{shown.output.title}</h1>
+        <h1 id="result-title" ref={focus} tabIndex={-1} className="outline-none break-words text-2xl font-semibold tracking-tight">{shown.output.title}</h1>
         <p className="text-xs text-muted">
           {kindName[shown.output.kind]} · version {shown.version.number}, written by {shown.version.made_by === "model" ? "the AI model" : "you"} {timeAgo(shown.version.created_at)}
         </p>

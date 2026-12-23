@@ -80,6 +80,7 @@ describe("Home", { timeout: 20_000 }, () => {
     fireEvent.click(start);
     expect(await screen.findByText("Made text")).toBeInTheDocument();
     expect(screen.getByText("Written by the AI model and not checked.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(sent).toEqual([{ path: "POST /v1/starters/compare-files/run", body: { project_id: "default", fields: { topic: "Price" }, document_ids: ["lease", "offer"] } }]);
   });
 
