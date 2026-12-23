@@ -19,6 +19,8 @@ const SETTINGS: &[&str] = &[
     "protocol.file.allow=always",
 ];
 
+const FILE_SETTINGS: &[&str] = &["core.autocrlf", "core.eol", "core.symlinks"];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
@@ -179,6 +181,15 @@ impl Worktrees {
         ])?;
         place.in_store(&["config", "core.logAllRefUpdates", "true"])?;
         place.in_store(&["config", "core.longpaths", "true"])?;
+        for name in FILE_SETTINGS {
+            let value = git(&place.user, &["config", "--default", "", "--get", name], "")?;
+            if value.is_empty() {
+                place.in_store(&["config", "--local", name, ""])?;
+                place.in_store(&["config", "--local", "--unset-all", name])?;
+            } else {
+                place.in_store(&["config", "--local", name, &value])?;
+            }
+        }
         Ok(())
     }
 }

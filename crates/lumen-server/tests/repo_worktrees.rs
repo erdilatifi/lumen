@@ -4,6 +4,8 @@ use std::process::Command;
 
 use lumen_server::repo::worktree::{Cleanup, Unsaved, Worktree, Worktrees};
 
+type Change<'a> = &'a dyn Fn(&Path);
+
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .current_dir(dir)
@@ -122,9 +124,32 @@ fn each_task_has_its_own_worktree_and_an_unused_one_is_removed() {
 }
 
 #[test]
+fn a_worktree_writes_line_ends_as_the_repository_asks() {
+    let f = Fixture::new();
+    for (task, setting, expected) in [("windows", "true", "one\r\n"), ("unix", "false", "one\n")] {
+        git(&f.repo, &["config", "core.autocrlf", setting]);
+        let tree = f.create(task);
+        assert_eq!(
+            std::fs::read_to_string(tree.path.join("a.txt")).unwrap(),
+            expected
+        );
+        assert_eq!(f.remove(task), Cleanup::Removed);
+    }
+    git(&f.repo, &["config", "--unset", "core.autocrlf"]);
+    git(&f.repo, &["config", "core.eol", "crlf"]);
+    std::fs::write(f.repo.join(".gitattributes"), "a.txt text\n").unwrap();
+    git(&f.repo, &["add", ".gitattributes"]);
+    git(&f.repo, &["commit", "--quiet", "-m", "attributes"]);
+    assert_eq!(
+        std::fs::read(f.create("eol").path.join("a.txt")).unwrap(),
+        b"one\r\n"
+    );
+}
+
+#[test]
 fn unsaved_files_keep_the_worktree() {
     let edited = |tree: &Path| std::fs::write(tree.join("a.txt"), "edit\n").unwrap();
-    let cases: [(&str, &dyn Fn(&Path), Unsaved); 6] = [
+    let cases: [(&str, Change, Unsaved); 6] = [
         ("edited", &edited, Unsaved::Changed(vec!["a.txt".into()])),
         (
             "staged",
@@ -178,7 +203,7 @@ fn unsaved_files_keep_the_worktree() {
 #[test]
 fn commits_the_user_does_not_have_keep_the_worktree() {
     let f = Fixture::new();
-    let cases: [(&str, &dyn Fn(&Path)); 4] = [
+    let cases: [(&str, Change); 4] = [
         ("branch", &|_| {}),
         ("reset", &|tree| {
             git(tree, &["reset", "--quiet", "--hard", "HEAD~1"]);

@@ -24,7 +24,7 @@ fn beat() -> ! {
 }
 
 fn start_child(mut command: std::process::Command) {
-    command
+    let child = command
         .args(["program", "--exact", "--nocapture"])
         .env(ROLE, "beat")
         .stdin(Stdio::null())
@@ -34,6 +34,7 @@ fn start_child(mut command: std::process::Command) {
     while !Path::new(&path).exists() {
         std::thread::sleep(Duration::from_millis(5));
     }
+    std::mem::forget(child);
 }
 
 fn own() -> std::process::Command {
