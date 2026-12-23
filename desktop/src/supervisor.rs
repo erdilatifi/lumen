@@ -16,6 +16,8 @@ use crate::session::Session;
 const START_LIMIT: Duration = Duration::from_secs(120);
 const LEAVE_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
+const STARTING: Duration = Duration::from_millis(20);
+const WATCHING: Duration = Duration::from_millis(500);
 const LOCAL_PAGE: &str = if cfg!(windows) {
     "http://tauri.localhost/index.html"
 } else {
@@ -166,8 +168,8 @@ impl Keeper {
     }
 }
 
-fn pause(_ready: Option<Instant>) -> Duration {
-    POLL
+fn pause(ready: Option<Instant>) -> Duration {
+    ready.map_or(STARTING, |_| WATCHING)
 }
 
 fn left_server_page(session: &Session, stopped: &Receiver<()>, limit: Duration) -> bool {
