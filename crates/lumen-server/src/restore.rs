@@ -180,7 +180,13 @@ fn keep(data_dir: &Path, now: i64) -> Result<Option<PathBuf>> {
     if !displaced.exists() || fs::remove_dir(&displaced).is_ok() {
         return Ok(None);
     }
-    let kept = data_dir.join(format!("{PREVIOUS}{}", stamp(now)));
+    let name = format!("{PREVIOUS}{}", stamp(now));
+    let mut kept = data_dir.join(&name);
+    let mut copy = 2;
+    while kept.exists() {
+        kept = data_dir.join(format!("{name}-{copy}"));
+        copy += 1;
+    }
     fs::rename(displaced, &kept)?;
     Ok(Some(kept))
 }
@@ -370,6 +376,22 @@ mod tests {
             Applied::Restored(Some(_))
         ));
         assert_eq!(setup.current(), "saved");
+    }
+
+    #[test]
+    fn two_restores_in_the_same_second_keep_both_earlier_copies() {
+        let setup = Setup::new();
+        let mut kept = Vec::new();
+        for _ in 0..2 {
+            prepare(&setup.data(), &setup.backup()).unwrap();
+            let Applied::Restored(Some(path)) = apply(&setup.data(), NOW).unwrap() else {
+                panic!("not restored");
+            };
+            kept.push(path);
+        }
+        assert_eq!(marker(&kept[0]), "current");
+        assert_eq!(marker(&kept[1]), "saved");
+        assert_eq!(previous(&setup.data()).unwrap(), kept);
     }
 
     #[test]

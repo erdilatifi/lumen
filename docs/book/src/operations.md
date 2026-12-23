@@ -36,11 +36,11 @@ The daily backup holds the database, `indexes/`, `calibration.json` and `calibra
 
 ### Export everything and restore in the web app
 
-Settings has a card called "Backup and restore". Both actions need an admin caller.
+Settings has a card called "Backup and restore". Both actions need the owner or an admin key in group `*`.
 
 "Export everything" saves `lumen-export-<date>T<time>` into a folder you name, given as a full path outside the data directory. It holds what a daily backup holds, so no key, and it is never pruned. While an index is being written it is refused.
 
-"Restore" takes the full path of a backup folder. Lumen copies the database, indexes and calibration files into the data directory, checks the copy of the database, and changes nothing else yet. A folder that fails the check is refused. The next `lumen serve` swaps the copy in and moves the earlier data to `before-restore-<date>T<time>` in the data directory. If the swap fails, the earlier data is moved back and the server starts with it. If it cannot be moved back, the server does not start and names the folder that holds it. Keys on this computer stay as they are. The kept folders are not deleted by Lumen and are not part of later backups; delete them when you no longer need them.
+"Restore" takes the full path of a backup folder. Lumen copies the database, indexes and calibration files into the data directory, checks the copy of the database, and changes nothing else yet. A folder that fails the check is refused. The next `lumen serve` swaps the copy in and moves the earlier data to `before-restore-<date>T<time>` in the data directory. If the swap fails, the earlier data is moved back and the server starts with it. If it cannot be moved back, the server does not start and names the folder that holds it. While another Lumen process is using the data directory, nothing is swapped and the restore keeps waiting. Keys on this computer stay as they are. The kept folders are not deleted by Lumen and are not part of later backups; delete them when you no longer need them.
 
 The server stops on Ctrl-C or SIGTERM. It stops taking new connections and lets running requests finish, including answers that are still streaming.
 
