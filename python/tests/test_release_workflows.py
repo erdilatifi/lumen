@@ -1,6 +1,8 @@
 import json
+import os
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -347,6 +349,46 @@ def test_a_preview_tag_is_not_published_as_the_latest_release() -> None:
     publish = steps(load("release.yml")["jobs"]["publish"])
     release = next(s for s in publish if s.get("uses", "").startswith("softprops/action-gh-release@"))
     assert release["with"]["prerelease"] == "${{ contains(needs.meta.outputs.version, '-') }}"
+
+
+FAKE_GH = """
+gh() {
+    if [ "$2" = view ]; then cat notes.md; else cat > edited.md && mv edited.md notes.md; fi
+}
+"""
+
+
+def publish_notes(folder: Path, notes: str, signed: str) -> str:
+    publish = steps(load("release.yml")["jobs"]["publish"])
+    step = next(s for s in publish if s.get("name") == "Say in the release notes when Windows is unsigned")
+    assert step["env"]["SIGNED"] == "${{ secrets.WINDOWS_SIGN_PFX != '' }}"
+    (folder / "notes.md").write_text(notes, encoding="utf-8", newline="\n")
+    bash = shutil.which("bash")
+    assert bash
+    subprocess.run(
+        [bash, "-eo", "pipefail", "-c", FAKE_GH + step["run"]],
+        cwd=folder,
+        env={**os.environ, "TAG": "v1.2.0", "SIGNED": signed, "NOTICE": step["env"]["NOTICE"]},
+        check=True,
+    )
+    return (folder / "notes.md").read_text(encoding="utf-8")
+
+
+def test_an_unsigned_release_says_so_once_and_keeps_its_notes(tmp_path: Path) -> None:
+    first = publish_notes(tmp_path, "## Features\n\n* something\n", "false")
+    assert first.startswith("**The Windows program in this release is not signed.**")
+    assert "unknown publisher" in first
+    assert first.endswith("## Features\n\n* something\n")
+    again = publish_notes(tmp_path, first, "false")
+    assert again.count("not signed") == 1
+    assert "* something" in again
+
+
+def test_a_signed_release_carries_no_unsigned_notice(tmp_path: Path) -> None:
+    unsigned = publish_notes(tmp_path, "* something\n", "false")
+    signed = publish_notes(tmp_path, unsigned, "true")
+    assert "not signed" not in signed
+    assert "* something" in signed
 
 
 def test_the_signing_checks_run_on_windows() -> None:

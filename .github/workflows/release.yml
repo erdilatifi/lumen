@@ -354,6 +354,18 @@ jobs:
           prerelease: ${{ contains(needs.meta.outputs.version, '-') }}
           files: ${{ runner.temp }}/dist/*
           generate_release_notes: true
+      - name: Say in the release notes when Windows is unsigned
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.version }}
+          SIGNED: ${{ secrets.WINDOWS_SIGN_PFX != '' }}
+          NOTICE: "**The Windows program in this release is not signed.** Windows will warn about an unknown publisher."
+        run: |
+          notes="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | { grep -vxF "$NOTICE" || true; })"
+          if [ "$SIGNED" != true ]; then
+            notes="$NOTICE"$'\n\n'"$notes"
+          fi
+          printf '%s\n' "$notes" | gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file -
 
   pypi:
     needs: [meta, publish]

@@ -14,8 +14,7 @@ function Stop-Signing([string] $Reason) {
 }
 
 if (-not $env:WINDOWS_SIGN_PFX) {
-    if ($stable) { Stop-Signing "a stable build needs a signing certificate in WINDOWS_SIGN_PFX" }
-    Write-Output "${Path}: unsigned test build"
+    Write-Output "::warning::${Path}: unsigned, Windows will warn about an unknown publisher"
     exit 0
 }
 

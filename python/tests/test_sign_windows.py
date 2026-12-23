@@ -79,20 +79,14 @@ def signature(program: Path) -> str:
 
 @pytest.mark.parametrize(
     ("version", "published"),
-    [("dry-run-abc1234", "false"), ("v1.2.0-preview.1", "true")],
+    [("dry-run-abc1234", "false"), ("v1.2.0-preview.1", "true"), ("v1.2.0", "true")],
 )
-def test_a_test_build_goes_out_unsigned_without_a_certificate(program: Path, version: str, published: str) -> None:
+def test_a_build_goes_out_unsigned_without_a_certificate(program: Path, version: str, published: str) -> None:
     before = program.read_bytes()
     result = sign(program, version, published)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "unsigned test build" in result.stdout
+    assert "unsigned, Windows will warn about an unknown publisher" in result.stdout
     assert program.read_bytes() == before
-
-
-def test_a_stable_build_is_refused_without_a_certificate(program: Path) -> None:
-    result = sign(program, "v1.2.0", "true")
-    assert result.returncode == 1
-    assert "needs a signing certificate" in result.stdout
 
 
 def test_a_test_build_is_signed_with_the_given_certificate(program: Path, pfx: str) -> None:

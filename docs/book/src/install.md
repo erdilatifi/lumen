@@ -18,6 +18,8 @@ irm https://raw.githubusercontent.com/erdilatifi/lumen/main/install.ps1 | iex
 
 The script downloads the archive for your platform from the release, checks it against the release's `SHA256SUMS.txt`, refuses on a mismatch, and puts `lumen` in `~/.lumen/bin`. `LUMEN_VERSION` picks a tag instead of the latest release, `LUMEN_INSTALL_DIR` another folder. Other platforms build from source.
 
+A release whose notes say the Windows program is not signed has no publisher signature, so Windows will warn about an unknown publisher. Check the file against the release's checksum and build provenance ([Verifying a release](security.md#verifying-a-release)).
+
 ## Python wheel
 
 ```sh
@@ -46,4 +48,4 @@ Each path downloads models on first use with `lumen pull <id>`. Their licences a
 
 - **Dry run.** Actions → release → Run workflow. It builds and checks everything for the current commit under the version `dry-run-<sha>` and never publishes: no GitHub release, no image push, no PyPI upload. It also measures time to the first verified answer from a clean container on each path (`benchmarks/t7/measure.sh`) and uploads the result as the `t7` artifact.
 - **Release.** Merging the release-please pull request, or pushing a `v*` tag, runs the same jobs and then publishes: a GitHub release with build provenance, the image on GHCR, and the wheels and source distribution on PyPI through trusted publishing, with no stored token. The PyPI upload runs in its own top-level workflow, `pypi.yml`, which the release starts once the GitHub release exists: PyPI cannot verify an upload made inside a reusable workflow. To publish a release's files again by hand, run Actions → pypi with its tag.
-- **Windows signing.** The release signs `lumen.exe` with the certificate in the repository secrets `WINDOWS_SIGN_PFX` (a PFX file as base64) and `WINDOWS_SIGN_PASSWORD`, before it goes into the archive and the wheel. A dry run and a preview tag, one with a `-` such as `v1.2.0-preview.1`, work without a certificate and are then unsigned; a preview tag is published as a pre-release. A stable tag fails without a certificate that Windows trusts.
+- **Windows signing.** Signing is optional. With the repository secrets `WINDOWS_SIGN_PFX` (a PFX file as base64) and `WINDOWS_SIGN_PASSWORD` set, the release signs `lumen.exe` before it goes into the archive and the wheel, and checks the signature; a stable tag also needs a certificate that Windows trusts and a timestamp, and any failure stops the release. Without `WINDOWS_SIGN_PFX` the release is published unsigned, the build log warns and the release notes say so. A tag with a `-`, such as `v1.2.0-preview.1`, is published as a pre-release.
