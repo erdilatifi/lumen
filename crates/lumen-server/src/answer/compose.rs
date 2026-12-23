@@ -11,6 +11,7 @@ use super::check::{Checking, Sentence};
 use super::find::Run;
 use super::ms;
 use crate::engine::Engine;
+use crate::intervene::source_label;
 use crate::retrieve::Retrieval;
 use crate::verify::{answer_sentences, citations, extractive_answer};
 
@@ -29,7 +30,7 @@ pub(super) struct Draft {
     pub(super) generate_ms: f64,
 }
 
-fn build_prompt(system: &str, retrieval: &Retrieval) -> Vec<Message> {
+fn build_prompt(system: &str, retrieval: &Retrieval, scrubbing: bool) -> Vec<Message> {
     let mut context = String::from("<sources>\n");
     for s in &retrieval.sources {
         let hit = retrieval
@@ -37,14 +38,7 @@ fn build_prompt(system: &str, retrieval: &Retrieval) -> Vec<Message> {
             .iter()
             .find(|h| s.chunk_ids.contains(&h.chunk.id));
         let label = hit
-            .map(|h| {
-                let mut l = h.document_uri.clone();
-                if !h.chunk.heading_path.is_empty() {
-                    l.push_str(" > ");
-                    l.push_str(&h.chunk.heading_path.join(" > "));
-                }
-                l
-            })
+            .map(|h| source_label(&h.document_uri, &h.chunk.heading_path, scrubbing))
             .unwrap_or_default();
         context.push_str(&format!("[{}] ({})\n{}\n\n", s.tag, label, s.text));
     }
@@ -70,7 +64,11 @@ impl Engine {
             .clone()
             .unwrap_or_else(|| pipeline.generation.provider.clone());
         let request = ChatRequest {
-            messages: build_prompt(&self.config.prompt(&pipeline.generation.prompt), retrieval),
+            messages: build_prompt(
+                &self.config.prompt(&pipeline.generation.prompt),
+                retrieval,
+                run.setup.scrubbing,
+            ),
             model: pipeline.generation.model.clone(),
             max_tokens: pipeline.generation.max_tokens,
             temperature: pipeline.generation.temperature,

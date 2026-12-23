@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
 import { backend } from "./backend-context";
+import type { Job } from "./types";
 
 export const keys = {
   health: ["health"] as const,
@@ -19,6 +20,7 @@ export const keys = {
   frontier: (id: string, metric: string) => ["frontier", id, metric] as const,
   settings: ["settings"] as const,
   system: ["system"] as const,
+  help: ["help"] as const,
   calibration: (c?: string) => ["calibration", c] as const,
   keys: ["keys"] as const,
   jobs: ["jobs"] as const,
@@ -77,6 +79,7 @@ export const useFrontier = (id: string | undefined, metric: string) =>
   useQuery({ queryKey: keys.frontier(id ?? "", metric), queryFn: () => backend().frontier(id!, metric), enabled: !!id });
 
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => backend().settings() });
+export const useHelp = () => useQuery({ queryKey: keys.help, queryFn: () => backend().help() });
 export const useSystem = () => useQuery({ queryKey: keys.system, queryFn: () => backend().system(), staleTime: Infinity });
 
 export const useCalibration = (collection?: string) =>
@@ -84,8 +87,18 @@ export const useCalibration = (collection?: string) =>
 
 export const useKeys = () => useQuery({ queryKey: keys.keys, queryFn: () => backend().keys() });
 
+const BUSY_JOBS_MS = 1000;
+const IDLE_JOBS_MS = 10_000;
+
+const jobsDueIn = (jobs: Job[] | undefined) =>
+  jobs?.some((job) => job.status === "queued" || job.status === "running") ? BUSY_JOBS_MS : IDLE_JOBS_MS;
+
 export const useJobs = (poll: boolean) =>
-  useQuery({ queryKey: keys.jobs, queryFn: () => backend().jobs(), refetchInterval: poll ? 1000 : false });
+  useQuery({
+    queryKey: keys.jobs,
+    queryFn: () => backend().jobs(),
+    refetchInterval: poll ? (query) => jobsDueIn(query.state.data) : false,
+  });
 
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => backend().prompts() });
 

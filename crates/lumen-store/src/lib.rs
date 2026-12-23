@@ -2,6 +2,7 @@ mod adapter;
 mod alive;
 mod artefacts;
 mod claim_feedback;
+mod conversation;
 mod forget;
 mod influence;
 mod keyword;
@@ -29,6 +30,10 @@ pub use artefacts::{
     ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
+pub use conversation::{
+    AnswerKind, Conversation, ConversationChange, ConversationStatus, Message, MessageRole,
+    MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+};
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
 pub use keyword::KeywordIndex;
