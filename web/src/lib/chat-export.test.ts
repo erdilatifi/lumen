@@ -1,0 +1,29 @@
+import { expect, it } from "vitest";
+import type { TraceRecord } from "@/api/types";
+import { NOT_CHECKED, type ChatMessage } from "./chat";
+import { fileName, toMarkdown } from "./chat-export";
+
+const message = (over: Partial<ChatMessage>): ChatMessage => ({ id: "m", parent_id: null, role: "assistant", status: "done", answer_kind: "checked", parts: [], trace_ids: [], created_at: 0, ...over });
+const trace = {
+  hits: [{ chunk: { document_id: "d" }, document_uri: "garden.md" }],
+  sources: [{ tag: "S1", document_id: "d" }, { tag: "S2", document_id: "d" }],
+} as unknown as TraceRecord;
+
+it("writes the chat with its cited sources and what was not checked", () => {
+  const text = toMarkdown("Garden", [
+    message({ role: "user", answer_kind: null, parts: [{ type: "text", text: "Beans?" }] }),
+    message({ parts: [{ type: "text", text: "Warm soil [S1]." }], trace_ids: ["t"] }),
+    message({ answer_kind: "model", parts: [{ type: "text", text: "Sun." }] }),
+    message({ status: "stopped", answer_kind: null, parts: [{ type: "text", text: "Half" }] }),
+  ], { t: trace });
+  expect(text).toContain("# Garden\n\n## 1970-01-01 00:00 UTC\n\n**You:** Beans?");
+  expect(text).toContain("**Lumen:** Warm soil [S1].\n\n*Checked against your files*\n\nSources:\n- S1: garden.md");
+  expect(text).not.toContain("S2");
+  expect(text).toContain(`**Lumen:** Sun.\n\n*${NOT_CHECKED}*`);
+  expect(text).toContain("**Lumen:** Half\n\n*This answer was not finished and not checked.*");
+});
+
+it("names the file after the chat with safe characters", () => {
+  expect(fileName("Beete / März: Plan?")).toBe("Beete-März-Plan.md");
+  expect(fileName("../..")).toBe("chat.md");
+});
