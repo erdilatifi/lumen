@@ -533,7 +533,7 @@ pub(crate) mod tests {
         let s = Store::open(&path).unwrap();
         s.close().unwrap();
         drop(s);
-        assert_eq!(version(&path), 22);
+        assert_eq!(version(&path), MIGRATIONS[MIGRATIONS.len() - 1].0);
         let conn = Connection::open(&path).unwrap();
         for (table, columns, found) in &before {
             assert_eq!(&rows(&conn, table, columns), found, "{table}");
@@ -579,7 +579,10 @@ pub(crate) mod tests {
                 .unwrap()
                 .is_empty()
         );
-        assert_eq!(version(&dir.path().join("lumen.db")), 22);
+        assert_eq!(
+            version(&dir.path().join("lumen.db")),
+            MIGRATIONS[MIGRATIONS.len() - 1].0
+        );
     }
 
     #[test]
