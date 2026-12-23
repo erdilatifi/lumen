@@ -1,6 +1,6 @@
 # 0031. A source is a place that stays connected, and a deleted file leaves search at once
 
-Status: accepted (store part built 2026-12-23; no route and no scanner uses it yet)
+Status: accepted (store part built 2026-12-23; folder scanner, routes and the Knowledge screen built 2026-12-23)
 
 ## Context
 
@@ -16,6 +16,11 @@ An import reads files once. It adds and changes documents, and it never notices 
 6. **A rename keeps the document.** When a new path has the hash of exactly one missing item, that item and its document move to the new path. With two missing items of the same hash, or when another document already has the new name, the file is a new one.
 7. **Trust is stored, not used.** `mine` or `others` says who wrote the content. `others` is the default.
 8. **No password in a location.** The address of a repository or a web page is refused when it has a password, or a user name in an `http` address. The error does not repeat the address.
+9. **Deleting a source keeps what others hold.** Documents that only this source holds leave search the same way as deleted files. A document that another source still lists stays. Revisions stay, and nothing on the disk is touched.
+10. **The scanner leaves out what should not be read, and says so.** `.env` files, private keys, password files, browser profiles, system folders, empty files, unknown formats and files over the size limit are recorded as skipped with a reason. Links are never followed. A link that leads outside the folder is listed as skipped. Hidden files, build folders and files named in a `.gitignore` inside the folder are left out without a note.
+11. **An empty folder that had files is not reachable.** It looks the same as a drive that is not mounted, so nothing is deleted.
+12. **Reading goes in batches, newest files first.** The first batch has 100 files and the next ones 400. A batch can be searched as soon as it is done.
+13. **A partly read or skipped file is tried again at every sync.** Only a file that was read in full and has not changed is left alone.
 
 ## Alternatives
 
@@ -24,10 +29,10 @@ An import reads files once. It adds and changes documents, and it never notices 
 
 ## Consequences
 
-- The caller must tell an empty folder from a drive that is not mounted. An empty listing means that every file was deleted. Nothing is lost for good, but the files have to be indexed again when they come back.
-- The name of a document must be unique in its collection. Two sources in one collection need different prefixes, or they write to the same document. A document stays in search while another source still lists it.
+- For the store, an empty listing means that every file was deleted. The folder scanner never sends one for a folder that had files, so a folder that was really emptied is shown as not reachable until it is removed.
+- The name of a document must be unique in its collection. Two sources in one collection need different prefixes, or they write to the same document. The scanner uses the folder name and adds a number when it is taken. Folders that overlap in one collection are refused. A document stays in search while another source still lists it.
 - With the pipeline setting `chunker.context`, the old file name stays in the indexed text of a renamed file until its content changes.
 - A file that fails or is skipped keeps the last text that was read. It is not a deleted file.
 - For a file that was deleted and came back, a question about the time in between finds it.
-- `sources` has no function to delete a source. What happens to its documents then is a separate decision.
-- `watch`, `include` and `exclude` are stored for the scanner. The store does not act on them.
+- Progress is kept in memory. After a restart a folder that was being read is shown as stopped, and the user continues it.
+- `watch`, `include` and `exclude` are stored. Neither the store nor the scanner acts on them yet.
