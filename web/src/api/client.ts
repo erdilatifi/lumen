@@ -6,7 +6,7 @@ export const createClient = () =>
     queryCache: new QueryCache({ onError: flagMissingKey }),
     mutationCache: new MutationCache({ onError: flagMissingKey }),
     defaultOptions: {
-      queries: { networkMode: "always", staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
+      queries: { networkMode: "always", refetchOnReconnect: true, staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
       mutations: { networkMode: "always" },
     },
   });

@@ -24,3 +24,21 @@ describe("Requests to the local server while the computer is offline", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Requests to a server on another machine", () => {
+  it("repeats a failed read when the network returns", async () => {
+    const client = createClient();
+    client.mount();
+    const read = vi.fn(async () => "ready");
+    read.mockRejectedValueOnce(new Error("unreachable"));
+    const query = new QueryObserver(client, { queryKey: ["remote"], queryFn: read, retry: false });
+    const stop = query.subscribe(() => {});
+    onlineManager.setOnline(false);
+    await vi.waitFor(() => expect(query.getCurrentResult().isError).toBe(true));
+    onlineManager.setOnline(true);
+    await vi.waitFor(() => expect(query.getCurrentResult().data).toBe("ready"));
+    expect(read).toHaveBeenCalledTimes(2);
+    stop();
+    client.unmount();
+  });
+});
