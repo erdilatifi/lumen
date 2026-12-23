@@ -69,7 +69,13 @@ class App:
         return [line[len(start) :] for line in lines if line.startswith(start)]
 
     def wait_for(self, start: str, count: int, limit: float = 150) -> str:
-        wait_until(f"{count} lines '{start}'", limit, lambda: len(self.noted(start)) >= count)
+        try:
+            wait_until(f"{count} lines '{start}'", limit, lambda: len(self.noted(start)) >= count)
+        except AssertionError:
+            print(f"the program ended with {self.process.poll()}, its log holds:")
+            for line in self.noted(""):
+                print(line)
+            raise
         return self.noted(start)[count - 1]
 
     def serving(self, start: int) -> str:

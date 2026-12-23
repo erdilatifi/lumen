@@ -1,5 +1,5 @@
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, Url};
 use crate::logs::Logs;
 use crate::pages;
 use crate::restarts::Restarts;
-use crate::server::Server;
+use crate::server::{Folders, Server};
 use crate::session::Session;
 
 const START_LIMIT: Duration = Duration::from_secs(120);
@@ -28,18 +28,11 @@ pub struct Supervisor {
 }
 
 impl Supervisor {
-    pub fn start(
-        app: AppHandle,
-        program_dir: PathBuf,
-        data_dir: PathBuf,
-        logs: Logs,
-        session: Session,
-    ) -> Self {
+    pub fn start(app: AppHandle, folders: Folders, logs: Logs, session: Session) -> Self {
         let (stop, stopped) = channel();
         let keeper = Keeper {
             app,
-            program_dir,
-            data_dir,
+            folders,
             logs,
             session,
             stopped,
@@ -63,8 +56,7 @@ impl Supervisor {
 
 struct Keeper {
     app: AppHandle,
-    program_dir: PathBuf,
-    data_dir: PathBuf,
+    folders: Folders,
     logs: Logs,
     session: Session,
     stopped: Receiver<()>,
@@ -92,14 +84,9 @@ impl Keeper {
     }
 
     fn keep_one_server(&self) -> Option<Duration> {
-        let port_file = self.data_dir.join("desktop-port");
+        let port_file = self.folders.data.join("desktop-port");
         let log = self.logs.server();
-        let started = Server::start(
-            &self.program_dir,
-            &self.data_dir,
-            free_saved_port(&port_file),
-            &log,
-        );
+        let started = Server::start(&self.folders, free_saved_port(&port_file), &log);
         let mut server = match started {
             Ok(server) => server,
             Err(error) => {

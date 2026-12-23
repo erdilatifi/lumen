@@ -63,6 +63,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         frontier,
         settings,
         system,
+        local_servers,
         verify::verify,
         certify::items,
         certify::save_labels,
@@ -174,6 +175,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         FrontierPoint,
         Settings,
         SystemInfo,
+        crate::discover::LocalServer,
         HardwareInfo,
         ProfileInfo,
         RuntimeInfo,
@@ -289,6 +291,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/calibration", get(get_calibration).put(put_calibration))
         .route("/v1/settings", get(settings))
         .route("/v1/system", get(system))
+        .route("/v1/local-servers", get(local_servers))
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/audit", get(list_audit))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
@@ -369,6 +372,9 @@ pub async fn serve(
         crate::consolidate::spawn(engine.clone());
     }
     crate::shadow::spawn(engine.clone());
+    if let Some(dir) = crate::backup::folder() {
+        crate::backup::spawn(engine.clone(), dir);
+    }
     serve_until(engine, listener, async {
         tokio::select! {
             () = shutdown_signal() => {}
