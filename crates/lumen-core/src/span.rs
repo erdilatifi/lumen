@@ -88,7 +88,10 @@ const FUZZY_SLACK: usize = 64;
 
 impl Anchor {
     pub fn capture(doc: &str, start: usize, end: usize) -> Self {
-        let map = CharMap::new(doc);
+        Self::capture_at(doc, &CharMap::new(doc), start, end)
+    }
+
+    pub(crate) fn capture_at(doc: &str, map: &CharMap, start: usize, end: usize) -> Self {
         let end = end.min(map.char_len());
         let start = start.min(end);
         let slice = |s: usize, e: usize| doc[map.to_byte(s)..map.to_byte(e)].to_string();
@@ -111,7 +114,10 @@ pub enum Reanchor {
 }
 
 pub fn reanchor(doc: &str, anchor: &Anchor) -> Reanchor {
-    let map = CharMap::new(doc);
+    reanchor_at(doc, &CharMap::new(doc), anchor)
+}
+
+pub(crate) fn reanchor_at(doc: &str, map: &CharMap, anchor: &Anchor) -> Reanchor {
     let to_span =
         |byte_start: usize, byte_end: usize| (map.to_char(byte_start), map.to_char(byte_end));
     let exact: Vec<usize> = doc

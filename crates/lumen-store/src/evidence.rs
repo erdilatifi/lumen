@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use lumen_core::remap::{DiffMap, Remap, follow};
+use lumen_core::remap::{Follower, Remap};
 use lumen_core::span::Anchor;
 use lumen_core::text::CharMap;
 use lumen_core::{Error, Result, content_hash, now_ms};
@@ -155,9 +155,8 @@ fn add_span(
     document: &str,
     revision: u32,
     (start, end): (usize, usize),
-    text: &str,
+    anchor: &Anchor,
 ) -> Result<String> {
-    let anchor = Anchor::capture(text, start, end);
     conn.execute(
         "INSERT INTO spans (id, workspace_id, document_id, revision, start, \"end\", text_hash, prefix_hash, suffix_hash, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT(document_id, revision, start, \"end\") DO NOTHING",
@@ -226,7 +225,7 @@ fn link_places(
             &place.document_id,
             revision,
             (place.start, place.end),
-            &text,
+            &Anchor::capture(&text, place.start, place.end),
         )?;
         conn.execute(
             "INSERT OR REPLACE INTO claim_evidence (claim_id, span_id, role, score, checker_id)
@@ -345,11 +344,11 @@ pub(crate) fn follow_revision(
             |r| r.get(0),
         )
         .map_err(db)?;
-    let diff = DiffMap::new(&old, text);
+    let places = Follower::new(&old, text);
     let mut kept = Vec::new();
     let mut taken = HashSet::new();
     for span in &spans {
-        let reason = match follow(diff.as_ref(), &old, text, span.start, span.end) {
+        let reason = match places.follow(span.start, span.end) {
             Remap::Exact { start, end } | Remap::Moved { start, end }
                 if taken.insert((start, end)) =>
             {
@@ -362,10 +361,11 @@ pub(crate) fn follow_revision(
         mark_dirty(conn, &span.id, reason, (document, revision), now)?;
     }
     for (span, range) in kept {
-        let id = add_span(conn, &span.workspace, document, revision, range, text)?;
+        let anchor = places.anchor(range.0, range.1);
+        let id = add_span(conn, &span.workspace, document, revision, range, &anchor)?;
         conn.execute(
             "UPDATE claim_evidence SET span_id = ?2 WHERE span_id = ?1
-             AND claim_id IN (SELECT claim_id FROM verdict_state WHERE state = 'live')",
+             AND EXISTS (SELECT 1 FROM verdict_state v WHERE v.claim_id = claim_evidence.claim_id AND v.state = 'live')",
             [&span.id, &id],
         )
         .map_err(db)?;

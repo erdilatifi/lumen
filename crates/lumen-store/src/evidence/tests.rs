@@ -440,6 +440,10 @@ fn a_changed_or_vanished_place_makes_only_its_sentences_dirty() {
         assert_eq!(event.document_revision, Some(2));
         assert_eq!(d.store.verdict_events(HERE, claim).unwrap().len(), 2);
     }
+    assert_eq!(
+        d.store.claim_places(HERE, &both).unwrap(),
+        [place(&doc, TEXT, RULE), place(&doc, TEXT, NOON)]
+    );
     assert_eq!(d.support(&kept), Support::Supported);
     assert_eq!(d.support(&elsewhere), Support::Supported);
     d.write("a.md", &text.replace(NOON, ""));
@@ -729,39 +733,57 @@ fn marking_a_document_with_a_thousand_linked_sentences_takes_under_a_second() {
         ("every sentence changed", "\n", true),
         ("every sentence changed, one long line", " ", true),
     ] {
+        let d = desk();
+        let before = text(0, joint);
+        d.write("plain.md", &before);
+        let doc = d.write("a.md", &before);
+        for i in 0..SENTENCES {
+            d.live(&format!("t{i}"), &[place(&doc, &before, &line(i, 0))]);
+        }
         let mut times = Vec::new();
         let mut plain = Vec::new();
+        let mut removals = Vec::new();
         for run in 1..=RUNS {
-            let d = desk();
-            let before = text(0, joint);
+            let copy = d.dir.path().join(format!("{run}.db"));
+            d.store.backup_into(&copy).unwrap();
+            let run_on = Desk {
+                dir: tempfile::tempdir().unwrap(),
+                store: Store::open(&copy).unwrap(),
+                collection: d.collection.clone(),
+            };
             let after = if whole {
                 text(run, joint)
             } else {
                 few(run, joint)
             };
-            d.write("plain.md", &before);
-            let started = Instant::now();
-            d.write("plain.md", &after);
-            plain.push(started.elapsed());
-            let doc = d.write("a.md", &before);
-            for i in 0..SENTENCES {
-                d.live(&format!("t{i}"), &[place(&doc, &before, &line(i, 0))]);
+            for (uri, spent) in [("plain.md", &mut plain), ("a.md", &mut times)] {
+                let started = Instant::now();
+                run_on.write(uri, &after);
+                spent.push(started.elapsed());
             }
-            let started = Instant::now();
-            d.write("a.md", &after);
-            times.push(started.elapsed());
-            let dirty = d.store.dirty_claims(HERE, SENTENCES).unwrap().len();
+            let dirty = run_on.store.dirty_claims(HERE, SENTENCES).unwrap().len();
             assert_eq!(dirty, if whole { SENTENCES } else { 1 }, "{name}");
+            let started = Instant::now();
+            run_on
+                .store
+                .write()
+                .execute("UPDATE documents SET removed_at = 1 WHERE uri = 'a.md'", [])
+                .unwrap();
+            removals.push(started.elapsed());
+            let dirty = run_on.store.dirty_claims(HERE, 2 * SENTENCES).unwrap();
+            assert_eq!(dirty.len(), SENTENCES, "{name}");
         }
         times.sort();
         plain.sort();
+        removals.sort();
         let p95 = times[RUNS * 95 / 100 - 1];
+        let removal_p95 = removals[RUNS * 95 / 100 - 1];
         println!(
-            "{name}: median {:?}, 95% under {p95:?}, slowest {:?}; without links median {:?}",
+            "{name}: median {:?}, 95% under {p95:?}, slowest {:?}; without links median {:?}; removal 95% under {removal_p95:?}",
             times[RUNS / 2],
             times[RUNS - 1],
             plain[RUNS / 2]
         );
-        assert!(p95 < Duration::from_secs(1), "{name}");
+        assert!(p95.max(removal_p95) < Duration::from_secs(1), "{name}");
     }
 }

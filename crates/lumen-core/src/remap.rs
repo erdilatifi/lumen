@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::span::{Anchor, Reanchor, reanchor};
+use crate::span::{Anchor, Reanchor, reanchor_at};
+use crate::text::CharMap;
 
 const MAX_LINE_EDITS: usize = 2000;
 const MAX_CHAR_EDITS: usize = 1500;
@@ -232,7 +233,11 @@ impl DiffMap {
 }
 
 pub fn by_anchor(new: &str, anchor: &Anchor, start: usize) -> Remap {
-    match reanchor(new, anchor) {
+    by_anchor_at(new, &CharMap::new(new), anchor, start)
+}
+
+fn by_anchor_at(new: &str, map: &CharMap, anchor: &Anchor, start: usize) -> Remap {
+    match reanchor_at(new, map, anchor) {
         Reanchor::Exact { start: s, end } => placed(s, end, start),
         Reanchor::Fuzzy { start, end } => Remap::Changed {
             start,
@@ -251,11 +256,17 @@ fn placed(start: usize, end: usize, old_start: usize) -> Remap {
     }
 }
 
-fn verbatim_within(new: &str, text: &str, start: usize, end: usize) -> Option<usize> {
-    let window: String = new.chars().skip(start).take(end - start).collect();
-    window
+fn verbatim_within(
+    new: &str,
+    map: &CharMap,
+    text: &str,
+    start: usize,
+    end: usize,
+) -> Option<usize> {
+    let from = map.to_byte(start);
+    new[from..map.to_byte(end)]
         .find(text)
-        .map(|byte| start + window[..byte].chars().count())
+        .map(|byte| map.to_char(from + byte))
 }
 
 pub fn remap(
@@ -265,12 +276,23 @@ pub fn remap(
     start: usize,
     end: usize,
 ) -> Remap {
+    remap_at(diff, new, &CharMap::new(new), anchor, start, end)
+}
+
+fn remap_at(
+    diff: Option<&DiffMap>,
+    new: &str,
+    map: &CharMap,
+    anchor: &Anchor,
+    start: usize,
+    end: usize,
+) -> Remap {
     let Some(diff) = diff else {
-        return by_anchor(new, anchor, start);
+        return by_anchor_at(new, map, anchor, start);
     };
     match diff.span(start, end) {
         Remap::Stale => {
-            let found = by_anchor(new, anchor, start);
+            let found = by_anchor_at(new, map, anchor, start);
             match found.range() {
                 Some((s, e)) if diff.fresh(s, e) => found,
                 _ => Remap::Stale,
@@ -278,26 +300,51 @@ pub fn remap(
         }
         found @ Remap::Changed {
             start: s, end: e, ..
-        } => verbatim_within(new, &anchor.text, s, e)
+        } => verbatim_within(new, map, &anchor.text, s, e)
             .map_or(found, |p| placed(p, p + anchor.text.chars().count(), start)),
         found => found,
     }
 }
 
-pub fn follow(diff: Option<&DiffMap>, old: &str, new: &str, start: usize, end: usize) -> Remap {
-    if let Some(found @ (Remap::Exact { .. } | Remap::Moved { .. })) =
-        diff.map(|d| d.span(start, end))
-    {
-        return found;
-    }
-    let anchor = Anchor::capture(old, start, end);
-    match remap(diff, new, &anchor, start, end) {
-        Remap::Exact { start: s, end: e } | Remap::Moved { start: s, end: e }
-            if !same_neighbour(&anchor, &Anchor::capture(new, s, e)) =>
-        {
-            Remap::Stale
+pub struct Follower<'a> {
+    diff: Option<DiffMap>,
+    old: &'a str,
+    old_map: CharMap,
+    new: &'a str,
+    new_map: CharMap,
+}
+
+impl<'a> Follower<'a> {
+    pub fn new(old: &'a str, new: &'a str) -> Self {
+        Self {
+            diff: DiffMap::new(old, new),
+            old,
+            old_map: CharMap::new(old),
+            new,
+            new_map: CharMap::new(new),
         }
-        found => found,
+    }
+
+    pub fn anchor(&self, start: usize, end: usize) -> Anchor {
+        Anchor::capture_at(self.new, &self.new_map, start, end)
+    }
+
+    pub fn follow(&self, start: usize, end: usize) -> Remap {
+        let diff = self.diff.as_ref();
+        if let Some(found @ (Remap::Exact { .. } | Remap::Moved { .. })) =
+            diff.map(|d| d.span(start, end))
+        {
+            return found;
+        }
+        let anchor = Anchor::capture_at(self.old, &self.old_map, start, end);
+        match remap_at(diff, self.new, &self.new_map, &anchor, start, end) {
+            Remap::Exact { start: s, end: e } | Remap::Moved { start: s, end: e }
+                if !same_neighbour(&anchor, &self.anchor(s, e)) =>
+            {
+                Remap::Stale
+            }
+            found => found,
+        }
     }
 }
 
@@ -479,8 +526,16 @@ T
 
     fn followed(old: &str, new: &str, part: &str) -> Remap {
         let (start, end) = find(old, part);
-        let diff = DiffMap::new(old, new);
-        follow(diff.as_ref(), old, new, start, end)
+        Follower::new(old, new).follow(start, end)
+    }
+
+    fn without_a_diff(old: &str, new: &str, part: &str) -> Remap {
+        let (start, end) = find(old, part);
+        Follower {
+            diff: None,
+            ..Follower::new(old, new)
+        }
+        .follow(start, end)
     }
 
     #[test]
@@ -508,15 +563,14 @@ T
     fn a_place_found_by_its_text_alone_needs_a_neighbour_it_had_before() {
         let rule = "Refunds take 30 days.";
         let old = format!("In the EU the law is strict. {rule} Ask the desk.");
-        let (start, end) = find(&old, rule);
         let kept = format!("Totally new opening words here. {rule} Ask the desk.");
         let (s, e) = find(&kept, rule);
         assert_eq!(
-            follow(None, &old, &kept, start, end),
+            without_a_diff(&old, &kept, rule),
             Remap::Moved { start: s, end: e }
         );
         let other = format!("This was true until 2019: {rule} It no longer is.");
-        assert_eq!(follow(None, &old, &other, start, end), Remap::Stale);
-        assert_eq!(follow(None, rule, &other, 0, end - start), Remap::Stale);
+        assert_eq!(without_a_diff(&old, &other, rule), Remap::Stale);
+        assert_eq!(without_a_diff(rule, &other, rule), Remap::Stale);
     }
 }
