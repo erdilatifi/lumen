@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
 import { backend } from "./backend-context";
+import type { Job } from "./types";
 
 export const keys = {
   health: ["health"] as const,
@@ -84,8 +85,18 @@ export const useCalibration = (collection?: string) =>
 
 export const useKeys = () => useQuery({ queryKey: keys.keys, queryFn: () => backend().keys() });
 
+const BUSY_JOBS_MS = 1000;
+const IDLE_JOBS_MS = 10_000;
+
+const jobsDueIn = (jobs: Job[] | undefined) =>
+  jobs?.some((job) => job.status === "queued" || job.status === "running") ? BUSY_JOBS_MS : IDLE_JOBS_MS;
+
 export const useJobs = (poll: boolean) =>
-  useQuery({ queryKey: keys.jobs, queryFn: () => backend().jobs(), refetchInterval: poll ? 1000 : false });
+  useQuery({
+    queryKey: keys.jobs,
+    queryFn: () => backend().jobs(),
+    refetchInterval: poll ? (query) => jobsDueIn(query.state.data) : false,
+  });
 
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => backend().prompts() });
 

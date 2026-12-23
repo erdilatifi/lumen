@@ -87,6 +87,27 @@ describe("Developer tools", { timeout: 20_000 }, () => {
     expect(app.state.location.pathname).toBe("/observatory");
   });
 
+  it("redraws with every frame only while switched on", async () => {
+    let queued: FrameRequestCallback[] = [];
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => queued.push(callback));
+    const draw = () =>
+      act(async () => {
+        for (let round = 0; round < 5; round++) {
+          const due = queued;
+          queued = [];
+          due.forEach((callback) => callback(performance.now()));
+        }
+      });
+    await open("/share");
+    await screen.findByRole("heading", { name: "Share" }, { timeout: 8000 });
+    await draw();
+    expect(queued).toHaveLength(0);
+    act(() => useApp.getState().setDeveloperTools(true));
+    await draw();
+    expect(queued).not.toHaveLength(0);
+    frames.mockRestore();
+  });
+
   it("remembers the choice on the device", async () => {
     useApp.getState().setDeveloperTools(true);
     const saved = localStorage.getItem("lumen.app")!;
