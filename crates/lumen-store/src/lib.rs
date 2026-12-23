@@ -4,6 +4,7 @@ mod artefacts;
 mod claim_feedback;
 mod connection;
 mod conversation;
+mod evidence;
 mod forget;
 mod influence;
 mod keyword;
@@ -37,6 +38,10 @@ pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnecti
 pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationStatus, Message, MessageRole,
     MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+};
+pub use evidence::{
+    CheckResult, CheckedBy, EvidenceRole, Place, Support, Verdict, VerdictEvent, VerdictReason,
+    VerdictState,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
