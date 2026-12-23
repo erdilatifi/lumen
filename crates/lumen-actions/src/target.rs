@@ -16,7 +16,8 @@ pub struct ProjectPath(String);
 impl ProjectPath {
     pub fn new(path: &str) -> Result<Self, TargetError> {
         let unsafe_char = |c: char| matches!(c, '\\' | ':') || c.is_control();
-        let unsafe_part = |part: &str| part.is_empty() || part.ends_with(['.', ' ']);
+        let unsafe_part =
+            |part: &str| part.is_empty() || part.ends_with(['.', ' ']) || is_windows_device(part);
         if path.contains(unsafe_char) || path.split('/').any(unsafe_part) {
             return Err(TargetError::NotAProjectPath);
         }
@@ -26,6 +27,22 @@ impl ProjectPath {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+fn is_windows_device(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ');
+    let name = stem.to_ascii_uppercase();
+    let is_port = |port: &str| {
+        name.strip_prefix(port).is_some_and(|number| {
+            let mut chars = number.chars();
+            matches!(chars.next(), Some('0'..='9' | '¹' | '²' | '³')) && chars.next().is_none()
+        })
+    };
+    matches!(
+        name.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || is_port("COM")
+        || is_port("LPT")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +108,21 @@ mod tests {
 
     #[test]
     fn plain_paths_are_project_paths() {
-        for path in ["a", "notes/a.md", ".gitignore", "a b/..c", "日本/é.txt"] {
+        for path in [
+            "a",
+            "notes/a.md",
+            ".gitignore",
+            "a b/..c",
+            "日本/é.txt",
+            "console",
+            "com10",
+            "COM",
+            "lpt",
+            "com¹0",
+            "com⁴",
+            "nullable.md",
+            "a.nul",
+        ] {
             assert_eq!(ProjectPath::new(path).unwrap().as_str(), path);
         }
     }
@@ -116,12 +147,42 @@ mod tests {
             "a.md:stream",
             "a\0b",
             "a\nb",
+            "NUL",
+            "aux",
+            "notes/COM1.txt",
         ] {
             assert_eq!(
                 ProjectPath::new(path),
                 Err(TargetError::NotAProjectPath),
                 "{path:?}"
             );
+        }
+    }
+
+    #[test]
+    fn windows_device_names_are_refused_everywhere() {
+        let plain = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].map(String::from);
+        let numbered = ["COM", "LPT"].into_iter().flat_map(|port| {
+            "0123456789¹²³"
+                .chars()
+                .map(move |number| format!("{port}{number}"))
+        });
+        for name in plain.into_iter().chain(numbered) {
+            for path in [
+                name.clone(),
+                name.to_lowercase(),
+                format!("{name}.txt"),
+                format!("{name}.tar.gz"),
+                format!("{name}  .txt"),
+                format!("notes/{name}"),
+                format!("{name}/a.md"),
+            ] {
+                assert_eq!(
+                    ProjectPath::new(&path),
+                    Err(TargetError::NotAProjectPath),
+                    "{path:?}"
+                );
+            }
         }
     }
 
