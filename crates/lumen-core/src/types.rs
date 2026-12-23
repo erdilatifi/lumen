@@ -271,3 +271,20 @@ impl Verdict {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::LlmPolicy::{self, AskEachTime, LocalOnly, NoLlm, RemoteAllowed};
+
+    #[test]
+    fn the_stricter_of_two_policies_wins_in_either_order() {
+        let from_loose_to_strict = [RemoteAllowed, AskEachTime, LocalOnly, NoLlm];
+        for (at, loose) in from_loose_to_strict.into_iter().enumerate() {
+            assert_eq!(LlmPolicy::parse(loose.as_str()), loose);
+            for strict in from_loose_to_strict.into_iter().skip(at) {
+                assert_eq!(loose.strictest(strict), strict);
+                assert_eq!(strict.strictest(loose), strict);
+            }
+        }
+    }
+}
