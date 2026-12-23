@@ -7,10 +7,22 @@ use crate::client::tests::{capturing_server, provider, raw_reply_server, recordi
 use crate::client::{Message, cache_key};
 use crate::content::{ToolChoice, ToolDef, Turn, Usage};
 
-const OPENAI: &str = include_str!("../../../tests/fixtures/openai-two-calls.handmade.sse");
-const ANTHROPIC: &str = include_str!("../../../tests/fixtures/anthropic-two-calls.handmade.sse");
-const GEMINI: &str = include_str!("../../../tests/fixtures/gemini-two-calls.handmade.sse");
-const OLLAMA: &str = include_str!("../../../tests/fixtures/ollama-two-calls.handmade.ndjson");
+const OPENAI: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/openai-two-calls.handmade.sse"
+));
+const ANTHROPIC: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/anthropic-two-calls.handmade.sse"
+));
+const GEMINI: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/gemini-two-calls.handmade.sse"
+));
+const OLLAMA: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/ollama-two-calls.handmade.ndjson"
+));
 
 const FIXTURES: [(ProviderKind, &str); 5] = [
     (ProviderKind::Openai, OPENAI),
