@@ -6,12 +6,14 @@ use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
 use lumen_core::content_hash;
 use lumen_core::types::{Collection, LlmPolicy, SourceDoc};
+use lumen_ingest::folder;
 use lumen_ingest::load::load_dir;
 use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::mock::MockOptions;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
-    DEFAULT_PROJECT, LOCAL_WORKSPACE, NewSource, SeenFile, SourceItem, SourceListing, SourceStatus,
+    DEFAULT_PROJECT, LOCAL_WORKSPACE, NewSource, Role, SeenFile, SourceItem, SourceListing,
+    SourceStatus,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -269,4 +271,443 @@ async fn an_answer_names_a_renamed_file_by_its_new_name() {
     desk.sync().await;
     assert_eq!(desk.document(to), id);
     assert!(desk.answers_from(to).await);
+}
+
+const NOTE: &str = "The harbour crane is painted green every spring.";
+const CRANE: &str = "What colour is the harbour crane?";
+const SCAN: &[u8] = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << >> >>\nendobj\n4 0 obj\n<< /Length 9 >>\nstream\n0 0 9 9 re\nendstream\nendobj\ntrailer\n<< /Size 5 /Root 1 0 R >>\n%%EOF\n";
+const LOCKED: &[u8] = b"\xD0\xCF\x11\xE0..E\0n\0c\0r\0y\0p\0t\0e\0d\0P\0a\0c\0k\0a\0g\0e\0";
+
+struct Shelf {
+    data: tempfile::TempDir,
+    engine: Arc<Engine>,
+}
+
+impl Shelf {
+    async fn new() -> Self {
+        let data = tempfile::tempdir().unwrap();
+        let engine = engine(&data.path().join("data")).await;
+        engine
+            .store
+            .create_collection("docs", LlmPolicy::LocalOnly)
+            .unwrap();
+        Self { data, engine }
+    }
+
+    fn write(&self, path: &str, bytes: impl AsRef<[u8]>) -> PathBuf {
+        let file = self.data.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, bytes).unwrap();
+        file
+    }
+
+    fn body(&self, folder: &str) -> Value {
+        json!({ "collection": "docs", "location": self.data.path().join(folder) })
+    }
+
+    async fn send(
+        &self,
+        key: Option<&str>,
+        method: &str,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json");
+        if let Some(key) = key {
+            request = request.header("authorization", format!("Bearer {key}"));
+        }
+        let body = match body {
+            Value::Null => Body::empty(),
+            body => Body::from(body.to_string()),
+        };
+        let response = lumen_server::api::router(self.engine.clone())
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+            .await
+            .unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        (
+            status,
+            serde_json::from_str(&text).unwrap_or(Value::String(text)),
+        )
+    }
+
+    async fn get(&self, uri: &str) -> Value {
+        let (status, body) = self.send(None, "GET", uri, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    async fn add(&self, folder: &str) -> String {
+        let (status, body) = self
+            .send(None, "POST", "/v1/sources", self.body(folder))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["state"], "reading");
+        body["id"].as_str().unwrap().to_string()
+    }
+
+    async fn until(&self, id: &str, reached: impl Fn(&Value) -> bool) -> Value {
+        for _ in 0..12_000 {
+            let folder = self.get(&format!("/v1/sources/{id}")).await;
+            if reached(&folder) {
+                return folder;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        panic!("source {id} did not get there within a minute");
+    }
+
+    async fn read(&self, folder: &str) -> (String, Value) {
+        let id = self.add(folder).await;
+        let folder = self.until(&id, |f| f["state"] != "reading").await;
+        (id, folder)
+    }
+
+    async fn sync(&self, id: &str) -> Value {
+        let uri = format!("/v1/sources/{id}/sync");
+        let (status, body) = self.send(None, "POST", &uri, Value::Null).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        self.until(id, |f| f["state"] != "reading").await
+    }
+
+    async fn files(&self, id: &str, state: &str) -> Vec<(String, String)> {
+        let files = self
+            .get(&format!("/v1/sources/{id}/files?state={state}"))
+            .await;
+        let text = |file: &Value, field: &str| file[field].as_str().unwrap().to_string();
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (text(f, "path"), text(f, "reason")))
+            .collect()
+    }
+
+    async fn found(&self, question: &str) -> Vec<String> {
+        let body = json!({ "collection": "docs", "query": question });
+        let (status, body) = self.send(None, "POST", "/v1/retrieve", body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let hits = body["hits"].as_array().unwrap();
+        hits.iter()
+            .map(|h| h["uri"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn uris(&self) -> Vec<String> {
+        let collection = self.engine.store.collection("docs").unwrap().unwrap();
+        let documents = self.engine.store.documents(&collection.id).unwrap();
+        documents.into_iter().map(|d| d.uri).collect()
+    }
+
+    fn key(&self, name: &str, groups: &[&str], role: Role) -> String {
+        let secret = lumen_server::api::guard::generate_key();
+        let hash = lumen_server::api::guard::hash_key(&secret);
+        let groups: Vec<String> = groups.iter().map(|g| (*g).into()).collect();
+        self.engine
+            .store
+            .insert_api_key(name, name, &hash, &groups, Some(role))
+            .unwrap();
+        secret
+    }
+}
+
+fn reasons(items: &[(&str, &str)]) -> Vec<(String, String)> {
+    items
+        .iter()
+        .map(|(a, b)| ((*a).into(), (*b).into()))
+        .collect()
+}
+
+#[tokio::test]
+async fn every_file_that_could_not_be_read_has_its_reason() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    shelf.write("notes/scan.pdf", SCAN);
+    shelf.write("notes/locked.docx", LOCKED);
+    shelf.write("notes/photo.heic", "x");
+    shelf.write("notes/empty.txt", "");
+    shelf.write("notes/large.txt", vec![b'a'; 1024 * 1024 + 1]);
+    let (id, folder) = shelf.read("notes").await;
+    assert_eq!(folder["state"], "ready");
+    assert_eq!(folder["name"], "notes");
+    assert!(folder["last_sync_at"].is_i64());
+    assert_eq!(
+        folder["counts"],
+        json!({ "ok": 1, "partial": 0, "skipped": 3, "failed": 2 })
+    );
+    assert_eq!(
+        shelf.files(&id, "failed").await,
+        reasons(&[
+            ("locked.docx", folder::LOCKED),
+            ("scan.pdf", folder::SCANNED)
+        ])
+    );
+    assert_eq!(
+        shelf.files(&id, "skipped").await,
+        reasons(&[
+            ("empty.txt", folder::EMPTY),
+            (
+                "large.txt",
+                "It is larger than 1 MB, the limit for this kind of file."
+            ),
+            ("photo.heic", folder::UNKNOWN_FORMAT),
+        ])
+    );
+    assert_eq!(shelf.found(CRANE).await, ["notes/crane.md"]);
+
+    shelf.write("notes/locked.docx", "still not a Word file");
+    shelf.write("notes/empty.txt", "The lighthouse is white.");
+    std::fs::remove_file(shelf.data.path().join("notes/scan.pdf")).unwrap();
+    let folder = shelf.sync(&id).await;
+    assert_eq!(
+        folder["counts"],
+        json!({ "ok": 2, "partial": 0, "skipped": 2, "failed": 1 })
+    );
+}
+
+#[tokio::test]
+async fn a_folder_that_cannot_be_reached_keeps_its_files() {
+    let shelf = Shelf::new().await;
+    shelf.write("disk/notes/crane.md", NOTE);
+    let (id, _) = shelf.read("disk/notes").await;
+    let (folder, away) = (
+        shelf.data.path().join("disk/notes"),
+        shelf.data.path().join("away"),
+    );
+    std::fs::rename(&folder, &away).unwrap();
+    let gone = shelf.sync(&id).await;
+    std::fs::create_dir(&folder).unwrap();
+    let not_mounted = shelf.sync(&id).await;
+    for view in [&gone, &not_mounted] {
+        assert_eq!(view["state"], "not_reachable");
+        assert_eq!(view["counts"]["ok"], 1);
+        assert_eq!(view["reading"], Value::Null);
+    }
+    assert_eq!(shelf.found(CRANE).await, ["notes/crane.md"]);
+    std::fs::remove_dir(&folder).unwrap();
+    std::fs::rename(&away, &folder).unwrap();
+    assert_eq!(shelf.sync(&id).await["state"], "ready");
+}
+
+#[tokio::test]
+async fn the_first_files_answer_while_the_rest_is_read() {
+    let shelf = Shelf::new().await;
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    for i in 0..1500 {
+        let file = shelf.write(
+            &format!("notes/{i}.md"),
+            format!("Entry {i} of the parish register."),
+        );
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(old).unwrap();
+    }
+    shelf.write("notes/zz.md", NOTE);
+    let id = shelf.add("notes").await;
+    let early = shelf.until(&id, |f| f["counts"]["ok"] != 0).await;
+    assert_eq!(early["state"], "reading");
+    assert_eq!(early["counts"]["ok"], 100);
+    assert_eq!(early["reading"]["total"], 1501);
+    assert_eq!(shelf.found(CRANE).await[0], "notes/zz.md");
+    let still = shelf.get(&format!("/v1/sources/{id}")).await;
+    assert_eq!(still["state"], "reading");
+    let done = shelf.until(&id, |f| f["state"] != "reading").await;
+    assert_eq!(done["counts"]["ok"], 1501);
+}
+
+#[tokio::test]
+async fn a_deleted_source_leaves_search_and_its_files_stay_on_disk() {
+    let shelf = Shelf::new().await;
+    let crane = shelf.write("notes/crane.md", NOTE);
+    shelf.write("more/notes/light.md", "The lighthouse is white.");
+    let (first, _) = shelf.read("notes").await;
+    let (second, _) = shelf.read("more/notes").await;
+    assert_eq!(shelf.uris(), ["notes (2)/light.md", "notes/crane.md"]);
+    assert!(shelf.found(CRANE).await.contains(&"notes/crane.md".into()));
+    let uri = format!("/v1/sources/{first}");
+    let (status, _) = shelf.send(None, "DELETE", &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!shelf.found(CRANE).await.contains(&"notes/crane.md".into()));
+    assert_eq!(shelf.uris(), ["notes (2)/light.md"]);
+    assert!(crane.exists());
+    let left = shelf.get("/v1/sources?collection=docs").await;
+    assert_eq!(left.as_array().unwrap().len(), 1);
+    assert_eq!(left[0]["id"], second.as_str());
+    let (status, _) = shelf.send(None, "GET", &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(shelf.sync(&second).await["counts"]["ok"], 1);
+    assert_eq!(shelf.uris(), ["notes (2)/light.md"]);
+}
+
+#[tokio::test]
+async fn a_source_deleted_while_it_is_read_leaves_nothing_behind() {
+    let shelf = Shelf::new().await;
+    for i in 0..600 {
+        shelf.write(
+            &format!("notes/{i}.md"),
+            format!("Entry {i} of the parish register."),
+        );
+    }
+    let id = shelf.add("notes").await;
+    shelf
+        .until(&id, |f| f["reading"]["done"].as_u64() > Some(100))
+        .await;
+    let uri = format!("/v1/sources/{id}");
+    let (status, _) = shelf.send(None, "DELETE", &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    for _ in 0..2000 {
+        if shelf.uris().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert!(shelf.uris().is_empty());
+}
+
+#[tokio::test]
+async fn an_estimate_counts_the_files_and_adds_nothing() {
+    let shelf = Shelf::new().await;
+    for i in 0..9 {
+        shelf.write(&format!("notes/{i}.md"), NOTE);
+    }
+    shelf.write("notes/.env", "TOKEN=1");
+    shelf.write("notes/a.heic", "x");
+    shelf.write("notes/b.heic", "x");
+    let ask = |folder: &str| {
+        let body = shelf.body(folder);
+        async { shelf.send(None, "POST", "/v1/sources/estimate", body).await }
+    };
+    let (status, estimate) = ask("notes").await;
+    assert_eq!(status, StatusCode::OK, "{estimate}");
+    assert_eq!(estimate["files"], 9);
+    assert_eq!(estimate["bytes"], 9 * NOTE.len());
+    assert!(estimate["seconds"].as_f64().unwrap() > 0.0);
+    assert_eq!(
+        estimate["left_out"],
+        json!([
+            { "reason": folder::UNKNOWN_FORMAT, "count": 2, "examples": ["a.heic", "b.heic"] },
+            { "reason": folder::SECRET, "count": 1, "examples": [".env"] },
+        ])
+    );
+    let sources = shelf.get("/v1/sources?collection=docs").await;
+    assert_eq!(sources, json!([]));
+    assert!(shelf.uris().is_empty());
+
+    shelf.read("notes").await;
+    shelf.write("notes/inner/x.md", NOTE);
+    for folder in ["notes", "notes/inner", ".", "nowhere", "/etc", "/"] {
+        let (status, body) = ask(folder).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{folder}: {body}");
+        let body = shelf.body(folder);
+        let (status, _) = shelf.send(None, "POST", "/v1/sources", body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{folder}");
+    }
+    let relative = json!({ "collection": "docs", "location": "notes" });
+    let (status, _) = shelf.send(None, "POST", "/v1/sources", relative).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_sync_that_was_cut_off_is_shown_as_stopped() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    let (id, _) = shelf.read("notes").await;
+    shelf.engine.store.start_sync(LOCAL_WORKSPACE, &id).unwrap();
+    let view = shelf.get(&format!("/v1/sources/{id}")).await;
+    assert_eq!(view["state"], "stopped");
+    assert_eq!(shelf.sync(&id).await["state"], "ready");
+}
+
+const ROUTES: [(&str, &str); 5] = [
+    ("GET", ""),
+    ("GET", "/files?state=failed"),
+    ("POST", "/sync"),
+    ("DELETE", ""),
+    ("GET", "/files?state=skipped"),
+];
+
+#[tokio::test]
+async fn a_source_of_another_workspace_is_not_there() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    let (id, _) = shelf.read("notes").await;
+    rusqlite::Connection::open(shelf.engine.config.db_path())
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO workspaces (id, name, created_by, created_at, updated_at) VALUES ('far', 'Far', 'owner', 1, 1);
+             UPDATE sources SET workspace_id = 'far';",
+        )
+        .unwrap();
+    for (method, rest) in ROUTES {
+        let uri = format!("/v1/sources/{id}{rest}");
+        let (status, body) = shelf.send(None, method, &uri, Value::Null).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {body}");
+    }
+    let listed = shelf.get("/v1/sources?collection=docs").await;
+    assert_eq!(listed, json!([]));
+    assert!(shelf.engine.store.source("far", &id).unwrap().is_some());
+}
+
+#[tokio::test]
+async fn sources_follow_the_groups_and_roles_of_a_key() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    shelf.write("other/crane.md", NOTE);
+    let (id, _) = shelf.read("notes").await;
+    let store = &shelf.engine.store;
+    let collection = store.collection("docs").unwrap().unwrap();
+    store
+        .set_read_groups(&collection.id, &["hr".into()])
+        .unwrap();
+    let outsider = shelf.key("outsider", &["eng"], Role::Admin);
+    let editor = shelf.key("editor", &["hr"], Role::Editor);
+    let admin = shelf.key("admin", &["hr"], Role::Admin);
+    let list = "/v1/sources?collection=docs";
+    let status = async |key: &str, method: &str, uri: &str, body: Value| {
+        shelf.send(Some(key), method, uri, body).await.0
+    };
+
+    assert_eq!(
+        status(&outsider, "GET", list, Value::Null).await,
+        StatusCode::NOT_FOUND
+    );
+    for (method, rest) in ROUTES {
+        let uri = format!("/v1/sources/{id}{rest}");
+        assert_eq!(
+            status(&outsider, method, &uri, Value::Null).await,
+            StatusCode::NOT_FOUND
+        );
+        let wanted = match method {
+            "GET" => StatusCode::OK,
+            _ => StatusCode::FORBIDDEN,
+        };
+        assert_eq!(status(&editor, method, &uri, Value::Null).await, wanted);
+    }
+    for uri in ["/v1/sources", "/v1/sources/estimate"] {
+        let body = || shelf.body("other");
+        assert_eq!(
+            status(&outsider, "POST", uri, body()).await,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            status(&editor, "POST", uri, body()).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let (_, seen) = shelf.send(Some(&editor), "GET", list, Value::Null).await;
+    assert_eq!(seen[0]["name"], "notes");
+    assert_eq!(seen[0]["location"], Value::Null);
+    let (_, seen) = shelf.send(Some(&admin), "GET", list, Value::Null).await;
+    assert!(seen[0]["location"].as_str().unwrap().ends_with("notes"));
+    let uri = format!("/v1/sources/{id}");
+    assert_eq!(
+        status(&admin, "DELETE", &uri, Value::Null).await,
+        StatusCode::NO_CONTENT
+    );
 }

@@ -9,6 +9,7 @@ pub mod openai;
 pub mod review;
 pub mod routes;
 pub mod share;
+pub mod sources;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -85,7 +86,14 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         share::share_claims,
         share::share_preview,
         share::share_consent,
-        share::share_withdraw
+        share::share_withdraw,
+        sources::list_sources,
+        sources::create_source,
+        sources::estimate_source,
+        sources::get_source,
+        sources::delete_source,
+        sources::list_source_files,
+        sources::sync_source
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -272,6 +280,17 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/claims/{id}/consent",
             axum::routing::put(share::share_consent).delete(share::share_withdraw),
         )
+        .route(
+            "/v1/sources",
+            get(sources::list_sources).post(sources::create_source),
+        )
+        .route("/v1/sources/estimate", post(sources::estimate_source))
+        .route(
+            "/v1/sources/{id}",
+            get(sources::get_source).delete(sources::delete_source),
+        )
+        .route("/v1/sources/{id}/files", get(sources::list_source_files))
+        .route("/v1/sources/{id}/sync", post(sources::sync_source))
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(

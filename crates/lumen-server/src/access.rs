@@ -1,7 +1,7 @@
 use lumen_core::types::LlmPolicy;
 use lumen_core::types::{Collection, Document, IndexInfo};
 use lumen_core::{Error, Result};
-use lumen_store::{EvalSet, Job, Role, TraceRecord};
+use lumen_store::{EvalSet, Job, LOCAL_WORKSPACE, Role, Source, TraceRecord};
 
 use crate::engine::Engine;
 
@@ -148,6 +148,19 @@ impl Engine {
             Some(id) => self.readable(caller, id).is_ok(),
             None => false,
         }
+    }
+
+    pub fn readable_source(&self, caller: &Caller, id: &str) -> Result<Source> {
+        self.store
+            .source(LOCAL_WORKSPACE, id)?
+            .filter(|s| self.sees(caller, Some(&s.collection_id)))
+            .ok_or_else(|| Error::NotFound(format!("source '{id}'")))
+    }
+
+    pub fn administrable_source(&self, caller: &Caller, id: &str) -> Result<Source> {
+        let source = self.readable_source(caller, id)?;
+        caller.require(Role::Admin)?;
+        Ok(source)
     }
 
     pub fn readable_document(&self, caller: &Caller, id: &str) -> Result<Document> {

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use lumen_core::{Error, Result};
 use pdf_extract::content::{Content, Operation};
-use pdf_extract::{Document, Object, OutputError, PlainTextOutput, output_doc};
+use pdf_extract::{Document, Object, OutputError, PlainTextOutput, output_doc, output_doc_page};
 
 pub const MAX_PDF_BYTES: u64 = 32 * 1024 * 1024;
 const OCR_COMMAND: &str = "LUMEN_OCR_COMMAND";
@@ -18,40 +18,95 @@ pub fn is_pdf(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 
+pub struct PdfText {
+    pub text: String,
+    pub pages: usize,
+    pub picture_pages: usize,
+}
+
+#[derive(Debug)]
+pub enum PdfProblem {
+    Locked,
+    NoText,
+    Ocr(String),
+    Other(String),
+}
+
+impl From<OutputError> for PdfProblem {
+    fn from(e: OutputError) -> Self {
+        Self::Other(format!("unreadable PDF: {e}"))
+    }
+}
+
+impl From<pdf_extract::Error> for PdfProblem {
+    fn from(e: pdf_extract::Error) -> Self {
+        OutputError::from(e).into()
+    }
+}
+
+impl From<PdfProblem> for Error {
+    fn from(problem: PdfProblem) -> Self {
+        Error::Invalid(match problem {
+            PdfProblem::Locked => "the PDF is locked with a password".into(),
+            PdfProblem::NoText => format!(
+                "the PDF has no text layer; scanned pages need OCR: set {OCR_COMMAND} to an OCR command"
+            ),
+            PdfProblem::Ocr(reason) | PdfProblem::Other(reason) => reason,
+        })
+    }
+}
+
 pub fn pdf_text(bytes: &[u8]) -> Result<String> {
+    Ok(read_pdf(bytes)?.text)
+}
+
+pub fn read_pdf(bytes: &[u8]) -> std::result::Result<PdfText, PdfProblem> {
     let ocr = std::env::var(OCR_COMMAND).ok();
     text_or_ocr(bytes, ocr.as_deref().filter(|c| !c.trim().is_empty()))
 }
 
-fn text_or_ocr(bytes: &[u8], ocr: Option<&str>) -> Result<String> {
-    let extracted = catch_unwind(AssertUnwindSafe(|| visible_text(bytes)))
-        .map_err(|_| Error::Invalid("the PDF parser failed on this file".into()))?
-        .map_err(|e| Error::Invalid(format!("unreadable PDF: {e}")))?;
-    let text = tidy(&extracted);
-    if !text.is_empty() {
-        return Ok(text);
+fn text_or_ocr(bytes: &[u8], ocr: Option<&str>) -> std::result::Result<PdfText, PdfProblem> {
+    let mut read = catch_unwind(AssertUnwindSafe(|| visible_text(bytes)))
+        .map_err(|_| PdfProblem::Other("the PDF parser failed on this file".into()))??;
+    read.text = tidy(&read.text);
+    if !read.text.is_empty() {
+        return Ok(read);
     }
-    let Some(command) = ocr else {
-        return Err(Error::Invalid(format!(
-            "the PDF has no text layer; scanned pages need OCR: set {OCR_COMMAND} to an OCR command"
-        )));
-    };
-    let text = tidy(&run_ocr(command, bytes)?);
+    let text = run_ocr(ocr.ok_or(PdfProblem::NoText)?, bytes)
+        .map_err(|e| PdfProblem::Ocr(e.to_string()))?;
+    let text = tidy(&text);
     if text.is_empty() {
-        return Err(Error::Invalid("OCR found no text in the PDF".into()));
+        return Err(PdfProblem::Ocr("OCR found no text in the PDF".into()));
     }
-    Ok(text)
+    Ok(PdfText {
+        text,
+        picture_pages: 0,
+        ..read
+    })
 }
 
-fn visible_text(bytes: &[u8]) -> std::result::Result<String, OutputError> {
+fn visible_text(bytes: &[u8]) -> std::result::Result<PdfText, PdfProblem> {
     let mut doc = Document::load_mem(bytes)?;
     if doc.is_encrypted() {
-        doc.decrypt("")?;
+        doc.decrypt("").map_err(|_| PdfProblem::Locked)?;
     }
     strip_hidden(&mut doc)?;
     let mut text = String::new();
     output_doc(&doc, &mut PlainTextOutput::new(&mut text))?;
-    Ok(text)
+    let pages = doc.get_pages();
+    let mut picture_pages = 0;
+    for (number, page) in &pages {
+        if doc.get_page_images(*page).is_ok_and(|i| !i.is_empty()) {
+            let mut on_page = String::new();
+            output_doc_page(&doc, &mut PlainTextOutput::new(&mut on_page), *number)?;
+            picture_pages += usize::from(on_page.trim().is_empty());
+        }
+    }
+    Ok(PdfText {
+        text,
+        pages: pages.len(),
+        picture_pages,
+    })
 }
 
 fn strip_hidden(doc: &mut Document) -> std::result::Result<(), pdf_extract::Error> {
@@ -281,8 +336,66 @@ fn pdf_with(stream: &str) -> Vec<u8> {
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
         format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_string(),
+        FONT.to_string(),
     ];
+    assemble(&objects)
+}
+
+#[cfg(test)]
+const FONT: &str =
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+
+#[cfg(test)]
+pub(crate) fn sample_pages(pages: &[Option<&str>]) -> Vec<u8> {
+    let kids: Vec<String> = (0..pages.len())
+        .map(|i| format!("{} 0 R", 5 + 2 * i))
+        .collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), pages.len()),
+        FONT.to_string(),
+        "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n0\nendstream".to_string(),
+    ];
+    for (i, text) in pages.iter().enumerate() {
+        let picture = "q 612 0 0 792 0 0 cm /Im1 Do Q";
+        let stream = match text {
+            Some(text) => format!("{picture}\nBT /F1 12 Tf 72 720 Td ({text}) Tj ET"),
+            None => picture.to_string(),
+        };
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> /XObject << /Im1 4 0 R >> >> >>",
+            6 + 2 * i
+        ));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{stream}\nendstream",
+            stream.len()
+        ));
+    }
+    assemble(&objects)
+}
+
+#[cfg(test)]
+pub(crate) fn locked(pdf: &[u8]) -> Vec<u8> {
+    use pdf_extract::{EncryptionState, EncryptionVersion, Object, Permissions, StringFormat};
+    let mut doc = Document::load_mem(pdf).unwrap();
+    let id = Object::String(b"0123456789abcdef".to_vec(), StringFormat::Literal);
+    doc.trailer.set("ID", vec![id.clone(), id]);
+    let state = EncryptionState::try_from(EncryptionVersion::V2 {
+        document: &doc,
+        owner_password: "owner",
+        user_password: "user",
+        key_length: 128,
+        permissions: Permissions::all(),
+    })
+    .unwrap();
+    doc.encrypt(&state).unwrap();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
+}
+
+#[cfg(test)]
+fn assemble(objects: &[String]) -> Vec<u8> {
     let mut pdf = b"%PDF-1.4\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {
@@ -339,11 +452,10 @@ mod tests {
     #[test]
     fn a_pdf_without_text_names_the_ocr_setting_or_runs_the_command() {
         let blank = sample(&[]);
-        let err = text_or_ocr(&blank, None).unwrap_err().to_string();
+        let refused = |ocr| Error::from(text_or_ocr(&blank, ocr).err().unwrap()).to_string();
+        let err = refused(None);
         assert!(err.contains(OCR_COMMAND), "{err}");
-        let err = text_or_ocr(&blank, Some("lumen-no-such-ocr {input} {output}"))
-            .unwrap_err()
-            .to_string();
+        let err = refused(Some("lumen-no-such-ocr {input} {output}"));
         assert!(err.contains("lumen-no-such-ocr"), "{err}");
     }
 
