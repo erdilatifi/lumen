@@ -7,12 +7,16 @@ on:
       - desktop/**
       - python/lumen_lab/licence_texts.py
       - python/lumen_lab/appimage_licences.py
+      - python/lumen_lab/third_party.py
+      - python/lumen_lab/licences/**
       - .github/workflows/desktop-packages.yml
   pull_request:
     paths:
       - desktop/**
       - python/lumen_lab/licence_texts.py
       - python/lumen_lab/appimage_licences.py
+      - python/lumen_lab/third_party.py
+      - python/lumen_lab/licences/**
       - .github/workflows/desktop-packages.yml
   workflow_dispatch:
 
@@ -67,7 +71,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libfuse2t64 patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libfuse2t64 patchelf \
+            libfuse3-3 libzstd1 musl squashfuse zlib1g
       - name: Web app
         working-directory: web
         run: |
@@ -108,7 +113,9 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
           foreach ($program in 'target/release/lumen.exe', 'desktop/target/release/lumen-desktop.exe') {
-            $needed = & $dumpbin.FullName /dependents $program | ForEach-Object Trim | Where-Object { $_ -match '^(msvcp|vcruntime|concrt|vcomp)\d.*\.dll$' }
+            $imports = & $dumpbin.FullName /dependents $program | ForEach-Object Trim
+            if ($imports -notcontains 'KERNEL32.dll') { throw "the libraries of $program could not be read" }
+            $needed = $imports | Where-Object { $_ -match '^(msvcp|vcruntime|concrt|vcomp)\d.*\.dll$' }
             Write-Output "${program}: $($needed -join ', ')"
             foreach ($library in $needed) {
               if (-not (Test-Path "desktop/staged/crt/$library")) { throw "$program needs $library, which is not shipped" }

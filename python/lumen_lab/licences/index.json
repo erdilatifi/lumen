@@ -114,7 +114,8 @@
     "files": [
       "appimage-runtime-LICENSE.txt"
     ],
-    "desktop": true
+    "desktop": true,
+    "note": "The terms of the libraries built into it are in APPIMAGE-LIBRARY-LICENSES.txt, inside the AppImage."
   },
   "AppRun old": {
     "source": "https://github.com/AppImage/AppImageKit",

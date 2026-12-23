@@ -7,13 +7,19 @@ from pathlib import Path
 DOCUMENTS = Path("/usr/share/doc")
 COMMON = Path("/usr/share/common-licenses")
 OWN = {"AppRun", "usr/bin/lumen", "usr/bin/lumen-desktop"}
+RUNTIME = ("libfuse3-3", "libzstd1", "musl", "squashfuse", "zlib1g")
 RULE = "=" * 78
 
 HEADER = """Libraries inside the Lumen AppImage
 
-The AppImage carries the files below, taken unchanged from Ubuntu packages except that debug symbols may be removed.
-Each package is listed with its copyright file and the address of its source. You may replace any of these
-libraries: run the AppImage with --appimage-extract, change the files and start AppRun.
+The AppImage carries the files below, taken from Ubuntu packages. The packaging tools may remove debug symbols and
+change the paths a library searches or holds; the source code is not changed. Each package is listed with its
+copyright file and the address of its source. You may replace any of these libraries: run the AppImage with
+--appimage-extract, change the files and start AppRun.
+
+The start of the AppImage file is the AppImage runtime, which has libfuse, squashfuse, zstd, zlib and musl built
+into it. Their entries hold the copyright files of the Ubuntu packages of the same projects. The source of the
+runtime and the way to build it with a changed libfuse are at https://github.com/AppImage/type2-runtime.
 """
 
 
@@ -65,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
             problems.append(f"no package owns {name}")
         for package in found:
             files.setdefault(package, []).append(name)
+    for package in RUNTIME:
+        files.setdefault(package, []).append("the AppImage runtime")
     problems += [
         f"no copyright file for {package}" for package in files if not (DOCUMENTS / package / "copyright").is_file()
     ]
